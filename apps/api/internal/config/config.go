@@ -1,0 +1,166 @@
+package config
+
+import (
+	"fmt"
+	"os"
+	"strconv"
+	"time"
+
+	"github.com/joho/godotenv"
+)
+
+type Config struct {
+	App   AppConfig
+	DB    DBConfig
+	Redis RedisConfig
+	Neo4j Neo4jConfig
+	AI    AIConfig
+	Log   LogConfig
+	Build BuildInfo
+}
+
+type AppConfig struct {
+	Env   string
+	Port  string
+	Debug bool
+}
+
+type DBConfig struct {
+	Host     string
+	Port     string
+	User     string
+	Password string
+	Name     string
+}
+
+type RedisConfig struct {
+	Host     string
+	Port     string
+	Password string
+	DB       int
+}
+
+type Neo4jConfig struct {
+	URI      string
+	User     string
+	Password string
+}
+
+type AIConfig struct {
+	APIKey    string
+	APIBase   string
+	ModelName string
+}
+
+type LogConfig struct {
+	Level  string
+	Format string // "json" or "text"
+}
+
+type BuildInfo struct {
+	Version   string
+	GitCommit string
+	BuildTime string
+	Service   string
+}
+
+// LoadConfig loads environment values and returns a strongly-typed Config struct
+func LoadConfig() (*Config, error) {
+	// Load .env file if it exists
+	_ = godotenv.Load()
+
+	// 1. App Configuration
+	appEnv := getEnv("APP_ENV", "development")
+	appPort := getEnv("APP_PORT", "8080")
+	appDebugStr := getEnv("APP_DEBUG", "true")
+	appDebug, _ := strconv.ParseBool(appDebugStr)
+
+	// 2. Database Configuration
+	dbHost := getEnv("DB_HOST", "localhost")
+	dbPort := getEnv("DB_PORT", "5432")
+	dbUser := getEnv("DB_USER", "postgres")
+	dbPassword := getEnv("DB_PASSWORD", "postgres")
+	dbName := getEnv("DB_NAME", "company_brain_dev")
+
+	// 3. Redis Configuration
+	redisHost := getEnv("REDIS_HOST", "localhost")
+	redisPort := getEnv("REDIS_PORT", "6379")
+	redisPassword := getEnv("REDIS_PASSWORD", "")
+	redisDBStr := getEnv("REDIS_DB", "0")
+	redisDB, _ := strconv.Atoi(redisDBStr)
+
+	// 4. Neo4j Configuration
+	neo4jURI := getEnv("NEO4J_URI", "bolt://localhost:7687")
+	neo4jUser := getEnv("NEO4J_USER", "neo4j")
+	neo4jPassword := getEnv("NEO4J_PASSWORD", "company_brain_pass")
+
+	// 5. AI Configuration
+	aiAPIKey := os.Getenv("GLM_API_KEY")
+	aiAPIBase := getEnv("GLM_API_BASE", "https://api.glm-provider.com/v1")
+	aiModelName := getEnv("GLM_MODEL_NAME", "glm-4")
+
+	// Fail fast on missing critical AI credential key in production
+	if aiAPIKey == "" && appEnv == "production" {
+		return nil, fmt.Errorf("missing required environment variable: GLM_API_KEY")
+	}
+
+	// 6. Log Configuration
+	logLevel := getEnv("LOG_LEVEL", "info")
+	logFormat := getEnv("LOG_FORMAT", "json") // defaults to "json" (text can be configured for dev)
+
+	// 7. Build Details
+	buildVersion := getEnv("BUILD_VERSION", "1.0.0")
+	gitCommit := getEnv("GIT_COMMIT", "unknown")
+	buildTime := getEnv("BUILD_TIME", time.Now().UTC().Format(time.RFC3339))
+	serviceName := getEnv("SERVICE_NAME", "company-brain-api")
+
+	cfg := &Config{
+		App: AppConfig{
+			Env:   appEnv,
+			Port:  appPort,
+			Debug: appDebug,
+		},
+		DB: DBConfig{
+			Host:     dbHost,
+			Port:     dbPort,
+			User:     dbUser,
+			Password: dbPassword,
+			Name:     dbName,
+		},
+		Redis: RedisConfig{
+			Host:     redisHost,
+			Port:     redisPort,
+			Password: redisPassword,
+			DB:       redisDB,
+		},
+		Neo4j: Neo4jConfig{
+			URI:      neo4jURI,
+			User:     neo4jUser,
+			Password: neo4jPassword,
+		},
+		AI: AIConfig{
+			APIKey:    aiAPIKey,
+			APIBase:   aiAPIBase,
+			ModelName: aiModelName,
+		},
+		Log: LogConfig{
+			Level:  logLevel,
+			Format: logFormat,
+		},
+		Build: BuildInfo{
+			Version:   buildVersion,
+			GitCommit: gitCommit,
+			BuildTime: buildTime,
+			Service:   serviceName,
+		},
+	}
+
+	return cfg, nil
+}
+
+func getEnv(key, defaultVal string) string {
+	if val, ok := os.LookupEnv(key); ok {
+		return val
+	}
+	return defaultVal
+}

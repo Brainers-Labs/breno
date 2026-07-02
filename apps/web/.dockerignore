@@ -1,0 +1,11 @@
+.next/
+node_modules/
+out/
+.git/
+.env
+.env.*
+.DS_Store
+pnpm-lock.yaml
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*

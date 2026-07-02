@@ -1,0 +1,8 @@
+bin/
+tmp/
+.git/
+.env
+.env.*
+.DS_Store
+*.test
+*.exe
