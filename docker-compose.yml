@@ -1,0 +1,154 @@
+# ==============================================================================
+# Company Brain MVP — Docker Compose Orchestration Setup
+# ==============================================================================
+
+services:
+  # 1. PostgreSQL Relational Index & Evidence Store
+  postgres:
+    image: postgres:17-alpine
+    container_name: cb-postgres
+    restart: always
+    environment:
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+      POSTGRES_DB: ${DB_NAME:-company_brain_dev}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infra/docker/postgres/init:/docker-entrypoint-initdb.d
+    networks:
+      - cb-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-company_brain_dev}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # 2. Neo4j Property Graph Store
+  neo4j:
+    image: neo4j:5.26-community
+    container_name: cb-neo4j
+    restart: always
+    environment:
+      NEO4J_AUTH: ${NEO4J_USER:-neo4j}/${NEO4J_PASSWORD:-company_brain_pass}
+      # Load APOC plugins for advanced query capabilities
+      NEO4J_PLUGINS: '["apoc"]'
+    ports:
+      - "7474:7474" # HTTP Browser Console
+      - "7687:7687" # Bolt Driver Port
+    volumes:
+      - neo4j_data:/data
+      - ./infra/docker/neo4j/init:/var/lib/neo4j/import
+    networks:
+      - cb-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:7474/ || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+
+  # 3. Redis In-Memory Cache and Resolution Index
+  redis:
+    image: redis:7-alpine
+    container_name: cb-redis
+    restart: always
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - cb-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # 4. Go Backend Gateway & Modular Monolith
+  backend:
+    build:
+      context: .
+      dockerfile: infra/docker/backend/Dockerfile
+    container_name: cb-backend
+    restart: always
+    env_file:
+      - .env
+    environment:
+      - DB_HOST=postgres
+      - REDIS_HOST=redis
+      - NEO4J_URI=bolt://neo4j:7687
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    volumes:
+      - .:/app
+    networks:
+      - cb-network
+    depends_on:
+      postgres:
+        condition: service_healthy
+      neo4j:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # 5. Next.js Frontend UI Space
+  frontend:
+    build:
+      context: .
+      dockerfile: infra/docker/frontend/Dockerfile
+    container_name: cb-frontend
+    restart: always
+    env_file:
+      - .env
+    ports:
+      - "3000:3000"
+    volumes:
+      - .:/app
+      # Avoid mounting node_modules from host to prevent OS-level compilation conflicts
+      - /app/node_modules
+      - /app/apps/web/node_modules
+    networks:
+      - cb-network
+    depends_on:
+      - backend
+
+  # ----------------------------------------------------------------------------
+  # 6. Admin Debugging Tools (Disabled by default, enabled via --profile debug)
+  # ----------------------------------------------------------------------------
+  adminer:
+    image: adminer:4
+    container_name: cb-adminer
+    ports:
+      - "8081:8080"
+    networks:
+      - cb-network
+    profiles:
+      - debug
+
+  redisinsight:
+    image: redis/redisinsight:2.54.0
+    container_name: cb-redisinsight
+    ports:
+      - "8001:8001"
+    networks:
+      - cb-network
+    profiles:
+      - debug
+
+volumes:
+  postgres_data:
+    driver: local
+  neo4j_data:
+    driver: local
+  redis_data:
+    driver: local
+
+networks:
+  cb-network:
+    driver: bridge
