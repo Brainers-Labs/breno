@@ -64,10 +64,9 @@ func Run() {
 			cfg.Build.BuildTime,
 			cfg.App.Env,
 			cfg.Build.Service,
-			container.DB,
-			container.Config.Redis.Host,
-			container.Config.Redis.Port,
-			container.Config.Neo4j.URI,
+			container.PG,
+			container.Neo4j,
+			container.Redis,
 		)
 		r.Method("GET", "/health", healthHandler)
 	})

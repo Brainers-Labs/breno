@@ -1,0 +1,94 @@
+package sql
+
+const (
+	// Organizations queries
+	OrgInsert = `
+		INSERT INTO organizations (id, name, created_at, updated_at)
+		VALUES ($1, $2, $3, $4)
+		RETURNING id, created_at, updated_at;
+	`
+	OrgGetByID = `
+		SELECT id, name, created_at, updated_at, deleted_at
+		FROM organizations
+		WHERE id = $1 AND deleted_at IS NULL;
+	`
+	OrgUpdate = `
+		UPDATE organizations
+		SET name = $1, updated_at = $2
+		WHERE id = $3 AND deleted_at IS NULL;
+	`
+	OrgDelete = `
+		UPDATE organizations
+		SET deleted_at = $1
+		WHERE id = $2 AND deleted_at IS NULL;
+	`
+
+	// Documents queries
+	DocInsert = `
+		INSERT INTO documents (id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		RETURNING id, created_at, updated_at;
+	`
+	DocGetByID = `
+		SELECT id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at, deleted_at
+		FROM documents
+		WHERE id = $1 AND deleted_at IS NULL;
+	`
+	DocGetByHash = `
+		SELECT id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at, deleted_at
+		FROM documents
+		WHERE content_hash = $1 AND deleted_at IS NULL;
+	`
+	DocListByOrg = `
+		SELECT id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at, deleted_at
+		FROM documents
+		WHERE org_id = $1 AND deleted_at IS NULL
+		ORDER BY created_at DESC;
+	`
+	DocUpdate = `
+		UPDATE documents
+		SET title = $1, storage_path = $2, status = $3, updated_at = $4
+		WHERE id = $5 AND deleted_at IS NULL;
+	`
+	DocDelete = `
+		UPDATE documents
+		SET deleted_at = $1
+		WHERE id = $2 AND deleted_at IS NULL;
+	`
+
+	// Evidence queries
+	EvidenceInsert = `
+		INSERT INTO evidence (id, doc_id, extracted_text, confidence_score, metadata, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		RETURNING id, created_at, updated_at;
+	`
+	EvidenceGetByID = `
+		SELECT id, doc_id, extracted_text, confidence_score, metadata, created_at, updated_at, deleted_at
+		FROM evidence
+		WHERE id = $1 AND deleted_at IS NULL;
+	`
+	EvidenceListByDoc = `
+		SELECT id, doc_id, extracted_text, confidence_score, metadata, created_at, updated_at, deleted_at
+		FROM evidence
+		WHERE doc_id = $1 AND deleted_at IS NULL
+		ORDER BY created_at DESC;
+	`
+	EvidenceDelete = `
+		UPDATE evidence
+		SET deleted_at = $1
+		WHERE id = $2 AND deleted_at IS NULL;
+	`
+
+	// System Configuration queries
+	ConfigSet = `
+		INSERT INTO system_configuration (key, value, description, created_at, updated_at)
+		VALUES ($1, $2, $3, NOW(), $4)
+		ON CONFLICT (key) DO UPDATE
+		SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at;
+	`
+	ConfigGet = `
+		SELECT key, value, description, created_at, updated_at
+		FROM system_configuration
+		WHERE key = $1;
+	`
+)

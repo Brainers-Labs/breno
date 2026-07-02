@@ -1,0 +1,82 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"company-brain/api/internal/domain/entities"
+	"company-brain/api/internal/domain/repositories"
+	"company-brain/api/internal/infrastructure/database/postgres/sql"
+	appErrors "company-brain/api/internal/shared/errors"
+)
+
+type EvidenceRepositoryImpl struct {
+	client *Client
+}
+
+func NewEvidenceRepository(client *Client) repositories.EvidenceRepository {
+	return &EvidenceRepositoryImpl{client: client}
+}
+
+func (r *EvidenceRepositoryImpl) Create(ctx context.Context, ev *entities.Evidence) error {
+	ev.CreatedAt = time.Now()
+	ev.UpdatedAt = time.Now()
+
+	err := r.client.Pool.QueryRow(ctx, sql.EvidenceInsert,
+		ev.ID, ev.DocID, ev.ExtractedText, ev.ConfidenceScore, ev.Metadata, ev.CreatedAt, ev.UpdatedAt,
+	).Scan(&ev.ID, &ev.CreatedAt, &ev.UpdatedAt)
+	if err != nil {
+		return fmt.Errorf("failed to create evidence record: %w", err)
+	}
+	return nil
+}
+
+func (r *EvidenceRepositoryImpl) GetByID(ctx context.Context, id string) (*entities.Evidence, error) {
+	var ev entities.Evidence
+	err := r.client.Pool.QueryRow(ctx, sql.EvidenceGetByID, id).Scan(
+		&ev.ID, &ev.DocID, &ev.ExtractedText, &ev.ConfidenceScore, &ev.Metadata, &ev.CreatedAt, &ev.UpdatedAt, &ev.DeletedAt,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, appErrors.ErrNotFound
+		}
+		return nil, fmt.Errorf("query evidence failed: %w", err)
+	}
+	return &ev, nil
+}
+
+func (r *EvidenceRepositoryImpl) ListByDocument(ctx context.Context, docID string) ([]*entities.Evidence, error) {
+	rows, err := r.client.Pool.Query(ctx, sql.EvidenceListByDoc, docID)
+	if err != nil {
+		return nil, fmt.Errorf("query evidence list failed: %w", err)
+	}
+	defer rows.Close()
+
+	var evidenceList []*entities.Evidence
+	for rows.Next() {
+		var ev entities.Evidence
+		err := rows.Scan(
+			&ev.ID, &ev.DocID, &ev.ExtractedText, &ev.ConfidenceScore, &ev.Metadata, &ev.CreatedAt, &ev.UpdatedAt, &ev.DeletedAt,
+		)
+		if err != nil {
+			return nil, err
+		}
+		evidenceList = append(evidenceList, &ev)
+	}
+	return evidenceList, nil
+}
+
+func (r *EvidenceRepositoryImpl) Delete(ctx context.Context, id string) error {
+	deletedAt := time.Now()
+	cmdTag, err := r.client.Pool.Exec(ctx, sql.EvidenceDelete, deletedAt, id)
+	if err != nil {
+		return fmt.Errorf("failed to delete evidence record: %w", err)
+	}
+	if cmdTag.RowsAffected() == 0 {
+		return appErrors.ErrNotFound
+	}
+	return nil
+}

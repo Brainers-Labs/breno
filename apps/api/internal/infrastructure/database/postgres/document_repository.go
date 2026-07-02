@@ -1,0 +1,125 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"company-brain/api/internal/domain/entities"
+	"company-brain/api/internal/domain/repositories"
+	"company-brain/api/internal/infrastructure/database/postgres/sql"
+	appErrors "company-brain/api/internal/shared/errors"
+)
+
+type DocumentRepositoryImpl struct {
+	client *Client
+}
+
+func NewDocumentRepository(client *Client) repositories.DocumentRepository {
+	return &DocumentRepositoryImpl{client: client}
+}
+
+func (r *DocumentRepositoryImpl) Create(ctx context.Context, doc *entities.Document) error {
+	doc.CreatedAt = time.Now()
+	doc.UpdatedAt = time.Now()
+
+	err := r.client.Pool.QueryRow(ctx, sql.DocInsert,
+		doc.ID, doc.OrgID, doc.SourceID, doc.Title, doc.ContentHash, doc.StoragePath, doc.Status, doc.CreatedAt, doc.UpdatedAt,
+	).Scan(&doc.ID, &doc.CreatedAt, &doc.UpdatedAt)
+	if err != nil {
+		return fmt.Errorf("failed to create document record: %w", err)
+	}
+	return nil
+}
+
+func (r *DocumentRepositoryImpl) GetByID(ctx context.Context, id string) (*entities.Document, error) {
+	var doc entities.Document
+	err := r.client.Pool.QueryRow(ctx, sql.DocGetByID, id).Scan(
+		&doc.ID, &doc.OrgID, &doc.SourceID, &doc.Title, &doc.ContentHash, &doc.StoragePath, &doc.Status, &doc.CreatedAt, &doc.UpdatedAt, &doc.DeletedAt,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, appErrors.ErrNotFound
+		}
+		return nil, fmt.Errorf("query document failed: %w", err)
+	}
+	return &doc, nil
+}
+
+func (r *DocumentRepositoryImpl) GetByHash(ctx context.Context, hash string) (*entities.Document, error) {
+	var doc entities.Document
+	err := r.client.Pool.QueryRow(ctx, sql.DocGetByHash, hash).Scan(
+		&doc.ID, &doc.OrgID, &doc.SourceID, &doc.Title, &doc.ContentHash, &doc.StoragePath, &doc.Status, &doc.CreatedAt, &doc.UpdatedAt, &doc.DeletedAt,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, appErrors.ErrNotFound
+		}
+		return nil, fmt.Errorf("query document hash failed: %w", err)
+	}
+	return &doc, nil
+}
+
+func (r *DocumentRepositoryImpl) ListByOrg(ctx context.Context, orgID string) ([]*entities.Document, error) {
+	rows, err := r.client.Pool.Query(ctx, sql.DocListByOrg, orgID)
+	if err != nil {
+		return nil, fmt.Errorf("query documents list failed: %w", err)
+	}
+	defer rows.Close()
+
+	var documents []*entities.Document
+	for rows.Next() {
+		var doc entities.Document
+		err := rows.Scan(
+			&doc.ID, &doc.OrgID, &doc.SourceID, &doc.Title, &doc.ContentHash, &doc.StoragePath, &doc.Status, &doc.CreatedAt, &doc.UpdatedAt, &doc.DeletedAt,
+		)
+		if err != nil {
+			return nil, err
+		}
+		documents = append(documents, &doc)
+	}
+	return documents, nil
+}
+
+// ListByOrgPaginated implements cursor pagination stubs
+func (r *DocumentRepositoryImpl) ListByOrgPaginated(ctx context.Context, orgID string, cursor string, limit int) ([]*entities.Document, string, error) {
+	// Temporarily fallback to simple listing during Hackathon MVP phase
+	docs, err := r.ListByOrg(ctx, orgID)
+	if err != nil {
+		return nil, "", err
+	}
+	
+	// Stub return parameters for next cursor
+	nextCursor := ""
+	if len(docs) > 0 {
+		nextCursor = docs[len(docs)-1].CreatedAt.Format(time.RFC3339)
+	}
+	
+	return docs, nextCursor, nil
+}
+
+func (r *DocumentRepositoryImpl) Update(ctx context.Context, doc *entities.Document) error {
+	doc.UpdatedAt = time.Now()
+	cmdTag, err := r.client.Pool.Exec(ctx, sql.DocUpdate, doc.Title, doc.StoragePath, doc.Status, doc.UpdatedAt, doc.ID)
+	if err != nil {
+		return fmt.Errorf("failed to update document record: %w", err)
+	}
+	if cmdTag.RowsAffected() == 0 {
+		return appErrors.ErrNotFound
+	}
+	return nil
+}
+
+func (r *DocumentRepositoryImpl) Delete(ctx context.Context, id string) error {
+	deletedAt := time.Now()
+	cmdTag, err := r.client.Pool.Exec(ctx, sql.DocDelete, deletedAt, id)
+	if err != nil {
+		return fmt.Errorf("failed to delete document record: %w", err)
+	}
+	if cmdTag.RowsAffected() == 0 {
+		return appErrors.ErrNotFound
+	}
+	return nil
+}

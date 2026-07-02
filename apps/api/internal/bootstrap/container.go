@@ -1,61 +1,103 @@
 package bootstrap
 
 import (
-	"database/sql"
 	"fmt"
-	"log/slog"
-	"time"
 
 	"company-brain/api/internal/config"
+	"company-brain/api/internal/domain/repositories"
+	"company-brain/api/internal/infrastructure/database/neo4j"
+	"company-brain/api/internal/infrastructure/database/postgres"
+	"company-brain/api/internal/infrastructure/database/redis"
 	"company-brain/api/internal/logger"
-	_ "github.com/lib/pq"
 )
 
 // Container holds global dependency fields wired on startup
 type Container struct {
-	Config *config.Config
-	DB     *sql.DB
+	Config       *config.Config
+	PG           *postgres.Client
+	Neo4j        *neo4j.Client
+	Redis        *redis.Client
+	RepoRegistry *repositories.Registry
 }
 
-// NewContainer initializes and maps all backend dependencies
+// NewContainer initializes and maps all backend database and repository dependencies
 func NewContainer(cfg *config.Config) (*Container, error) {
 	log := logger.Log()
-	
-	// 1. Initialize PostgreSQL Connection Pool
-	connStr := fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=disable",
-		cfg.DB.Host, cfg.DB.Port, cfg.DB.User, cfg.DB.Password, cfg.DB.Name)
-		
-	log.Info("Initializing PostgreSQL connection pool...", slog.String("host", cfg.DB.Host))
-	db, err := sql.Open("postgres", connStr)
+
+	// 1. Initialize PostgreSQL Client Connection Pool
+	pgClient, err := postgres.NewClient(cfg, log)
 	if err != nil {
-		return nil, fmt.Errorf("failed to open database pool: %w", err)
+		return nil, fmt.Errorf("failed to connect to postgres: %w", err)
 	}
 
-	// Set connection pool parameters
-	db.SetMaxOpenConns(25)
-	db.SetMaxIdleConns(5)
-	db.SetConnMaxLifetime(5 * time.Minute)
+	// 2. Run Database Migrations on Startup
+	log.Info("Running PostgreSQL schema migrations...")
+	if err := postgres.RunMigrations(pgClient, log); err != nil {
+		pgClient.Close()
+		return nil, fmt.Errorf("failed to execute postgres database migrations: %w", err)
+	}
 
-	// Validate connectivity
-	if err := db.Ping(); err != nil {
-		log.Warn("Failed to establish active postgres ping. Database might be booting.", slog.Any("error", err))
-	} else {
-		log.Info("PostgreSQL connection pool verified successfully.")
+	// 3. Initialize Neo4j Client Connection Manager
+	neoClient, err := neo4j.NewClient(cfg, log)
+	if err != nil {
+		pgClient.Close()
+		return nil, fmt.Errorf("failed to connect to neo4j: %w", err)
+	}
+
+	// 4. Initialize Redis Client Connection Manager
+	redisClient, err := redis.NewClient(cfg, log)
+	if err != nil {
+		pgClient.Close()
+		neoClient.Close()
+		return nil, fmt.Errorf("failed to connect to redis: %w", err)
+	}
+
+	// 5. Instantiate Repositories mapping interface segregation rules
+	orgRepo := postgres.NewOrganizationRepository(pgClient)
+	docRepo := postgres.NewDocumentRepository(pgClient)
+	evRepo := postgres.NewEvidenceRepository(pgClient)
+	configRepo := postgres.NewConfigurationRepository(pgClient)
+	graphRepo := neo4j.NewKnowledgeGraphRepository(neoClient)
+	cacheRepo := redis.NewCacheRepository(redisClient)
+
+	// 6. Bind into centralized Repository Registry to simplify DI constructor noise
+	repoRegistry := &repositories.Registry{
+		OrgRepo:    orgRepo,
+		DocRepo:    docRepo,
+		EvRepo:     evRepo,
+		GraphRepo:  graphRepo,
+		CacheRepo:  cacheRepo,
+		ConfigRepo: configRepo,
 	}
 
 	container := &Container{
-		Config: cfg,
-		DB:     db,
+		Config:       cfg,
+		PG:           pgClient,
+		Neo4j:        neoClient,
+		Redis:        redisClient,
+		RepoRegistry: repoRegistry,
 	}
 
+	log.Info("Dependency Injection Container initialized successfully")
 	return container, nil
 }
 
-// Close releases connection pool handles
+// Close releases connection pool handles across all datastores
 func (c *Container) Close() {
 	log := logger.Log()
-	if c.DB != nil {
-		log.Info("Closing PostgreSQL connection pool...")
-		_ = c.DB.Close()
+	
+	if c.Redis != nil {
+		log.Info("Releasing Redis connection resources...")
+		c.Redis.Close()
+	}
+	
+	if c.Neo4j != nil {
+		log.Info("Releasing Neo4j connection resources...")
+		c.Neo4j.Close()
+	}
+	
+	if c.PG != nil {
+		log.Info("Releasing PostgreSQL connection resources...")
+		c.PG.Close()
 	}
 }

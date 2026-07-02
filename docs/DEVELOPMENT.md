@@ -152,3 +152,19 @@ const { showToast } = useUI();
 showToast("success", "Ingestion completed successfully!");
 ```
 The state provider renders a fixed notification list overlay (`fixed bottom-6 right-6 z-toast`) that automatically dispatches checks, mounts toast components, and auto-dismisses after 4 seconds.
+
+---
+
+## 6. Persistence & Database Strategy
+
+### Soft Delete Strategy
+To preserve organizational history and maintain strict citation links for evidence-backed AI queries, we enforce a selective soft delete strategy:
+*   **Soft Deleted Tables (`deleted_at IS NULL` indices)**:
+    *   `organizations`, `users`, `knowledge_sources`, `documents`, `evidence`.
+    *   **Rationale**: Deleting a document or evidence node must not break existing AI response citation hashes. By soft-deleting, we retain the record under a `deleted_at` timestamp flag and exclude it from active RAG queries, while preserving integrity audit checks.
+*   **Hard Deleted Tables**:
+    *   `processing_jobs`, `audit_logs`, `system_configuration`.
+    *   **Rationale**: Job logs and audit trails require physical state deletions or cleanups on task resets. Configurations are directly replaced or overwritten.
+
+### Repository Registry and Dependency Injection
+Rather than injecting repositories individually, we consolidate all repository adapters into a unified `repositories.Registry` struct inside `internal/bootstrap/container.go`. This minimizes DI constructor signatures across domain service layers and simplifies backend bootstrap flows.
