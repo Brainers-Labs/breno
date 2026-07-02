@@ -1,0 +1,74 @@
+Company Brain — Technology Stack Selection Specification
+Definitive Technical Standards and Alignment Matrix for the 7-Day Hackathon Build
+1. Executive Strategic Context
+To maximize engineering velocity and eliminate architectural debates during execution, this document freezes every layer of the Company Brain technical architecture. Components are chosen strictly for high throughput, local reproducibility via containerization, and out-of-the-box compatibility with AI extraction frameworks. No technological deviations are permitted through the 7-day milestone journey.
+2. Definitive Tech Stack & Architecture Alignment Matrix
+Architectural Layer
+Selected Technology Standard
+Strategic Operational Rationale
+Evaluated Alternatives
+Rejection Justification Context
+Frontend Core Framework
+Next.js 15 (App Router) / React 19 / TypeScript
+Provides optimized server-side rendering for initialization states alongside rapid client-side hydration. Enforces native type-safety boundaries.
+Vite + SPA React
+Bypasses routing complexity; unified full-stack monorepo readiness.
+Backend Core Architecture
+Go (Golang 1.26+) with chi Router
+Ultra-low memory footprint, fast execution compilation speed, and stellar native concurrency model via goroutines for chunk parsing.
+Node.js / Python
+Go matches the engineering standards required for concurrent pipeline synthesis without interpreter lag.
+AI Platform Provider
+DeepSeek-V3 / Qwen-2.5-72B via OpenAI SDK
+High-performance reasoning and code execution benchmarks with cost-effective context windows. Fully supports strict JSON schemas.
+Local Llama 3.2
+Cloud API ensures rapid scale validation without GPU resource bottlenecks.
+Graph Network Store
+Neo4j Community Edition (Cypher Engine)
+Native property graph database layout optimized for recursive multi-hop traversals, lineage mapping, and semantic link querying.
+PostgreSQL ltree / NetworkX
+Relational databases fail to dynamically scale complex relational paths with high execution velocity.
+Relational Index & Snapshots
+PostgreSQL 17
+Serves as the absolute source of truth for raw document storage, chunk logging, file status, metadata tracking, and citation evidence rows.
+SQLite
+Lacks robust concurrent execution and advanced JSON processing capabilities.
+Dense Vector Space Store
+Qdrant Vector Database
+High-speed semantic similarity matching, native payload filtering options, and straightforward integration paths via standard REST APIs.
+pgvector extension
+Dedicated vector databases handle rapid multi-tenant or multi-document recall with lower execution latency.
+High-Speed Caching Layer
+Redis (In-Memory Key-Value)
+Caches sub-graph query summaries, prompt responses, and operational metadata keys to slash latency and shield model API limits.
+In-Memory Map
+Redis provides persistence states and cross-service atomic synchronization boundaries out of the box.
+Object & Document Store
+MinIO (S3 Compatible API Storage)
+Local, developer-hosted object store layout simulating an AWS S3 production environment for file ingestion tracking.
+Local File System Paths
+MinIO ensures production-ready code paths without scattering loose file pointers locally.
+Component Visual Canvas
+React Flow / Tailwind CSS
+Enforces polished, interactive visual UI layout controls for rendering responsive node nodes and drag-and-drop link boundaries smoothly.
+D3.js raw layouts
+D3 requires intensive DOM orchestration configuration debt; React Flow works directly with React state trees.
+Containerization & Orchestration
+Docker Compose v2
+Declares all multi-database networks and services locally. Ensures a one-command repository clone to startup workflow.
+Local native installation
+Prevents single-point developer environment drift and runtime version collisions across team pods.
+Interface & Styling Library
+Shadcn/ui / Radix UI Primitive Arrays
+Provides zero-styled accessible components out-of-the-box. Easily extended using utility-first Tailwind classes.
+Material UI (MUI)
+MUI enforces massive bundle footprints and rigid theme wrappers that delay fast custom configurations.
+3. Unified API Styles & Communication Controls
+1. Client-to-Server Communication: RESTful APIs utilizing strict JSON payloads ensure lightning-fast debugging and straight-line validation flows. 2. Server-to-AI Interfacing: Standard OpenAI SDK wrapper interfaces guarantee a drop-in migration path between top-tier cloud models and open-source models. 3. Database Connectivity: Go native sql drivers for PostgreSQL, official Neo4j Cypher drivers, and native gRPC/REST clients for Qdrant.
+4. Mandated Developer Tooling Standards
+State Management Framework: Zustand (React Client Side Space) — Minimal footprint, zero boilerplates, high speed sync loops.
+CI / CD Continuous Actions: GitHub Actions workflows triggering automated build verification loops, executing 'go test' and Next.js compiler passes.
+Formatting & Linting Blocks: Go: 'gofmt' and 'golangci-lint' presets. TypeScript: Biome.js or ESLint + Prettier to guarantee clean pull requests.
+Package Management Vectors: Go: Native go.mod tooling channels. TypeScript / Next: pnpm package management for accelerated cache resolution.
+5. Strict Architectural Anti-Drift Policy
+By finalizing this matrix, the engineering organization signs off on a hard architectural freeze. No dependency changes, alternative database installations, or alternative design system overlays are authorized over the 7-day hackathon sprint. All components must be initiated via the global Docker Compose configuration to prevent 'works on my machine' environmental drift.

@@ -1,0 +1,40 @@
+Company Brain — MVP User Stories & Acceptance Criteria
+Strategic Product Requirements Mapping for Hackathon Alignment
+1. Executive Framing
+This document establishes the user stories, implementation targets, and explicit acceptance criteria governing the 7-day Company Brain MVP build. These criteria directly format backend data models, frontend layouts, and AI pipeline constraints.
+2. Core User Stories & Acceptance Criteria Matrix
+Identifier & Title
+User Story (Role / Action / Value)
+Explicit Acceptance Criteria
+US-01: Data Ingestion
+As a Tech Founder/Manager, I want to upload raw text datasets (Slack exports, transcripts, git commits), So that I can centralize fragmented organizational communications.
+1. Drag-and-drop file upload accepts .txt, .json, and markdown files. 2. Ingestion pipeline provides an instant asynchronous loading indicator. 3. File payload is safely partitioned and buffered into database staging layers.
+US-02: Brain Extraction
+As an Engineering Leader, I want the AI engine to automatically distill entities from uploaded raw texts, So that tribal knowledge is structurally classified into distinct components.
+1. Process button executes Qwen/OpenAI structured JSON payload schemas. 2. Accurately flags People, Projects, Decisions, Risks, Actions, and Tech. 3. Extracted items dynamically increment the UI 'Knowledge Score' matrix.
+US-03: Graph Generation
+As a Software Architect, I want extracted entities to automatically link semantic relationships inside a graph, So that hidden systems or organizational dependencies are structurally preserved.
+1. Pipeline automatically seeds directional Neo4j edge links. 2. Handles standard relationship mapping (e.g., PERSON -> OWNS -> TECHNOLOGY). 3. Deduplicates entities sharing identical lexical names or references contextually.
+US-04: Natural Language RAG
+As a Software Engineer, I want to ask open-ended questions like 'Why was Feature X delayed?', So that I can query context without hunting through static document lists.
+1. Search query input provides rapid autocomplete or immediate execution triggers. 2. GraphRAG pipeline navigates node-links alongside text snippets for full context. 3. Returns clean markdown responses directly answering 'Who', 'What', and 'Why'.
+US-05: Verifiable Evidence
+As a Hackathon Judge, I want to see explicit source file references alongside every generated text summary, So that I can verify the response is accurate and hallucination-free.
+1. Generated AI summaries embed interactive, highlighted citation text badges. 2. Clicking a citation opens a modal overlay showing the exact original source file text snippet. 3. Source telemetry tracks source origin (e.g., Slack filename, line reference).
+US-06: Interactive UI Visualization
+As an Engineering Manager, I want to explore the synthesized knowledge via an interactive node-graph, So that I can visually discover how people, code, and risks connect.
+1. Renders complete graphical maps on a canvas utilizing React Flow components. 2. Nodes are distinctly color-coded according to entity categories. 3. Clicking a structural node updates side panels with detail fields and connecting routes.
+US-07: Relational Exploration
+As a Technical Director, I want to drill down into a specific project node to see all associated code repositories, engineers, and past blockers, So that I can identify single-point-of-failure dependencies instantly.
+1. Side panel list isolates adjacent structural linkages instantly. 2. Cross-linking allows rapid jumps between related entities (e.g., Person to Project). 3. Traversal handles multi-depth dependency mapping seamlessly.
+US-08: Chronological Timeline
+As a CTO, I want to view a chronological log of major system milestones and shift markers, So that I can trace the entire history of architectural modifications.
+1. Separate timeline panel renders events in linear chronological order. 2. Cards isolate the date, associated project, and specific decision text. 3. Clicking an event automatically focalizes that node inside the main canvas view.
+US-09: Skill/Expertise Profiler
+As an Engineering Lead, I want to view a specific person's node to identify their technical specialties and historical contributions, So that I know who to contact for specialized technical problems.
+1. Person node side view highlights extracted technology nodes linked to them. 2. Quantifies contribution scale based on the density of associated data sources. 3. Highlights ownership status on primary project objects.
+US-10: Strategic Risk Ledger
+As a Startup Founder, I want to view a dedicated view of unresolved technical risks and project obstacles, So that I can prioritize mitigations before they delay critical deliveries.
+1. Top-level summary module counts and highlights all open risk entities. 2. Each risk card displays the root cause, linked project, and owner details. 3. Includes clear validation indicators mapping historical source records.
+3. Implementation Controls
+These 10 user stories dictate the complete functional boundary of the hackathon build. During developer prompting on Days 2-5, no additional capabilities may be introduced to safeguard delivery velocity. A story is formally accepted only when its matching frontend components successfully validate backend database schema indices.

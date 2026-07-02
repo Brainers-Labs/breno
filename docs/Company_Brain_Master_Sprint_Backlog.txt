@@ -1,0 +1,40 @@
+Company Brain — Sprint Backlog & Master Execution Plan
+Operational Milestones, Task Priority Matrix, and Command Center Dashboard
+1. Executive Execution Framework
+This specification maps the high-level Product Requirements Document (PRD) into daily sprint backlogs governing the 7-day hackathon sprint. Execution is tracked via specific quality-gated epics and a rigid Priority Matrix ensuring development stays locked strictly on delivery. Every day features an immutable exit criterion that must clear prior to opening subsequent code pipelines.
+2. Master Task Priority Matrix & Day-by-Day Epics
+Epic Block & Timeline
+Detailed Technical Tasks & Deliverable Scope
+Priority Tier Tag
+Epic 1: Foundation (Day 2)
+Initialize Monorepo paths; write multi-database Docker Compose configurations linking Postgres, Neo4j, Redis, and MinIO; scaffold Go/Chi router API with an immutable global configuration matrix and verify health endpoints.
+🔴 Critical (Must Complete)
+Epic 2: Ingestion (Day 2-3)
+Implement secure multipart form-data parser handlers for uploading raw text streams; construct data validations for text/markdown formats; initialize PostgreSQL staging tables and transaction hooks.
+🔴 Critical (Must Complete)
+Epic 3: AI Engine (Day 3)
+Build extraction service pipelines leveraging strict JSON schemas; instruct LLM layers to isolate canonical entities (People, Projects, Actions, Decisions, Risks, Tech) and return confidence scoring.
+🔴 Critical (Must Complete)
+Epic 4: Graph Sync (Day 3-4)
+Synthesize relational metadata indices into Cypher network mutation actions; write automated node and edge generation parameters into Neo4j graph storage with contextual de-duplication.
+🔴 Critical (Must Complete)
+Epic 5: Ask Brain (Day 4-5)
+Construct combined hybrid search: parallel Vector similarity + Cypher sub-graph traversals; compile evidence text maps and pipe to structured prompt orchestrators for streamed markdown answers.
+🔴 Critical (Must Complete)
+Epic 6: Frontend UI (Day 4-5)
+Build presentation views based on design tokens: Dashboard, Ingestion console, real-time Loading timelines, Ask Brain canvas panels, and interactive node graphs via React Flow integrations.
+🔴 Critical (Must Complete)
+Epic 7: Integration (Day 5-6)
+Perform full end-to-end routing links connecting frontend components directly to Go API gateways; connect backend data layers to graph queries; construct global error boundaries and state caches.
+🔴 Critical (Must Complete)
+Epic 8: Refinement (Day 6)
+Execute visual layout optimization passes; clear empty view states; inject smooth 200ms transitions; run performance audits targeting sub-300ms database reads and 60 FPS graph renders.
+🟡 Important (Time Permitting)
+Epic 9: Demo Prep (Day 7)
+Execute total system smoke tests; lock clean mock benchmark datasets; write precise presentation scripts; compile the project pitch deck; complete technical architecture documentation and repo READMEs.
+🔴 Critical (Must Complete)
+3. Chronological Exit Criteria & Roll-Over Guardrails
+To survive the hackathon constraints without shipping broken modules, the engineering team enforces strict daily exit milestones: • Day 2 Exit Milestone: Running 'docker compose up' initializes and links all database and core API networks flawlessly. • Day 3 Exit Milestone: Upload pipeline completes text chunk parses and returns correct structural JSON extractions. • Day 4 Exit Milestone: Extracted entities write directly into Neo4j graph storage and compute relational edge networks. • Day 5 Exit Milestone: GraphRAG execution streams text answers alongside inline relational citation badges. • Day 6 Exit Milestone: Complete presentation UI integrates seamlessly with backend endpoints with stable error boundaries. • Day 7 Exit Milestone: Verification script runs without failure over the baseline sample dataset, ready for live review.  Rule of Roll-Over: Unfinished tasks automatically freeze subsequent features from starting. Resolving the active milestone takes immediate precedence over secondary feature pipelines.
+4. Hackathon Command Center Dashboard Overview
+The engineering lead maintains an isolated single-page tracking framework to evaluate development velocity every 4 hours. This dashboard provides instant clarity on outstanding risks and resource allocations:
+================================================================================                  HACKATHON COMMAND CENTER — STATUS OVERVIEW                      ================================================================================ • Current Day Phase : Day 1 Foundations     • Demo Readiness Core Index : 15% • Active Objective  : Lock Architecture Specs  • Outstanding Critical Tasks: 0 -------------------------------------------------------------------------------- [ CORE SPRINT VELOCITY TRACKING ] ⬜ Epic 1: Project Foundation        ──> Status: Scaffolding Complete (Day 2 Target) ⬜ Epic 2: Data Ingestion Storage     ──> Status: Pending Ingestion (Day 2-3 Target) ⬜ Epic 3: AI Extraction Pipeline    ──> Status: Schemas Locked (Day 3 Target) ⬜ Epic 4: Knowledge Graph Builders  ──> Status: Ontology Frozen (Day 3-4 Target) ⬜ Epic 5: Ask Brain GraphRAG Engine  ──> Status: Logic Approved (Day 4-5 Target) ⬜ Epic 6: Presentation Front UI     ──> Status: Tokens Assigned (Day 4-5 Target) -------------------------------------------------------------------------------- [ ACTIVE SYSTEM RISK MATRICES ] • High Latency Risk: Model API token generation delays stream chunks during GraphRAG.   --> Mitigation: Enforce strict sub-graph caching rules inside memory Redis spaces. • Entity Drift Risk: AI models generating alternative naming properties across logs.   --> Mitigation: Bind execution prompts directly to the Canonical Ontology (COS). ================================================================================

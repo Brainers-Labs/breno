@@ -1,0 +1,26 @@
+{
+  "name": "company-brain-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Company Brain — AI-Native Organizational Intelligence Platform",
+  "scripts": {
+    "dev:web": "pnpm --filter web dev",
+    "build:web": "pnpm --filter web build",
+    "start:web": "pnpm --filter web start",
+    "lint:web": "pnpm --filter web lint",
+    "dev:api": "cd apps/api && go run cmd/server/main.go",
+    "build:api": "cd apps/api && go build -o bin/api cmd/server/main.go",
+    "test:api": "cd apps/api && go test ./...",
+    "infra:up": "docker compose -f infra/docker/docker-compose.yml up -d",
+    "infra:down": "docker compose -f infra/docker/docker-compose.yml down",
+    "infra:logs": "docker compose -f infra/docker/docker-compose.yml logs -f"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=9.0.0"
+  },
+  "packageManager": "pnpm@9.4.0",
+  "devDependencies": {
+    "typescript": "^5.0.0"
+  }
+}

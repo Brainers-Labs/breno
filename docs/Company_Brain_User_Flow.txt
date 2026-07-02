@@ -1,0 +1,40 @@
+Company Brain — MVP User Flow & Journey Architecture
+Optimizing the First-Time Judge Experience to the 'Wow' Moment in Under 120 Seconds
+1. Executive Journey Strategy
+To ensure maximum product valuation during hackathon judging, the user journey must bypass all standard onboarding friction. This specification eliminates traditional authentication blocks and guides a first-time judge through a linear upload-to-insight pipeline designed to deliver an explainable 'Wow' moment within 2 minutes of workspace initialization.
+2. Operational User Journey Stages
+Journey Stage
+Target Component View
+System Processing & Core Action
+Immediate User Feedback Target
+Stage 1: Entry Point
+Landing Page / App Root Layout
+User arrives at a clean workspace split-view without signup banners. Left pane contains the live contextual playground console; right pane contains a prominent drag-and-drop ingestion field with pre-bundled sample dataset triggers.
+As a user, I can instantly see the application's layout and immediately interact with the system without completing form boundaries.
+Stage 2: Core Action
+Asynchronous Ingestion Console
+User drags a raw text file (e.g., historical Slack engineering logs combined with transcript fragments) onto the drop target, or clicks 'Load Hackathon Sample Document Array'.
+System catches the upload payload, generates an instantaneous contextual file upload badge, and streams real-time log indicators to show parsing status.
+Stage 3: Graph Build
+Real-Time Visualization Canvas
+As background parser pipelines map entity extractions, node elements dynamically expand out onto a live React Flow chart in the visualization interface.
+User experiences visual confirmation that their flat strings are actively compiling into an organized spatial entity web. The global 'Knowledge Score' matrix increments seamlessly.
+Stage 4: Interrogation
+Verified Natural Language Query
+User moves focus to the 'Ask Brain' command prompt input field and types a contextual operational query (e.g., 'Show everything explaining the auth migration block').
+The interface transitions into a conversational streaming view. GraphRAG traversal paths compile semantic context directly behind the text input.
+Stage 5: The 'Wow' Moment
+Evidence-Backed Synthesized Resolution
+The UI streams a crisp markdown summary answering 'Who', 'What', and 'Why' with absolute certainty. Critically, the summary text features inline highlighted citation badges.
+Clicking a citation badge triggers an immediate modal overlay displaying the exact raw context file snippet from the source upload, removing AI hallucination variables entirely.
+Stage 6: Further Drilldown
+Relational Canvas Exploration
+User clicks a node directly on the structural visual graph canvas or a link card within the side pane matrix layout.
+The interactive canvas automatically shifts focus to center the target node element, expanding contextual property files, dependency timelines, and cross-linked expertise fields immediately.
+3. Critical Path Exceptions & Exception Rules
+Ingestion Format Error
+Trigger: User uploads an unsupported binary data file payload (e.g., .zip, .png). Resolution: File drop field shifts to an amber border state, displays a clear inline error card ('Unsupported format: Pls provide plaintext, .json, or markdown files'), and automatically falls back to highlighting the 'Use Hackathon Sample Set' fallback trigger option safely.
+AI Platform Pipeline Timeout
+Trigger: External model API connectivity suffers latency bottlenecks or timeout thresholds. Resolution: An inline alert banner offers a localized query retry option while utilizing cached entity snapshots, ensuring the frontend canvas does not freeze or show an empty, generic error page during judge testing.
+4. Verification Timeline Constraints
+Success Target: A first-time hackathon reviewer must progress seamlessly from landing on the root page, executing a sample file parsing workflow, seeing a localized node graph generate, submitting an engine query, and checking original inline file citations in under 120 seconds without encountering a single empty structural view or system configuration blocker.

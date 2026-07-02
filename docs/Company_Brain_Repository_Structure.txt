@@ -1,0 +1,40 @@
+Company Brain — Monorepo Architecture & Repository Structure
+Definitive Folder Layout, Directory Responsibilities, and Naming Standards for AI Agents
+1. Strategic Repository Strategy
+To maximize synchronization velocity and prevent context fragmentation between the frontend, backend, AI orchestration layer, and declarative infrastructure code, Company Brain utilizes a unified, single-repository Monorepo structure. This architecture guarantees atomic commits, uniform dependencies, and a single source of truth that permits autonomous AI coding agents (e.g., Cursor, Claude Code) to perform features across architectural boundaries without encountering environmental drift.
+2. Master Directory Layout & Mapping Architecture
+company-brain/ ├── apps/ │   ├── web/                    # Next.js 15 + TypeScript Frontend UI Space │   └── api/                    # Go / chi Router Backend HTTP API Engine ├── services/ │   ├── ingestion/              # Ingestion Buffering & Multipart Form Parsers │   ├── extraction/             # LLM Structured Output JSON Extractor Pipelines │   └── reasoning/              # GraphRAG Engine, Sub-graph Search, & Assembly ├── packages/ │   ├── db/                     # Shared Database Driver Connection Pool Managers │   ├── types/                  # Core Cross-Language Contract Data Model Structs │   └── config/                 # Centralized Env and System Constraint Rules ├── docs/ │   ├── architecture/           # C4 Diagrams & High-Level Conceptual Specs │   └── specifications/         # Frozen PRDs, Flow Diagrams, & Tech Matrices ├── prompts/ │   ├── 00-master/              # Global Core AI Context & Constraints Profiles │   ├── 02-backend/             # SQL / Cypher Generator Ingestion Templates │   └── 04-ai/                  # Entity Extraction Schema Specification Files ├── infra/ │   └── docker/                 # Container Manifests & Multi-DB Compose Environment └── datasets/     └── sample/                 # Hackathon Testing Target Flat Corporate Strings
+3. Explicit Directory Responsibility Assignments
+Subdirectory Path
+Core System Responsibility
+Detailed Functional & Implementation Scope
+apps/web/
+Frontend Application Interface
+Hosts the complete presentation layout, React Flow canvas interactive node graphs, Zustand client state caches, Tailwind layouts, and responsive ingestion drag-and-drop consoles.
+apps/api/
+Backend Gateway Entry
+Handles HTTP routing, endpoint schema translation layer, global cross-origin resource sharing (CORS), error catching middleware, and initialization mapping calls.
+services/*
+Isolated Core Domain Workers
+Contains the internal micro-services. Includes 'ingestion' payload buffers, 'extraction' data structure mapping routines via cloud LLM bindings, and the internal GraphRAG query compilation framework.
+packages/*
+Shared Local Module Ecosystems
+Eliminates code duplication by encapsulating shared assets. Houses driver configurations for Postgres, Neo4j, and Qdrant alongside centralized language type schemas.
+docs/
+The Architectural Constitution
+The mandatory space for system documentation, C4 design assets, state schemas, and user sequence guides. No code compilation occurs here.
+prompts/
+The Prompt Engineering Library
+Treats prompt design as core source code. Organizes prompt structures sequentially across folders, inheriting master parameters down to feature-level scripts.
+infra/
+Environment Declarations Space
+Contains localized multi-service configuration code. Packs individual Dockerfiles and a master Docker Compose matrix orchestration file linking databases together.
+datasets/
+Ingestion Benchmarks / Raw Logs
+Houses local flat corporate signal data sheets (mocked Slack data, logs, transcripts) utilized by developers to run and benchmark extraction accuracy cycles.
+4. Mandated Naming Conventions & Code Rules
+Directory & File Cases: All folders and general file resources must align strictly with 'kebab-case' naming conventions (e.g., entity-extraction-service.go, React components use PascalCase (e.g., InteractiveCanvas.tsx).
+Backend File Isolation (Go): Go components match strict snake_case layouts matching language idiomatic parameters, and tests must reside directly side-by-side with target logic utilizing standard '_test.go' extensions.
+Mandatory README Policy: Every major top-level subdirectory is required to hold an active README.md charting its layout definitions, local environment variables, dependencies, and code boundaries to block drift.
+5. Strict Anti-Drift Architecture Enforcement
+By freezing this Monorepo mapping blueprint, developers and AI code-generation agents are blocked from introducing loose top-level root subdirectories or misplacing business logic. Any newly spawned service model must map into 'services/', cross-language integration protocols must land in 'packages/types/', and automated code scaffolds must immediately look for configurations inside 'packages/config/'.

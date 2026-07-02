@@ -1,0 +1,38 @@
+Company Brain — Hackathon Product Requirements Document (PRD)
+The Single Source of Truth for the 7-Day MVP Build Framework
+1. Executive Summary & Vision
+Company Brain is an AI-powered organizational intelligence platform that transforms fragmented corporate data into a searchable, explainable, and evidence-backed knowledge graph. Instead of standard keyword or vector searches that look across siloed documents, Company Brain models the actual entities (People, Projects, Decisions, Risks) and relationships that represent the operational reality of the organization.
+2. Problem Statement & Target Audience
+Modern enterprise teams leave critical tribal context scattered across disconnected environments (Slack logs, GitHub commits, Notion docs, or raw transcript texts). Engineering managers, CTOs, and founders lose significant velocity mapping structural dependencies or recovering the context behind stale architectural decisions.
+3. Core Feature Specifications (In-Scope)
+Feature 1: Multi-Source Data Ingestion: Manual or raw batch upload of textual meeting transcripts, structured GitHub commit histories, exported Slack channel arrays, and raw text formats.
+Feature 2: Automated Entity Extraction Pipeline: Deterministic LLM-driven structured extraction profiling structural entities (People, Projects, Actions, Decisions, Risks, and Technologies).
+Feature 3: Knowledge Graph Synthesizer: Automated construction of explicit semantic connections and dependencies linking extracted components mapped over graph storage.
+Feature 4: Verified Evidence RAG Engine (Ask Brain): Natural language questioning interface producing contextual text summaries linked with absolute inline source evidence verification paths.
+Feature 5: Interactive Knowledge Visualization Map: Dynamic, real-time node-graph workspace tracking entity dependencies, link structures, and operational clusters via frontend charts.
+Feature 6: Chronological Knowledge Timeline: A unified historical journey log mapping corporate changes, deployment reasoning events, and shifting project directions sequentially.
+4. Explicit Out of Scope Restrictions
+To protect development cycles from tactical scope-creep, the following components are explicitly excluded:
+Production Identity Authentication, Role-Based Access Control (RBAC), and user management loops.
+Multi-tenancy models, workspace isolation boundaries, and production billing/SaaS metering matrices.
+Live API webhook listeners, real-time sync daemons, and automated background permission engines.
+Autonomous agent task execution blocks and complex outward-facing communication notifications.
+5. Core Success & Valuation Criteria
+The hackathon execution succeeds if a technical judge can execute the following validation path:
+1. Upload raw sample logs containing mixed data points (e.g., Slack snippets combined with engineering logs).
+2. Observe real-time or clean background graph synthesis processing without compilation failures.
+3. Submit a complex operational query (e.g., 'Why was the authentication method updated?').
+4. Receive a valid, structured answer that provides direct inline links to original file snippets as verifiable evidence.
+6. Definitive Stack Selection Matrix
+Technical Domain
+Selected Stack Component & Rationale
+Frontend Layer
+Next.js, React 19, TypeScript, Tailwind CSS, React Flow for visualization.
+Backend Layer
+Go (Golang), Chi Router framework for light-footprint modular execution.
+Database Management
+PostgreSQL (relational index), Neo4j (semantic graph layout), Redis (cache storage).
+AI / Processing
+Qwen 3 / OpenAI-compatible abstraction patterns with structured JSON outputs constraint.
+Infrastructure
+Docker Compose for localized containerized orchestration environment.

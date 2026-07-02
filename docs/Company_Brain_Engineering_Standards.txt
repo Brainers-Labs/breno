@@ -1,0 +1,41 @@
+Company Brain — Engineering Development Standards
+The Hackathon Engineering Constitution: Rules and Quality Gates for Human and AI Developers
+1. Core Engineering Principles
+This document establishes the non-negotiable engineering standards governing the Company Brain development cycle. Every line of code compiled, configuration declared, or pull request reviewed—whether by human engineers or automated AI coding agents—must strictly adhere to this constitution. The overarching purpose is to maintain architectural velocity and eliminate technical debt from Day 1.
+Simplicity over Cleverness: Write predictable, explicit code. Bypasses over-engineered abstractions in favor of direct readability. AI agents must generate maintainable logic blocks that do not hide side-effects.
+Strict Modular Design: Maintain tight separation of concerns. Clear boundary layers protect internal processing states from cross-domain leaking (e.g., ingestion controllers may not execute direct Cypher graph logic).
+AI-First Workflow Protocol: Treat prompt libraries as production-grade source code assets. Code generation is recursive, structured, and contextual—building down from upper system definitions directly.
+2. Coding & Implementation Standards
+Technical Domain
+Mandated Convention
+Implementation Blueprint Scope
+File Naming Rules
+Kebab-case
+All multi-word filenames and directory structural paths use hyphenated delimiters (e.g., entity-extraction.go, prompt-template.json). React components use PascalCase (e.g., GraphCanvas.tsx).
+Backend Code (Go)
+Snake_case / camelCase
+Follow idiomatic Go parameters: variables use camelCase, exported models use PascalCase, and structural files map to lowercase snake_case or kebab-case clusters.
+Error Architecture
+No Blank Catching
+Go methods must return clean error values natively. JavaScript loops must wrap blocks in structured try-catches. Panic statements or unlogged error swallowing are strictly forbidden.
+Structured Logging
+JSON Stream Logs
+Logs must execute formatted, non-interactive JSON lines tracking system context keys (timestamp, level, serviceDomain, tracingToken) to feed observability pipes.
+Function Boundaries
+Single Responsibility
+Functions are limited to a maximum of 50 lines of execution logic. Exceeding this boundary requires immediate refactoring into standalone sub-methods.
+3. Git & Repository Standards
+1. Conventional Commits Standard: Commit strings must adhere strictly to structural formatting: feat(scope): descriptions, fix(scope): descriptions, or chore(scope): descriptions. No generic entries like 'updated code' are tolerated. 2. Branching Architecture: Branching is isolated cleanly out of 'main' utilizing task flags: feat/feature-name, fix/bug-name, or chore/task-name. 3. Code Ownership Enforcement: Sub-modules utilize hard CODEOWNERS rules. Automated lint adjustments or AI script updates must pass human peer-review sign-offs before branch optimization merges.
+4. AI-First Development Workflow Controls
+To prevent AI agents from generating disconnected chunks of redundant code, the build process dictates an isolated prompt execution cycle:  • Level-1 Inherited Context: Every generated implementation instruction file starts by copying the master PRD and architectural contract structures. • Small Chunk Injection: Prompts instruct the AI engine to write exactly one isolated model, method, or router at a time—never full features simultaneously. • Verification & Testing Loops: Generated files must pass local test validations prior to human file check-in staging blocks.
+5. Verification Gates & Definition of Done (DoD)
+Quality Gate 1: Static Audits
+Code must pass strict local lint sweeps ('golangci-lint run' for backend systems; Biome compiler flags for frontend structures). Zero warnings are permitted to cross branch gates.
+Quality Gate 2: Local Compilation
+Application must compile completely and initialize local multi-service container groupings via Docker Compose without dropping driver handshakes or data connections.
+Quality Gate 3: Integration Tests
+Ingestion routines must successfully handle file payloads, trigger parsing pipelines, map graph structures into Neo4j, and respond cleanly to query interfaces.
+Definitive Definition of Done
+A ticket is officially checked off and accepted only when its functional paths match acceptance criteria, unit tests maintain a minimum baseline coverage of 70%, documentation is refreshed, and a live user flow smoke test passes successfully.
+6. Security & Performance Baselines
+1. Zero Hardcoded Secrets Policy: All model connection codes, driver credentials, and database port maps are strictly loaded out of dynamic environment files (.env variables only). In-repo secrets tracking instantly triggers a commit rejection. 2. Robust Input Sanitation: Gateway handlers must parse and sanitize all input string lengths, multi-part payloads, and boundary tokens before routing blocks down to extraction workers. 3. API Processing Deadlines: Internal endpoints must parse and return transactional database state structures in under 300ms, protecting user canvas interaction states from layout rendering lags.

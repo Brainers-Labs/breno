@@ -1,0 +1,883 @@
+PROJECT COMPANY BRAIN
+Document 6 of 20
+TECHNICAL ARCHITECTURE BLUEPRINT
+Production-Ready System Design — CTO-Owned Architecture Document
+Authored by: Technical Co-Founder / CTO
+CONFIDENTIAL — ENGINEERING FOUNDATION DOCUMENT
+Version 1.0 — June 2026
+
+Table of Contents
+
+
+
+
+CTO Preface
+This document is the engineering constitution for Company Brain. Every architectural decision made here will shape the product for the next five years. I have written it as the Technical Co-Founder who will defend every line of it to engineers, security reviewers, enterprise architects, and investors.
+Three non-negotiable principles govern every decision in this document:
+	•	Graph before vector. A vector index retrieves similar text. A knowledge graph models truth. We build the graph first; vectors are a retrieval optimization on top of it, not a substitute for it.
+	•	Evidence before generation. Nothing the system asserts is presented without a traceable, confidence-scored evidence chain. We never generate knowledge; we extract, structure, and reason over what the organization already knows.
+	•	Observe first, act later. The system earns the right to take autonomous action by first proving the accuracy of its observation and reasoning layers. Autonomy is expanded incrementally under explicit human governance.
+Every engineer who reads this document should be able to answer the question: 'Why was this architectural choice made, and what would have to change for us to revisit it?' The Architecture Decision Records (ADRs) embedded throughout this document provide those answers.
+Executive Summary
+Company Brain is built as an event-driven, multi-tenant, graph-first knowledge platform. Work events stream continuously from enterprise sources into a normalisation and extraction pipeline, producing structured knowledge — entities, relationships, decisions, and evidence — that is written into a temporal knowledge graph. Retrieval combines graph traversal with semantic vector search (GraphRAG) to serve both human users and AI agents through a unified API layer. All actions, agent or human, are governed by a permission model that mirrors source-system access control and is enforced at every layer from API gateway to graph query.
+The architecture is decomposed into seven horizontal layers — Ingestion, Processing, Knowledge, Reasoning, Agent, API, and Observability — each independently scalable, each with its own failure domain and SLA. The system is designed to run on Kubernetes across AWS, GCP, or Azure with a single-tenant deployment option for regulated industries requiring data residency.
+Property
+Decision
+Architecture style
+Event-driven microservices with CQRS and event sourcing on the knowledge write path
+Primary data model
+Temporal knowledge graph (nodes = entities, edges = relationships, both with validity windows)
+Streaming backbone
+Apache Kafka — topic-per-tenant, event-typed partitions
+Graph database
+FalkorDB (primary) with Neo4j Enterprise as validated fallback for regulated deployments
+Vector store
+Qdrant — collocated with graph for hybrid GraphRAG retrieval
+LLM routing
+Abstracted via LiteLLM; primary inference on Anthropic Claude Sonnet 4.x; fallback to Gemini Pro / GPT-4o
+Auth
+OAuth 2.0 / OIDC with RBAC engine mirroring source-system permissions
+Agent protocol
+Model Context Protocol (MCP) — Anthropic open standard, Linux Foundation Agentic AI Foundation
+Deployment target
+Kubernetes (EKS / GKE / AKS) with Helm charts; single-tenant option via dedicated cluster per customer
+Observability
+OpenTelemetry traces + Prometheus metrics + structured JSON logs → Grafana dashboards
+
+Architectural Laws (Brain Laws)
+These seven laws are not guidelines. They are hard constraints. Any engineering proposal that violates a Brain Law must include a formal ADR explaining the exception and must be approved by the CTO before implementation.
+Law
+Name
+Engineering implication
+1
+Nothing enters the Brain without evidence
+Every extracted fact must carry: source identifier, extraction timestamp, extraction method (LLM/rule/human), and raw evidence text. No fact may be written to the graph without all four fields populated.
+2
+Every fact has a confidence score
+Confidence is a float [0.0–1.0] computed from extraction model certainty, source authority weight, and corroboration count. It is stored on every node and edge and is re-computed on each update.
+3
+Every relationship has provenance
+Every edge in the graph stores: the evidence_ids that justify it, the extractor that created it, and the human reviewer (if any) who confirmed it.
+4
+Every fact is temporal
+All nodes and edges carry valid_from (ISO 8601) and valid_until (ISO 8601 or null for current). Facts are never deleted — only superseded by creating a new version with valid_until set on the prior version.
+5
+Knowledge is never deleted — only superseded
+The graph is append-only on the knowledge path. Deletion is modelled as a supersession event. This guarantees full audit history and supports temporal queries ('what did the Brain know on date X?').
+6
+Permissions always mirror source systems
+A user who cannot access a Slack channel in Slack cannot access knowledge extracted from that channel in Company Brain. Permission checks are enforced at graph query time, not only at API ingress.
+7
+Humans remain the final authority
+No autonomous action may be executed without a human-approved action scope. Agents propose; humans approve the scope boundary; agents execute within it. Scope is stored, versioned, and audited.
+
+Canonical Data Contract
+Every connector, every extraction worker, every agent action, and every API response that writes to or reads from the knowledge layer MUST conform to the following canonical event schema. This is the company's data constitution. Deviating from it without a formal ADR is a blocking defect.
+Ingestion Event Schema
+{
+  "schema_version": "1.0",
+  "event_id":       "uuid-v4",
+  "event_type":     "meeting.decision | slack.message | github.commit | ...",
+  "tenant_id":      "org-uuid",
+  "timestamp":      "2026-06-01T14:30:00Z",
+  "source": {
+    "connector":    "slack | github | notion | ...",
+    "tool_id":      "workspace-id or repo-id",
+    "url":          "https://...",
+    "channel":      "optional channel or path"
+  },
+  "actor": {
+    "id":           "source-system-user-id",
+    "email":        "user@company.com",
+    "display_name": "Alice Chen"
+  },
+  "raw_content":    "original text / payload (encrypted at rest)",
+  "entities":       [{ "type": "Person|Project|Decision|...", "id": "...", "label": "..." }],
+  "relationships":  [{ "from": "entity-id", "to": "entity-id", "type": "MADE|OWNS|REFERENCES" }],
+  "evidence":       [{ "text": "...", "span": [12, 47], "confidence": 0.94 }],
+  "confidence":     0.94,
+  "permissions": {
+    "read_acl":     ["user-id-1", "group-id-2"],
+    "write_acl":    ["user-id-1"]
+  },
+  "extraction_meta": {
+    "model":        "claude-sonnet-4-6",
+    "latency_ms":   340,
+    "human_review": false
+  }
+}
+
+Knowledge Graph Node Schema
+Node {
+  id:           UUID,
+  type:         EntityType,      // Person | Project | Decision | Policy | ...
+  label:        String,
+  tenant_id:    UUID,
+  valid_from:   DateTime,
+  valid_until:  DateTime | null, // null = currently valid
+  confidence:   Float,           // 0.0 – 1.0
+  evidence_ids: [UUID],          // FK to evidence store
+  properties:   Map<String, Any>,
+  created_at:   DateTime,
+  updated_at:   DateTime,
+  version:      Integer,         // monotonic; prior versions retained
+  source_ids:   [String],        // source system identifiers for entity resolution
+  embedding_id: UUID | null      // FK to vector store
+}
+
+Knowledge Graph Edge Schema
+Edge {
+  id:           UUID,
+  type:         RelationshipType, // MADE | OWNS | REFERENCES | SUPERSEDES | ...
+  from_node_id: UUID,
+  to_node_id:   UUID,
+  tenant_id:    UUID,
+  valid_from:   DateTime,
+  valid_until:  DateTime | null,
+  confidence:   Float,
+  evidence_ids: [UUID],
+  properties:   Map<String, Any>,
+  created_at:   DateTime,
+  version:      Integer
+}
+
+System Context Diagram (C4 Level 1)
+This diagram shows Company Brain as a black box in the context of all external systems it interacts with. All Mermaid diagrams in this document can be rendered at https://mermaid.live
+DIAGRAM: System Context — Company Brain (C4 Level 1)  (copy to mermaid.live to render)
+graph TB
+    subgraph Sources["Enterprise Source Systems"]
+        SL[Slack / Teams]
+        GH[GitHub / GitLab]
+        GW[Google Workspace]
+        M365[Microsoft 365]
+        NT[Notion / Confluence]
+        JR[Jira / Linear]
+        CRM[Salesforce / HubSpot]
+        MT[Meeting Tools]
+    end
+ 
+    subgraph Users["Human Users"]
+        KW[Knowledge Workers]
+        ENG[Engineers]
+        EXEC[Executives]
+        ADM[Admins]
+    end
+ 
+    subgraph Agents["AI Agents"]
+        IA[Internal Agents]
+        EA[External / Partner Agents]
+    end
+ 
+    IDP[Identity Provider\nOkta / Azure AD]
+    SIEM[SIEM / Audit System]
+ 
+    CB["COMPANY BRAIN\n━━━━━━━━━━━━━━━━━━━━\nOrganisational Intelligence Layer\n• Ingests enterprise events\n• Builds knowledge graph\n• Serves knowledge via API + MCP\n• Governs agent actions"]
+ 
+    Sources -- "Work events\n(webhooks + polling)" --> CB
+    CB -- "Extracted knowledge\n(REST + GraphQL + MCP)" --> Users
+    CB -- "Structured context\n(MCP tools)" --> Agents
+    IDP -- "OAuth2 tokens\nUser identity" --> CB
+    CB -- "Audit events" --> SIEM
+    Agents -- "Action proposals" --> CB
+    CB -- "Approved actions" --> Sources
+ 
+    style CB fill:#1B2A4A,color:#FFFFFF,stroke:#2E5FA3,stroke-width:3px
+
+
+Component Diagram (C4 Level 2)
+The platform is decomposed into seven horizontal layers. Each layer has a single responsibility, is independently deployable, and communicates with adjacent layers through documented contracts — either Kafka topics (async) or gRPC/REST (sync).
+DIAGRAM: Component Architecture — Company Brain (C4 Level 2)  (copy to mermaid.live to render)
+graph TB
+    subgraph Ingestion["Layer 1 — Ingestion Layer"]
+        CM[Connector Manager]
+        WH[Webhook Receivers]
+        PS[Polling Schedulers]
+        EN[Event Normaliser]
+    end
+ 
+    subgraph Bus["Layer 2 — Event Bus (Kafka)"]
+        KB["Kafka Broker Cluster\ntopic: {tenant}.raw.events\ntopic: {tenant}.extracted\ntopic: {tenant}.graph.writes\ntopic: {tenant}.audit"]
+    end
+ 
+    subgraph Processing["Layer 3 — Processing Layer"]
+        EX[Extraction Workers\nLLM-based NER + RE]
+        ER[Entity Resolver]
+        CS[Confidence Scorer]
+        RM[Relationship Mapper]
+    end
+ 
+    subgraph Knowledge["Layer 4 — Knowledge Layer"]
+        GDB[(FalkorDB\nKnowledge Graph)]
+        VDB[(Qdrant\nVector Store)]
+        EVS[(Evidence Store\nPostgres)]
+        TMP[Temporal Query Engine]
+    end
+ 
+    subgraph Reasoning["Layer 5 — Reasoning Layer"]
+        GR[GraphRAG Engine]
+        QP[Query Planner]
+        CA[Context Assembler]
+        RG[Response Generator\nLLM via LiteLLM]
+    end
+ 
+    subgraph Agents["Layer 6 — Agent Layer"]
+        AR[Agent Registry]
+        MCP[MCP Server]
+        AE[Action Executor]
+        HA[Human Approval Gate]
+    end
+ 
+    subgraph API["Layer 7 — API + Auth Layer"]
+        GW[API Gateway\nKong]
+        AUTH[Auth Service\nOAuth2 + RBAC]
+        REST[REST API]
+        GQL[GraphQL API]
+        WS[WebSocket Gateway]
+    end
+ 
+    subgraph Obs["Cross-Cutting — Observability"]
+        OT[OpenTelemetry Collector]
+        PM[Prometheus]
+        GF[Grafana]
+        AL[Audit Logger]
+    end
+ 
+    CM --> WH & PS --> EN --> KB
+    KB --> EX --> ER --> CS --> RM --> KB
+    KB --> GDB & VDB & EVS
+    GDB & VDB --> GR --> QP --> CA --> RG
+    RG --> REST & GQL & WS
+    MCP --> GR
+    AE --> HA --> KB
+    GW --> AUTH --> REST & GQL & WS & MCP
+    REST & GQL & WS & MCP & AE --> OT --> PM --> GF
+    GW --> AL
+
+
+Layer Specifications
+Layer 1 — Ingestion Layer
+The ingestion layer is responsible for receiving raw work events from enterprise source systems and normalising them into the canonical event schema. It is the only layer that communicates with external systems.
+Connector Manager
+Maintains the registry of active connectors per tenant. Each connector is a separate, independently deployable microservice packaged as a Kubernetes Deployment. Connectors are isolated per tenant at the Kubernetes namespace level.
+	•	Connector types: Webhook-push (Slack, GitHub, Linear), OAuth-polling (Google Workspace, M365, Notion, Jira), and file-based-import (legacy systems, ERP exports).
+	•	Each connector authenticates to the source system via OAuth2 (three-legged) with tenant-specific credentials stored in HashiCorp Vault.
+	•	Connector health is monitored via a heartbeat mechanism; failed connectors trigger an alert within 60 seconds and are subject to a structured retry policy (see Data Pipeline Design, Document 10).
+Event Normaliser
+Transforms source-system-specific payloads into the canonical ingestion event schema. This is a stateless transformation service — no storage, no database access. It is horizontally scalable and can be deployed with zero configuration changes as message volume grows.
+⚠ Architecture Decision Record: ADR-001: We normalise at ingestion time rather than at query time. This increases write-path complexity but makes the read path predictable and fast — every downstream consumer sees the same schema regardless of source system. The alternative (lazy normalisation) was rejected because it creates unbounded query-time complexity as the number of source systems grows.
+Layer 2 — Event Bus (Apache Kafka)
+Kafka is the backbone of the entire platform. Every piece of data written to Company Brain flows through Kafka. This provides three critical properties: durability (messages retained for 30 days by default, configurable to 90 days for regulated tenants), replay (any component can be rebuilt by replaying its input topic from offset 0), and decoupling (producers and consumers are independent and separately scalable).
+Topic design
+Topic pattern
+Partitions
+Purpose
+{tenant_id}.raw.events
+12 per tenant
+Raw normalised events from all connectors
+{tenant_id}.extracted.entities
+12 per tenant
+Extracted entity candidates from NLP workers
+{tenant_id}.extracted.relationships
+12 per tenant
+Extracted relationship candidates
+{tenant_id}.graph.writes
+6 per tenant
+Validated writes to the knowledge graph (after resolution + scoring)
+{tenant_id}.graph.reads
+6 per tenant
+Read queries for async/cached retrieval
+{tenant_id}.agent.proposals
+3 per tenant
+Agent-proposed actions awaiting human approval
+{tenant_id}.agent.approved
+3 per tenant
+Approved actions queued for execution
+{tenant_id}.audit
+6 per tenant
+Immutable audit trail (all read and write operations)
+_platform.health
+3
+Cross-tenant platform health events
+
+⚠ Architecture Decision Record: ADR-002: Topic-per-tenant isolation was chosen over a single multi-tenant topic with partition keys. This increases operational complexity (more topics to manage) but provides clean tenant isolation for regulated deployments, enables per-tenant retention and replication policies, and eliminates the risk of one tenant's traffic impacting another's latency. We accept the operational complexity cost.
+Layer 3 — Processing Layer
+The processing layer is where raw events become structured knowledge. It consumes from Kafka, runs LLM-based extraction, resolves entities across sources, scores confidence, maps relationships, and produces validated writes back to Kafka for persistence.
+Extraction Workers
+Each extraction worker consumes a batch of raw events, sends them to the LLM extraction pipeline (Document 9), and produces candidate entities and relationships. Workers are stateless Python services running on GPU-enabled Kubernetes nodes where necessary and on CPU-only nodes for lighter extraction tasks.
+	•	Extraction model: Claude Sonnet 4.x via Anthropic API (primary); GPT-4o-mini as fallback for cost-sensitive high-volume extraction.
+	•	Extraction uses structured outputs (JSON schema-constrained generation) to guarantee the canonical entity and relationship format is returned.
+	•	Batch size: 10–50 events per LLM call depending on average event size. Prompt templates are versioned and stored in the Prompt Registry (Document 9).
+Entity Resolver
+Entity resolution is one of the hardest problems in Company Brain's architecture. The same person, project, or decision may be mentioned across Slack, GitHub, Jira, and the CRM with different identifiers, spellings, and contexts. The entity resolver maintains a cross-source identity index and uses a combination of deterministic matching (email address, user ID) and probabilistic matching (name embedding similarity, co-occurrence signals) to resolve candidates to canonical entities.
+	•	Resolution confidence threshold: 0.85 for automatic merge; 0.70–0.85 queued for human review; below 0.70 kept as separate candidate nodes.
+	•	The identity index is stored in Redis for sub-millisecond lookup during stream processing.
+⚠ Architecture Decision Record: ADR-003: We use a two-phase resolution approach (deterministic first, probabilistic second) rather than a pure ML resolution model. This is slower to implement but more explainable to enterprise auditors, easier to correct when wrong, and does not require training data we don't have at MVP. Pure ML resolution is planned for Phase 3 once we have sufficient corroborated entity pairs.
+Confidence Scorer
+Assigns a confidence score [0.0–1.0] to every candidate entity and relationship before it is written to the graph. The score is a weighted product of three factors:
+	•	Extraction confidence: the LLM's self-reported probability for the extraction claim (available via logprobs or structured output confidence fields).
+	•	Source authority weight: a per-connector weight configured per tenant (e.g., a decision documented in a formal RFC may have source weight 0.95; a Slack message may have source weight 0.65).
+	•	Corroboration count: incremented each time the same fact is independently extracted from a different source event. A fact mentioned in a meeting transcript, a Slack message, and a Jira comment receives three independent corroboration signals.
+Layer 4 — Knowledge Layer
+The knowledge layer is the source of truth. It consists of three co-located stores — the graph database, the vector store, and the evidence store — plus a temporal query engine that abstracts queries with a time dimension.
+FalkorDB — Knowledge Graph
+FalkorDB is selected as the primary graph database for the following documented reasons: it is built on Redis, providing sub-millisecond in-memory read performance; it is API-compatible with Neo4j's Cypher query language, making it straightforward to migrate to Neo4j Enterprise for deployments requiring Neo4j's mature enterprise feature set; it supports sparse matrix graph algorithms natively; and it is open-source with a commercial support tier available.
+	•	Each tenant has a dedicated FalkorDB graph namespace, enforced at the query layer.
+	•	The graph stores: Person, Project, Decision, Policy, Meeting, Task, Team, Customer, Risk, Tool, Document, Workflow, and Skill entity types (the core ontology, defined in Document 8).
+	•	All writes to the graph are idempotent — duplicate event processing produces no side effects.
+	•	Read replicas are deployed for query workloads; the write leader is the single source of truth.
+⚠ Architecture Decision Record: ADR-004: FalkorDB over Neo4j as the MVP choice. Neo4j Enterprise provides more mature clustering, full-text search integration, and a richer ecosystem, but costs significantly more at startup scale and requires a licence agreement incompatible with a rapid design-partner iteration cycle. FalkorDB provides the same Cypher interface, lower operational cost, and Redis-native performance. We will revisit this decision at $1M ARR or when a regulated-industry customer requires Neo4j's compliance certifications — whichever comes first.
+Qdrant — Vector Store
+Qdrant stores dense embeddings of every entity and evidence text in the knowledge graph, indexed for approximate nearest-neighbour retrieval. Qdrant is collocated with FalkorDB to minimise cross-service latency during GraphRAG queries, which require interleaved graph traversal and vector lookup.
+	•	Embedding model: text-embedding-3-large (OpenAI) or Voyage-3 (Anthropic) — selected at deployment time based on cost and latency requirements. Embedding model is configurable per tenant.
+	•	Qdrant collections are namespaced per tenant. Payload filters on tenant_id and permission ACLs are applied to every query.
+	•	Embedding updates are triggered asynchronously when a node or edge is created or updated in the graph.
+Evidence Store (PostgreSQL)
+Raw evidence is stored in PostgreSQL with row-level security per tenant. The evidence store holds the original text spans, source URLs, extraction metadata, and human-review records that justify each fact in the graph. It is the audit-trail layer and is the source for any compliance or regulatory inquiry.
+	•	Schema: evidence_id, tenant_id, raw_text, source_url, extracted_at, extractor_model, human_reviewer, human_reviewed_at, confidence_at_extraction.
+	•	Evidence records are append-only. No record may be modified or deleted without a logged override event signed by an admin user.
+	•	PostgreSQL is the only component in the architecture that uses a relational model — chosen because audit queries (give me all evidence for this fact, retrieved between date X and date Y, reviewed by user Z) are inherently relational.
+Layer 5 — Reasoning Layer
+The reasoning layer receives structured queries from the API layer or agent layer and produces answers grounded in the knowledge graph. It does not generate knowledge — it retrieves and reasons over knowledge that already exists.
+GraphRAG Engine
+The GraphRAG engine implements a hybrid retrieval strategy combining graph traversal and vector similarity, following the pattern established by the cost-optimised GraphRAG research reviewed in Document 2 (HippoRAG2, PathRAG, LightRAG approaches).
+DIAGRAM: GraphRAG Retrieval Flow — Sequence Diagram  (copy to mermaid.live to render)
+sequenceDiagram
+    participant U as User / Agent
+    participant QP as Query Planner
+    participant GDB as FalkorDB
+    participant VDB as Qdrant
+    participant CA as Context Assembler
+    participant LLM as LLM (Claude)
+ 
+    U->>QP: Natural language query
+    QP->>QP: Classify query type\n(single-hop / multi-hop / global)
+    QP->>VDB: Embed query → find k-nearest entities
+    VDB-->>QP: Seed entity candidates (k=5–20)
+    QP->>GDB: Graph expansion from seed entities\n(1-3 hop traversal, Cypher)
+    GDB-->>QP: Subgraph (nodes + edges + evidence_ids)
+    QP->>GDB: Temporal filter (valid_until IS NULL or > query_time)
+    GDB-->>QP: Time-valid subgraph
+    QP->>QP: Score paths by confidence × relevance
+    QP->>QP: Prune to top-N paths (PathRAG-style context reduction)
+    QP->>CA: Pruned subgraph + seed evidence
+    CA->>GDB: Fetch evidence texts for top evidence_ids
+    GDB-->>CA: Evidence records
+    CA->>CA: Assemble grounded context window
+    CA->>LLM: [System prompt] + [Grounded context] + [Query]
+    LLM-->>CA: Answer with citations
+    CA->>U: Answer + evidence_ids + confidence + graph_path
+
+
+Query Planner
+The query planner classifies incoming queries into one of three types, each handled differently by the GraphRAG engine:
+	•	Single-hop queries (e.g., 'Who owns the authentication service?'): direct entity lookup with one-hop graph traversal. Target latency: under 300ms.
+	•	Multi-hop queries (e.g., 'Which decisions made in Q4 2025 affected the product roadmap?'): seed entity retrieval followed by 2–3 hop graph traversal with path scoring. Target latency: under 2 seconds.
+	•	Global/thematic queries (e.g., 'Summarise the major architectural decisions made in the last 6 months'): community detection + hierarchical summarisation following the Microsoft GraphRAG pattern, but with PathRAG-style context pruning to reduce token cost by approximately 44%. Target latency: under 10 seconds.
+Response Generator
+The response generator sends the assembled context to the configured LLM via LiteLLM, receives the answer, and attaches the evidence chain, confidence score, and graph path to the response object. No answer is returned without these three fields — this is a Brain Law 1 and 2 enforcement point.
+Layer 6 — Agent Layer
+The agent layer manages AI agents that consume Company Brain's knowledge via the Model Context Protocol (MCP) and, with explicit human approval, propose and execute actions on enterprise systems.
+MCP Server
+Company Brain exposes a production-grade MCP server that provides AI agents with four categories of tools:
+MCP Tool Category
+Example tools
+Access control
+Knowledge query
+query_knowledge_graph, find_entity, get_decisions_by_date, get_related_entities
+RBAC checked at tool invocation; tenant-scoped by default
+Entity lookup
+resolve_person, get_project_history, find_owner, get_policy
+Source-permission mirror enforced
+Context retrieval
+get_context_for_task, get_decision_rationale, find_prior_work
+Confidence threshold configurable per tool
+Action proposal
+propose_action, request_approval, check_action_status
+All proposals logged; execution requires human approval token
+
+Human Approval Gate
+The human approval gate is the enforcement point for Brain Law 7. Every action proposed by an agent is written to the agent.proposals Kafka topic and surfaced to a human approver through the Company Brain UI. The approver may: approve (with scope boundary), reject, or modify the proposed action. Only after an approval token is issued may the Action Executor proceed.
+DIAGRAM: Agent Action Flow — Sequence Diagram  (copy to mermaid.live to render)
+sequenceDiagram
+    participant AG as AI Agent
+    participant MCP as MCP Server
+    participant CB as Company Brain API
+    participant KF as Kafka
+    participant HA as Human Approver
+    participant AE as Action Executor
+    participant SRC as Source System
+    participant AL as Audit Logger
+ 
+    AG->>MCP: propose_action(type, target, scope, rationale)
+    MCP->>CB: Validate proposal (auth, scope, tenant)
+    CB->>KF: Publish to {tenant}.agent.proposals
+    CB-->>AG: proposal_id, status=PENDING
+    KF->>HA: Notify human approver (UI + email)
+    HA->>CB: review_proposal(proposal_id)
+    CB-->>HA: Proposal detail + rationale + evidence chain
+    HA->>CB: approve_proposal(proposal_id, scope_boundary)
+    CB->>AL: Log approval (user, timestamp, scope)
+    CB->>KF: Publish to {tenant}.agent.approved
+    KF->>AE: Consume approved action
+    AE->>SRC: Execute action within approved scope
+    SRC-->>AE: Execution result
+    AE->>KF: Publish to {tenant}.audit (result + scope)
+    AE->>CB: Update proposal status=COMPLETED
+    CB-->>AG: Action completed, result
+
+
+Layer 7 — API and Auth Layer
+API Gateway (Kong)
+Kong API Gateway sits at the edge of the platform and handles: TLS termination, rate limiting, request authentication (JWT validation), tenant routing, and request logging. All traffic, inbound and outbound, passes through Kong. There is no direct access to internal services.
+	•	Rate limits: 1,000 requests/minute per tenant (default); configurable per-tenant override for enterprise contracts.
+	•	All requests are authenticated before reaching any internal service. Unauthenticated requests are rejected at the gateway with HTTP 401.
+	•	Kong plugins in use: OIDC (auth), rate-limiting, correlation-id injection, request-transformer, prometheus.
+Auth Service
+The auth service handles OAuth2/OIDC token validation, RBAC permission resolution, and source-permission mirroring. It is the critical path for every request and is designed for sub-10ms response time via an in-memory permission cache backed by Redis.
+	•	Identity: integrates with Okta, Azure AD, Google Workspace Identity, and any OIDC-compatible IdP via standard federation.
+	•	RBAC model: Role → Permission → Resource. Roles are defined at the tenant level. Permissions are checked at graph query time for every node and edge returned, not only at API ingress.
+	•	Source permission mirroring: when a user is removed from a Slack channel, a permission-revocation event is produced and the auth service updates the read_acl on all knowledge nodes extracted from that channel within 60 seconds (near-real-time permission propagation).
+Data Flow
+DIAGRAM: Data Flow — End-to-End Knowledge Ingestion  (copy to mermaid.live to render)
+flowchart LR
+    A[Source System\nSlack/GitHub/etc.] -->|Webhook / Poll| B[Connector]
+    B -->|Canonical Event JSON| C[Event Normaliser]
+    C -->|Kafka: raw.events| D[Kafka]
+    D -->|Consume| E[Extraction Worker]
+    E -->|LLM extraction| F[Candidate Entities +\nRelationships]
+    F -->|Kafka: extracted| D
+    D -->|Consume| G[Entity Resolver]
+    G -->|Redis lookup| H[(Identity Index\nRedis)]
+    G -->|Resolved entities| I[Confidence Scorer]
+    I -->|Scored candidates| J[Relationship Mapper]
+    J -->|Kafka: graph.writes| D
+    D -->|Consume| K[Graph Writer]
+    K -->|Cypher MERGE| L[(FalkorDB\nKnowledge Graph)]
+    K -->|Upsert embedding| M[(Qdrant\nVector Store)]
+    K -->|INSERT evidence| N[(PostgreSQL\nEvidence Store)]
+    K -->|Kafka: audit| O[Audit Logger]
+
+
+Knowledge Flow
+DIAGRAM: Knowledge Flow — Query to Grounded Answer  (copy to mermaid.live to render)
+flowchart TD
+    A[User / Agent Query] --> B[API Gateway]
+    B --> C[Auth Service\nRBAC check]
+    C --> D[Query Planner]
+    D -->|Embed query| E[(Qdrant\nVector Store)]
+    E -->|Seed entities| D
+    D -->|Cypher traversal\n+ temporal filter| F[(FalkorDB\nKnowledge Graph)]
+    F -->|Subgraph| D
+    D -->|PathRAG pruning| G[Context Assembler]
+    G -->|evidence_ids| H[(PostgreSQL\nEvidence Store)]
+    H -->|Evidence texts| G
+    G -->|Grounded prompt| I[LLM\nClaude via LiteLLM]
+    I -->|Answer| J[Response Builder]
+    J -->|Attach evidence chain\n+ confidence + graph path| K[API Response]
+    K --> A
+    J -->|Kafka: audit| L[Audit Logger]
+
+
+Reasoning Flow
+The reasoning flow covers multi-step agent reasoning tasks that require multiple knowledge-graph lookups, planning, and sequential action proposals — as distinct from single-query knowledge retrieval.
+DIAGRAM: Reasoning Flow — Multi-Step Agent Task  (copy to mermaid.live to render)
+sequenceDiagram
+    participant A as Agent Runtime
+    participant P as Planner (LLM)
+    participant MCP as MCP Tools
+    participant CB as Company Brain
+    participant HA as Human Gate
+ 
+    A->>P: High-level task description
+    P->>P: Decompose into steps
+    loop For each reasoning step
+        P->>MCP: query_knowledge_graph(step_query)
+        MCP->>CB: GraphRAG retrieval
+        CB-->>MCP: Grounded context + evidence
+        MCP-->>P: Step result
+        P->>P: Update working memory\nRevise plan if needed
+    end
+    P->>P: Synthesise findings
+    P->>A: Recommended actions + rationale
+    A->>MCP: propose_action(action, evidence_chain)
+    MCP->>HA: Surface for human review
+    HA-->>MCP: Approval token + scope
+    MCP->>CB: Execute within scope
+    CB-->>A: Result
+
+
+Deployment Diagram
+DIAGRAM: Deployment Architecture — Kubernetes (Multi-Tenant SaaS)  (copy to mermaid.live to render)
+graph TB
+    subgraph Internet
+        USR[Users / Agents]
+        SRC[Source Systems]
+    end
+ 
+    subgraph CloudLB["Cloud Load Balancer (AWS ALB / GCP GLB)"]
+        LB[L7 Load Balancer\nTLS Termination]
+    end
+ 
+    subgraph K8s["Kubernetes Cluster (EKS / GKE / AKS)"]
+        subgraph Ingress["Ingress Namespace"]
+            KONG[Kong API Gateway\n2+ replicas]
+            AUTH_SVC[Auth Service\n3+ replicas]
+        end
+ 
+        subgraph ConnNS["Connector Namespace (per-tenant)"]
+            SLACK_C[Slack Connector]
+            GH_C[GitHub Connector]
+            NT_C[Notion Connector]
+            MORE_C[... more connectors]
+        end
+ 
+        subgraph ProcNS["Processing Namespace"]
+            EXT_W[Extraction Workers\n4–16 replicas, HPA]
+            ENT_R[Entity Resolver\n2–4 replicas]
+            CONF_S[Confidence Scorer\n2 replicas]
+        end
+ 
+        subgraph KnowNS["Knowledge Namespace"]
+            GDB_W[FalkorDB Write Leader]
+            GDB_R[FalkorDB Read Replicas x2]
+            QDB[Qdrant Cluster\n3 nodes]
+            PG[PostgreSQL\n(RDS / CloudSQL)]
+            RED[Redis Cluster\nIdentity + Cache]
+        end
+ 
+        subgraph ReasonNS["Reasoning Namespace"]
+            GR_SVC[GraphRAG Service\n2–8 replicas, HPA]
+            MCP_SVC[MCP Server\n2+ replicas]
+        end
+ 
+        subgraph ObsNS["Observability Namespace"]
+            OTEL[OTel Collector]
+            PROM[Prometheus]
+            GRAF[Grafana]
+            LOKI[Loki (logs)]
+        end
+    end
+ 
+    subgraph Kafka["Managed Kafka (MSK / Confluent)"]
+        KF[Kafka Cluster\n3 brokers, replication=3]
+    end
+ 
+    subgraph Secrets["Secrets (HashiCorp Vault)"]
+        VAULT[Vault Cluster]
+    end
+ 
+    USR --> LB --> KONG
+    SRC --> ConnNS
+    KONG --> AUTH_SVC
+    KONG --> GR_SVC & MCP_SVC
+    ConnNS --> KF
+    KF --> EXT_W --> KF
+    KF --> ENT_R --> KF
+    KF --> GDB_W & QDB & PG
+    GR_SVC --> GDB_R & QDB & PG
+    AUTH_SVC --> RED
+    All --> VAULT
+    All --> OTEL --> PROM & LOKI --> GRAF
+
+
+⚠ Architecture Decision Record: ADR-005: Managed Kafka (AWS MSK or Confluent Cloud) over self-managed Kafka. Operating a Kafka cluster is a significant engineering burden at MVP. MSK/Confluent provides managed brokers, automatic failover, and SLA guarantees at approximately $300–800/month for our initial throughput requirements. We accept the vendor dependency in exchange for reduced operational burden on a small team.
+Authentication and Authorisation
+Authentication Flow
+DIAGRAM: Authentication Flow — OAuth2 / OIDC  (copy to mermaid.live to render)
+sequenceDiagram
+    participant U as User / Agent
+    participant GW as Kong Gateway
+    participant IDP as Identity Provider (Okta/Azure AD)
+    participant AUTH as Auth Service
+    participant VAULT as HashiCorp Vault
+ 
+    U->>IDP: Login (OIDC flow)
+    IDP-->>U: ID token + Access token (JWT)
+    U->>GW: API request + Bearer token
+    GW->>AUTH: Validate JWT
+    AUTH->>IDP: Verify token signature (JWKS)
+    IDP-->>AUTH: Token valid
+    AUTH->>AUTH: Resolve RBAC permissions\n(from Redis cache or DB)
+    AUTH-->>GW: Validated identity + permissions
+    GW->>SERVICE: Forward request + X-User-Context header
+    SERVICE->>VAULT: Fetch service credentials (app role)
+    VAULT-->>SERVICE: Short-lived credential
+
+
+RBAC Model
+Role
+Permissions
+Typical assignee
+brain:admin
+Full read/write; manage connectors; manage users; view audit logs; approve agent actions
+Company Brain admin or IT admin
+brain:user
+Read knowledge within source permissions; query graph; view evidence; propose agent actions (cannot approve)
+Knowledge workers, engineers, analysts
+brain:agent
+Read knowledge via MCP tools within granted scope; propose actions; cannot directly write to graph
+AI agents (service principals)
+brain:connector
+Write raw events to Kafka ingestion topics; read source system credentials from Vault; no graph read access
+Connector services (service accounts)
+brain:auditor
+Read-only access to audit logs and evidence store; no graph write; no connector management
+Compliance officer, security auditor
+
+Source Permission Mirroring — Design
+Source permission mirroring is the mechanism by which Company Brain ensures that a user's access to extracted knowledge never exceeds their access to the source material. This is implemented as follows:
+	•	At ingestion time, each connector records the read_acl (list of user IDs and group IDs who could access this content in the source system) on the canonical event.
+	•	The graph writer stores the read_acl on every node and edge derived from that event.
+	•	At query time, the graph query appends a WHERE clause that filters out any node or edge where the requesting user's identity is not in the read_acl.
+	•	When a source-system permission changes (user added to or removed from a channel, document sharing revoked), the connector produces a permission-change event. The auth service processes this event and updates the affected nodes' read_acl within a target SLA of 60 seconds.
+⚠ Architecture Decision Record: ADR-006: Permission mirroring at graph-query time rather than at API ingress only. This is more expensive computationally (every graph query must carry a permission filter) but is the only architecture that correctly handles indirect knowledge leakage — where a node extracted from a private channel is referenced by a relationship reachable from a public query. Without query-time permission enforcement, indirect leakage is possible regardless of API-level filtering.
+Caching Architecture
+Cache layer
+Technology
+TTL
+Eviction
+Permission cache
+Redis (per-tenant namespace)
+60 seconds
+LRU + permission-change event invalidation
+Identity index (entity resolution)
+Redis
+24 hours
+LRU; forced invalidation on entity merge/split
+GraphRAG response cache
+Redis
+5 minutes
+LRU; invalidated on any graph write affecting queried entities
+Vector embedding cache
+In-process (LRU dict)
+Process lifetime
+LRU, max 10K entries
+LLM response cache
+Redis
+1 hour
+LRU; keyed on (prompt_hash, model, tenant_id)
+
+Observability Architecture
+Three-pillar observability
+Company Brain implements the three-pillar observability model across all services using vendor-neutral, OpenTelemetry-based instrumentation.
+Metrics (Prometheus + Grafana)
+Every service exposes a /metrics endpoint. Key metrics collected:
+	•	Ingestion: events_received_total, events_normalised_total, events_failed_total, connector_lag_seconds (per connector per tenant).
+	•	Processing: extraction_latency_p50/p95/p99, entity_resolution_accuracy (sampled), confidence_score_distribution, graph_writes_per_second.
+	•	Knowledge: graph_node_count (per entity type per tenant), graph_edge_count, vector_index_size, evidence_store_size.
+	•	Reasoning: query_latency_p50/p95/p99 (by query type), graphrag_hop_count_distribution, llm_tokens_consumed (per tenant), llm_cost_usd_per_query.
+	•	Agent: proposals_submitted, proposals_approved, proposals_rejected, actions_executed, actions_failed, approval_latency_seconds.
+	•	API: request_rate, error_rate (4xx/5xx), auth_failures, rate_limit_hits.
+Traces (OpenTelemetry → Tempo)
+Distributed tracing is enabled across all services via OpenTelemetry auto-instrumentation. A single query from a user to a grounded answer produces a trace spanning: Kong → Auth Service → GraphRAG Service → FalkorDB → Qdrant → PostgreSQL → LLM API → Response Builder. Trace sampling: 100% in development; 10% in production (adjustable per tenant for debugging).
+Logs (Structured JSON → Loki)
+All services emit structured JSON logs (no unstructured text logs in production). Every log line includes: service, version, tenant_id, trace_id, span_id, level, message, and relevant domain fields. Logs are routed through the OpenTelemetry Collector to Grafana Loki and retained for 90 days (configurable per tenant).
+Knowledge Health Dashboard
+A custom Grafana dashboard — the Knowledge Health Dashboard — provides tenant-visible metrics on the quality of their knowledge graph, not only the health of the platform:
+	•	Knowledge coverage score: % of configured source systems actively ingesting.
+	•	Knowledge freshness: median age of the most recent update per entity type.
+	•	Confidence distribution: histogram of confidence scores across all nodes and edges.
+	•	Entity resolution rate: % of candidate entities successfully resolved to canonical nodes vs. queued for review.
+	•	Human review queue depth: number of low-confidence entities and relationships awaiting human confirmation.
+Scalability Design
+Horizontal scaling targets
+Component
+Scaling mechanism
+MVP scale
+Year-2 target
+Connectors
+One deployment per tenant; HPA on event rate
+5 tenants × 8 connectors
+100 tenants × 8 connectors
+Extraction workers
+HPA on Kafka consumer lag
+4–8 replicas
+50–200 replicas
+GraphRAG service
+HPA on request rate + latency
+2–4 replicas
+20–50 replicas
+FalkorDB
+Vertical (write leader); horizontal (read replicas)
+1 leader + 2 replicas
+1 leader + 8 replicas
+Qdrant
+Distributed collection sharding
+3-node cluster
+9-node cluster
+Kafka
+Managed cluster; partition expansion per topic
+3 brokers
+9 brokers
+PostgreSQL
+RDS vertical scaling + read replicas
+db.r6g.large
+db.r6g.4xlarge + 2 replicas
+
+Performance Targets (SLOs)
+Operation
+P95 target
+P99 target
+Single-hop knowledge query
+< 300ms
+< 800ms
+Multi-hop knowledge query (2–3 hops)
+< 2 seconds
+< 5 seconds
+Global/thematic query (community summary)
+< 10 seconds
+< 20 seconds
+Event ingestion to graph write (end-to-end)
+< 30 seconds
+< 120 seconds
+Permission update propagation
+< 60 seconds
+< 120 seconds
+API gateway authentication
+< 10ms
+< 25ms
+
+Disaster Recovery
+Recovery objectives
+Component
+RTO
+RPO
+API + Reasoning layer
+< 5 minutes
+0 (stateless)
+FalkorDB knowledge graph
+< 30 minutes
+< 5 minutes (continuous replication)
+Qdrant vector store
+< 60 minutes (rebuild from graph)
+< 15 minutes
+PostgreSQL evidence store
+< 30 minutes (RDS automated restore)
+< 5 minutes (multi-AZ)
+Kafka
+< 15 minutes (MSK managed failover)
+0 (replication factor 3)
+Full platform
+< 4 hours
+< 15 minutes
+
+Backup strategy
+	•	FalkorDB: continuous replication to read replicas; daily full snapshots to S3 (versioned, encrypted, cross-region replicated); point-in-time restore via WAL for the PostgreSQL evidence store.
+	•	Qdrant: daily snapshot to S3; vector store can be fully rebuilt from the knowledge graph + embedding model in approximately 2–4 hours for MVP-scale tenants.
+	•	Kafka: replication factor 3 across three availability zones. 30-day retention means any topic can be replayed to rebuild a downstream consumer.
+	•	All infrastructure is defined as code (Terraform + Helm). The entire cluster can be reprovisioned from code in under 2 hours.
+	•	Backup encryption: AES-256 at rest; tenant-specific KMS keys managed in HashiCorp Vault.
+Security Architecture
+Full security architecture, threat model, compliance mapping, and zero-trust design are specified in Document 11. This section captures the security constraints embedded in the core architecture.
+Network security
+	•	All inter-service communication inside the Kubernetes cluster is mTLS-encrypted via Istio service mesh. No plaintext traffic between services.
+	•	No service is directly reachable from outside the cluster except through Kong. Internal services have no public ingress.
+	•	VPC peering for managed services (RDS, MSK, ElastiCache). No managed services are accessible from the public internet.
+	•	Network policies (Kubernetes NetworkPolicy): each namespace can only communicate with explicitly permitted namespaces. The knowledge namespace is not reachable from the ingestion namespace; it is only reachable from the processing namespace's graph writer service.
+Data encryption
+	•	Encryption at rest: AES-256 for all persistent stores (FalkorDB, Qdrant, PostgreSQL, S3, Kafka). Tenant-specific encryption keys managed in HashiCorp Vault.
+	•	Encryption in transit: TLS 1.3 for all external traffic; mTLS for all internal traffic.
+	•	Raw event content (raw_content field): encrypted with a tenant-specific key before writing to Kafka or any store. Only the extraction worker service holds a decryption key for its own tenant's content.
+Secret management
+	•	All secrets (API keys, database credentials, OAuth client secrets, encryption keys) are stored in HashiCorp Vault. No secrets in environment variables, config files, or container images.
+	•	Services authenticate to Vault via Kubernetes service account (Vault Kubernetes Auth). Short-lived credentials are issued (TTL: 1 hour) and auto-renewed.
+	•	Secret rotation: all credentials have a maximum lifetime of 30 days and are rotated automatically by Vault.
+CTO Recommendations
+	•	Build the Extraction Worker and Entity Resolver before building any UI. The quality of the knowledge graph is the product. An imperfect UI on top of a high-quality graph is recoverable. A polished UI on top of a poor knowledge graph is not — it is the scenario that destroys customer trust.
+	•	Instrument everything from day one. Every extraction worker, every graph write, every GraphRAG query must emit OpenTelemetry traces. We should know the p95 latency and cost per query before our first design-partner demo.
+	•	Enforce the canonical data contract strictly in code, not just documentation. The ingestion event schema should be validated with a JSON schema library at the normaliser; malformed events must be rejected and logged, not silently dropped.
+	•	The entity resolver is the highest-risk component in the architecture. It is the place where wrong decisions compound — a badly resolved entity corrupts every downstream relationship. Build it conservatively (high threshold for automatic merge, large human review queue) and tune it downward as we develop confidence in its accuracy.
+	•	Do not defer the permission mirroring design. Many teams build the knowledge graph first and add permission enforcement later; this always results in a significant re-architecture that delays production readiness for regulated industries. Build it correctly from the first graph write.
+Architecture Decision Records (Summary)
+ADR
+Decision
+Rationale
+Revisit trigger
+001
+Normalise at ingestion time
+Predictable read path; simpler downstream consumers
+Read-path complexity becomes a bottleneck
+002
+Topic-per-tenant Kafka isolation
+Clean tenant isolation; per-tenant retention policies
+>500 tenants (topic count becomes operational burden)
+003
+Two-phase entity resolution
+Explainable; correctable; no training data required at MVP
+Phase 3: sufficient corroborated pairs for ML model
+004
+FalkorDB over Neo4j
+Lower cost at MVP; same Cypher interface; Redis-native performance
+$1M ARR or regulated-industry requirement for Neo4j certs
+005
+Managed Kafka (MSK/Confluent)
+Reduces operational burden on small team
+Cost exceeds self-managed threshold at scale
+006
+Permission mirroring at graph-query time
+Only approach that prevents indirect knowledge leakage
+Query performance degrades unacceptably (add materialised permission views)
+
+Tradeoffs
+Architectural choice
+What is traded away
+Event sourcing + append-only graph
+Higher storage consumption and more complex historical queries; in exchange for full audit history, temporal querying, and the ability to replay and rebuild any component from Kafka.
+Topic-per-tenant Kafka isolation
+Higher number of topics to manage operationally; in exchange for clean tenant isolation, per-tenant tuning, and regulatory compliance for data-residency requirements.
+Query-time permission enforcement
+Slightly higher graph query cost (WHERE clause on every node and edge query); in exchange for correct prevention of indirect knowledge leakage through relationship traversal.
+FalkorDB at MVP over Neo4j
+Smaller ecosystem, fewer enterprise integrations, no Neo4j-specific compliance certifications; in exchange for significantly lower licensing cost and Redis-native performance at MVP scale.
+Conservative entity resolution (high merge threshold)
+Larger human review queue in early weeks; more candidate nodes before resolution; in exchange for a knowledge graph that enterprises can trust rather than one that confidently merges wrong entities.
+
+Risks
+Risk
+Severity
+Description
+Mitigation
+Entity resolution quality degrades at scale
+HIGH
+As the number of source systems and tenants grows, entity resolution accuracy may degrade due to naming ambiguity and sparse cross-source signals.
+Build human review UI in MVP; log all resolution decisions for offline analysis; plan ML resolver for Phase 3.
+LLM extraction cost unpredictable
+HIGH
+Extraction worker LLM API costs scale with event volume; at high-volume tenants, extraction costs may exceed licensing revenue.
+Token budgeting per tenant; batch extraction optimisation; use smaller models for simple event types; implement extraction caching.
+Graph query latency under load
+MEDIUM
+FalkorDB in-memory graph is fast at MVP scale but may exhibit latency degradation on complex multi-hop queries as graph size grows beyond millions of nodes.
+Graph query profiling from day 1; Cypher query optimisation; materialised views for common query patterns; evaluate Neo4j AuraDB at scale.
+Permission sync lag creates data exposure window
+HIGH
+Between a source-system permission revocation and the Company Brain permission update (target: 60 seconds), a briefly exposed knowledge window exists.
+Design permission revocation as a high-priority Kafka topic with dedicated consumer; document and disclose the 60-second window in security documentation.
+Kafka consumer lag under burst ingestion
+MEDIUM
+Burst events (e.g., a very active Slack workspace during a major incident) may cause processing lag, delaying graph updates.
+HPA on Kafka consumer lag metric; dead-letter queue for events that fail after 3 retries; tenant-specific rate limits on ingestion.
+
+References
+	•	C4 Model for software architecture — Simon Brown (c4model.com). System Context, Container, and Component diagrams follow C4 conventions.
+	•	Apache Kafka documentation — kafka.apache.org. Topic design and consumer group patterns.
+	•	FalkorDB documentation — falkordb.com. Cypher compatibility, Redis-native architecture.
+	•	Qdrant documentation — qdrant.tech. Vector collection design, payload filtering.
+	•	Model Context Protocol specification — Anthropic / Linux Foundation Agentic AI Foundation (modelcontextprotocol.io).
+	•	LiteLLM documentation — litellm.ai. Multi-provider LLM routing.
+	•	Kong API Gateway documentation — konghq.com.
+	•	HashiCorp Vault Kubernetes Auth Method — developer.hashicorp.com/vault.
+	•	OpenTelemetry specification — opentelemetry.io.
+	•	PathRAG: Improving Graph-based Retrieval Augmented Generation with Path Reasoning — 2025 (cited Document 2; 44% context reduction technique).
+	•	Istio service mesh mTLS documentation — istio.io.
+	•	Kubernetes NetworkPolicy documentation — kubernetes.io.
+Future Work
+	•	Document 7 (Technology Selection Report) will provide the full comparison matrix and final recommendation for every technology listed in this blueprint — including cost modelling at 10, 50, and 200 tenants.
+	•	Document 8 (Knowledge Graph Design) will specify the complete ontology, entity types, relationship types, confidence scoring algorithm, and example graphs in Cypher notation.
+	•	Document 9 (AI System Design) will fully specify the extraction pipeline, prompt templates, structured output schemas, evaluation framework, and model routing logic.
+	•	Document 11 (Security Architecture) will expand the security section of this document into a full threat model, SOC 2 control mapping, GDPR data flow diagram, and zero-trust network design.
+	•	The entity resolver deserves its own design document before implementation — the two-phase approach described here is the directional decision, but the specific algorithms (embedding similarity metric, corroboration scoring function, merge threshold calibration) need to be specified in detail before an engineer starts building it.
+CTO Sign-off
+This architecture represents the decisions I am prepared to defend to engineers, enterprise security teams, and investors. Every material deviation from this blueprint must go through a formal ADR process and receive CTO approval before implementation. The goal is not rigidity — it is ensuring that when we deviate, we deviate intentionally, with documented reasoning, rather than accidentally.
+The architecture is designed to be simple enough to build with a team of 4–6 engineers in Phase 2, while being structurally sound enough to support the product we need to be in Year 3. We have deliberately not over-engineered: some components (the reasoning layer's community detection, the agent runtime's multi-step planner) are specified at a level of detail sufficient for Phase 2 implementation and will be fully specified in subsequent documents as those subsystems become the immediate build priority.
+If every LLM became free tomorrow, we would still be the only company that holds the continuously updated, structured, governed model of what your organisation actually knows. That model — built node by node, edge by edge, from the real exhaust of your team's work — is not replicable from outside. It is the product.

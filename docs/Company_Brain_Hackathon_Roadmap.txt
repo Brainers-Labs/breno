@@ -1,0 +1,35 @@
+Company Brain — 7-Day Execution Blueprint & Prompt Strategy
+Parallel Workstreams, AI-First Prompt Hierarchies, and Milestone Schedules
+1. Executive Orchestration Workflow
+To maximize output over a compressed timeline, development is governed by parallel engineering workstreams (Research, Backend, Frontend, AI Engine, Infrastructure, Documentation, Pitch) and an AI-driven text prompt hierarchy stretching from Executive Concept to Refinement validation models.
+2. 7-Day Execution Schedule Matrix
+Timeline Component
+Core Target Focus Area
+Key Deliverable Milestone Artifacts
+Day 0: Setup
+Context Gating
+Freeze master AI workspace context files, lock PRD boundaries, structure prompt folder library paths.
+Day 1: Base Plan
+Foundation Blueprint
+Finalize technical contract structures, freeze architecture boundaries, map backlog tickets.
+Day 2: Backend
+Skeleton System
+Containerization environments up, launch Postgres schema index, Neo4j linkages, design API router structures.
+Day 3: Core AI
+Pipeline Construction
+Build entity extraction tools, graph relations compilers, verify basic GraphRAG pipeline flow models.
+Day 4: Interface
+UI Workspaces
+Develop core visual workspace dashboard controls, upload consoles, and complex canvas dependency flow charts.
+Day 5: Synthesis
+System Integration
+End-to-end piping links, connector schema mapping validations, data extraction feedback loops.
+Day 6: Refinement
+Hardening & Polish
+Perform latency evaluations, UX optimization passes, layout loading animations, remove empty structural states.
+Day 7: Release
+Demo / Pitch Delivery
+Script judge interaction matrices, lock demo video logs, prepare comprehensive judges FAQ data sheets.
+3. Standalone AI Workspace Architecture
+To enforce structured development context without code drift, prompts are grouped inside a strict directory library schema:
+company-brain/ └── docs/prompts/     ├── 00-master/      # Unified Executive Context Documents     ├── 01-product/     # PRD Data & Feature Validation Trees     ├── 02-backend/     # Go Routing Models & Schema Drivers     ├── 03-frontend/    # React Flow Framework Components     └── 04-ai/          # Extraction Formats & GraphRAG Chains

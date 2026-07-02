@@ -1,0 +1,44 @@
+Company Brain — Domain Model & Data Architecture Specification
+Technology-Agnostic Blueprint, Canonical Entity Taxonomies, and Ontology Control Standards
+1. Executive Strategic Intent & Core Principles
+This specification defines what exists inside the Company Brain, how those core domains relate contextually, and how organizational facts evolve temporally. Aligning with domain-driven standards before generating rigid physical database schemas ensures the system speaks the direct language of the business rather than premature implementation abstractions. The data architecture enforces a strict non-destructive, evidence-backed framework structured across 9 core principles:
+Evidence-Backed Baseline: Every single relation, property or entity fact extracted must trace back directly to immutable source telemetry records.
+Confidence Indexing: Every logical edge connection generated must hold a mathematical validity threshold based on source validation scale.
+Immutable Lineage Matrix: No information is ever destructively removed or truncated. Changing context results in newer versions superseding prior values.
+Temporal Architecture Tracking: Time acts as an explicit first-class metadata property array allowing retroactive state reconstruction summaries.
+Storage Strategy Split: The system uses a heterogeneous database model: PostgreSQL tracks operational metadata logs, Neo4j tracks semantic link layers, Qdrant stores multi-hop semantic vector indices, and MinIO controls raw document buckets.
+2. High-Level Data Domains & Canonical Entities
+Data Domain Space
+Core Functional Entities
+Architectural Scope & Focus
+Organization Domain
+Organization, Team, Person, Role, Department
+Structures corporate hierarchy, resource availability, operational alignment maps, and direct technical ownership parameters.
+Knowledge Domain
+Project, Task, Decision, Meeting, Document, Policy, Requirement, Technology, Repository, Issue, Pull Request
+Captures day-to-day engineering deliverables, product roadmaps, structural changes, and asset deployments.
+Intelligence Domain
+Skill, Expertise, Insight, Risk, Opportunity, Recommendation
+Derived metrics synthesizing structural weak points, human knowledge vectors, and systemic vulnerabilities across teams.
+Event & Evidence Domain
+Meeting Held, PR Opened, Decision Approved, Task Assigned, Repository Updated, Source Snippets
+Tracks chronological system alerts, conversational log snippets, and inline proof points validating extraction logic.
+3. Canonical Entity Attribute Taxonomy
+To enforce structural typing integrity across APIs and extraction states, every object instance generated within the domain model MUST enforce the following universal canonical property block layout:
+Unique ID (UUIDv4 global identifier keys)
+Name, Type, and Description descriptive properties
+Source Provenance Key (Pointer mapping back to the originating raw file array)
+Temporal Timestamps (Created At, Updated At timestamps)
+Confidence Score (Floating-point scalar from 0.00 to 1.00)
+Status, Version, and Custom JSON Metadata dictionaries
+Embedding Reference (Dense mathematical similarity pointer mapping into vector db spaces)
+4. The Canonical Ontology Specification (COS)
+The core engine acts as a dynamic Knowledge Graph dictionary. It establishes allowed directional mappings and strict cardinality properties, ensuring that all AI pipelines, relational schemas, and React canvas visualizers utilize the same strict vocabulary definitions:
+Person Relationships: PERSON -[WORKS_ON]-> PROJECT | PERSON -[ATTENDED]-> MEETING | PERSON -[MADE]-> DECISION | PERSON -[KNOWS]-> TECHNOLOGY
+Project Relationships: PROJECT -[DEPENDS_ON]-> PROJECT | PROJECT -[CONTAINS]-> TASK | PROJECT -[GENERATED]-> DECISION
+Decision Relationships: DECISION -[SUPPORTED_BY]-> EVIDENCE | DECISION -[IMPACTS]-> PROJECT | DECISION -[CREATED_FROM]-> MEETING
+Meeting Relationships: MEETING -[DISCUSSED]-> PROJECT | MEETING -[PRODUCED]-> DECISION | MEETING -[INCLUDED]-> PERSON
+5. Entity Lifecycle & Confidence Indexing
+Data components transition through 8 standardized physical phases during system integration: Detected ──> Extracted ──> Validated ──> Linked ──> Stored ──> Indexed ──> Reasoned Over ──> Updated  Confidence Rating scale categorizes all logic statements to flag low-certainty extractions for special UI treatment: • Very High: 0.95–1.00  |  • High: 0.80–0.94  |  • Medium: 0.60–0.79  |  • Low: < 0.60
+6. Conceptual Entity Relationship & AI Reasoning Diagram
+  [ORGANIZATION LEVEL]                 [PROJECT TRACKER LAYER]       Organization                        Projects Space            │                                    │       ┌────┴────┐                         ┌─────┼─────┬─────┐     Teams     People                     Tasks Techs Repos Risks                 │                                           │      ┌──────────┼──────────┐                         ┌──────┘   Meetings Decisions  Skills                         ▼      │          │          │                [EVIDENCE EXTRACTION MATRIX]      └──────────┼──────────┘──────────────>    Source Text Snippets                 │                                        │                 ▼                                        ▼      [NEO4J SEMANTIC GRAPH]                  [POSTGRES RELATIONAL META]     Knowledge Network Connections               Ground-Truth Fact Audits                 │                                        │                 └───────────────────┬────────────────────┘                                     ▼                        [GRAPHRAG REASONING PLATFORM]                  Evidence-Backed Natural Language Responses

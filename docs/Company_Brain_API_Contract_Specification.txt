@@ -1,0 +1,54 @@
+Company Brain — API Contract Specification
+Definitive Endpoint Catalog, Request/Response Standards, and State Matrix for AI Coders
+1. API Architectural Principles
+This specification provides the non-negotiable API contract for the Company Brain MVP. By hard-freezing endpoints, payload schemas, and error models prior to UI generation or backend compilation, frontend and backend developers can build asynchronously. AI coding tools can also generate clean, integration-ready code blocks without ambiguity.
+REST Conventions & Cases: All routes adhere to strict REST resource layouts. Paths and payload keys conform completely to camelCase formatting.
+Versioning Isolation: Prefix all requests with an immutable version boundary to future-proof contracts: /api/v1/...
+Uniform Response Envelopes: Every non-streaming response returns a unified JSON format wrapping data arrays or error objects directly.
+Pagination & Boundaries: All listings require page, limit, and cursor parameters, executing deterministic SQL/Cypher offset metrics.
+2. Master Endpoint Catalog & Router Matrix
+Method
+Endpoint Resource Route Path
+Functional Operational Scope
+Success Status
+POST
+/api/v1/ingestion/upload
+Uploads raw multi-source company text payloads. Accepts file multi-parts or flat markdown strings.
+202 Accepted
+GET
+/api/v1/ingestion/status/{id}
+Polls the live extraction, validation, and serialization lifecycle state of a target document asset.
+200 OK
+POST
+/api/v1/extraction/process
+Explicitly commands the AI pipeline to execute extraction passes over queued database staging rows.
+202 Accepted
+GET
+/api/v1/graph/nodes
+Retrieves complete visual graph canvas entities filtered contextually by data domain or name keys.
+200 OK
+GET
+/api/v1/graph/nodes/{id}/expand
+Surfaces all immediate directional first-hop links, properties, and edge connections for a specific node.
+200 OK
+POST
+/api/v1/reasoning/ask
+Submits complex queries to the GraphRAG platform. Streams responsive text blocks with citation metadata arrays.
+200 OK (Stream)
+GET
+/api/v1/timeline/events
+Returns chronological log sequences of corporate changes, decision tracking models, and system shifts.
+200 OK
+GET
+/api/v1/analytics/score
+Computes global real-time metric aggregates scoring context extraction density and outstanding team risk counts.
+200 OK
+3. Standalone Payload Standards & Canonical Error Model
+To eliminate cross-origin exceptions, every platform error must mirror a single un-nested JSON data model. This payload contract map ensures consistency across both system failures and field validation blocks:
+{   "success": false,   "error": {     "code": "INVALID_PAYLOAD_FORMAT",     "message": "The provided JSON payload fails verification constraints.",     "timestamp": "2026-03-31T23:59:59Z",     "details": [       { "field": "documentName", "issue": "Field is mandatory and cannot be empty." }     ]   } }
+4. Ingestion Lifecycle State Transitions
+Document records progress deterministically through a series of system states. These state changes update the operational relational metadata index: queued ──> parsing ──> extracted ──> graphLinkagePending ──> synchronizedReady  If an unexpected validation exception triggers, the status shifts to an 'ingestionFailed' state. This updates the baseline UI element view instantly.
+5. API Security & Rate-Limiting Controls (Hackathon Version)
+1. Placeholder Authentication: While formal multi-tenant auth layers sit out-of-scope for the 7-day sprint, the gateway enforces a mandatory 'x-hackathon-token' header string control. 2. Future Authorization Hooks: Interceptor middleware frameworks isolate context fields inside requests, facilitating future RBAC expansions. 3. Basic Rate-Limiting: A lightweight sliding-window algorithm inside the Chi router limits incoming requests to 100 queries per minute per token to guard model endpoints.
+6. High-Level System Sequence Maps
+[ UPLOAD INGESTION FLOW ] User Canvas ──( POST multipart file )──> Ingestion Gateway ──> ( Writes Raw PG Rows )                                                                     │ (Triggers Asynchronously)                                                                     ▼ User Canvas <──( 202 Accepted Token )── Ingestion Gateway     Extraction Pipeline Engine                                                                     │                                                                     ▼                                                               Queries Cloud LLM                                                                     │ (Returns Structural JSON)                                                                     ▼                                                               Graph Synthesizer                                                                     │ (Serializes Graph links)                                                                     ▼                                                               ( Neo4j / Qdrant Stores )  [ GRAPHRAG CONVERSATIONAL INTERROGATION FLOW ] User Input ──( Ask query string )──> GraphRAG Reasoner ──> ( 1. Similarity Vector Match )                                                                     │                                                                     ▼                                                            ( 2. Cypher Subgraph Fetch )                                                                     │                                                                     ▼ User Input <──( Streams Markdown Text )─ GraphRAG Reasoner <─── Compiled Context Frame Passes

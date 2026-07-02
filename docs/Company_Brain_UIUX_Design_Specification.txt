@@ -1,0 +1,60 @@
+Company Brain — Master UI/UX Design System Specification
+Design Authority Companion Document: Color Tokens, Canvas Views, and Component Standards
+1. Brand Personality & Design Philosophy
+Company Brain represents an AI-native Organizational Intelligence Platform built to visualize how an enterprise actually functions. Bypassing generic chatbot patterns, the interface acts as a calm, spatial, glass-inspired enterprise dashboard optimized for explainability. The product integrates the minimalism of Stripe and Linear, the documentation density of Notion, and the evidentiary rigors of Palantir.
+2. System Design Tokens
+2.1 UI Theme Color Tokens
+Token Palette Key
+Hex Value
+Strategic Operational Usage
+App Background
+#F8FAFC
+Calm, light grey layout foundation workspace.
+Primary Surface
+#FFFFFF
+Card panels, navigation columns, dialog canvases.
+Primary Brand
+#2563EB
+Deep Intelligence Blue for dominant CTAs, accents, selections.
+Secondary Accent
+#7C3AED
+Purple Intelligence tracking analytical inference pathways.
+Success Green
+#10B981
+Flags high-confidence indicators and validated elements.
+Warning Amber
+#F59E0B
+Identifies ingestion alerts or mid-tier certainty markers.
+Error Red
+#EF4444
+Flags pipeline failures, format drops, or structural risks.
+2.2 Spatial Graph Canvas Color System
+To ensure instantaneous spatial recognition within the interactive React Flow canvas view, nodes are color-coded by entity category:
+People nodes utilize Blue highlights.
+Project nodes utilize Purple highlights.
+Meeting nodes utilize Orange highlights.
+Decision nodes utilize Green highlights.
+Risk nodes utilize Red highlights.
+Technology nodes utilize Cyan highlights.
+Repository nodes utilize Gray highlights.
+Evidence nodes utilize Gold highlights.
+3. Core Application Screen Wireframes & Layouts
+3.1 Ingestion & Beautiful Processing View
+• Layout: Split drag-and-drop file vault zone overlaying a generative background thread canvas. • UI Elements: Async loading bars, dynamic counter arrays (incrementing found people, decisions, links, risks), and clean textual processing subtitles ('Extracting People...', 'Linking Technologies...', 'Building Organizational Memory...'). Loader is skeleton-driven, avoiding generic spinning loaders.
+3.2 The 'Ask Brain' Interrogation Console
+• Layout: 12-column conversation view flanked by an expanding Right-Hand Evidence Drawer panel. • UI Elements: Central search prompt input field with suggestion card buttons. Summary blocks feature interactive inline source citation badges. Clicking a badge triggers an overlay text modal that opens the ground-truth text block stored in PostgreSQL.
+3.3 Interactive Knowledge Graph Canvas
+• Layout: Full bleed infinite canvas powered by React Flow force-simulations. • UI Elements: Floating zoom controls, category checklist selectors, search bar nodes. Double-clicking any entity node smoothly centers the view and expands a side property details tray tracking contextual relationships and timelines.
+4. Reusable UI Component Blueprint Library
+Component Target Typology
+Design System Implementation Constraints
+Cards & Container Panels
+Radius: 20px  |  Shadow: Apple-level subtle, soft blur shadow  |  Borders: Minimal, low-contrast slate separators.
+Action Buttons & Controls
+Radius: 14px  |  Animations: Gentle 200ms linear transitions on hover states, zero aggressive motion or bounce parameters.
+Input & Search Fields
+Radius: 12px  |  Focus States: High-contrast visible focus bands matching primary Brand Blue (#2563EB).
+Graph Nodes Space
+Radius: 16px  |  Interactions: Smooth hover scaling, explicit relationship link tags, clear label text visibility.
+5. Core Accessibility & Performance Targets
+1. Contrast Guidelines: Strictly maintains a minimum of WCAG AA contrast compliance vectors across all text states. 2. Dashboard Load Velocity: Global contextual dashboard view components must hydrate in under 1.0 second. 3. Graph Interactions: Force-directed network simulations must run at a smooth, stable 60 FPS profile. 4. Answering Latency: Streaming GraphRAG responses should deliver initial text chunks within 5.0 seconds of prompt initialization.
