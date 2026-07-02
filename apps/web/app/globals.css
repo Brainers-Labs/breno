@@ -2,10 +2,68 @@
 @tailwind components;
 @tailwind utilities;
 
-html,
-body {
-  padding: 0;
-  margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Oxygen,
-    Ubuntu, Cantarell, Fira Sans, Droid Sans, Helvetica Neue, sans-serif;
+@layer base {
+  html,
+  body {
+    padding: 0;
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Oxygen,
+      Ubuntu, Cantarell, Fira Sans, Droid Sans, Helvetica Neue, sans-serif;
+    background-color: theme('colors.background');
+    color: theme('colors.neutral.DEFAULT');
+  }
+
+  /* Focus ring style rules for accessibility keyboard navigation */
+  *:focus-visible {
+    outline: 2px solid theme('colors.primary.DEFAULT');
+    outline-offset: 2px;
+  }
+}
+
+@layer utilities {
+  /* Typography Utility Classes mapping standard typography tokens */
+  .text-display {
+    @apply text-4xl font-extrabold tracking-tight md:text-5xl;
+  }
+  
+  .text-heading {
+    @apply text-2xl font-bold tracking-tight text-slate-900;
+  }
+  
+  .text-subheading {
+    @apply text-lg font-semibold text-slate-800;
+  }
+  
+  .text-body {
+    @apply text-sm text-slate-600 leading-relaxed;
+  }
+  
+  .text-caption {
+    @apply text-xs text-slate-400 font-medium tracking-wide;
+  }
+  
+  .text-small {
+    @apply text-[11px] font-semibold text-slate-500;
+  }
+  
+  .text-code {
+    @apply font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded text-accent border border-slate-200/50;
+  }
+
+  /* Glassmorphism panel styles */
+  .glass-panel {
+    @apply bg-white/80 backdrop-blur-md border border-slate-200/60;
+  }
+
+  /* Custom scrollbar layout rules */
+  .custom-scrollbar::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  .custom-scrollbar::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .custom-scrollbar::-webkit-scrollbar-thumb {
+    @apply bg-slate-200 rounded-full hover:bg-slate-300;
+  }
 }

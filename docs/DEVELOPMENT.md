@@ -94,47 +94,61 @@ The backend is structured as a **Modular Monolith** applying **Clean Architectur
 
 ### Package Responsibilities
 *   `cmd/server/main.go`: Entrypoint bootstrapping execution.
-*   `internal/bootstrap/`: Boots configuration, wire-up dependencies injection container, registers routing, and traps termination signals for graceful shutdowns.
-*   `internal/config/`: Reads and validates strongly-typed configurations from `.env` on startup.
-*   `internal/logger/`: Structured logging utilizing standard library `log/slog` outputting JSON.
-*   `internal/middleware/`: Attaches RequestID, logs durations, resolves CORS, recovers from panics, enforces timeouts, and injects security headers.
-*   `internal/health/`: Exposes status of the application and validates database/caching layer connectivity.
-*   `pkg/response/`: Formats success and error JSON envelopes systematically.
-*   `pkg/errors/`: Custom error framework mapping codes, stack contexts, and HTTP codes.
+*   `internal/bootstrap/`: Boots configuration, DI container, and manages graceful shutdowns.
+*   `internal/config/`: Reads and validates environment variables.
+*   `internal/logger/`: Structured JSON logging using slog.
+*   `internal/middleware/`: Attaches RequestID, logging, CORS, recovery, timeout, and security headers.
+*   `internal/health/`: Exposes connection status.
+*   `internal/shared/response/` & `internal/shared/errors/`: Standardized JSON formats and custom errors.
 
-### Dependency Injection Flow
-We use **explicit constructor injection** inside `/internal/bootstrap/container.go`. Dependencies are initialized in topological order (Config -> Logger -> Databases Pools -> Interfaces/HTTP) and passed down explicitly without global variables:
+---
+
+## 5. Frontend Architecture Guide
+
+### Architecture Overview
+The frontend is built on **Next.js 15 (App Router)** and **React 19**, styled using **Tailwind CSS**. It follows a component-driven, feature-oriented structure leveraging centralized design tokens:
 
 ```
-  LoadConfig()
-       │
-       ▼
-  InitLogger()
-       │
-       ▼
-  NewContainer() ──> sql.Open() [PostgreSQL pool]
-       │
-       ▼
-  NewHealthHandler(container.DB, ...)
-       │
-       ▼
-  chi.NewRouter() ──> Mount Middleware & Health routes
+┌──────────────────────────────────────────────────────────┐
+│                    PRESENTATION LAYER                    │
+│        Page Routes, Dashboard layouts, Sidebars          │
+└────────────────────────────┬─────────────────────────────┘
+                             │
+┌────────────────────────────▼─────────────────────────────┐
+│                     COMPONENT LAYER                      │
+│     Reusable UI Primitives (Button, Card, Input, Badge)  │
+└────────────────────────────┬─────────────────────────────┘
+                             │
+┌────────────────────────────▼─────────────────────────────┐
+│                      SERVICES LAYER                      │
+│           apiClient, Fetch Wrappers, Context Providers   │
+└──────────────────────────────────────────────────────────┘
 ```
 
-### Middleware Execution Order
-HTTP requests flow through middlewares sequentially in this exact order:
-1.  **RequestID**: Generates unique tracing keys and attaches to contexts.
-2.  **CORS**: Registers cors properties.
-3.  **SecurityHeaders**: Injects frame barriers and content protections.
-4.  **RequestLogger**: Starts timer and logs latency.
-5.  **Recovery**: Catches panics and prevents crashes.
-6.  **Timeout**: Rejects requests exceeding 30 seconds.
-7.  **ContentJSON**: Forces response headers to `application/json`.
+### Folder Responsibilities
+*   `apps/web/app/`: File-system routing using route groups `(dashboard)/*` to organize subpages without modifying public paths.
+*   `apps/web/components/ui/`: Atomic, reusable UI design primitives (Buttons, Cards, Inputs, Badges, Tooltips, Toasts, Skeletons, EmptyStates).
+*   `apps/web/components/layout/`: Layout structures (Dashboard-layout wrapper, Header bar, Navigation sidebars, footers).
+*   `apps/web/store/`: Context state providers (UI Context managing sidebar toggles and toast arrays).
+*   `apps/web/lib/api/`: Universal API client (`apiClient`) with automatic verification headers and error boundaries.
 
-### Error Handling Philosophy
-All layer-specific errors are converted into `errors.AppError` values encapsulating:
-*   A unique string code (e.g. `RESOURCE_NOT_FOUND`).
-*   A user-facing plain description message.
-*   An HTTP status mapping.
-*   An internal wrapped error for root cause diagnostics.
-Handlers translate these objects directly using the `response.Error` envelope structure.
+### Design Tokens
+Our styling system is managed centrally inside `tailwind.config.ts` and `app/globals.css`:
+*   **Colors**: Pinned brand variables (`primary: #2563EB`, `accent: #7C3AED`, `background: #F8FAFC`, `surface: #FFFFFF`).
+*   **Border Radius**: Centralized curvature settings (`lg: 20px`, `md: 16px`, `btn: 14px`).
+*   **Spacing**: 4px layout grid (`grid1: 4px`, `grid2: 8px`, `grid4: 16px`).
+*   **Typography Utilities**: Available globally:
+    *   `.text-display`: Display headings.
+    *   `.text-heading`: Screen headers.
+    *   `.text-subheading`: Panel headers.
+    *   `.text-body`: Standard text.
+    *   `.text-caption`: Small label captions.
+    *   `.text-code`: Monospace syntax highlighting.
+
+### State Management & Toast Operations
+Global UI changes are kept lightweight inside `store/ui-context.tsx`:
+```typescript
+const { showToast } = useUI();
+showToast("success", "Ingestion completed successfully!");
+```
+The state provider renders a fixed notification list overlay (`fixed bottom-6 right-6 z-toast`) that automatically dispatches checks, mounts toast components, and auto-dismisses after 4 seconds.

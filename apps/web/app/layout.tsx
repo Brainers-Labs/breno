@@ -1,5 +1,7 @@
 import "./globals.css";
 import type { Metadata } from "next";
+import { UIProvider } from "../store/ui-context";
+import { ThemeProvider } from "../components/providers/theme-provider";
 
 export const metadata: Metadata = {
   title: "Company Brain — Organizational Intelligence",
@@ -14,7 +16,11 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className="bg-background text-slate-800 antialiased">
-        {children}
+        <ThemeProvider>
+          <UIProvider>
+            {children}
+          </UIProvider>
+        </ThemeProvider>
       </body>
     </html>
   );
