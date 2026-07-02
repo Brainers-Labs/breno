@@ -57,6 +57,7 @@ func NewContainer(cfg *config.Config) (*Container, error) {
 	docRepo := postgres.NewDocumentRepository(pgClient)
 	evRepo := postgres.NewEvidenceRepository(pgClient)
 	configRepo := postgres.NewConfigurationRepository(pgClient)
+	jobRepo := postgres.NewProcessingJobRepository(pgClient)
 	graphRepo := neo4j.NewKnowledgeGraphRepository(neoClient)
 	cacheRepo := redis.NewCacheRepository(redisClient)
 
@@ -65,6 +66,7 @@ func NewContainer(cfg *config.Config) (*Container, error) {
 		OrgRepo:    orgRepo,
 		DocRepo:    docRepo,
 		EvRepo:     evRepo,
+		JobRepo:    jobRepo,
 		GraphRepo:  graphRepo,
 		CacheRepo:  cacheRepo,
 		ConfigRepo: configRepo,

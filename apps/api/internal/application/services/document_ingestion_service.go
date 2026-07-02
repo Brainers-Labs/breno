@@ -1,0 +1,228 @@
+package services
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"fmt"
+	"io"
+	"log/slog"
+	"time"
+
+	"github.com/google/uuid"
+	"company-brain/api/internal/application/dto"
+	"company-brain/api/internal/application/sources"
+	"company-brain/api/internal/application/validators"
+	"company-brain/api/internal/domain/entities"
+	"company-brain/api/internal/domain/repositories"
+	"company-brain/api/internal/infrastructure/extractor"
+	"company-brain/api/internal/infrastructure/storage"
+	"company-brain/api/internal/security"
+)
+
+// DocumentIngestionService orchestrates the full document acquisition pipeline.
+// It delegates each responsibility to a focused sub-service.
+type DocumentIngestionService struct {
+	docRepo         repositories.DocumentRepository
+	evRepo          repositories.EvidenceRepository
+	validationSvc   *DocumentValidationService
+	dupSvc          *DuplicateDetectionService
+	metaSvc         *MetadataService
+	jobSvc          *ProcessingJobService
+	extractorReg    extractor.Registry
+	storageSvc      storage.Storage
+	scanner         security.Scanner
+	log             *slog.Logger
+}
+
+func NewDocumentIngestionService(
+	docRepo repositories.DocumentRepository,
+	evRepo repositories.EvidenceRepository,
+	jobSvc *ProcessingJobService,
+	extractorReg extractor.Registry,
+	storageSvc storage.Storage,
+	scanner security.Scanner,
+	log *slog.Logger,
+) *DocumentIngestionService {
+	return &DocumentIngestionService{
+		docRepo:       docRepo,
+		evRepo:        evRepo,
+		validationSvc: NewDocumentValidationService(),
+		dupSvc:        NewDuplicateDetectionService(docRepo),
+		metaSvc:       NewMetadataService(),
+		jobSvc:        jobSvc,
+		extractorReg:  extractorReg,
+		storageSvc:    storageSvc,
+		scanner:       scanner,
+		log:           log,
+	}
+}
+
+// Ingest runs the full pipeline: validate → hash → deduplicate → store → extract → persist → queue
+func (s *DocumentIngestionService) Ingest(ctx context.Context, source sources.DocumentSource) (*dto.UploadResponse, error) {
+	// 1. Acquire from source (upload, future: gdrive, slack, notion)
+	req, err := source.Acquire(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("source acquisition failed: %w", err)
+	}
+
+	s.log.Info("ingestion started",
+		"source", req.Source,
+		"filename", req.Filename,
+		"mime", req.ContentType,
+		"size", req.Size,
+	)
+
+	// 2. Validate (filename, extension, size, MIME)
+	if err := s.validationSvc.Validate(req); err != nil {
+		s.log.Warn("document validation failed", "filename", req.Filename, "error", err)
+		return nil, fmt.Errorf("validation error: %w", err)
+	}
+
+	// 3. Validate server-side MIME using magic bytes
+	headerBuf := make([]byte, 512)
+	n, _ := req.Reader.Read(headerBuf)
+	headerBuf = headerBuf[:n]
+	detectedMIME, err := validators.ValidateMagicBytes(headerBuf)
+	if err != nil {
+		return nil, fmt.Errorf("magic bytes MIME validation failed: %w", err)
+	}
+	req.ContentType = detectedMIME
+
+	// Reconstruct the reader with header bytes prepended
+	fullReader := io.MultiReader(bytes.NewReader(headerBuf), req.Reader)
+
+	// 4. Read the full stream into memory once for SHA-256 hashing
+	fileBytes, err := io.ReadAll(fullReader)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read file stream: %w", err)
+	}
+
+	// 5. Scan for malware (no-op in MVP; reserves ClamAV hook)
+	safe, err := s.scanner.Scan(ctx, bytes.NewReader(fileBytes))
+	if err != nil || !safe {
+		return nil, fmt.Errorf("security scan failed or file is unsafe")
+	}
+
+	// 6. Compute SHA-256 hash for deduplication
+	hash := fmt.Sprintf("%x", sha256.Sum256(fileBytes))
+	s.log.Info("content hash computed", "hash", hash)
+
+	// 7. Duplicate detection
+	dupResult, err := s.dupSvc.Detect(ctx, hash)
+	if err != nil {
+		return nil, fmt.Errorf("duplicate detection failed: %w", err)
+	}
+	if dupResult.IsDuplicate {
+		s.log.Info("duplicate document detected — returning existing record",
+			"existing_id", dupResult.Document.ID,
+			"hash", hash,
+		)
+		return &dto.UploadResponse{
+			ID:        dupResult.Document.ID,
+			Status:    dupResult.Document.Status,
+			Duplicate: true,
+			Metadata: dto.DocumentMetadataResponse{
+				Filename:    req.Filename,
+				MIMEType:    req.ContentType,
+				ContentHash: hash,
+				Size:        req.Size,
+			},
+			CreatedAt: dupResult.Document.CreatedAt,
+		}, nil
+	}
+
+	// 8. Generate storage path and persist file
+	storagePath := s.storageSvc.GeneratePath(req.Filename)
+	written, err := s.storageSvc.Save(ctx, storagePath, bytes.NewReader(fileBytes))
+	if err != nil {
+		return nil, fmt.Errorf("storage write failed: %w", err)
+	}
+	s.log.Info("file stored", "path", storagePath, "bytes_written", written)
+
+	// 9. Extract text using extractor registry
+	ext, err := s.extractorReg.Resolve(req.ContentType)
+	if err != nil {
+		return nil, fmt.Errorf("no extractor available for MIME %s: %w", req.ContentType, err)
+	}
+
+	startExtract := time.Now()
+	extracted, err := ext.Extract(ctx, bytes.NewReader(fileBytes))
+	if err != nil {
+		return nil, fmt.Errorf("text extraction failed: %w", err)
+	}
+	s.log.Info("text extracted",
+		"words", extracted.WordCount,
+		"chars", extracted.CharacterCount,
+		"duration_ms", time.Since(startExtract).Milliseconds(),
+	)
+
+	// 10. Build metadata
+	meta := s.metaSvc.Build(req, storagePath, hash, extracted)
+
+	// 11. Persist document record
+	docID := uuid.New().String()
+	now := time.Now()
+	doc := &entities.Document{
+		ID:          docID,
+		OrgID:       req.OrgID,
+		Title:       meta.Title,
+		ContentHash: hash,
+		StoragePath: storagePath,
+		Status:      "text_extracted",
+		CreatedAt:   now,
+		UpdatedAt:   now,
+	}
+	if err := s.docRepo.Create(ctx, doc); err != nil {
+		return nil, fmt.Errorf("failed to persist document record: %w", err)
+	}
+
+	// 12. Persist extracted text evidence
+	ev := &entities.Evidence{
+		ID:              uuid.New().String(),
+		DocID:           docID,
+		ExtractedText:   extracted.RawText,
+		ConfidenceScore: 1.0,
+		Metadata:        fmt.Sprintf(`{"words":%d,"chars":%d,"pages":%d}`, extracted.WordCount, extracted.CharacterCount, extracted.PageCount),
+	}
+	if err := s.evRepo.Create(ctx, ev); err != nil {
+		return nil, fmt.Errorf("failed to persist extracted evidence: %w", err)
+	}
+
+	// 13. Create processing job — INGESTION BOUNDARY
+	// AI extraction, knowledge graph construction, and RAG search start in Phase 2.7.
+	// This service stops here and only creates the queued job record.
+	job, err := s.jobSvc.Create(ctx, docID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create processing job: %w", err)
+	}
+
+	// 14. Update document status to queued
+	doc.Status = "queued"
+	doc.UpdatedAt = time.Now()
+	if err := s.docRepo.Update(ctx, doc); err != nil {
+		s.log.Warn("failed to update document status to queued", "doc_id", docID, "error", err)
+	}
+
+	s.log.Info("ingestion completed",
+		"doc_id", docID,
+		"job_id", job.ID,
+		"hash", hash,
+	)
+
+	return &dto.UploadResponse{
+		ID:     docID,
+		Status: "queued",
+		JobID:  job.ID,
+		Metadata: dto.DocumentMetadataResponse{
+			Filename:       req.Filename,
+			MIMEType:       req.ContentType,
+			Size:           req.Size,
+			ContentHash:    hash,
+			WordCount:      extracted.WordCount,
+			CharacterCount: extracted.CharacterCount,
+			PageCount:      extracted.PageCount,
+		},
+		CreatedAt: now,
+	}, nil
+}

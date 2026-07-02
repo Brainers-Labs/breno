@@ -11,11 +11,16 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/go-chi/chi/v5"
+	"company-brain/api/internal/application/services"
 	"company-brain/api/internal/config"
 	"company-brain/api/internal/health"
+	"company-brain/api/internal/infrastructure/extractor"
+	"company-brain/api/internal/infrastructure/storage/local"
+	dochttp "company-brain/api/internal/interfaces/http"
 	"company-brain/api/internal/logger"
 	"company-brain/api/internal/middleware"
-	"github.com/go-chi/chi/v5"
+	"company-brain/api/internal/security"
 )
 
 // Run boots up the API gateway server
@@ -40,13 +45,46 @@ func Run() {
 	}
 	defer container.Close()
 
-	// 4. Initialize central Service Registry
-	_ = NewServiceRegistry(cfg, container)
+	// 4. Initialize Extractor Registry — register format plugins
+	extractorRegistry := extractor.NewRegistry()
+	extractorRegistry.Register(extractor.NewTextExtractor())
+	extractorRegistry.Register(extractor.NewDocxExtractor())
+	extractorRegistry.Register(extractor.NewPdfExtractor())
 
-	// 5. Setup Routing Pipeline
+	// 5. Initialize Local Storage Provider
+	storagePath := cfg.App.StoragePath
+	if storagePath == "" {
+		storagePath = "./storage"
+	}
+	storageSvc := local.NewLocalStorage(storagePath)
+
+	// 6. Initialize No-Op Security Scanner (reserves ClamAV hook)
+	scanner := security.NewNoOpScanner()
+
+	// 7. Initialize Application Services
+	jobSvc := services.NewProcessingJobService(container.RepoRegistry.JobRepo)
+	ingestionSvc := services.NewDocumentIngestionService(
+		container.RepoRegistry.DocRepo,
+		container.RepoRegistry.EvRepo,
+		jobSvc,
+		extractorRegistry,
+		storageSvc,
+		scanner,
+		log,
+	)
+
+	// 8. Initialize HTTP Handlers
+	documentHandler := dochttp.NewDocumentHandler(
+		ingestionSvc,
+		container.RepoRegistry.DocRepo,
+		container.RepoRegistry.JobRepo,
+		log,
+	)
+
+	// 9. Setup Routing Pipeline
 	r := chi.NewRouter()
 
-	// 6. Register Middleware in Explicit Order
+	// 10. Register Middleware in Explicit Order
 	r.Use(middleware.RequestID)       // 1. Track tracing ID early
 	r.Use(middleware.CORS)            // 2. Resolve browser controls
 	r.Use(middleware.SecurityHeaders) // 3. Inject standard headers
@@ -55,7 +93,7 @@ func Run() {
 	r.Use(middleware.Timeout(30 * time.Second)) // 6. Prevent hung connections
 	r.Use(middleware.ContentJSON)     // 7. Force standard response header
 
-	// 7. Register Router Modules
+	// 11. Register Router Modules (grouped under /api/v1)
 	r.Route("/api/v1", func(r chi.Router) {
 		// Health Module
 		healthHandler := health.NewHealthHandler(
@@ -69,6 +107,15 @@ func Run() {
 			container.Redis,
 		)
 		r.Method("GET", "/health", healthHandler)
+
+		// Document Ingestion Module (grouped by route)
+		r.Route("/documents", func(r chi.Router) {
+			r.Post("/upload", documentHandler.Upload)
+			r.Get("/", documentHandler.ListDocuments)
+			r.Get("/{id}", documentHandler.GetDocument)
+			r.Get("/{id}/status", documentHandler.GetDocumentStatus)
+			r.Delete("/{id}", documentHandler.DeleteDocument)
+		})
 	})
 
 	// Fallback 404 handler
@@ -78,7 +125,7 @@ func Run() {
 		_, _ = w.Write([]byte(`{"success":false,"error":{"code":"RESOURCE_NOT_FOUND","message":"Requested route is invalid"}}`))
 	})
 
-	// 8. Bind Server Listener
+	// 12. Bind Server Listener
 	srvAddr := fmt.Sprintf(":%s", cfg.App.Port)
 	server := &http.Server{
 		Addr:         srvAddr,
@@ -101,7 +148,7 @@ func Run() {
 		}
 	}()
 
-	// 9. Graceful Shutdown Block
+	// 13. Graceful Shutdown Block
 	sig := <-shutdownChan
 	log.Info("Shutdown signal intercepted. Initiating graceful termination sequence...", slog.String("signal", sig.String()))
 

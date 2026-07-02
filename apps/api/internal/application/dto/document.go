@@ -1,0 +1,56 @@
+package dto
+
+import "time"
+
+// UploadRequest holds parsed multipart form fields for the upload handler
+type UploadRequest struct {
+	OrgID       string
+	Filename    string
+	ContentType string
+	Size        int64
+}
+
+// DocumentMetadataResponse describes extracted file attributes returned in API responses
+type DocumentMetadataResponse struct {
+	Filename       string `json:"filename"`
+	MIMEType       string `json:"mime_type"`
+	Size           int64  `json:"size"`
+	ContentHash    string `json:"content_hash"`
+	WordCount      int    `json:"word_count"`
+	CharacterCount int    `json:"character_count"`
+	PageCount      int    `json:"page_count"`
+}
+
+// UploadResponse is the JSON payload returned after a successful upload
+type UploadResponse struct {
+	ID        string                   `json:"id"`
+	Status    string                   `json:"status"`
+	JobID     string                   `json:"job_id"`
+	Duplicate bool                     `json:"duplicate"`
+	Metadata  DocumentMetadataResponse `json:"metadata"`
+	CreatedAt time.Time                `json:"created_at"`
+}
+
+// DocumentResponse is the JSON payload returned for GET document queries
+type DocumentResponse struct {
+	ID          string    `json:"id"`
+	OrgID       string    `json:"org_id"`
+	Title       string    `json:"title"`
+	Status      string    `json:"status"`
+	ContentHash string    `json:"content_hash"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+// DeleteResponse confirms soft-delete operations
+type DeleteResponse struct {
+	Message string `json:"message"`
+}
+
+// StatusResponse returns the current processing status of a document
+type StatusResponse struct {
+	DocumentID string `json:"document_id"`
+	Status     string `json:"status"`
+	JobID      string `json:"job_id,omitempty"`
+	LastError  string `json:"last_error,omitempty"`
+}

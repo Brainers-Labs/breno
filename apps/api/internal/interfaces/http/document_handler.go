@@ -1,0 +1,167 @@
+package http
+
+import (
+	"io"
+	"log/slog"
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+	"company-brain/api/internal/application/dto"
+	"company-brain/api/internal/application/services"
+	"company-brain/api/internal/application/sources"
+	"company-brain/api/internal/domain/repositories"
+	"company-brain/api/internal/shared/response"
+)
+
+const maxUploadMemory = 10 << 20 // 10 MB
+
+type DocumentHandler struct {
+	ingestionSvc *services.DocumentIngestionService
+	docRepo      repositories.DocumentRepository
+	jobRepo      repositories.ProcessingJobRepository
+	log          *slog.Logger
+}
+
+func NewDocumentHandler(
+	ingestionSvc *services.DocumentIngestionService,
+	docRepo repositories.DocumentRepository,
+	jobRepo repositories.ProcessingJobRepository,
+	log *slog.Logger,
+) *DocumentHandler {
+	return &DocumentHandler{
+		ingestionSvc: ingestionSvc,
+		docRepo:      docRepo,
+		jobRepo:      jobRepo,
+		log:          log,
+	}
+}
+
+// Upload handles POST /api/v1/documents/upload
+func (h *DocumentHandler) Upload(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+
+	if err := r.ParseMultipartForm(maxUploadMemory); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_FORM", "invalid multipart form data", nil)
+		return
+	}
+
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "MISSING_FILE", "missing 'file' field in form data", nil)
+		return
+	}
+	defer file.Close()
+
+	orgID := r.FormValue("org_id")
+	if orgID == "" {
+		orgID = "00000000-0000-0000-0000-000000000001" // default dev org
+	}
+
+	uploadSource := sources.NewUploadSource(
+		orgID,
+		header.Filename,
+		header.Header.Get("Content-Type"),
+		header.Size,
+		io.Reader(file),
+	)
+
+	result, err := h.ingestionSvc.Ingest(ctx, uploadSource)
+	if err != nil {
+		h.log.Error("ingestion failed", "error", err, "filename", header.Filename)
+		response.Error(w, http.StatusBadRequest, "INGESTION_FAILED", err.Error(), nil)
+		return
+	}
+
+	response.JSON(w, http.StatusCreated, result, nil)
+}
+
+// GetDocument handles GET /api/v1/documents/{id}
+func (h *DocumentHandler) GetDocument(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	id := chi.URLParam(r, "id")
+
+	doc, err := h.docRepo.GetByID(ctx, id)
+	if err != nil {
+		response.Error(w, http.StatusNotFound, "NOT_FOUND", "document not found", nil)
+		return
+	}
+
+	resp := dto.DocumentResponse{
+		ID:          doc.ID,
+		OrgID:       doc.OrgID,
+		Title:       doc.Title,
+		Status:      doc.Status,
+		ContentHash: doc.ContentHash,
+		CreatedAt:   doc.CreatedAt,
+		UpdatedAt:   doc.UpdatedAt,
+	}
+	response.JSON(w, http.StatusOK, resp, nil)
+}
+
+// ListDocuments handles GET /api/v1/documents?org_id=...
+func (h *DocumentHandler) ListDocuments(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	orgID := r.URL.Query().Get("org_id")
+	if orgID == "" {
+		orgID = "00000000-0000-0000-0000-000000000001"
+	}
+
+	docs, err := h.docRepo.ListByOrg(ctx, orgID)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to list documents", nil)
+		return
+	}
+
+	results := make([]dto.DocumentResponse, 0, len(docs))
+	for _, doc := range docs {
+		results = append(results, dto.DocumentResponse{
+			ID:          doc.ID,
+			OrgID:       doc.OrgID,
+			Title:       doc.Title,
+			Status:      doc.Status,
+			ContentHash: doc.ContentHash,
+			CreatedAt:   doc.CreatedAt,
+			UpdatedAt:   doc.UpdatedAt,
+		})
+	}
+	response.JSON(w, http.StatusOK, results, nil)
+}
+
+// DeleteDocument handles DELETE /api/v1/documents/{id}
+func (h *DocumentHandler) DeleteDocument(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	id := chi.URLParam(r, "id")
+
+	if err := h.docRepo.Delete(ctx, id); err != nil {
+		response.Error(w, http.StatusNotFound, "NOT_FOUND", "document not found or already deleted", nil)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, dto.DeleteResponse{Message: "Document deleted successfully"}, nil)
+}
+
+// GetDocumentStatus handles GET /api/v1/documents/{id}/status
+func (h *DocumentHandler) GetDocumentStatus(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	id := chi.URLParam(r, "id")
+
+	doc, err := h.docRepo.GetByID(ctx, id)
+	if err != nil {
+		response.Error(w, http.StatusNotFound, "NOT_FOUND", "document not found", nil)
+		return
+	}
+
+	statusResp := dto.StatusResponse{
+		DocumentID: doc.ID,
+		Status:     doc.Status,
+	}
+
+	// Optionally attach the associated job ID if one exists
+	job, jobErr := h.jobRepo.GetByDocumentID(ctx, id)
+	if jobErr == nil && job != nil {
+		statusResp.JobID = job.ID
+		statusResp.LastError = job.ErrorMessage
+	}
+
+	response.JSON(w, http.StatusOK, statusResp, nil)
+}

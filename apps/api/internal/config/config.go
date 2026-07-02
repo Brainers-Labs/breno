@@ -20,9 +20,10 @@ type Config struct {
 }
 
 type AppConfig struct {
-	Env   string
-	Port  string
-	Debug bool
+	Env         string
+	Port        string
+	Debug       bool
+	StoragePath string
 }
 
 type DBConfig struct {
@@ -74,6 +75,7 @@ func LoadConfig() (*Config, error) {
 	appPort := getEnv("APP_PORT", "8080")
 	appDebugStr := getEnv("APP_DEBUG", "true")
 	appDebug, _ := strconv.ParseBool(appDebugStr)
+	appStoragePath := getEnv("STORAGE_PATH", "./storage")
 
 	// 2. Database Configuration
 	dbHost := getEnv("DB_HOST", "localhost")
@@ -116,9 +118,10 @@ func LoadConfig() (*Config, error) {
 
 	cfg := &Config{
 		App: AppConfig{
-			Env:   appEnv,
-			Port:  appPort,
-			Debug: appDebug,
+			Env:         appEnv,
+			Port:        appPort,
+			Debug:       appDebug,
+			StoragePath: appStoragePath,
 		},
 		DB: DBConfig{
 			Host:     dbHost,
