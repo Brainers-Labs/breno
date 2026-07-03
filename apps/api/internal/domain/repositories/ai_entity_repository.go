@@ -1,0 +1,13 @@
+package repositories
+
+import (
+	"context"
+	"company-brain/api/internal/domain/entities"
+)
+
+type AIEntityRepository interface {
+	Create(ctx context.Context, e *entities.AIEntity) error
+	ListByDocument(ctx context.Context, docID string) ([]*entities.AIEntity, error)
+	ListByJob(ctx context.Context, jobID string) ([]*entities.AIEntity, error)
+	DeleteByDocument(ctx context.Context, docID string) error
+}

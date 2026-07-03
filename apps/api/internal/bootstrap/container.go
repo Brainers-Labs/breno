@@ -60,16 +60,22 @@ func NewContainer(cfg *config.Config) (*Container, error) {
 	jobRepo := postgres.NewProcessingJobRepository(pgClient)
 	graphRepo := neo4j.NewKnowledgeGraphRepository(neoClient)
 	cacheRepo := redis.NewCacheRepository(redisClient)
+	aiEntityRepo := postgres.NewAIEntityRepository(pgClient)
+	aiRelationRepo := postgres.NewAIRelationshipRepository(pgClient)
+	aiAnalysisRepo := postgres.NewAIAnalysisResultRepository(pgClient)
 
 	// 6. Bind into centralized Repository Registry to simplify DI constructor noise
 	repoRegistry := &repositories.Registry{
-		OrgRepo:    orgRepo,
-		DocRepo:    docRepo,
-		EvRepo:     evRepo,
-		JobRepo:    jobRepo,
-		GraphRepo:  graphRepo,
-		CacheRepo:  cacheRepo,
-		ConfigRepo: configRepo,
+		OrgRepo:        orgRepo,
+		DocRepo:        docRepo,
+		EvRepo:         evRepo,
+		JobRepo:        jobRepo,
+		GraphRepo:      graphRepo,
+		CacheRepo:      cacheRepo,
+		ConfigRepo:     configRepo,
+		AIEntityRepo:   aiEntityRepo,
+		AIRelationRepo: aiRelationRepo,
+		AIAnalysisRepo: aiAnalysisRepo,
 	}
 
 	container := &Container{

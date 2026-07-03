@@ -1,0 +1,83 @@
+package postgres
+
+import (
+	"context"
+	"fmt"
+
+	"company-brain/api/internal/domain/entities"
+	"company-brain/api/internal/domain/repositories"
+)
+
+const (
+	aiEntityInsert = `
+		INSERT INTO ai_entities
+		  (id, doc_id, job_id, entity_type, name, description, confidence_score, source_text, chunk_id, metadata, created_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11);
+	`
+	aiEntityListByDoc = `
+		SELECT id, doc_id, job_id, entity_type, name, description,
+		       confidence_score, source_text, chunk_id, metadata::text, created_at
+		FROM ai_entities WHERE doc_id = $1 ORDER BY created_at ASC;
+	`
+	aiEntityListByJob = `
+		SELECT id, doc_id, job_id, entity_type, name, description,
+		       confidence_score, source_text, chunk_id, metadata::text, created_at
+		FROM ai_entities WHERE job_id = $1 ORDER BY created_at ASC;
+	`
+	aiEntityDeleteByDoc = `DELETE FROM ai_entities WHERE doc_id = $1;`
+)
+
+type AIEntityRepositoryImpl struct {
+	client *Client
+}
+
+func NewAIEntityRepository(client *Client) repositories.AIEntityRepository {
+	return &AIEntityRepositoryImpl{client: client}
+}
+
+func (r *AIEntityRepositoryImpl) Create(ctx context.Context, e *entities.AIEntity) error {
+	_, err := r.client.Pool.Exec(ctx, aiEntityInsert,
+		e.ID, e.DocID, e.JobID, e.EntityType, e.Name, e.Description,
+		e.ConfidenceScore, e.SourceText, e.ChunkID, e.Metadata, e.CreatedAt,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to insert ai_entity: %w", err)
+	}
+	return nil
+}
+
+func (r *AIEntityRepositoryImpl) ListByDocument(ctx context.Context, docID string) ([]*entities.AIEntity, error) {
+	rows, err := r.client.Pool.Query(ctx, aiEntityListByDoc, docID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query ai_entities by doc: %w", err)
+	}
+	defer rows.Close()
+	return scanEntities(rows)
+}
+
+func (r *AIEntityRepositoryImpl) ListByJob(ctx context.Context, jobID string) ([]*entities.AIEntity, error) {
+	rows, err := r.client.Pool.Query(ctx, aiEntityListByJob, jobID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query ai_entities by job: %w", err)
+	}
+	defer rows.Close()
+	return scanEntities(rows)
+}
+
+func (r *AIEntityRepositoryImpl) DeleteByDocument(ctx context.Context, docID string) error {
+	_, err := r.client.Pool.Exec(ctx, aiEntityDeleteByDoc, docID)
+	return err
+}
+
+func scanEntities(rows interface{ Next() bool; Scan(...interface{}) error }) ([]*entities.AIEntity, error) {
+	var result []*entities.AIEntity
+	for rows.Next() {
+		var e entities.AIEntity
+		if err := rows.Scan(&e.ID, &e.DocID, &e.JobID, &e.EntityType, &e.Name, &e.Description,
+			&e.ConfidenceScore, &e.SourceText, &e.ChunkID, &e.Metadata, &e.CreatedAt); err != nil {
+			return nil, err
+		}
+		result = append(result, &e)
+	}
+	return result, nil
+}

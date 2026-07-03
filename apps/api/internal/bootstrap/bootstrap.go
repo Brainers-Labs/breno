@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"company-brain/api/internal/ai/chunking"
+	"company-brain/api/internal/ai/providers/glm"
 	"company-brain/api/internal/application/services"
 	"company-brain/api/internal/config"
 	"company-brain/api/internal/health"
@@ -32,7 +34,7 @@ func Run() {
 		os.Exit(1)
 	}
 
-	// 2. Initialize Structured Logger (Supports json or human-readable text)
+	// 2. Initialize Structured Logger
 	logger.InitLogger(cfg.Log.Level, cfg.Log.Format)
 	log := logger.Log()
 	log.Info("Starting Company Brain API Monolith...", slog.String("env", cfg.App.Env))
@@ -44,6 +46,8 @@ func Run() {
 		os.Exit(1)
 	}
 	defer container.Close()
+
+	repos := container.RepoRegistry
 
 	// 4. Initialize Extractor Registry — register format plugins
 	extractorRegistry := extractor.NewRegistry()
@@ -58,14 +62,14 @@ func Run() {
 	}
 	storageSvc := local.NewLocalStorage(storagePath)
 
-	// 6. Initialize No-Op Security Scanner (reserves ClamAV hook)
+	// 6. Initialize Security Scanner (No-Op for MVP)
 	scanner := security.NewNoOpScanner()
 
-	// 7. Initialize Application Services
-	jobSvc := services.NewProcessingJobService(container.RepoRegistry.JobRepo)
+	// 7. Initialize Application Services — Ingestion
+	jobSvc := services.NewProcessingJobService(repos.JobRepo)
 	ingestionSvc := services.NewDocumentIngestionService(
-		container.RepoRegistry.DocRepo,
-		container.RepoRegistry.EvRepo,
+		repos.DocRepo,
+		repos.EvRepo,
 		jobSvc,
 		extractorRegistry,
 		storageSvc,
@@ -73,48 +77,89 @@ func Run() {
 		log,
 	)
 
-	// 8. Initialize HTTP Handlers
-	documentHandler := dochttp.NewDocumentHandler(
-		ingestionSvc,
-		container.RepoRegistry.DocRepo,
-		container.RepoRegistry.JobRepo,
+	// 8. Initialize GLM AI Provider
+	glmProvider := glm.New(glm.Config{
+		APIKey:  cfg.AI.APIKey,
+		BaseURL: cfg.AI.APIBase,
+		Model:   cfg.AI.ModelName,
+	})
+
+	// 9. Initialize Document Chunker
+	chunker := chunking.NewRecursiveChunker(chunking.DefaultConfig)
+
+	// 10. Initialize AI Pipeline Service
+	aiPipeline := services.NewAIPipelineService(
+		repos.DocRepo,
+		repos.EvRepo,
+		repos.JobRepo,
+		repos.AIEntityRepo,
+		repos.AIRelationRepo,
+		repos.AIAnalysisRepo,
+		repos.GraphRepo,
+		glmProvider,
+		chunker,
 		log,
 	)
 
-	// 9. Setup Routing Pipeline
+	// 11. Initialize and Start Background AI Worker
+	aiWorker := services.NewAIWorkerService(aiPipeline, log)
+	workerCtx := context.Background()
+	cancelWorker := aiWorker.Start(workerCtx)
+	defer cancelWorker()
+
+	// 12. Initialize HTTP Handlers
+	documentHandler := dochttp.NewDocumentHandler(
+		ingestionSvc,
+		repos.DocRepo,
+		repos.JobRepo,
+		log,
+	)
+	processingHandler := dochttp.NewProcessingHandler(
+		aiPipeline,
+		repos.JobRepo,
+		repos.AIEntityRepo,
+		repos.AIRelationRepo,
+		repos.AIAnalysisRepo,
+		log,
+	)
+
+	// 13. Setup Routing Pipeline
 	r := chi.NewRouter()
 
-	// 10. Register Middleware in Explicit Order
-	r.Use(middleware.RequestID)       // 1. Track tracing ID early
-	r.Use(middleware.CORS)            // 2. Resolve browser controls
-	r.Use(middleware.SecurityHeaders) // 3. Inject standard headers
-	r.Use(middleware.RequestLogger)   // 4. Trace route execution metrics
-	r.Use(middleware.Recovery)        // 5. Capture panics safely
-	r.Use(middleware.Timeout(30 * time.Second)) // 6. Prevent hung connections
-	r.Use(middleware.ContentJSON)     // 7. Force standard response header
+	// 14. Register Middleware in Explicit Order
+	r.Use(middleware.RequestID)
+	r.Use(middleware.CORS)
+	r.Use(middleware.SecurityHeaders)
+	r.Use(middleware.RequestLogger)
+	r.Use(middleware.Recovery)
+	r.Use(middleware.Timeout(30 * time.Second))
+	r.Use(middleware.ContentJSON)
 
-	// 11. Register Router Modules (grouped under /api/v1)
+	// 15. Register Router Modules (grouped under /api/v1)
 	r.Route("/api/v1", func(r chi.Router) {
-		// Health Module
+		// Health
 		healthHandler := health.NewHealthHandler(
-			cfg.Build.Version,
-			cfg.Build.GitCommit,
-			cfg.Build.BuildTime,
-			cfg.App.Env,
+			cfg.Build.Version, cfg.Build.GitCommit,
+			cfg.Build.BuildTime, cfg.App.Env,
 			cfg.Build.Service,
-			container.PG,
-			container.Neo4j,
-			container.Redis,
+			container.PG, container.Neo4j, container.Redis,
 		)
 		r.Method("GET", "/health", healthHandler)
 
-		// Document Ingestion Module (grouped by route)
+		// Documents — ingestion + CRUD
 		r.Route("/documents", func(r chi.Router) {
 			r.Post("/upload", documentHandler.Upload)
 			r.Get("/", documentHandler.ListDocuments)
 			r.Get("/{id}", documentHandler.GetDocument)
 			r.Get("/{id}/status", documentHandler.GetDocumentStatus)
+			r.Get("/{id}/analysis", processingHandler.GetDocumentAnalysis)
 			r.Delete("/{id}", documentHandler.DeleteDocument)
+		})
+
+		// Processing — AI pipeline control
+		r.Route("/processing", func(r chi.Router) {
+			r.Post("/run/{documentId}", processingHandler.TriggerProcessing)
+			r.Get("/status/{jobId}", processingHandler.GetProcessingStatus)
 		})
 	})
 
@@ -125,21 +170,19 @@ func Run() {
 		_, _ = w.Write([]byte(`{"success":false,"error":{"code":"RESOURCE_NOT_FOUND","message":"Requested route is invalid"}}`))
 	})
 
-	// 12. Bind Server Listener
+	// 16. Bind Server Listener
 	srvAddr := fmt.Sprintf(":%s", cfg.App.Port)
 	server := &http.Server{
 		Addr:         srvAddr,
 		Handler:      r,
 		ReadTimeout:  15 * time.Second,
-		WriteTimeout: 15 * time.Second,
+		WriteTimeout: 30 * time.Second,
 		IdleTimeout:  60 * time.Second,
 	}
 
-	// Channel to capture termination signals
 	shutdownChan := make(chan os.Signal, 1)
 	signal.Notify(shutdownChan, os.Interrupt, syscall.SIGINT, syscall.SIGTERM)
 
-	// Launch HTTP Server in background thread
 	go func() {
 		log.Info("HTTP Gateway listening for requests", slog.String("addr", srvAddr))
 		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -148,16 +191,17 @@ func Run() {
 		}
 	}()
 
-	// 13. Graceful Shutdown Block
+	// 17. Graceful Shutdown Block
 	sig := <-shutdownChan
-	log.Info("Shutdown signal intercepted. Initiating graceful termination sequence...", slog.String("signal", sig.String()))
+	log.Info("Shutdown signal intercepted", slog.String("signal", sig.String()))
 
-	// Context with timeout to give in-flight requests 10 seconds to finish
+	cancelWorker() // stop AI worker first
+
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer shutdownCancel()
 
 	if err := server.Shutdown(shutdownCtx); err != nil {
-		log.Error("Server shutdown error: forcing connection terminate", slog.Any("error", err))
+		log.Error("Server shutdown error", slog.Any("error", err))
 	} else {
 		log.Info("All active connections complete. Server stopped cleanly.")
 	}

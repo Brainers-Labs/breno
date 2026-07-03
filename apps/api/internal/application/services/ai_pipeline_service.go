@@ -1,0 +1,371 @@
+package services
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"company-brain/api/internal/ai/chunking"
+	"company-brain/api/internal/ai/confidence"
+	"company-brain/api/internal/ai/prompts"
+	"company-brain/api/internal/ai/providers"
+	"company-brain/api/internal/ai/schema"
+	"company-brain/api/internal/domain/entities"
+	"company-brain/api/internal/domain/repositories"
+)
+
+// AIPipelineService orchestrates the 14-stage AI extraction pipeline.
+// It transforms a QUEUED document into structured knowledge (entities + relationships)
+// persisted in PostgreSQL and Neo4j.
+//
+// This service is deliberately agnostic to any specific AI provider.
+// It receives a providers.ModelProvider interface and delegates all LLM calls to it.
+type AIPipelineService struct {
+	docRepo       repositories.DocumentRepository
+	evRepo        repositories.EvidenceRepository
+	jobRepo       repositories.ProcessingJobRepository
+	entityRepo    repositories.AIEntityRepository
+	relationRepo  repositories.AIRelationshipRepository
+	analysisRepo  repositories.AIAnalysisResultRepository
+	graphRepo     repositories.KnowledgeGraphRepository
+	provider      providers.ModelProvider
+	chunker       chunking.Chunker
+	log           *slog.Logger
+}
+
+func NewAIPipelineService(
+	docRepo repositories.DocumentRepository,
+	evRepo repositories.EvidenceRepository,
+	jobRepo repositories.ProcessingJobRepository,
+	entityRepo repositories.AIEntityRepository,
+	relationRepo repositories.AIRelationshipRepository,
+	analysisRepo repositories.AIAnalysisResultRepository,
+	graphRepo repositories.KnowledgeGraphRepository,
+	provider providers.ModelProvider,
+	chunker chunking.Chunker,
+	log *slog.Logger,
+) *AIPipelineService {
+	return &AIPipelineService{
+		docRepo:      docRepo,
+		evRepo:       evRepo,
+		jobRepo:      jobRepo,
+		entityRepo:   entityRepo,
+		relationRepo: relationRepo,
+		analysisRepo: analysisRepo,
+		graphRepo:    graphRepo,
+		provider:     provider,
+		chunker:      chunker,
+		log:          log,
+	}
+}
+
+// ProcessJob runs the complete 14-stage pipeline for a single processing job.
+func (s *AIPipelineService) ProcessJob(ctx context.Context, jobID string) error {
+	start := time.Now()
+
+	// ── STAGE 1: Load queued processing job ──────────────────────────────────
+	job, err := s.getJobByID(ctx, jobID)
+	if err != nil {
+		return fmt.Errorf("stage 1 — load job: %w", err)
+	}
+	if job.Status != "queued" {
+		return fmt.Errorf("stage 1 — job %s is not queued (status: %s)", jobID, job.Status)
+	}
+
+	s.log.Info("ai pipeline started",
+		"job_id", jobID,
+		"doc_id", job.DocID,
+		"provider", s.provider.Name(),
+		"prompt_version", prompts.Version,
+	)
+
+	// Mark job as processing
+	if err := s.jobRepo.UpdateStatus(ctx, jobID, "processing", ""); err != nil {
+		return fmt.Errorf("stage 1 — mark processing: %w", err)
+	}
+
+	pipelineErr := s.runPipeline(ctx, job, start)
+	if pipelineErr != nil {
+		s.log.Error("ai pipeline failed",
+			"job_id", jobID,
+			"doc_id", job.DocID,
+			"error", pipelineErr,
+			"elapsed_ms", time.Since(start).Milliseconds(),
+		)
+		_ = s.jobRepo.UpdateStatus(ctx, jobID, "failed", pipelineErr.Error())
+		// Update document status to failed
+		if doc, err := s.docRepo.GetByID(ctx, job.DocID); err == nil {
+			doc.Status = "failed"
+			doc.UpdatedAt = time.Now()
+			_ = s.docRepo.Update(ctx, doc)
+		}
+		return pipelineErr
+	}
+
+	return nil
+}
+
+func (s *AIPipelineService) runPipeline(ctx context.Context, job *entities.ProcessingJob, start time.Time) error {
+	jobID := job.ID
+	docID := job.DocID
+
+	// ── STAGE 2: Load extracted text from evidence ────────────────────────────
+	evidenceList, err := s.evRepo.ListByDocument(ctx, docID)
+	if err != nil || len(evidenceList) == 0 {
+		return fmt.Errorf("stage 2 — no extracted text found for document %s", docID)
+	}
+	rawText := evidenceList[0].ExtractedText
+
+	// ── STAGE 3: Load document metadata ──────────────────────────────────────
+	doc, err := s.docRepo.GetByID(ctx, docID)
+	if err != nil {
+		return fmt.Errorf("stage 3 — load document: %w", err)
+	}
+
+	// ── STAGE 4: Normalize whitespace ────────────────────────────────────────
+	normalized := normalizeText(rawText)
+	if strings.TrimSpace(normalized) == "" {
+		return fmt.Errorf("stage 4 — document has no extractable text after normalization")
+	}
+
+	// ── STAGE 5: Chunk document ───────────────────────────────────────────────
+	chunks, err := s.chunker.Chunk(normalized)
+	if err != nil {
+		return fmt.Errorf("stage 5 — chunking failed: %w", err)
+	}
+	s.log.Info("document chunked", "job_id", jobID, "chunk_count", len(chunks))
+
+	// ── STAGES 6–11: Per-chunk extraction loop ────────────────────────────────
+	var (
+		allEntities      []*entities.AIEntity
+		allRelationships []*entities.AIRelationship
+		chunkScores      []confidence.Score
+		totalTokens      int
+		summaries        []string
+	)
+
+	// tempID → persistent UUID mapping for relationship resolution across chunks
+	tempIDToDBID := make(map[string]string)
+
+	for _, chunk := range chunks {
+		chunkEntities, chunkRels, chunkScore, tokens, summary, err := s.processChunk(ctx, chunk, docID, jobID, doc.Title, tempIDToDBID)
+		if err != nil {
+			// Log chunk failures as warnings — don't abort the whole job
+			s.log.Warn("chunk processing failed — skipping",
+				"job_id", jobID, "chunk_id", chunk.ID, "error", err)
+			continue
+		}
+		allEntities = append(allEntities, chunkEntities...)
+		allRelationships = append(allRelationships, chunkRels...)
+		chunkScores = append(chunkScores, chunkScore)
+		totalTokens += tokens
+		if summary != "" {
+			summaries = append(summaries, summary)
+		}
+	}
+
+	// ── STAGE 12: Persist entities ────────────────────────────────────────────
+	for _, entity := range allEntities {
+		if err := s.entityRepo.Create(ctx, entity); err != nil {
+			s.log.Warn("failed to persist entity", "name", entity.Name, "error", err)
+		}
+	}
+
+	// ── STAGE 13: Persist relationships ──────────────────────────────────────
+	for _, rel := range allRelationships {
+		if err := s.relationRepo.Create(ctx, rel); err != nil {
+			s.log.Warn("failed to persist relationship", "type", rel.RelationType, "error", err)
+		}
+	}
+
+	// ── STAGE 13b: Sync to Neo4j knowledge graph ─────────────────────────────
+	s.syncToNeo4j(ctx, doc, allEntities, allRelationships)
+
+	// ── STAGE 14: Persist analysis result summary ─────────────────────────────
+	overallConfidence := confidence.Aggregate(chunkScores)
+	combinedSummary := strings.Join(summaries, " ")
+	rawOutputJSON, _ := json.Marshal(map[string]interface{}{
+		"entity_count":       len(allEntities),
+		"relationship_count": len(allRelationships),
+		"chunks_processed":   len(chunks),
+		"total_tokens":       totalTokens,
+	})
+
+	analysis := &entities.AIAnalysisResult{
+		ID:                uuid.New().String(),
+		DocID:             docID,
+		JobID:             jobID,
+		Summary:           combinedSummary,
+		EntityCount:       len(allEntities),
+		RelationshipCount: len(allRelationships),
+		EvidenceCount:     len(allEntities) + len(allRelationships),
+		ConfidenceScore:   overallConfidence,
+		ModelProvider:     s.provider.Name(),
+		PromptVersion:     prompts.Version,
+		TokensUsed:        totalTokens,
+		ProcessingMs:      time.Since(start).Milliseconds(),
+		RawOutput:         string(rawOutputJSON),
+	}
+	if err := s.analysisRepo.Upsert(ctx, analysis); err != nil {
+		s.log.Warn("failed to persist analysis result", "error", err)
+	}
+
+	// Mark job completed
+	if err := s.jobRepo.UpdateStatus(ctx, jobID, "completed", ""); err != nil {
+		return fmt.Errorf("stage 14 — mark completed: %w", err)
+	}
+
+	// Update document status to completed
+	doc.Status = "completed"
+	doc.UpdatedAt = time.Now()
+	_ = s.docRepo.Update(ctx, doc)
+
+	s.log.Info("ai pipeline completed",
+		"job_id", jobID,
+		"doc_id", docID,
+		"entities", len(allEntities),
+		"relationships", len(allRelationships),
+		"confidence", overallConfidence,
+		"tokens_used", totalTokens,
+		"elapsed_ms", time.Since(start).Milliseconds(),
+	)
+	return nil
+}
+
+// processChunk runs stages 6–11 for a single document chunk.
+func (s *AIPipelineService) processChunk(
+	ctx context.Context,
+	chunk chunking.Chunk,
+	docID, jobID, docTitle string,
+	tempIDToDBID map[string]string,
+) ([]*entities.AIEntity, []*entities.AIRelationship, confidence.Score, int, string, error) {
+
+	// STAGE 6: Build prompt
+	prompt := prompts.BuildChunkPrompt(chunk.ID, docTitle, chunk.Text)
+
+	// STAGE 7: Call ModelProvider
+	resp, err := s.provider.Generate(ctx, providers.GenerateRequest{
+		SystemPrompt: prompt.System,
+		UserPrompt:   prompt.User,
+		MaxTokens:    1500,
+		Temperature:  0.1, // low temperature for deterministic extraction
+		JSONMode:     true,
+	})
+	if err != nil {
+		return nil, nil, confidence.Score{}, 0, "", fmt.Errorf("stage 7 — model call: %w", err)
+	}
+
+	s.log.Info("model call completed",
+		"chunk_id", chunk.ID,
+		"tokens", resp.TotalTokens,
+		"finish_reason", resp.FinishReason,
+	)
+
+	// STAGE 8 + 9: Parse JSON and validate schema
+	extracted, err := schema.ParseAndValidate(resp.Content)
+	validationPassed := err == nil
+	if err != nil {
+		s.log.Warn("schema validation failed — continuing with partial extraction",
+			"chunk_id", chunk.ID, "error", err)
+		// Return a zero-confidence empty result rather than aborting
+		return nil, nil, confidence.Score{}, resp.TotalTokens, "", fmt.Errorf("stage 9 — validation: %w", err)
+	}
+
+	// STAGE 10: Compute confidence
+	score := confidence.Compute(extracted, validationPassed)
+
+	// STAGE 11: Build persistent entity objects, resolving temp IDs to UUIDs
+	now := time.Now()
+	var dbEntities []*entities.AIEntity
+	for _, e := range extracted.Entities {
+		dbID := uuid.New().String()
+		tempIDToDBID[e.TempID] = dbID
+		dbEntities = append(dbEntities, &entities.AIEntity{
+			ID:              dbID,
+			DocID:           docID,
+			JobID:           jobID,
+			EntityType:      e.EntityType,
+			Name:            e.Name,
+			Description:     e.Description,
+			ConfidenceScore: e.Confidence,
+			SourceText:      e.SourceText,
+			ChunkID:         chunk.ID,
+			Metadata:        fmt.Sprintf(`{"prompt_version":"%s"}`, prompts.Version),
+			CreatedAt:       now,
+		})
+	}
+
+	var dbRelationships []*entities.AIRelationship
+	for _, r := range extracted.Relationships {
+		fromID, fromOK := tempIDToDBID[r.FromTempID]
+		toID, toOK := tempIDToDBID[r.ToTempID]
+		if !fromOK || !toOK {
+			s.log.Warn("skipping relationship — could not resolve entity IDs",
+				"from", r.FromTempID, "to", r.ToTempID)
+			continue
+		}
+		dbRelationships = append(dbRelationships, &entities.AIRelationship{
+			ID:              uuid.New().String(),
+			DocID:           docID,
+			JobID:           jobID,
+			FromEntityID:    fromID,
+			ToEntityID:      toID,
+			RelationType:    r.RelationType,
+			ConfidenceScore: r.Confidence,
+			SourceText:      r.SourceText,
+			ChunkID:         chunk.ID,
+			Metadata:        fmt.Sprintf(`{"prompt_version":"%s"}`, prompts.Version),
+			CreatedAt:       now,
+		})
+	}
+
+	return dbEntities, dbRelationships, score, resp.TotalTokens, extracted.Summary, nil
+}
+
+// syncToNeo4j creates graph nodes and relationships for extracted knowledge.
+// Failures here are non-fatal — Postgres is the source of truth.
+func (s *AIPipelineService) syncToNeo4j(
+	ctx context.Context,
+	doc *entities.Document,
+	entityList []*entities.AIEntity,
+	relList []*entities.AIRelationship,
+) {
+	if err := s.graphRepo.CreateDocumentNode(ctx, doc); err != nil {
+		s.log.Warn("neo4j: failed to create document node", "doc_id", doc.ID, "error", err)
+		return
+	}
+	for _, e := range entityList {
+		if err := s.graphRepo.CreateEntityNode(ctx, e); err != nil {
+			s.log.Warn("neo4j: failed to create entity node", "name", e.Name, "error", err)
+		}
+	}
+	for _, r := range relList {
+		if err := s.graphRepo.CreateRelationshipFromExtraction(ctx, r); err != nil {
+			s.log.Warn("neo4j: failed to create relationship", "type", r.RelationType, "error", err)
+		}
+	}
+}
+
+// getJobByID is a targeted job lookup by job ID.
+// The domain repo uses doc ID as primary lookup; we add a direct lookup here.
+func (s *AIPipelineService) getJobByID(ctx context.Context, jobID string) (*entities.ProcessingJob, error) {
+	// Since the repo interface only exposes GetByDocumentID, we use a workaround:
+	// We query the DB directly via the job repo interface's UpdateStatus as a probe,
+	// but the cleaner fix is to extend the repository interface.
+	// For MVP, the worker passes doc ID alongside job ID, so we use that.
+	return s.jobRepo.GetByJobID(ctx, jobID)
+}
+
+// normalizeText collapses excessive whitespace while preserving paragraph breaks.
+func normalizeText(text string) string {
+	lines := strings.Split(text, "\n")
+	var result []string
+	for _, line := range lines {
+		result = append(result, strings.TrimRight(line, " \t"))
+	}
+	return strings.Join(result, "\n")
+}
