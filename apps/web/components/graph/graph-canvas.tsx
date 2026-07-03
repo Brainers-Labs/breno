@@ -1,23 +1,183 @@
-"use client";
+'use client';
 
-import React from "react";
-import { EmptyState } from "../ui/empty-state";
-import { Share2 } from "lucide-react";
-import { Button } from "../ui/button";
+import React, { useEffect, useState, useCallback } from 'react';
+import ReactFlow, {
+  MiniMap,
+  Controls,
+  Background,
+  useNodesState,
+  useEdgesState,
+  Edge,
+  Node,
+} from 'reactflow';
+import 'reactflow/dist/style.css';
+import { useGraph, NodeData, EdgeData } from '@/context/GraphContext';
+import { applyLayout } from '@/services/layout_service';
+import { getEntityStyle } from '@/styles/entity_theme';
 
 export const GraphCanvas: React.FC = () => {
-  return (
-    <div className="w-full h-full flex flex-col items-center justify-center p-6 bg-slate-50/50 rounded-lg">
-      <EmptyState
-        title="Knowledge Canvas Ready"
-        description="React Flow visual structures stub is ready. Extracted nodes and relationships will render dynamically once document ingestion parses entities."
-        icon={<Share2 size={36} className="text-slate-300 animate-pulse" />}
-        action={
-          <Button variant="primary" size="sm" disabled className="cursor-not-allowed opacity-50">
-            Refresh Canvas Nodes
-          </Button>
+  const {
+    selectedNode,
+    setSelectedNode,
+    setSelectedEdge,
+    activeLayout,
+    setActiveLayout,
+    searchQuery,
+    filterType,
+    minConfidence,
+  } = useGraph();
+
+  const [rawNodes, setRawNodes] = useState<NodeData[]>([]);
+  const [rawEdges, setRawEdges] = useState<EdgeData[]>([]);
+  const [nodes, setNodes, onNodesChange] = useNodesState([]);
+  const [edges, setEdges, onEdgesChange] = useEdgesState([]);
+  const [loading, setLoading] = useState(true);
+
+  // Fetch initial graph
+  useEffect(() => {
+    fetch('/api/graph?limit=200')
+      .then(res => res.json())
+      .then(json => {
+        if (json.success) {
+          setRawNodes(json.data.nodes || []);
+          setRawEdges(json.data.edges || []);
         }
-      />
+        setLoading(false);
+      })
+      .catch(() => setLoading(false));
+  }, []);
+
+  // Map and Apply layout & filtering
+  useEffect(() => {
+    if (rawNodes.length === 0) return;
+
+    // Filter nodes by type & query search
+    const filteredNodes = rawNodes.filter(n => {
+      const matchesType = !filterType || n.type.toUpperCase() === filterType.toUpperCase();
+      const matchesSearch = !searchQuery ||
+        n.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        n.description.toLowerCase().includes(searchQuery.toLowerCase());
+      const matchesConfidence = n.confidence >= minConfidence;
+      return matchesType && matchesSearch && matchesConfidence;
+    });
+
+    const activeNodeIds = new Set(filteredNodes.map(n => n.id));
+
+    // Filter edges that connect active nodes
+    const filteredEdges = rawEdges.filter(e => {
+      return activeNodeIds.has(e.source_node_id) && activeNodeIds.has(e.target_node_id) && e.confidence >= minConfidence;
+    });
+
+    // Map to React Flow Nodes
+    const rfNodes: Node[] = filteredNodes.map(node => {
+      const style = getEntityStyle(node.type);
+      const isSelected = selectedNode?.id === node.id;
+      return {
+        id: node.id,
+        type: 'default',
+        data: { label: node.name, type: node.type },
+        style: {
+          background: style.bg,
+          color: style.color,
+          border: `2px solid ${isSelected ? '#e0f2fe' : style.border}`,
+          borderRadius: '12px',
+          padding: '10px 14px',
+          fontWeight: 600,
+          fontSize: '13px',
+          boxShadow: isSelected ? '0 0 15px rgba(99, 102, 241, 0.4)' : 'none',
+          opacity: selectedNode && !isSelected && !rawEdges.some(e =>
+            (e.source_node_id === selectedNode.id && e.target_node_id === node.id) ||
+            (e.target_node_id === selectedNode.id && e.source_node_id === node.id)
+          ) ? 0.3 : 1.0,
+        },
+        position: { x: 0, y: 0 },
+      };
+    });
+
+    // Map to React Flow Edges
+    const rfEdges: Edge[] = filteredEdges.map(edge => {
+      const connectsSelected = selectedNode && (edge.source_node_id === selectedNode.id || edge.target_node_id === selectedNode.id);
+      return {
+        id: edge.id,
+        source: edge.source_node_id,
+        target: edge.target_node_id,
+        label: edge.type,
+        animated: edge.confidence > 0.8 || !!connectsSelected,
+        style: {
+          stroke: connectsSelected ? '#6366f1' : '#334155',
+          strokeWidth: connectsSelected ? 3.0 : 1.5,
+          opacity: selectedNode && !connectsSelected ? 0.2 : 1.0,
+        },
+        labelStyle: { fill: connectsSelected ? '#818cf8' : '#64748b', fontSize: 10, fontWeight: 600 },
+      };
+    });
+
+    // Apply layout positions
+    const positionedNodes = applyLayout(rfNodes, activeLayout);
+
+    setNodes(positionedNodes);
+    setEdges(rfEdges);
+  }, [rawNodes, rawEdges, activeLayout, searchQuery, filterType, minConfidence, selectedNode, setNodes, setEdges]);
+
+  const onNodeClick = useCallback((_: React.MouseEvent, node: Node) => {
+    const original = rawNodes.find(n => n.id === node.id);
+    if (original) {
+      setSelectedNode(original);
+      setSelectedEdge(null);
+    }
+  }, [rawNodes, setSelectedNode, setSelectedEdge]);
+
+  const onEdgeClick = useCallback((_: React.MouseEvent, edge: Edge) => {
+    const original = rawEdges.find(e => e.id === edge.id);
+    if (original) {
+      setSelectedEdge(original);
+      setSelectedNode(null);
+    }
+  }, [rawEdges, setSelectedEdge, setSelectedNode]);
+
+  if (loading) {
+    return (
+      <div className="w-full h-full flex items-center justify-center bg-slate-950/20 text-slate-400">
+        <div className="flex flex-col items-center gap-2">
+          <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-indigo-500 border-r-2" />
+          <span>Building knowledge canvas...</span>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="w-full h-full relative" style={{ height: '520px' }}>
+      {/* Control overlay */}
+      <div className="absolute left-4 top-4 z-10 flex gap-2">
+        {(['force', 'circular', 'grid', 'hierarchical'] as const).map(layout => (
+          <button
+            key={layout}
+            onClick={() => setActiveLayout(layout)}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold uppercase tracking-wider transition ${activeLayout === layout ? 'bg-indigo-600 text-white shadow-md' : 'bg-slate-900/80 hover:bg-slate-800 text-slate-400 border border-slate-800'}`}
+          >
+            {layout}
+          </button>
+        ))}
+      </div>
+
+      <ReactFlow
+        nodes={nodes}
+        edges={edges}
+        onNodesChange={onNodesChange}
+        onEdgesChange={onEdgesChange}
+        onNodeClick={onNodeClick}
+        onEdgeClick={onEdgeClick}
+        fitView
+      >
+        <MiniMap
+          style={{ background: '#090d16', border: '1px solid #1e293b', borderRadius: '12px' }}
+          maskColor="rgba(0, 0, 0, 0.6)"
+          nodeColor={() => '#1e293b'}
+        />
+        <Controls showInteractive={false} />
+        <Background color="#334155" gap={16} size={1} />
+      </ReactFlow>
     </div>
   );
 };

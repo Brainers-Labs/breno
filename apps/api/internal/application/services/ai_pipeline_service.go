@@ -14,6 +14,7 @@ import (
 	"company-brain/api/internal/ai/prompts"
 	"company-brain/api/internal/ai/providers"
 	"company-brain/api/internal/ai/schema"
+	appGraph "company-brain/api/internal/application/graph"
 	"company-brain/api/internal/domain/entities"
 	"company-brain/api/internal/domain/repositories"
 )
@@ -31,7 +32,7 @@ type AIPipelineService struct {
 	entityRepo    repositories.AIEntityRepository
 	relationRepo  repositories.AIRelationshipRepository
 	analysisRepo  repositories.AIAnalysisResultRepository
-	graphRepo     repositories.KnowledgeGraphRepository
+	projectionSvc *appGraph.ProjectionService
 	provider      providers.ModelProvider
 	chunker       chunking.Chunker
 	log           *slog.Logger
@@ -44,22 +45,22 @@ func NewAIPipelineService(
 	entityRepo repositories.AIEntityRepository,
 	relationRepo repositories.AIRelationshipRepository,
 	analysisRepo repositories.AIAnalysisResultRepository,
-	graphRepo repositories.KnowledgeGraphRepository,
+	projectionSvc *appGraph.ProjectionService,
 	provider providers.ModelProvider,
 	chunker chunking.Chunker,
 	log *slog.Logger,
 ) *AIPipelineService {
 	return &AIPipelineService{
-		docRepo:      docRepo,
-		evRepo:       evRepo,
-		jobRepo:      jobRepo,
-		entityRepo:   entityRepo,
-		relationRepo: relationRepo,
-		analysisRepo: analysisRepo,
-		graphRepo:    graphRepo,
-		provider:     provider,
-		chunker:      chunker,
-		log:          log,
+		docRepo:       docRepo,
+		evRepo:        evRepo,
+		jobRepo:       jobRepo,
+		entityRepo:    entityRepo,
+		relationRepo:  relationRepo,
+		analysisRepo:  analysisRepo,
+		projectionSvc: projectionSvc,
+		provider:      provider,
+		chunker:       chunker,
+		log:           log,
 	}
 }
 
@@ -183,7 +184,7 @@ func (s *AIPipelineService) runPipeline(ctx context.Context, job *entities.Proce
 	}
 
 	// ── STAGE 13b: Sync to Neo4j knowledge graph ─────────────────────────────
-	s.syncToNeo4j(ctx, doc, allEntities, allRelationships)
+	s.syncToNeo4j(ctx, job, doc)
 
 	// ── STAGE 14: Persist analysis result summary ─────────────────────────────
 	overallConfidence := confidence.Aggregate(chunkScores)
@@ -326,27 +327,14 @@ func (s *AIPipelineService) processChunk(
 	return dbEntities, dbRelationships, score, resp.TotalTokens, extracted.Summary, nil
 }
 
-// syncToNeo4j creates graph nodes and relationships for extracted knowledge.
-// Failures here are non-fatal — Postgres is the source of truth.
+// syncToNeo4j projects the processed job knowledge to Neo4j.
 func (s *AIPipelineService) syncToNeo4j(
 	ctx context.Context,
+	job *entities.ProcessingJob,
 	doc *entities.Document,
-	entityList []*entities.AIEntity,
-	relList []*entities.AIRelationship,
 ) {
-	if err := s.graphRepo.CreateDocumentNode(ctx, doc); err != nil {
-		s.log.Warn("neo4j: failed to create document node", "doc_id", doc.ID, "error", err)
-		return
-	}
-	for _, e := range entityList {
-		if err := s.graphRepo.CreateEntityNode(ctx, e); err != nil {
-			s.log.Warn("neo4j: failed to create entity node", "name", e.Name, "error", err)
-		}
-	}
-	for _, r := range relList {
-		if err := s.graphRepo.CreateRelationshipFromExtraction(ctx, r); err != nil {
-			s.log.Warn("neo4j: failed to create relationship", "type", r.RelationType, "error", err)
-		}
+	if err := s.projectionSvc.ProjectJob(ctx, job, doc); err != nil {
+		s.log.Warn("neo4j sync: projection failed", "job_id", job.ID, "error", err)
 	}
 }
 

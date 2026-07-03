@@ -4,10 +4,11 @@ const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  props: { params: Promise<{ id: string }> }
 ) {
   try {
-    const response = await fetch(`${API_BASE}/api/v1/documents/${params.id}`, {
+    const { id } = await props.params;
+    const response = await fetch(`${API_BASE}/api/v1/documents/${id}`, {
       headers: { 'Content-Type': 'application/json' },
     });
     const data = await response.json();
@@ -22,10 +23,11 @@ export async function GET(
 
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  props: { params: Promise<{ id: string }> }
 ) {
   try {
-    const response = await fetch(`${API_BASE}/api/v1/documents/${params.id}`, {
+    const { id } = await props.params;
+    const response = await fetch(`${API_BASE}/api/v1/documents/${id}`, {
       method: 'DELETE',
     });
     const data = await response.json();

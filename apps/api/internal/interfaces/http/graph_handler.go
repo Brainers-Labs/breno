@@ -1,0 +1,301 @@
+package http
+
+import (
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"strconv"
+
+	"github.com/go-chi/chi/v5"
+	"company-brain/api/internal/application/dto"
+	appGraph "company-brain/api/internal/application/graph"
+	"company-brain/api/internal/domain/graph"
+	"company-brain/api/internal/shared/response"
+)
+
+type GraphHandler struct {
+	explorerSvc *appGraph.ExplorerService
+	searchSvc   *appGraph.SearchService
+	statsSvc    *appGraph.StatisticsService
+	log         *slog.Logger
+}
+
+func NewGraphHandler(
+	explorerSvc *appGraph.ExplorerService,
+	searchSvc *appGraph.SearchService,
+	statsSvc *appGraph.StatisticsService,
+	log *slog.Logger,
+) *GraphHandler {
+	return &GraphHandler{
+		explorerSvc: explorerSvc,
+		searchSvc:   searchSvc,
+		statsSvc:    statsSvc,
+		log:         log,
+	}
+}
+
+func (h *GraphHandler) GetGraph(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	limit := h.getQueryInt(r, "limit", 200)
+	offset := h.getQueryInt(r, "offset", 0)
+
+	nodes, edges, err := h.explorerSvc.GetGraph(ctx, nil, limit, offset)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+
+	var nodeDTOs []*dto.GraphNodeDTO
+	for _, n := range nodes {
+		nodeDTOs = append(nodeDTOs, h.mapNode(n))
+	}
+
+	var edgeDTOs []*dto.GraphEdgeDTO
+	for _, e := range edges {
+		edgeDTOs = append(edgeDTOs, h.mapEdge(e))
+	}
+
+	response.JSON(w, http.StatusOK, dto.GraphResponse{
+		Nodes: nodeDTOs,
+		Edges: edgeDTOs,
+	}, nil)
+}
+
+func (h *GraphHandler) GetNodes(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	limit := h.getQueryInt(r, "limit", 200)
+	offset := h.getQueryInt(r, "offset", 0)
+	entityType := r.URL.Query().Get("type")
+
+	filters := make(map[string]interface{})
+	if entityType != "" {
+		filters["type"] = entityType
+	}
+
+	nodes, _, err := h.explorerSvc.GetGraph(ctx, filters, limit, offset)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+
+	var nodeDTOs []*dto.GraphNodeDTO
+	for _, n := range nodes {
+		nodeDTOs = append(nodeDTOs, h.mapNode(n))
+	}
+
+	response.JSON(w, http.StatusOK, nodeDTOs, nil)
+}
+
+func (h *GraphHandler) GetEdges(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	limit := h.getQueryInt(r, "limit", 200)
+	offset := h.getQueryInt(r, "offset", 0)
+
+	_, edges, err := h.explorerSvc.GetGraph(ctx, nil, limit, offset)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+
+	var edgeDTOs []*dto.GraphEdgeDTO
+	for _, e := range edges {
+		edgeDTOs = append(edgeDTOs, h.mapEdge(e))
+	}
+
+	response.JSON(w, http.StatusOK, edgeDTOs, nil)
+}
+
+func (h *GraphHandler) GetNodeByID(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	id := chi.URLParam(r, "id")
+
+	node, err := h.explorerSvc.GetNodeByID(ctx, id)
+	if err != nil {
+		response.Error(w, http.StatusNotFound, "NOT_FOUND", "node not found", nil)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, h.mapNode(node), nil)
+}
+
+func (h *GraphHandler) GetNodeRelationships(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	id := chi.URLParam(r, "id")
+
+	edges, err := h.explorerSvc.GetNodeRelationships(ctx, id)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+
+	var edgeDTOs []*dto.GraphEdgeDTO
+	for _, e := range edges {
+		edgeDTOs = append(edgeDTOs, h.mapEdge(e))
+	}
+
+	response.JSON(w, http.StatusOK, edgeDTOs, nil)
+}
+
+func (h *GraphHandler) GetNodeEvidence(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	id := chi.URLParam(r, "id")
+
+	evidenceList, err := h.explorerSvc.GetNodeEvidence(ctx, id)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+
+	var dtos []*dto.EvidenceDTO
+	for _, ev := range evidenceList {
+		var charRange *dto.CharacterRangeDTO
+		if ev.CharacterRange != nil {
+			charRange = &dto.CharacterRangeDTO{
+				Start: ev.CharacterRange.Start,
+				End:   ev.CharacterRange.End,
+			}
+		}
+		dtos = append(dtos, &dto.EvidenceDTO{
+			ID:             ev.ID,
+			SourceType:     ev.SourceType,
+			DocumentID:     ev.DocumentID,
+			ChunkID:        ev.ChunkID,
+			CharacterRange: charRange,
+			SourceText:     ev.SourceText,
+			Confidence:     ev.Confidence,
+			ExtractionRun:  ev.ExtractionRun,
+			PromptVersion:  ev.PromptVersion,
+			ModelVersion:   ev.ModelVersion,
+			CreatedAt:      ev.CreatedAt,
+		})
+	}
+
+	response.JSON(w, http.StatusOK, dtos, nil)
+}
+
+func (h *GraphHandler) Search(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	var req dto.GraphSearchRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid search json payload", nil)
+		return
+	}
+
+	if req.Limit <= 0 {
+		req.Limit = 200
+	}
+
+	nodes, err := h.searchSvc.Search(ctx, req.Query, req.Types, req.Limit, req.Offset)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+
+	var dtos []*dto.GraphNodeDTO
+	for _, n := range nodes {
+		dtos = append(dtos, h.mapNode(n))
+	}
+
+	response.JSON(w, http.StatusOK, dto.GraphSearchResponse{Nodes: dtos}, nil)
+}
+
+func (h *GraphHandler) GetStatistics(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	stats, err := h.statsSvc.GetStatistics(ctx)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, dto.GraphStatisticsDTO{
+		TotalEntities:           stats.TotalEntities,
+		TotalRelationships:      stats.TotalRelationships,
+		AverageNodeDegree:       stats.AverageNodeDegree,
+		ConnectedComponents:     stats.ConnectedComponents,
+		IsolatedNodes:           stats.IsolatedNodes,
+		GraphDensity:            stats.GraphDensity,
+		LargestEntityType:       stats.LargestEntityType,
+		LargestRelationshipType: stats.LargestRelationshipType,
+		AverageEvidencePerNode:  stats.AverageEvidencePerNode,
+		ProcessingSuccessRate:   stats.ProcessingSuccessRate,
+		DocumentsProcessed:      stats.DocumentsProcessed,
+	}, nil)
+}
+
+func (h *GraphHandler) GetSubgraph(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	id := r.URL.Query().Get("id")
+	depth := h.getQueryInt(r, "depth", 2)
+
+	if id == "" {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "missing root node id parameter", nil)
+		return
+	}
+
+	nodes, edges, err := h.explorerSvc.GetSubgraph(ctx, id, depth)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+
+	var nodeDTOs []*dto.GraphNodeDTO
+	for _, n := range nodes {
+		nodeDTOs = append(nodeDTOs, h.mapNode(n))
+	}
+
+	var edgeDTOs []*dto.GraphEdgeDTO
+	for _, e := range edges {
+		edgeDTOs = append(edgeDTOs, h.mapEdge(e))
+	}
+
+	response.JSON(w, http.StatusOK, dto.GraphResponse{
+		Nodes: nodeDTOs,
+		Edges: edgeDTOs,
+	}, nil)
+}
+
+func (h *GraphHandler) getQueryInt(r *http.Request, key string, defaultVal int) int {
+	valStr := r.URL.Query().Get(key)
+	if valStr == "" {
+		return defaultVal
+	}
+	val, err := strconv.Atoi(valStr)
+	if err != nil {
+		return defaultVal
+	}
+	return val
+}
+
+func (h *GraphHandler) mapNode(n *graph.Entity) *dto.GraphNodeDTO {
+	return &dto.GraphNodeDTO{
+		ID:                n.ID,
+		OrgID:             n.OrgID,
+		Type:              n.Type,
+		Name:              n.Name,
+		CanonicalName:     n.CanonicalName,
+		Description:       n.Description,
+		Confidence:        n.Confidence,
+		DocCount:          n.DocCount,
+		EvidenceCount:     n.EvidenceCount,
+		Status:            string(n.Status),
+		CreatedAt:         n.CreatedAt,
+		UpdatedAt:         n.UpdatedAt,
+		ProcessingVersion: n.ProcessingVersion,
+	}
+}
+
+func (h *GraphHandler) mapEdge(e *graph.Relationship) *dto.GraphEdgeDTO {
+	return &dto.GraphEdgeDTO{
+		ID:                 e.ID,
+		Type:               e.Type,
+		Confidence:         e.Confidence,
+		SourceNodeID:       e.FromEntityID,
+		TargetNodeID:       e.ToEntityID,
+		SupportingEvidence: e.SupportingEvidence,
+		DocIDs:             e.DocIDs,
+		DocCount:           e.DocCount,
+		Status:             string(e.Status),
+		CreatedAt:          e.CreatedAt,
+		UpdatedAt:          e.UpdatedAt,
+	}
+}

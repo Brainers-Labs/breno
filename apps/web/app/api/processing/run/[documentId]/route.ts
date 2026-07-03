@@ -4,10 +4,11 @@ const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
 
 export async function POST(
   request: NextRequest,
-  { params }: { params: { documentId: string } }
+  props: { params: Promise<{ documentId: string }> }
 ) {
   try {
-    const response = await fetch(`${API_BASE}/api/v1/processing/run/${params.documentId}`, {
+    const { documentId } = await props.params;
+    const response = await fetch(`${API_BASE}/api/v1/processing/run/${documentId}`, {
       method: 'POST',
     });
     const data = await response.json();

@@ -14,9 +14,11 @@ import (
 	"github.com/go-chi/chi/v5"
 	"company-brain/api/internal/ai/chunking"
 	"company-brain/api/internal/ai/providers/glm"
+	appGraph "company-brain/api/internal/application/graph"
 	"company-brain/api/internal/application/services"
 	"company-brain/api/internal/config"
 	"company-brain/api/internal/health"
+	infraGraph "company-brain/api/internal/infrastructure/graph"
 	"company-brain/api/internal/infrastructure/extractor"
 	"company-brain/api/internal/infrastructure/storage/local"
 	dochttp "company-brain/api/internal/interfaces/http"
@@ -87,6 +89,11 @@ func Run() {
 	// 9. Initialize Document Chunker
 	chunker := chunking.NewRecursiveChunker(chunking.DefaultConfig)
 
+	// 9b. Initialize Graph Projection & Sync components
+	graphRepo := infraGraph.NewNeo4jRepository(container.Neo4j, appGraph.NewSimpleCanonicalizer())
+	syncSvc := appGraph.NewSyncService(graphRepo)
+	projectionSvc := appGraph.NewProjectionService(syncSvc, repos.AIEntityRepo, repos.AIRelationRepo, log)
+
 	// 10. Initialize AI Pipeline Service
 	aiPipeline := services.NewAIPipelineService(
 		repos.DocRepo,
@@ -95,7 +102,7 @@ func Run() {
 		repos.AIEntityRepo,
 		repos.AIRelationRepo,
 		repos.AIAnalysisRepo,
-		repos.GraphRepo,
+		projectionSvc,
 		glmProvider,
 		chunker,
 		log,
@@ -106,6 +113,11 @@ func Run() {
 	workerCtx := context.Background()
 	cancelWorker := aiWorker.Start(workerCtx)
 	defer cancelWorker()
+
+	// 11b. Initialize Graph Explorer services
+	explorerSvc := appGraph.NewExplorerService(graphRepo)
+	searchSvc := appGraph.NewSearchService(graphRepo)
+	statsSvc := appGraph.NewStatisticsService(graphRepo)
 
 	// 12. Initialize HTTP Handlers
 	documentHandler := dochttp.NewDocumentHandler(
@@ -120,6 +132,12 @@ func Run() {
 		repos.AIEntityRepo,
 		repos.AIRelationRepo,
 		repos.AIAnalysisRepo,
+		log,
+	)
+	graphHandler := dochttp.NewGraphHandler(
+		explorerSvc,
+		searchSvc,
+		statsSvc,
 		log,
 	)
 
@@ -160,6 +178,19 @@ func Run() {
 		r.Route("/processing", func(r chi.Router) {
 			r.Post("/run/{documentId}", processingHandler.TriggerProcessing)
 			r.Get("/status/{jobId}", processingHandler.GetProcessingStatus)
+		})
+
+		// Graph — Knowledge Graph Exploration APIs
+		r.Route("/graph", func(r chi.Router) {
+			r.Get("/", graphHandler.GetGraph)
+			r.Get("/nodes", graphHandler.GetNodes)
+			r.Get("/edges", graphHandler.GetEdges)
+			r.Get("/node/{id}", graphHandler.GetNodeByID)
+			r.Get("/node/{id}/relationships", graphHandler.GetNodeRelationships)
+			r.Get("/node/{id}/evidence", graphHandler.GetNodeEvidence)
+			r.Post("/search", graphHandler.Search)
+			r.Get("/statistics", graphHandler.GetStatistics)
+			r.Get("/subgraph", graphHandler.GetSubgraph)
 		})
 	})
 
