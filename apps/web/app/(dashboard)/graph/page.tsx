@@ -3,7 +3,19 @@
 import React from 'react';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
 import { GraphProvider, useGraph } from '@/context/GraphContext';
-import GraphCanvas from '@/components/graph/graph-canvas';
+import dynamic from 'next/dynamic';
+
+const GraphCanvas = dynamic(() => import('@/components/graph/graph-canvas'), {
+  ssr: false,
+  loading: () => (
+    <div className="w-full h-full flex items-center justify-center bg-slate-950/20 text-slate-400" style={{ height: '520px' }}>
+      <div className="flex flex-col items-center gap-2">
+        <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-indigo-500 border-r-2" />
+        <span>Loading knowledge canvas...</span>
+      </div>
+    </div>
+  ),
+});
 import DetailsPanel from '@/components/graph/details-panel';
 import StatsPanel from '@/components/graph/stats-panel';
 import { Search, Filter, ShieldAlert } from 'lucide-react';
