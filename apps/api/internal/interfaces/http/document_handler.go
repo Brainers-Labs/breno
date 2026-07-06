@@ -5,12 +5,12 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/go-chi/chi/v5"
 	"company-brain/api/internal/application/dto"
 	"company-brain/api/internal/application/services"
 	"company-brain/api/internal/application/sources"
 	"company-brain/api/internal/domain/repositories"
 	"company-brain/api/internal/shared/response"
+	"github.com/go-chi/chi/v5"
 )
 
 const maxUploadMemory = 10 << 20 // 10 MB
@@ -52,9 +52,10 @@ func (h *DocumentHandler) Upload(w http.ResponseWriter, r *http.Request) {
 	}
 	defer file.Close()
 
-	orgID := r.FormValue("org_id")
-	if orgID == "" {
-		orgID = "00000000-0000-0000-0000-000000000001" // default dev org
+	orgID, ok := orgFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing tenant identity", nil)
+		return
 	}
 
 	uploadSource := sources.NewUploadSource(
@@ -80,7 +81,13 @@ func (h *DocumentHandler) GetDocument(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	id := chi.URLParam(r, "id")
 
-	doc, err := h.docRepo.GetByID(ctx, id)
+	orgID, ok := orgFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing tenant identity", nil)
+		return
+	}
+
+	doc, err := h.docRepo.GetByIDForOrg(ctx, id, orgID)
 	if err != nil {
 		response.Error(w, http.StatusNotFound, "NOT_FOUND", "document not found", nil)
 		return
@@ -98,12 +105,13 @@ func (h *DocumentHandler) GetDocument(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, http.StatusOK, resp, nil)
 }
 
-// ListDocuments handles GET /api/v1/documents?org_id=...
+// ListDocuments handles GET /api/v1/documents
 func (h *DocumentHandler) ListDocuments(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	orgID := r.URL.Query().Get("org_id")
-	if orgID == "" {
-		orgID = "00000000-0000-0000-0000-000000000001"
+	orgID, ok := orgFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing tenant identity", nil)
+		return
 	}
 
 	docs, err := h.docRepo.ListByOrg(ctx, orgID)
@@ -132,6 +140,18 @@ func (h *DocumentHandler) DeleteDocument(w http.ResponseWriter, r *http.Request)
 	ctx := r.Context()
 	id := chi.URLParam(r, "id")
 
+	orgID, ok := orgFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing tenant identity", nil)
+		return
+	}
+
+	// Ownership check before mutation — Delete itself is not org-scoped.
+	if _, err := h.docRepo.GetByIDForOrg(ctx, id, orgID); err != nil {
+		response.Error(w, http.StatusNotFound, "NOT_FOUND", "document not found or already deleted", nil)
+		return
+	}
+
 	if err := h.docRepo.Delete(ctx, id); err != nil {
 		response.Error(w, http.StatusNotFound, "NOT_FOUND", "document not found or already deleted", nil)
 		return
@@ -145,7 +165,13 @@ func (h *DocumentHandler) GetDocumentStatus(w http.ResponseWriter, r *http.Reque
 	ctx := r.Context()
 	id := chi.URLParam(r, "id")
 
-	doc, err := h.docRepo.GetByID(ctx, id)
+	orgID, ok := orgFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing tenant identity", nil)
+		return
+	}
+
+	doc, err := h.docRepo.GetByIDForOrg(ctx, id, orgID)
 	if err != nil {
 		response.Error(w, http.StatusNotFound, "NOT_FOUND", "document not found", nil)
 		return

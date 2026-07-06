@@ -1,8 +1,8 @@
 package search
 
 import (
-	"context"
 	"company-brain/api/internal/domain/search"
+	"context"
 )
 
 type HybridRetriever struct {

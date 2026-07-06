@@ -1,9 +1,9 @@
 package search
 
 import (
+	"company-brain/api/internal/domain/search"
 	"context"
 	"fmt"
-	"company-brain/api/internal/domain/search"
 )
 
 type EmbeddingService struct {

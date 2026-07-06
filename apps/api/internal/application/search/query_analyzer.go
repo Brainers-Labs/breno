@@ -1,10 +1,10 @@
 package search
 
 import (
+	"company-brain/api/internal/domain/search"
 	"context"
 	"regexp"
 	"strings"
-	"company-brain/api/internal/domain/search"
 )
 
 type QueryAnalyzer struct{}

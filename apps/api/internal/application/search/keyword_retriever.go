@@ -1,10 +1,10 @@
 package search
 
 import (
-	"context"
-	"fmt"
 	"company-brain/api/internal/domain/search"
 	"company-brain/api/internal/infrastructure/database/postgres"
+	"context"
+	"fmt"
 )
 
 type KeywordRetriever struct {
@@ -17,19 +17,20 @@ func NewKeywordRetriever(client *postgres.Client) *KeywordRetriever {
 
 func (r *KeywordRetriever) Retrieve(ctx context.Context, sq *search.StructuredQuery) ([]*search.RetrievalCandidate, error) {
 	query := `
-		SELECT 
+		SELECT
 			e.id AS chunk_id,
 			e.doc_id AS document_id,
 			e.extracted_text AS text,
 			e.confidence_score AS confidence
 		FROM evidence e
 		JOIN documents d ON e.doc_id = d.id
-		WHERE d.deleted_at IS NULL 
-		  AND (e.extracted_text ILIKE $1 OR d.filename ILIKE $1)
-		LIMIT $2
+		WHERE d.deleted_at IS NULL
+		  AND d.org_id = $1
+		  AND (e.extracted_text ILIKE $2 OR d.filename ILIKE $2)
+		LIMIT $3
 	`
 	searchTerm := "%" + sq.OriginalQuery + "%"
-	rows, err := r.client.Pool.Query(ctx, query, searchTerm, sq.Limit)
+	rows, err := r.client.Pool.Query(ctx, query, sq.OrgID, searchTerm, sq.Limit)
 	if err != nil {
 		return nil, fmt.Errorf("failed keyword retrieval: %w", err)
 	}

@@ -10,7 +10,7 @@ type EmbeddingProvider interface {
 }
 
 type SimilarityProvider interface {
-	ComputeSimilarity(ctx context.Context, queryVector []float64, limit int) ([]*RetrievalCandidate, error)
+	ComputeSimilarity(ctx context.Context, queryVector []float64, orgID string, limit int) ([]*RetrievalCandidate, error)
 }
 
 type ConversationMemory interface {

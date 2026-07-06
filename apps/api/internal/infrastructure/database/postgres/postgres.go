@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"company-brain/api/internal/config"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type Client struct {

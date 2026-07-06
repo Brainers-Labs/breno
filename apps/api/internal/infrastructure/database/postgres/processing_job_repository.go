@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"company-brain/api/internal/domain/entities"
 	"company-brain/api/internal/domain/repositories"
 	appErrors "company-brain/api/internal/shared/errors"
+	"github.com/jackc/pgx/v5"
 )
 
 const (

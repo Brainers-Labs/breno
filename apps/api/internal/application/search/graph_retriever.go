@@ -1,9 +1,9 @@
 package search
 
 import (
-	"context"
 	"company-brain/api/internal/domain/repositories"
 	"company-brain/api/internal/domain/search"
+	"context"
 )
 
 type GraphRetriever struct {
@@ -21,13 +21,15 @@ func (r *GraphRetriever) Retrieve(ctx context.Context, sq *search.StructuredQuer
 
 	cypher := `
 		MATCH (e:Entity)
-		WHERE e.canonical_name IN $entities AND e.status = 'ACTIVE'
+		WHERE e.canonical_name IN $entities AND e.status = 'ACTIVE' AND e.org_id = $org_id
 		MATCH (e)-[r]->(other:Entity)
+		WHERE other.org_id = $org_id
 		RETURN e.name AS src, type(r) AS rel, other.name AS dest, r.confidence AS conf, r.supporting_evidence AS evidence_ids
 		LIMIT $limit
 	`
 	params := map[string]interface{}{
 		"entities": sq.Entities,
+		"org_id":   sq.OrgID,
 		"limit":    sq.Limit,
 	}
 

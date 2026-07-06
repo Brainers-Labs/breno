@@ -17,6 +17,7 @@ type RetrievalCandidate struct {
 
 type SearchHistoryEntry struct {
 	ID                   string    `json:"id"`
+	OrgID                string    `json:"org_id"`
 	Question             string    `json:"question"`
 	Answer               string    `json:"answer"`
 	Confidence           float64   `json:"confidence"`
@@ -37,6 +38,7 @@ type SearchHistoryEntry struct {
 type StructuredQuery struct {
 	OriginalQuery string            `json:"original_query"`
 	SearchMode    string            `json:"search_mode"` // EVIDENCE_ONLY, DOCUMENT_SEARCH, ENTITY_SEARCH, RELATIONSHIP_SEARCH, HYBRID, AUTO
+	OrgID         string            `json:"org_id"`      // tenant scope — every retriever must filter by it
 	Filters       map[string]string `json:"filters"`
 	Entities      []string          `json:"entities"`
 	TimeReference string            `json:"time_reference"`
@@ -44,15 +46,15 @@ type StructuredQuery struct {
 }
 
 type EvidenceChunk struct {
-	ChunkID        string `json:"chunk_id"`
-	DocumentID     string `json:"document_id"`
-	Page           int    `json:"page"`
-	Paragraph      int    `json:"paragraph"`
-	Section        string `json:"section"`
-	Heading        string `json:"heading"`
-	CharStart      int    `json:"char_start"`
-	CharEnd        int    `json:"char_end"`
-	TokenCount     int    `json:"token_count"`
-	DocumentType   string `json:"document_type"` // e.g. EVIDENCE, POLICY, PROCESS, MEETING, OTHER
+	ChunkID        string  `json:"chunk_id"`
+	DocumentID     string  `json:"document_id"`
+	Page           int     `json:"page"`
+	Paragraph      int     `json:"paragraph"`
+	Section        string  `json:"section"`
+	Heading        string  `json:"heading"`
+	CharStart      int     `json:"char_start"`
+	CharEnd        int     `json:"char_end"`
+	TokenCount     int     `json:"token_count"`
+	DocumentType   string  `json:"document_type"` // e.g. EVIDENCE, POLICY, PROCESS, MEETING, OTHER
 	ConfidenceType float64 `json:"confidence_type"`
 }

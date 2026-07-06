@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"company-brain/api/internal/domain/entities"
 	"company-brain/api/internal/domain/repositories"
 	"company-brain/api/internal/infrastructure/database/postgres/sql"
 	appErrors "company-brain/api/internal/shared/errors"
+	"github.com/jackc/pgx/v5"
 )
 
 type DocumentRepositoryImpl struct {
@@ -37,6 +37,20 @@ func (r *DocumentRepositoryImpl) Create(ctx context.Context, doc *entities.Docum
 func (r *DocumentRepositoryImpl) GetByID(ctx context.Context, id string) (*entities.Document, error) {
 	var doc entities.Document
 	err := r.client.Pool.QueryRow(ctx, sql.DocGetByID, id).Scan(
+		&doc.ID, &doc.OrgID, &doc.SourceID, &doc.Title, &doc.ContentHash, &doc.StoragePath, &doc.Status, &doc.CreatedAt, &doc.UpdatedAt, &doc.DeletedAt,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, appErrors.ErrNotFound
+		}
+		return nil, fmt.Errorf("query document failed: %w", err)
+	}
+	return &doc, nil
+}
+
+func (r *DocumentRepositoryImpl) GetByIDForOrg(ctx context.Context, id string, orgID string) (*entities.Document, error) {
+	var doc entities.Document
+	err := r.client.Pool.QueryRow(ctx, sql.DocGetByIDForOrg, id, orgID).Scan(
 		&doc.ID, &doc.OrgID, &doc.SourceID, &doc.Title, &doc.ContentHash, &doc.StoragePath, &doc.Status, &doc.CreatedAt, &doc.UpdatedAt, &doc.DeletedAt,
 	)
 	if err != nil {
@@ -90,13 +104,13 @@ func (r *DocumentRepositoryImpl) ListByOrgPaginated(ctx context.Context, orgID s
 	if err != nil {
 		return nil, "", err
 	}
-	
+
 	// Stub return parameters for next cursor
 	nextCursor := ""
 	if len(docs) > 0 {
 		nextCursor = docs[len(docs)-1].CreatedAt.Format(time.RFC3339)
 	}
-	
+
 	return docs, nextCursor, nil
 }
 

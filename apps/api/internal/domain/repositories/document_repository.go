@@ -1,13 +1,16 @@
 package repositories
 
 import (
-	"context"
 	"company-brain/api/internal/domain/entities"
+	"context"
 )
 
 type DocumentRepository interface {
 	Create(ctx context.Context, doc *entities.Document) error
+	// GetByID is unscoped and reserved for internal pipeline use; HTTP
+	// handlers must use GetByIDForOrg so tenants cannot read across orgs.
 	GetByID(ctx context.Context, id string) (*entities.Document, error)
+	GetByIDForOrg(ctx context.Context, id string, orgID string) (*entities.Document, error)
 	GetByHash(ctx context.Context, hash string) (*entities.Document, error)
 	ListByOrg(ctx context.Context, orgID string) ([]*entities.Document, error)
 	// ListByOrgPaginated prepares cursor-based pagination stubs

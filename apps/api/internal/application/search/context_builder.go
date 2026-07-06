@@ -1,10 +1,10 @@
 package search
 
 import (
-	"context"
-	"strings"
 	"company-brain/api/internal/domain/search"
 	"company-brain/api/internal/infrastructure/database/postgres"
+	"context"
+	"strings"
 )
 
 type ContextBuilder struct {
@@ -15,17 +15,48 @@ func NewContextBuilder(client *postgres.Client) *ContextBuilder {
 	return &ContextBuilder{client: client}
 }
 
-func (b *ContextBuilder) BuildContext(ctx context.Context, candidates []*search.RetrievalCandidate, tokenBudget int) (string, []*search.RetrievalCandidate, error) {
+func (b *ContextBuilder) BuildContext(ctx context.Context, orgID string, candidates []*search.RetrievalCandidate, tokenBudget int) (string, []*search.RetrievalCandidate, error) {
 	if len(candidates) == 0 {
 		return "", nil, nil
 	}
 
-	typeMapping := make(map[string]string)
+	docIDs := make([]string, 0, len(candidates))
+	seen := make(map[string]struct{}, len(candidates))
 	for _, c := range candidates {
-		var docType string
-		query := `SELECT COALESCE(metadata->>'type', 'OTHER') FROM documents WHERE id = $1`
-		_ = b.client.Pool.QueryRow(ctx, query, c.DocumentID).Scan(&docType)
-		typeMapping[c.ChunkID] = strings.ToUpper(docType)
+		if c.DocumentID == "" {
+			continue
+		}
+		if _, ok := seen[c.DocumentID]; !ok {
+			seen[c.DocumentID] = struct{}{}
+			docIDs = append(docIDs, c.DocumentID)
+		}
+	}
+
+	docTypes := make(map[string]string, len(docIDs))
+	if len(docIDs) > 0 {
+		query := `
+			SELECT id, COALESCE(metadata->>'type', 'OTHER')
+			FROM documents
+			WHERE id = ANY($1) AND org_id = $2 AND deleted_at IS NULL`
+		rows, err := b.client.Pool.Query(ctx, query, docIDs, orgID)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var id, docType string
+				if rows.Scan(&id, &docType) == nil {
+					docTypes[id] = strings.ToUpper(docType)
+				}
+			}
+		}
+	}
+
+	typeMapping := make(map[string]string, len(candidates))
+	for _, c := range candidates {
+		if t, ok := docTypes[c.DocumentID]; ok {
+			typeMapping[c.ChunkID] = t
+		} else {
+			typeMapping[c.ChunkID] = "OTHER"
+		}
 	}
 
 	getTypePriority := func(docType string) int {

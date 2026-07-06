@@ -69,7 +69,10 @@ func (r *AIEntityRepositoryImpl) DeleteByDocument(ctx context.Context, docID str
 	return err
 }
 
-func scanEntities(rows interface{ Next() bool; Scan(...interface{}) error }) ([]*entities.AIEntity, error) {
+func scanEntities(rows interface {
+	Next() bool
+	Scan(...interface{}) error
+}) ([]*entities.AIEntity, error) {
 	var result []*entities.AIEntity
 	for rows.Next() {
 		var e entities.AIEntity

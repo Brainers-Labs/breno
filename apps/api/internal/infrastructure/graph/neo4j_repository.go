@@ -7,12 +7,12 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 	"company-brain/api/internal/domain/entities"
 	"company-brain/api/internal/domain/graph"
 	dbNeo4j "company-brain/api/internal/infrastructure/database/neo4j"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
 
 type Neo4jRepository struct {
@@ -73,18 +73,38 @@ func (r *Neo4jRepository) SyncDocument(ctx context.Context, doc *entities.Docume
 	return err
 }
 
+// resolveDocOrg looks up a document's org_id so graph nodes carry the real
+// tenant scope instead of a placeholder. Results are cached per sync batch.
+func (r *Neo4jRepository) resolveDocOrg(ctx context.Context, cache map[string]string, docID string) (string, error) {
+	if orgID, ok := cache[docID]; ok {
+		return orgID, nil
+	}
+	var orgID string
+	err := r.pgPool.QueryRow(ctx, `SELECT org_id FROM documents WHERE id = $1`, docID).Scan(&orgID)
+	if err != nil {
+		return "", fmt.Errorf("resolve org for document %s: %w", docID, err)
+	}
+	cache[docID] = orgID
+	return orgID, nil
+}
+
 func (r *Neo4jRepository) SyncEntities(ctx context.Context, version *graph.ProjectionVersion, entities []*entities.AIEntity) error {
 	session := r.client.Driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeWrite})
 	defer session.Close(ctx)
 
+	orgCache := make(map[string]string)
 	for _, entity := range entities {
 		canonicalName := r.canonicalizer.Canonicalize(entity.Name)
-		stableID := r.generateStableUUID(entity.DocID, entity.EntityType, canonicalName) // Note: using DocID's org reference or similar. Since AIEntity doesn't store OrgID directly, we query or assume default. We can extract OrgID from PostgreSQL or use doc_id to match.
+		orgID, err := r.resolveDocOrg(ctx, orgCache, entity.DocID)
+		if err != nil {
+			return err
+		}
+		stableID := r.generateStableUUID(orgID, entity.EntityType, canonicalName)
 
-		_, err := session.ExecuteWrite(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
+		_, err = session.ExecuteWrite(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
 			// 1. Merge Entity node
 			_, err := tx.Run(ctx, r.builder.MergeEntityNode(), map[string]interface{}{
-				"org_id":             "default", // Default multi-tenant scoping placeholder
+				"org_id":             orgID,
 				"type":               entity.EntityType,
 				"canonical_name":     canonicalName,
 				"id":                 stableID,
@@ -100,7 +120,7 @@ func (r *Neo4jRepository) SyncEntities(ctx context.Context, version *graph.Proje
 
 			// 2. Merge SUPPORTED_BY relationship back to the Document
 			_, err = tx.Run(ctx, r.builder.MergeEvidenceRelationship(), map[string]interface{}{
-				"org_id":         "default",
+				"org_id":         orgID,
 				"type":           entity.EntityType,
 				"canonical_name": canonicalName,
 				"doc_id":         entity.DocID,
@@ -1035,4 +1055,3 @@ func (r *Neo4jRepository) GetLatestHealthScore(ctx context.Context, orgID string
 	}
 	return &score, nil
 }
-

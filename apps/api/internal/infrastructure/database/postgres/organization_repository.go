@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"company-brain/api/internal/domain/entities"
 	"company-brain/api/internal/domain/repositories"
 	"company-brain/api/internal/infrastructure/database/postgres/sql"
 	appErrors "company-brain/api/internal/shared/errors"
+	"github.com/jackc/pgx/v5"
 )
 
 type OrganizationRepositoryImpl struct {

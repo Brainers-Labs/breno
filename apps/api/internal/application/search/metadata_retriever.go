@@ -1,10 +1,10 @@
 package search
 
 import (
-	"context"
-	"fmt"
 	"company-brain/api/internal/domain/search"
 	"company-brain/api/internal/infrastructure/database/postgres"
+	"context"
+	"fmt"
 )
 
 type MetadataRetriever struct {
@@ -21,7 +21,7 @@ func (r *MetadataRetriever) Retrieve(ctx context.Context, sq *search.StructuredQ
 	}
 
 	query := `
-		SELECT 
+		SELECT
 			e.id AS chunk_id,
 			e.doc_id AS document_id,
 			e.extracted_text AS text,
@@ -29,14 +29,16 @@ func (r *MetadataRetriever) Retrieve(ctx context.Context, sq *search.StructuredQ
 		FROM evidence e
 		JOIN documents d ON e.doc_id = d.id
 		WHERE d.deleted_at IS NULL
+		  AND d.org_id = $1
 	`
 
-	var args []interface{}
-	idx := 1
+	args := []interface{}{sq.OrgID}
+	idx := 2
 	for k, v := range sq.Filters {
-		query += fmt.Sprintf(" AND d.metadata->>'%s' = $%d", k, idx)
-		args = append(args, v)
-		idx++
+		// Filter keys are bound as parameters, never interpolated, to prevent SQL injection.
+		query += fmt.Sprintf(" AND d.metadata->>($%d::text) = $%d", idx, idx+1)
+		args = append(args, k, v)
+		idx += 2
 	}
 	query += fmt.Sprintf(" LIMIT $%d", idx)
 	args = append(args, sq.Limit)

@@ -8,7 +8,7 @@ import (
 func TestPromptBuilder_BuildSystemPrompt(t *testing.T) {
 	builder := NewPromptBuilder()
 	prompt := builder.BuildSystemPrompt()
-	
+
 	if !strings.Contains(prompt, "Company Brain") {
 		t.Errorf("expected system prompt to contain 'Company Brain', got: %s", prompt)
 	}
@@ -20,7 +20,7 @@ func TestPromptBuilder_BuildSystemPrompt(t *testing.T) {
 func TestPromptBuilder_BuildAnswerPrompt(t *testing.T) {
 	builder := NewPromptBuilder()
 	prompt := builder.BuildAnswerPrompt("What is the policy?", "Context content")
-	
+
 	if !strings.Contains(prompt, "What is the policy?") {
 		t.Errorf("expected prompt to contain question, got: %s", prompt)
 	}

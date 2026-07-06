@@ -4,11 +4,23 @@ import (
 	"encoding/json"
 	"net/http"
 	"strconv"
+
 	"company-brain/api/internal/application/dto"
 	"company-brain/api/internal/application/search"
 	domain "company-brain/api/internal/domain/search"
 	"company-brain/api/internal/shared/response"
+	"company-brain/api/internal/shared/types"
 )
+
+// orgFromRequest resolves the tenant scope from the authenticated identity.
+// Search endpoints must never run without one.
+func orgFromRequest(r *http.Request) (string, bool) {
+	reqCtx := types.FromContext(r.Context())
+	if reqCtx == nil || reqCtx.Identity == nil {
+		return "", false
+	}
+	return reqCtx.Identity.OrganizationID.String(), true
+}
 
 type SearchHandler struct {
 	answerService *search.AnswerService
@@ -38,7 +50,13 @@ func (h *SearchHandler) Ask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	entry, chunks, err := h.answerService.Ask(r.Context(), req.Question, req.Mode)
+	orgID, ok := orgFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing tenant identity", nil)
+		return
+	}
+
+	entry, chunks, err := h.answerService.Ask(r.Context(), orgID, req.Question, req.Mode)
 	if err != nil {
 		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
 		return
@@ -99,11 +117,18 @@ func (h *SearchHandler) Query(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	orgID, ok := orgFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing tenant identity", nil)
+		return
+	}
+
 	sq, err := h.analyzer.Analyze(r.Context(), req.Query)
 	if err != nil {
 		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
 		return
 	}
+	sq.OrgID = orgID
 	if req.Mode != "" {
 		sq.SearchMode = req.Mode
 	}
@@ -140,7 +165,13 @@ func (h *SearchHandler) Feedback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err := h.repo.UpdateFeedback(r.Context(), req.HistoryID, req.Rating)
+	orgID, ok := orgFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing tenant identity", nil)
+		return
+	}
+
+	err := h.repo.UpdateFeedback(r.Context(), orgID, req.HistoryID, req.Rating)
 	if err != nil {
 		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
 		return
@@ -156,7 +187,13 @@ func (h *SearchHandler) History(w http.ResponseWriter, r *http.Request) {
 		limit = val
 	}
 
-	entries, err := h.repo.GetHistory(r.Context(), limit)
+	orgID, ok := orgFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing tenant identity", nil)
+		return
+	}
+
+	entries, err := h.repo.GetHistory(r.Context(), orgID, limit)
 	if err != nil {
 		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
 		return

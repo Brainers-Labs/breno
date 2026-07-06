@@ -1,10 +1,10 @@
 package search
 
 import (
-	"context"
-	"fmt"
 	"company-brain/api/internal/domain/search"
 	"company-brain/api/internal/infrastructure/database/postgres"
+	"context"
+	"fmt"
 )
 
 type PostgresSearchRepository struct {
@@ -47,36 +47,37 @@ func (r *PostgresSearchRepository) GetEmbedding(ctx context.Context, evidenceID 
 func (r *PostgresSearchRepository) SaveHistory(ctx context.Context, entry *search.SearchHistoryEntry) error {
 	query := `
 		INSERT INTO search_history (
-			question, answer, confidence, search_mode, prompt_version, model_version, 
-			retrieval_version, processing_time_ms, retrieved_chunk_count, retrieved_entity_count, 
+			org_id, question, answer, confidence, search_mode, prompt_version, model_version,
+			retrieval_version, processing_time_ms, retrieved_chunk_count, retrieved_entity_count,
 			retrieved_docs, retrieved_entities, feedback, tokens_used
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
 		RETURNING id, created_at
 	`
 	err := r.client.Pool.QueryRow(ctx, query,
-		entry.Question, entry.Answer, entry.Confidence, entry.SearchMode, entry.PromptVersion,
+		entry.OrgID, entry.Question, entry.Answer, entry.Confidence, entry.SearchMode, entry.PromptVersion,
 		entry.ModelVersion, entry.RetrievalVersion, entry.ProcessingTimeMs, entry.RetrievedChunkCount,
 		entry.RetrievedEntityCount, entry.RetrievedDocs, entry.RetrievedEntities, entry.Feedback, entry.TokensUsed,
 	).Scan(&entry.ID, &entry.CreatedAt)
-	
+
 	if err != nil {
 		return fmt.Errorf("failed to save search history: %w", err)
 	}
 	return nil
 }
 
-func (r *PostgresSearchRepository) GetHistory(ctx context.Context, limit int) ([]*search.SearchHistoryEntry, error) {
+func (r *PostgresSearchRepository) GetHistory(ctx context.Context, orgID string, limit int) ([]*search.SearchHistoryEntry, error) {
 	query := `
-		SELECT 
-			id, question, answer, confidence, search_mode, prompt_version, model_version, 
-			retrieval_version, processing_time_ms, retrieved_chunk_count, retrieved_entity_count, 
+		SELECT
+			id, question, answer, confidence, search_mode, prompt_version, model_version,
+			retrieval_version, processing_time_ms, retrieved_chunk_count, retrieved_entity_count,
 			retrieved_docs, retrieved_entities, COALESCE(feedback, ''), tokens_used, created_at
 		FROM search_history
+		WHERE org_id = $1
 		ORDER BY created_at DESC
-		LIMIT $1
+		LIMIT $2
 	`
-	rows, err := r.client.Pool.Query(ctx, query, limit)
+	rows, err := r.client.Pool.Query(ctx, query, orgID, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -98,9 +99,9 @@ func (r *PostgresSearchRepository) GetHistory(ctx context.Context, limit int) ([
 	return entries, nil
 }
 
-func (r *PostgresSearchRepository) UpdateFeedback(ctx context.Context, historyID string, feedback string) error {
-	query := `UPDATE search_history SET feedback = $1 WHERE id = $2`
-	_, err := r.client.Pool.Exec(ctx, query, feedback, historyID)
+func (r *PostgresSearchRepository) UpdateFeedback(ctx context.Context, orgID string, historyID string, feedback string) error {
+	query := `UPDATE search_history SET feedback = $1 WHERE id = $2 AND org_id = $3`
+	_, err := r.client.Pool.Exec(ctx, query, feedback, historyID, orgID)
 	if err != nil {
 		return fmt.Errorf("failed to update search feedback: %w", err)
 	}

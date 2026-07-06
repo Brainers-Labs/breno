@@ -1,9 +1,9 @@
 package search
 
 import (
+	"company-brain/api/internal/domain/search"
 	"context"
 	"testing"
-	"company-brain/api/internal/domain/search"
 )
 
 func TestRankingService_Rank(t *testing.T) {
@@ -28,7 +28,7 @@ func TestRankingService_Rank(t *testing.T) {
 		},
 	}
 
-	ranked, err := s.Rank(context.Background(), candidates)
+	ranked, err := s.Rank(context.Background(), "00000000-0000-0000-0000-000000000001", candidates)
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}

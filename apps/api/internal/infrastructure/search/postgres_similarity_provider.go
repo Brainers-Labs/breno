@@ -1,10 +1,10 @@
 package search
 
 import (
-	"context"
-	"fmt"
 	"company-brain/api/internal/domain/search"
 	"company-brain/api/internal/infrastructure/database/postgres"
+	"context"
+	"fmt"
 )
 
 type PostgresSimilarityProvider struct {
@@ -15,9 +15,9 @@ func NewPostgresSimilarityProvider(client *postgres.Client) *PostgresSimilarityP
 	return &PostgresSimilarityProvider{client: client}
 }
 
-func (p *PostgresSimilarityProvider) ComputeSimilarity(ctx context.Context, queryVector []float64, limit int) ([]*search.RetrievalCandidate, error) {
+func (p *PostgresSimilarityProvider) ComputeSimilarity(ctx context.Context, queryVector []float64, orgID string, limit int) ([]*search.RetrievalCandidate, error) {
 	query := `
-		SELECT 
+		SELECT
 			e.id AS chunk_id,
 			e.doc_id AS document_id,
 			e.extracted_text AS text,
@@ -27,11 +27,12 @@ func (p *PostgresSimilarityProvider) ComputeSimilarity(ctx context.Context, quer
 		JOIN evidence e ON ee.evidence_id = e.id
 		JOIN documents d ON e.doc_id = d.id
 		WHERE d.deleted_at IS NULL
+		  AND d.org_id = $2
 		ORDER BY score DESC
-		LIMIT $2
+		LIMIT $3
 	`
 
-	rows, err := p.client.Pool.Query(ctx, query, queryVector, limit)
+	rows, err := p.client.Pool.Query(ctx, query, queryVector, orgID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("failed to compute similarity: %w", err)
 	}

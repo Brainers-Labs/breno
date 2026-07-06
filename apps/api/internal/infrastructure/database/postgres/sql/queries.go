@@ -34,6 +34,11 @@ const (
 		FROM documents
 		WHERE id = $1 AND deleted_at IS NULL;
 	`
+	DocGetByIDForOrg = `
+		SELECT id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at, deleted_at
+		FROM documents
+		WHERE id = $1 AND org_id = $2 AND deleted_at IS NULL;
+	`
 	DocGetByHash = `
 		SELECT id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at, deleted_at
 		FROM documents

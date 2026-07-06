@@ -11,14 +11,14 @@ import (
 )
 
 type AnswerService struct {
-	analyzer      *QueryAnalyzer
-	retriever     *HybridRetriever
-	ranker        *RankingService
-	contextBuild  *ContextBuilder
-	promptBuild   *PromptBuilder
-	aiProvider    providers.ModelProvider
-	repo          search.SearchRepository
-	analytics     *AnalyticsService
+	analyzer     *QueryAnalyzer
+	retriever    *HybridRetriever
+	ranker       *RankingService
+	contextBuild *ContextBuilder
+	promptBuild  *PromptBuilder
+	aiProvider   providers.ModelProvider
+	repo         search.SearchRepository
+	analytics    *AnalyticsService
 }
 
 func NewAnswerService(
@@ -43,7 +43,7 @@ func NewAnswerService(
 	}
 }
 
-func (s *AnswerService) Ask(ctx context.Context, question string, mode string) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
+func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, mode string) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
 	startTime := time.Now()
 
 	// 1. Analyze query
@@ -51,6 +51,7 @@ func (s *AnswerService) Ask(ctx context.Context, question string, mode string) (
 	if err != nil {
 		return nil, nil, err
 	}
+	sq.OrgID = orgID
 	if mode != "" {
 		sq.SearchMode = mode
 	}
@@ -62,7 +63,7 @@ func (s *AnswerService) Ask(ctx context.Context, question string, mode string) (
 	}
 
 	// 3. Rank candidates
-	ranked, err := s.ranker.Rank(ctx, candidates)
+	ranked, err := s.ranker.Rank(ctx, orgID, candidates)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -78,6 +79,7 @@ func (s *AnswerService) Ask(ctx context.Context, question string, mode string) (
 	// If no candidate is above 0.35 confidence threshold, fail fast with Insufficient Information
 	if len(ranked) == 0 || bestScore < 0.35 {
 		entry := &search.SearchHistoryEntry{
+			OrgID:                orgID,
 			Question:             question,
 			Answer:               "Insufficient information to answer your question from organizational records.",
 			Confidence:           0.0,
@@ -98,7 +100,7 @@ func (s *AnswerService) Ask(ctx context.Context, question string, mode string) (
 	}
 
 	// 5. Build Context (3000 tokens limit)
-	contextText, includedChunks, err := s.contextBuild.BuildContext(ctx, ranked, 3000)
+	contextText, includedChunks, err := s.contextBuild.BuildContext(ctx, orgID, ranked, 3000)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -122,7 +124,7 @@ func (s *AnswerService) Ask(ctx context.Context, question string, mode string) (
 	// 7. Verify dynamic citation links matching included chunks
 	citationRegex := regexp.MustCompile(`\[Chunk ID: ([a-zA-Z0-9_\-]+)\]`)
 	matches := citationRegex.FindAllStringSubmatch(aiResp.Content, -1)
-	
+
 	retrievedDocs := make(map[string]bool)
 	retrievedEntities := make(map[string]bool)
 
@@ -149,6 +151,7 @@ func (s *AnswerService) Ask(ctx context.Context, question string, mode string) (
 	}
 
 	entry := &search.SearchHistoryEntry{
+		OrgID:                orgID,
 		Question:             question,
 		Answer:               aiResp.Content,
 		Confidence:           overallConfidence,
