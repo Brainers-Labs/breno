@@ -1,16 +1,19 @@
 package security
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
+)
+
+const (
+	tokenIssuer   = "company-brain-api"
+	tokenAudience = "company-brain"
+	// defaultTokenTTL applies when the caller does not set ExpiresAt.
+	defaultTokenTTL = 15 * time.Minute
 )
 
 type JWTClaims struct {
@@ -20,77 +23,66 @@ type JWTClaims struct {
 	IsSuperAdmin     bool      `json:"is_super_admin"`
 	IsServiceAccount bool      `json:"is_service_account"`
 	Role             string    `json:"role"`
-	ExpiresAt        int64     `json:"exp"`
+	ExpiresAt        int64     `json:"-"`
+	jwt.RegisteredClaims
 }
 
 type JWTProvider struct {
 	secret []byte
 }
 
-func NewJWTProvider(secretKey string) *JWTProvider {
+// NewJWTProvider requires a non-empty secret: there is deliberately no
+// fallback value, so the server cannot boot with a guessable signing key.
+func NewJWTProvider(secretKey string) (*JWTProvider, error) {
 	if secretKey == "" {
-		secretKey = "company_brain_jwt_secret_dev_key_change_me"
+		return nil, errors.New("JWT_SECRET must be set — generate one with: openssl rand -base64 48")
 	}
-	return &JWTProvider{secret: []byte(secretKey)}
+	if len(secretKey) < 32 {
+		return nil, errors.New("JWT_SECRET must be at least 32 characters")
+	}
+	return &JWTProvider{secret: []byte(secretKey)}, nil
 }
 
 func (p *JWTProvider) GenerateToken(claims JWTClaims) (string, error) {
-	header := map[string]string{
-		"alg": "HS256",
-		"typ": "JWT",
+	now := time.Now()
+	expiry := now.Add(defaultTokenTTL)
+	if claims.ExpiresAt > 0 {
+		expiry = time.Unix(claims.ExpiresAt, 0)
 	}
 
-	headerJSON, err := json.Marshal(header)
+	claims.RegisteredClaims = jwt.RegisteredClaims{
+		Issuer:    tokenIssuer,
+		Audience:  jwt.ClaimStrings{tokenAudience},
+		Subject:   claims.UserID.String(),
+		IssuedAt:  jwt.NewNumericDate(now),
+		NotBefore: jwt.NewNumericDate(now),
+		ExpiresAt: jwt.NewNumericDate(expiry),
+	}
+
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, &claims)
+	signed, err := token.SignedString(p.secret)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("failed to sign token: %w", err)
 	}
-	headerB64 := base64.RawURLEncoding.EncodeToString(headerJSON)
-
-	payloadJSON, err := json.Marshal(claims)
-	if err != nil {
-		return "", err
-	}
-	payloadB64 := base64.RawURLEncoding.EncodeToString(payloadJSON)
-
-	unsignedToken := headerB64 + "." + payloadB64
-
-	h := hmac.New(sha256.New, p.secret)
-	h.Write([]byte(unsignedToken))
-	signature := base64.RawURLEncoding.EncodeToString(h.Sum(nil))
-
-	return unsignedToken + "." + signature, nil
+	return signed, nil
 }
 
 func (p *JWTProvider) VerifyToken(tokenString string) (*JWTClaims, error) {
-	parts := strings.Split(tokenString, ".")
-	if len(parts) != 3 {
-		return nil, errors.New("invalid token format")
-	}
-
-	unsignedToken := parts[0] + "." + parts[1]
-	signature := parts[2]
-
-	h := hmac.New(sha256.New, p.secret)
-	h.Write([]byte(unsignedToken))
-	expectedSignature := base64.RawURLEncoding.EncodeToString(h.Sum(nil))
-
-	if !hmac.Equal([]byte(signature), []byte(expectedSignature)) {
-		return nil, errors.New("invalid signature")
-	}
-
-	payloadJSON, err := base64.RawURLEncoding.DecodeString(parts[1])
+	claims := &JWTClaims{}
+	token, err := jwt.ParseWithClaims(tokenString, claims,
+		func(t *jwt.Token) (interface{}, error) {
+			return p.secret, nil
+		},
+		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
+		jwt.WithIssuer(tokenIssuer),
+		jwt.WithAudience(tokenAudience),
+		jwt.WithExpirationRequired(),
+	)
 	if err != nil {
-		return nil, fmt.Errorf("failed to decode payload: %w", err)
+		return nil, fmt.Errorf("invalid token: %w", err)
 	}
-
-	var claims JWTClaims
-	if err := json.Unmarshal(payloadJSON, &claims); err != nil {
-		return nil, fmt.Errorf("failed to unmarshal claims: %w", err)
+	if !token.Valid {
+		return nil, errors.New("invalid token")
 	}
-
-	if time.Now().Unix() > claims.ExpiresAt {
-		return nil, errors.New("token has expired")
-	}
-
-	return &claims, nil
+	return claims, nil
 }

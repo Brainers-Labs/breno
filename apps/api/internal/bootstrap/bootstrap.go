@@ -211,7 +211,11 @@ func Run() {
 	defer eventBus.Stop()
 
 	// 12b. Initialize Platform Security & Admin Subsystems
-	jwtProvider := security.NewJWTProvider(os.Getenv("JWT_SECRET"))
+	jwtProvider, err := security.NewJWTProvider(os.Getenv("JWT_SECRET"))
+	if err != nil {
+		log.Error("Critical: JWT configuration invalid", slog.Any("error", err))
+		os.Exit(1)
+	}
 	hasher := security.NewPasswordHasher()
 
 	authSvc := platform.NewAuthService(container.PG, jwtProvider, hasher)
