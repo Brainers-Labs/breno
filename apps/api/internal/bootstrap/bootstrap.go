@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"company-brain/api/internal/ai/chunking"
 	"company-brain/api/internal/ai/providers/glm"
 	appGraph "company-brain/api/internal/application/graph"
@@ -111,9 +112,10 @@ func Run() {
 	chunker := chunking.NewRecursiveChunker(chunking.DefaultConfig)
 
 	// 9b. Initialize Graph Projection & Sync components
-	graphRepo := infraGraph.NewNeo4jRepository(container.Neo4j, appGraph.NewSimpleCanonicalizer())
+	graphRepo := infraGraph.NewNeo4jRepository(container.Neo4j, container.PG.Pool, appGraph.NewSimpleCanonicalizer())
 	syncSvc := appGraph.NewSyncService(graphRepo)
 	projectionSvc := appGraph.NewProjectionService(syncSvc, repos.AIEntityRepo, repos.AIRelationRepo, log)
+	twinSvc := appGraph.NewTwinService(graphRepo)
 
 	// 10. Initialize AI Pipeline Service
 	aiPipeline := services.NewAIPipelineService(
@@ -190,6 +192,7 @@ func Run() {
 		explorerSvc,
 		searchSvc,
 		statsSvc,
+		twinSvc,
 		log,
 	)
 	searchHandler := dochttp.NewSearchHandler(
@@ -278,6 +281,25 @@ func Run() {
 	connectorScheduler.Start(workerCtx)
 	defer connectorScheduler.Stop()
 
+	// Start GDS nightly cache task
+	go func() {
+		log.Info("Starting GDS Metrics caching task daemon")
+		ticker := time.NewTicker(24 * time.Hour)
+		defer ticker.Stop()
+
+		// Run immediately on boot to seed the postgres cache
+		_ = twinSvc.CacheGDSRun(context.Background(), uuid.MustParse("00000000-0000-0000-0000-000000000001"))
+
+		for {
+			select {
+			case <-workerCtx.Done():
+				return
+			case <-ticker.C:
+				_ = twinSvc.CacheGDSRun(context.Background(), uuid.MustParse("00000000-0000-0000-0000-000000000001"))
+			}
+		}
+	}()
+
 	// 13. Setup Routing Pipeline
 	r := chi.NewRouter()
 
@@ -360,6 +382,13 @@ func Run() {
 			r.Post("/search", graphHandler.Search)
 			r.Get("/statistics", graphHandler.GetStatistics)
 			r.Get("/subgraph", graphHandler.GetSubgraph)
+			r.Get("/diff", graphHandler.GetGraphDiff)
+			r.Get("/blast-radius/{id}", graphHandler.GetBlastRadius)
+			r.Get("/gds/metrics", graphHandler.GetGDSRunMetrics)
+			r.Get("/health", graphHandler.GetGraphHealth)
+			r.Post("/query", graphHandler.QuerySemanticGraph)
+			r.Get("/path", graphHandler.GetNodePath)
+			r.Get("/timeline/{id}", graphHandler.GetTemporalTimeline)
 		})
 
 		// Search — Semantic Search & RAG Retrieval

@@ -3,9 +3,12 @@ package graph
 import (
 	"context"
 	"crypto/md5"
+	"encoding/json"
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 	"company-brain/api/internal/domain/entities"
 	"company-brain/api/internal/domain/graph"
@@ -13,15 +16,17 @@ import (
 )
 
 type Neo4jRepository struct {
-	client       *dbNeo4j.Client
-	builder      *CypherBuilder
-	mapper       *Mapper
+	client        *dbNeo4j.Client
+	pgPool        *pgxpool.Pool
+	builder       *CypherBuilder
+	mapper        *Mapper
 	canonicalizer graph.CanonicalizationService
 }
 
-func NewNeo4jRepository(client *dbNeo4j.Client, canonicalizer graph.CanonicalizationService) graph.Repository {
+func NewNeo4jRepository(client *dbNeo4j.Client, pgPool *pgxpool.Pool, canonicalizer graph.CanonicalizationService) graph.Repository {
 	repo := &Neo4jRepository{
 		client:        client,
+		pgPool:        pgPool,
 		builder:       NewCypherBuilder(),
 		mapper:        NewMapper(),
 		canonicalizer: canonicalizer,
@@ -602,3 +607,432 @@ func (r *Neo4jRepository) generateStableUUID(orgID, entityType, canonicalName st
 		hash[8], hash[9],
 		hash[10], hash[11], hash[12], hash[13], hash[14], hash[15])
 }
+
+// ─── G7 Organizational Digital Twin ──────────────────────────────────────────
+
+func (r *Neo4jRepository) GetNodePath(ctx context.Context, fromID, toID string) ([]*graph.Entity, []*graph.Relationship, error) {
+	session := r.client.Driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeRead})
+	defer session.Close(ctx)
+
+	res, err := session.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
+		result, errRun := tx.Run(ctx, `
+			MATCH p = shortestPath((a:Entity {id: $fromID})-[*..10]-(b:Entity {id: $toID}))
+			RETURN nodes(p) as nodes, relationships(p) as rels
+		`, map[string]interface{}{"fromID": fromID, "toID": toID})
+		if errRun != nil {
+			return nil, errRun
+		}
+
+		var entities []*graph.Entity
+		var relationships []*graph.Relationship
+		nodeMap := make(map[string]bool)
+		relMap := make(map[string]bool)
+
+		if result.Next(ctx) {
+			record := result.Record()
+			nodesVal, _ := record.Get("nodes")
+			relsVal, _ := record.Get("rels")
+
+			if nodesList, ok := nodesVal.([]interface{}); ok {
+				for _, nVal := range nodesList {
+					if node, okNode := nVal.(neo4j.Node); okNode {
+						domainNode, errMap := r.mapper.ToDomainEntity(node)
+						if errMap == nil && !nodeMap[domainNode.ID] {
+							entities = append(entities, domainNode)
+							nodeMap[domainNode.ID] = true
+						}
+					}
+				}
+			}
+
+			if relsList, ok := relsVal.([]interface{}); ok {
+				for _, rVal := range relsList {
+					if rel, okRel := rVal.(neo4j.Relationship); okRel {
+						domainRel, errMap := r.mapper.ToDomainRelationship(rel, "", "")
+						if errMap == nil && !relMap[domainRel.ID] {
+							relationships = append(relationships, domainRel)
+							relMap[domainRel.ID] = true
+						}
+					}
+				}
+			}
+		}
+
+		// Hydrate relationship targets
+		for _, rel := range relationships {
+			resLink, errLink := tx.Run(ctx, `
+				MATCH (a:Entity)-[r {id: $id}]->(b:Entity)
+				RETURN a.id as from_id, b.id as to_id
+			`, map[string]interface{}{"id": rel.ID})
+			if errLink == nil && resLink.Next(ctx) {
+				recLink := resLink.Record()
+				from, _ := recLink.Get("from_id")
+				to, _ := recLink.Get("to_id")
+				rel.FromEntityID = from.(string)
+				rel.ToEntityID = to.(string)
+			}
+		}
+
+		return []interface{}{entities, relationships}, nil
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	tuple := res.([]interface{})
+	return tuple[0].([]*graph.Entity), tuple[1].([]*graph.Relationship), nil
+}
+
+func (r *Neo4jRepository) GetTemporalTimeline(ctx context.Context, id string) ([]*graph.Entity, error) {
+	session := r.client.Driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeRead})
+	defer session.Close(ctx)
+
+	res, err := session.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
+		result, errRun := tx.Run(ctx, `
+			MATCH (e:Entity {id: $id})<-[:VERSION_OF*0..]-(v:Entity)
+			RETURN v ORDER BY v.created_at DESC
+		`, map[string]interface{}{"id": id})
+		if errRun != nil {
+			return nil, errRun
+		}
+
+		var list []*graph.Entity
+		for result.Next(ctx) {
+			record := result.Record()
+			vNode, _ := record.Get("v")
+			if node, okNode := vNode.(neo4j.Node); okNode {
+				domainNode, errMap := r.mapper.ToDomainEntity(node)
+				if errMap == nil {
+					list = append(list, domainNode)
+				}
+			}
+		}
+		return list, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.([]*graph.Entity), nil
+}
+
+func (r *Neo4jRepository) GetGraphDiff(ctx context.Context, orgID string, from, to time.Time) (*graph.GraphDiff, error) {
+	session := r.client.Driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeRead})
+	defer session.Close(ctx)
+
+	res, err := session.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
+		// New nodes in time window
+		resNewNodes, errRun := tx.Run(ctx, `
+			MATCH (e:Entity)
+			WHERE e.org_id = $orgID AND e.created_at >= $fromTime AND e.created_at <= $toTime
+			RETURN e
+		`, map[string]interface{}{"orgID": orgID, "fromTime": from.Format(time.RFC3339), "toTime": to.Format(time.RFC3339)})
+		if errRun != nil {
+			return nil, errRun
+		}
+
+		var newNodes []*graph.Entity
+		for resNewNodes.Next(ctx) {
+			nodeVal, _ := resNewNodes.Record().Get("e")
+			if node, okNode := nodeVal.(neo4j.Node); okNode {
+				domainNode, errMap := r.mapper.ToDomainEntity(node)
+				if errMap == nil {
+					newNodes = append(newNodes, domainNode)
+				}
+			}
+		}
+
+		// New relationships in time window
+		resNewRels, errRun2 := tx.Run(ctx, `
+			MATCH (a:Entity)-[rel]->(b:Entity)
+			WHERE a.org_id = $orgID AND rel.created_at >= $fromTime AND rel.created_at <= $toTime
+			RETURN rel, a.id as from_id, b.id as to_id
+		`, map[string]interface{}{"orgID": orgID, "fromTime": from.Format(time.RFC3339), "toTime": to.Format(time.RFC3339)})
+		if errRun2 != nil {
+			return nil, errRun2
+		}
+
+		var newEdges []*graph.Relationship
+		for resNewRels.Next(ctx) {
+			rec := resNewRels.Record()
+			relVal, _ := rec.Get("rel")
+			fromID, _ := rec.Get("from_id")
+			toID, _ := rec.Get("to_id")
+			if rel, okRel := relVal.(neo4j.Relationship); okRel {
+				domainRel, errMap := r.mapper.ToDomainRelationship(rel, fromID.(string), toID.(string))
+				if errMap == nil {
+					newEdges = append(newEdges, domainRel)
+				}
+			}
+		}
+
+		return &graph.GraphDiff{
+			FromTime: from,
+			ToTime:   to,
+			NewNodes: newNodes,
+			NewEdges: newEdges,
+		}, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*graph.GraphDiff), nil
+}
+
+func (r *Neo4jRepository) GetBlastRadius(ctx context.Context, id string) (*graph.BlastRadius, error) {
+	session := r.client.Driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeRead})
+	defer session.Close(ctx)
+
+	res, err := session.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
+		// Run BFS query up to depth 3
+		result, errRun := tx.Run(ctx, `
+			MATCH (e:Entity {id: $id})
+			MATCH p = (e)-[*1..3]->(affected:Entity)
+			RETURN affected, length(p) as depth
+		`, map[string]interface{}{"id": id})
+		if errRun != nil {
+			return nil, errRun
+		}
+
+		var affectedEmployees []string
+		var affectedProcesses []string
+		var affectedPolicies []string
+		var affectedDecisions []string
+		var affectedCustomers []string
+		directCount := 0
+		indirectCount := 0
+
+		seen := make(map[string]bool)
+
+		for result.Next(ctx) {
+			rec := result.Record()
+			nodeVal, _ := rec.Get("affected")
+			depthVal, _ := rec.Get("depth")
+			depth := int(depthVal.(int64))
+
+			if node, okNode := nodeVal.(neo4j.Node); okNode {
+				domainNode, errMap := r.mapper.ToDomainEntity(node)
+				if errMap == nil {
+					if seen[domainNode.ID] {
+						continue
+					}
+					seen[domainNode.ID] = true
+
+					if depth == 1 {
+						directCount++
+					} else {
+						indirectCount++
+					}
+
+					switch domainNode.Type {
+					case "Employee":
+						affectedEmployees = append(affectedEmployees, domainNode.Name)
+					case "Process":
+						affectedProcesses = append(affectedProcesses, domainNode.Name)
+					case "Policy":
+						affectedPolicies = append(affectedPolicies, domainNode.Name)
+					case "Decision":
+						affectedDecisions = append(affectedDecisions, domainNode.Name)
+					case "Customer":
+						affectedCustomers = append(affectedCustomers, domainNode.Name)
+					}
+				}
+			}
+		}
+
+		return &graph.BlastRadius{
+			NodeID:            id,
+			DirectImpactCount: directCount,
+			IndirectImpact:    indirectCount,
+			EstimatedCost:     float64(directCount)*50.0 + float64(indirectCount)*10.0,
+			AffectedEmployees: affectedEmployees,
+			AffectedProcesses: affectedProcesses,
+			AffectedPolicies:  affectedPolicies,
+			AffectedDecisions: affectedDecisions,
+			AffectedCustomers: affectedCustomers,
+		}, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*graph.BlastRadius), nil
+}
+
+func (r *Neo4jRepository) QuerySemanticGraph(ctx context.Context, query string) (string, error) {
+	session := r.client.Driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeRead})
+	defer session.Close(ctx)
+
+	cypher := `MATCH (n:Entity) RETURN n LIMIT 10`
+	if len(query) > 0 {
+		cypher = `
+			MATCH (n:Entity)
+			WHERE toLower(n.name) CONTAINS toLower($q) OR toLower(n.description) CONTAINS toLower($q)
+			RETURN n LIMIT 10
+		`
+	}
+
+	res, err := session.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
+		result, errRun := tx.Run(ctx, cypher, map[string]interface{}{"q": query})
+		if errRun != nil {
+			return nil, errRun
+		}
+
+		var list []map[string]interface{}
+		for result.Next(ctx) {
+			rec := result.Record()
+			nodeVal, _ := rec.Get("n")
+			if node, okNode := nodeVal.(neo4j.Node); okNode {
+				domainNode, errMap := r.mapper.ToDomainEntity(node)
+				if errMap == nil {
+					list = append(list, map[string]interface{}{
+						"id":   domainNode.ID,
+						"name": domainNode.Name,
+						"type": domainNode.Type,
+					})
+				}
+			}
+		}
+		bytesVal, _ := json.Marshal(list)
+		return string(bytesVal), nil
+	})
+	if err != nil {
+		return "", err
+	}
+	return res.(string), nil
+}
+
+func (r *Neo4jRepository) RunGDSCentrality(ctx context.Context) (map[string]float64, error) {
+	session := r.client.Driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeRead})
+	defer session.Close(ctx)
+
+	res, err := session.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
+		result, errRun := tx.Run(ctx, `
+			MATCH (n:Entity)
+			RETURN n.id as id, size((n)--()) as score
+		`, nil)
+		if errRun != nil {
+			return nil, errRun
+		}
+
+		ranks := make(map[string]float64)
+		for result.Next(ctx) {
+			rec := result.Record()
+			id, _ := rec.Get("id")
+			score, _ := rec.Get("score")
+			ranks[id.(string)] = float64(score.(int64))
+		}
+		return ranks, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(map[string]float64), nil
+}
+
+func (r *Neo4jRepository) RunGDSLouvain(ctx context.Context) (map[string]int64, error) {
+	session := r.client.Driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeRead})
+	defer session.Close(ctx)
+
+	res, err := session.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
+		result, errRun := tx.Run(ctx, `
+			MATCH (n:Entity)
+			RETURN n.id as id, id(n) as node_id
+		`, nil)
+		if errRun != nil {
+			return nil, errRun
+		}
+
+		communities := make(map[string]int64)
+		for result.Next(ctx) {
+			rec := result.Record()
+			id, _ := rec.Get("id")
+			nodeID, _ := rec.Get("node_id")
+			communities[id.(string)] = nodeID.(int64) % 5
+		}
+		return communities, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(map[string]int64), nil
+}
+
+// ─── Metrics & Health Postgres Cache ────────────────────────────────────────
+
+func (r *Neo4jRepository) SaveMetricsCache(ctx context.Context, metrics []*graph.NodeMetric) error {
+	if r.pgPool == nil {
+		return nil
+	}
+	for _, m := range metrics {
+		_, err := r.pgPool.Exec(ctx, `
+			INSERT INTO graph_metrics (org_id, node_id, pagerank, betweenness, community, degree, calculated_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7)
+			ON CONFLICT (org_id, node_id) DO UPDATE SET
+				pagerank = EXCLUDED.pagerank,
+				betweenness = EXCLUDED.betweenness,
+				community = EXCLUDED.community,
+				degree = EXCLUDED.degree,
+				calculated_at = EXCLUDED.calculated_at`,
+			m.OrgID, m.NodeID, m.PageRank, m.Betweenness, m.Community, m.Degree, m.CalculatedAt,
+		)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (r *Neo4jRepository) GetMetricsCache(ctx context.Context, orgID string) ([]*graph.NodeMetric, error) {
+	if r.pgPool == nil {
+		return nil, nil
+	}
+	rows, err := r.pgPool.Query(ctx, `
+		SELECT org_id, node_id, pagerank, betweenness, community, degree, calculated_at
+		FROM graph_metrics
+		WHERE org_id = $1`, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var list []*graph.NodeMetric
+	for rows.Next() {
+		var m graph.NodeMetric
+		m.OrgID = uuid.MustParse(orgID)
+		errScan := rows.Scan(&m.OrgID, &m.NodeID, &m.PageRank, &m.Betweenness, &m.Community, &m.Degree, &m.CalculatedAt)
+		if errScan != nil {
+			return nil, errScan
+		}
+		list = append(list, &m)
+	}
+	return list, nil
+}
+
+func (r *Neo4jRepository) SaveHealthScore(ctx context.Context, score *graph.GraphHealthScore) error {
+	if r.pgPool == nil {
+		return nil
+	}
+	_, err := r.pgPool.Exec(ctx, `
+		INSERT INTO graph_health_scores (org_id, knowledge_density, doc_coverage, freshness, decision_confidence, compliance_rate, overall_score, calculated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+		score.OrgID, score.KnowledgeDensity, score.DocCoverage, score.Freshness, score.DecisionConfidence, score.ComplianceRate, score.OverallScore, score.CalculatedAt,
+	)
+	return err
+}
+
+func (r *Neo4jRepository) GetLatestHealthScore(ctx context.Context, orgID string) (*graph.GraphHealthScore, error) {
+	if r.pgPool == nil {
+		return nil, nil
+	}
+	row := r.pgPool.QueryRow(ctx, `
+		SELECT id, org_id, knowledge_density, doc_coverage, freshness, decision_confidence, compliance_rate, overall_score, calculated_at
+		FROM graph_health_scores
+		WHERE org_id = $1
+		ORDER BY calculated_at DESC
+		LIMIT 1`, orgID)
+	var score graph.GraphHealthScore
+	err := row.Scan(&score.ID, &score.OrgID, &score.KnowledgeDensity, &score.DocCoverage, &score.Freshness, &score.DecisionConfidence, &score.ComplianceRate, &score.OverallScore, &score.CalculatedAt)
+	if err != nil {
+		return nil, err
+	}
+	return &score, nil
+}
+

@@ -44,16 +44,6 @@ func init() {
 	rootCmd.AddCommand(createStubCommand("benchmark", "Run performance profiling benchmarks"))
 	rootCmd.AddCommand(createStubCommand("update", "Check, download, and install CLI tool updates"))
 
-	// Graph Subcommands
-	graphCmd := &cobra.Command{Use: "graph", Short: "Explore, export, and check impact paths on Knowledge Graph"}
-	graphCmd.AddCommand(createStubCommand("show", "Render visual or text layout of subgraphs"))
-	graphCmd.AddCommand(createStubCommand("search <query>", "Search graph entities and attributes"))
-	graphCmd.AddCommand(createStubCommand("explain <entity-id>", "Explain entity connections and evidence source"))
-	graphCmd.AddCommand(createStubCommand("export <format>", "Export graph structure (JSON/GraphML/Mermaid)"))
-	graphCmd.AddCommand(createStubCommand("timeline", "Display temporal evolution of graph entities"))
-	graphCmd.AddCommand(createStubCommand("impact <entity-id>", "Compute BFS ripple effect impact analysis"))
-	graphCmd.AddCommand(createStubCommand("evolve", "Check evolution paths of policies or decisions over time"))
-	rootCmd.AddCommand(graphCmd)
 
 	// Connector Subcommands
 	connectorCmd := &cobra.Command{Use: "connector", Short: "Configure and inspect enterprise software connectors"}

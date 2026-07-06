@@ -19,6 +19,23 @@ type Repository interface {
 	Search(ctx context.Context, query string, types []string, limit, offset int) ([]*Entity, error)
 	GetStatistics(ctx context.Context) (*Statistics, error)
 	GetSubgraph(ctx context.Context, rootID string, depth int) ([]*Entity, []*Relationship, error)
+
+	// G7 Organizational Digital Twin
+	GetNodePath(ctx context.Context, fromID, toID string) ([]*Entity, []*Relationship, error)
+	GetTemporalTimeline(ctx context.Context, id string) ([]*Entity, error)
+	GetGraphDiff(ctx context.Context, orgID string, from, to time.Time) (*GraphDiff, error)
+	GetBlastRadius(ctx context.Context, id string) (*BlastRadius, error)
+	QuerySemanticGraph(ctx context.Context, query string) (string, error)
+
+	// Metrics & Health Caching
+	SaveMetricsCache(ctx context.Context, metrics []*NodeMetric) error
+	GetMetricsCache(ctx context.Context, orgID string) ([]*NodeMetric, error)
+	SaveHealthScore(ctx context.Context, score *GraphHealthScore) error
+	GetLatestHealthScore(ctx context.Context, orgID string) (*GraphHealthScore, error)
+
+	// GDS Algorithms
+	RunGDSCentrality(ctx context.Context) (map[string]float64, error)
+	RunGDSLouvain(ctx context.Context) (map[string]int64, error)
 }
 
 type ProjectionVersion struct {

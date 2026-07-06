@@ -5,8 +5,10 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"company-brain/api/internal/application/dto"
 	appGraph "company-brain/api/internal/application/graph"
 	"company-brain/api/internal/domain/graph"
@@ -17,6 +19,7 @@ type GraphHandler struct {
 	explorerSvc *appGraph.ExplorerService
 	searchSvc   *appGraph.SearchService
 	statsSvc    *appGraph.StatisticsService
+	twinSvc     *appGraph.TwinService
 	log         *slog.Logger
 }
 
@@ -24,12 +27,14 @@ func NewGraphHandler(
 	explorerSvc *appGraph.ExplorerService,
 	searchSvc *appGraph.SearchService,
 	statsSvc *appGraph.StatisticsService,
+	twinSvc *appGraph.TwinService,
 	log *slog.Logger,
 ) *GraphHandler {
 	return &GraphHandler{
 		explorerSvc: explorerSvc,
 		searchSvc:   searchSvc,
 		statsSvc:    statsSvc,
+		twinSvc:     twinSvc,
 		log:         log,
 	}
 }
@@ -298,4 +303,126 @@ func (h *GraphHandler) mapEdge(e *graph.Relationship) *dto.GraphEdgeDTO {
 		CreatedAt:          e.CreatedAt,
 		UpdatedAt:          e.UpdatedAt,
 	}
+}
+
+// ─── G7 Organizational Digital Twin Handlers ─────────────────────────────────
+
+func (h *GraphHandler) GetGraphDiff(w http.ResponseWriter, r *http.Request) {
+	orgID := r.URL.Query().Get("org_id")
+	if orgID == "" {
+		orgID = "00000000-0000-0000-0000-000000000001"
+	}
+	fromStr := r.URL.Query().Get("from")
+	toStr := r.URL.Query().Get("to")
+
+	from, err := time.Parse("2006-01-02", fromStr)
+	if err != nil {
+		from = time.Now().AddDate(0, 0, -30)
+	}
+	to, err := time.Parse("2006-01-02", toStr)
+	if err != nil {
+		to = time.Now()
+	}
+
+	diff, err := h.twinSvc.GetGraphDiff(r.Context(), orgID, from, to)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+	response.JSON(w, http.StatusOK, diff, nil)
+}
+
+func (h *GraphHandler) GetBlastRadius(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	res, err := h.twinSvc.GetBlastRadius(r.Context(), id)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+	response.JSON(w, http.StatusOK, res, nil)
+}
+
+func (h *GraphHandler) GetGDSRunMetrics(w http.ResponseWriter, r *http.Request) {
+	orgID := r.URL.Query().Get("org_id")
+	if orgID == "" {
+		orgID = "00000000-0000-0000-0000-000000000001"
+	}
+	res, err := h.twinSvc.GetMetricsCache(r.Context(), orgID)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+	response.JSON(w, http.StatusOK, res, nil)
+}
+
+func (h *GraphHandler) GetGraphHealth(w http.ResponseWriter, r *http.Request) {
+	orgIDStr := r.URL.Query().Get("org_id")
+	if orgIDStr == "" {
+		orgIDStr = "00000000-0000-0000-0000-000000000001"
+	}
+	orgID := uuid.MustParse(orgIDStr)
+
+	res, err := h.twinSvc.CalculateHealthScore(r.Context(), orgID)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+	response.JSON(w, http.StatusOK, res, nil)
+}
+
+func (h *GraphHandler) QuerySemanticGraph(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Query string `json:"query"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", err.Error(), nil)
+		return
+	}
+
+	res, err := h.twinSvc.QuerySemanticGraph(r.Context(), req.Query)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+	response.JSON(w, http.StatusOK, map[string]string{"query_result": res}, nil)
+}
+
+func (h *GraphHandler) GetNodePath(w http.ResponseWriter, r *http.Request) {
+	from := r.URL.Query().Get("from")
+	to := r.URL.Query().Get("to")
+	nodes, edges, err := h.twinSvc.GetNodePath(r.Context(), from, to)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+
+	var nodeDTOs []*dto.GraphNodeDTO
+	for _, n := range nodes {
+		nodeDTOs = append(nodeDTOs, h.mapNode(n))
+	}
+
+	var edgeDTOs []*dto.GraphEdgeDTO
+	for _, e := range edges {
+		edgeDTOs = append(edgeDTOs, h.mapEdge(e))
+	}
+
+	response.JSON(w, http.StatusOK, dto.GraphResponse{
+		Nodes: nodeDTOs,
+		Edges: edgeDTOs,
+	}, nil)
+}
+
+func (h *GraphHandler) GetTemporalTimeline(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	res, err := h.twinSvc.GetTemporalTimeline(r.Context(), id)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+
+	var nodeDTOs []*dto.GraphNodeDTO
+	for _, n := range res {
+		nodeDTOs = append(nodeDTOs, h.mapNode(n))
+	}
+	response.JSON(w, http.StatusOK, nodeDTOs, nil)
 }
