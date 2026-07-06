@@ -42,6 +42,10 @@ import (
 	agentAgents "company-brain/api/internal/agent/application/agents"
 	agentInfra "company-brain/api/internal/agent/infrastructure"
 	agentHttp "company-brain/api/internal/agent/interfaces/http"
+	reasoningApp "company-brain/api/internal/intelligence/reasoning"
+	planningApp "company-brain/api/internal/intelligence/planning"
+	decisionApp "company-brain/api/internal/intelligence/decision"
+	reflectionApp "company-brain/api/internal/intelligence/reflection"
 )
 
 // Run boots up the API gateway server
@@ -261,8 +265,14 @@ func Run() {
 	agentRegistry.Register(agentAgents.NewComplianceAgent())
 	agentRegistry.Register(agentAgents.NewConnectorAgent())
 	workflowEngine := agentApp.NewWorkflowEngine(agentRepo, agentRegistry, memoryEngine)
+	reasoningEngine := reasoningApp.NewReasoningEngine(agentRepo, nil)
+	planningEngine := planningApp.NewPlanningEngine(agentRepo)
+	decisionEngine := decisionApp.NewDecisionEngine(agentRepo)
+	reflectionEngine := reflectionApp.NewReflectionEngine(agentRepo, memoryEngine)
+	workflowEngine.SetReflectionEngine(reflectionEngine)
+
 	agentOrch := agentApp.NewOrchestrator(agentRepo, agentRegistry, memoryEngine)
-	agentHandler := agentHttp.NewAgentHandler(agentOrch, workflowEngine)
+	agentHandler := agentHttp.NewAgentHandler(agentOrch, workflowEngine, reasoningEngine, planningEngine, decisionEngine, reflectionEngine)
 
 	// Start connector polling scheduler
 	connectorScheduler.Start(workerCtx)

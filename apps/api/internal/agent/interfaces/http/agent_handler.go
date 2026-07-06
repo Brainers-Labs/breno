@@ -3,10 +3,16 @@ package http
 import (
 	"encoding/json"
 	"net/http"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"company-brain/api/internal/agent/application"
+	"company-brain/api/internal/agent/domain"
+	reasoningApp "company-brain/api/internal/intelligence/reasoning"
+	planningApp "company-brain/api/internal/intelligence/planning"
+	decisionApp "company-brain/api/internal/intelligence/decision"
+	reflectionApp "company-brain/api/internal/intelligence/reflection"
 	"company-brain/api/internal/shared/response"
 	"company-brain/api/internal/shared/types"
 )
@@ -14,12 +20,27 @@ import (
 type AgentHandler struct {
 	orchestrator *application.Orchestrator
 	workflow     *application.WorkflowEngine
+	reasoning    *reasoningApp.ReasoningEngine
+	planning     *planningApp.PlanningEngine
+	decision     *decisionApp.DecisionEngine
+	reflection   *reflectionApp.ReflectionEngine
 }
 
-func NewAgentHandler(orch *application.Orchestrator, workflow *application.WorkflowEngine) *AgentHandler {
+func NewAgentHandler(
+	orch *application.Orchestrator,
+	workflow *application.WorkflowEngine,
+	reasoning *reasoningApp.ReasoningEngine,
+	planning *planningApp.PlanningEngine,
+	decision *decisionApp.DecisionEngine,
+	reflection *reflectionApp.ReflectionEngine,
+) *AgentHandler {
 	return &AgentHandler{
 		orchestrator: orch,
 		workflow:     workflow,
+		reasoning:    reasoning,
+		planning:     planning,
+		decision:     decision,
+		reflection:   reflection,
 	}
 }
 
@@ -35,6 +56,16 @@ func (h *AgentHandler) RegisterRoutes(r chi.Router) {
 		r.Post("/steps/{step_id}/approve", h.ApproveStep)
 		r.Post("/runs/{id}/cancel", h.CancelRun)
 		r.Post("/runs/{id}/retry", h.ResumeRun)
+	})
+
+	r.Route("/intelligence", func(r chi.Router) {
+		r.Get("/goals", h.ListGoals)
+		r.Post("/goals", h.CreateGoal)
+		r.Get("/goals/{id}", h.GetGoal)
+		r.Get("/decisions", h.ListDecisions)
+		r.Get("/decisions/{id}", h.GetDecision)
+		r.Get("/plans/{id}", h.GetPlan)
+		r.Get("/reflections/{run_id}", h.GetReflection)
 	})
 }
 
@@ -245,4 +276,143 @@ func (h *AgentHandler) ResumeRun(w http.ResponseWriter, r *http.Request) {
 	}
 
 	response.JSON(w, http.StatusOK, map[string]string{"status": "resumed"}, nil)
+}
+
+func (h *AgentHandler) ListGoals(w http.ResponseWriter, r *http.Request) {
+	orgID, ok := h.getIdentity(w, r)
+	if !ok {
+		return
+	}
+	goals, err := h.workflow.GetRepo().ListGoals(r.Context(), orgID)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+	response.JSON(w, http.StatusOK, goals, nil)
+}
+
+func (h *AgentHandler) CreateGoal(w http.ResponseWriter, r *http.Request) {
+	orgID, ok := h.getIdentity(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Title         string  `json:"title"`
+		Priority      string  `json:"priority"`
+		BusinessValue float64 `json:"business_value"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", err.Error(), nil)
+		return
+	}
+	g := &domain.Goal{
+		ID:            uuid.New(),
+		OrgID:         orgID,
+		Title:         req.Title,
+		Priority:      req.Priority,
+		BusinessValue: req.BusinessValue,
+		Status:        domain.GoalCreated,
+		CreatedAt:     time.Now(),
+		UpdatedAt:     time.Now(),
+	}
+	if err := h.workflow.GetRepo().SaveGoal(r.Context(), g); err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+
+	// Trigger deliberative reasoning automatically!
+	reasonResult, errReason := h.reasoning.Reason(r.Context(), g.ID, "Evaluate implementation roadmap for goal: "+g.Title)
+	if errReason == nil && reasonResult != nil {
+		// Evaluate cost function and strategy selection
+		_, _ = h.decision.EvaluateDecision(r.Context(), orgID, reasonResult.Decision.ID)
+		// Generate immutable planning graph version 1
+		_, _ = h.planning.GeneratePlan(r.Context(), g.ID, reasonResult.Decision.ID, reasonResult.ChosenAlternative.Strategy)
+	}
+
+	response.JSON(w, http.StatusCreated, g, nil)
+}
+
+func (h *AgentHandler) GetGoal(w http.ResponseWriter, r *http.Request) {
+	orgID, ok := h.getIdentity(w, r)
+	if !ok {
+		return
+	}
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid UUID format", nil)
+		return
+	}
+	g, err := h.workflow.GetRepo().GetGoal(r.Context(), orgID, id)
+	if err != nil {
+		response.Error(w, http.StatusNotFound, "NOT_FOUND", "goal not found", nil)
+		return
+	}
+	response.JSON(w, http.StatusOK, g, nil)
+}
+
+func (h *AgentHandler) ListDecisions(w http.ResponseWriter, r *http.Request) {
+	orgID, ok := h.getIdentity(w, r)
+	if !ok {
+		return
+	}
+	decisions, err := h.workflow.GetRepo().ListDecisions(r.Context(), orgID)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+	response.JSON(w, http.StatusOK, decisions, nil)
+}
+
+func (h *AgentHandler) GetDecision(w http.ResponseWriter, r *http.Request) {
+	orgID, ok := h.getIdentity(w, r)
+	if !ok {
+		return
+	}
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid UUID format", nil)
+		return
+	}
+	d, err := h.workflow.GetRepo().GetDecision(r.Context(), orgID, id)
+	if err != nil {
+		response.Error(w, http.StatusNotFound, "NOT_FOUND", "decision not found", nil)
+		return
+	}
+	response.JSON(w, http.StatusOK, d, nil)
+}
+
+func (h *AgentHandler) GetPlan(w http.ResponseWriter, r *http.Request) {
+	orgID, ok := h.getIdentity(w, r)
+	if !ok {
+		return
+	}
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid UUID format", nil)
+		return
+	}
+	p, err := h.workflow.GetRepo().GetPlan(r.Context(), orgID, id)
+	if err != nil {
+		response.Error(w, http.StatusNotFound, "NOT_FOUND", "plan not found", nil)
+		return
+	}
+	response.JSON(w, http.StatusOK, p, nil)
+}
+
+func (h *AgentHandler) GetReflection(w http.ResponseWriter, r *http.Request) {
+	orgID, ok := h.getIdentity(w, r)
+	if !ok {
+		return
+	}
+	runID, err := uuid.Parse(chi.URLParam(r, "run_id"))
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid UUID format", nil)
+		return
+	}
+	reflections, err := h.workflow.GetRepo().GetReflectionByRun(r.Context(), orgID, runID)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+	response.JSON(w, http.StatusOK, reflections, nil)
 }

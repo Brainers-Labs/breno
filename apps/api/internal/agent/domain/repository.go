@@ -34,4 +34,23 @@ type Repository interface {
 	GetStep(ctx context.Context, id uuid.UUID) (*WorkflowStep, error)
 	GetStepByNode(ctx context.Context, runID uuid.UUID, nodeID string) (*WorkflowStep, error)
 	ListSteps(ctx context.Context, runID uuid.UUID) ([]*WorkflowStep, error)
+
+	// G6 Intelligence Core
+	SaveGoal(ctx context.Context, g *Goal) error
+	GetGoal(ctx context.Context, orgID uuid.UUID, id uuid.UUID) (*Goal, error)
+	GetGoalByID(ctx context.Context, id uuid.UUID) (*Goal, error)
+	ListGoals(ctx context.Context, orgID uuid.UUID) ([]*Goal, error)
+
+	SaveDecision(ctx context.Context, d *Decision) error
+	GetDecision(ctx context.Context, orgID uuid.UUID, id uuid.UUID) (*Decision, error)
+	ListDecisions(ctx context.Context, orgID uuid.UUID) ([]*Decision, error)
+	GetDecisionByGoal(ctx context.Context, orgID uuid.UUID, goalID uuid.UUID) (*Decision, error)
+
+	SavePlan(ctx context.Context, p *Plan) error
+	GetPlan(ctx context.Context, orgID uuid.UUID, id uuid.UUID) (*Plan, error)
+	GetPlanByVersion(ctx context.Context, orgID uuid.UUID, goalID uuid.UUID, version int) (*Plan, error)
+	ListPlansByGoal(ctx context.Context, orgID uuid.UUID, goalID uuid.UUID) ([]*Plan, error)
+
+	SaveReflection(ctx context.Context, r *Reflection) error
+	GetReflectionByRun(ctx context.Context, orgID uuid.UUID, runID uuid.UUID) ([]*Reflection, error)
 }

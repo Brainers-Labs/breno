@@ -18,6 +18,44 @@ func (r *MockRepo) GetTemplate(ctx context.Context, orgID uuid.UUID, id uuid.UUI
 func (r *MockRepo) ListTemplates(ctx context.Context, orgID uuid.UUID) ([]*domain.WorkflowTemplate, error) {
 	return nil, nil
 }
+
+func (r *MockRepo) SaveGoal(ctx context.Context, g *domain.Goal) error { return nil }
+func (r *MockRepo) GetGoal(ctx context.Context, orgID uuid.UUID, id uuid.UUID) (*domain.Goal, error) {
+	return nil, nil
+}
+func (r *MockRepo) GetGoalByID(ctx context.Context, id uuid.UUID) (*domain.Goal, error) {
+	return nil, nil
+}
+func (r *MockRepo) ListGoals(ctx context.Context, orgID uuid.UUID) ([]*domain.Goal, error) {
+	return nil, nil
+}
+
+func (r *MockRepo) SaveDecision(ctx context.Context, d *domain.Decision) error { return nil }
+func (r *MockRepo) GetDecision(ctx context.Context, orgID uuid.UUID, id uuid.UUID) (*domain.Decision, error) {
+	return nil, nil
+}
+func (r *MockRepo) ListDecisions(ctx context.Context, orgID uuid.UUID) ([]*domain.Decision, error) {
+	return nil, nil
+}
+func (r *MockRepo) GetDecisionByGoal(ctx context.Context, orgID uuid.UUID, goalID uuid.UUID) (*domain.Decision, error) {
+	return nil, nil
+}
+
+func (r *MockRepo) SavePlan(ctx context.Context, p *domain.Plan) error { return nil }
+func (r *MockRepo) GetPlan(ctx context.Context, orgID uuid.UUID, id uuid.UUID) (*domain.Plan, error) {
+	return nil, nil
+}
+func (r *MockRepo) GetPlanByVersion(ctx context.Context, orgID uuid.UUID, goalID uuid.UUID, version int) (*domain.Plan, error) {
+	return nil, nil
+}
+func (r *MockRepo) ListPlansByGoal(ctx context.Context, orgID uuid.UUID, goalID uuid.UUID) ([]*domain.Plan, error) {
+	return nil, nil
+}
+
+func (r *MockRepo) SaveReflection(ctx context.Context, ref *domain.Reflection) error { return nil }
+func (r *MockRepo) GetReflectionByRun(ctx context.Context, orgID uuid.UUID, runID uuid.UUID) ([]*domain.Reflection, error) {
+	return nil, nil
+}
 func (r *MockRepo) GetTemplateByName(ctx context.Context, orgID uuid.UUID, name string) (*domain.WorkflowTemplate, error) {
 	return nil, nil
 }

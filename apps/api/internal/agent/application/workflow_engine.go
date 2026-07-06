@@ -11,13 +11,15 @@ import (
 	"company-brain/api/internal/agent/domain"
 	memoryApp "company-brain/api/internal/intelligence/memory/application"
 	memoryDom "company-brain/api/internal/intelligence/memory/domain"
+	reflectionApp "company-brain/api/internal/intelligence/reflection"
 )
 
 type WorkflowEngine struct {
-	repo     domain.Repository
-	registry *AgentRegistry
-	memory   *memoryApp.MemoryEngine
-	mu       sync.Mutex
+	repo       domain.Repository
+	registry   *AgentRegistry
+	memory     *memoryApp.MemoryEngine
+	reflection *reflectionApp.ReflectionEngine
+	mu         sync.Mutex
 }
 
 func NewWorkflowEngine(repo domain.Repository, registry *AgentRegistry, memory *memoryApp.MemoryEngine) *WorkflowEngine {
@@ -26,6 +28,10 @@ func NewWorkflowEngine(repo domain.Repository, registry *AgentRegistry, memory *
 		registry: registry,
 		memory:   memory,
 	}
+}
+
+func (e *WorkflowEngine) SetReflectionEngine(re *reflectionApp.ReflectionEngine) {
+	e.reflection = re
 }
 
 func (e *WorkflowEngine) SubmitRun(ctx context.Context, orgID uuid.UUID, versionID uuid.UUID, initialCtx map[string]interface{}, triggerSource map[string]interface{}) (*domain.WorkflowRun, error) {
@@ -151,6 +157,10 @@ func (e *WorkflowEngine) executeRun(runID uuid.UUID) {
 			_ = e.memory.Observe(ctx, run.OrgID, memoryDom.LayerLongTerm, "workflow_summary_"+run.ID.String(), summaryBytes, memoryDom.Provenance{
 				Reason: "Workflow completed",
 			})
+
+			if e.reflection != nil {
+				_, _ = e.reflection.Reflect(ctx, run.OrgID, run.ID)
+			}
 			return
 		}
 
