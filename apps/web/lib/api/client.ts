@@ -12,7 +12,6 @@ export interface APIResponse<T = any> {
 }
 
 const BASE_URL = env.API_URL;
-const HACKATHON_TOKEN = env.HACKATHON_TOKEN;
 
 async function request<T = any>(
   path: string,
@@ -24,9 +23,6 @@ async function request<T = any>(
   if (!headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
-  
-  // Inject required hackathon verification token header
-  headers.set("X-Hackathon-Token", HACKATHON_TOKEN);
 
   try {
     const response = await fetch(url, {
