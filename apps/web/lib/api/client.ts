@@ -19,9 +19,17 @@ async function request<T = any>(
 ): Promise<APIResponse<T>> {
   const url = `${BASE_URL}${path}`;
   const headers = new Headers(options.headers);
-  
+
   if (!headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
+  }
+
+  // Attach the session token when present; the API requires authentication.
+  if (typeof window !== "undefined") {
+    const token = window.localStorage.getItem("cb_access_token");
+    if (token && !headers.has("Authorization")) {
+      headers.set("Authorization", `Bearer ${token}`);
+    }
   }
 
   try {

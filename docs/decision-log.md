@@ -51,3 +51,13 @@ This document serves as the running engineering journal for the Company Brain pr
 * **Reason**: It is unused by BrainOS; our knowledge-graph stack is the in-house Go + Neo4j implementation. Keeping an unreferenced third-party repo embedded in ours adds licensing ambiguity and clone breakage for no value.
 * **Alternatives Considered**: Proper git submodule pinned to upstream. Rejected because nothing consumes it.
 * **Impact**: `git clone` now produces a complete, working tree. If graphify is ever adopted, it must come back as a declared submodule or vendored dependency with attribution.
+
+### [DEC-004]: Rate-Limiter Failure Modes — Fail Closed Pre-Auth, Fail Open Post-Auth
+* **Date**: 2026-07-06
+* **Status**: Accepted
+* **Deciders**: CTO, Founder
+* **Context**: The original limiter only applied to authenticated requests (login brute force was unlimited), reset its expiry window on every request, and silently allowed all traffic when Redis errored.
+* **Decision**: Two middlewares with explicit failure modes. `LimitAuth` (per-IP, on login/refresh/webhooks) fails CLOSED — if Redis is unavailable, anonymous traffic gets 503. `Limit` (per-user/org/endpoint, on authenticated routes) fails OPEN with a logged warning. Counters use an atomic Lua INCR+PEXPIRE-on-first script.
+* **Reason**: Credential endpoints are the brute-force target; refusing them during a Redis outage is the safer trade. Authenticated read traffic failing because the limiter is down would be a self-inflicted outage.
+* **Alternatives Considered**: Fail-closed everywhere (rejected: turns Redis into a global single point of failure); in-memory fallback limiter (deferred: not shared across replicas).
+* **Impact**: Login brute force is bounded at 10 attempts/min/IP. Redis outage degrades logins but not active sessions.

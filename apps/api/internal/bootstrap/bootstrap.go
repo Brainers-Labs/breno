@@ -225,7 +225,7 @@ func Run() {
 	auditSvc := platform.NewAuditService(container.PG)
 
 	authMiddleware := middleware.NewAuthMiddleware(jwtProvider, container.PG, container.Redis)
-	rateLimiter := middleware.NewRateLimiter(container.Redis)
+	rateLimiter := middleware.NewRateLimiter(container.Redis, log)
 
 	authHandler := dochttp.NewAuthHandler(authSvc)
 	adminHandler := dochttp.NewAdminHandler(userSvc, providerSvc, settingsSvc, auditSvc)
@@ -352,10 +352,13 @@ func Run() {
 			r.Method("GET", "/health/deep", healthHandler)
 		})
 
-		// Auth endpoints
+		// Auth endpoints — IP-limited pre-auth to block credential brute force
 		r.Route("/auth", func(r chi.Router) {
-			r.Post("/login", authHandler.Login)
-			r.Post("/refresh", authHandler.Refresh)
+			r.Group(func(r chi.Router) {
+				r.Use(rateLimiter.LimitAuth(10, time.Minute))
+				r.Post("/login", authHandler.Login)
+				r.Post("/refresh", authHandler.Refresh)
+			})
 			r.Group(func(r chi.Router) {
 				r.Use(authMiddleware.Authenticate)
 				r.Post("/logout", authHandler.Logout)
@@ -378,60 +381,72 @@ func Run() {
 			})
 		})
 
-		// Documents — ingestion + CRUD
-		r.Route("/documents", func(r chi.Router) {
-			r.Post("/upload", documentHandler.Upload)
-			r.Get("/", documentHandler.ListDocuments)
-			r.Get("/{id}", documentHandler.GetDocument)
-			r.Get("/{id}/status", documentHandler.GetDocumentStatus)
-			r.Get("/{id}/analysis", processingHandler.GetDocumentAnalysis)
-			r.Delete("/{id}", documentHandler.DeleteDocument)
+		// Business routes — all tenant-scoped, all require authentication
+		r.Group(func(r chi.Router) {
+			r.Use(authMiddleware.Authenticate)
+			r.Use(rateLimiter.Limit)
+
+			// Documents — ingestion + CRUD
+			r.Route("/documents", func(r chi.Router) {
+				r.Post("/upload", documentHandler.Upload)
+				r.Get("/", documentHandler.ListDocuments)
+				r.Get("/{id}", documentHandler.GetDocument)
+				r.Get("/{id}/status", documentHandler.GetDocumentStatus)
+				r.Get("/{id}/analysis", processingHandler.GetDocumentAnalysis)
+				r.Delete("/{id}", documentHandler.DeleteDocument)
+			})
+
+			// Processing — AI pipeline control
+			r.Route("/processing", func(r chi.Router) {
+				r.Post("/run/{documentId}", processingHandler.TriggerProcessing)
+				r.Get("/status/{jobId}", processingHandler.GetProcessingStatus)
+			})
 		})
 
-		// Processing — AI pipeline control
-		r.Route("/processing", func(r chi.Router) {
-			r.Post("/run/{documentId}", processingHandler.TriggerProcessing)
-			r.Get("/status/{jobId}", processingHandler.GetProcessingStatus)
-		})
+		// Graph, Search, Events — authenticated, rate-limited
+		r.Group(func(r chi.Router) {
+			r.Use(authMiddleware.Authenticate)
+			r.Use(rateLimiter.Limit)
 
-		// Graph — Knowledge Graph Exploration APIs
-		r.Route("/graph", func(r chi.Router) {
-			r.Get("/", graphHandler.GetGraph)
-			r.Get("/nodes", graphHandler.GetNodes)
-			r.Get("/edges", graphHandler.GetEdges)
-			r.Get("/node/{id}", graphHandler.GetNodeByID)
-			r.Get("/node/{id}/relationships", graphHandler.GetNodeRelationships)
-			r.Get("/node/{id}/evidence", graphHandler.GetNodeEvidence)
-			r.Post("/search", graphHandler.Search)
-			r.Get("/statistics", graphHandler.GetStatistics)
-			r.Get("/subgraph", graphHandler.GetSubgraph)
-			r.Get("/diff", graphHandler.GetGraphDiff)
-			r.Get("/blast-radius/{id}", graphHandler.GetBlastRadius)
-			r.Get("/gds/metrics", graphHandler.GetGDSRunMetrics)
-			r.Get("/health", graphHandler.GetGraphHealth)
-			r.Post("/query", graphHandler.QuerySemanticGraph)
-			r.Get("/path", graphHandler.GetNodePath)
-			r.Get("/timeline/{id}", graphHandler.GetTemporalTimeline)
-		})
+			// Graph — Knowledge Graph Exploration APIs
+			r.Route("/graph", func(r chi.Router) {
+				r.Get("/", graphHandler.GetGraph)
+				r.Get("/nodes", graphHandler.GetNodes)
+				r.Get("/edges", graphHandler.GetEdges)
+				r.Get("/node/{id}", graphHandler.GetNodeByID)
+				r.Get("/node/{id}/relationships", graphHandler.GetNodeRelationships)
+				r.Get("/node/{id}/evidence", graphHandler.GetNodeEvidence)
+				r.Post("/search", graphHandler.Search)
+				r.Get("/statistics", graphHandler.GetStatistics)
+				r.Get("/subgraph", graphHandler.GetSubgraph)
+				r.Get("/diff", graphHandler.GetGraphDiff)
+				r.Get("/blast-radius/{id}", graphHandler.GetBlastRadius)
+				r.Get("/gds/metrics", graphHandler.GetGDSRunMetrics)
+				r.Get("/health", graphHandler.GetGraphHealth)
+				r.Post("/query", graphHandler.QuerySemanticGraph)
+				r.Get("/path", graphHandler.GetNodePath)
+				r.Get("/timeline/{id}", graphHandler.GetTemporalTimeline)
+			})
 
-		// Search — Semantic Search & RAG Retrieval
-		r.Route("/search", func(r chi.Router) {
-			r.Post("/ask", searchHandler.Ask)
-			r.Post("/query", searchHandler.Query)
-			r.Post("/feedback", searchHandler.Feedback)
-			r.Get("/history", searchHandler.History)
-			r.Get("/suggestions", searchHandler.Suggestions)
-		})
+			// Search — Semantic Search & RAG Retrieval
+			r.Route("/search", func(r chi.Router) {
+				r.Post("/ask", searchHandler.Ask)
+				r.Post("/query", searchHandler.Query)
+				r.Post("/feedback", searchHandler.Feedback)
+				r.Get("/history", searchHandler.History)
+				r.Get("/suggestions", searchHandler.Suggestions)
+			})
 
-		// Events — Event-Driven Enterprise Nervous System (ENS)
-		r.Route("/events", func(r chi.Router) {
-			r.Get("/stream", eventHandler.ServeHTTPStream)
-			r.Get("/replay", eventHandler.GetReplay)
-			r.Post("/publish", eventHandler.PostPublish)
-			r.Get("/trace/{correlation_id}", eventHandler.GetTrace)
-			r.Get("/dlq", eventHandler.GetDLQ)
-			r.Get("/triggers", eventHandler.GetTriggers)
-			r.Post("/triggers", eventHandler.PostTrigger)
+			// Events — Event-Driven Enterprise Nervous System (ENS)
+			r.Route("/events", func(r chi.Router) {
+				r.Get("/stream", eventHandler.ServeHTTPStream)
+				r.Get("/replay", eventHandler.GetReplay)
+				r.Post("/publish", eventHandler.PostPublish)
+				r.Get("/trace/{correlation_id}", eventHandler.GetTrace)
+				r.Get("/dlq", eventHandler.GetDLQ)
+				r.Get("/triggers", eventHandler.GetTriggers)
+				r.Post("/triggers", eventHandler.PostTrigger)
+			})
 		})
 
 		// Protected administration endpoints
@@ -475,23 +490,30 @@ func Run() {
 		})
 
 		// Connectors — catalog, CRUD, sync, health, logs, metrics
-		r.Route("/connectors", func(r chi.Router) {
-			r.Get("/catalog", connectorHandler.GetCatalog)
-			r.Get("/", connectorHandler.ListConnectors)
-			r.Post("/", connectorHandler.CreateConnector)
-			r.Patch("/{id}", connectorHandler.UpdateConnector)
-			r.Delete("/{id}", connectorHandler.DeleteConnector)
-			r.Post("/{id}/sync", connectorHandler.TriggerSync)
-			r.Post("/{id}/disconnect", connectorHandler.Disconnect)
-			r.Post("/{id}/test", connectorHandler.TestConnection)
-			r.Get("/{id}/logs", connectorHandler.GetLogs)
-			r.Get("/{id}/health", connectorHandler.GetHealth)
-			r.Get("/{id}/metrics", connectorHandler.GetMetrics)
-			r.Get("/{id}/jobs", connectorHandler.GetJobs)
+		r.Group(func(r chi.Router) {
+			r.Use(authMiddleware.Authenticate)
+			r.Use(rateLimiter.Limit)
+			r.Route("/connectors", func(r chi.Router) {
+				r.Get("/catalog", connectorHandler.GetCatalog)
+				r.Get("/", connectorHandler.ListConnectors)
+				r.Post("/", connectorHandler.CreateConnector)
+				r.Patch("/{id}", connectorHandler.UpdateConnector)
+				r.Delete("/{id}", connectorHandler.DeleteConnector)
+				r.Post("/{id}/sync", connectorHandler.TriggerSync)
+				r.Post("/{id}/disconnect", connectorHandler.Disconnect)
+				r.Post("/{id}/test", connectorHandler.TestConnection)
+				r.Get("/{id}/logs", connectorHandler.GetLogs)
+				r.Get("/{id}/health", connectorHandler.GetHealth)
+				r.Get("/{id}/metrics", connectorHandler.GetMetrics)
+				r.Get("/{id}/jobs", connectorHandler.GetJobs)
+			})
 		})
 
-		// Webhooks — incoming event endpoint (unauthenticated, signature-verified)
-		r.Post("/webhooks/{provider}", connectorHandler.HandleWebhook)
+		// Webhooks — unauthenticated but signature-verified and IP-limited
+		r.Group(func(r chi.Router) {
+			r.Use(rateLimiter.LimitAuth(120, time.Minute))
+			r.Post("/webhooks/{provider}", connectorHandler.HandleWebhook)
+		})
 	})
 
 	// Fallback 404 handler
