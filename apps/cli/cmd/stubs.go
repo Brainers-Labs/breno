@@ -72,7 +72,6 @@ func init() {
 	rootCmd.AddCommand(reportCmd)
 
 	// G2 Amendment 17: Additional OS command stubs
-	rootCmd.AddCommand(createStubCommand("memory", "Inspect or search organizational working/long-term memory stores"))
 	rootCmd.AddCommand(createStubCommand("workflow", "Manage or trigger event-driven automated workflows"))
 	rootCmd.AddCommand(createStubCommand("policy", "Configure and inspect the Intelligence Policy Engine rules"))
 	rootCmd.AddCommand(createStubCommand("plugin", "Install or manage developer extensions and prompt packs"))

@@ -66,7 +66,7 @@ func initCLIContext() {
 	if !ok {
 		// Fallback defaults
 		profile = config.Profile{
-			APIURL:       "http://localhost:8080",
+			APIURL:       "http://localhost:8080/api/v1",
 			Organization: "default-org",
 			Auth:         "keychain",
 			Output:       "table",

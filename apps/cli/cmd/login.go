@@ -41,10 +41,12 @@ var loginCmd = &cobra.Command{
 		}
 
 		var result struct {
-			AccessToken  string `json:"access_token"`
-			RefreshToken string `json:"refresh_token"`
-			OrgID        string `json:"org_id"`
-			Role         string `json:"role"`
+			Data struct {
+				AccessToken  string `json:"access_token"`
+				RefreshToken string `json:"refresh_token"`
+				OrgID        string `json:"org_id"`
+				Role         string `json:"role"`
+			} `json:"data"`
 		}
 
 		if errUnmarshal := json.Unmarshal(respBytes, &result); errUnmarshal != nil {
@@ -55,19 +57,19 @@ var loginCmd = &cobra.Command{
 		// Store secure token
 		cfgManager := globalCtx.Config.(*config.Manager)
 		authStore := auth.NewStore(cfgManager.ConfigDir())
-		if errSaveToken := authStore.SaveToken(globalCtx.ProfileName, result.AccessToken); errSaveToken != nil {
+		if errSaveToken := authStore.SaveToken(globalCtx.ProfileName, result.Data.AccessToken); errSaveToken != nil {
 			globalCtx.Renderer.Render(nil, fmt.Errorf("failed to save access token securely: %w", errSaveToken))
 			return
 		}
 
 		// Update active client token
-		globalCtx.Client.SetToken(result.AccessToken)
+		globalCtx.Client.SetToken(result.Data.AccessToken)
 
 		// Optionally update active organization in profile config
 		fc, errLoad := cfgManager.Load()
 		if errLoad == nil {
 			if profile, ok := fc.Profiles[globalCtx.ProfileName]; ok {
-				profile.Organization = result.OrgID
+				profile.Organization = result.Data.OrgID
 				fc.Profiles[globalCtx.ProfileName] = profile
 				_ = cfgManager.Set("profiles", fc.Profiles)
 				_ = cfgManager.Save()

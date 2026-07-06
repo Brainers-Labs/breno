@@ -30,11 +30,11 @@ var (
 			reader := bufio.NewReader(globalCtx.Stdin)
 			fmt.Println("=== BrainersOS CLI Profile Initializer ===")
 			
-			fmt.Print("Enter API Server URL [http://localhost:8080]: ")
+			fmt.Print("Enter API Server URL [http://localhost:8080/api/v1]: ")
 			apiURL, _ := reader.ReadString('\n')
 			apiURL = strings.TrimSpace(apiURL)
 			if apiURL == "" {
-				apiURL = "http://localhost:8080"
+				apiURL = "http://localhost:8080/api/v1"
 			}
 
 			fmt.Print("Enter Default Organization Name [default-org]: ")

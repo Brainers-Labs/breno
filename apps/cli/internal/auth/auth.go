@@ -39,7 +39,7 @@ func (s *Store) SaveToken(profile, token string) error {
 func (s *Store) GetToken(profile string) (string, error) {
 	// Try OS Keyring first
 	token, err := keyring.Get(serviceName, profile)
-	if err == nil {
+	if err == nil && token != "" {
 		return token, nil
 	}
 

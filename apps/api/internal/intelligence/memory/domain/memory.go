@@ -1,0 +1,133 @@
+package domain
+
+import (
+	"encoding/json"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+type MemoryLayer string
+
+const (
+	LayerWorking        MemoryLayer = "working"
+	LayerLongTerm       MemoryLayer = "long_term"
+	LayerOrganizational MemoryLayer = "organizational"
+)
+
+type MemoryStatus string
+
+const (
+	StatusObserved   MemoryStatus = "Observed"
+	StatusCandidate  MemoryStatus = "Candidate"
+	StatusValidated  MemoryStatus = "Validated"
+	StatusPreferred  MemoryStatus = "Preferred"
+	StatusContested  MemoryStatus = "Contested"
+	StatusSuperseded MemoryStatus = "Superseded"
+	StatusArchived   MemoryStatus = "Archived"
+	StatusForgotten  MemoryStatus = "Forgotten"
+)
+
+type Provenance struct {
+	CreatedBy      uuid.UUID `json:"created_by,omitempty"`
+	Reason         string    `json:"reason,omitempty"`
+	DocumentID     string    `json:"document_id,omitempty"`
+	ConversationID string    `json:"conversation_id,omitempty"`
+	ConnectorID    string    `json:"connector_id,omitempty"`
+	Model          string    `json:"model,omitempty"`
+	Prompt         string    `json:"prompt,omitempty"`
+	EvidenceRefs   []string  `json:"evidence_refs,omitempty"`
+}
+
+type MemoryRecord struct {
+	ID             uuid.UUID       `json:"id"`
+	OrgID          uuid.UUID       `json:"org_id"`
+	Layer          MemoryLayer     `json:"layer"`
+	Key            string          `json:"key"`
+	Value          json.RawMessage `json:"value"`
+	Status         MemoryStatus    `json:"status"`
+	Confidence     float64         `json:"confidence"`
+	Corroboration  int             `json:"corroboration"`
+	Freshness      float64         `json:"freshness"`
+	Authority      float64         `json:"authority"`
+	Recency        float64         `json:"recency"`
+	UsageCount     int             `json:"usage_count"`
+	ConflictScore  float64         `json:"conflict_score"`
+	DecayScore     float64         `json:"decay_score"`
+	Provenance     Provenance      `json:"provenance"`
+	ExpiresAt      *time.Time      `json:"expires_at,omitempty"`
+	LastAccessedAt time.Time       `json:"last_accessed_at"`
+	CreatedAt      time.Time       `json:"created_at"`
+	UpdatedAt      time.Time       `json:"updated_at"`
+}
+
+// ConversationTurn maps a single turn inside ConversationMemory
+type ConversationTurn struct {
+	Speaker   string    `json:"speaker"` // "user" | "assistant"
+	Message   string    `json:"message"`
+	Timestamp time.Time `json:"timestamp"`
+}
+
+type ConversationMemory struct {
+	ID                 uuid.UUID          `json:"id"`
+	OrgID              uuid.UUID          `json:"org_id"`
+	SessionID          uuid.UUID          `json:"session_id"`
+	UserID             uuid.UUID          `json:"user_id"`
+	Messages           json.RawMessage    `json:"messages"` // Full history
+	Turns              []ConversationTurn `json:"turns"`    // Turn objects
+	Summaries          string             `json:"summaries,omitempty"`
+	Topics             []string           `json:"topics,omitempty"`
+	ReferencedEntities []string           `json:"referenced_entities,omitempty"`
+	CreatedAt          time.Time          `json:"created_at"`
+	UpdatedAt          time.Time          `json:"updated_at"`
+}
+
+type DecisionAlternative struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+}
+
+type DecisionMemory struct {
+	ID                   uuid.UUID             `json:"id"`
+	OrgID                uuid.UUID             `json:"org_id"`
+	DecisionName         string                `json:"decision_name"`
+	Description          string                `json:"description,omitempty"`
+	DecidedBy            uuid.UUID             `json:"decided_by,omitempty"`
+	Rationale            string                `json:"rationale"`
+	Alternatives         []DecisionAlternative `json:"alternatives,omitempty"`
+	RejectedAlternatives []DecisionAlternative `json:"rejected_alternatives,omitempty"`
+	Tradeoffs            string                `json:"tradeoffs,omitempty"`
+	ExpectedOutcome      string                `json:"expected_outcome,omitempty"`
+	ActualOutcome        string                `json:"actual_outcome,omitempty"`
+	ReviewDate           *time.Time            `json:"review_date,omitempty"`
+	EvidenceRefs         []string              `json:"evidence_refs,omitempty"`
+	CreatedAt            time.Time             `json:"created_at"`
+	UpdatedAt            time.Time             `json:"updated_at"`
+}
+
+type ExecutionPlanStep struct {
+	Step string `json:"step"`
+	Desc string `json:"desc"`
+}
+
+type ExecutionAction struct {
+	Action string `json:"action"`
+	Status string `json:"status"`
+}
+
+type ExecutionMemory struct {
+	ID              uuid.UUID           `json:"id"`
+	OrgID           uuid.UUID           `json:"org_id"`
+	AgentName       string              `json:"agent_name"`
+	ActionTaken     string              `json:"action_taken"`
+	Status          string              `json:"status"`
+	Goal            string              `json:"goal"`
+	Plan            []ExecutionPlanStep `json:"plan,omitempty"`
+	Actions         []ExecutionAction   `json:"actions,omitempty"`
+	Results         json.RawMessage     `json:"results,omitempty"`
+	Failures        []string            `json:"failures,omitempty"`
+	Retries         int                 `json:"retries"`
+	DurationMS      int                 `json:"duration_ms"`
+	Cost            float64             `json:"cost"`
+	CreatedAt       time.Time           `json:"created_at"`
+}

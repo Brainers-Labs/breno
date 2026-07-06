@@ -35,6 +35,9 @@ import (
 	dochttp "company-brain/api/internal/interfaces/http"
 	"company-brain/api/internal/logger"
 	"company-brain/api/internal/middleware"
+	memoryApp "company-brain/api/internal/intelligence/memory/application"
+	memoryInfra "company-brain/api/internal/intelligence/memory/infrastructure"
+	memoryHttp "company-brain/api/internal/intelligence/memory/interfaces/http"
 )
 
 // Run boots up the API gateway server
@@ -205,7 +208,7 @@ func Run() {
 	adminHandler := dochttp.NewAdminHandler(userSvc, providerSvc, settingsSvc, auditSvc)
 
 	// 12c. Initialize Connector Framework
-	connectorRepo := connInfra.NewPostgresConnectorRepository(container.PG)
+	connectorRepo := connInfra.NewPostgresConnectorRepository(container.PG.Pool)
 	connectorRegistry := connApp.NewConnectorRegistry()
 	connectorBus := connApp.NewEventBus()
 
@@ -235,6 +238,15 @@ func Run() {
 	connectorScheduler := connSched.NewScheduler(connectorEngine, connectorRepo, log)
 	webhookCtl := connWebhooks.NewWebhookController(connectorRegistry, connectorRepo, connectorBus, log)
 	connectorHandler := connIface.NewConnectorHandler(connectorRepo, connectorEngine, connectorRegistry, webhookCtl, log)
+
+	// Initialize Intelligence Memory Subsystem
+	memoryRepo := memoryInfra.NewPostgresMemoryRepository(container.PG.Pool)
+	memoryBus := memoryApp.NewEventBus()
+	memoryEngine := memoryApp.NewMemoryEngine(memoryRepo, memoryBus, 30.0)
+	memoryWorkerPool := memoryApp.NewWorkerPool(memoryEngine, log)
+	memoryWorkerPool.Start()
+	defer memoryWorkerPool.Stop()
+	memoryHandler := memoryHttp.NewMemoryHandler(memoryEngine)
 
 	// Start connector polling scheduler
 	connectorScheduler.Start(workerCtx)
@@ -276,6 +288,14 @@ func Run() {
 			r.Group(func(r chi.Router) {
 				r.Use(authMiddleware.Authenticate)
 				r.Post("/logout", authHandler.Logout)
+			})
+		})
+
+		// Memory Engine
+		r.Group(func(r chi.Router) {
+			r.Use(authMiddleware.Authenticate)
+			r.Route("/intelligence/memory", func(r chi.Router) {
+				memoryHandler.RegisterRoutes(r)
 			})
 		})
 

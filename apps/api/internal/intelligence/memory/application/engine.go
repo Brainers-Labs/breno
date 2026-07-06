@@ -1,0 +1,322 @@
+package application
+
+import (
+	"context"
+	"encoding/json"
+	"math"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"company-brain/api/internal/intelligence/memory/domain"
+)
+
+type MemoryEngine struct {
+	repo     domain.Repository
+	bus      *EventBus
+	halfLife float64
+}
+
+func NewMemoryEngine(repo domain.Repository, bus *EventBus, halfLife float64) *MemoryEngine {
+	if halfLife <= 0 {
+		halfLife = 30.0 // Default 30 days half-life
+	}
+	return &MemoryEngine{
+		repo:     repo,
+		bus:      bus,
+		halfLife: halfLife,
+	}
+}
+
+// ─── Core Memory Verbs ───────────────────────────────────────────────────────
+
+func (e *MemoryEngine) Observe(ctx context.Context, orgID uuid.UUID, layer domain.MemoryLayer, key string, val json.RawMessage, prov domain.Provenance) error {
+	// Create Observed candidate memory record
+	now := time.Now()
+	rec := &domain.MemoryRecord{
+		ID:             uuid.New(),
+		OrgID:          orgID,
+		Layer:          layer,
+		Key:            key,
+		Value:          val,
+		Status:         domain.StatusObserved,
+		Confidence:     1.0,
+		Corroboration:  1,
+		Freshness:      1.0,
+		Authority:      1.0,
+		Recency:        1.0,
+		UsageCount:     0,
+		ConflictScore:  0.0,
+		DecayScore:     1.0,
+		Provenance:     prov,
+		LastAccessedAt: now,
+		CreatedAt:      now,
+		UpdatedAt:      now,
+	}
+
+	// Automatic TTL eviction for Working Memory
+	if layer == domain.LayerWorking {
+		// Default TTL: 2 hours for Working Memory
+		ttl := now.Add(2 * time.Hour)
+		rec.ExpiresAt = &ttl
+	}
+
+	err := e.repo.SaveRecord(ctx, rec)
+	if err != nil {
+		return err
+	}
+
+	e.bus.Publish(domain.MemoryDomainEvent{
+		ID:        uuid.New(),
+		OrgID:     orgID,
+		Type:      domain.EventMemoryCreated,
+		Payload:   rec,
+		Timestamp: now,
+	})
+
+	return nil
+}
+
+func (e *MemoryEngine) Recall(ctx context.Context, orgID uuid.UUID, layer domain.MemoryLayer, query string) ([]*domain.MemoryRecord, error) {
+	records, err := e.repo.ListRecords(ctx, orgID, layer)
+	if err != nil {
+		return nil, err
+	}
+
+	now := time.Now()
+	var recalled []*domain.MemoryRecord
+
+	// Filter and rank memories based on search query matching keys
+	for _, rec := range records {
+		// Check expiry
+		if rec.ExpiresAt != nil && rec.ExpiresAt.Before(now) {
+			_ = e.repo.DeleteRecord(ctx, rec.OrgID, rec.Layer, rec.Key)
+			continue
+		}
+
+		// Basic match (for G3 foundation phase)
+		if query == "" || stringsContainsFold(rec.Key, query) || stringsContainsFold(string(rec.Value), query) {
+			// Increment usage count and update last accessed
+			rec.UsageCount++
+			rec.LastAccessedAt = now
+			
+			// Recalculate recency factor (0.0 to 1.0, based on last accessed time)
+			hoursSince := now.Sub(rec.LastAccessedAt).Hours()
+			rec.Recency = math.Max(0.1, 1.0-(hoursSince/24.0)) // decay factor within 24h
+			
+			_ = e.repo.SaveRecord(ctx, rec)
+
+			recalled = append(recalled, rec)
+		}
+	}
+
+	// Recall Ranking: Score = confidence * freshness * corroboration * authority * usage * recency
+	sort.Slice(recalled, func(i, j int) bool {
+		scoreI := recalled[i].Confidence * recalled[i].Freshness * float64(recalled[i].Corroboration) * recalled[i].Authority * float64(recalled[i].UsageCount) * recalled[i].Recency
+		scoreJ := recalled[j].Confidence * recalled[j].Freshness * float64(recalled[j].Corroboration) * recalled[j].Authority * float64(recalled[j].UsageCount) * recalled[j].Recency
+		return scoreI > scoreJ
+	})
+
+	for _, rec := range recalled {
+		e.bus.Publish(domain.MemoryDomainEvent{
+			ID:        uuid.New(),
+			OrgID:     orgID,
+			Type:      domain.EventMemoryRecalled,
+			Payload:   rec,
+			Timestamp: now,
+		})
+	}
+
+	return recalled, nil
+}
+
+func (e *MemoryEngine) Forget(ctx context.Context, orgID uuid.UUID, layer domain.MemoryLayer, key string) error {
+	rec, err := e.repo.GetRecord(ctx, orgID, layer, key)
+	if err != nil {
+		return err
+	}
+
+	// Instead of hard delete, transition to StatusForgotten or StatusArchived
+	rec.Status = domain.StatusForgotten
+	rec.UpdatedAt = time.Now()
+	
+	err = e.repo.SaveRecord(ctx, rec)
+	if err != nil {
+		return err
+	}
+
+	e.bus.Publish(domain.MemoryDomainEvent{
+		ID:        uuid.New(),
+		OrgID:     orgID,
+		Type:      domain.EventMemoryForgotten,
+		Payload:   rec,
+		Timestamp: time.Now(),
+	})
+
+	return nil
+}
+
+func (e *MemoryEngine) Reinforce(ctx context.Context, orgID uuid.UUID, entityID uuid.UUID, signalType domain.SignalType, question string, userID *uuid.UUID) error {
+	var rawScore float64
+	switch signalType {
+	case domain.SignalConfirmed:
+		rawScore = 1.0
+	case domain.SignalRepeated:
+		rawScore = 0.5
+	case domain.SignalIgnored:
+		rawScore = -0.1
+	case domain.SignalExpired:
+		rawScore = -0.5
+	case domain.SignalRejected:
+		rawScore = -1.0
+	case domain.SignalCorrected:
+		rawScore = -2.0
+	case domain.SignalEscalated:
+		rawScore = -1.5
+	default:
+		rawScore = 0.0
+	}
+
+	sig := &domain.KnowledgeSignal{
+		ID:           uuid.New(),
+		OrgID:        orgID,
+		EntityID:     entityID,
+		UserID:       userID,
+		SignalType:   signalType,
+		Question:     question,
+		RawScore:     rawScore,
+		DecayedScore: rawScore,
+		CreatedAt:    time.Now(),
+	}
+
+	err := e.repo.SaveSignal(ctx, sig)
+	if err != nil {
+		return err
+	}
+
+	// Trigger Corroboration / Validation checks on records matching entityID
+	rec, errRecord := e.repo.GetRecordByID(ctx, entityID)
+	if errRecord == nil {
+		// Recalculate corroboration count
+		signals, errList := e.repo.ListSignals(ctx, orgID, entityID)
+		if errList == nil {
+			confirmedCount := 0
+			rejectedCount := 0
+			netScore := 0.0
+			for _, s := range signals {
+				if s.SignalType == domain.SignalConfirmed {
+					confirmedCount++
+				} else if s.SignalType == domain.SignalRejected {
+					rejectedCount++
+				}
+				netScore += s.DecayedScore
+			}
+
+			rec.Corroboration = confirmedCount
+			rec.Confidence = math.Max(0.0, math.Min(1.0, 1.0+(netScore/10.0))) // simple bounded confidence
+			
+			// Transition status based on corroboration count & netScore
+			// Observed -> Candidate -> Validated -> Preferred -> Contested -> Superseded -> Archived -> Forgotten
+			if rejectedCount > confirmedCount {
+				rec.Status = domain.StatusContested
+				e.bus.Publish(domain.MemoryDomainEvent{
+					ID:        uuid.New(),
+					OrgID:     orgID,
+					Type:      domain.EventMemoryContested,
+					Payload:   rec,
+					Timestamp: time.Now(),
+				})
+			} else if confirmedCount >= 5 {
+				rec.Status = domain.StatusPreferred
+				e.bus.Publish(domain.MemoryDomainEvent{
+					ID:        uuid.New(),
+					OrgID:     orgID,
+					Type:      domain.EventMemoryValidated,
+					Payload:   rec,
+					Timestamp: time.Now(),
+				})
+			} else if confirmedCount >= 2 {
+				rec.Status = domain.StatusValidated
+			} else if confirmedCount >= 1 {
+				rec.Status = domain.StatusCandidate
+			}
+
+			_ = e.repo.SaveRecord(ctx, rec)
+		}
+	}
+
+	return nil
+}
+
+// ─── Decisions ────────────────────────────────────────────────────────────────
+
+func (e *MemoryEngine) RecordDecision(ctx context.Context, d *domain.DecisionMemory) error {
+	d.UpdatedAt = time.Now()
+	err := e.repo.SaveDecision(ctx, d)
+	if err != nil {
+		return err
+	}
+
+	e.bus.Publish(domain.MemoryDomainEvent{
+		ID:        uuid.New(),
+		OrgID:     d.OrgID,
+		Type:      domain.EventDecisionRecorded,
+		Payload:   d,
+		Timestamp: time.Now(),
+	})
+	return nil
+}
+
+func (e *MemoryEngine) GetDecision(ctx context.Context, orgID uuid.UUID, id uuid.UUID) (*domain.DecisionMemory, error) {
+	return e.repo.GetDecision(ctx, orgID, id)
+}
+
+func (e *MemoryEngine) ListDecisions(ctx context.Context, orgID uuid.UUID) ([]*domain.DecisionMemory, error) {
+	return e.repo.ListDecisions(ctx, orgID)
+}
+
+// ─── Executions ──────────────────────────────────────────────────────────────
+
+func (e *MemoryEngine) RecordExecution(ctx context.Context, ex *domain.ExecutionMemory) error {
+	return e.repo.SaveExecution(ctx, ex)
+}
+
+func (e *MemoryEngine) ListExecutions(ctx context.Context, orgID uuid.UUID, agentName string) ([]*domain.ExecutionMemory, error) {
+	return e.repo.ListExecutions(ctx, orgID, agentName)
+}
+
+// ─── Conversations ───────────────────────────────────────────────────────────
+
+func (e *MemoryEngine) GetConversation(ctx context.Context, orgID uuid.UUID, sessionID uuid.UUID) (*domain.ConversationMemory, error) {
+	return e.repo.GetConversation(ctx, orgID, sessionID)
+}
+
+func (e *MemoryEngine) SaveConversation(ctx context.Context, c *domain.ConversationMemory) error {
+	c.UpdatedAt = time.Now()
+	err := e.repo.SaveConversation(ctx, c)
+	if err == nil {
+		e.bus.Publish(domain.MemoryDomainEvent{
+			ID:        uuid.New(),
+			OrgID:     c.OrgID,
+			Type:      domain.EventConversationSummarized,
+			Payload:   c,
+			Timestamp: time.Now(),
+		})
+	}
+	return err
+}
+
+func (e *MemoryEngine) GetRecordByID(ctx context.Context, id uuid.UUID) (*domain.MemoryRecord, error) {
+	return e.repo.GetRecordByID(ctx, id)
+}
+
+// ─── Decayer ───────────────────────────────────────────────────────────────
+
+func (e *MemoryEngine) Decay(ctx context.Context) error {
+	return e.repo.ApplyTimeDecay(ctx, e.halfLife)
+}
+
+func stringsContainsFold(s, substr string) bool {
+	return strings.Contains(strings.ToLower(s), strings.ToLower(substr))
+}
