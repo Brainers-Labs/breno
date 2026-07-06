@@ -5,9 +5,14 @@ const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
 export async function POST(request: NextRequest) {
   try {
     const formData = await request.formData();
+    const token = request.cookies.get('token')?.value || '';
+
+    const headers: Record<string, string> = {};
+    if (token) headers['Authorization'] = `Bearer ${token}`;
 
     const response = await fetch(`${API_BASE}/api/v1/documents/upload`, {
       method: 'POST',
+      headers,
       body: formData,
     });
 

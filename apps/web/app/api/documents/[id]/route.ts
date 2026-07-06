@@ -8,8 +8,12 @@ export async function GET(
 ) {
   try {
     const { id } = await props.params;
+    const token = request.cookies.get('token')?.value || '';
     const response = await fetch(`${API_BASE}/api/v1/documents/${id}`, {
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+      },
     });
     const data = await response.json();
     return NextResponse.json(data, { status: response.status });
@@ -27,8 +31,13 @@ export async function DELETE(
 ) {
   try {
     const { id } = await props.params;
+    const token = request.cookies.get('token')?.value || '';
     const response = await fetch(`${API_BASE}/api/v1/documents/${id}`, {
       method: 'DELETE',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+      },
     });
     const data = await response.json();
     return NextResponse.json(data, { status: response.status });

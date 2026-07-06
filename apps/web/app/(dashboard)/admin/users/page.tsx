@@ -29,7 +29,8 @@ export default function AdminUsersPage() {
     fetch('/api/users')
       .then(res => res.json())
       .then(data => {
-        if (Array.isArray(data)) setUsers(data);
+        if (data.success && Array.isArray(data.data)) setUsers(data.data);
+        else if (Array.isArray(data)) setUsers(data);
       })
       .catch(() => {});
   };
@@ -46,7 +47,8 @@ export default function AdminUsersPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, name, role }),
       });
-      if (response.ok) {
+      const data = await response.json();
+      if (data.success || response.ok) {
         setMessage('User invited successfully!');
         setEmail('');
         setName('');
@@ -62,7 +64,8 @@ export default function AdminUsersPage() {
   const handleDelete = async (id: string) => {
     try {
       const response = await fetch(`/api/users/${id}`, { method: 'DELETE' });
-      if (response.ok) fetchUsers();
+      const data = await response.json();
+      if (data.success || response.ok) fetchUsers();
     } catch {}
   };
 

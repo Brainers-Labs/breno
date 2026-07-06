@@ -13,6 +13,7 @@ import {
   MessageSquare, 
   Network, 
   Settings, 
+  User,
   Share2 
 } from "lucide-react";
 
@@ -26,7 +27,8 @@ export const Sidebar: React.FC = () => {
     { label: "Timeline", href: "/timeline", icon: History },
     { label: "Documents", href: "/documents", icon: FileText },
     { label: "AI Assistant", href: "/assistant", icon: MessageSquare },
-    { label: "Settings", href: "/settings", icon: Settings },
+    { label: "Profile", href: "/profile", icon: User },
+    { label: "Settings", href: "/admin/settings", icon: Settings },
   ];
 
   return (

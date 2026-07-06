@@ -2,6 +2,7 @@ import "./globals.css";
 import type { Metadata } from "next";
 import { UIProvider } from "../store/ui-context";
 import { ThemeProvider } from "../components/providers/theme-provider";
+import { AuthProvider } from "../contexts/auth-context";
 
 export const metadata: Metadata = {
   title: "Company Brain — Organizational Intelligence",
@@ -18,7 +19,9 @@ export default function RootLayout({
       <body className="bg-background text-slate-800 antialiased">
         <ThemeProvider>
           <UIProvider>
-            {children}
+            <AuthProvider>
+              {children}
+            </AuthProvider>
           </UIProvider>
         </ThemeProvider>
       </body>

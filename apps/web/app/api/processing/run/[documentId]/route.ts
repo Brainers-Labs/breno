@@ -8,8 +8,13 @@ export async function POST(
 ) {
   try {
     const { documentId } = await props.params;
+    const token = request.cookies.get('token')?.value || '';
     const response = await fetch(`${API_BASE}/api/v1/processing/run/${documentId}`, {
       method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+      },
     });
     const data = await response.json();
     return NextResponse.json(data, { status: response.status });

@@ -4,7 +4,9 @@ import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { KeyRound, Mail, Share2, AlertCircle } from 'lucide-react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
+import Link from 'next/link';
+import { useAuth } from '@/contexts/auth-context';
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
@@ -12,6 +14,8 @@ export default function LoginPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const { login } = useAuth();
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -20,25 +24,16 @@ export default function LoginPage() {
     setLoading(true);
     setError('');
 
-    try {
-      const response = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
-      });
-      const data = await response.json();
+    const result = await login(email, password);
 
-      if (response.ok && data.data) {
-        // Redirection on successful authenticated session
-        router.push('/dashboard');
-      } else {
-        setError(data.error?.message || 'Authentication failed. Please verify credentials.');
-      }
-    } catch {
-      setError('A proxy gateway connection error occurred.');
-    } finally {
-      setLoading(false);
+    if (result.success) {
+      const redirect = searchParams.get('redirect') || '/dashboard';
+      router.push(redirect);
+    } else {
+      setError(result.error || 'Authentication failed. Please verify credentials.');
     }
+
+    setLoading(false);
   };
 
   return (
@@ -80,6 +75,12 @@ export default function LoginPage() {
           required
         />
         
+        <div className="flex justify-end">
+          <Link href="/forgot-password" className="text-xs text-indigo-400 hover:text-indigo-300 font-semibold">
+            Forgot Password?
+          </Link>
+        </div>
+
         <Button 
           variant="primary" 
           type="submit" 
@@ -89,6 +90,13 @@ export default function LoginPage() {
           {loading ? 'Authenticating...' : 'Sign In'}
         </Button>
       </form>
+
+      <p className="text-xs text-center text-slate-500">
+        Don't have an account?{' '}
+        <Link href="/register" className="text-indigo-400 hover:text-indigo-300 font-semibold">
+          Create one
+        </Link>
+      </p>
     </div>
   );
 }

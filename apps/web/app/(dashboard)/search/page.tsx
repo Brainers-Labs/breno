@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
 import { 
   Search, Sparkles, MessageSquare, History, ThumbsUp, ThumbsDown, 
@@ -53,7 +54,8 @@ const SEARCH_MODES = [
 export default function SearchPage() {
   const [mode, setMode] = useState<'ask' | 'query'>('ask');
   const [searchMode, setSearchMode] = useState('HYBRID');
-  const [query, setQuery] = useState('');
+  const searchParams = useSearchParams();
+  const [query, setQuery] = useState(searchParams.get('q') || '');
   const [loading, setLoading] = useState(false);
   const [answer, setAnswer] = useState<AnswerData | null>(null);
   const [candidates, setCandidates] = useState<Candidate[]>([]);

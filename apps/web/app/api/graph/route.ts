@@ -7,8 +7,14 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const limit = searchParams.get('limit') || '200';
     const offset = searchParams.get('offset') || '0';
+    const token = request.cookies.get('token')?.value || '';
 
-    const response = await fetch(`${API_BASE}/api/v1/graph?limit=${limit}&offset=${offset}`);
+    const response = await fetch(`${API_BASE}/api/v1/graph?limit=${limit}&offset=${offset}`, {
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+      },
+    });
     const data = await response.json();
     return NextResponse.json(data, { status: response.status });
   } catch {
