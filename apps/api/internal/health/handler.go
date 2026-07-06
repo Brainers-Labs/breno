@@ -2,9 +2,12 @@ package health
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
+	driver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 	"company-brain/api/internal/infrastructure/database/neo4j"
 	"company-brain/api/internal/infrastructure/database/postgres"
 	"company-brain/api/internal/infrastructure/database/redis"
@@ -80,9 +83,9 @@ func (h *HealthHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		dependencies["postgres"] = DependencyStatus{Status: "down", Latency: "0s"}
 	}
 
-	// 2. Check Neo4j Connectivity
+	// 2. Check Neo4j Connectivity & GDS Plugin (if deep check requested)
 	if h.neo != nil {
-		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 		defer cancel()
 
 		start := time.Now()
@@ -96,10 +99,41 @@ func (h *HealthHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			status = "degraded"
 		} else {
-			dependencies["neo4j"] = DependencyStatus{
-				Status:  "up",
-				Latency: duration.String(),
-				Version: "Neo4j 5.26",
+			neoVersion := "Neo4j 5.26"
+			// Check if this is a deep health check (contains "/deep")
+			if strings.Contains(r.URL.Path, "/deep") {
+				session := h.neo.Driver.NewSession(ctx, driver.SessionConfig{AccessMode: driver.AccessModeRead})
+				defer session.Close(ctx)
+
+				res, errRun := session.Run(ctx, "RETURN gds.version() AS version", nil)
+				if errRun != nil {
+					dependencies["neo4j"] = DependencyStatus{
+						Status:  "up (GDS missing)",
+						Latency: duration.String(),
+						Version: neoVersion + " (GDS error: " + errRun.Error() + ")",
+					}
+					status = "degraded" // degrade status since GDS is required for G4
+				} else {
+					gdsVersion := "unknown"
+					if res.Next(ctx) {
+						if v, ok := res.Record().Get("version"); ok {
+							if vStr, ok := v.(string); ok {
+								gdsVersion = vStr
+							}
+						}
+					}
+					dependencies["neo4j"] = DependencyStatus{
+						Status:  "up",
+						Latency: duration.String(),
+						Version: fmt.Sprintf("%s (GDS v%s)", neoVersion, gdsVersion),
+					}
+				}
+			} else {
+				dependencies["neo4j"] = DependencyStatus{
+					Status:  "up",
+					Latency: duration.String(),
+					Version: neoVersion,
+				}
 			}
 		}
 	} else {
