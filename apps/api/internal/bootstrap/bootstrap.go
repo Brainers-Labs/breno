@@ -45,6 +45,8 @@ import (
 	dochttp "company-brain/api/internal/interfaces/http"
 	"company-brain/api/internal/logger"
 	"company-brain/api/internal/middleware"
+	"company-brain/api/internal/observability/metrics"
+	"company-brain/api/internal/observability/tracing"
 	"company-brain/api/internal/security"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -71,6 +73,18 @@ func Run() {
 		os.Exit(1)
 	}
 	defer container.Close()
+
+	// 3b. Initialize OpenTelemetry tracing (no-op without OTLP endpoint)
+	tracingShutdown, err := tracing.Init(context.Background(), cfg.Build.Service, cfg.Build.Version, cfg.App.Env)
+	if err != nil {
+		log.Error("Critical: failed to initialize tracing", slog.Any("error", err))
+		os.Exit(1)
+	}
+	defer func() {
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = tracingShutdown(shutdownCtx)
+	}()
 
 	repos := container.RepoRegistry
 
@@ -328,6 +342,7 @@ func Run() {
 
 	// 14. Register Middleware in Explicit Order
 	r.Use(middleware.RequestID)
+	r.Use(metrics.HTTPMiddleware)
 	r.Use(middleware.CORS)
 	r.Use(middleware.SecurityHeaders)
 	r.Use(middleware.RequestLogger)
@@ -346,6 +361,9 @@ func Run() {
 		)
 		r.Method("GET", "/health/live", healthHandler)
 		r.Method("GET", "/health/ready", healthHandler)
+
+		// Prometheus scrape endpoint — private-network only, keep off ingress
+		r.Method("GET", "/metrics", metrics.Handler())
 		r.Group(func(r chi.Router) {
 			r.Use(authMiddleware.Authenticate)
 			r.Use(authMiddleware.RequirePermission("system", "manage"))

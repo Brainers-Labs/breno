@@ -8,13 +8,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"os"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
 	"company-brain/api/internal/connector/application"
 	"company-brain/api/internal/connector/domain"
+	"company-brain/api/internal/observability/metrics"
+	"github.com/google/uuid"
 )
 
 const replayWindowSeconds = 300 // 5 minutes
@@ -52,11 +54,13 @@ func (c *WebhookController) HandleWebhookRequest(
 ) (*domain.WebhookResult, error) {
 	// 1. Verify signature
 	if err := c.verifySignature(providerName, headers, rawBody); err != nil {
+		metrics.CountWebhook(providerName, "rejected")
 		return nil, fmt.Errorf("webhook: signature verification failed: %w", err)
 	}
 
 	// 2. Replay attack prevention using event timestamp
 	if err := c.checkReplayWindow(headers); err != nil {
+		metrics.CountWebhook(providerName, "rejected")
 		return nil, err
 	}
 
@@ -71,6 +75,7 @@ func (c *WebhookController) HandleWebhookRequest(
 	existing, _ := c.repo.GetWebhookEvent(ctx, idempotencyKey)
 	if existing != nil && existing.Processed {
 		c.log.Info("webhook: duplicate event discarded", "key", idempotencyKey)
+		metrics.CountWebhook(providerName, "duplicate")
 		return &domain.WebhookResult{Acknowledged: true, EventType: "duplicate"}, nil
 	}
 
@@ -101,6 +106,7 @@ func (c *WebhookController) HandleWebhookRequest(
 
 	// 7. Mark processed
 	_ = c.repo.MarkWebhookProcessed(ctx, event.ID)
+	metrics.CountWebhook(providerName, "accepted")
 
 	c.bus.Publish(application.Event{
 		Type:    application.EventWebhookReceived,
@@ -111,15 +117,23 @@ func (c *WebhookController) HandleWebhookRequest(
 	return result, nil
 }
 
-// verifySignature performs HMAC-SHA256 verification using the provider's registered secret.
+// verifySignature performs HMAC-SHA256 verification against the provider's
+// server-side secret (WEBHOOK_SECRET_<PROVIDER> env var). The secret must
+// never come from the request itself — a caller-supplied secret lets an
+// attacker sign their own payloads. Unsigned webhooks are only accepted in
+// development.
 func (c *WebhookController) verifySignature(provider string, headers map[string]string, body []byte) error {
-	signature := headers["X-Signature"]
-	secret := headers["X-Webhook-Secret"] // In production, load from credential store
+	envKey := "WEBHOOK_SECRET_" + strings.ToUpper(strings.ReplaceAll(provider, "-", "_"))
+	secret := os.Getenv(envKey)
 	if secret == "" {
-		// Signature verification skipped (dev mode)
-		return nil
+		if os.Getenv("APP_ENV") == "development" {
+			c.log.Warn("webhook: no secret configured, accepting unsigned event (development only)", "provider", provider)
+			return nil
+		}
+		return fmt.Errorf("no webhook secret configured for provider %q (set %s)", provider, envKey)
 	}
 
+	signature := headers["X-Signature"]
 	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write(body)
 	expected := "sha256=" + hex.EncodeToString(mac.Sum(nil))

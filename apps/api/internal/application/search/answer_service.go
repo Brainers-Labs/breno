@@ -8,6 +8,7 @@ import (
 
 	"company-brain/api/internal/ai/providers"
 	"company-brain/api/internal/domain/search"
+	"company-brain/api/internal/observability/metrics"
 )
 
 type AnswerService struct {
@@ -47,8 +48,11 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 	startTime := time.Now()
 
 	// 1. Analyze query
+	stageStart := time.Now()
 	sq, err := s.analyzer.Analyze(ctx, question)
+	metrics.ObserveRAGStage("analyze", time.Since(stageStart))
 	if err != nil {
+		metrics.CountRAGQuery("error")
 		return nil, nil, err
 	}
 	sq.OrgID = orgID
@@ -57,14 +61,20 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 	}
 
 	// 2. Retrieve candidates
+	stageStart = time.Now()
 	candidates, err := s.retriever.Retrieve(ctx, sq)
+	metrics.ObserveRAGStage("retrieve", time.Since(stageStart))
 	if err != nil {
+		metrics.CountRAGQuery("error")
 		return nil, nil, err
 	}
 
 	// 3. Rank candidates
+	stageStart = time.Now()
 	ranked, err := s.ranker.Rank(ctx, orgID, candidates)
+	metrics.ObserveRAGStage("rank", time.Since(stageStart))
 	if err != nil {
+		metrics.CountRAGQuery("error")
 		return nil, nil, err
 	}
 
@@ -96,12 +106,16 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 			TokensUsed:           0,
 		}
 		_ = s.repo.SaveHistory(ctx, entry)
+		metrics.CountRAGQuery("insufficient")
 		return entry, nil, nil
 	}
 
 	// 5. Build Context (3000 tokens limit)
+	stageStart = time.Now()
 	contextText, includedChunks, err := s.contextBuild.BuildContext(ctx, orgID, ranked, 3000)
+	metrics.ObserveRAGStage("context", time.Since(stageStart))
 	if err != nil {
+		metrics.CountRAGQuery("error")
 		return nil, nil, err
 	}
 
@@ -116,8 +130,11 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 		Temperature:  0.2, // Low temperature for high factual reasoning grounding
 	}
 
+	stageStart = time.Now()
 	aiResp, err := s.aiProvider.Generate(ctx, aiReq)
+	metrics.ObserveRAGStage("generate", time.Since(stageStart))
 	if err != nil {
+		metrics.CountRAGQuery("error")
 		return nil, nil, err
 	}
 
@@ -171,6 +188,7 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 	// Record execution metrics in analytics & history DB
 	_ = s.repo.SaveHistory(ctx, entry)
 	s.analytics.LogSearchQuery(ctx, question, time.Since(startTime), len(includedChunks), len(matches))
+	metrics.CountRAGQuery("answered")
 
 	return entry, includedChunks, nil
 }

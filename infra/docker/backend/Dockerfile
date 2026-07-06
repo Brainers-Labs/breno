@@ -1,5 +1,5 @@
 # Development Dockerfile for Go Monolith Backend
-FROM golang:1.23-alpine
+FROM golang:1.25-alpine
 
 # Install build dependencies, curl for health checks, and bash/git for utilities
 RUN apk add --no-cache curl bash git build-base

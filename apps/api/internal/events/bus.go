@@ -11,6 +11,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"company-brain/api/internal/observability/metrics"
 )
 
 type EventHandler func(ctx context.Context, event *CloudEvent) error
@@ -88,6 +90,25 @@ func (b *AsynchronousEventBus) Start() {
 	go b.workerLoop(b.domainChan, "DomainBus")
 	go b.workerLoop(b.integrChan, "IntegrationBus")
 	go b.workerLoop(b.uiChan, "UIBus")
+	go b.reportQueueDepths()
+}
+
+// reportQueueDepths exports buffered channel depth so saturation of the
+// in-process bus is visible before events start blocking publishers.
+func (b *AsynchronousEventBus) reportQueueDepths() {
+	ticker := time.NewTicker(5 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-b.ctx.Done():
+			return
+		case <-ticker.C:
+			metrics.SetEventQueueDepth("system", len(b.systemChan))
+			metrics.SetEventQueueDepth("domain", len(b.domainChan))
+			metrics.SetEventQueueDepth("integration", len(b.integrChan))
+			metrics.SetEventQueueDepth("ui", len(b.uiChan))
+		}
+	}
 }
 
 func (b *AsynchronousEventBus) Stop() {
