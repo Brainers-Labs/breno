@@ -21,27 +21,27 @@ func (e *TextExtractor) Supports(mime string) bool {
 func (e *TextExtractor) Extract(ctx context.Context, file io.Reader) (ExtractedDocument, error) {
 	var builder strings.Builder
 	scanner := bufio.NewScanner(file)
-	
+
 	wordCount := 0
 	charCount := 0
-	
+
 	for scanner.Scan() {
 		line := scanner.Text()
 		builder.WriteString(line)
 		builder.WriteString("\n")
-		
+
 		charCount += len(line)
 		// Basic word count split logic
 		words := strings.Fields(line)
 		wordCount += len(words)
 	}
-	
+
 	if err := scanner.Err(); err != nil {
 		return ExtractedDocument{}, err
 	}
-	
+
 	rawText := builder.String()
-	
+
 	return ExtractedDocument{
 		RawText:        rawText,
 		PageCount:      1,

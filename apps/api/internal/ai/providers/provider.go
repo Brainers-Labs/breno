@@ -14,12 +14,12 @@ type GenerateRequest struct {
 
 // GenerateResponse is the provider-agnostic response envelope from LLM calls.
 type GenerateResponse struct {
-	Content       string
-	PromptTokens  int
-	OutputTokens  int
-	TotalTokens   int
-	ModelUsed     string
-	FinishReason  string
+	Content      string
+	PromptTokens int
+	OutputTokens int
+	TotalTokens  int
+	ModelUsed    string
+	FinishReason string
 }
 
 // ModelProvider abstracts any LLM backend.

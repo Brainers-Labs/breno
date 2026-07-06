@@ -1,0 +1,38 @@
+# Production Dockerfile for the Go API monolith.
+# Build from the repo root:
+#   docker build -f infra/docker/backend/Dockerfile.prod -t company-brain-api .
+
+# ── Build stage ───────────────────────────────────────────────────────────────
+FROM golang:1.25-alpine AS build
+
+WORKDIR /src
+
+# Cache module downloads separately from source changes
+COPY apps/api/go.mod apps/api/go.sum ./
+RUN go mod download
+
+COPY apps/api/ ./
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" \
+    -o /out/company-brain-api ./cmd/server
+
+# ── Runtime stage ─────────────────────────────────────────────────────────────
+FROM alpine:3.20
+
+# curl is used by the container healthcheck; tzdata for correct timestamps
+RUN apk add --no-cache curl tzdata ca-certificates \
+    && addgroup -S app && adduser -S -G app app
+
+WORKDIR /app
+
+COPY --from=build /out/company-brain-api /app/company-brain-api
+# Migrations are applied at startup and must ship with the binary
+COPY migrations/postgres /app/migrations/postgres
+
+USER app
+
+EXPOSE 8080
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+    CMD curl -fsS http://localhost:8080/api/v1/health/live || exit 1
+
+ENTRYPOINT ["/app/company-brain-api"]

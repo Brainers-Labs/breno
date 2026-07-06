@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 	"company-brain/api/internal/domain/graph"
+	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
 
 type Mapper struct{}

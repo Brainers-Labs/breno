@@ -10,7 +10,7 @@ type AIRelationship struct {
 	JobID           string    `json:"job_id"`
 	FromEntityID    string    `json:"from_entity_id"`
 	ToEntityID      string    `json:"to_entity_id"`
-	RelationType    string    `json:"relation_type"`    // WORKS_ON, REPORTS_TO, OWNS, USES...
+	RelationType    string    `json:"relation_type"` // WORKS_ON, REPORTS_TO, OWNS, USES...
 	ConfidenceScore float64   `json:"confidence_score"`
 	SourceText      string    `json:"source_text"`
 	ChunkID         string    `json:"chunk_id"`

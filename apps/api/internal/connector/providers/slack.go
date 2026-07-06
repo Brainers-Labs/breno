@@ -12,8 +12,8 @@ import (
 // It supports message polling, channel discovery, attachment sync, and webhook events.
 type SlackProvider struct {
 	baseProvider
-	botToken  string
-	teamID    string
+	botToken string
+	teamID   string
 }
 
 // NewSlackProvider creates a new Slack connector adapter.
@@ -23,30 +23,30 @@ func NewSlackProvider() *SlackProvider {
 
 func (p *SlackProvider) Manifest() domain.ConnectorManifest {
 	return domain.ConnectorManifest{
-		ProviderName:    "slack",
-		DisplayName:     "Slack",
-		Version:         "1.0.0",
-		APIVersion:      "v2",
-		SchemaVersion:   "1",
-		Author:          "Company Brain",
-		Description:     "Synchronize Slack channels, messages, threads, and file attachments into the knowledge base.",
-		LogoURL:         "https://a.slack-edge.com/80588/marketing/img/icons/icon_slack_hash_colored.png",
-		Scopes:          []string{"channels:read", "channels:history", "files:read", "users:read"},
+		ProviderName:     "slack",
+		DisplayName:      "Slack",
+		Version:          "1.0.0",
+		APIVersion:       "v2",
+		SchemaVersion:    "1",
+		Author:           "Company Brain",
+		Description:      "Synchronize Slack channels, messages, threads, and file attachments into the knowledge base.",
+		LogoURL:          "https://a.slack-edge.com/80588/marketing/img/icons/icon_slack_hash_colored.png",
+		Scopes:           []string{"channels:read", "channels:history", "files:read", "users:read"},
 		SupportedObjects: []string{"messages", "channels", "attachments", "users"},
-		RateLimits:      domain.RateLimitConfig{RequestsPerMin: 50, RequestsPerDay: 72000, BurstSize: 10},
-		Capabilities:    p.Capabilities(),
+		RateLimits:       domain.RateLimitConfig{RequestsPerMin: 50, RequestsPerDay: 72000, BurstSize: 10},
+		Capabilities:     p.Capabilities(),
 	}
 }
 
 func (p *SlackProvider) Capabilities() domain.ConnectorCapabilities {
 	return domain.ConnectorCapabilities{
-		SupportsOAuth:       true,
-		SupportsPolling:     true,
-		SupportsWebhook:     true,
-		SupportsIncremental: true,
-		SupportsAttachments: true,
-		SupportsUsers:       true,
-		SupportsChannels:    true,
+		SupportsOAuth:        true,
+		SupportsPolling:      true,
+		SupportsWebhook:      true,
+		SupportsIncremental:  true,
+		SupportsAttachments:  true,
+		SupportsUsers:        true,
+		SupportsChannels:     true,
 		SupportsDeleteEvents: true,
 	}
 }

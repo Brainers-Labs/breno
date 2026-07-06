@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/redis/go-redis/v9"
 	"company-brain/api/internal/domain/repositories"
+	"github.com/redis/go-redis/v9"
 )
 
 type CacheRepositoryImpl struct {
@@ -69,7 +69,7 @@ func (r *CacheRepositoryImpl) Delete(ctx context.Context, namespace, key string)
 
 func (r *CacheRepositoryImpl) ClearNamespace(ctx context.Context, namespace string) error {
 	pattern := fmt.Sprintf("cb:%s:*", namespace)
-	
+
 	// Scan and delete matching keys sequentially to avoid blocking Redis event loop
 	var cursor uint64
 	for {
@@ -77,13 +77,13 @@ func (r *CacheRepositoryImpl) ClearNamespace(ctx context.Context, namespace stri
 		if err != nil {
 			return fmt.Errorf("failed scanning keys in redis: %w", err)
 		}
-		
+
 		if len(keys) > 0 {
 			if err := r.client.Client.Del(ctx, keys...).Err(); err != nil {
 				return fmt.Errorf("failed clearing keys: %w", err)
 			}
 		}
-		
+
 		cursor = nextCursor
 		if cursor == 0 {
 			break

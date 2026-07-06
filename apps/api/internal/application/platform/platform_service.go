@@ -9,9 +9,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/google/uuid"
 	"company-brain/api/internal/infrastructure/database/postgres"
 	"company-brain/api/internal/security"
+	"github.com/google/uuid"
 )
 
 type AuthService struct {
@@ -105,7 +105,7 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken, device, browser
 		FROM sessions s
 		JOIN users u ON u.id = s.user_id
 		JOIN organization_members om ON om.user_id = u.id
-		WHERE s.refresh_token = $1 AND u.deleted_at IS NULL AND om.deleted_at IS NULL`, 
+		WHERE s.refresh_token = $1 AND u.deleted_at IS NULL AND om.deleted_at IS NULL`,
 		refreshToken).Scan(&sessionID, &userID, &expiresAt, &revokedAt, &orgID, &role, &email)
 	if err != nil {
 		return nil, errors.New("invalid refresh token")
@@ -179,13 +179,13 @@ func NewUserService(pg *postgres.Client, hasher *security.PasswordHasher) *UserS
 }
 
 type UserDTO struct {
-	ID         uuid.UUID `json:"id"`
-	Email      string    `json:"email"`
-	Name       string    `json:"name"`
-	Role       string    `json:"role"`
-	Status     string    `json:"status"`
+	ID         uuid.UUID  `json:"id"`
+	Email      string     `json:"email"`
+	Name       string     `json:"name"`
+	Role       string     `json:"role"`
+	Status     string     `json:"status"`
 	LastLogin  *time.Time `json:"last_login,omitempty"`
-	LoginCount int       `json:"login_count"`
+	LoginCount int        `json:"login_count"`
 }
 
 func (s *UserService) InviteUser(ctx context.Context, email, name, role string, orgID uuid.UUID, actorID uuid.UUID) (*UserDTO, error) {

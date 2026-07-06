@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/google/uuid"
 	"company-brain/api/internal/agent/domain"
+	"github.com/google/uuid"
 )
 
 type DecisionEngine struct {

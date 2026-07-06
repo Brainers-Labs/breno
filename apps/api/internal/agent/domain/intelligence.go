@@ -49,17 +49,17 @@ type Decision struct {
 }
 
 type Plan struct {
-	ID                   uuid.UUID       `json:"id"`
-	OrgID                uuid.UUID       `json:"org_id"`
-	GoalID               uuid.UUID       `json:"goal_id"`
-	DecisionID           uuid.UUID       `json:"decision_id"`
-	Version              int             `json:"version"`
-	PlanGraph            json.RawMessage `json:"plan_graph"`
-	Objectives           json.RawMessage `json:"objectives"`
-	Assumptions          json.RawMessage `json:"assumptions"`
-	Risks                json.RawMessage `json:"risks"`
-	ExplainabilityNotes  json.RawMessage `json:"explainability_notes"`
-	CreatedAt            time.Time       `json:"created_at"`
+	ID                  uuid.UUID       `json:"id"`
+	OrgID               uuid.UUID       `json:"org_id"`
+	GoalID              uuid.UUID       `json:"goal_id"`
+	DecisionID          uuid.UUID       `json:"decision_id"`
+	Version             int             `json:"version"`
+	PlanGraph           json.RawMessage `json:"plan_graph"`
+	Objectives          json.RawMessage `json:"objectives"`
+	Assumptions         json.RawMessage `json:"assumptions"`
+	Risks               json.RawMessage `json:"risks"`
+	ExplainabilityNotes json.RawMessage `json:"explainability_notes"`
+	CreatedAt           time.Time       `json:"created_at"`
 }
 
 type Reflection struct {

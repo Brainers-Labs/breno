@@ -6,8 +6,8 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/redis/go-redis/v9"
 	"company-brain/api/internal/config"
+	"github.com/redis/go-redis/v9"
 )
 
 type Client struct {

@@ -7,11 +7,11 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/go-chi/chi/v5"
-	"github.com/google/uuid"
 	"company-brain/api/internal/connector/application"
 	"company-brain/api/internal/connector/domain"
 	"company-brain/api/internal/connector/webhooks"
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 )
 
 // ConnectorHandler exposes all connector REST endpoints.

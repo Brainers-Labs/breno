@@ -1,8 +1,8 @@
 package validators_test
 
 import (
-	"testing"
 	"company-brain/api/internal/application/validators"
+	"testing"
 )
 
 func TestMIMEValidator(t *testing.T) {

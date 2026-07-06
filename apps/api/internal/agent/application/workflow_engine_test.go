@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
 	"company-brain/api/internal/agent/domain"
 	memoryApp "company-brain/api/internal/intelligence/memory/application"
+	"github.com/google/uuid"
 )
 
 // Extend MockRepo with workflow helpers
@@ -163,7 +163,7 @@ func (r *MockRepo) ListSteps(ctx context.Context, runID uuid.UUID) ([]*domain.Wo
 				AgentName:     "TestAgent",
 				Status:        domain.WorkflowStepStatus(t.Goal),
 				RuntimeOutput: t.Inputs,
-			},)
+			})
 		}
 	}
 	return steps, nil

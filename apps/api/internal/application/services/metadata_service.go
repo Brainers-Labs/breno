@@ -1,8 +1,8 @@
 package services
 
 import (
-	"company-brain/api/internal/infrastructure/extractor"
 	"company-brain/api/internal/application/sources"
+	"company-brain/api/internal/infrastructure/extractor"
 )
 
 // MetadataService builds document metadata from extracted data and acquisition inputs

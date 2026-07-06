@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
 	"company-brain/api/internal/ai/chunking"
 	"company-brain/api/internal/ai/confidence"
 	"company-brain/api/internal/ai/prompts"
@@ -17,6 +16,7 @@ import (
 	appGraph "company-brain/api/internal/application/graph"
 	"company-brain/api/internal/domain/entities"
 	"company-brain/api/internal/domain/repositories"
+	"github.com/google/uuid"
 )
 
 // AIPipelineService orchestrates the 14-stage AI extraction pipeline.

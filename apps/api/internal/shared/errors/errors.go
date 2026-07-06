@@ -42,25 +42,25 @@ var (
 		Message:    "The provided JSON payload fails verification constraints.",
 		HTTPStatus: http.StatusBadRequest,
 	}
-	
+
 	ErrUnauthorized = &AppError{
 		Code:       "UNAUTHORIZED_ACCESS",
 		Message:    "Request is unauthenticated. Please check authorization token credentials.",
 		HTTPStatus: http.StatusUnauthorized,
 	}
-	
+
 	ErrNotFound = &AppError{
 		Code:       "RESOURCE_NOT_FOUND",
 		Message:    "The requested resource could not be found.",
 		HTTPStatus: http.StatusNotFound,
 	}
-	
+
 	ErrInternalServer = &AppError{
 		Code:       "INTERNAL_SERVER_ERROR",
 		Message:    "An unexpected error occurred processing the request.",
 		HTTPStatus: http.StatusInternalServerError,
 	}
-	
+
 	ErrRateLimitExceeded = &AppError{
 		Code:       "RATE_LIMIT_EXCEEDED",
 		Message:    "Request rate limits have been exceeded. Please retry later.",

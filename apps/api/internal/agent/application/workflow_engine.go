@@ -7,11 +7,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/google/uuid"
 	"company-brain/api/internal/agent/domain"
 	memoryApp "company-brain/api/internal/intelligence/memory/application"
 	memoryDom "company-brain/api/internal/intelligence/memory/domain"
 	reflectionApp "company-brain/api/internal/intelligence/reflection"
+	"github.com/google/uuid"
 )
 
 type WorkflowEngine struct {

@@ -18,27 +18,27 @@ func NewOneDriveProvider() *OneDriveProvider { return &OneDriveProvider{} }
 
 func (p *OneDriveProvider) Manifest() domain.ConnectorManifest {
 	return domain.ConnectorManifest{
-		ProviderName:    "onedrive",
-		DisplayName:     "OneDrive",
-		Version:         "1.0.0",
-		APIVersion:      "v1.0",
-		SchemaVersion:   "1",
-		Author:          "Company Brain",
-		Description:     "Sync OneDrive and SharePoint files into the knowledge base.",
-		LogoURL:         "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3c/Microsoft_Office_OneDrive_%282019%E2%80%93present%29.svg/120px-Microsoft_Office_OneDrive_%282019%E2%80%93present%29.svg.png",
-		Scopes:          []string{"Files.Read.All", "Sites.Read.All"},
+		ProviderName:     "onedrive",
+		DisplayName:      "OneDrive",
+		Version:          "1.0.0",
+		APIVersion:       "v1.0",
+		SchemaVersion:    "1",
+		Author:           "Company Brain",
+		Description:      "Sync OneDrive and SharePoint files into the knowledge base.",
+		LogoURL:          "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3c/Microsoft_Office_OneDrive_%282019%E2%80%93present%29.svg/120px-Microsoft_Office_OneDrive_%282019%E2%80%93present%29.svg.png",
+		Scopes:           []string{"Files.Read.All", "Sites.Read.All"},
 		SupportedObjects: []string{"documents", "attachments"},
-		RateLimits:      domain.RateLimitConfig{RequestsPerMin: 60, BurstSize: 10},
-		Capabilities:    p.Capabilities(),
+		RateLimits:       domain.RateLimitConfig{RequestsPerMin: 60, BurstSize: 10},
+		Capabilities:     p.Capabilities(),
 	}
 }
 
 func (p *OneDriveProvider) Capabilities() domain.ConnectorCapabilities {
 	return domain.ConnectorCapabilities{
-		SupportsOAuth:       true,
-		SupportsPolling:     true,
-		SupportsIncremental: true,
-		SupportsAttachments: true,
+		SupportsOAuth:        true,
+		SupportsPolling:      true,
+		SupportsIncremental:  true,
+		SupportsAttachments:  true,
 		SupportsDeleteEvents: true,
 	}
 }
@@ -79,18 +79,18 @@ func NewDropboxProvider() *DropboxProvider { return &DropboxProvider{} }
 
 func (p *DropboxProvider) Manifest() domain.ConnectorManifest {
 	return domain.ConnectorManifest{
-		ProviderName:    "dropbox",
-		DisplayName:     "Dropbox",
-		Version:         "1.0.0",
-		APIVersion:      "2",
-		SchemaVersion:   "1",
-		Author:          "Company Brain",
-		Description:     "Sync Dropbox files and Dropbox Paper documents.",
-		LogoURL:         "https://cfl.dropboxstatic.com/static/images/logo_catalog/dropbox_logo_m1.svg",
-		Scopes:          []string{"files.content.read", "files.metadata.read"},
+		ProviderName:     "dropbox",
+		DisplayName:      "Dropbox",
+		Version:          "1.0.0",
+		APIVersion:       "2",
+		SchemaVersion:    "1",
+		Author:           "Company Brain",
+		Description:      "Sync Dropbox files and Dropbox Paper documents.",
+		LogoURL:          "https://cfl.dropboxstatic.com/static/images/logo_catalog/dropbox_logo_m1.svg",
+		Scopes:           []string{"files.content.read", "files.metadata.read"},
 		SupportedObjects: []string{"documents"},
-		RateLimits:      domain.RateLimitConfig{RequestsPerMin: 150, BurstSize: 20},
-		Capabilities:    p.Capabilities(),
+		RateLimits:       domain.RateLimitConfig{RequestsPerMin: 150, BurstSize: 20},
+		Capabilities:     p.Capabilities(),
 	}
 }
 
@@ -136,18 +136,18 @@ func NewGmailProvider() *GmailProvider { return &GmailProvider{} }
 
 func (p *GmailProvider) Manifest() domain.ConnectorManifest {
 	return domain.ConnectorManifest{
-		ProviderName:    "gmail",
-		DisplayName:     "Gmail",
-		Version:         "1.0.0",
-		APIVersion:      "v1",
-		SchemaVersion:   "1",
-		Author:          "Company Brain",
-		Description:     "Sync Gmail emails and attachments into the knowledge base.",
-		LogoURL:         "https://ssl.gstatic.com/ui/v1/icons/mail/rfr/gmail.ico",
-		Scopes:          []string{"https://www.googleapis.com/auth/gmail.readonly"},
+		ProviderName:     "gmail",
+		DisplayName:      "Gmail",
+		Version:          "1.0.0",
+		APIVersion:       "v1",
+		SchemaVersion:    "1",
+		Author:           "Company Brain",
+		Description:      "Sync Gmail emails and attachments into the knowledge base.",
+		LogoURL:          "https://ssl.gstatic.com/ui/v1/icons/mail/rfr/gmail.ico",
+		Scopes:           []string{"https://www.googleapis.com/auth/gmail.readonly"},
 		SupportedObjects: []string{"messages", "attachments"},
-		RateLimits:      domain.RateLimitConfig{RequestsPerMin: 250, BurstSize: 50},
-		Capabilities:    p.Capabilities(),
+		RateLimits:       domain.RateLimitConfig{RequestsPerMin: 250, BurstSize: 50},
+		Capabilities:     p.Capabilities(),
 	}
 }
 
@@ -198,18 +198,18 @@ func NewOutlookProvider() *OutlookProvider { return &OutlookProvider{} }
 
 func (p *OutlookProvider) Manifest() domain.ConnectorManifest {
 	return domain.ConnectorManifest{
-		ProviderName:    "outlook",
-		DisplayName:     "Outlook",
-		Version:         "1.0.0",
-		APIVersion:      "v1.0",
-		SchemaVersion:   "1",
-		Author:          "Company Brain",
-		Description:     "Sync Outlook emails and calendar into the knowledge base.",
-		LogoURL:         "https://upload.wikimedia.org/wikipedia/commons/thumb/d/df/Microsoft_Office_Outlook_%282018%E2%80%93present%29.svg/120px-Microsoft_Office_Outlook_%282018%E2%80%93present%29.svg.png",
-		Scopes:          []string{"Mail.Read", "Calendars.Read"},
+		ProviderName:     "outlook",
+		DisplayName:      "Outlook",
+		Version:          "1.0.0",
+		APIVersion:       "v1.0",
+		SchemaVersion:    "1",
+		Author:           "Company Brain",
+		Description:      "Sync Outlook emails and calendar into the knowledge base.",
+		LogoURL:          "https://upload.wikimedia.org/wikipedia/commons/thumb/d/df/Microsoft_Office_Outlook_%282018%E2%80%93present%29.svg/120px-Microsoft_Office_Outlook_%282018%E2%80%93present%29.svg.png",
+		Scopes:           []string{"Mail.Read", "Calendars.Read"},
 		SupportedObjects: []string{"messages"},
-		RateLimits:      domain.RateLimitConfig{RequestsPerMin: 60, BurstSize: 10},
-		Capabilities:    p.Capabilities(),
+		RateLimits:       domain.RateLimitConfig{RequestsPerMin: 60, BurstSize: 10},
+		Capabilities:     p.Capabilities(),
 	}
 }
 

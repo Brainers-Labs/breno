@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
 	"company-brain/api/internal/intelligence/memory/domain"
+	"github.com/google/uuid"
 )
 
 type MemoryEngine struct {
@@ -100,11 +100,11 @@ func (e *MemoryEngine) Recall(ctx context.Context, orgID uuid.UUID, layer domain
 			// Increment usage count and update last accessed
 			rec.UsageCount++
 			rec.LastAccessedAt = now
-			
+
 			// Recalculate recency factor (0.0 to 1.0, based on last accessed time)
 			hoursSince := now.Sub(rec.LastAccessedAt).Hours()
 			rec.Recency = math.Max(0.1, 1.0-(hoursSince/24.0)) // decay factor within 24h
-			
+
 			_ = e.repo.SaveRecord(ctx, rec)
 
 			recalled = append(recalled, rec)
@@ -140,7 +140,7 @@ func (e *MemoryEngine) Forget(ctx context.Context, orgID uuid.UUID, layer domain
 	// Instead of hard delete, transition to StatusForgotten or StatusArchived
 	rec.Status = domain.StatusForgotten
 	rec.UpdatedAt = time.Now()
-	
+
 	err = e.repo.SaveRecord(ctx, rec)
 	if err != nil {
 		return err
@@ -215,7 +215,7 @@ func (e *MemoryEngine) Reinforce(ctx context.Context, orgID uuid.UUID, entityID 
 
 			rec.Corroboration = confirmedCount
 			rec.Confidence = math.Max(0.0, math.Min(1.0, 1.0+(netScore/10.0))) // simple bounded confidence
-			
+
 			// Transition status based on corroboration count & netScore
 			// Observed -> Candidate -> Validated -> Preferred -> Contested -> Superseded -> Archived -> Forgotten
 			if rejectedCount > confirmedCount {

@@ -17,8 +17,8 @@ type Tabular interface {
 }
 
 type ErrorPayload struct {
-	Success bool         `json:"success" yaml:"success"`
-	Error   ErrorDetail  `json:"error" yaml:"error"`
+	Success bool        `json:"success" yaml:"success"`
+	Error   ErrorDetail `json:"error" yaml:"error"`
 }
 
 type ErrorDetail struct {
@@ -154,7 +154,7 @@ func (r *Renderer) renderCSV(data interface{}) {
 				headers = append(headers, fmt.Sprintf("%v", k.Interface()))
 			}
 			_ = writer.Write(headers)
-			
+
 			for i := 0; i < val.Len(); i++ {
 				item := val.Index(i)
 				var row []string

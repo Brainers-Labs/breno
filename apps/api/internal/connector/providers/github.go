@@ -19,28 +19,28 @@ func NewGitHubProvider() *GitHubProvider { return &GitHubProvider{} }
 
 func (p *GitHubProvider) Manifest() domain.ConnectorManifest {
 	return domain.ConnectorManifest{
-		ProviderName:    "github",
-		DisplayName:     "GitHub",
-		Version:         "1.0.0",
-		APIVersion:      "2022-11-28",
-		SchemaVersion:   "1",
-		Author:          "Company Brain",
-		Description:     "Sync GitHub repositories, commits, issues, and pull requests.",
-		LogoURL:         "https://github.githubassets.com/images/modules/logos_page/GitHub-Mark.png",
-		Scopes:          []string{"repo", "read:org", "read:user"},
+		ProviderName:     "github",
+		DisplayName:      "GitHub",
+		Version:          "1.0.0",
+		APIVersion:       "2022-11-28",
+		SchemaVersion:    "1",
+		Author:           "Company Brain",
+		Description:      "Sync GitHub repositories, commits, issues, and pull requests.",
+		LogoURL:          "https://github.githubassets.com/images/modules/logos_page/GitHub-Mark.png",
+		Scopes:           []string{"repo", "read:org", "read:user"},
 		SupportedObjects: []string{"repositories", "issues", "commits", "comments"},
-		RateLimits:      domain.RateLimitConfig{RequestsPerMin: 30, RequestsPerDay: 5000, BurstSize: 5},
-		Capabilities:    p.Capabilities(),
+		RateLimits:       domain.RateLimitConfig{RequestsPerMin: 30, RequestsPerDay: 5000, BurstSize: 5},
+		Capabilities:     p.Capabilities(),
 	}
 }
 
 func (p *GitHubProvider) Capabilities() domain.ConnectorCapabilities {
 	return domain.ConnectorCapabilities{
-		SupportsPAT:         true,
-		SupportsOAuth:       true,
-		SupportsPolling:     true,
-		SupportsWebhook:     true,
-		SupportsIncremental: true,
+		SupportsPAT:          true,
+		SupportsOAuth:        true,
+		SupportsPolling:      true,
+		SupportsWebhook:      true,
+		SupportsIncremental:  true,
 		SupportsDeleteEvents: true,
 	}
 }

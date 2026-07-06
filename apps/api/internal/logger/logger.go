@@ -57,6 +57,7 @@ func Log() *slog.Logger {
 
 // Context keys definition
 type contextKey string
+
 const RequestIDKey contextKey = "request_id"
 
 // WithRequestID attaches standard RequestID attributes to logs context

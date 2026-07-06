@@ -19,18 +19,18 @@ func NewJiraProvider() *JiraProvider { return &JiraProvider{} }
 
 func (p *JiraProvider) Manifest() domain.ConnectorManifest {
 	return domain.ConnectorManifest{
-		ProviderName:    "jira",
-		DisplayName:     "Jira",
-		Version:         "1.0.0",
-		APIVersion:      "3",
-		SchemaVersion:   "1",
-		Author:          "Company Brain",
-		Description:     "Sync Jira issues, sprints, and project documentation into the knowledge base.",
-		LogoURL:         "https://wac-cdn.atlassian.com/assets/img/favicons/atlassian/favicon.png",
-		Scopes:          []string{"read:jira-work", "read:jira-user"},
+		ProviderName:     "jira",
+		DisplayName:      "Jira",
+		Version:          "1.0.0",
+		APIVersion:       "3",
+		SchemaVersion:    "1",
+		Author:           "Company Brain",
+		Description:      "Sync Jira issues, sprints, and project documentation into the knowledge base.",
+		LogoURL:          "https://wac-cdn.atlassian.com/assets/img/favicons/atlassian/favicon.png",
+		Scopes:           []string{"read:jira-work", "read:jira-user"},
 		SupportedObjects: []string{"issues", "comments"},
-		RateLimits:      domain.RateLimitConfig{RequestsPerMin: 60, BurstSize: 10},
-		Capabilities:    p.Capabilities(),
+		RateLimits:       domain.RateLimitConfig{RequestsPerMin: 60, BurstSize: 10},
+		Capabilities:     p.Capabilities(),
 	}
 }
 

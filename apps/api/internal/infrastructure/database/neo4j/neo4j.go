@@ -6,8 +6,8 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 	"company-brain/api/internal/config"
+	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
 
 type Client struct {

@@ -35,18 +35,18 @@ const (
 
 // ConnectorCapabilities declares what a connector supports, enabling capability-driven execution.
 type ConnectorCapabilities struct {
-	SupportsOAuth         bool `json:"supports_oauth"`
-	SupportsAPIKey        bool `json:"supports_api_key"`
-	SupportsPAT           bool `json:"supports_pat"`
-	SupportsPolling       bool `json:"supports_polling"`
-	SupportsWebhook       bool `json:"supports_webhook"`
-	SupportsRealtime      bool `json:"supports_realtime"`
-	SupportsIncremental   bool `json:"supports_incremental"`
-	SupportsAttachments   bool `json:"supports_attachments"`
-	SupportsSearch        bool `json:"supports_search"`
-	SupportsDeleteEvents  bool `json:"supports_delete_events"`
-	SupportsUsers         bool `json:"supports_users"`
-	SupportsChannels      bool `json:"supports_channels"`
+	SupportsOAuth        bool `json:"supports_oauth"`
+	SupportsAPIKey       bool `json:"supports_api_key"`
+	SupportsPAT          bool `json:"supports_pat"`
+	SupportsPolling      bool `json:"supports_polling"`
+	SupportsWebhook      bool `json:"supports_webhook"`
+	SupportsRealtime     bool `json:"supports_realtime"`
+	SupportsIncremental  bool `json:"supports_incremental"`
+	SupportsAttachments  bool `json:"supports_attachments"`
+	SupportsSearch       bool `json:"supports_search"`
+	SupportsDeleteEvents bool `json:"supports_delete_events"`
+	SupportsUsers        bool `json:"supports_users"`
+	SupportsChannels     bool `json:"supports_channels"`
 }
 
 // RateLimitConfig describes a provider's API rate limits.
@@ -58,18 +58,18 @@ type RateLimitConfig struct {
 
 // ConnectorManifest is the declarative metadata of a connector — think of it as a plugin descriptor.
 type ConnectorManifest struct {
-	ProviderName    string                `json:"provider_name"`
-	DisplayName     string                `json:"display_name"`
-	Version         string                `json:"version"`
-	APIVersion      string                `json:"api_version"`
-	SchemaVersion   string                `json:"schema_version"`
-	Author          string                `json:"author"`
-	Description     string                `json:"description"`
-	LogoURL         string                `json:"logo_url"`
-	Scopes          []string              `json:"scopes"`
-	SupportedObjects []string             `json:"supported_objects"`
-	RateLimits      RateLimitConfig       `json:"rate_limits"`
-	Capabilities    ConnectorCapabilities `json:"capabilities"`
+	ProviderName     string                `json:"provider_name"`
+	DisplayName      string                `json:"display_name"`
+	Version          string                `json:"version"`
+	APIVersion       string                `json:"api_version"`
+	SchemaVersion    string                `json:"schema_version"`
+	Author           string                `json:"author"`
+	Description      string                `json:"description"`
+	LogoURL          string                `json:"logo_url"`
+	Scopes           []string              `json:"scopes"`
+	SupportedObjects []string              `json:"supported_objects"`
+	RateLimits       RateLimitConfig       `json:"rate_limits"`
+	Capabilities     ConnectorCapabilities `json:"capabilities"`
 }
 
 // Connector is the central entity representing an active external integration for an organization.
@@ -108,24 +108,24 @@ type ConnectorConfiguration struct {
 
 // ConnectorHealth summarizes the live health status of a connector.
 type ConnectorHealth struct {
-	ConnectorID         string     `json:"connector_id"`
-	LastSuccessSync     *time.Time `json:"last_success_sync,omitempty"`
-	LastFailedSync      *time.Time `json:"last_failed_sync,omitempty"`
-	AverageDurationMS   int        `json:"average_duration_ms"`
-	RateLimitRemaining  *int       `json:"rate_limit_remaining,omitempty"`
-	RateLimitReset      *time.Time `json:"rate_limit_reset,omitempty"`
-	UpdatedAt           time.Time  `json:"updated_at"`
+	ConnectorID        string     `json:"connector_id"`
+	LastSuccessSync    *time.Time `json:"last_success_sync,omitempty"`
+	LastFailedSync     *time.Time `json:"last_failed_sync,omitempty"`
+	AverageDurationMS  int        `json:"average_duration_ms"`
+	RateLimitRemaining *int       `json:"rate_limit_remaining,omitempty"`
+	RateLimitReset     *time.Time `json:"rate_limit_reset,omitempty"`
+	UpdatedAt          time.Time  `json:"updated_at"`
 }
 
 // ConnectorMetrics aggregates long-running statistics for a connector.
 type ConnectorMetrics struct {
-	ConnectorID          string    `json:"connector_id"`
-	TotalObjectsSynced   int64     `json:"total_objects_synced"`
-	TotalObjectsFailed   int64     `json:"total_objects_failed"`
-	TotalBytesDownloaded int64     `json:"total_bytes_downloaded"`
-	TotalAPICalls        int64     `json:"total_api_calls"`
-	LastSuccessDurationMS int      `json:"last_success_duration_ms"`
-	UpdatedAt            time.Time `json:"updated_at"`
+	ConnectorID           string    `json:"connector_id"`
+	TotalObjectsSynced    int64     `json:"total_objects_synced"`
+	TotalObjectsFailed    int64     `json:"total_objects_failed"`
+	TotalBytesDownloaded  int64     `json:"total_bytes_downloaded"`
+	TotalAPICalls         int64     `json:"total_api_calls"`
+	LastSuccessDurationMS int       `json:"last_success_duration_ms"`
+	UpdatedAt             time.Time `json:"updated_at"`
 }
 
 // SyncCheckpoint records the incremental cursor for each object type within a connector.
@@ -138,11 +138,11 @@ type SyncCheckpoint struct {
 
 // WebhookEvent records an incoming webhook payload for idempotent processing.
 type WebhookEvent struct {
-	ID             string    `json:"id"`
-	ProviderName   string    `json:"provider_name"`
-	ExternalEventID string   `json:"external_event_id"`
-	IdempotencyKey string    `json:"idempotency_key"`
-	Processed      bool      `json:"processed"`
-	Payload        []byte    `json:"payload"`
-	CreatedAt      time.Time `json:"created_at"`
+	ID              string    `json:"id"`
+	ProviderName    string    `json:"provider_name"`
+	ExternalEventID string    `json:"external_event_id"`
+	IdempotencyKey  string    `json:"idempotency_key"`
+	Processed       bool      `json:"processed"`
+	Payload         []byte    `json:"payload"`
+	CreatedAt       time.Time `json:"created_at"`
 }

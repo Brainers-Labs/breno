@@ -33,9 +33,9 @@ const (
 	WorkflowFailed    EventType = "Workflow.Failed"
 
 	// Document events
-	DocumentUploaded  EventType = "Document.Uploaded"
-	DocumentIngested  EventType = "Document.Ingested"
-	DocumentDeleted   EventType = "Document.Deleted"
+	DocumentUploaded EventType = "Document.Uploaded"
+	DocumentIngested EventType = "Document.Ingested"
+	DocumentDeleted  EventType = "Document.Deleted"
 
 	// Connector events
 	ConnectorAdded         EventType = "Connector.Added"

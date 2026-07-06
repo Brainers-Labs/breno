@@ -22,15 +22,15 @@ type TwinIdentity struct {
 
 // StateLayer models runtime metrics, availability, workload, and performance indicators.
 type StateLayer struct {
-	Status        string    `json:"status"` // e.g. "Active", "Inactive"
-	Availability  float64   `json:"availability"`
-	BurnoutRisk   float64   `json:"burnout_risk"`
-	Workload      float64   `json:"workload"`
-	Timezone      string    `json:"timezone"`
-	Location      string    `json:"location"`
-	LastActive    time.Time `json:"last_active"`
-	Capacity      int       `json:"capacity"`
-	Performance   float64   `json:"performance"`
+	Status       string    `json:"status"` // e.g. "Active", "Inactive"
+	Availability float64   `json:"availability"`
+	BurnoutRisk  float64   `json:"burnout_risk"`
+	Workload     float64   `json:"workload"`
+	Timezone     string    `json:"timezone"`
+	Location     string    `json:"location"`
+	LastActive   time.Time `json:"last_active"`
+	Capacity     int       `json:"capacity"`
+	Performance  float64   `json:"performance"`
 }
 
 // ProcessStep represents a step inside an executable business process.
@@ -61,11 +61,11 @@ type BlastRadius struct {
 
 // GraphDiff captures differences between two points in time.
 type GraphDiff struct {
-	FromTime     time.Time `json:"from_time"`
-	ToTime       time.Time `json:"to_time"`
-	NewNodes     []*Entity `json:"new_nodes"`
-	RemovedNodes []*Entity `json:"removed_nodes"`
-	UpdatedNodes []*Entity `json:"updated_nodes"`
+	FromTime     time.Time       `json:"from_time"`
+	ToTime       time.Time       `json:"to_time"`
+	NewNodes     []*Entity       `json:"new_nodes"`
+	RemovedNodes []*Entity       `json:"removed_nodes"`
+	UpdatedNodes []*Entity       `json:"updated_nodes"`
 	NewEdges     []*Relationship `json:"new_edges"`
 	RemovedEdges []*Relationship `json:"removed_edges"`
 	UpdatedEdges []*Relationship `json:"updated_edges"`

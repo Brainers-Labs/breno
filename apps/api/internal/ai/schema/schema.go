@@ -29,16 +29,16 @@ type ExtractedRelationship struct {
 
 // ChunkMetadata mirrors the "metadata" block of the model response.
 type ChunkMetadata struct {
-	ChunkID          string `json:"chunk_id"`
-	ExtractionNotes  string `json:"extraction_notes"`
+	ChunkID         string `json:"chunk_id"`
+	ExtractionNotes string `json:"extraction_notes"`
 }
 
 // ExtractionOutput is the full JSON schema the model must return per chunk.
 type ExtractionOutput struct {
-	Entities      []ExtractedEntity      `json:"entities"`
+	Entities      []ExtractedEntity       `json:"entities"`
 	Relationships []ExtractedRelationship `json:"relationships"`
-	Summary       string                 `json:"summary"`
-	Metadata      ChunkMetadata          `json:"metadata"`
+	Summary       string                  `json:"summary"`
+	Metadata      ChunkMetadata           `json:"metadata"`
 }
 
 // --- Allowed Values ---

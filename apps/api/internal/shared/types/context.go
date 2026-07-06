@@ -22,7 +22,7 @@ type Identity struct {
 	Permissions      map[string]struct{} `json:"permissions"`
 	SessionID        uuid.UUID           `json:"session_id"`
 	IsSuperAdmin     bool                `json:"is_super_admin"`
-	IsServiceAccount bool             `json:"is_service_account"`
+	IsServiceAccount bool                `json:"is_service_account"`
 }
 
 // RequestContext represents standard metadata attributes carried across layers

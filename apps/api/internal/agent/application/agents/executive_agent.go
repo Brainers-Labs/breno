@@ -47,13 +47,13 @@ func (a *ExecutiveAgent) Execute(ctx context.Context, task *domain.Task) (*domai
 				"depends_on": []string{"human_approval"},
 			},
 		},
-		"objectives":             "Execute planned task securely with human verification",
-		"dependencies":           []string{"compliance_check", "human_approval", "sync_run"},
-		"estimated_cost":         0.015,
-		"estimated_duration_ms":  300,
-		"confidence":             0.98,
-		"required_approvals":     []string{"human_approval"},
-		"risk_level":             "Medium",
+		"objectives":            "Execute planned task securely with human verification",
+		"dependencies":          []string{"compliance_check", "human_approval", "sync_run"},
+		"estimated_cost":        0.015,
+		"estimated_duration_ms": 300,
+		"confidence":            0.98,
+		"required_approvals":    []string{"human_approval"},
+		"risk_level":            "Medium",
 	}
 	outputBytes, _ := json.Marshal(outputMap)
 

@@ -39,20 +39,20 @@ func RequestID(next http.Handler) http.Handler {
 			_, _ = rand.Read(b)
 			reqID = hex.EncodeToString(b)
 		}
-		
+
 		w.Header().Set("X-Request-ID", reqID)
-		
+
 		// 1. Standard slog logger request context integration
 		ctx := context.WithValue(r.Context(), logger.RequestIDKey, reqID)
-		
+
 		// 2. Custom Application RequestContext abstraction mapping
 		reqCtx := &types.RequestContext{
 			RequestID: reqID,
-			UserID:    r.Header.Get("X-User-ID"), // Stubbed user-id support if present
+			UserID:    r.Header.Get("X-User-ID"),  // Stubbed user-id support if present
 			TraceID:   r.Header.Get("X-Trace-ID"), // Stubbed trace-id support if present
 		}
 		ctx = types.ToContext(ctx, reqCtx)
-		
+
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
@@ -62,12 +62,12 @@ func RequestLogger(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		rw := NewResponseWriterWrapper(w)
-		
+
 		next.ServeHTTP(rw, r)
-		
+
 		duration := time.Since(start)
 		log := logger.WithRequestID(r.Context(), logger.Log())
-		
+
 		log.Info("Request completed",
 			slog.String("method", r.Method),
 			slog.String("path", r.URL.Path),
@@ -101,7 +101,7 @@ func CORS(next http.Handler) http.Handler {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Request-ID, X-User-ID, X-Trace-ID, X-Hackathon-Token")
-		
+
 		if r.Method == "OPTIONS" {
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -116,15 +116,15 @@ func Timeout(duration time.Duration) func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			ctx, cancel := context.WithTimeout(r.Context(), duration)
 			defer cancel()
-			
+
 			r = r.WithContext(ctx)
-			
+
 			done := make(chan struct{})
 			go func() {
 				next.ServeHTTP(w, r)
 				close(done)
 			}()
-			
+
 			select {
 			case <-done:
 				return

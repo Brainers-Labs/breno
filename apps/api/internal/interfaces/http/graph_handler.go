@@ -7,12 +7,12 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/go-chi/chi/v5"
-	"github.com/google/uuid"
 	"company-brain/api/internal/application/dto"
 	appGraph "company-brain/api/internal/application/graph"
 	"company-brain/api/internal/domain/graph"
 	"company-brain/api/internal/shared/response"
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 )
 
 type GraphHandler struct {

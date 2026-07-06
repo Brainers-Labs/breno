@@ -49,10 +49,10 @@ func (s *Store) GetToken(profile string) (string, error) {
 
 func (s *Store) DeleteToken(profile string) error {
 	keyringErr := keyring.Delete(serviceName, profile)
-	
+
 	fallbackPath := s.getFilePath(profile)
 	fileErr := os.Remove(fallbackPath)
-	
+
 	if keyringErr != nil && os.IsNotExist(fileErr) {
 		return keyringErr
 	}

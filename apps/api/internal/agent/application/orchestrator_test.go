@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
 	"company-brain/api/internal/agent/domain"
 	memoryApp "company-brain/api/internal/intelligence/memory/application"
 	memoryDom "company-brain/api/internal/intelligence/memory/domain"
+	"github.com/google/uuid"
 )
 
 // MockAgent implements domain.Agent
@@ -81,7 +81,9 @@ func (r *MockRepo) ListMessages(ctx context.Context, taskID uuid.UUID) ([]*domai
 // MockMemoryRepo implements memoryDom.Repository
 type MockMemoryRepo struct{}
 
-func (r *MockMemoryRepo) SaveRecord(ctx context.Context, rec *memoryDom.MemoryRecord) error { return nil }
+func (r *MockMemoryRepo) SaveRecord(ctx context.Context, rec *memoryDom.MemoryRecord) error {
+	return nil
+}
 func (r *MockMemoryRepo) GetRecord(ctx context.Context, orgID uuid.UUID, layer memoryDom.MemoryLayer, key string) (*memoryDom.MemoryRecord, error) {
 	return nil, nil
 }
@@ -94,14 +96,18 @@ func (r *MockMemoryRepo) DeleteRecord(ctx context.Context, orgID uuid.UUID, laye
 func (r *MockMemoryRepo) ListRecords(ctx context.Context, orgID uuid.UUID, layer memoryDom.MemoryLayer) ([]*memoryDom.MemoryRecord, error) {
 	return nil, nil
 }
-func (r *MockMemoryRepo) SaveDecision(ctx context.Context, d *memoryDom.DecisionMemory) error   { return nil }
+func (r *MockMemoryRepo) SaveDecision(ctx context.Context, d *memoryDom.DecisionMemory) error {
+	return nil
+}
 func (r *MockMemoryRepo) GetDecision(ctx context.Context, orgID uuid.UUID, id uuid.UUID) (*memoryDom.DecisionMemory, error) {
 	return nil, nil
 }
 func (r *MockMemoryRepo) ListDecisions(ctx context.Context, orgID uuid.UUID) ([]*memoryDom.DecisionMemory, error) {
 	return nil, nil
 }
-func (r *MockMemoryRepo) SaveExecution(ctx context.Context, e *memoryDom.ExecutionMemory) error { return nil }
+func (r *MockMemoryRepo) SaveExecution(ctx context.Context, e *memoryDom.ExecutionMemory) error {
+	return nil
+}
 func (r *MockMemoryRepo) ListExecutions(ctx context.Context, orgID uuid.UUID, agentName string) ([]*memoryDom.ExecutionMemory, error) {
 	return nil, nil
 }
@@ -111,7 +117,9 @@ func (r *MockMemoryRepo) SaveConversation(ctx context.Context, c *memoryDom.Conv
 func (r *MockMemoryRepo) GetConversation(ctx context.Context, orgID uuid.UUID, sessionID uuid.UUID) (*memoryDom.ConversationMemory, error) {
 	return nil, nil
 }
-func (r *MockMemoryRepo) SaveSignal(ctx context.Context, s *memoryDom.KnowledgeSignal) error { return nil }
+func (r *MockMemoryRepo) SaveSignal(ctx context.Context, s *memoryDom.KnowledgeSignal) error {
+	return nil
+}
 func (r *MockMemoryRepo) ListSignals(ctx context.Context, orgID uuid.UUID, entityID uuid.UUID) ([]*memoryDom.KnowledgeSignal, error) {
 	return nil, nil
 }

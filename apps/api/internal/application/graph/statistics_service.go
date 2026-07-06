@@ -1,8 +1,8 @@
 package graph
 
 import (
-	"context"
 	"company-brain/api/internal/domain/graph"
+	"context"
 )
 
 type StatisticsService struct {

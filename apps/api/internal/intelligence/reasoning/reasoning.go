@@ -6,21 +6,21 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/google/uuid"
 	"company-brain/api/internal/agent/domain"
+	"github.com/google/uuid"
 )
 
 type Alternative struct {
-	Strategy             string  `json:"strategy"`
-	Score                float64 `json:"score"`
-	Risk                 float64 `json:"risk"`
-	Cost                 float64 `json:"cost"`
-	Time                 float64 `json:"time"`
-	Confidence           float64 `json:"confidence"`
-	Alignment            float64 `json:"alignment"`
-	Rationale            string  `json:"rationale"`
-	EstimatedDifference  float64 `json:"estimated_difference"`
-	AlternativeOutcome   string  `json:"alternative_outcome"`
+	Strategy            string  `json:"strategy"`
+	Score               float64 `json:"score"`
+	Risk                float64 `json:"risk"`
+	Cost                float64 `json:"cost"`
+	Time                float64 `json:"time"`
+	Confidence          float64 `json:"confidence"`
+	Alignment           float64 `json:"alignment"`
+	Rationale           string  `json:"rationale"`
+	EstimatedDifference float64 `json:"estimated_difference"`
+	AlternativeOutcome  string  `json:"alternative_outcome"`
 }
 
 type StrategyEvaluator interface {
@@ -69,8 +69,8 @@ func (e *DefaultStrategyEvaluator) Evaluate(ctx context.Context, problem string,
 }
 
 type ReasoningEngine struct {
-	repo       domain.Repository
-	evaluator  StrategyEvaluator
+	repo      domain.Repository
+	evaluator StrategyEvaluator
 }
 
 func NewReasoningEngine(repo domain.Repository, evaluator StrategyEvaluator) *ReasoningEngine {
@@ -94,9 +94,9 @@ func (re *ReasoningEngine) Reason(ctx context.Context, goalID uuid.UUID, problem
 	if err != nil {
 		// Bypassing dummy check
 		g = &domain.Goal{
-			ID: goalID,
-			OrgID: uuid.New(),
-			Title: "Fallback Goal",
+			ID:     goalID,
+			OrgID:  uuid.New(),
+			Title:  "Fallback Goal",
 			Status: domain.GoalCreated,
 		}
 	}

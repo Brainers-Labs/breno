@@ -18,18 +18,18 @@ func NewNotionProvider() *NotionProvider { return &NotionProvider{} }
 
 func (p *NotionProvider) Manifest() domain.ConnectorManifest {
 	return domain.ConnectorManifest{
-		ProviderName:    "notion",
-		DisplayName:     "Notion",
-		Version:         "1.0.0",
-		APIVersion:      "2022-06-28",
-		SchemaVersion:   "1",
-		Author:          "Company Brain",
-		Description:     "Sync Notion pages, databases, and comments into the knowledge base.",
-		LogoURL:         "https://www.notion.so/images/logo-ios.png",
-		Scopes:          []string{"read_content", "read_user_without_email"},
+		ProviderName:     "notion",
+		DisplayName:      "Notion",
+		Version:          "1.0.0",
+		APIVersion:       "2022-06-28",
+		SchemaVersion:    "1",
+		Author:           "Company Brain",
+		Description:      "Sync Notion pages, databases, and comments into the knowledge base.",
+		LogoURL:          "https://www.notion.so/images/logo-ios.png",
+		Scopes:           []string{"read_content", "read_user_without_email"},
 		SupportedObjects: []string{"documents", "attachments"},
-		RateLimits:      domain.RateLimitConfig{RequestsPerMin: 180, BurstSize: 10},
-		Capabilities:    p.Capabilities(),
+		RateLimits:       domain.RateLimitConfig{RequestsPerMin: 180, BurstSize: 10},
+		Capabilities:     p.Capabilities(),
 	}
 }
 

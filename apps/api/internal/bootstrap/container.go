@@ -96,17 +96,17 @@ func NewContainer(cfg *config.Config) (*Container, error) {
 // Close releases connection pool handles across all datastores
 func (c *Container) Close() {
 	log := logger.Log()
-	
+
 	if c.Redis != nil {
 		log.Info("Releasing Redis connection resources...")
 		c.Redis.Close()
 	}
-	
+
 	if c.Neo4j != nil {
 		log.Info("Releasing Neo4j connection resources...")
 		c.Neo4j.Close()
 	}
-	
+
 	if c.PG != nil {
 		log.Info("Releasing PostgreSQL connection resources...")
 		c.PG.Close()

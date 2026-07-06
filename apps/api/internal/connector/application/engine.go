@@ -8,8 +8,8 @@ import (
 	"math/rand"
 	"time"
 
-	"github.com/google/uuid"
 	"company-brain/api/internal/connector/domain"
+	"github.com/google/uuid"
 )
 
 const (
@@ -161,10 +161,10 @@ func (e *SyncEngine) runSync(
 
 	// Update health record
 	health := &domain.ConnectorHealth{
-		ConnectorID:     connector.ID,
-		LastSuccessSync: &finished,
+		ConnectorID:       connector.ID,
+		LastSuccessSync:   &finished,
 		AverageDurationMS: int(finished.Sub(now).Milliseconds()),
-		UpdatedAt:       time.Now(),
+		UpdatedAt:         time.Now(),
 	}
 	_ = e.repo.SaveHealth(ctx, health)
 

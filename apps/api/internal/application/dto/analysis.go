@@ -2,20 +2,20 @@ package dto
 
 // AnalysisResponse is returned by GET /api/v1/documents/{id}/analysis
 type AnalysisResponse struct {
-	DocumentID        string           `json:"document_id"`
-	JobID             string           `json:"job_id"`
-	Status            string           `json:"status"`
-	Summary           string           `json:"summary"`
-	Entities          []EntityDTO      `json:"entities"`
+	DocumentID        string            `json:"document_id"`
+	JobID             string            `json:"job_id"`
+	Status            string            `json:"status"`
+	Summary           string            `json:"summary"`
+	Entities          []EntityDTO       `json:"entities"`
 	Relationships     []RelationshipDTO `json:"relationships"`
-	EntityCount       int              `json:"entity_count"`
-	RelationshipCount int              `json:"relationship_count"`
-	EvidenceCount     int              `json:"evidence_count"`
-	ConfidenceScore   float64          `json:"confidence_score"`
-	ModelProvider     string           `json:"model_provider"`
-	PromptVersion     string           `json:"prompt_version"`
-	TokensUsed        int              `json:"tokens_used"`
-	ProcessingMs      int64            `json:"processing_ms"`
+	EntityCount       int               `json:"entity_count"`
+	RelationshipCount int               `json:"relationship_count"`
+	EvidenceCount     int               `json:"evidence_count"`
+	ConfidenceScore   float64           `json:"confidence_score"`
+	ModelProvider     string            `json:"model_provider"`
+	PromptVersion     string            `json:"prompt_version"`
+	TokensUsed        int               `json:"tokens_used"`
+	ProcessingMs      int64             `json:"processing_ms"`
 }
 
 // EntityDTO is the public representation of an extracted entity.

@@ -9,13 +9,13 @@ import (
 type EventType string
 
 const (
-	EventMemoryCreated         EventType = "MemoryCreated"
-	EventMemoryUpdated         EventType = "MemoryUpdated"
-	EventMemoryForgotten       EventType = "MemoryForgotten"
-	EventMemoryValidated       EventType = "MemoryValidated"
-	EventMemoryContested       EventType = "MemoryContested"
-	EventMemoryRecalled        EventType = "MemoryRecalled"
-	EventDecisionRecorded      EventType = "DecisionRecorded"
+	EventMemoryCreated          EventType = "MemoryCreated"
+	EventMemoryUpdated          EventType = "MemoryUpdated"
+	EventMemoryForgotten        EventType = "MemoryForgotten"
+	EventMemoryValidated        EventType = "MemoryValidated"
+	EventMemoryContested        EventType = "MemoryContested"
+	EventMemoryRecalled         EventType = "MemoryRecalled"
+	EventDecisionRecorded       EventType = "DecisionRecorded"
 	EventConversationSummarized EventType = "ConversationSummarized"
 )
 

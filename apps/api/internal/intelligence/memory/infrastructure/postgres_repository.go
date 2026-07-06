@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"company-brain/api/internal/intelligence/memory/domain"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"company-brain/api/internal/intelligence/memory/domain"
 )
 
 type PostgresMemoryRepository struct {

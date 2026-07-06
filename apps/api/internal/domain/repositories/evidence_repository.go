@@ -1,8 +1,8 @@
 package repositories
 
 import (
-	"context"
 	"company-brain/api/internal/domain/entities"
+	"context"
 )
 
 type EvidenceRepository interface {

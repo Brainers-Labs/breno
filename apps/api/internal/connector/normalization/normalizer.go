@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
-	"company-brain/api/internal/connector/domain"
 	"company-brain/api/internal/application/sources"
+	"company-brain/api/internal/connector/domain"
 )
 
 // Normalizer converts canonical connector objects into DocumentSource-compatible acquisition requests.

@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/spf13/cobra"
 	"company-brain/cli/internal/auth"
 	"company-brain/cli/internal/config"
+	"github.com/spf13/cobra"
 )
 
 var loginCmd = &cobra.Command{

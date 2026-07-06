@@ -3,9 +3,9 @@ package cmd
 import (
 	"fmt"
 
-	"github.com/spf13/cobra"
 	"company-brain/cli/internal/auth"
 	"company-brain/cli/internal/config"
+	"github.com/spf13/cobra"
 )
 
 var logoutCmd = &cobra.Command{

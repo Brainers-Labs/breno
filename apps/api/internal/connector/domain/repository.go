@@ -121,17 +121,17 @@ type DiscoveryResult struct {
 
 // SyncResult encapsulates the output of a single object-type sync operation.
 type SyncResult struct {
-	ObjectType      string              `json:"object_type"`
-	Documents       []*CanonicalDocument `json:"documents,omitempty"`
-	Messages        []*CanonicalMessage  `json:"messages,omitempty"`
-	WikiPages       []*CanonicalWikiPage `json:"wiki_pages,omitempty"`
-	Issues          []*CanonicalIssue    `json:"issues,omitempty"`
-	Commits         []*CanonicalCommit   `json:"commits,omitempty"`
-	Attachments     []*CanonicalAttachment `json:"attachments,omitempty"`
-	NewCheckpoint   string               `json:"new_checkpoint"`
-	ItemsTotal      int                  `json:"items_total"`
-	ItemsSkipped    int                  `json:"items_skipped"`
-	HasMore         bool                 `json:"has_more"`
+	ObjectType    string                 `json:"object_type"`
+	Documents     []*CanonicalDocument   `json:"documents,omitempty"`
+	Messages      []*CanonicalMessage    `json:"messages,omitempty"`
+	WikiPages     []*CanonicalWikiPage   `json:"wiki_pages,omitempty"`
+	Issues        []*CanonicalIssue      `json:"issues,omitempty"`
+	Commits       []*CanonicalCommit     `json:"commits,omitempty"`
+	Attachments   []*CanonicalAttachment `json:"attachments,omitempty"`
+	NewCheckpoint string                 `json:"new_checkpoint"`
+	ItemsTotal    int                    `json:"items_total"`
+	ItemsSkipped  int                    `json:"items_skipped"`
+	HasMore       bool                   `json:"has_more"`
 }
 
 // WebhookResult captures the outcome of processing a webhook event.

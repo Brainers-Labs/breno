@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/google/uuid"
 	"company-brain/api/internal/domain/graph"
+	"github.com/google/uuid"
 )
 
 type TwinService struct {

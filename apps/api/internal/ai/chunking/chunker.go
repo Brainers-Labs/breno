@@ -33,8 +33,8 @@ type RecursiveChunkerConfig struct {
 
 // DefaultConfig provides safe defaults for the MVP.
 var DefaultConfig = RecursiveChunkerConfig{
-	MaxTokens: 800,  // ~3200 chars — safe for GLM 4k context window
-	Overlap:   100,  // 100 char overlap preserves sentence continuity
+	MaxTokens: 800, // ~3200 chars — safe for GLM 4k context window
+	Overlap:   100, // 100 char overlap preserves sentence continuity
 }
 
 // RecursiveChunker splits text by paragraphs first, then by sentences,

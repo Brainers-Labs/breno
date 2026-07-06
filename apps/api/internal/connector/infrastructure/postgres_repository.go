@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"company-brain/api/internal/connector/domain"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // PostgresConnectorRepository implements domain.ConnectorRepository using PostgreSQL.

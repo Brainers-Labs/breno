@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/google/uuid"
 	"company-brain/api/internal/agent/domain"
 	memoryApp "company-brain/api/internal/intelligence/memory/application"
 	memoryDom "company-brain/api/internal/intelligence/memory/domain"
+	"github.com/google/uuid"
 )
 
 type ReflectionEngine struct {
@@ -27,7 +27,7 @@ func NewReflectionEngine(repo domain.Repository, memory *memoryApp.MemoryEngine)
 func (re *ReflectionEngine) Reflect(ctx context.Context, orgID uuid.UUID, runID uuid.UUID) (*domain.Reflection, error) {
 	// Query steps to determine execution metrics
 	steps, _ := re.repo.ListSteps(ctx, runID)
-	
+
 	failedStepsCount := 0
 	for _, s := range steps {
 		if s.Status == domain.StepFailed {
@@ -91,11 +91,11 @@ func (re *ReflectionEngine) Reflect(ctx context.Context, orgID uuid.UUID, runID 
 
 	// Dispatches Learning Signal payload to the Memory Engine instead of directly mutating memory (Amendment 8)
 	learningPayload := map[string]interface{}{
-		"workflow_run_id":        runID.String(),
-		"execution_accuracy":     executionAccuracy,
-		"prediction_accuracy":    predictionAccuracy,
-		"best_practices":         orgKnowledge["best_practices"],
-		"grounding_score":        groundingScore,
+		"workflow_run_id":     runID.String(),
+		"execution_accuracy":  executionAccuracy,
+		"prediction_accuracy": predictionAccuracy,
+		"best_practices":      orgKnowledge["best_practices"],
+		"grounding_score":     groundingScore,
 	}
 	signalBytes, _ := json.Marshal(learningPayload)
 

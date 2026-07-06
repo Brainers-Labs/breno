@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/google/uuid"
 	"company-brain/api/internal/agent/domain"
+	"github.com/google/uuid"
 )
 
 type PlanningEngine struct {
@@ -104,17 +104,17 @@ func (pe *PlanningEngine) GeneratePlan(ctx context.Context, goalID uuid.UUID, de
 	expBytes, _ := json.Marshal(explainability)
 
 	plan := &domain.Plan{
-		ID:                   uuid.New(),
-		OrgID:                g.OrgID,
-		GoalID:               g.ID,
-		DecisionID:           decisionID,
-		Version:              nextVersion,
-		PlanGraph:            pgBytes,
-		Objectives:           objBytes,
-		Assumptions:          assBytes,
-		Risks:                riskBytes,
-		ExplainabilityNotes:  expBytes,
-		CreatedAt:            time.Now(),
+		ID:                  uuid.New(),
+		OrgID:               g.OrgID,
+		GoalID:              g.ID,
+		DecisionID:          decisionID,
+		Version:             nextVersion,
+		PlanGraph:           pgBytes,
+		Objectives:          objBytes,
+		Assumptions:         assBytes,
+		Risks:               riskBytes,
+		ExplainabilityNotes: expBytes,
+		CreatedAt:           time.Now(),
 	}
 
 	if errSave := pe.repo.SavePlan(ctx, plan); errSave != nil {

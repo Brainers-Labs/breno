@@ -14,7 +14,7 @@ type SuccessEnvelope struct {
 
 // ErrorEnvelope defines the standard error JSON wrapper
 type ErrorEnvelope struct {
-	Success bool       `json:"success"`
+	Success bool         `json:"success"`
 	Error   ErrorDetails `json:"error"`
 }
 
@@ -29,13 +29,13 @@ type ErrorDetails struct {
 func JSON(w http.ResponseWriter, statusCode int, data interface{}, meta interface{}) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(statusCode)
-	
+
 	envelope := SuccessEnvelope{
 		Success: true,
 		Data:    data,
 		Meta:    meta,
 	}
-	
+
 	_ = json.NewEncoder(w).Encode(envelope)
 }
 
@@ -43,7 +43,7 @@ func JSON(w http.ResponseWriter, statusCode int, data interface{}, meta interfac
 func Error(w http.ResponseWriter, statusCode int, code string, message string, details interface{}) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(statusCode)
-	
+
 	envelope := ErrorEnvelope{
 		Success: false,
 		Error: ErrorDetails{
@@ -52,6 +52,6 @@ func Error(w http.ResponseWriter, statusCode int, code string, message string, d
 			Details: details,
 		},
 	}
-	
+
 	_ = json.NewEncoder(w).Encode(envelope)
 }

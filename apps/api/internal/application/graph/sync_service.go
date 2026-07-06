@@ -1,10 +1,10 @@
 package graph
 
 import (
-	"context"
-	"time"
 	"company-brain/api/internal/domain/entities"
 	"company-brain/api/internal/domain/graph"
+	"context"
+	"time"
 )
 
 type SyncService struct {

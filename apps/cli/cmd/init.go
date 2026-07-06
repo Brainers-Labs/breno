@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/spf13/cobra"
 	"company-brain/cli/internal/config"
+	"github.com/spf13/cobra"
 )
 
 var (
@@ -16,9 +16,9 @@ var (
 		Short: "Initialize default profiles configuration",
 		Run: func(cmd *cobra.Command, args []string) {
 			globalCtx.Logger.Println("Running config init")
-			
+
 			cfgManager := globalCtx.Config.(*config.Manager)
-			
+
 			if nonInteractive {
 				// Simply trigger load which writes defaults if config is missing
 				_, _ = cfgManager.Load()
@@ -29,7 +29,7 @@ var (
 			// Interactive mode
 			reader := bufio.NewReader(globalCtx.Stdin)
 			fmt.Println("=== BrainersOS CLI Profile Initializer ===")
-			
+
 			fmt.Print("Enter API Server URL [http://localhost:8080/api/v1]: ")
 			apiURL, _ := reader.ReadString('\n')
 			apiURL = strings.TrimSpace(apiURL)
@@ -61,7 +61,7 @@ var (
 			_ = cfgManager.Set("version", fc.Version)
 			_ = cfgManager.Set("default_profile", fc.DefaultProfile)
 			_ = cfgManager.Set("profiles", fc.Profiles)
-			
+
 			if err := cfgManager.Save(); err != nil {
 				globalCtx.Renderer.Render(nil, fmt.Errorf("failed to save config: %w", err))
 				return

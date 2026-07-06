@@ -5,12 +5,12 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/go-chi/chi/v5"
-	"github.com/google/uuid"
 	"company-brain/api/internal/intelligence/memory/application"
 	"company-brain/api/internal/intelligence/memory/domain"
 	"company-brain/api/internal/shared/response"
 	"company-brain/api/internal/shared/types"
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"sort"
 )
 
@@ -28,7 +28,7 @@ func (h *MemoryHandler) RegisterRoutes(r chi.Router) {
 	r.Post("/recall", h.Recall)
 	r.Post("/forget", h.Forget)
 	r.Post("/reinforce", h.Reinforce)
-	
+
 	r.Route("/decision", func(r chi.Router) {
 		r.Post("/", h.RecordDecision)
 		r.Get("/", h.ListDecisions)

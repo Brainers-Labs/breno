@@ -3,8 +3,8 @@ package cmd
 import (
 	"fmt"
 
-	"github.com/spf13/cobra"
 	"company-brain/cli/internal/config"
+	"github.com/spf13/cobra"
 )
 
 var (
@@ -26,10 +26,10 @@ var (
 
 			// Format list as table
 			type profileRow struct {
-				Name    string `json:"name"`
-				Active  string `json:"active"`
-				APIURL  string `json:"api_url"`
-				OrgID   string `json:"org_id"`
+				Name   string `json:"name"`
+				Active string `json:"active"`
+				APIURL string `json:"api_url"`
+				OrgID  string `json:"org_id"`
 			}
 
 			var rows []profileRow

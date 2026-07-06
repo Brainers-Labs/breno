@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
 	"company-brain/api/internal/agent/domain"
-	"company-brain/api/internal/intelligence/reflection"
 	memoryApp "company-brain/api/internal/intelligence/memory/application"
 	memoryDom "company-brain/api/internal/intelligence/memory/domain"
+	"company-brain/api/internal/intelligence/reflection"
+	"github.com/google/uuid"
 )
 
 type mockAgentRepo struct {
@@ -33,7 +33,9 @@ func (m *mockAgentRepo) SaveMessage(ctx context.Context, msg *domain.AgentMessag
 func (m *mockAgentRepo) ListMessages(ctx context.Context, taskID uuid.UUID) ([]*domain.AgentMessage, error) {
 	return nil, nil
 }
-func (m *mockAgentRepo) SaveTemplate(ctx context.Context, t *domain.WorkflowTemplate) error { return nil }
+func (m *mockAgentRepo) SaveTemplate(ctx context.Context, t *domain.WorkflowTemplate) error {
+	return nil
+}
 func (m *mockAgentRepo) GetTemplate(ctx context.Context, orgID uuid.UUID, id uuid.UUID) (*domain.WorkflowTemplate, error) {
 	return nil, nil
 }
@@ -155,20 +157,49 @@ func (m *mockAgentRepo) GetReflectionByRun(ctx context.Context, orgID uuid.UUID,
 }
 
 type mockMemoryRepo struct{}
-func (mr *mockMemoryRepo) SaveRecord(ctx context.Context, r *memoryDom.MemoryRecord) error { return nil }
-func (mr *mockMemoryRepo) GetRecord(ctx context.Context, orgID uuid.UUID, layer memoryDom.MemoryLayer, key string) (*memoryDom.MemoryRecord, error) { return nil, nil }
-func (mr *mockMemoryRepo) GetRecordByID(ctx context.Context, id uuid.UUID) (*memoryDom.MemoryRecord, error) { return nil, nil }
-func (mr *mockMemoryRepo) DeleteRecord(ctx context.Context, orgID uuid.UUID, layer memoryDom.MemoryLayer, key string) error { return nil }
-func (mr *mockMemoryRepo) ListRecords(ctx context.Context, orgID uuid.UUID, layer memoryDom.MemoryLayer) ([]*memoryDom.MemoryRecord, error) { return nil, nil }
-func (mr *mockMemoryRepo) SaveDecision(ctx context.Context, d *memoryDom.DecisionMemory) error { return nil }
-func (mr *mockMemoryRepo) GetDecision(ctx context.Context, orgID uuid.UUID, id uuid.UUID) (*memoryDom.DecisionMemory, error) { return nil, nil }
-func (mr *mockMemoryRepo) ListDecisions(ctx context.Context, orgID uuid.UUID) ([]*memoryDom.DecisionMemory, error) { return nil, nil }
-func (mr *mockMemoryRepo) SaveExecution(ctx context.Context, e *memoryDom.ExecutionMemory) error { return nil }
-func (mr *mockMemoryRepo) ListExecutions(ctx context.Context, orgID uuid.UUID, agentName string) ([]*memoryDom.ExecutionMemory, error) { return nil, nil }
-func (mr *mockMemoryRepo) SaveConversation(ctx context.Context, c *memoryDom.ConversationMemory) error { return nil }
-func (mr *mockMemoryRepo) GetConversation(ctx context.Context, orgID uuid.UUID, sessionID uuid.UUID) (*memoryDom.ConversationMemory, error) { return nil, nil }
-func (mr *mockMemoryRepo) SaveSignal(ctx context.Context, s *memoryDom.KnowledgeSignal) error { return nil }
-func (mr *mockMemoryRepo) ListSignals(ctx context.Context, orgID uuid.UUID, entityID uuid.UUID) ([]*memoryDom.KnowledgeSignal, error) { return nil, nil }
+
+func (mr *mockMemoryRepo) SaveRecord(ctx context.Context, r *memoryDom.MemoryRecord) error {
+	return nil
+}
+func (mr *mockMemoryRepo) GetRecord(ctx context.Context, orgID uuid.UUID, layer memoryDom.MemoryLayer, key string) (*memoryDom.MemoryRecord, error) {
+	return nil, nil
+}
+func (mr *mockMemoryRepo) GetRecordByID(ctx context.Context, id uuid.UUID) (*memoryDom.MemoryRecord, error) {
+	return nil, nil
+}
+func (mr *mockMemoryRepo) DeleteRecord(ctx context.Context, orgID uuid.UUID, layer memoryDom.MemoryLayer, key string) error {
+	return nil
+}
+func (mr *mockMemoryRepo) ListRecords(ctx context.Context, orgID uuid.UUID, layer memoryDom.MemoryLayer) ([]*memoryDom.MemoryRecord, error) {
+	return nil, nil
+}
+func (mr *mockMemoryRepo) SaveDecision(ctx context.Context, d *memoryDom.DecisionMemory) error {
+	return nil
+}
+func (mr *mockMemoryRepo) GetDecision(ctx context.Context, orgID uuid.UUID, id uuid.UUID) (*memoryDom.DecisionMemory, error) {
+	return nil, nil
+}
+func (mr *mockMemoryRepo) ListDecisions(ctx context.Context, orgID uuid.UUID) ([]*memoryDom.DecisionMemory, error) {
+	return nil, nil
+}
+func (mr *mockMemoryRepo) SaveExecution(ctx context.Context, e *memoryDom.ExecutionMemory) error {
+	return nil
+}
+func (mr *mockMemoryRepo) ListExecutions(ctx context.Context, orgID uuid.UUID, agentName string) ([]*memoryDom.ExecutionMemory, error) {
+	return nil, nil
+}
+func (mr *mockMemoryRepo) SaveConversation(ctx context.Context, c *memoryDom.ConversationMemory) error {
+	return nil
+}
+func (mr *mockMemoryRepo) GetConversation(ctx context.Context, orgID uuid.UUID, sessionID uuid.UUID) (*memoryDom.ConversationMemory, error) {
+	return nil, nil
+}
+func (mr *mockMemoryRepo) SaveSignal(ctx context.Context, s *memoryDom.KnowledgeSignal) error {
+	return nil
+}
+func (mr *mockMemoryRepo) ListSignals(ctx context.Context, orgID uuid.UUID, entityID uuid.UUID) ([]*memoryDom.KnowledgeSignal, error) {
+	return nil, nil
+}
 func (mr *mockMemoryRepo) ApplyTimeDecay(ctx context.Context, halfLifeDays float64) error { return nil }
 
 func TestDeliberativeReasoningAndReflection(t *testing.T) {
@@ -233,7 +264,7 @@ func TestDeliberativeReasoningAndReflection(t *testing.T) {
 	if ref.ExecutionAccuracy != 1.0 {
 		t.Errorf("expected execution accuracy 1.0, got %f", ref.ExecutionAccuracy)
 	}
-	
+
 	var cf map[string]interface{}
 	_ = json.Unmarshal(ref.CounterfactualAnalysis, &cf)
 	if cf["chosen_strategy"] != "Balanced" {

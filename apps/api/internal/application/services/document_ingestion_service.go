@@ -9,7 +9,6 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/google/uuid"
 	"company-brain/api/internal/application/dto"
 	"company-brain/api/internal/application/sources"
 	"company-brain/api/internal/application/validators"
@@ -18,21 +17,22 @@ import (
 	"company-brain/api/internal/infrastructure/extractor"
 	"company-brain/api/internal/infrastructure/storage"
 	"company-brain/api/internal/security"
+	"github.com/google/uuid"
 )
 
 // DocumentIngestionService orchestrates the full document acquisition pipeline.
 // It delegates each responsibility to a focused sub-service.
 type DocumentIngestionService struct {
-	docRepo         repositories.DocumentRepository
-	evRepo          repositories.EvidenceRepository
-	validationSvc   *DocumentValidationService
-	dupSvc          *DuplicateDetectionService
-	metaSvc         *MetadataService
-	jobSvc          *ProcessingJobService
-	extractorReg    extractor.Registry
-	storageSvc      storage.Storage
-	scanner         security.Scanner
-	log             *slog.Logger
+	docRepo       repositories.DocumentRepository
+	evRepo        repositories.EvidenceRepository
+	validationSvc *DocumentValidationService
+	dupSvc        *DuplicateDetectionService
+	metaSvc       *MetadataService
+	jobSvc        *ProcessingJobService
+	extractorReg  extractor.Registry
+	storageSvc    storage.Storage
+	scanner       security.Scanner
+	log           *slog.Logger
 }
 
 func NewDocumentIngestionService(

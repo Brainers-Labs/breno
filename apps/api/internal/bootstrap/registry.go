@@ -15,6 +15,6 @@ func NewServiceRegistry(cfg *config.Config, container *Container) *ServiceRegist
 	// Here we will wire concrete infrastructure implementations into service constructors:
 	// repo := postgres.NewDocumentRepository(container.DB)
 	// service := services.NewIngestionService(repo, ...)
-	
+
 	return &ServiceRegistry{}
 }

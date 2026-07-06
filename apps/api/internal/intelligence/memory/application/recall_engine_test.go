@@ -4,8 +4,8 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/google/uuid"
 	"company-brain/api/internal/intelligence/memory/domain"
+	"github.com/google/uuid"
 )
 
 func TestRecallEngineRanking(t *testing.T) {

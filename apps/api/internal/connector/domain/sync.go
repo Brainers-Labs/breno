@@ -45,58 +45,58 @@ type SyncLog struct {
 
 // CanonicalDocument is the normalized document form before entering the ingestion pipeline.
 type CanonicalDocument struct {
-	ExternalID   string            `json:"external_id"`
-	Title        string            `json:"title"`
-	Content      string            `json:"content"`
-	ContentType  string            `json:"content_type"`
-	Size         int64             `json:"size"`
-	SourceURL    string            `json:"source_url"`
-	Author       string            `json:"author"`
-	Tags         []string          `json:"tags"`
-	Metadata     map[string]string `json:"metadata"`
-	CreatedAt    time.Time         `json:"created_at"`
-	UpdatedAt    time.Time         `json:"updated_at"`
+	ExternalID  string            `json:"external_id"`
+	Title       string            `json:"title"`
+	Content     string            `json:"content"`
+	ContentType string            `json:"content_type"`
+	Size        int64             `json:"size"`
+	SourceURL   string            `json:"source_url"`
+	Author      string            `json:"author"`
+	Tags        []string          `json:"tags"`
+	Metadata    map[string]string `json:"metadata"`
+	CreatedAt   time.Time         `json:"created_at"`
+	UpdatedAt   time.Time         `json:"updated_at"`
 }
 
 // CanonicalMessage represents a normalised communication artefact (Slack, Teams, email).
 type CanonicalMessage struct {
-	ExternalID  string            `json:"external_id"`
-	ChannelID   string            `json:"channel_id"`
-	AuthorID    string            `json:"author_id"`
-	AuthorName  string            `json:"author_name"`
-	Content     string            `json:"content"`
-	ThreadID    *string           `json:"thread_id,omitempty"`
-	Reactions   []string          `json:"reactions"`
-	Metadata    map[string]string `json:"metadata"`
-	Timestamp   time.Time         `json:"timestamp"`
+	ExternalID string            `json:"external_id"`
+	ChannelID  string            `json:"channel_id"`
+	AuthorID   string            `json:"author_id"`
+	AuthorName string            `json:"author_name"`
+	Content    string            `json:"content"`
+	ThreadID   *string           `json:"thread_id,omitempty"`
+	Reactions  []string          `json:"reactions"`
+	Metadata   map[string]string `json:"metadata"`
+	Timestamp  time.Time         `json:"timestamp"`
 }
 
 // CanonicalWikiPage represents a normalized documentation page (Notion, Confluence).
 type CanonicalWikiPage struct {
-	ExternalID   string            `json:"external_id"`
-	ParentID     *string           `json:"parent_id,omitempty"`
-	Title        string            `json:"title"`
-	Content      string            `json:"content"`
-	SpaceKey     string            `json:"space_key"`
-	AuthorID     string            `json:"author_id"`
-	Metadata     map[string]string `json:"metadata"`
-	CreatedAt    time.Time         `json:"created_at"`
-	UpdatedAt    time.Time         `json:"updated_at"`
+	ExternalID string            `json:"external_id"`
+	ParentID   *string           `json:"parent_id,omitempty"`
+	Title      string            `json:"title"`
+	Content    string            `json:"content"`
+	SpaceKey   string            `json:"space_key"`
+	AuthorID   string            `json:"author_id"`
+	Metadata   map[string]string `json:"metadata"`
+	CreatedAt  time.Time         `json:"created_at"`
+	UpdatedAt  time.Time         `json:"updated_at"`
 }
 
 // CanonicalIssue represents a normalized project management issue (Jira, Linear, GitHub Issues).
 type CanonicalIssue struct {
-	ExternalID   string            `json:"external_id"`
-	Title        string            `json:"title"`
-	Description  string            `json:"description"`
-	Status       string            `json:"status"`
-	Priority     string            `json:"priority"`
-	AssigneeID   *string           `json:"assignee_id,omitempty"`
-	ReporterID   string            `json:"reporter_id"`
-	Labels       []string          `json:"labels"`
-	Metadata     map[string]string `json:"metadata"`
-	CreatedAt    time.Time         `json:"created_at"`
-	UpdatedAt    time.Time         `json:"updated_at"`
+	ExternalID  string            `json:"external_id"`
+	Title       string            `json:"title"`
+	Description string            `json:"description"`
+	Status      string            `json:"status"`
+	Priority    string            `json:"priority"`
+	AssigneeID  *string           `json:"assignee_id,omitempty"`
+	ReporterID  string            `json:"reporter_id"`
+	Labels      []string          `json:"labels"`
+	Metadata    map[string]string `json:"metadata"`
+	CreatedAt   time.Time         `json:"created_at"`
+	UpdatedAt   time.Time         `json:"updated_at"`
 }
 
 // CanonicalCommit represents a normalized source control commit (GitHub, GitLab).

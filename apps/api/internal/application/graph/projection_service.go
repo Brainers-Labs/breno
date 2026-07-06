@@ -1,10 +1,10 @@
 package graph
 
 import (
-	"context"
-	"log/slog"
 	"company-brain/api/internal/domain/entities"
 	"company-brain/api/internal/domain/repositories"
+	"context"
+	"log/slog"
 )
 
 type ProjectionService struct {

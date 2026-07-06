@@ -1,8 +1,8 @@
 package graph_test
 
 import (
-	"testing"
 	"company-brain/api/internal/application/graph"
+	"testing"
 )
 
 func TestSimpleCanonicalizer(t *testing.T) {

@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
 	"company-brain/api/internal/domain/entities"
 	"company-brain/api/internal/domain/graph"
+	"github.com/google/uuid"
 )
 
 type mockGraphRepo struct {

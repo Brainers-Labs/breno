@@ -77,7 +77,7 @@ func (tr *TerminalRenderer) RenderTree(title string, nodes []string, leaves map[
 			leafPrefix = "    "
 		}
 		fmt.Fprintf(tr.out, "%s%s%s\n", nodePrefix, ColorBold, node)
-		
+
 		subNodes, hasSub := leaves[node]
 		if hasSub {
 			for j, sub := range subNodes {

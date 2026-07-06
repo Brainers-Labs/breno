@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
+	"company-brain/api/internal/agent/domain"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"company-brain/api/internal/agent/domain"
 )
 
 type PostgresAgentRepository struct {
@@ -642,4 +642,3 @@ func (r *PostgresAgentRepository) GetReflectionByRun(ctx context.Context, orgID 
 	}
 	return list, nil
 }
-

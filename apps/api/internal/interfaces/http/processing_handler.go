@@ -4,11 +4,11 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/go-chi/chi/v5"
 	"company-brain/api/internal/application/dto"
 	"company-brain/api/internal/application/services"
 	"company-brain/api/internal/domain/repositories"
 	"company-brain/api/internal/shared/response"
+	"github.com/go-chi/chi/v5"
 )
 
 // ProcessingHandler exposes AI processing control and result endpoints.

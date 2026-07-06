@@ -25,7 +25,7 @@ func NewWorkerPool(engine *MemoryEngine, log *slog.Logger) *WorkerPool {
 
 func (w *WorkerPool) Start() {
 	w.log.Info("Starting Intelligence Memory background workers...")
-	
+
 	// Start Daily Decay worker (runs every 24 hours)
 	go w.runDecayWorker()
 }

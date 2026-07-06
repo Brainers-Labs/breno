@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/google/uuid"
 	"company-brain/api/internal/agent/domain"
 	memoryApp "company-brain/api/internal/intelligence/memory/application"
 	memoryDom "company-brain/api/internal/intelligence/memory/domain"
+	"github.com/google/uuid"
 )
 
 type Orchestrator struct {
@@ -38,15 +38,15 @@ func (o *Orchestrator) SubmitTask(ctx context.Context, orgID uuid.UUID, agentNam
 
 	now := time.Now()
 	t := &domain.Task{
-		ID:         uuid.New(),
-		OrgID:      orgID,
-		AgentName:  agentName,
-		Goal:       goal,
-		Inputs:     inputs,
-		Outputs:    json.RawMessage("{}"),
-		Status:     domain.StatusPending,
-		CreatedAt:  now,
-		UpdatedAt:  now,
+		ID:        uuid.New(),
+		OrgID:     orgID,
+		AgentName: agentName,
+		Goal:      goal,
+		Inputs:    inputs,
+		Outputs:   json.RawMessage("{}"),
+		Status:    domain.StatusPending,
+		CreatedAt: now,
+		UpdatedAt: now,
 	}
 
 	if errSave := o.repo.SaveTask(ctx, t); errSave != nil {

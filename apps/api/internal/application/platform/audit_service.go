@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/google/uuid"
 	"company-brain/api/internal/infrastructure/database/postgres"
 	"company-brain/api/internal/shared/types"
+	"github.com/google/uuid"
 )
 
 type AuditService struct {

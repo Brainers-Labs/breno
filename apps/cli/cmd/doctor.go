@@ -3,9 +3,9 @@ package cmd
 import (
 	"fmt"
 
-	"github.com/spf13/cobra"
 	"company-brain/cli/internal/doctor"
 	"company-brain/cli/internal/renderer"
+	"github.com/spf13/cobra"
 )
 
 type diagnosticRows []doctor.DiagnosticResult

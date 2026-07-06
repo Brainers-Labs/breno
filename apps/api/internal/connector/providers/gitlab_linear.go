@@ -18,18 +18,18 @@ func NewGitLabProvider() *GitLabProvider { return &GitLabProvider{} }
 
 func (p *GitLabProvider) Manifest() domain.ConnectorManifest {
 	return domain.ConnectorManifest{
-		ProviderName:    "gitlab",
-		DisplayName:     "GitLab",
-		Version:         "1.0.0",
-		APIVersion:      "v4",
-		SchemaVersion:   "1",
-		Author:          "Company Brain",
-		Description:     "Sync GitLab repositories, merge requests, issues, and wiki pages.",
-		LogoURL:         "https://about.gitlab.com/images/press/logo/png/gitlab-icon-rgb.png",
-		Scopes:          []string{"read_api", "read_repository"},
+		ProviderName:     "gitlab",
+		DisplayName:      "GitLab",
+		Version:          "1.0.0",
+		APIVersion:       "v4",
+		SchemaVersion:    "1",
+		Author:           "Company Brain",
+		Description:      "Sync GitLab repositories, merge requests, issues, and wiki pages.",
+		LogoURL:          "https://about.gitlab.com/images/press/logo/png/gitlab-icon-rgb.png",
+		Scopes:           []string{"read_api", "read_repository"},
 		SupportedObjects: []string{"repositories", "issues", "documents"},
-		RateLimits:      domain.RateLimitConfig{RequestsPerMin: 60, BurstSize: 10},
-		Capabilities:    p.Capabilities(),
+		RateLimits:       domain.RateLimitConfig{RequestsPerMin: 60, BurstSize: 10},
+		Capabilities:     p.Capabilities(),
 	}
 }
 
@@ -86,18 +86,18 @@ func NewLinearProvider() *LinearProvider { return &LinearProvider{} }
 
 func (p *LinearProvider) Manifest() domain.ConnectorManifest {
 	return domain.ConnectorManifest{
-		ProviderName:    "linear",
-		DisplayName:     "Linear",
-		Version:         "1.0.0",
-		APIVersion:      "graphql",
-		SchemaVersion:   "1",
-		Author:          "Company Brain",
-		Description:     "Sync Linear issues, projects, and team cycles into the knowledge base.",
-		LogoURL:         "https://linear.app/favicon.ico",
-		Scopes:          []string{"read"},
+		ProviderName:     "linear",
+		DisplayName:      "Linear",
+		Version:          "1.0.0",
+		APIVersion:       "graphql",
+		SchemaVersion:    "1",
+		Author:           "Company Brain",
+		Description:      "Sync Linear issues, projects, and team cycles into the knowledge base.",
+		LogoURL:          "https://linear.app/favicon.ico",
+		Scopes:           []string{"read"},
 		SupportedObjects: []string{"issues"},
-		RateLimits:      domain.RateLimitConfig{RequestsPerMin: 120, BurstSize: 20},
-		Capabilities:    p.Capabilities(),
+		RateLimits:       domain.RateLimitConfig{RequestsPerMin: 120, BurstSize: 20},
+		Capabilities:     p.Capabilities(),
 	}
 }
 

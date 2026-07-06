@@ -1,9 +1,9 @@
 package graph
 
 import (
+	"company-brain/api/internal/domain/entities"
 	"context"
 	"time"
-	"company-brain/api/internal/domain/entities"
 )
 
 type Repository interface {
@@ -47,15 +47,15 @@ type ProjectionVersion struct {
 }
 
 type Statistics struct {
-	TotalEntities           int64            `json:"total_entities"`
-	TotalRelationships      int64            `json:"total_relationships"`
-	AverageNodeDegree       float64          `json:"average_node_degree"`
-	ConnectedComponents     int64            `json:"connected_components"`
-	IsolatedNodes           int64            `json:"isolated_nodes"`
-	GraphDensity            float64          `json:"graph_density"`
-	LargestEntityType       string           `json:"largest_entity_type"`
-	LargestRelationshipType string           `json:"largest_relationship_type"`
-	AverageEvidencePerNode  float64          `json:"average_evidence_per_node"`
-	ProcessingSuccessRate   float64          `json:"processing_success_rate"`
-	DocumentsProcessed      int64            `json:"documents_processed"`
+	TotalEntities           int64   `json:"total_entities"`
+	TotalRelationships      int64   `json:"total_relationships"`
+	AverageNodeDegree       float64 `json:"average_node_degree"`
+	ConnectedComponents     int64   `json:"connected_components"`
+	IsolatedNodes           int64   `json:"isolated_nodes"`
+	GraphDensity            float64 `json:"graph_density"`
+	LargestEntityType       string  `json:"largest_entity_type"`
+	LargestRelationshipType string  `json:"largest_relationship_type"`
+	AverageEvidencePerNode  float64 `json:"average_evidence_per_node"`
+	ProcessingSuccessRate   float64 `json:"processing_success_rate"`
+	DocumentsProcessed      int64   `json:"documents_processed"`
 }

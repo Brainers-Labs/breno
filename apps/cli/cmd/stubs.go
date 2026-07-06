@@ -3,8 +3,8 @@ package cmd
 import (
 	"fmt"
 
-	"github.com/spf13/cobra"
 	"company-brain/cli/internal/shell"
+	"github.com/spf13/cobra"
 )
 
 var shellCmd = &cobra.Command{
@@ -43,7 +43,6 @@ func init() {
 	rootCmd.AddCommand(createStubCommand("serve", "Start the BrainersOS Model Context Protocol (MCP) server"))
 	rootCmd.AddCommand(createStubCommand("benchmark", "Run performance profiling benchmarks"))
 	rootCmd.AddCommand(createStubCommand("update", "Check, download, and install CLI tool updates"))
-
 
 	// Connector Subcommands
 	connectorCmd := &cobra.Command{Use: "connector", Short: "Configure and inspect enterprise software connectors"}

@@ -116,18 +116,18 @@ type ExecutionAction struct {
 }
 
 type ExecutionMemory struct {
-	ID              uuid.UUID           `json:"id"`
-	OrgID           uuid.UUID           `json:"org_id"`
-	AgentName       string              `json:"agent_name"`
-	ActionTaken     string              `json:"action_taken"`
-	Status          string              `json:"status"`
-	Goal            string              `json:"goal"`
-	Plan            []ExecutionPlanStep `json:"plan,omitempty"`
-	Actions         []ExecutionAction   `json:"actions,omitempty"`
-	Results         json.RawMessage     `json:"results,omitempty"`
-	Failures        []string            `json:"failures,omitempty"`
-	Retries         int                 `json:"retries"`
-	DurationMS      int                 `json:"duration_ms"`
-	Cost            float64             `json:"cost"`
-	CreatedAt       time.Time           `json:"created_at"`
+	ID          uuid.UUID           `json:"id"`
+	OrgID       uuid.UUID           `json:"org_id"`
+	AgentName   string              `json:"agent_name"`
+	ActionTaken string              `json:"action_taken"`
+	Status      string              `json:"status"`
+	Goal        string              `json:"goal"`
+	Plan        []ExecutionPlanStep `json:"plan,omitempty"`
+	Actions     []ExecutionAction   `json:"actions,omitempty"`
+	Results     json.RawMessage     `json:"results,omitempty"`
+	Failures    []string            `json:"failures,omitempty"`
+	Retries     int                 `json:"retries"`
+	DurationMS  int                 `json:"duration_ms"`
+	Cost        float64             `json:"cost"`
+	CreatedAt   time.Time           `json:"created_at"`
 }

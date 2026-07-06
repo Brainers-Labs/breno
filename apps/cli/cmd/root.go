@@ -7,12 +7,12 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/spf13/cobra"
 	"company-brain/cli/internal/auth"
 	"company-brain/cli/internal/client"
 	"company-brain/cli/internal/config"
 	"company-brain/cli/internal/context"
 	"company-brain/cli/internal/output"
+	"github.com/spf13/cobra"
 )
 
 var (

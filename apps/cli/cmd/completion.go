@@ -39,7 +39,7 @@ PowerShell:
 	ValidArgs: []string{"bash", "zsh", "fish", "powershell"},
 	Run: func(cmd *cobra.Command, args []string) {
 		globalCtx.Logger.Println("Running completion command for " + args[0])
-		
+
 		switch args[0] {
 		case "bash":
 			_ = rootCmd.GenBashCompletion(os.Stdout)

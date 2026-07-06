@@ -5,16 +5,16 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/go-chi/chi/v5"
-	"github.com/google/uuid"
 	"company-brain/api/internal/agent/application"
 	"company-brain/api/internal/agent/domain"
-	reasoningApp "company-brain/api/internal/intelligence/reasoning"
-	planningApp "company-brain/api/internal/intelligence/planning"
 	decisionApp "company-brain/api/internal/intelligence/decision"
+	planningApp "company-brain/api/internal/intelligence/planning"
+	reasoningApp "company-brain/api/internal/intelligence/reasoning"
 	reflectionApp "company-brain/api/internal/intelligence/reflection"
 	"company-brain/api/internal/shared/response"
 	"company-brain/api/internal/shared/types"
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 )
 
 type AgentHandler struct {
@@ -84,7 +84,7 @@ func (h *AgentHandler) ListAgents(w http.ResponseWriter, r *http.Request) {
 	}
 
 	agents := h.orchestrator.GetRegistry().List()
-	
+
 	type agentResp struct {
 		Name string `json:"name"`
 		Role string `json:"role"`

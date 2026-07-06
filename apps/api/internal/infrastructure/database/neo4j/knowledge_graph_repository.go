@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 	"company-brain/api/internal/domain/entities"
 	"company-brain/api/internal/domain/repositories"
 	"company-brain/api/internal/infrastructure/database/neo4j/cypher"
+	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
 
 type KnowledgeGraphRepositoryImpl struct {

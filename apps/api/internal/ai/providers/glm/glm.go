@@ -14,11 +14,11 @@ import (
 )
 
 const (
-	defaultBaseURL   = "https://open.bigmodel.cn/api/paas/v4"
-	defaultModel     = "glm-4-flash"
-	defaultTimeout   = 60 * time.Second
-	maxRetries       = 3
-	baseBackoffMs    = 500
+	defaultBaseURL = "https://open.bigmodel.cn/api/paas/v4"
+	defaultModel   = "glm-4-flash"
+	defaultTimeout = 60 * time.Second
+	maxRetries     = 3
+	baseBackoffMs  = 500
 )
 
 // Config holds provider-specific configuration for GLM.
@@ -58,10 +58,10 @@ func (p *Provider) Name() string {
 
 // chatRequest mirrors the OpenAI-compatible request format used by ZhipuAI.
 type chatRequest struct {
-	Model       string        `json:"model"`
-	Messages    []chatMessage `json:"messages"`
-	MaxTokens   int           `json:"max_tokens,omitempty"`
-	Temperature float64       `json:"temperature,omitempty"`
+	Model       string          `json:"model"`
+	Messages    []chatMessage   `json:"messages"`
+	MaxTokens   int             `json:"max_tokens,omitempty"`
+	Temperature float64         `json:"temperature,omitempty"`
 	ResponseFmt *responseFormat `json:"response_format,omitempty"`
 }
 

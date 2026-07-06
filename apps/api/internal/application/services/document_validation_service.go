@@ -3,8 +3,8 @@ package services
 import (
 	"fmt"
 
-	"company-brain/api/internal/application/validators"
 	"company-brain/api/internal/application/sources"
+	"company-brain/api/internal/application/validators"
 )
 
 // DocumentValidationService validates document acquisition requests before ingestion

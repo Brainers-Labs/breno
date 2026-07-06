@@ -7,11 +7,11 @@ import (
 	"strings"
 	"time"
 
-	driver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 	"company-brain/api/internal/infrastructure/database/neo4j"
 	"company-brain/api/internal/infrastructure/database/postgres"
 	"company-brain/api/internal/infrastructure/database/redis"
 	"company-brain/api/internal/shared/response"
+	driver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
 
 type DependencyStatus struct {
@@ -61,7 +61,7 @@ func (h *HealthHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if h.pg != nil {
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()
-		
+
 		start := time.Now()
 		err := h.pg.Ping(ctx)
 		duration := time.Since(start)

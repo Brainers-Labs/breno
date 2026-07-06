@@ -8,11 +8,11 @@ import (
 	"sync"
 	"time"
 
+	appEvents "company-brain/api/internal/events"
+	"company-brain/api/internal/shared/response"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
-	appEvents "company-brain/api/internal/events"
-	"company-brain/api/internal/shared/response"
 )
 
 type EventHandler struct {

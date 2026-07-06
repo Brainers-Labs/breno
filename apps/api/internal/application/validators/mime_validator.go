@@ -7,8 +7,8 @@ import (
 )
 
 var supportedMIMETypes = map[string]bool{
-	"text/plain":    true,
-	"text/markdown": true,
+	"text/plain":      true,
+	"text/markdown":   true,
 	"text/x-markdown": true,
 	"application/pdf": true,
 	"application/vnd.openxmlformats-officedocument.wordprocessingml.document": true,

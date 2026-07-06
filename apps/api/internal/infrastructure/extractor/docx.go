@@ -69,7 +69,7 @@ func (e *DocxExtractor) Extract(ctx context.Context, file io.Reader) (ExtractedD
 			paragraph := string(match[1])
 			textBuilder.WriteString(paragraph)
 			textBuilder.WriteString(" ")
-			
+
 			charCount += len(paragraph)
 			wordCount += len(strings.Fields(paragraph))
 		}

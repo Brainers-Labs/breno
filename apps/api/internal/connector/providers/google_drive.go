@@ -19,28 +19,28 @@ func NewGoogleDriveProvider() *GoogleDriveProvider { return &GoogleDriveProvider
 
 func (p *GoogleDriveProvider) Manifest() domain.ConnectorManifest {
 	return domain.ConnectorManifest{
-		ProviderName:    "google_drive",
-		DisplayName:     "Google Drive",
-		Version:         "1.0.0",
-		APIVersion:      "v3",
-		SchemaVersion:   "1",
-		Author:          "Company Brain",
-		Description:     "Sync documents, spreadsheets, and presentations from Google Drive.",
-		LogoURL:         "https://ssl.gstatic.com/images/branding/product/1x/drive_2020q4_48dp.png",
-		Scopes:          []string{"https://www.googleapis.com/auth/drive.readonly"},
+		ProviderName:     "google_drive",
+		DisplayName:      "Google Drive",
+		Version:          "1.0.0",
+		APIVersion:       "v3",
+		SchemaVersion:    "1",
+		Author:           "Company Brain",
+		Description:      "Sync documents, spreadsheets, and presentations from Google Drive.",
+		LogoURL:          "https://ssl.gstatic.com/images/branding/product/1x/drive_2020q4_48dp.png",
+		Scopes:           []string{"https://www.googleapis.com/auth/drive.readonly"},
 		SupportedObjects: []string{"documents", "attachments"},
-		RateLimits:      domain.RateLimitConfig{RequestsPerMin: 300, RequestsPerDay: 1000000, BurstSize: 50},
-		Capabilities:    p.Capabilities(),
+		RateLimits:       domain.RateLimitConfig{RequestsPerMin: 300, RequestsPerDay: 1000000, BurstSize: 50},
+		Capabilities:     p.Capabilities(),
 	}
 }
 
 func (p *GoogleDriveProvider) Capabilities() domain.ConnectorCapabilities {
 	return domain.ConnectorCapabilities{
-		SupportsOAuth:       true,
-		SupportsPolling:     true,
-		SupportsWebhook:     true,
-		SupportsIncremental: true,
-		SupportsAttachments: true,
+		SupportsOAuth:        true,
+		SupportsPolling:      true,
+		SupportsWebhook:      true,
+		SupportsIncremental:  true,
+		SupportsAttachments:  true,
 		SupportsDeleteEvents: true,
 	}
 }
