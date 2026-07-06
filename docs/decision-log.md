@@ -41,3 +41,13 @@ This document serves as the running engineering journal for the Company Brain pr
 * **Reason**: Probabilistic resolution is highly prone to false merges at start-up scale and is slow to debug.
 * **Alternatives Considered**: ML-based cosine similarity clustering. Rejected for MVP simplicity.
 * **Impact**: Guarantees a reliable, predictable node network. Simplifies manual verification for judges.
+
+### [DEC-003]: Removing the Embedded `graphify` Gitlink
+* **Date**: 2026-07-06
+* **Status**: Accepted
+* **Deciders**: CTO, Founder
+* **Context**: The third-party OSS project Graphify-Labs/graphify was cloned into the repo root and committed as a bare gitlink (mode 160000) with no `.gitmodules` entry. Fresh clones received an empty, unresolvable directory, breaking reproducibility for CI, judges, and collaborators. A codebase-wide search found zero references to it from our Go/TypeScript code.
+* **Decision**: Remove the gitlink from the index and gitignore the local working copy. The local clone remains on disk for exploration but is not part of the repository.
+* **Reason**: It is unused by BrainOS; our knowledge-graph stack is the in-house Go + Neo4j implementation. Keeping an unreferenced third-party repo embedded in ours adds licensing ambiguity and clone breakage for no value.
+* **Alternatives Considered**: Proper git submodule pinned to upstream. Rejected because nothing consumes it.
+* **Impact**: `git clone` now produces a complete, working tree. If graphify is ever adopted, it must come back as a declared submodule or vendored dependency with attribution.
