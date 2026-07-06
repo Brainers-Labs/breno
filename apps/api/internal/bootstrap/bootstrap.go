@@ -38,6 +38,10 @@ import (
 	memoryApp "company-brain/api/internal/intelligence/memory/application"
 	memoryInfra "company-brain/api/internal/intelligence/memory/infrastructure"
 	memoryHttp "company-brain/api/internal/intelligence/memory/interfaces/http"
+	agentApp "company-brain/api/internal/agent/application"
+	agentAgents "company-brain/api/internal/agent/application/agents"
+	agentInfra "company-brain/api/internal/agent/infrastructure"
+	agentHttp "company-brain/api/internal/agent/interfaces/http"
 )
 
 // Run boots up the API gateway server
@@ -248,6 +252,17 @@ func Run() {
 	defer memoryWorkerPool.Stop()
 	memoryHandler := memoryHttp.NewMemoryHandler(memoryEngine)
 
+	// Initialize Agent Runtime Subsystem
+	agentRepo := agentInfra.NewPostgresAgentRepository(container.PG.Pool)
+	agentRegistry := agentApp.NewAgentRegistry()
+	agentRegistry.Register(agentAgents.NewExecutiveAgent())
+	agentRegistry.Register(agentAgents.NewDocumentAgent())
+	agentRegistry.Register(agentAgents.NewSearchAgent())
+	agentRegistry.Register(agentAgents.NewComplianceAgent())
+	agentRegistry.Register(agentAgents.NewConnectorAgent())
+	agentOrch := agentApp.NewOrchestrator(agentRepo, agentRegistry, memoryEngine)
+	agentHandler := agentHttp.NewAgentHandler(agentOrch)
+
 	// Start connector polling scheduler
 	connectorScheduler.Start(workerCtx)
 	defer connectorScheduler.Stop()
@@ -296,6 +311,14 @@ func Run() {
 			r.Use(authMiddleware.Authenticate)
 			r.Route("/intelligence/memory", func(r chi.Router) {
 				memoryHandler.RegisterRoutes(r)
+			})
+		})
+
+		// Agent Runtime
+		r.Group(func(r chi.Router) {
+			r.Use(authMiddleware.Authenticate)
+			r.Route("/agents", func(r chi.Router) {
+				agentHandler.RegisterRoutes(r)
 			})
 		})
 
