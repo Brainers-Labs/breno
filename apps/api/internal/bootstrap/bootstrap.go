@@ -260,8 +260,9 @@ func Run() {
 	agentRegistry.Register(agentAgents.NewSearchAgent())
 	agentRegistry.Register(agentAgents.NewComplianceAgent())
 	agentRegistry.Register(agentAgents.NewConnectorAgent())
+	workflowEngine := agentApp.NewWorkflowEngine(agentRepo, agentRegistry, memoryEngine)
 	agentOrch := agentApp.NewOrchestrator(agentRepo, agentRegistry, memoryEngine)
-	agentHandler := agentHttp.NewAgentHandler(agentOrch)
+	agentHandler := agentHttp.NewAgentHandler(agentOrch, workflowEngine)
 
 	// Start connector polling scheduler
 	connectorScheduler.Start(workerCtx)

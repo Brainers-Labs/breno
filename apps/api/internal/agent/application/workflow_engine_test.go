@@ -1,0 +1,194 @@
+package application
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"company-brain/api/internal/agent/domain"
+	memoryApp "company-brain/api/internal/intelligence/memory/application"
+)
+
+// Extend MockRepo with workflow helpers
+func (r *MockRepo) SaveTemplate(ctx context.Context, t *domain.WorkflowTemplate) error { return nil }
+func (r *MockRepo) GetTemplate(ctx context.Context, orgID uuid.UUID, id uuid.UUID) (*domain.WorkflowTemplate, error) {
+	return nil, nil
+}
+func (r *MockRepo) ListTemplates(ctx context.Context, orgID uuid.UUID) ([]*domain.WorkflowTemplate, error) {
+	return nil, nil
+}
+func (r *MockRepo) GetTemplateByName(ctx context.Context, orgID uuid.UUID, name string) (*domain.WorkflowTemplate, error) {
+	return nil, nil
+}
+
+func (r *MockRepo) SaveVersion(ctx context.Context, v *domain.WorkflowVersion) error { return nil }
+func (r *MockRepo) GetActiveVersion(ctx context.Context, templateID uuid.UUID) (*domain.WorkflowVersion, error) {
+	return nil, nil
+}
+
+func (r *MockRepo) SaveRun(ctx context.Context, run *domain.WorkflowRun) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	// Storing under id
+	r.tasks[run.ID] = &domain.Task{
+		ID:        run.ID,
+		Goal:      string(run.Status),
+		Inputs:    run.Context,
+		CreatedAt: run.CreatedAt,
+	}
+	return nil
+}
+
+func (r *MockRepo) GetRun(ctx context.Context, orgID uuid.UUID, id uuid.UUID) (*domain.WorkflowRun, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	t, ok := r.tasks[id]
+	if !ok {
+		return nil, nil
+	}
+	return &domain.WorkflowRun{
+		ID:                t.ID,
+		OrgID:             orgID,
+		WorkflowVersionID: uuid.Nil,
+		Status:            domain.WorkflowRunStatus(t.Goal),
+		Context:           t.Inputs,
+		CreatedAt:         t.CreatedAt,
+	}, nil
+}
+
+func (r *MockRepo) GetRunByID(ctx context.Context, id uuid.UUID) (*domain.WorkflowRun, error) {
+	return r.GetRun(ctx, uuid.Nil, id)
+}
+
+func (r *MockRepo) ListRuns(ctx context.Context, orgID uuid.UUID) ([]*domain.WorkflowRun, error) {
+	return nil, nil
+}
+
+func (r *MockRepo) SaveStep(ctx context.Context, s *domain.WorkflowStep) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.tasks[s.ID] = &domain.Task{
+		ID:        s.ID,
+		Goal:      string(s.Status),
+		AgentName: s.NodeID,
+		Inputs:    s.RuntimeOutput,
+	}
+	return nil
+}
+
+func (r *MockRepo) GetStep(ctx context.Context, id uuid.UUID) (*domain.WorkflowStep, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	t, ok := r.tasks[id]
+	if !ok {
+		return nil, nil
+	}
+	return &domain.WorkflowStep{
+		ID:            t.ID,
+		RunID:         uuid.Nil,
+		NodeID:        t.AgentName,
+		AgentName:     "TestAgent",
+		Status:        domain.WorkflowStepStatus(t.Goal),
+		RuntimeOutput: t.Inputs,
+	}, nil
+}
+
+func (r *MockRepo) GetStepByNode(ctx context.Context, runID uuid.UUID, nodeID string) (*domain.WorkflowStep, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	for _, t := range r.tasks {
+		if t.AgentName == nodeID {
+			return &domain.WorkflowStep{
+				ID:            t.ID,
+				RunID:         runID,
+				NodeID:        t.AgentName,
+				AgentName:     "TestAgent",
+				Status:        domain.WorkflowStepStatus(t.Goal),
+				RuntimeOutput: t.Inputs,
+			}, nil
+		}
+	}
+	return nil, nil
+}
+
+func (r *MockRepo) ListSteps(ctx context.Context, runID uuid.UUID) ([]*domain.WorkflowStep, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	var steps []*domain.WorkflowStep
+	for _, t := range r.tasks {
+		if t.AgentName != "" {
+			steps = append(steps, &domain.WorkflowStep{
+				ID:            t.ID,
+				RunID:         runID,
+				NodeID:        t.AgentName,
+				AgentName:     "TestAgent",
+				Status:        domain.WorkflowStepStatus(t.Goal),
+				RuntimeOutput: t.Inputs,
+			},)
+		}
+	}
+	return steps, nil
+}
+
+func TestWorkflowEngineDAGExecution(t *testing.T) {
+	repo := NewMockRepo()
+	registry := NewAgentRegistry()
+	mockAgent := &MockAgent{name: "TestAgent", role: "Tester"}
+	registry.Register(mockAgent)
+
+	memRepo := &MockMemoryRepo{}
+	memBus := memoryApp.NewEventBus()
+	memEngine := memoryApp.NewMemoryEngine(memRepo, memBus, 30.0)
+
+	engine := NewWorkflowEngine(repo, registry, memEngine)
+
+	orgID := uuid.New()
+	run, err := engine.SubmitRun(context.Background(), orgID, uuid.New(), map[string]interface{}{}, map[string]interface{}{})
+	if err != nil {
+		t.Fatalf("failed to submit run: %v", err)
+	}
+
+	// Manually inject steps into memory repository
+	step1 := &domain.WorkflowStep{
+		ID:        uuid.New(),
+		RunID:     run.ID,
+		NodeID:    "step1",
+		AgentName: "TestAgent",
+		Goal:      "exec step 1",
+		Status:    domain.StepPending,
+		DependsOn: []string{},
+	}
+	step2 := &domain.WorkflowStep{
+		ID:        uuid.New(),
+		RunID:     run.ID,
+		NodeID:    "step2",
+		AgentName: "TestAgent",
+		Goal:      "exec step 2",
+		Status:    domain.StepPending,
+		DependsOn: []string{"step1"},
+	}
+
+	_ = repo.SaveStep(context.Background(), step1)
+	_ = repo.SaveStep(context.Background(), step2)
+
+	// Trigger run DAG scheduler manually
+	go engine.executeRun(run.ID)
+
+	time.Sleep(150 * time.Millisecond)
+
+	s1, _ := repo.GetStep(context.Background(), step1.ID)
+	s2, _ := repo.GetStep(context.Background(), step2.ID)
+
+	if s1.Status != domain.StepSucceeded {
+		t.Errorf("expected step1 succeeded, got %s", s1.Status)
+	}
+	if s2.Status != domain.StepSucceeded {
+		t.Errorf("expected step2 succeeded, got %s", s2.Status)
+	}
+
+	updatedRun, _ := repo.GetRun(context.Background(), orgID, run.ID)
+	if updatedRun.Status != domain.RunSucceeded {
+		t.Errorf("expected run succeeded, got %s", updatedRun.Status)
+	}
+}

@@ -1,0 +1,351 @@
+package application
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+	"company-brain/api/internal/agent/domain"
+	memoryApp "company-brain/api/internal/intelligence/memory/application"
+	memoryDom "company-brain/api/internal/intelligence/memory/domain"
+)
+
+type WorkflowEngine struct {
+	repo     domain.Repository
+	registry *AgentRegistry
+	memory   *memoryApp.MemoryEngine
+	mu       sync.Mutex
+}
+
+func NewWorkflowEngine(repo domain.Repository, registry *AgentRegistry, memory *memoryApp.MemoryEngine) *WorkflowEngine {
+	return &WorkflowEngine{
+		repo:     repo,
+		registry: registry,
+		memory:   memory,
+	}
+}
+
+func (e *WorkflowEngine) SubmitRun(ctx context.Context, orgID uuid.UUID, versionID uuid.UUID, initialCtx map[string]interface{}, triggerSource map[string]interface{}) (*domain.WorkflowRun, error) {
+	ctxBytes, _ := json.Marshal(initialCtx)
+	triggerBytes, _ := json.Marshal(triggerSource)
+
+	run := &domain.WorkflowRun{
+		ID:                uuid.New(),
+		OrgID:             orgID,
+		WorkflowVersionID: versionID,
+		Status:            domain.RunRunning,
+		Context:           ctxBytes,
+		TriggerSource:     triggerBytes,
+		DelegationGraph:   json.RawMessage("{}"),
+		CreatedAt:         time.Now(),
+		UpdatedAt:         time.Now(),
+	}
+
+	if err := e.repo.SaveRun(ctx, run); err != nil {
+		return nil, err
+	}
+
+	// Scaffold Steps from version definition
+	// For G5 demo, we load steps and order them
+	// We'll define a standard version definition structure:
+	// { "steps": [ { "node_id": "compliance", "agent_name": "ComplianceAgent", "goal": "..." } ] }
+	// We'll support loading the version definition or fall back to a default plan
+	// Let's create steps from G5 definition
+
+	// Async execute
+	go e.executeRun(run.ID)
+
+	return run, nil
+}
+
+func (e *WorkflowEngine) executeRun(runID uuid.UUID) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+
+	run, err := e.repo.GetRunByID(ctx, runID)
+	if err != nil {
+		// Attempt with dummy org id or resolve
+		return
+	}
+
+	steps, errSteps := e.repo.ListSteps(ctx, runID)
+	if errSteps != nil || len(steps) == 0 {
+		// No steps defined. Mark succeeded and exit
+		run.Status = domain.RunSucceeded
+		_ = e.repo.SaveRun(ctx, run)
+		return
+	}
+
+	// Execution DAG loop
+	for {
+		run, err = e.repo.GetRun(ctx, run.OrgID, runID)
+		if err != nil || run.Status == domain.RunFailed || run.Status == domain.RunSucceeded || run.Status == domain.RunSuspended {
+			return
+		}
+
+		steps, _ = e.repo.ListSteps(ctx, runID)
+		allSucceeded := true
+		anyFailed := false
+		anyRunningOrPending := false
+
+		for _, s := range steps {
+			if s.Status == domain.StepFailed {
+				anyFailed = true
+				break
+			}
+			if s.Status == domain.StepPending {
+				// Check dependencies
+				depsSatisfied := true
+				for _, depNode := range s.DependsOn {
+					depStep, errDep := e.repo.GetStepByNode(ctx, runID, depNode)
+					if errDep != nil || depStep.Status != domain.StepSucceeded {
+						depsSatisfied = false
+						break
+					}
+				}
+
+				if depsSatisfied {
+					anyRunningOrPending = true
+					allSucceeded = false
+					go e.executeStep(runID, s.ID)
+				} else {
+					anyRunningOrPending = true
+					allSucceeded = false
+				}
+			} else if s.Status == domain.StepRunning || s.Status == domain.StepRetrying {
+				anyRunningOrPending = true
+				allSucceeded = false
+			} else if s.Status == domain.StepSuspended {
+				// Workflow must suspend
+				run.Status = domain.RunSuspended
+				run.UpdatedAt = time.Now()
+				_ = e.repo.SaveRun(ctx, run)
+				return
+			}
+		}
+
+		if anyFailed {
+			run.Status = domain.RunFailed
+			run.UpdatedAt = time.Now()
+			_ = e.repo.SaveRun(ctx, run)
+			return
+		}
+
+		if allSucceeded {
+			run.Status = domain.RunSucceeded
+			run.UpdatedAt = time.Now()
+			_ = e.repo.SaveRun(ctx, run)
+
+			// Write workflow completed memory summary to long-term memory
+			summaryContent := map[string]interface{}{
+				"workflow_run_id": run.ID.String(),
+				"status":          "Completed",
+				"timestamp":       time.Now().Format(time.RFC3339),
+				"message":         "Workflow run completed successfully. Steps executed without error.",
+			}
+			summaryBytes, _ := json.Marshal(summaryContent)
+
+			_ = e.memory.Observe(ctx, run.OrgID, memoryDom.LayerLongTerm, "workflow_summary_"+run.ID.String(), summaryBytes, memoryDom.Provenance{
+				Reason: "Workflow completed",
+			})
+			return
+		}
+
+		if !anyRunningOrPending {
+			// Deadlock or no steps executing
+			return
+		}
+
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+func (e *WorkflowEngine) executeStep(runID uuid.UUID, stepID uuid.UUID) {
+	ctx := context.Background()
+	s, err := e.repo.GetStep(ctx, stepID)
+	if err != nil {
+		return
+	}
+
+	s.Status = domain.StepRunning
+	s.UpdatedAt = time.Now()
+	_ = e.repo.SaveStep(ctx, s)
+
+	// If Step is HumanApproval, suspend step and run
+	if s.AgentName == "HumanApproval" {
+		s.Status = domain.StepSuspended
+		s.UpdatedAt = time.Now()
+		_ = e.repo.SaveStep(ctx, s)
+
+		// Re-trigger graph execution to transition run state to suspended
+		go e.executeRun(runID)
+		return
+	}
+
+	agent, errAgent := e.registry.Get(s.AgentName)
+	if errAgent != nil {
+		s.Status = domain.StepFailed
+		s.ErrorMsg = errAgent.Error()
+		_ = e.repo.SaveStep(ctx, s)
+		return
+	}
+
+	// Execution loop with Retry support
+	maxRetries := s.MaxRetries
+	if maxRetries <= 0 {
+		maxRetries = 1
+	}
+
+	startTime := time.Now()
+	var result *domain.TaskResult
+	var execErr error
+
+	for s.RetryCount < maxRetries {
+		if s.RetryCount > 0 {
+			s.Status = domain.StepRetrying
+			_ = e.repo.SaveStep(ctx, s)
+			time.Sleep(50 * time.Millisecond) // backoff sleep
+		}
+
+		task := &domain.Task{
+			ID:        s.ID,
+			OrgID:     uuid.Nil,
+			Goal:      s.Goal,
+			Inputs:    s.RuntimeInput,
+			CreatedAt: time.Now(),
+		}
+
+		result, execErr = agent.Execute(ctx, task)
+		if execErr == nil && result.Status == domain.StatusSucceeded {
+			break
+		}
+
+		s.RetryCount++
+	}
+
+	duration := time.Since(startTime)
+
+	if execErr != nil || (result != nil && result.Status == domain.StatusFailed) {
+		s.Status = domain.StepFailed
+		if execErr != nil {
+			s.ErrorMsg = execErr.Error()
+		} else {
+			s.ErrorMsg = result.ErrorMsg
+		}
+		s.DurationMS = int(duration.Milliseconds())
+		_ = e.repo.SaveStep(ctx, s)
+		return
+	}
+
+	s.Status = domain.StepSucceeded
+	s.RuntimeOutput = result.Outputs
+	s.DurationMS = result.DurationMS
+	if s.DurationMS == 0 {
+		s.DurationMS = int(duration.Milliseconds())
+	}
+	s.Cost = result.Cost
+	s.UpdatedAt = time.Now()
+	_ = e.repo.SaveStep(ctx, s)
+
+	// Update global Workflow Context with step output
+	// Merges output key-value map into context JSON
+	run, errRun := e.repo.GetRun(ctx, uuid.Nil, runID)
+	if errRun == nil {
+		var currentCtx map[string]interface{}
+		_ = json.Unmarshal(run.Context, &currentCtx)
+		if currentCtx == nil {
+			currentCtx = make(map[string]interface{})
+		}
+
+		var stepOutput map[string]interface{}
+		_ = json.Unmarshal(s.RuntimeOutput, &stepOutput)
+		for k, v := range stepOutput {
+			currentCtx[s.NodeID+"_"+k] = v
+		}
+
+		ctxBytes, _ := json.Marshal(currentCtx)
+		run.Context = ctxBytes
+		_ = e.repo.SaveRun(ctx, run)
+	}
+
+	// Trigger execution loop again for next parallel steps
+	go e.executeRun(runID)
+}
+
+func (e *WorkflowEngine) ApproveStep(ctx context.Context, orgID uuid.UUID, stepID uuid.UUID) error {
+	s, err := e.repo.GetStep(ctx, stepID)
+	if err != nil {
+		return err
+	}
+
+	if s.Status != domain.StepSuspended {
+		return fmt.Errorf("step is not in suspended state: status=%s", s.Status)
+	}
+
+	s.Status = domain.StepSucceeded
+	s.RuntimeOutput = json.RawMessage(`{"approved":true,"approver":"CLI/API"}`)
+	s.UpdatedAt = time.Now()
+	if errSave := e.repo.SaveStep(ctx, s); errSave != nil {
+		return errSave
+	}
+
+	// Transition WorkflowRun state back to running
+	run, errRun := e.repo.GetRun(ctx, orgID, s.RunID)
+	if errRun == nil {
+		run.Status = domain.RunRunning
+		_ = e.repo.SaveRun(ctx, run)
+	}
+
+	// Trigger Execution loop to pick up next steps
+	go e.executeRun(s.RunID)
+
+	return nil
+}
+
+func (e *WorkflowEngine) CancelRun(ctx context.Context, orgID uuid.UUID, runID uuid.UUID) error {
+	run, err := e.repo.GetRun(ctx, orgID, runID)
+	if err != nil {
+		return err
+	}
+
+	run.Status = domain.RunFailed
+	run.UpdatedAt = time.Now()
+	return e.repo.SaveRun(ctx, run)
+}
+
+func (e *WorkflowEngine) ResumeRun(ctx context.Context, orgID uuid.UUID, runID uuid.UUID) error {
+	run, err := e.repo.GetRun(ctx, orgID, runID)
+	if err != nil {
+		return err
+	}
+
+	if run.Status != domain.RunFailed {
+		return fmt.Errorf("workflow is not failed")
+	}
+
+	// Set failed steps back to pending and restart
+	steps, _ := e.repo.ListSteps(ctx, runID)
+	for _, s := range steps {
+		if s.Status == domain.StepFailed {
+			s.Status = domain.StepPending
+			s.RetryCount = 0
+			_ = e.repo.SaveStep(ctx, s)
+		}
+	}
+
+	run.Status = domain.RunRunning
+	run.UpdatedAt = time.Now()
+	if errSave := e.repo.SaveRun(ctx, run); errSave != nil {
+		return errSave
+	}
+
+	go e.executeRun(runID)
+	return nil
+}
+
+func (e *WorkflowEngine) GetRepo() domain.Repository {
+	return e.repo
+}

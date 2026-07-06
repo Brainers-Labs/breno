@@ -27,13 +27,33 @@ func (a *ExecutiveAgent) Execute(ctx context.Context, task *domain.Task) (*domai
 	time.Sleep(100 * time.Millisecond)
 
 	outputMap := map[string]interface{}{
-		"plan": []string{
-			"Inspect request context",
-			"Analyze semantic goal: " + task.Goal,
-			"Delegate execution tasks",
-			"Aggregate results",
+		"execution_plan": []map[string]interface{}{
+			{
+				"node_id":    "compliance_check",
+				"agent_name": "ComplianceAgent",
+				"goal":       "Verify regulations for: " + task.Goal,
+				"depends_on": []string{},
+			},
+			{
+				"node_id":    "human_approval",
+				"agent_name": "HumanApproval",
+				"goal":       "Obtain executive sign-off",
+				"depends_on": []string{"compliance_check"},
+			},
+			{
+				"node_id":    "sync_run",
+				"agent_name": "ConnectorAgent",
+				"goal":       "Perform sync updates",
+				"depends_on": []string{"human_approval"},
+			},
 		},
-		"status": "plan_formulated",
+		"objectives":             "Execute planned task securely with human verification",
+		"dependencies":           []string{"compliance_check", "human_approval", "sync_run"},
+		"estimated_cost":         0.015,
+		"estimated_duration_ms":  300,
+		"confidence":             0.98,
+		"required_approvals":     []string{"human_approval"},
+		"risk_level":             "Medium",
 	}
 	outputBytes, _ := json.Marshal(outputMap)
 
@@ -41,6 +61,6 @@ func (a *ExecutiveAgent) Execute(ctx context.Context, task *domain.Task) (*domai
 		Status:     domain.StatusSucceeded,
 		Outputs:    outputBytes,
 		DurationMS: 100,
-		Cost:       0.015, // estimated API cost
+		Cost:       0.015,
 	}, nil
 }
