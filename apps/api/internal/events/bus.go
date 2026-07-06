@@ -1,0 +1,169 @@
+package events
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"math/rand"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type EventHandler func(ctx context.Context, event *CloudEvent) error
+
+type Subscription struct {
+	FilterType EventType
+	Handler    EventHandler
+	MaxRetries int
+}
+
+type AsynchronousEventBus struct {
+	db         *pgxpool.Pool
+	log        *slog.Logger
+	subs       map[EventType][]Subscription
+	mu         sync.RWMutex
+	domainChan chan *CloudEvent
+	systemChan chan *CloudEvent
+	integrChan chan *CloudEvent
+	uiChan     chan *CloudEvent
+	wg         sync.WaitGroup
+	ctx        context.Context
+	cancel     context.CancelFunc
+}
+
+func NewAsynchronousEventBus(db *pgxpool.Pool, log *slog.Logger) *AsynchronousEventBus {
+	if log == nil {
+		log = slog.Default()
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	return &AsynchronousEventBus{
+		db:         db,
+		log:        log,
+		subs:       make(map[EventType][]Subscription),
+		domainChan: make(chan *CloudEvent, 1000),
+		systemChan: make(chan *CloudEvent, 1000),
+		integrChan: make(chan *CloudEvent, 1000),
+		uiChan:     make(chan *CloudEvent, 1000),
+		ctx:        ctx,
+		cancel:     cancel,
+	}
+}
+
+func (b *AsynchronousEventBus) Subscribe(filter EventType, handler EventHandler) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.subs[filter] = append(b.subs[filter], Subscription{
+		FilterType: filter,
+		Handler:    handler,
+		MaxRetries: 3,
+	})
+}
+
+func (b *AsynchronousEventBus) Publish(ctx context.Context, event *CloudEvent) {
+	// Safely classify into priority buses based on event taxonomy families
+	var prefix string
+	if len(string(event.Type)) > 5 {
+		prefix = string(event.Type)[:5]
+	}
+
+	switch prefix {
+	case "Syste":
+		b.systemChan <- event
+	case "Conne":
+		b.integrChan <- event
+	case "UI.Ac":
+		b.uiChan <- event
+	default:
+		b.domainChan <- event
+	}
+}
+
+func (b *AsynchronousEventBus) Start() {
+	b.wg.Add(4)
+	go b.workerLoop(b.systemChan, "SystemBus")
+	go b.workerLoop(b.domainChan, "DomainBus")
+	go b.workerLoop(b.integrChan, "IntegrationBus")
+	go b.workerLoop(b.uiChan, "UIBus")
+}
+
+func (b *AsynchronousEventBus) Stop() {
+	b.cancel()
+	b.wg.Wait()
+}
+
+func (b *AsynchronousEventBus) workerLoop(ch chan *CloudEvent, busName string) {
+	defer b.wg.Done()
+	b.log.Info(fmt.Sprintf("Starting Event Bus worker: %s", busName))
+	for {
+		select {
+		case <-b.ctx.Done():
+			return
+		case event := <-ch:
+			b.dispatch(event)
+		}
+	}
+}
+
+func (b *AsynchronousEventBus) dispatch(event *CloudEvent) {
+	b.mu.RLock()
+	handlers, found := b.subs[event.Type]
+	b.mu.RUnlock()
+
+	if !found {
+		return
+	}
+
+	for _, sub := range handlers {
+		go b.executeWithRetry(sub, event)
+	}
+}
+
+func (b *AsynchronousEventBus) executeWithRetry(sub Subscription, event *CloudEvent) {
+	var err error
+	for attempt := 1; attempt <= sub.MaxRetries; attempt++ {
+		err = sub.Handler(b.ctx, event)
+		if err == nil {
+			return
+		}
+
+		b.log.Warn("Event handler failed, retrying...",
+			"event_id", event.ID,
+			"attempt", attempt,
+			"error", err,
+		)
+
+		// Exponential Backoff with Jitter
+		backoff := time.Duration(attempt*attempt) * 100 * time.Millisecond
+		jitter := time.Duration(rand.Intn(50)) * time.Millisecond
+		time.Sleep(backoff + jitter)
+	}
+
+	b.log.Error("Event processing failed, forwarding to DLQ",
+		"event_id", event.ID,
+		"error", err,
+	)
+	b.forwardToDLQ(event, err)
+}
+
+func (b *AsynchronousEventBus) forwardToDLQ(event *CloudEvent, err error) {
+	if b.db == nil {
+		return
+	}
+	payloadBytes, _ := json.Marshal(event.Data)
+	_, dbErr := b.db.Exec(context.Background(), `
+		INSERT INTO event_dlq (org_id, event_id, event_type, payload, error_message)
+		VALUES ($1, $2, $3, $4, $5)`,
+		event.OrgID, uuid.MustParse(event.ID), event.Type, payloadBytes, err.Error(),
+	)
+	if dbErr != nil {
+		b.log.Error("Failed to write to Event DLQ", "error", dbErr)
+	}
+}
+
+func (b *AsynchronousEventBus) GetMetricsDB() *pgxpool.Pool {
+	return b.db
+}

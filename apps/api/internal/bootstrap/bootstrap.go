@@ -47,6 +47,7 @@ import (
 	planningApp "company-brain/api/internal/intelligence/planning"
 	decisionApp "company-brain/api/internal/intelligence/decision"
 	reflectionApp "company-brain/api/internal/intelligence/reflection"
+	"company-brain/api/internal/events"
 )
 
 // Run boots up the API gateway server
@@ -202,6 +203,13 @@ func Run() {
 		repos.SearchRepo,
 	)
 
+	// G8 Initialize Event-Driven Enterprise Nervous System
+	eventBus := events.NewAsynchronousEventBus(container.PG.Pool, log)
+	eventStore := events.NewEventSourcedStore(container.PG.Pool)
+	eventHandler := dochttp.NewEventHandler(eventBus, eventStore, container.PG.Pool)
+	eventBus.Start()
+	defer eventBus.Stop()
+
 	// 12b. Initialize Platform Security & Admin Subsystems
 	jwtProvider := security.NewJWTProvider(os.Getenv("JWT_SECRET"))
 	hasher := security.NewPasswordHasher()
@@ -273,7 +281,18 @@ func Run() {
 	decisionEngine := decisionApp.NewDecisionEngine(agentRepo)
 	reflectionEngine := reflectionApp.NewReflectionEngine(agentRepo, memoryEngine)
 	workflowEngine.SetReflectionEngine(reflectionEngine)
+	// Wire projections and trigger router (ENS subscribers) after memoryEngine exists
+	projections := events.NewGraphAndMemoryProjections(graphRepo, memoryEngine)
+	router := events.NewTriggerRouter(container.PG.Pool, log)
 
+	eventBus.Subscribe(events.UserActive, projections.ProjectUserActive)
+	eventBus.Subscribe(events.DecisionApproved, projections.ProjectDecisionApproved)
+	eventBus.Subscribe(events.WorkflowCompleted, projections.ProjectWorkflowCompleted)
+
+	eventBus.Subscribe(events.UserActive, func(ctx context.Context, e *events.CloudEvent) error {
+		router.RouteEventTriggers(ctx, e)
+		return nil
+	})
 	agentOrch := agentApp.NewOrchestrator(agentRepo, agentRegistry, memoryEngine)
 	agentHandler := agentHttp.NewAgentHandler(agentOrch, workflowEngine, reasoningEngine, planningEngine, decisionEngine, reflectionEngine)
 
@@ -398,6 +417,17 @@ func Run() {
 			r.Post("/feedback", searchHandler.Feedback)
 			r.Get("/history", searchHandler.History)
 			r.Get("/suggestions", searchHandler.Suggestions)
+		})
+
+		// Events — Event-Driven Enterprise Nervous System (ENS)
+		r.Route("/events", func(r chi.Router) {
+			r.Get("/stream", eventHandler.ServeHTTPStream)
+			r.Get("/replay", eventHandler.GetReplay)
+			r.Post("/publish", eventHandler.PostPublish)
+			r.Get("/trace/{correlation_id}", eventHandler.GetTrace)
+			r.Get("/dlq", eventHandler.GetDLQ)
+			r.Get("/triggers", eventHandler.GetTriggers)
+			r.Post("/triggers", eventHandler.PostTrigger)
 		})
 
 		// Protected administration endpoints

@@ -34,6 +34,10 @@ func (c *Client) GetToken() string {
 	return c.token
 }
 
+func (c *Client) GetBaseURL() string {
+	return c.baseURL
+}
+
 func (c *Client) request(method, path string, query map[string]string, body interface{}) ([]byte, error) {
 	u, err := url.Parse(c.baseURL + path)
 	if err != nil {

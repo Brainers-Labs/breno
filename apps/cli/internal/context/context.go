@@ -16,6 +16,7 @@ type APIClient interface {
 	Post(path string, body interface{}) ([]byte, error)
 	SetToken(token string)
 	GetToken() string
+	GetBaseURL() string
 }
 
 type OutputRenderer interface {
