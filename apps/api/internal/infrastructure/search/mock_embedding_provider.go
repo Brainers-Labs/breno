@@ -1,0 +1,32 @@
+package search
+
+import (
+	"context"
+	"crypto/md5"
+	"math/rand"
+)
+
+type MockEmbeddingProvider struct{}
+
+func NewMockEmbeddingProvider() *MockEmbeddingProvider {
+	return &MockEmbeddingProvider{}
+}
+
+func (m *MockEmbeddingProvider) GenerateEmbedding(ctx context.Context, text string) ([]float64, error) {
+	h := md5.Sum([]byte(text))
+	var seed int64
+	for i := 0; i < 8; i++ {
+		seed = (seed << 8) | int64(h[i])
+	}
+	r := rand.New(rand.NewSource(seed))
+
+	vec := make([]float64, 1536)
+	for i := 0; i < 1536; i++ {
+		vec[i] = r.Float64()*2.0 - 1.0
+	}
+	return vec, nil
+}
+
+func (m *MockEmbeddingProvider) Name() string    { return "mock-embedding-model" }
+func (m *MockEmbeddingProvider) Version() string { return "v1.0" }
+func (m *MockEmbeddingProvider) Dimensions() int { return 1536 }

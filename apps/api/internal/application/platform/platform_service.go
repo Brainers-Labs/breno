@@ -1,0 +1,393 @@
+package platform
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+	"company-brain/api/internal/infrastructure/database/postgres"
+	"company-brain/api/internal/security"
+)
+
+type AuthService struct {
+	pg     *postgres.Client
+	jwt    *security.JWTProvider
+	hasher *security.PasswordHasher
+}
+
+func NewAuthService(pg *postgres.Client, jwt *security.JWTProvider, hasher *security.PasswordHasher) *AuthService {
+	return &AuthService{pg: pg, jwt: jwt, hasher: hasher}
+}
+
+type LoginResult struct {
+	AccessToken  string    `json:"access_token"`
+	RefreshToken string    `json:"refresh_token"`
+	UserID       uuid.UUID `json:"user_id"`
+	OrgID        uuid.UUID `json:"org_id"`
+	Role         string    `json:"role"`
+}
+
+func (s *AuthService) Login(ctx context.Context, email, password, device, browser, os, ip, country string) (*LoginResult, error) {
+	var userID, orgID uuid.UUID
+	var passwordHash, status, role string
+
+	err := s.pg.Pool.QueryRow(ctx, `
+		SELECT u.id, u.password_hash, u.status, om.org_id, om.role
+		FROM users u
+		JOIN organization_members om ON om.user_id = u.id
+		WHERE u.email = $1 AND u.deleted_at IS NULL AND om.deleted_at IS NULL`, email).Scan(&userID, &passwordHash, &status, &orgID, &role)
+	if err != nil {
+		s.logAuthEvent(ctx, uuid.Nil, email, "Login Failure", ip, device)
+		return nil, errors.New("invalid credentials")
+	}
+
+	if status != "active" {
+		s.logAuthEvent(ctx, userID, email, "Login Failure (Disabled)", ip, device)
+		return nil, errors.New("account disabled")
+	}
+
+	if !s.hasher.CheckPasswordHash(password, passwordHash) {
+		s.logAuthEvent(ctx, userID, email, "Login Failure (Password)", ip, device)
+		return nil, errors.New("invalid credentials")
+	}
+
+	sessionID := uuid.New()
+	refreshTokenBytes := sha256.Sum256([]byte(uuid.New().String() + time.Now().String()))
+	refreshToken := hex.EncodeToString(refreshTokenBytes[:])
+
+	expiresAt := time.Now().Add(7 * 24 * time.Hour)
+	_, err = s.pg.Pool.Exec(ctx, `
+		INSERT INTO sessions (id, user_id, refresh_token, device_name, browser, operating_system, ip_address, country, expires_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+		sessionID, userID, refreshToken, device, browser, os, ip, country, expiresAt)
+	if err != nil {
+		return nil, fmt.Errorf("failed to save session: %w", err)
+	}
+
+	claims := security.JWTClaims{
+		UserID:         userID,
+		OrganizationID: orgID,
+		SessionID:      sessionID,
+		Role:           role,
+		ExpiresAt:      time.Now().Add(15 * time.Minute).Unix(),
+	}
+	accessToken, err := s.jwt.GenerateToken(claims)
+	if err != nil {
+		return nil, err
+	}
+
+	_, _ = s.pg.Pool.Exec(ctx, "UPDATE users SET last_login = NOW(), login_count = login_count + 1 WHERE id = $1", userID)
+
+	s.logAuthEvent(ctx, userID, email, "Login Success", ip, device)
+
+	return &LoginResult{
+		AccessToken:  accessToken,
+		RefreshToken: refreshToken,
+		UserID:       userID,
+		OrgID:        orgID,
+		Role:         role,
+	}, nil
+}
+
+func (s *AuthService) Refresh(ctx context.Context, refreshToken, device, browser, os, ip, country string) (*LoginResult, error) {
+	var sessionID, userID, orgID uuid.UUID
+	var role, email string
+	var expiresAt time.Time
+	var revokedAt *time.Time
+
+	err := s.pg.Pool.QueryRow(ctx, `
+		SELECT s.id, s.user_id, s.expires_at, s.revoked_at, om.org_id, om.role, u.email
+		FROM sessions s
+		JOIN users u ON u.id = s.user_id
+		JOIN organization_members om ON om.user_id = u.id
+		WHERE s.refresh_token = $1 AND u.deleted_at IS NULL AND om.deleted_at IS NULL`, 
+		refreshToken).Scan(&sessionID, &userID, &expiresAt, &revokedAt, &orgID, &role, &email)
+	if err != nil {
+		return nil, errors.New("invalid refresh token")
+	}
+
+	if revokedAt != nil || time.Now().After(expiresAt) {
+		return nil, errors.New("refresh token expired or revoked")
+	}
+
+	newSessionID := uuid.New()
+	newRefreshTokenBytes := sha256.Sum256([]byte(uuid.New().String() + time.Now().String()))
+	newRefreshToken := hex.EncodeToString(newRefreshTokenBytes[:])
+
+	_, _ = s.pg.Pool.Exec(ctx, "UPDATE sessions SET revoked_at = NOW() WHERE id = $1", sessionID)
+
+	newExpiresAt := time.Now().Add(7 * 24 * time.Hour)
+	_, err = s.pg.Pool.Exec(ctx, `
+		INSERT INTO sessions (id, user_id, refresh_token, device_name, browser, operating_system, ip_address, country, expires_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+		newSessionID, userID, newRefreshToken, device, browser, os, ip, country, newExpiresAt)
+	if err != nil {
+		return nil, err
+	}
+
+	claims := security.JWTClaims{
+		UserID:         userID,
+		OrganizationID: orgID,
+		SessionID:      newSessionID,
+		Role:           role,
+		ExpiresAt:      time.Now().Add(15 * time.Minute).Unix(),
+	}
+	accessToken, err := s.jwt.GenerateToken(claims)
+	if err != nil {
+		return nil, err
+	}
+
+	s.logAuthEvent(ctx, userID, email, "Refresh Success", ip, device)
+
+	return &LoginResult{
+		AccessToken:  accessToken,
+		RefreshToken: newRefreshToken,
+		UserID:       userID,
+		OrgID:        orgID,
+		Role:         role,
+	}, nil
+}
+
+func (s *AuthService) Logout(ctx context.Context, sessionID uuid.UUID) error {
+	_, err := s.pg.Pool.Exec(ctx, "UPDATE sessions SET revoked_at = NOW() WHERE id = $1", sessionID)
+	return err
+}
+
+func (s *AuthService) logAuthEvent(ctx context.Context, userID uuid.UUID, email, eventType, ip, userAgent string) {
+	var uid interface{} = nil
+	if userID != uuid.Nil {
+		uid = userID
+	}
+	_, _ = s.pg.Pool.Exec(ctx, `
+		INSERT INTO authentication_events (user_id, email, event_type, ip_address, user_agent)
+		VALUES ($1, $2, $3, $4, $5)`,
+		uid, email, eventType, ip, userAgent)
+}
+
+type UserService struct {
+	pg     *postgres.Client
+	hasher *security.PasswordHasher
+}
+
+func NewUserService(pg *postgres.Client, hasher *security.PasswordHasher) *UserService {
+	return &UserService{pg: pg, hasher: hasher}
+}
+
+type UserDTO struct {
+	ID         uuid.UUID `json:"id"`
+	Email      string    `json:"email"`
+	Name       string    `json:"name"`
+	Role       string    `json:"role"`
+	Status     string    `json:"status"`
+	LastLogin  *time.Time `json:"last_login,omitempty"`
+	LoginCount int       `json:"login_count"`
+}
+
+func (s *UserService) InviteUser(ctx context.Context, email, name, role string, orgID uuid.UUID, actorID uuid.UUID) (*UserDTO, error) {
+	tx, err := s.pg.Pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+
+	var userID uuid.UUID
+	err = tx.QueryRow(ctx, `
+		INSERT INTO users (email, name, password_hash, status, created_by)
+		VALUES ($1, $2, $3, $4, $5)
+		RETURNING id`,
+		email, name, "", "active", actorID).Scan(&userID)
+	if err != nil {
+		return nil, err
+	}
+
+	_, err = tx.Exec(ctx, `
+		INSERT INTO organization_members (org_id, user_id, role)
+		VALUES ($1, $2, $3)`,
+		orgID, userID, role)
+	if err != nil {
+		return nil, err
+	}
+
+	err = tx.Commit(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	return &UserDTO{
+		ID:     userID,
+		Email:  email,
+		Name:   name,
+		Role:   role,
+		Status: "active",
+	}, nil
+}
+
+func (s *UserService) ListUsers(ctx context.Context, orgID uuid.UUID) ([]*UserDTO, error) {
+	rows, err := s.pg.Pool.Query(ctx, `
+		SELECT u.id, u.email, u.name, om.role, u.status, u.last_login, u.login_count
+		FROM users u
+		JOIN organization_members om ON om.user_id = u.id
+		WHERE om.org_id = $1 AND u.deleted_at IS NULL AND om.deleted_at IS NULL`, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	users := []*UserDTO{}
+	for rows.Next() {
+		var u UserDTO
+		if err := rows.Scan(&u.ID, &u.Email, &u.Name, &u.Role, &u.Status, &u.LastLogin, &u.LoginCount); err == nil {
+			users = append(users, &u)
+		}
+	}
+	return users, nil
+}
+
+func (s *UserService) UpdateRole(ctx context.Context, userID, orgID uuid.UUID, role string) error {
+	_, err := s.pg.Pool.Exec(ctx, `
+		UPDATE organization_members 
+		SET role = $1, updated_at = NOW() 
+		WHERE user_id = $2 AND org_id = $3`, role, userID, orgID)
+	return err
+}
+
+func (s *UserService) DeleteUser(ctx context.Context, userID, orgID uuid.UUID, actorID uuid.UUID) error {
+	tx, err := s.pg.Pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	_, err = tx.Exec(ctx, "UPDATE users SET deleted_at = NOW(), deleted_by = $1 WHERE id = $2", actorID, userID)
+	if err != nil {
+		return err
+	}
+
+	_, err = tx.Exec(ctx, "UPDATE organization_members SET deleted_at = NOW(), deleted_by = $1 WHERE user_id = $2 AND org_id = $3", actorID, userID, orgID)
+	if err != nil {
+		return err
+	}
+
+	return tx.Commit(ctx)
+}
+
+type ProviderService struct {
+	pg *postgres.Client
+}
+
+func NewProviderService(pg *postgres.Client) *ProviderService {
+	return &ProviderService{pg: pg}
+}
+
+type ProviderDTO struct {
+	ID                 uuid.UUID `json:"id"`
+	ProviderName       string    `json:"provider_name"`
+	Endpoint           string    `json:"endpoint"`
+	ModelName          string    `json:"model_name"`
+	EmbeddingModelName string    `json:"embedding_model_name"`
+	Temperature        float64   `json:"temperature"`
+	MaxTokens          int       `json:"max_tokens"`
+	Enabled            bool      `json:"enabled"`
+	Priority           int       `json:"priority"`
+}
+
+func (s *ProviderService) ListProviders(ctx context.Context, orgID uuid.UUID) ([]*ProviderDTO, error) {
+	rows, err := s.pg.Pool.Query(ctx, `
+		SELECT id, provider_name, endpoint, model_name, embedding_model_name, temperature, max_tokens, enabled, priority
+		FROM provider_settings
+		WHERE org_id = $1 AND deleted_at IS NULL
+		ORDER BY priority ASC`, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	providers := []*ProviderDTO{}
+	for rows.Next() {
+		var p ProviderDTO
+		if err := rows.Scan(&p.ID, &p.ProviderName, &p.Endpoint, &p.ModelName, &p.EmbeddingModelName, &p.Temperature, &p.MaxTokens, &p.Enabled, &p.Priority); err == nil {
+			providers = append(providers, &p)
+		}
+	}
+	return providers, nil
+}
+
+func (s *ProviderService) UpdateProvider(ctx context.Context, orgID uuid.UUID, dto *ProviderDTO) error {
+	_, err := s.pg.Pool.Exec(ctx, `
+		INSERT INTO provider_settings (org_id, provider_name, endpoint, model_name, embedding_model_name, temperature, max_tokens, enabled, priority)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		ON CONFLICT (org_id, provider_name) DO UPDATE SET
+			endpoint = EXCLUDED.endpoint,
+			model_name = EXCLUDED.model_name,
+			embedding_model_name = EXCLUDED.embedding_model_name,
+			temperature = EXCLUDED.temperature,
+			max_tokens = EXCLUDED.max_tokens,
+			enabled = EXCLUDED.enabled,
+			priority = EXCLUDED.priority,
+			updated_at = NOW()`,
+		orgID, dto.ProviderName, dto.Endpoint, dto.ModelName, dto.EmbeddingModelName, dto.Temperature, dto.MaxTokens, dto.Enabled, dto.Priority)
+	return err
+}
+
+type SettingsService struct {
+	pg *postgres.Client
+}
+
+func NewSettingsService(pg *postgres.Client) *SettingsService {
+	return &SettingsService{pg: pg}
+}
+
+func (s *SettingsService) GetMergedSettings(ctx context.Context, orgID, userID uuid.UUID) (map[string]interface{}, error) {
+	merged := make(map[string]interface{})
+
+	// 1. Load global settings
+	var globalStr string
+	_ = s.pg.Pool.QueryRow(ctx, "SELECT value FROM system_configuration WHERE key = 'global_settings'").Scan(&globalStr)
+	if globalStr != "" {
+		_ = json.Unmarshal([]byte(globalStr), &merged)
+	}
+
+	// 2. Load organization settings
+	var orgStr string
+	_ = s.pg.Pool.QueryRow(ctx, "SELECT settings::text FROM organization_settings WHERE org_id = $1", orgID).Scan(&orgStr)
+	if orgStr != "" {
+		var orgSettings map[string]interface{}
+		if err := json.Unmarshal([]byte(orgStr), &orgSettings); err == nil {
+			for k, v := range orgSettings {
+				merged[k] = v
+			}
+		}
+	}
+
+	// 3. Load user settings
+	var userStr string
+	_ = s.pg.Pool.QueryRow(ctx, "SELECT settings::text FROM user_settings WHERE user_id = $1", userID).Scan(&userStr)
+	if userStr != "" {
+		var userSettings map[string]interface{}
+		if err := json.Unmarshal([]byte(userStr), &userSettings); err == nil {
+			for k, v := range userSettings {
+				merged[k] = v
+			}
+		}
+	}
+
+	return merged, nil
+}
+
+func (s *SettingsService) UpdateOrgSettings(ctx context.Context, orgID uuid.UUID, settings map[string]interface{}) error {
+	settingsJSON, err := json.Marshal(settings)
+	if err != nil {
+		return err
+	}
+	_, err = s.pg.Pool.Exec(ctx, `
+		INSERT INTO organization_settings (org_id, settings)
+		VALUES ($1, $2)
+		ON CONFLICT (org_id) DO UPDATE SET settings = EXCLUDED.settings, updated_at = NOW()`,
+		orgID, settingsJSON)
+	return err
+}

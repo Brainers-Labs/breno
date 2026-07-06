@@ -15,16 +15,26 @@ import (
 	"company-brain/api/internal/ai/chunking"
 	"company-brain/api/internal/ai/providers/glm"
 	appGraph "company-brain/api/internal/application/graph"
+	"company-brain/api/internal/application/platform"
+	"company-brain/api/internal/application/search"
 	"company-brain/api/internal/application/services"
+	connApp "company-brain/api/internal/connector/application"
+	connInfra "company-brain/api/internal/connector/infrastructure"
+	connIface "company-brain/api/internal/connector/interfaces"
+	"company-brain/api/internal/connector/providers"
+	connSched "company-brain/api/internal/connector/scheduler"
+	connWebhooks "company-brain/api/internal/connector/webhooks"
+	domainSearch "company-brain/api/internal/domain/search"
+	"company-brain/api/internal/security"
 	"company-brain/api/internal/config"
 	"company-brain/api/internal/health"
 	infraGraph "company-brain/api/internal/infrastructure/graph"
+	postgresSearch "company-brain/api/internal/infrastructure/search"
 	"company-brain/api/internal/infrastructure/extractor"
 	"company-brain/api/internal/infrastructure/storage/local"
 	dochttp "company-brain/api/internal/interfaces/http"
 	"company-brain/api/internal/logger"
 	"company-brain/api/internal/middleware"
-	"company-brain/api/internal/security"
 )
 
 // Run boots up the API gateway server
@@ -119,6 +129,37 @@ func Run() {
 	searchSvc := appGraph.NewSearchService(graphRepo)
 	statsSvc := appGraph.NewStatisticsService(graphRepo)
 
+	// 11c. Initialize Embeddings & Similarity Providers
+	var embedder domainSearch.EmbeddingProvider = postgresSearch.NewMockEmbeddingProvider()
+	if cfg.AI.APIKey != "" {
+		embedder = postgresSearch.NewGLMEmbeddingProvider(cfg.AI.APIKey, cfg.AI.APIBase)
+	}
+	similarityProvider := postgresSearch.NewPostgresSimilarityProvider(container.PG)
+
+	// 11d. Initialize Retrievers
+	keywordRetriever := search.NewKeywordRetriever(container.PG)
+	semanticRetriever := search.NewSemanticRetriever(embedder, similarityProvider)
+	graphRetriever := search.NewGraphRetriever(repos.GraphRepo)
+	metadataRetriever := search.NewMetadataRetriever(container.PG)
+	hybridRetriever := search.NewHybridRetriever(keywordRetriever, semanticRetriever, graphRetriever, metadataRetriever)
+
+	// 11e. Initialize RAG Subsystem
+	queryAnalyzer := search.NewQueryAnalyzer()
+	rankingSvc := search.NewRankingService(container.PG)
+	contextBuilder := search.NewContextBuilder(container.PG)
+	promptBuilder := search.NewPromptBuilder()
+	analyticsSvc := search.NewAnalyticsService(log)
+	answerSvc := search.NewAnswerService(
+		queryAnalyzer,
+		hybridRetriever,
+		rankingSvc,
+		contextBuilder,
+		promptBuilder,
+		glmProvider,
+		repos.SearchRepo,
+		analyticsSvc,
+	)
+
 	// 12. Initialize HTTP Handlers
 	documentHandler := dochttp.NewDocumentHandler(
 		ingestionSvc,
@@ -140,6 +181,64 @@ func Run() {
 		statsSvc,
 		log,
 	)
+	searchHandler := dochttp.NewSearchHandler(
+		answerSvc,
+		hybridRetriever,
+		queryAnalyzer,
+		repos.SearchRepo,
+	)
+
+	// 12b. Initialize Platform Security & Admin Subsystems
+	jwtProvider := security.NewJWTProvider(os.Getenv("JWT_SECRET"))
+	hasher := security.NewPasswordHasher()
+
+	authSvc := platform.NewAuthService(container.PG, jwtProvider, hasher)
+	userSvc := platform.NewUserService(container.PG, hasher)
+	providerSvc := platform.NewProviderService(container.PG)
+	settingsSvc := platform.NewSettingsService(container.PG)
+	auditSvc := platform.NewAuditService(container.PG)
+
+	authMiddleware := middleware.NewAuthMiddleware(jwtProvider, container.PG)
+	rateLimiter := middleware.NewRateLimiter(container.Redis)
+
+	authHandler := dochttp.NewAuthHandler(authSvc)
+	adminHandler := dochttp.NewAdminHandler(userSvc, providerSvc, settingsSvc, auditSvc)
+
+	// 12c. Initialize Connector Framework
+	connectorRepo := connInfra.NewPostgresConnectorRepository(container.PG)
+	connectorRegistry := connApp.NewConnectorRegistry()
+	connectorBus := connApp.NewEventBus()
+
+	// Register all provider adapters
+	connectorRegistry.Register(providers.NewSlackProvider())
+	connectorRegistry.Register(providers.NewNotionProvider())
+	connectorRegistry.Register(providers.NewGitHubProvider())
+	connectorRegistry.Register(providers.NewGoogleDriveProvider())
+	connectorRegistry.Register(providers.NewJiraProvider())
+	connectorRegistry.Register(providers.NewConfluenceProvider())
+	connectorRegistry.Register(providers.NewTeamsProvider())
+	connectorRegistry.Register(providers.NewOneDriveProvider())
+	connectorRegistry.Register(providers.NewDropboxProvider())
+	connectorRegistry.Register(providers.NewGitLabProvider())
+	connectorRegistry.Register(providers.NewLinearProvider())
+	connectorRegistry.Register(providers.NewGmailProvider())
+	connectorRegistry.Register(providers.NewOutlookProvider())
+	// Future connector placeholders
+	connectorRegistry.Register(providers.NewSalesforceProvider())
+	connectorRegistry.Register(providers.NewHubSpotProvider())
+	connectorRegistry.Register(providers.NewZendeskProvider())
+	connectorRegistry.Register(providers.NewSharePointProvider())
+	connectorRegistry.Register(providers.NewAsanaProvider())
+	connectorRegistry.Register(providers.NewClickUpProvider())
+
+	connectorEngine := connApp.NewSyncEngine(connectorRegistry, connectorRepo, connectorBus, log)
+	connectorScheduler := connSched.NewScheduler(connectorEngine, connectorRepo, log)
+	webhookCtl := connWebhooks.NewWebhookController(connectorRegistry, connectorRepo, connectorBus, log)
+	connectorHandler := connIface.NewConnectorHandler(connectorRepo, connectorEngine, connectorRegistry, webhookCtl, log)
+
+	// Start connector polling scheduler
+	connectorScheduler.Start(workerCtx)
+	defer connectorScheduler.Stop()
 
 	// 13. Setup Routing Pipeline
 	r := chi.NewRouter()
@@ -162,7 +261,23 @@ func Run() {
 			cfg.Build.Service,
 			container.PG, container.Neo4j, container.Redis,
 		)
-		r.Method("GET", "/health", healthHandler)
+		r.Method("GET", "/health/live", healthHandler)
+		r.Method("GET", "/health/ready", healthHandler)
+		r.Group(func(r chi.Router) {
+			r.Use(authMiddleware.Authenticate)
+			r.Use(authMiddleware.RequirePermission("system", "manage"))
+			r.Method("GET", "/health/deep", healthHandler)
+		})
+
+		// Auth endpoints
+		r.Route("/auth", func(r chi.Router) {
+			r.Post("/login", authHandler.Login)
+			r.Post("/refresh", authHandler.Refresh)
+			r.Group(func(r chi.Router) {
+				r.Use(authMiddleware.Authenticate)
+				r.Post("/logout", authHandler.Logout)
+			})
+		})
 
 		// Documents — ingestion + CRUD
 		r.Route("/documents", func(r chi.Router) {
@@ -192,6 +307,74 @@ func Run() {
 			r.Get("/statistics", graphHandler.GetStatistics)
 			r.Get("/subgraph", graphHandler.GetSubgraph)
 		})
+
+		// Search — Semantic Search & RAG Retrieval
+		r.Route("/search", func(r chi.Router) {
+			r.Post("/ask", searchHandler.Ask)
+			r.Post("/query", searchHandler.Query)
+			r.Post("/feedback", searchHandler.Feedback)
+			r.Get("/history", searchHandler.History)
+			r.Get("/suggestions", searchHandler.Suggestions)
+		})
+
+		// Protected administration endpoints
+		r.Group(func(r chi.Router) {
+			r.Use(authMiddleware.Authenticate)
+			r.Use(rateLimiter.Limit)
+
+			r.Route("/users", func(r chi.Router) {
+				r.Use(authMiddleware.RequirePermission("users", "read"))
+				r.Get("/", adminHandler.ListUsers)
+				r.Group(func(r chi.Router) {
+					r.Use(authMiddleware.RequirePermission("users", "write"))
+					r.Post("/", adminHandler.InviteUser)
+					r.Patch("/{id}", adminHandler.UpdateUserRole)
+					r.Delete("/{id}", adminHandler.DeleteUser)
+				})
+			})
+
+			r.Route("/providers", func(r chi.Router) {
+				r.Use(authMiddleware.RequirePermission("providers", "read"))
+				r.Get("/", adminHandler.ListProviders)
+				r.Group(func(r chi.Router) {
+					r.Use(authMiddleware.RequirePermission("providers", "write"))
+					r.Patch("/", adminHandler.UpdateProvider)
+				})
+			})
+
+			r.Route("/settings", func(r chi.Router) {
+				r.Use(authMiddleware.RequirePermission("settings", "read"))
+				r.Get("/", adminHandler.GetSettings)
+				r.Group(func(r chi.Router) {
+					r.Use(authMiddleware.RequirePermission("settings", "write"))
+					r.Patch("/", adminHandler.UpdateSettings)
+				})
+			})
+
+			r.Route("/audit", func(r chi.Router) {
+				r.Use(authMiddleware.RequirePermission("audit", "read"))
+				r.Get("/", adminHandler.ListAuditLogs)
+			})
+		})
+
+		// Connectors — catalog, CRUD, sync, health, logs, metrics
+		r.Route("/connectors", func(r chi.Router) {
+			r.Get("/catalog", connectorHandler.GetCatalog)
+			r.Get("/", connectorHandler.ListConnectors)
+			r.Post("/", connectorHandler.CreateConnector)
+			r.Patch("/{id}", connectorHandler.UpdateConnector)
+			r.Delete("/{id}", connectorHandler.DeleteConnector)
+			r.Post("/{id}/sync", connectorHandler.TriggerSync)
+			r.Post("/{id}/disconnect", connectorHandler.Disconnect)
+			r.Post("/{id}/test", connectorHandler.TestConnection)
+			r.Get("/{id}/logs", connectorHandler.GetLogs)
+			r.Get("/{id}/health", connectorHandler.GetHealth)
+			r.Get("/{id}/metrics", connectorHandler.GetMetrics)
+			r.Get("/{id}/jobs", connectorHandler.GetJobs)
+		})
+
+		// Webhooks — incoming event endpoint (unauthenticated, signature-verified)
+		r.Post("/webhooks/{provider}", connectorHandler.HandleWebhook)
 	})
 
 	// Fallback 404 handler

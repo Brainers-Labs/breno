@@ -1,53 +1,94 @@
-"use client";
+'use client';
 
-import React from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { KeyRound, Mail, Share2 } from "lucide-react";
-import Link from "next/link";
+import React, { useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { KeyRound, Mail, Share2, AlertCircle } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 
 export default function LoginPage() {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const router = useRouter();
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!email || !password) return;
+
+    setLoading(true);
+    setError('');
+
+    try {
+      const response = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
+      const data = await response.json();
+
+      if (response.ok && data.data) {
+        // Redirection on successful authenticated session
+        router.push('/dashboard');
+      } else {
+        setError(data.error?.message || 'Authentication failed. Please verify credentials.');
+      }
+    } catch {
+      setError('A proxy gateway connection error occurred.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
-    <div className="space-y-6">
-      {/* Logo Header */}
+    <div className="space-y-6 select-none font-sans">
       <div className="flex flex-col items-center justify-center text-center">
-        <div className="h-12 w-12 rounded-sm bg-primary flex items-center justify-center text-white mb-3 shadow-sm">
+        <div className="h-12 w-12 rounded-sm bg-indigo-600 flex items-center justify-center text-white mb-3 shadow-md">
           <Share2 size={24} />
         </div>
-        <h2 className="text-lg font-bold tracking-tight text-slate-900 leading-tight">Company Brain</h2>
-        <p className="text-xs text-slate-400 mt-1 select-none">
+        <h2 className="text-lg font-bold tracking-tight text-slate-200 leading-tight">Company Brain</h2>
+        <p className="text-xs text-slate-500 mt-1">
           AI-native Organizational Intelligence Portal
         </p>
       </div>
 
-      {/* Input forms stubs */}
-      <form className="space-y-4" onSubmit={(e) => e.preventDefault()}>
+      {error && (
+        <div className="flex items-center gap-2 p-3 rounded-lg border border-rose-500/30 bg-rose-500/10 text-xs text-rose-400">
+          <AlertCircle size={14} />
+          <span>{error}</span>
+        </div>
+      )}
+
+      <form className="space-y-4" onSubmit={handleLogin}>
         <Input
           type="email"
           label="Corporate Email Address"
-          placeholder="name@company.com"
+          placeholder="admin@company-brain.dev"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
           icon={<Mail size={16} />}
-          disabled
+          required
         />
         <Input
           type="password"
           label="Access Key Passcode"
           placeholder="••••••••••••"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
           icon={<KeyRound size={16} />}
-          disabled
+          required
         />
         
-        <Button variant="primary" className="w-full justify-center opacity-60 cursor-not-allowed" disabled>
-          Sign In
+        <Button 
+          variant="primary" 
+          type="submit" 
+          disabled={loading} 
+          className="w-full justify-center bg-indigo-600 hover:bg-indigo-500 text-white font-bold"
+        >
+          {loading ? 'Authenticating...' : 'Sign In'}
         </Button>
       </form>
-
-      {/* Footer redirection stubs */}
-      <div className="text-center pt-2 border-t border-slate-100">
-        <Link href="/dashboard" className="text-xs font-semibold text-primary hover:underline">
-          Bypass Auth (Development Mode)
-        </Link>
-      </div>
     </div>
   );
 }

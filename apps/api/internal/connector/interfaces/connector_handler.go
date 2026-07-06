@@ -1,0 +1,303 @@
+package interfaces
+
+import (
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+	"company-brain/api/internal/connector/application"
+	"company-brain/api/internal/connector/domain"
+	"company-brain/api/internal/connector/webhooks"
+)
+
+// ConnectorHandler exposes all connector REST endpoints.
+type ConnectorHandler struct {
+	repo       domain.ConnectorRepository
+	engine     *application.SyncEngine
+	registry   *application.ConnectorRegistry
+	webhookCtl *webhooks.WebhookController
+	log        *slog.Logger
+}
+
+// NewConnectorHandler constructs the connector HTTP handler.
+func NewConnectorHandler(
+	repo domain.ConnectorRepository,
+	engine *application.SyncEngine,
+	registry *application.ConnectorRegistry,
+	webhookCtl *webhooks.WebhookController,
+	log *slog.Logger,
+) *ConnectorHandler {
+	return &ConnectorHandler{
+		repo:       repo,
+		engine:     engine,
+		registry:   registry,
+		webhookCtl: webhookCtl,
+		log:        log,
+	}
+}
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+func writeJSON(w http.ResponseWriter, status int, body interface{}) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(body)
+}
+
+func writeError(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, map[string]interface{}{"success": false, "error": msg})
+}
+
+func orgIDFromRequest(r *http.Request) string {
+	if id := r.Header.Get("X-Org-ID"); id != "" {
+		return id
+	}
+	return "default-org"
+}
+
+// ─── GET /api/v1/connectors ───────────────────────────────────────────────────
+
+func (h *ConnectorHandler) ListConnectors(w http.ResponseWriter, r *http.Request) {
+	orgID := orgIDFromRequest(r)
+	connectors, err := h.repo.ListConnectors(r.Context(), orgID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "data": connectors})
+}
+
+// ─── GET /api/v1/connectors/catalog ──────────────────────────────────────────
+
+func (h *ConnectorHandler) GetCatalog(w http.ResponseWriter, r *http.Request) {
+	manifests := h.registry.ListManifests()
+	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "data": manifests})
+}
+
+// ─── POST /api/v1/connectors ─────────────────────────────────────────────────
+
+func (h *ConnectorHandler) CreateConnector(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Name         string `json:"name"`
+		ProviderName string `json:"provider_name"`
+		SyncPolicy   string `json:"sync_policy"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	if !h.registry.IsRegistered(req.ProviderName) {
+		writeError(w, http.StatusBadRequest, "unknown provider: "+req.ProviderName)
+		return
+	}
+
+	now := time.Now()
+	connector := &domain.Connector{
+		ID:           uuid.NewString(),
+		OrgID:        orgIDFromRequest(r),
+		Name:         req.Name,
+		ProviderName: req.ProviderName,
+		State:        domain.StateDisconnected,
+		SyncPolicy:   domain.SyncPolicy(req.SyncPolicy),
+		Enabled:      true,
+		CreatedAt:    now,
+		UpdatedAt:    now,
+	}
+
+	if err := h.repo.CreateConnector(r.Context(), connector); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]interface{}{"success": true, "data": connector})
+}
+
+// ─── PATCH /api/v1/connectors/{id} ───────────────────────────────────────────
+
+func (h *ConnectorHandler) UpdateConnector(w http.ResponseWriter, r *http.Request) {
+	connectorID := chi.URLParam(r, "id")
+	orgID := orgIDFromRequest(r)
+
+	connector, err := h.repo.GetConnector(r.Context(), orgID, connectorID)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "connector not found")
+		return
+	}
+
+	var req struct {
+		Name       *string `json:"name"`
+		SyncPolicy *string `json:"sync_policy"`
+		Enabled    *bool   `json:"enabled"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+
+	if req.Name != nil {
+		connector.Name = *req.Name
+	}
+	if req.SyncPolicy != nil {
+		connector.SyncPolicy = domain.SyncPolicy(*req.SyncPolicy)
+	}
+	if req.Enabled != nil {
+		connector.Enabled = *req.Enabled
+	}
+
+	if err := h.repo.UpdateConnector(r.Context(), connector); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "data": connector})
+}
+
+// ─── DELETE /api/v1/connectors/{id} ──────────────────────────────────────────
+
+func (h *ConnectorHandler) DeleteConnector(w http.ResponseWriter, r *http.Request) {
+	connectorID := chi.URLParam(r, "id")
+	if err := h.repo.DeleteConnector(r.Context(), connectorID); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true})
+}
+
+// ─── POST /api/v1/connectors/{id}/sync ───────────────────────────────────────
+
+func (h *ConnectorHandler) TriggerSync(w http.ResponseWriter, r *http.Request) {
+	connectorID := chi.URLParam(r, "id")
+	orgID := orgIDFromRequest(r)
+
+	job, err := h.engine.TriggerSync(r.Context(), orgID, connectorID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]interface{}{"success": true, "data": job})
+}
+
+// ─── POST /api/v1/connectors/{id}/disconnect ─────────────────────────────────
+
+func (h *ConnectorHandler) Disconnect(w http.ResponseWriter, r *http.Request) {
+	connectorID := chi.URLParam(r, "id")
+	if err := h.repo.DeleteCredential(r.Context(), connectorID); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	_ = h.repo.UpdateConnectorState(r.Context(), connectorID, domain.StateDisconnected)
+	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "message": "connector disconnected"})
+}
+
+// ─── GET /api/v1/connectors/{id}/logs ────────────────────────────────────────
+
+func (h *ConnectorHandler) GetLogs(w http.ResponseWriter, r *http.Request) {
+	connectorID := chi.URLParam(r, "id")
+	logs, err := h.repo.ListSyncLogs(r.Context(), connectorID, 100)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "data": logs})
+}
+
+// ─── GET /api/v1/connectors/{id}/health ──────────────────────────────────────
+
+func (h *ConnectorHandler) GetHealth(w http.ResponseWriter, r *http.Request) {
+	connectorID := chi.URLParam(r, "id")
+	health, err := h.repo.GetHealth(r.Context(), connectorID)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "health record not found")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "data": health})
+}
+
+// ─── GET /api/v1/connectors/{id}/metrics ─────────────────────────────────────
+
+func (h *ConnectorHandler) GetMetrics(w http.ResponseWriter, r *http.Request) {
+	connectorID := chi.URLParam(r, "id")
+	metrics, err := h.repo.GetMetrics(r.Context(), connectorID)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "metrics not found")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "data": metrics})
+}
+
+// ─── GET /api/v1/connectors/{id}/jobs ────────────────────────────────────────
+
+func (h *ConnectorHandler) GetJobs(w http.ResponseWriter, r *http.Request) {
+	connectorID := chi.URLParam(r, "id")
+	jobs, err := h.repo.ListSyncJobs(r.Context(), connectorID, 20)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "data": jobs})
+}
+
+// ─── POST /api/v1/webhooks/{provider} ────────────────────────────────────────
+
+func (h *ConnectorHandler) HandleWebhook(w http.ResponseWriter, r *http.Request) {
+	providerName := chi.URLParam(r, "provider")
+
+	rawBody, err := io.ReadAll(io.LimitReader(r.Body, 5<<20))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "failed to read body")
+		return
+	}
+
+	// Slack URL verification challenge (must be answered before processing)
+	if challenge, isChallenge := webhooks.ParseSlackChallenge(rawBody); isChallenge {
+		writeJSON(w, http.StatusOK, map[string]string{"challenge": challenge})
+		return
+	}
+
+	headers := map[string]string{}
+	for k := range r.Header {
+		headers[k] = r.Header.Get(k)
+	}
+
+	result, err := h.webhookCtl.HandleWebhookRequest(r.Context(), providerName, headers, rawBody)
+	if err != nil {
+		h.log.Error("webhook processing failed", "provider", providerName, "error", err)
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "data": result})
+}
+
+// ─── POST /api/v1/connectors/{id}/test ───────────────────────────────────────
+
+func (h *ConnectorHandler) TestConnection(w http.ResponseWriter, r *http.Request) {
+	connectorID := chi.URLParam(r, "id")
+	orgID := orgIDFromRequest(r)
+
+	connector, err := h.repo.GetConnector(r.Context(), orgID, connectorID)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "connector not found")
+		return
+	}
+
+	provider, err := h.registry.Resolve(connector.ProviderName)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "provider not registered")
+		return
+	}
+
+	cred, _ := h.repo.GetCredential(r.Context(), connectorID)
+	cfg, _ := h.repo.GetConfiguration(r.Context(), connectorID)
+	if cfg == nil {
+		cfg = &domain.ConnectorConfiguration{ConnectorID: connectorID, Config: map[string]interface{}{}}
+	}
+
+	result, err := provider.TestConnection(r.Context(), cred, cfg)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "data": result})
+}

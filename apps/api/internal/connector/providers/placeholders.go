@@ -1,0 +1,76 @@
+package providers
+
+import (
+	"context"
+
+	"company-brain/api/internal/connector/domain"
+)
+
+// placeholderProvider is a ready-to-extend stub for future enterprise connectors.
+// It satisfies the ConnectorProvider interface and can be swapped with a real implementation
+// without any changes to the registry or framework.
+type placeholderProvider struct {
+	baseProvider
+	providerName string
+	displayName  string
+	description  string
+}
+
+func newPlaceholder(name, display, desc string) *placeholderProvider {
+	return &placeholderProvider{providerName: name, displayName: display, description: desc}
+}
+
+func (p *placeholderProvider) Manifest() domain.ConnectorManifest {
+	return domain.ConnectorManifest{
+		ProviderName:  p.providerName,
+		DisplayName:   p.displayName,
+		Version:       "0.1.0",
+		SchemaVersion: "1",
+		Author:        "Company Brain",
+		Description:   p.description + " (coming soon)",
+		Capabilities:  p.Capabilities(),
+	}
+}
+
+func (p *placeholderProvider) Capabilities() domain.ConnectorCapabilities {
+	return domain.ConnectorCapabilities{SupportsPolling: true}
+}
+
+func (p *placeholderProvider) Initialize(ctx context.Context, cfg *domain.ConnectorConfiguration) error {
+	return nil
+}
+
+func (p *placeholderProvider) Authenticate(ctx context.Context, cred *domain.ConnectorCredential) error {
+	return nil
+}
+
+func (p *placeholderProvider) Validate(ctx context.Context) error { return nil }
+
+func (p *placeholderProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
+	return &domain.SyncResult{ObjectType: "documents", NewCheckpoint: cp.CheckpointValue}, nil
+}
+
+// Future connector placeholders — register with the registry on startup.
+func NewSalesforceProvider() domain.ConnectorProvider {
+	return newPlaceholder("salesforce", "Salesforce", "Sync Salesforce accounts, opportunities, and cases.")
+}
+
+func NewHubSpotProvider() domain.ConnectorProvider {
+	return newPlaceholder("hubspot", "HubSpot", "Sync HubSpot contacts, deals, and support tickets.")
+}
+
+func NewZendeskProvider() domain.ConnectorProvider {
+	return newPlaceholder("zendesk", "Zendesk", "Sync Zendesk support tickets and knowledge base articles.")
+}
+
+func NewSharePointProvider() domain.ConnectorProvider {
+	return newPlaceholder("sharepoint", "SharePoint", "Sync SharePoint document libraries and lists.")
+}
+
+func NewAsanaProvider() domain.ConnectorProvider {
+	return newPlaceholder("asana", "Asana", "Sync Asana tasks, projects, and portfolios.")
+}
+
+func NewClickUpProvider() domain.ConnectorProvider {
+	return newPlaceholder("clickup", "ClickUp", "Sync ClickUp tasks, docs, and sprints.")
+}

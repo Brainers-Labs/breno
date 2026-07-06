@@ -1,0 +1,8 @@
+Answer the following user question:
+{question}
+
+Use ONLY the retrieved context below. If the context does not contain enough information to answer the question, respond exactly with "Insufficient information".
+Do not speculate, assume, or extrapolate. Trust is our competitive advantage.
+
+Retrieved Context:
+{context}

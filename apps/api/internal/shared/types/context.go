@@ -1,16 +1,36 @@
 package types
 
-import "context"
+import (
+	"context"
+	"github.com/google/uuid"
+)
 
 type contextKey string
 
 const requestContextKey contextKey = "request_context"
 
+type Role struct {
+	ID          uuid.UUID `json:"id"`
+	Name        string    `json:"name"`
+	Description string    `json:"description,omitempty"`
+}
+
+type Identity struct {
+	UserID           uuid.UUID           `json:"user_id"`
+	OrganizationID   uuid.UUID           `json:"organization_id"`
+	Roles            []Role              `json:"roles"`
+	Permissions      map[string]struct{} `json:"permissions"`
+	SessionID        uuid.UUID           `json:"session_id"`
+	IsSuperAdmin     bool                `json:"is_super_admin"`
+	IsServiceAccount bool             `json:"is_service_account"`
+}
+
 // RequestContext represents standard metadata attributes carried across layers
 type RequestContext struct {
-	RequestID string `json:"request_id"`
-	UserID    string `json:"user_id,omitempty"`
-	TraceID   string `json:"trace_id,omitempty"`
+	RequestID string    `json:"request_id"`
+	UserID    string    `json:"user_id,omitempty"`
+	TraceID   string    `json:"trace_id,omitempty"`
+	Identity  *Identity `json:"identity,omitempty"`
 }
 
 // ToContext embeds the RequestContext into a standard context

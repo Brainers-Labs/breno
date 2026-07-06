@@ -8,6 +8,7 @@ import (
 	"company-brain/api/internal/infrastructure/database/neo4j"
 	"company-brain/api/internal/infrastructure/database/postgres"
 	"company-brain/api/internal/infrastructure/database/redis"
+	postgresSearch "company-brain/api/internal/infrastructure/search"
 	"company-brain/api/internal/logger"
 )
 
@@ -63,6 +64,7 @@ func NewContainer(cfg *config.Config) (*Container, error) {
 	aiEntityRepo := postgres.NewAIEntityRepository(pgClient)
 	aiRelationRepo := postgres.NewAIRelationshipRepository(pgClient)
 	aiAnalysisRepo := postgres.NewAIAnalysisResultRepository(pgClient)
+	searchRepo := postgresSearch.NewPostgresSearchRepository(pgClient)
 
 	// 6. Bind into centralized Repository Registry to simplify DI constructor noise
 	repoRegistry := &repositories.Registry{
@@ -76,6 +78,7 @@ func NewContainer(cfg *config.Config) (*Container, error) {
 		AIEntityRepo:   aiEntityRepo,
 		AIRelationRepo: aiRelationRepo,
 		AIAnalysisRepo: aiAnalysisRepo,
+		SearchRepo:     searchRepo,
 	}
 
 	container := &Container{

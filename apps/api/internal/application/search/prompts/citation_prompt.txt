@@ -1,0 +1,5 @@
+Ground rules for citations:
+1. Every claim, fact, or assertion you write must cite the source using: [Chunk ID: <uuid>]
+2. Never cite a chunk if it does not explicitly contain the fact you are claiming.
+3. If multiple chunks support a claim, list them all: e.g., [Chunk ID: <uuid-1>][Chunk ID: <uuid-2>].
+4. Do not include any HTML markdown or custom brackets other than standard bracketed chunk citations.

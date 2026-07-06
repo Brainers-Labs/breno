@@ -1,0 +1,42 @@
+package dto
+
+type SearchAskRequest struct {
+	Question string `json:"question"`
+	Mode     string `json:"mode,omitempty"`
+}
+
+type SearchAnswerData struct {
+	Answer           string          `json:"answer"`
+	Confidence       float64         `json:"confidence"`
+	SearchMode       string          `json:"search_mode"`
+	PromptVersion    string          `json:"prompt_version"`
+	ModelVersion     string          `json:"model_version"`
+	RetrievalVersion string          `json:"retrieval_version"`
+	ProcessingTimeMs int             `json:"processing_time_ms"`
+	Evidence         []*CandidateDTO `json:"evidence"`
+	HistoryID        string          `json:"history_id"`
+	Suggestions      []string        `json:"suggestions"`
+}
+
+type CandidateDTO struct {
+	ChunkID         string  `json:"chunk_id"`
+	DocumentID      string  `json:"document_id"`
+	Text            string  `json:"text"`
+	Method          string  `json:"method"`
+	SemanticScore   float64 `json:"semantic_score"`
+	KeywordScore    float64 `json:"keyword_score"`
+	GraphScore      float64 `json:"graph_score"`
+	FreshnessScore  float64 `json:"freshness_score"`
+	ConfidenceScore float64 `json:"confidence_score"`
+	FinalScore      float64 `json:"final_score"`
+}
+
+type SearchQueryRequest struct {
+	Query string `json:"query"`
+	Mode  string `json:"mode,omitempty"`
+}
+
+type SearchFeedbackRequest struct {
+	HistoryID string `json:"history_id"`
+	Rating    string `json:"rating"` // "thumb_up" or "thumb_down"
+}

@@ -1,5 +1,7 @@
 package repositories
 
+import "company-brain/api/internal/domain/search"
+
 type Registry struct {
 	OrgRepo           OrganizationRepository
 	DocRepo           DocumentRepository
@@ -11,4 +13,5 @@ type Registry struct {
 	AIEntityRepo      AIEntityRepository
 	AIRelationRepo    AIRelationshipRepository
 	AIAnalysisRepo    AIAnalysisResultRepository
+	SearchRepo        search.SearchRepository
 }

@@ -1,0 +1,6 @@
+Generate 3 suggested follow-up questions based only on the retrieved context below.
+Do not suggest questions that cannot be answered by the context.
+Return them as a simple numbered list, one per line.
+
+Retrieved Context:
+{context}
