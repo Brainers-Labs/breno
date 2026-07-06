@@ -11,14 +11,17 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/go-chi/chi/v5"
-	"github.com/google/uuid"
+	agentApp "company-brain/api/internal/agent/application"
+	agentAgents "company-brain/api/internal/agent/application/agents"
+	agentInfra "company-brain/api/internal/agent/infrastructure"
+	agentHttp "company-brain/api/internal/agent/interfaces/http"
 	"company-brain/api/internal/ai/chunking"
 	"company-brain/api/internal/ai/providers/glm"
 	appGraph "company-brain/api/internal/application/graph"
 	"company-brain/api/internal/application/platform"
 	"company-brain/api/internal/application/search"
 	"company-brain/api/internal/application/services"
+	"company-brain/api/internal/config"
 	connApp "company-brain/api/internal/connector/application"
 	connInfra "company-brain/api/internal/connector/infrastructure"
 	connIface "company-brain/api/internal/connector/interfaces"
@@ -26,28 +29,25 @@ import (
 	connSched "company-brain/api/internal/connector/scheduler"
 	connWebhooks "company-brain/api/internal/connector/webhooks"
 	domainSearch "company-brain/api/internal/domain/search"
-	"company-brain/api/internal/security"
-	"company-brain/api/internal/config"
+	"company-brain/api/internal/events"
 	"company-brain/api/internal/health"
+	"company-brain/api/internal/infrastructure/extractor"
 	infraGraph "company-brain/api/internal/infrastructure/graph"
 	postgresSearch "company-brain/api/internal/infrastructure/search"
-	"company-brain/api/internal/infrastructure/extractor"
 	"company-brain/api/internal/infrastructure/storage/local"
-	dochttp "company-brain/api/internal/interfaces/http"
-	"company-brain/api/internal/logger"
-	"company-brain/api/internal/middleware"
+	decisionApp "company-brain/api/internal/intelligence/decision"
 	memoryApp "company-brain/api/internal/intelligence/memory/application"
 	memoryInfra "company-brain/api/internal/intelligence/memory/infrastructure"
 	memoryHttp "company-brain/api/internal/intelligence/memory/interfaces/http"
-	agentApp "company-brain/api/internal/agent/application"
-	agentAgents "company-brain/api/internal/agent/application/agents"
-	agentInfra "company-brain/api/internal/agent/infrastructure"
-	agentHttp "company-brain/api/internal/agent/interfaces/http"
-	reasoningApp "company-brain/api/internal/intelligence/reasoning"
 	planningApp "company-brain/api/internal/intelligence/planning"
-	decisionApp "company-brain/api/internal/intelligence/decision"
+	reasoningApp "company-brain/api/internal/intelligence/reasoning"
 	reflectionApp "company-brain/api/internal/intelligence/reflection"
-	"company-brain/api/internal/events"
+	dochttp "company-brain/api/internal/interfaces/http"
+	"company-brain/api/internal/logger"
+	"company-brain/api/internal/middleware"
+	"company-brain/api/internal/security"
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 )
 
 // Run boots up the API gateway server
@@ -220,7 +220,7 @@ func Run() {
 	settingsSvc := platform.NewSettingsService(container.PG)
 	auditSvc := platform.NewAuditService(container.PG)
 
-	authMiddleware := middleware.NewAuthMiddleware(jwtProvider, container.PG)
+	authMiddleware := middleware.NewAuthMiddleware(jwtProvider, container.PG, container.Redis)
 	rateLimiter := middleware.NewRateLimiter(container.Redis)
 
 	authHandler := dochttp.NewAuthHandler(authSvc)

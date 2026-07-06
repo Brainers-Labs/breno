@@ -1,28 +1,99 @@
 package middleware
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"net/http"
 	"strings"
+	"time"
 
-	"github.com/google/uuid"
+	"company-brain/api/internal/infrastructure/database/postgres"
+	"company-brain/api/internal/infrastructure/database/redis"
 	"company-brain/api/internal/security"
 	"company-brain/api/internal/shared/response"
 	"company-brain/api/internal/shared/types"
-	"company-brain/api/internal/infrastructure/database/postgres"
+	"github.com/google/uuid"
 )
+
+// permissionCacheTTL bounds how long a revoked role keeps working; keep it short.
+const permissionCacheTTL = 60 * time.Second
 
 type AuthMiddleware struct {
 	jwtProvider *security.JWTProvider
 	pgClient    *postgres.Client
+	redisClient *redis.Client
 }
 
-func NewAuthMiddleware(jwtProvider *security.JWTProvider, pgClient *postgres.Client) *AuthMiddleware {
+func NewAuthMiddleware(jwtProvider *security.JWTProvider, pgClient *postgres.Client, redisClient *redis.Client) *AuthMiddleware {
 	return &AuthMiddleware{
 		jwtProvider: jwtProvider,
 		pgClient:    pgClient,
+		redisClient: redisClient,
 	}
+}
+
+// loadPermissions resolves the effective permission set for a user through the
+// full RBAC chain: user_roles -> role_policies -> policies -> policy_permissions
+// -> permissions. A 'deny' effect on any policy wins over 'allow'.
+func (m *AuthMiddleware) loadPermissions(ctx context.Context, userID uuid.UUID) map[string]struct{} {
+	cacheKey := "perm:user:" + userID.String()
+	if m.redisClient != nil && m.redisClient.Client != nil {
+		if cached, err := m.redisClient.Client.Get(ctx, cacheKey).Result(); err == nil {
+			var keys []string
+			if json.Unmarshal([]byte(cached), &keys) == nil {
+				permissions := make(map[string]struct{}, len(keys))
+				for _, k := range keys {
+					permissions[k] = struct{}{}
+				}
+				return permissions
+			}
+		}
+	}
+
+	permissions := make(map[string]struct{})
+	rows, err := m.pgClient.Pool.Query(ctx, `
+		SELECT p.resource, p.action, pp.effect
+		FROM user_roles ur
+		JOIN role_policies rp ON rp.role_id = ur.role_id
+		JOIN policies po ON po.id = rp.policy_id AND po.deleted_at IS NULL
+		JOIN policy_permissions pp ON pp.policy_id = po.id
+		JOIN permissions p ON p.id = pp.permission_id AND p.deleted_at IS NULL
+		WHERE ur.user_id = $1`, userID)
+	if err != nil {
+		return permissions
+	}
+	defer rows.Close()
+
+	denied := make(map[string]struct{})
+	for rows.Next() {
+		var res, act, effect string
+		if err := rows.Scan(&res, &act, &effect); err != nil {
+			continue
+		}
+		key := res + ":" + act
+		if effect == "deny" {
+			denied[key] = struct{}{}
+		} else {
+			permissions[key] = struct{}{}
+		}
+	}
+	for key := range denied {
+		delete(permissions, key)
+	}
+
+	if m.redisClient != nil && m.redisClient.Client != nil {
+		keys := make([]string, 0, len(permissions))
+		for k := range permissions {
+			keys = append(keys, k)
+		}
+		if payload, err := json.Marshal(keys); err == nil {
+			m.redisClient.Client.Set(ctx, cacheKey, payload, permissionCacheTTL)
+		}
+	}
+
+	return permissions
 }
 
 func (m *AuthMiddleware) Authenticate(next http.Handler) http.Handler {
@@ -41,24 +112,7 @@ func (m *AuthMiddleware) Authenticate(next http.Handler) http.Handler {
 				var status string
 				err = m.pgClient.Pool.QueryRow(r.Context(), "SELECT status FROM users WHERE id = $1 AND deleted_at IS NULL", claims.UserID).Scan(&status)
 				if err == nil && status == "active" {
-					permissions := make(map[string]struct{})
-					rows, err := m.pgClient.Pool.Query(r.Context(), `
-						SELECT p.resource, p.action 
-						FROM permissions p
-						JOIN policy_permissions pp ON pp.permission_id = p.id
-						JOIN user_roles ur ON ur.user_id = $1
-						JOIN roles r ON r.id = ur.role_id
-						JOIN policies po ON po.id = pp.policy_id
-						WHERE p.deleted_at IS NULL`, claims.UserID)
-					if err == nil {
-						defer rows.Close()
-						for rows.Next() {
-							var res, act string
-							if err := rows.Scan(&res, &act); err == nil {
-								permissions[res+":"+act] = struct{}{}
-							}
-						}
-					}
+					permissions := m.loadPermissions(r.Context(), claims.UserID)
 
 					reqCtx.Identity = &types.Identity{
 						UserID:           claims.UserID,
@@ -88,7 +142,7 @@ func (m *AuthMiddleware) Authenticate(next http.Handler) http.Handler {
 				SELECT sa.id, sa.org_id, sa.name, sa.enabled 
 				FROM service_accounts sa
 				JOIN service_account_keys sak ON sak.service_account_id = sa.id
-				WHERE sak.key_hash = $1 AND sak.deleted_at IS NULL AND (sak.expires_at IS NULL OR sak.expires_at > NOW())`, 
+				WHERE sak.key_hash = $1 AND sak.deleted_at IS NULL AND (sak.expires_at IS NULL OR sak.expires_at > NOW())`,
 				hashedKey).Scan(&saID, &orgID, &saName, &enabled)
 
 			if err == nil && enabled {
