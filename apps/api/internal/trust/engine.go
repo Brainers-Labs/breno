@@ -17,9 +17,10 @@ import (
 )
 
 type TrustEngine struct {
-	db         *postgres.Client
-	aiProvider providers.ModelProvider
-	log        *slog.Logger
+	db            *postgres.Client
+	aiProvider    providers.ModelProvider
+	auditProvider providers.ModelProvider // independent grader (H3.3)
+	log           *slog.Logger
 }
 
 func NewTrustEngine(db *postgres.Client, aiProvider providers.ModelProvider, log *slog.Logger) *TrustEngine {
@@ -27,10 +28,28 @@ func NewTrustEngine(db *postgres.Client, aiProvider providers.ModelProvider, log
 		log = slog.Default()
 	}
 	return &TrustEngine{
-		db:         db,
-		aiProvider: aiProvider,
-		log:        log,
+		db:            db,
+		aiProvider:    aiProvider,
+		auditProvider: aiProvider, // defaults to self until an independent one is set
+		log:           log,
 	}
+}
+
+// SetAuditProvider wires an independent model to grade grounding, so the
+// auditor differs from the generator (audit AI-2 — self-grading is weak).
+func (e *TrustEngine) SetAuditProvider(p providers.ModelProvider) {
+	if p != nil {
+		e.auditProvider = p
+	}
+}
+
+// grader returns the provider used to audit grounding — the independent one
+// when configured, else the generation provider.
+func (e *TrustEngine) grader() providers.ModelProvider {
+	if e.auditProvider != nil {
+		return e.auditProvider
+	}
+	return e.aiProvider
 }
 
 // 1. Get/Set Trust Scores
@@ -105,7 +124,26 @@ func (e *TrustEngine) AuditGrounding(ctx context.Context, historyID string, answ
 	var statements []*trust.GroundingStatement
 	var overallScore float64
 
-	if e.aiProvider != nil {
+	// Prompt-injection defense (H3.3): if retrieved chunks try to hijack the
+	// model, the answer's grounding cannot be trusted even if it looks
+	// supported. Count flagged chunks and apply a penalty below.
+	injectionPenalty := 1.0
+	chunkTexts := make([]string, 0, len(chunks))
+	for _, c := range chunks {
+		chunkTexts = append(chunkTexts, c.Text)
+	}
+	if injected := ScanChunksForInjection(chunkTexts); injected > 0 {
+		lg := e.log
+		if lg == nil {
+			lg = slog.Default()
+		}
+		lg.Warn("prompt injection detected in retrieved context",
+			slog.Int("injected_chunks", injected), slog.String("history_id", historyID))
+		injectionPenalty = 0.3 // heavy trust penalty
+	}
+
+	grader := e.grader()
+	if grader != nil {
 		// Prepare Context
 		var contextBuilder strings.Builder
 		for idx, c := range chunks {
@@ -140,7 +178,7 @@ You MUST respond ONLY with a raw JSON array matching this structure:
 			MaxTokens:    1024,
 		}
 
-		aiResp, err := e.aiProvider.Generate(ctx, aiReq)
+		aiResp, err := grader.Generate(ctx, aiReq)
 		if err == nil {
 			// Extract JSON block if LLM wrapped in markdown
 			content := aiResp.Content
@@ -230,25 +268,31 @@ You MUST respond ONLY with a raw JSON array matching this structure:
 		}
 	}
 
-	// Save statements to DB
-	for _, stmt := range statements {
-		stmtQuery := `
-			INSERT INTO grounding_audits (history_id, statement, grounding_status, source_chunk_ids, audit_notes)
-			VALUES ($1, $2, $3, $4, $5)`
-		_, _ = e.db.Pool.Exec(ctx, stmtQuery, stmt.HistoryID, stmt.Statement, stmt.GroundingStatus, stmt.SourceChunkIDs, stmt.AuditNotes)
-	}
+	// Apply the prompt-injection penalty: poisoned context caps trust
+	// regardless of apparent grounding (H3.3).
+	overallScore *= injectionPenalty
 
-	// Log hallucination alert if grounding score is low
-	if overallScore < 0.6 {
-		alertQuery := `
-			INSERT INTO trust_alerts (alert_type, severity, message, entity_id, entity_type)
-			VALUES ($1, $2, $3, $4, $5)`
-		_, _ = e.db.Pool.Exec(ctx, alertQuery, "hallucination", "high", fmt.Sprintf("Potential hallucination detected in query history ID %s (grounding: %.2f)", historyID, overallScore), historyID, "search_history")
+	// Persist audit results when a database is available.
+	if e.db != nil && e.db.Pool != nil {
+		for _, stmt := range statements {
+			stmtQuery := `
+				INSERT INTO grounding_audits (history_id, statement, grounding_status, source_chunk_ids, audit_notes)
+				VALUES ($1, $2, $3, $4, $5)`
+			_, _ = e.db.Pool.Exec(ctx, stmtQuery, stmt.HistoryID, stmt.Statement, stmt.GroundingStatus, stmt.SourceChunkIDs, stmt.AuditNotes)
+		}
 
-		repQuery := `
-			INSERT INTO hallucination_reports (history_id, grounding_score, raw_answer)
-			VALUES ($1, $2, $3)`
-		_, _ = e.db.Pool.Exec(ctx, repQuery, historyID, overallScore, answer)
+		// Log hallucination alert if grounding score is low
+		if overallScore < 0.6 {
+			alertQuery := `
+				INSERT INTO trust_alerts (alert_type, severity, message, entity_id, entity_type)
+				VALUES ($1, $2, $3, $4, $5)`
+			_, _ = e.db.Pool.Exec(ctx, alertQuery, "hallucination", "high", fmt.Sprintf("Potential hallucination detected in query history ID %s (grounding: %.2f)", historyID, overallScore), historyID, "search_history")
+
+			repQuery := `
+				INSERT INTO hallucination_reports (history_id, grounding_score, raw_answer)
+				VALUES ($1, $2, $3)`
+			_, _ = e.db.Pool.Exec(ctx, repQuery, historyID, overallScore, answer)
+		}
 	}
 
 	return &trust.GroundingAudit{

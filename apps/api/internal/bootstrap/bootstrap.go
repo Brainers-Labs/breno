@@ -212,6 +212,12 @@ func Run() {
 
 	// 11e. Initialize Trust Subsystem & Observability
 	trustEngine := trust.NewTrustEngine(container.PG, glmProvider, log)
+	// Independent grounding auditor (H3.3): when Claude is configured, grade
+	// grounding with a different model than the one that generated the answer.
+	if anthropicKey := os.Getenv("ANTHROPIC_API_KEY"); anthropicKey != "" {
+		trustEngine.SetAuditProvider(anthropic.New(anthropic.Config{APIKey: anthropicKey, Model: os.Getenv("ANTHROPIC_MODEL")}))
+		log.Info("independent grounding auditor enabled (Claude)")
+	}
 	telemetryCollector := trust.NewTelemetryCollector(trustEngine, log)
 
 	// 11f. Initialize RAG Subsystem
