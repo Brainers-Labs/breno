@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/joho/godotenv"
@@ -32,6 +33,7 @@ type DBConfig struct {
 	User     string
 	Password string
 	Name     string
+	SSLMode  string
 }
 
 type RedisConfig struct {
@@ -83,6 +85,7 @@ func LoadConfig() (*Config, error) {
 	dbUser := getEnv("DB_USER", "postgres")
 	dbPassword := getEnv("DB_PASSWORD", "postgres")
 	dbName := getEnv("DB_NAME", "company_brain_dev")
+	dbSSLMode := getEnv("DB_SSLMODE", "disable")
 
 	// 3. Redis Configuration
 	redisHost := getEnv("REDIS_HOST", "localhost")
@@ -104,6 +107,17 @@ func LoadConfig() (*Config, error) {
 	// Fail fast on missing critical AI credential key in production
 	if aiAPIKey == "" && appEnv == "production" {
 		return nil, fmt.Errorf("missing required environment variable: GLM_API_KEY")
+	}
+
+	// TLS is mandatory outside development: refuse to boot a production
+	// deployment that talks to Postgres or Neo4j in cleartext (H1.4).
+	if appEnv != "development" {
+		if dbSSLMode == "disable" || dbSSLMode == "" {
+			return nil, fmt.Errorf("DB_SSLMODE=%q is not permitted when APP_ENV=%q; use require, verify-ca, or verify-full", dbSSLMode, appEnv)
+		}
+		if strings.HasPrefix(neo4jURI, "bolt://") || strings.HasPrefix(neo4jURI, "neo4j://") {
+			return nil, fmt.Errorf("NEO4J_URI must use TLS (bolt+s:// or neo4j+s://) when APP_ENV=%q, got %q", appEnv, neo4jURI)
+		}
 	}
 
 	// 6. Log Configuration
@@ -129,6 +143,7 @@ func LoadConfig() (*Config, error) {
 			User:     dbUser,
 			Password: dbPassword,
 			Name:     dbName,
+			SSLMode:  dbSSLMode,
 		},
 		Redis: RedisConfig{
 			Host:     redisHost,

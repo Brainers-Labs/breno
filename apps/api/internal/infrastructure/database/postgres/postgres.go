@@ -25,12 +25,17 @@ func NewClient(cfg *config.Config, log *slog.Logger) (*Client, error) {
 		portVal = 5432
 	}
 
-	dsn := fmt.Sprintf("postgres://%s:%s@%s:%d/%s?sslmode=disable",
+	sslMode := cfg.DB.SSLMode
+	if sslMode == "" {
+		sslMode = "disable"
+	}
+	dsn := fmt.Sprintf("postgres://%s:%s@%s:%d/%s?sslmode=%s",
 		cfg.DB.User,
 		cfg.DB.Password,
 		cfg.DB.Host,
 		portVal,
 		cfg.DB.Name,
+		sslMode,
 	)
 
 	poolConfig, err := pgxpool.ParseConfig(dsn)

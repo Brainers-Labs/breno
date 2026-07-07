@@ -142,3 +142,18 @@ jobs:
 
       - name: Validate manifests
         run: kubeconform -summary -strict -kubernetes-version 1.29.0 infra/k8s/*.yaml
+
+      - name: TLS config lint (prod profiles must not be cleartext)
+        # H1.4: the production K8s profile must not ship plaintext DB/graph
+        # settings, and the ingress must terminate TLS.
+        run: |
+          if grep -RniE 'DB_SSLMODE:\s*"?disable' infra/k8s; then
+            echo "Production secret uses sslmode=disable"; exit 1
+          fi
+          if grep -RniE 'NEO4J_URI:\s*"?bolt://|NEO4J_URI:\s*"?neo4j://' infra/k8s; then
+            echo "Production Neo4j URI is cleartext (use bolt+s:// or neo4j+s://)"; exit 1
+          fi
+          if ! grep -q 'tls:' infra/k8s/ingress.yaml; then
+            echo "Ingress is missing a TLS block"; exit 1
+          fi
+          echo "TLS config lint passed"

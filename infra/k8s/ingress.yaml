@@ -6,9 +6,15 @@ metadata:
   annotations:
     nginx.ingress.kubernetes.io/ssl-redirect: "true"
     nginx.ingress.kubernetes.io/backend-protocol: "HTTP"
+    # cert-manager issues and renews the TLS cert for the host below.
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
 spec:
+  tls:
+    - hosts:
+        - brainers.example.com
+      secretName: brainers-tls
   rules:
-    - host: brainers.internal
+    - host: brainers.example.com
       http:
         paths:
           - path: /
