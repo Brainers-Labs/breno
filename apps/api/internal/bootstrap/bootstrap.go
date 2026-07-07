@@ -369,6 +369,12 @@ func Run() {
 	// Governance is mandatory: every workflow step clears the PEP before its
 	// agent runs (H1.6).
 	workflowEngine.SetPolicyEnforcer(policyPEP)
+	// Recover workflow runs left mid-flight by a previous crash (H2.3).
+	if recovered, recErr := workflowEngine.RecoverInFlightRuns(context.Background()); recErr != nil {
+		log.Warn("workflow crash recovery failed", slog.Any("error", recErr))
+	} else if recovered > 0 {
+		log.Info("recovered in-flight workflow runs after restart", slog.Int("count", recovered))
+	}
 	reasoningEngine := reasoningApp.NewReasoningEngine(agentRepo, nil)
 	planningEngine := planningApp.NewPlanningEngine(agentRepo)
 	decisionEngine := decisionApp.NewDecisionEngine(agentRepo)

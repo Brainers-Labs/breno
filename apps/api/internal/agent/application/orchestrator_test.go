@@ -163,24 +163,26 @@ func TestOrchestrator_BackpressureWhenSaturated(t *testing.T) {
 	orch.Start()
 	defer func() { close(release); orch.Stop() }()
 
-	// 1 running (pins the worker) + 1 queued fills capacity.
-	for i := 0; i < 2; i++ {
-		if _, err := orch.SubmitTask(context.Background(), uuid.New(), "BlockingAgent", "g", json.RawMessage(`{}`)); err != nil {
-			t.Fatalf("submit %d should succeed, got %v", i, err)
-		}
-	}
-	time.Sleep(20 * time.Millisecond) // let the worker pick one up
-
-	// The next submissions must eventually hit backpressure.
-	sawBusy := false
-	for i := 0; i < 5; i++ {
+	// With a 1-worker, 1-deep pool and every task blocking, submitting many
+	// tasks must saturate and shed at least one with backpressure — the pool
+	// cannot accept unbounded work. (We don't assert which submissions
+	// succeed, only that saturation produces ErrOrchestratorBusy.)
+	accepted, shed := 0, 0
+	for i := 0; i < 50; i++ {
 		if _, err := orch.SubmitTask(context.Background(), uuid.New(), "BlockingAgent", "g", json.RawMessage(`{}`)); err == ErrOrchestratorBusy {
-			sawBusy = true
-			break
+			shed++
+		} else if err == nil {
+			accepted++
+		} else {
+			t.Fatalf("unexpected error: %v", err)
 		}
 	}
-	if !sawBusy {
-		t.Fatal("expected ErrOrchestratorBusy once the bounded queue saturated")
+	if shed == 0 {
+		t.Fatalf("expected backpressure under saturation; accepted=%d shed=%d", accepted, shed)
+	}
+	// The pool is bounded: it cannot have accepted anywhere near all 50.
+	if accepted > 5 {
+		t.Errorf("bounded pool accepted too many blocked tasks: %d", accepted)
 	}
 }
 

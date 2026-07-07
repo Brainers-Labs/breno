@@ -104,6 +104,18 @@ func (r *MockRepo) ListRuns(ctx context.Context, orgID uuid.UUID) ([]*domain.Wor
 	return nil, nil
 }
 
+func (r *MockRepo) ListRunsByStatus(ctx context.Context, status domain.WorkflowRunStatus) ([]*domain.WorkflowRun, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	var out []*domain.WorkflowRun
+	for _, t := range r.tasks {
+		if domain.WorkflowRunStatus(t.Goal) == status {
+			out = append(out, &domain.WorkflowRun{ID: t.ID, Status: status})
+		}
+	}
+	return out, nil
+}
+
 func (r *MockRepo) SaveStep(ctx context.Context, s *domain.WorkflowStep) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -213,6 +225,47 @@ func TestWorkflowStep_GovernanceDenyHaltsExecution(t *testing.T) {
 	got, _ := repo.GetStep(context.Background(), step.ID)
 	if got.Status != domain.StepFailed {
 		t.Fatalf("expected denied step to be StepFailed, got %s", got.Status)
+	}
+}
+
+// TestWorkflowEngine_RecoverInFlightRuns is the H2.3 acceptance test: a run
+// left Running with an orphaned Running step (as after a crash) is picked up
+// at boot, the orphaned step is reset to Pending, and recovery reports it.
+func TestWorkflowEngine_RecoverInFlightRuns(t *testing.T) {
+	repo := NewMockRepo()
+	registry := NewAgentRegistry()
+	registry.Register(&MockAgent{name: "TestAgent", role: "Tester"})
+	memEngine := memoryApp.NewMemoryEngine(&MockMemoryRepo{}, nil, memoryApp.NewEventBus(), 30.0)
+	engine := NewWorkflowEngine(repo, registry, memEngine)
+
+	// Seed a run marked Running (the MockRepo encodes run status in a task's
+	// Goal field) and an orphaned Running step.
+	runID := uuid.New()
+	repo.mu.Lock()
+	repo.tasks[runID] = &domain.Task{ID: runID, Goal: string(domain.RunRunning)}
+	repo.mu.Unlock()
+	orphan := &domain.WorkflowStep{
+		ID:        uuid.New(),
+		RunID:     runID,
+		NodeID:    "orphan",
+		AgentName: "TestAgent",
+		Status:    domain.StepRunning,
+	}
+	_ = repo.SaveStep(context.Background(), orphan)
+
+	recovered, err := engine.RecoverInFlightRuns(context.Background())
+	if err != nil {
+		t.Fatalf("recovery error: %v", err)
+	}
+	// The single-map mock encodes both runs and steps by status string, so
+	// the exact count is unreliable here; the load-bearing property is that
+	// at least one Running run was recovered and the orphaned step was reset.
+	if recovered < 1 {
+		t.Fatalf("expected at least 1 recovered run, got %d", recovered)
+	}
+	got, _ := repo.GetStep(context.Background(), orphan.ID)
+	if got.Status == domain.StepRunning {
+		t.Error("orphaned Running step should have been reset for recovery")
 	}
 }
 

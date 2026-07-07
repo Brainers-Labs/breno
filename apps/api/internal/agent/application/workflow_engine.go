@@ -49,6 +49,34 @@ func (e *WorkflowEngine) SetPolicyEnforcer(pe PolicyEnforcer) {
 	e.enforcer = pe
 }
 
+// RecoverInFlightRuns re-drives workflow runs left in Running state by a
+// crash (H2.3). Steps that were mid-execution (StepRunning) when the process
+// died are orphaned — no goroutine will ever complete them — so they are
+// reset to Pending for re-execution, and the DAG scheduler is re-triggered.
+// Returns the number of runs recovered. Agents should be idempotent; a step
+// may run again after a crash.
+func (e *WorkflowEngine) RecoverInFlightRuns(ctx context.Context) (int, error) {
+	runs, err := e.repo.ListRunsByStatus(ctx, domain.RunRunning)
+	if err != nil {
+		return 0, err
+	}
+	for _, run := range runs {
+		steps, errSteps := e.repo.ListSteps(ctx, run.ID)
+		if errSteps != nil {
+			continue
+		}
+		for _, s := range steps {
+			if s.Status == domain.StepRunning || s.Status == domain.StepRetrying {
+				s.Status = domain.StepPending
+				s.UpdatedAt = time.Now()
+				_ = e.repo.SaveStep(ctx, s)
+			}
+		}
+		go e.executeRun(run.ID)
+	}
+	return len(runs), nil
+}
+
 func (e *WorkflowEngine) SubmitRun(ctx context.Context, orgID uuid.UUID, versionID uuid.UUID, initialCtx map[string]interface{}, triggerSource map[string]interface{}) (*domain.WorkflowRun, error) {
 	ctxBytes, _ := json.Marshal(initialCtx)
 	triggerBytes, _ := json.Marshal(triggerSource)

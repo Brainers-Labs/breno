@@ -292,6 +292,31 @@ func (r *PostgresAgentRepository) ListRuns(ctx context.Context, orgID uuid.UUID)
 	return list, nil
 }
 
+// ListRunsByStatus returns runs in a given status across all orgs. Used at
+// boot to recover runs left mid-flight by a crash (H2.3); not exposed to
+// tenant-facing APIs.
+func (r *PostgresAgentRepository) ListRunsByStatus(ctx context.Context, status domain.WorkflowRunStatus) ([]*domain.WorkflowRun, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT id, org_id, workflow_version_id, status, context, trigger_source, delegation_graph, created_at, updated_at
+		FROM workflow_runs
+		WHERE status = $1
+		ORDER BY created_at ASC`, string(status))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var list []*domain.WorkflowRun
+	for rows.Next() {
+		var run domain.WorkflowRun
+		if errScan := rows.Scan(&run.ID, &run.OrgID, &run.WorkflowVersionID, (*string)(&run.Status), &run.Context, &run.TriggerSource, &run.DelegationGraph, &run.CreatedAt, &run.UpdatedAt); errScan != nil {
+			return nil, errScan
+		}
+		list = append(list, &run)
+	}
+	return list, nil
+}
+
 func (r *PostgresAgentRepository) SaveStep(ctx context.Context, s *domain.WorkflowStep) error {
 	if s.InputSchema == nil {
 		s.InputSchema = []byte("{}")

@@ -29,6 +29,8 @@ type Repository interface {
 	GetRun(ctx context.Context, orgID uuid.UUID, id uuid.UUID) (*WorkflowRun, error)
 	GetRunByID(ctx context.Context, id uuid.UUID) (*WorkflowRun, error)
 	ListRuns(ctx context.Context, orgID uuid.UUID) ([]*WorkflowRun, error)
+	// ListRunsByStatus is cross-org; used for boot-time crash recovery.
+	ListRunsByStatus(ctx context.Context, status WorkflowRunStatus) ([]*WorkflowRun, error)
 
 	SaveStep(ctx context.Context, s *WorkflowStep) error
 	GetStep(ctx context.Context, id uuid.UUID) (*WorkflowStep, error)
