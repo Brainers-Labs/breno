@@ -10,6 +10,7 @@ import (
 	domain "company-brain/api/internal/domain/search"
 	"company-brain/api/internal/shared/response"
 	"company-brain/api/internal/shared/types"
+	"github.com/google/uuid"
 )
 
 // orgFromRequest resolves the tenant scope from the authenticated identity.
@@ -20,6 +21,17 @@ func orgFromRequest(r *http.Request) (string, bool) {
 		return "", false
 	}
 	return reqCtx.Identity.OrganizationID.String(), true
+}
+
+// mustParseOrg returns the authenticated org and actor UUIDs from the
+// request. orgID is pre-validated by orgFromRequest (it comes from a parsed
+// uuid), so parse errors yield uuid.Nil defensively.
+func mustParseOrg(orgID string, r *http.Request) (org uuid.UUID, actor uuid.UUID) {
+	org, _ = uuid.Parse(orgID)
+	if reqCtx := types.FromContext(r.Context()); reqCtx != nil && reqCtx.Identity != nil {
+		actor = reqCtx.Identity.UserID
+	}
+	return org, actor
 }
 
 type SearchHandler struct {

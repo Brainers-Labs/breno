@@ -257,11 +257,23 @@ func Run() {
 	settingsSvc := platform.NewSettingsService(container.PG)
 	auditSvc := platform.NewAuditService(container.PG)
 
+	// Optional SSO: enable OIDC login when an issuer + client are configured.
+	if issuer := os.Getenv("OIDC_ISSUER"); issuer != "" {
+		oidcAuth, oidcErr := platform.NewOIDCAuthenticator(context.Background(), issuer, os.Getenv("OIDC_CLIENT_ID"))
+		if oidcErr != nil {
+			log.Error("Critical: OIDC configuration invalid", slog.Any("error", oidcErr))
+			os.Exit(1)
+		}
+		authSvc.SetOIDCVerifier(oidcAuth)
+		log.Info("SSO enabled via OIDC issuer", slog.String("issuer", issuer))
+	}
+
 	authMiddleware := middleware.NewAuthMiddleware(jwtProvider, container.PG, container.Redis)
 	rateLimiter := middleware.NewRateLimiter(container.Redis, log)
 
 	authHandler := dochttp.NewAuthHandler(authSvc)
 	adminHandler := dochttp.NewAdminHandler(userSvc, providerSvc, settingsSvc, auditSvc)
+	scimHandler := dochttp.NewSCIMHandler(userSvc)
 
 	// 12c. Initialize Connector Framework
 	connectorRepo := connInfra.NewPostgresConnectorRepository(container.PG.Pool)
@@ -431,10 +443,21 @@ func Run() {
 				r.Use(rateLimiter.LimitAuth(10, time.Minute))
 				r.Post("/login", authHandler.Login)
 				r.Post("/refresh", authHandler.Refresh)
+				r.Post("/oidc/login", authHandler.LoginOIDC)
 			})
 			r.Group(func(r chi.Router) {
 				r.Use(authMiddleware.Authenticate)
 				r.Post("/logout", authHandler.Logout)
+			})
+		})
+
+		// SCIM 2.0 provisioning — authenticated, admin-only, org-scoped.
+		r.Group(func(r chi.Router) {
+			r.Use(authMiddleware.Authenticate)
+			r.Use(rateLimiter.Limit)
+			r.Use(authMiddleware.RequirePermission("users", "write"))
+			r.Route("/scim/v2", func(r chi.Router) {
+				scimHandler.RegisterRoutes(r)
 			})
 		})
 

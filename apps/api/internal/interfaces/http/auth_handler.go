@@ -54,6 +54,31 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, http.StatusOK, result, nil)
 }
 
+// OIDCLoginRequest carries an ID token obtained by the client from the
+// configured identity provider (front-channel auth-code flow completed in
+// the browser).
+type OIDCLoginRequest struct {
+	IDToken string `json:"id_token"`
+}
+
+// LoginOIDC exchanges a verified SSO ID token for a BrainersOS session.
+func (h *AuthHandler) LoginOIDC(w http.ResponseWriter, r *http.Request) {
+	var req OIDCLoginRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.IDToken == "" {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "missing id_token", nil)
+		return
+	}
+
+	device := r.Header.Get("User-Agent")
+	ip := r.RemoteAddr
+	result, err := h.authSvc.LoginWithOIDC(r.Context(), req.IDToken, device, "", "", ip, "")
+	if err != nil {
+		response.Error(w, http.StatusUnauthorized, "AUTHENTICATION_FAILED", err.Error(), nil)
+		return
+	}
+	response.JSON(w, http.StatusOK, result, nil)
+}
+
 type RefreshRequest struct {
 	RefreshToken string `json:"refresh_token"`
 }

@@ -18,10 +18,94 @@ type AuthService struct {
 	pg     *postgres.Client
 	jwt    *security.JWTProvider
 	hasher *security.PasswordHasher
+	oidc   TokenVerifier
 }
 
 func NewAuthService(pg *postgres.Client, jwt *security.JWTProvider, hasher *security.PasswordHasher) *AuthService {
 	return &AuthService{pg: pg, jwt: jwt, hasher: hasher}
+}
+
+// SetOIDCVerifier enables SSO login. When unset, LoginWithOIDC returns an
+// error rather than accepting any token.
+func (s *AuthService) SetOIDCVerifier(v TokenVerifier) {
+	s.oidc = v
+}
+
+// issueSession creates a session row and access/refresh tokens for an
+// already-authenticated user. Shared by password and OIDC login so both
+// paths mint identical sessions.
+func (s *AuthService) issueSession(ctx context.Context, userID, orgID uuid.UUID, role, device, browser, os, ip, country string) (*LoginResult, error) {
+	sessionID := uuid.New()
+	refreshTokenBytes := sha256.Sum256([]byte(uuid.New().String() + time.Now().String()))
+	refreshToken := hex.EncodeToString(refreshTokenBytes[:])
+
+	expiresAt := time.Now().Add(7 * 24 * time.Hour)
+	_, err := s.pg.Pool.Exec(ctx, `
+		INSERT INTO sessions (id, user_id, refresh_token, device_name, browser, operating_system, ip_address, country, expires_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+		sessionID, userID, refreshToken, device, browser, os, ip, country, expiresAt)
+	if err != nil {
+		return nil, fmt.Errorf("failed to save session: %w", err)
+	}
+
+	accessToken, err := s.jwt.GenerateToken(security.JWTClaims{
+		UserID:         userID,
+		OrganizationID: orgID,
+		SessionID:      sessionID,
+		Role:           role,
+		ExpiresAt:      time.Now().Add(15 * time.Minute).Unix(),
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	_, _ = s.pg.Pool.Exec(ctx, "UPDATE users SET last_login = NOW(), login_count = login_count + 1 WHERE id = $1", userID)
+
+	return &LoginResult{
+		AccessToken:  accessToken,
+		RefreshToken: refreshToken,
+		UserID:       userID,
+		OrgID:        orgID,
+		Role:         role,
+	}, nil
+}
+
+// LoginWithOIDC verifies an SSO ID token and issues a session for the
+// matching provisioned user. Users are NOT auto-created here — they must
+// exist (via SCIM provisioning or invite), so SSO cannot mint accounts in
+// arbitrary orgs.
+func (s *AuthService) LoginWithOIDC(ctx context.Context, rawIDToken, device, browser, osName, ip, country string) (*LoginResult, error) {
+	if s.oidc == nil {
+		return nil, errors.New("SSO is not configured")
+	}
+	claims, err := s.oidc.Verify(ctx, rawIDToken)
+	if err != nil {
+		s.logAuthEvent(ctx, uuid.Nil, "", "SSO Failure (Token)", ip, device)
+		return nil, errors.New("invalid SSO token")
+	}
+
+	var userID, orgID uuid.UUID
+	var status, role string
+	err = s.pg.Pool.QueryRow(ctx, `
+		SELECT u.id, u.status, om.org_id, om.role
+		FROM users u
+		JOIN organization_members om ON om.user_id = u.id
+		WHERE u.email = $1 AND u.deleted_at IS NULL AND om.deleted_at IS NULL`, claims.Email).Scan(&userID, &status, &orgID, &role)
+	if err != nil {
+		s.logAuthEvent(ctx, uuid.Nil, claims.Email, "SSO Failure (No User)", ip, device)
+		return nil, errors.New("no account is provisioned for this identity")
+	}
+	if status != "active" {
+		s.logAuthEvent(ctx, userID, claims.Email, "SSO Failure (Disabled)", ip, device)
+		return nil, errors.New("account disabled")
+	}
+
+	res, err := s.issueSession(ctx, userID, orgID, role, device, browser, osName, ip, country)
+	if err != nil {
+		return nil, err
+	}
+	s.logAuthEvent(ctx, userID, claims.Email, "SSO Login Success", ip, device)
+	return res, nil
 }
 
 type LoginResult struct {
@@ -159,6 +243,9 @@ func (s *AuthService) Logout(ctx context.Context, sessionID uuid.UUID) error {
 }
 
 func (s *AuthService) logAuthEvent(ctx context.Context, userID uuid.UUID, email, eventType, ip, userAgent string) {
+	if s.pg == nil || s.pg.Pool == nil {
+		return
+	}
 	var uid interface{} = nil
 	if userID != uuid.Nil {
 		uid = userID
@@ -274,6 +361,57 @@ func (s *UserService) DeleteUser(ctx context.Context, userID, orgID uuid.UUID, a
 	}
 
 	return tx.Commit(ctx)
+}
+
+// GetUser returns a single org-scoped user, or nil if not found.
+func (s *UserService) GetUser(ctx context.Context, userID, orgID uuid.UUID) (*UserDTO, error) {
+	var u UserDTO
+	err := s.pg.Pool.QueryRow(ctx, `
+		SELECT u.id, u.email, u.name, om.role, u.status, u.last_login, u.login_count
+		FROM users u
+		JOIN organization_members om ON om.user_id = u.id
+		WHERE u.id = $1 AND om.org_id = $2 AND u.deleted_at IS NULL AND om.deleted_at IS NULL`,
+		userID, orgID).Scan(&u.ID, &u.Email, &u.Name, &u.Role, &u.Status, &u.LastLogin, &u.LoginCount)
+	if err != nil {
+		return nil, err
+	}
+	return &u, nil
+}
+
+// GetUserByEmail resolves an org-scoped user by email (SCIM filter support).
+func (s *UserService) GetUserByEmail(ctx context.Context, email string, orgID uuid.UUID) (*UserDTO, error) {
+	var u UserDTO
+	err := s.pg.Pool.QueryRow(ctx, `
+		SELECT u.id, u.email, u.name, om.role, u.status, u.last_login, u.login_count
+		FROM users u
+		JOIN organization_members om ON om.user_id = u.id
+		WHERE lower(u.email) = lower($1) AND om.org_id = $2 AND u.deleted_at IS NULL AND om.deleted_at IS NULL`,
+		email, orgID).Scan(&u.ID, &u.Email, &u.Name, &u.Role, &u.Status, &u.LastLogin, &u.LoginCount)
+	if err != nil {
+		return nil, err
+	}
+	return &u, nil
+}
+
+// SetActive activates or deactivates a user (SCIM deprovisioning). Scoped to
+// the org so an admin cannot toggle users outside their tenant.
+func (s *UserService) SetActive(ctx context.Context, userID, orgID uuid.UUID, active bool) error {
+	status := "disabled"
+	if active {
+		status = "active"
+	}
+	tag, err := s.pg.Pool.Exec(ctx, `
+		UPDATE users SET status = $1, updated_at = NOW()
+		WHERE id = $2 AND deleted_at IS NULL
+		  AND EXISTS (SELECT 1 FROM organization_members om WHERE om.user_id = $2 AND om.org_id = $3 AND om.deleted_at IS NULL)`,
+		status, userID, orgID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return fmt.Errorf("user not found in organization")
+	}
+	return nil
 }
 
 type ProviderService struct {
