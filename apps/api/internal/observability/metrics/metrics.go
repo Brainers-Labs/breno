@@ -73,6 +73,28 @@ func CountAuditWriteFailure(record string) {
 	auditWriteFailures.WithLabelValues(record).Inc()
 }
 
+var (
+	agentQueueDepth = promauto.NewGauge(prometheus.GaugeOpts{
+		Namespace: "company_brain",
+		Subsystem: "agent",
+		Name:      "task_queue_depth",
+		Help:      "Tasks waiting in the orchestrator's bounded work queue.",
+	})
+
+	agentTasksRejected = promauto.NewCounter(prometheus.CounterOpts{
+		Namespace: "company_brain",
+		Subsystem: "agent",
+		Name:      "tasks_rejected_total",
+		Help:      "Tasks rejected because the work queue was full (backpressure).",
+	})
+)
+
+// SetAgentQueueDepth reports the orchestrator work-queue depth.
+func SetAgentQueueDepth(n int) { agentQueueDepth.Set(float64(n)) }
+
+// CountAgentTaskRejected records a task shed under backpressure.
+func CountAgentTaskRejected() { agentTasksRejected.Inc() }
+
 // AuditWriteFailuresForTest exposes the counter for a given record label to
 // tests via prometheus/testutil. Not for production use.
 func AuditWriteFailuresForTest(record string) prometheus.Counter {

@@ -3,31 +3,91 @@ package application
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"company-brain/api/internal/agent/domain"
 	memoryApp "company-brain/api/internal/intelligence/memory/application"
 	memoryDom "company-brain/api/internal/intelligence/memory/domain"
+	"company-brain/api/internal/observability/metrics"
 	"github.com/google/uuid"
 )
+
+const (
+	defaultOrchestratorWorkers   = 32
+	defaultOrchestratorQueueSize = 1000
+)
+
+// ErrOrchestratorBusy is returned when the bounded work queue is full. It is
+// backpressure, not failure: the caller should retry (HTTP 429).
+var ErrOrchestratorBusy = errors.New("orchestrator work queue is full")
+
+type taskJob struct {
+	taskID uuid.UUID
+	orgID  uuid.UUID
+	agent  domain.Agent
+}
 
 type Orchestrator struct {
 	repo     domain.Repository
 	registry *AgentRegistry
 	memory   *memoryApp.MemoryEngine
+
+	jobs    chan taskJob
+	workers int
+	wg      sync.WaitGroup
+	stop    chan struct{}
+	once    sync.Once
 }
 
 func NewOrchestrator(repo domain.Repository, registry *AgentRegistry, memory *memoryApp.MemoryEngine) *Orchestrator {
-	return &Orchestrator{
+	o := &Orchestrator{
 		repo:     repo,
 		registry: registry,
 		memory:   memory,
+		jobs:     make(chan taskJob, defaultOrchestratorQueueSize),
+		workers:  defaultOrchestratorWorkers,
+		stop:     make(chan struct{}),
 	}
+	o.Start()
+	return o
 }
 
 func (o *Orchestrator) GetRegistry() *AgentRegistry {
 	return o.registry
+}
+
+// Start launches the fixed worker pool. Idempotent. Bounding the worker count
+// and queue size means a burst of submissions can no longer spawn unbounded
+// goroutines, each holding a 5-minute execution timeout (audit Q-3).
+func (o *Orchestrator) Start() {
+	o.once.Do(func() {
+		for i := 0; i < o.workers; i++ {
+			o.wg.Add(1)
+			go o.worker()
+		}
+	})
+}
+
+// Stop drains the worker pool.
+func (o *Orchestrator) Stop() {
+	close(o.stop)
+	o.wg.Wait()
+}
+
+func (o *Orchestrator) worker() {
+	defer o.wg.Done()
+	for {
+		select {
+		case <-o.stop:
+			return
+		case job := <-o.jobs:
+			metrics.SetAgentQueueDepth(len(o.jobs))
+			o.runTask(job.taskID, job.orgID, job.agent)
+		}
+	}
 }
 
 func (o *Orchestrator) SubmitTask(ctx context.Context, orgID uuid.UUID, agentName string, goal string, inputs json.RawMessage) (*domain.Task, error) {
@@ -53,8 +113,18 @@ func (o *Orchestrator) SubmitTask(ctx context.Context, orgID uuid.UUID, agentNam
 		return nil, errSave
 	}
 
-	// Trigger Execution Asynchronously
-	go o.runTask(t.ID, orgID, agent)
+	// Enqueue for a worker. When the bounded queue is full, apply
+	// backpressure rather than spawning an unbounded goroutine.
+	select {
+	case o.jobs <- taskJob{taskID: t.ID, orgID: orgID, agent: agent}:
+		metrics.SetAgentQueueDepth(len(o.jobs))
+	default:
+		metrics.CountAgentTaskRejected()
+		t.Status = domain.StatusFailed
+		t.ErrorMsg = ErrOrchestratorBusy.Error()
+		_ = o.repo.SaveTask(ctx, t)
+		return t, ErrOrchestratorBusy
+	}
 
 	return t, nil
 }

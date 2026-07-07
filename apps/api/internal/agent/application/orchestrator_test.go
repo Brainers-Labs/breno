@@ -131,6 +131,59 @@ func (r *MockMemoryRepo) ListSignals(ctx context.Context, orgID uuid.UUID, entit
 }
 func (r *MockMemoryRepo) ApplyTimeDecay(ctx context.Context, halfLifeDays float64) error { return nil }
 
+// blockingAgent never returns until released, so it pins a worker.
+type blockingAgent struct{ release chan struct{} }
+
+func (a *blockingAgent) Name() string { return "BlockingAgent" }
+func (a *blockingAgent) Role() string { return "Blocker" }
+func (a *blockingAgent) Execute(ctx context.Context, task *domain.Task) (*domain.TaskResult, error) {
+	<-a.release
+	return &domain.TaskResult{Status: domain.StatusSucceeded, Outputs: json.RawMessage(`{}`)}, nil
+}
+
+// TestOrchestrator_BackpressureWhenSaturated is the H2.2 acceptance test: a
+// full bounded queue sheds new work with ErrOrchestratorBusy instead of
+// spawning unbounded goroutines. We shrink the pool to make saturation
+// reachable deterministically.
+func TestOrchestrator_BackpressureWhenSaturated(t *testing.T) {
+	repo := NewMockRepo()
+	registry := NewAgentRegistry()
+	release := make(chan struct{})
+	registry.Register(&blockingAgent{release: release})
+
+	memEngine := memoryApp.NewMemoryEngine(&MockMemoryRepo{}, nil, memoryApp.NewEventBus(), 30.0)
+	orch := NewOrchestrator(repo, registry, memEngine)
+	orch.Stop() // stop the default pool
+
+	// Rebuild with a tiny pool + queue we can saturate.
+	orch.workers = 1
+	orch.jobs = make(chan taskJob, 1)
+	orch.stop = make(chan struct{})
+	orch.once = sync.Once{}
+	orch.Start()
+	defer func() { close(release); orch.Stop() }()
+
+	// 1 running (pins the worker) + 1 queued fills capacity.
+	for i := 0; i < 2; i++ {
+		if _, err := orch.SubmitTask(context.Background(), uuid.New(), "BlockingAgent", "g", json.RawMessage(`{}`)); err != nil {
+			t.Fatalf("submit %d should succeed, got %v", i, err)
+		}
+	}
+	time.Sleep(20 * time.Millisecond) // let the worker pick one up
+
+	// The next submissions must eventually hit backpressure.
+	sawBusy := false
+	for i := 0; i < 5; i++ {
+		if _, err := orch.SubmitTask(context.Background(), uuid.New(), "BlockingAgent", "g", json.RawMessage(`{}`)); err == ErrOrchestratorBusy {
+			sawBusy = true
+			break
+		}
+	}
+	if !sawBusy {
+		t.Fatal("expected ErrOrchestratorBusy once the bounded queue saturated")
+	}
+}
+
 func TestOrchestratorTaskExecution(t *testing.T) {
 	repo := NewMockRepo()
 	registry := NewAgentRegistry()

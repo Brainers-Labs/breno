@@ -387,6 +387,7 @@ func Run() {
 		return nil
 	})
 	agentOrch := agentApp.NewOrchestrator(agentRepo, agentRegistry, memoryEngine)
+	defer agentOrch.Stop() // drain the bounded worker pool on shutdown
 	agentHandler := agentHttp.NewAgentHandler(agentOrch, workflowEngine, reasoningEngine, planningEngine, decisionEngine, reflectionEngine)
 
 	// Start connector polling scheduler
