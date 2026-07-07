@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 type PluginInstaller struct {
@@ -16,11 +17,33 @@ func NewPluginInstaller(dir string) *PluginInstaller {
 }
 
 func (i *PluginInstaller) Install(srcPath string) error {
-	destPath := filepath.Join(i.pluginsDir, filepath.Base(srcPath))
+	// Defense-in-depth: derive the destination from a sanitized base name and
+	// confirm it resolves inside the plugins directory, so a crafted source
+	// path cannot escape the sandbox root via traversal.
+	base := filepath.Base(filepath.Clean(srcPath))
+	if base == "." || base == ".." || base == "" || strings.ContainsAny(base, `/\`) {
+		return fmt.Errorf("invalid plugin source name %q", srcPath)
+	}
+	pluginsRoot, err := filepath.Abs(i.pluginsDir)
+	if err != nil {
+		return err
+	}
+	destPath := filepath.Join(pluginsRoot, base)
+	if rel, err := filepath.Rel(pluginsRoot, destPath); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+		return fmt.Errorf("plugin destination escapes plugins directory")
+	}
 
 	// Create plugin destination directory
-	if err := os.MkdirAll(i.pluginsDir, 0755); err != nil {
+	if err := os.MkdirAll(pluginsRoot, 0755); err != nil {
 		return err
+	}
+
+	info, err := os.Stat(srcPath)
+	if err != nil {
+		return fmt.Errorf("failed to stat source: %w", err)
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("plugin source must be a regular file")
 	}
 
 	srcFile, err := os.Open(srcPath)

@@ -18,14 +18,24 @@ const (
 	maxBackoffMS     = 30_000
 )
 
+// Meter records per-org usage for billing (H5.4). Narrow interface so this
+// package takes no dependency on the metering package.
+type Meter interface {
+	Record(ctx context.Context, orgID, metric string, quantity int64)
+}
+
 // SyncEngine orchestrates synchronization jobs across all connectors.
 // It supports manual, scheduled, and webhook-triggered runs.
 type SyncEngine struct {
 	registry *ConnectorRegistry
 	repo     domain.ConnectorRepository
 	bus      *EventBus
+	meter    Meter
 	log      *slog.Logger
 }
+
+// SetMeter enables usage metering of connector sync runs.
+func (e *SyncEngine) SetMeter(m Meter) { e.meter = m }
 
 // NewSyncEngine creates an initialised sync engine.
 func NewSyncEngine(
@@ -75,6 +85,10 @@ func (e *SyncEngine) TriggerSync(ctx context.Context, orgID, connectorID string)
 	}
 	if err := e.repo.CreateSyncJob(ctx, job); err != nil {
 		return nil, fmt.Errorf("engine: failed to create sync job: %w", err)
+	}
+
+	if e.meter != nil {
+		e.meter.Record(ctx, orgID, "connector_sync", 1)
 	}
 
 	// Publish start event

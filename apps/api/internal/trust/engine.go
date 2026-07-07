@@ -2,6 +2,7 @@ package trust
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -231,19 +232,26 @@ You MUST respond ONLY with a raw JSON array matching this structure:
 			if len(s) < 10 {
 				continue
 			}
-			// basic heuristic: check if major words exist in chunk texts
+			// basic heuristic: what fraction of the statement's *significant*
+			// words (>4 chars — skips stopwords like "is"/"on"/"it") appear in
+			// a chunk. Dividing by significant words, not all words, is what
+			// makes a well-supported claim actually score as grounded.
 			status := "UNGROUNDED"
 			matchedChunks := []string{}
 			for _, c := range chunks {
-				// Count matching words
 				words := strings.Fields(strings.ToLower(s))
+				significant := 0
 				matches := 0
 				for _, w := range words {
-					if len(w) > 4 && strings.Contains(strings.ToLower(c.Text), w) {
+					if len(w) <= 4 {
+						continue
+					}
+					significant++
+					if strings.Contains(strings.ToLower(c.Text), w) {
 						matches++
 					}
 				}
-				if len(words) > 0 && float64(matches)/float64(len(words)) > 0.4 {
+				if significant > 0 && float64(matches)/float64(significant) > 0.4 {
 					status = "GROUNDED"
 					matchedChunks = append(matchedChunks, c.ChunkID)
 					break
@@ -457,10 +465,16 @@ func (e *TrustEngine) GetConflicts(ctx context.Context) ([]*trust.KnowledgeConfl
 	var results []*trust.KnowledgeConflict
 	for rows.Next() {
 		var kc trust.KnowledgeConflict
-		err := rows.Scan(&kc.ID, &kc.EntityID, &kc.EntityType, &kc.PropertyName, &kc.ValA, &kc.SourceAID, &kc.SourceAType, &kc.ValB, &kc.SourceBID, &kc.SourceBType, &kc.Status, &kc.ResolutionNotes, &kc.ResolvedBy, &kc.ResolvedAt, &kc.CreatedAt)
+		// resolution_notes and resolved_by are NULL until a conflict is
+		// resolved; scan through nullable holders so a pending conflict does
+		// not fail the whole listing.
+		var resolutionNotes, resolvedBy sql.NullString
+		err := rows.Scan(&kc.ID, &kc.EntityID, &kc.EntityType, &kc.PropertyName, &kc.ValA, &kc.SourceAID, &kc.SourceAType, &kc.ValB, &kc.SourceBID, &kc.SourceBType, &kc.Status, &resolutionNotes, &resolvedBy, &kc.ResolvedAt, &kc.CreatedAt)
 		if err != nil {
 			return nil, err
 		}
+		kc.ResolutionNotes = resolutionNotes.String
+		kc.ResolvedBy = resolvedBy.String
 		results = append(results, &kc)
 	}
 	return results, nil

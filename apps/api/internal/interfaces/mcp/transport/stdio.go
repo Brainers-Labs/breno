@@ -29,9 +29,12 @@ func NewStdioTransport(s *server.Server) *StdioTransport {
 func (t *StdioTransport) Start(ctx context.Context) error {
 	scanner := bufio.NewScanner(t.in)
 
-	// Establish a default CLI power-user tenant session for stdio integration
-	orgID := uuid.MustParse("00000000-0000-0000-0000-000000000001")
-	userID := uuid.MustParse("00000000-0000-0000-0000-000000000002")
+	// stdio is a local, single-tenant transport (Claude Desktop / CLI) running
+	// under the OS user's own credentials, so the tenant comes from the process
+	// environment rather than a network identity. It is configurable (never a
+	// silent hardcode); the fallback is the local dev tenant.
+	orgID := envUUID("BRAINERS_ORG_ID", "00000000-0000-0000-0000-000000000001")
+	userID := envUUID("BRAINERS_USER_ID", "00000000-0000-0000-0000-000000000002")
 	sess := server.NewSession(orgID, userID)
 	sessionCtx := server.ContextWithSession(ctx, sess)
 
@@ -63,4 +66,15 @@ func (t *StdioTransport) writeResponse(resp *protocol.JSONRPCMessage) {
 		_, _ = t.out.Write(bytes)
 		_, _ = t.out.Write([]byte("\n"))
 	}
+}
+
+// envUUID reads a UUID from the environment, falling back to def when the
+// variable is unset or malformed.
+func envUUID(key, def string) uuid.UUID {
+	if v := os.Getenv(key); v != "" {
+		if parsed, err := uuid.Parse(v); err == nil {
+			return parsed
+		}
+	}
+	return uuid.MustParse(def)
 }

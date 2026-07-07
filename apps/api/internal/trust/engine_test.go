@@ -14,20 +14,30 @@ import (
 )
 
 func testDB(t *testing.T) *postgres.Client {
+	// When TEST_PG_DSN is set (CI), the database is provided on purpose: an
+	// unreachable DB is a real failure, not a reason to skip — skipping here is
+	// how a red suite masquerades as green. Only skip when no DSN is configured
+	// (local dev without a test database).
 	dsn := os.Getenv("TEST_PG_DSN")
+	required := dsn != ""
 	if dsn == "" {
 		dsn = "postgres://postgres:postgres@localhost:5432/company_brain_dev"
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
+	fail := t.Skipf
+	if required {
+		fail = t.Fatalf
+	}
+
 	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil {
-		t.Skipf("Postgres DSN not available: %v", err)
+		fail("Postgres DSN not available: %v", err)
 	}
 
 	if err := pool.Ping(ctx); err != nil {
-		t.Skipf("Postgres DB not reachable: %v", err)
+		fail("Postgres DB not reachable: %v", err)
 	}
 
 	return &postgres.Client{Pool: pool}

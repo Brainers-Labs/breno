@@ -144,10 +144,11 @@ func (b *AsynchronousEventBus) dispatch(event *CloudEvent) {
 }
 
 // DeliverSync runs every subscriber for the event synchronously and returns
-// the first handler error. The outbox dispatcher uses this so it only marks
-// a row dispatched once delivery actually succeeded (at-least-once). A
-// subscriber failure routes to the DLQ, matching async behavior, but is also
-// surfaced so the dispatcher can leave the row for retry.
+// the first handler error. The outbox dispatcher uses this so it only marks a
+// row dispatched once delivery actually succeeded (at-least-once). It does NOT
+// write to the DLQ on failure — that is the dispatcher's decision, and only
+// once the retry budget is exhausted. Writing here would DLQ the event on every
+// transient retry, flooding the DLQ and defeating the retry budget.
 func (b *AsynchronousEventBus) DeliverSync(ctx context.Context, event *CloudEvent) error {
 	b.mu.RLock()
 	handlers := append([]Subscription(nil), b.subs[event.Type]...)
@@ -159,7 +160,6 @@ func (b *AsynchronousEventBus) DeliverSync(ctx context.Context, event *CloudEven
 			if firstErr == nil {
 				firstErr = err
 			}
-			b.forwardToDLQ(event, err)
 		}
 	}
 	return firstErr
@@ -199,7 +199,8 @@ func (b *AsynchronousEventBus) forwardToDLQ(event *CloudEvent, err error) {
 	payloadBytes, _ := json.Marshal(event.Data)
 	_, dbErr := b.db.Exec(context.Background(), `
 		INSERT INTO event_dlq (org_id, event_id, event_type, payload, error_message)
-		VALUES ($1, $2, $3, $4, $5)`,
+		VALUES ($1, $2, $3, $4, $5)
+		ON CONFLICT (event_id) DO NOTHING`,
 		event.OrgID, uuid.MustParse(event.ID), event.Type, payloadBytes, err.Error(),
 	)
 	if dbErr != nil {

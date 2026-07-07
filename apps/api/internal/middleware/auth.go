@@ -123,7 +123,8 @@ func (m *AuthMiddleware) Authenticate(next http.Handler) http.Handler {
 						IsSuperAdmin:     claims.IsSuperAdmin,
 						IsServiceAccount: claims.IsServiceAccount,
 					}
-					next.ServeHTTP(w, r.WithContext(types.ToContext(r.Context(), reqCtx)))
+					ctx := postgres.WithOrgID(types.ToContext(r.Context(), reqCtx), claims.OrganizationID)
+					next.ServeHTTP(w, r.WithContext(ctx))
 					return
 				}
 			}
@@ -173,7 +174,8 @@ func (m *AuthMiddleware) Authenticate(next http.Handler) http.Handler {
 
 				_, _ = m.pgClient.Pool.Exec(r.Context(), "UPDATE service_account_keys SET last_used = NOW() WHERE key_hash = $1", hashedKey)
 
-				next.ServeHTTP(w, r.WithContext(types.ToContext(r.Context(), reqCtx)))
+				ctx := postgres.WithOrgID(types.ToContext(r.Context(), reqCtx), orgID)
+				next.ServeHTTP(w, r.WithContext(ctx))
 				return
 			}
 		}

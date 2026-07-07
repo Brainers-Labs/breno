@@ -10,10 +10,23 @@ import (
 
 	appEvents "company-brain/api/internal/events"
 	"company-brain/api/internal/shared/response"
+	"company-brain/api/internal/shared/types"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+// orgUUIDFromRequest returns the authenticated caller's organization as a UUID.
+// Event/graph routes sit behind the auth middleware, so this is always present;
+// callers must never take the org from request bodies/queries (that would let
+// one tenant act on another's data).
+func orgUUIDFromRequest(r *http.Request) (uuid.UUID, bool) {
+	reqCtx := types.FromContext(r.Context())
+	if reqCtx == nil || reqCtx.Identity == nil || reqCtx.Identity.OrganizationID == uuid.Nil {
+		return uuid.Nil, false
+	}
+	return reqCtx.Identity.OrganizationID, true
+}
 
 type EventHandler struct {
 	bus           *appEvents.AsynchronousEventBus
@@ -131,9 +144,10 @@ func (h *EventHandler) PostPublish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	orgUUID, err := uuid.Parse(payload.OrgID)
-	if err != nil {
-		orgUUID = uuid.MustParse("00000000-0000-0000-0000-000000000001")
+	orgUUID, ok := orgUUIDFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "authenticated organization required", nil)
+		return
 	}
 
 	event := &appEvents.CloudEvent{
@@ -159,11 +173,11 @@ func (h *EventHandler) PostPublish(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *EventHandler) GetReplay(w http.ResponseWriter, r *http.Request) {
-	orgIDStr := r.URL.Query().Get("org_id")
-	if orgIDStr == "" {
-		orgIDStr = "00000000-0000-0000-0000-000000000001"
+	orgID, ok := orgUUIDFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "authenticated organization required", nil)
+		return
 	}
-	orgID := uuid.MustParse(orgIDStr)
 	aggID := r.URL.Query().Get("aggregate_id")
 	aggType := r.URL.Query().Get("aggregate_type")
 

@@ -1,6 +1,7 @@
 package http
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 
@@ -72,9 +73,12 @@ func (h *ProcessingHandler) TriggerProcessing(w http.ResponseWriter, r *http.Req
 		}
 	}
 
-	// Trigger processing asynchronously
+	// Trigger processing asynchronously. Detach from the request lifetime
+	// (context.WithoutCancel) so the pipeline is not cancelled the moment we
+	// return 202; the org context is preserved for RLS, and ProcessJob also
+	// re-derives the tenant from the job itself.
+	bgCtx := context.WithoutCancel(r.Context())
 	go func() {
-		bgCtx := r.Context()
 		if err := h.pipeline.ProcessJob(bgCtx, job.ID); err != nil {
 			h.log.Error("manual trigger: processing failed", "job_id", job.ID, "error", err)
 		}
