@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -52,9 +53,9 @@ func TestEventBus_RetryExhaustionDLQ(t *testing.T) {
 	bus.Start()
 	defer bus.Stop()
 
-	failCount := 0
+	var failCount atomic.Int64
 	bus.Subscribe(SystemError, func(ctx context.Context, event *CloudEvent) error {
-		failCount++
+		failCount.Add(1)
 		return fmt.Errorf("persistent failure")
 	})
 
@@ -73,7 +74,7 @@ func TestEventBus_RetryExhaustionDLQ(t *testing.T) {
 	// Wait for retries
 	time.Sleep(1 * time.Second)
 
-	if failCount != 3 {
-		t.Errorf("expected 3 retries before forwarding to DLQ, got %d", failCount)
+	if got := failCount.Load(); got != 3 {
+		t.Errorf("expected 3 retries before forwarding to DLQ, got %d", got)
 	}
 }

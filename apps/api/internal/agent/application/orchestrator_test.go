@@ -44,10 +44,15 @@ func NewMockRepo() *MockRepo {
 	return &MockRepo{tasks: make(map[uuid.UUID]*domain.Task)}
 }
 
+// SaveTask and GetTask store and return copies, matching the Postgres
+// repository's semantics: callers never share memory through the repo.
+// Storing the raw pointer lets the orchestrator's background goroutine
+// race with test readers.
 func (r *MockRepo) SaveTask(ctx context.Context, t *domain.Task) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.tasks[t.ID] = t
+	cp := *t
+	r.tasks[t.ID] = &cp
 	return nil
 }
 
@@ -58,7 +63,8 @@ func (r *MockRepo) GetTask(ctx context.Context, orgID uuid.UUID, id uuid.UUID) (
 	if !ok {
 		return nil, errors.New("task not found")
 	}
-	return t, nil
+	cp := *t
+	return &cp, nil
 }
 
 func (r *MockRepo) ListTasks(ctx context.Context, orgID uuid.UUID, agentName string) ([]*domain.Task, error) {

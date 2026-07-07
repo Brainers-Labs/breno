@@ -24,6 +24,20 @@ jobs:
   backend:
     name: Go Backend CI
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: company_brain_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -50,7 +64,18 @@ jobs:
           cd apps/api && go build ./...
           cd ../cli && go build ./...
 
-      - name: Test
+      - name: Apply Migrations
+        env:
+          PGPASSWORD: postgres
+        run: |
+          for f in migrations/postgres/[0-9]*.sql; do
+            echo "applying $f"
+            psql -h localhost -U postgres -d company_brain_test -v ON_ERROR_STOP=1 -f "$f"
+          done
+
+      - name: Test (unit + integration)
+        env:
+          TEST_PG_DSN: postgres://postgres:postgres@localhost:5432/company_brain_test
         run: cd apps/api && go test -race ./...
 
   frontend:
