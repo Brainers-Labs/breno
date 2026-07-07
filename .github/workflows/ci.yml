@@ -196,5 +196,10 @@ jobs:
       - name: Lint chaos scripts
         run: |
           sudo apt-get update && sudo apt-get install -y shellcheck
-          shellcheck tests/chaos/*.sh
+          shellcheck tests/chaos/*.sh scripts/docs-lint.sh
           for f in tests/chaos/*.sh; do bash -n "$f"; done
+
+      - name: Docs/code parity (H5.7)
+        # Every capability in docs/CAPABILITIES.md must reference a test that
+        # exists; a dangling reference fails the build.
+        run: ./scripts/docs-lint.sh
