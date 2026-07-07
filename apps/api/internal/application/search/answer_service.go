@@ -11,6 +11,7 @@ import (
 	"company-brain/api/internal/domain/search"
 	domainTrust "company-brain/api/internal/domain/trust"
 	"company-brain/api/internal/observability/metrics"
+	"company-brain/api/internal/observability/tracing"
 	appTrust "company-brain/api/internal/trust"
 	"github.com/google/uuid"
 )
@@ -73,6 +74,9 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 	startTime := time.Now()
 	historyID := uuid.New().String()
 
+	ctx, rootSpan := tracing.Start(ctx, "rag.ask")
+	defer rootSpan.End()
+
 	s.telemetry.StartTrace(ctx, historyID, s.aiProvider.Name())
 	defer func() {
 		s.telemetry.RecordLatency(historyID, "overall", startTime)
@@ -80,7 +84,9 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 
 	// 1. Analyze query
 	stageStart := time.Now()
-	sq, err := s.analyzer.Analyze(ctx, question)
+	analyzeCtx, analyzeSpan := tracing.Start(ctx, "rag.analyze")
+	sq, err := s.analyzer.Analyze(analyzeCtx, question)
+	analyzeSpan.End()
 	metrics.ObserveRAGStage("analyze", time.Since(stageStart))
 	if err != nil {
 		metrics.CountRAGQuery("error")
@@ -102,7 +108,9 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 
 	// 2. Retrieve candidates
 	stageStart = time.Now()
-	candidates, err := s.retriever.Retrieve(ctx, sq)
+	retrieveCtx, retrieveSpan := tracing.Start(ctx, "rag.retrieve")
+	candidates, err := s.retriever.Retrieve(retrieveCtx, sq)
+	retrieveSpan.End()
 	metrics.ObserveRAGStage("retrieve", time.Since(stageStart))
 	if err != nil {
 		metrics.CountRAGQuery("error")
@@ -121,7 +129,9 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 
 	// 3. Rank candidates
 	stageStart = time.Now()
-	ranked, err := s.ranker.Rank(ctx, orgID, candidates)
+	rankCtx, rankSpan := tracing.Start(ctx, "rag.rank")
+	ranked, err := s.ranker.Rank(rankCtx, orgID, candidates)
+	rankSpan.End()
 	metrics.ObserveRAGStage("rank", time.Since(stageStart))
 	if err != nil {
 		metrics.CountRAGQuery("error")
@@ -175,7 +185,9 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 
 	// 5. Build Context (3000 tokens limit)
 	stageStart = time.Now()
-	contextText, includedChunks, err := s.contextBuild.BuildContext(ctx, orgID, ranked, 3000)
+	buildCtx, buildSpan := tracing.Start(ctx, "rag.context")
+	contextText, includedChunks, err := s.contextBuild.BuildContext(buildCtx, orgID, ranked, 3000)
+	buildSpan.End()
 	metrics.ObserveRAGStage("context", time.Since(stageStart))
 	if err != nil {
 		metrics.CountRAGQuery("error")
@@ -194,7 +206,9 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 	}
 
 	stageStart = time.Now()
-	aiResp, err := s.aiProvider.Generate(ctx, aiReq)
+	genCtx, genSpan := tracing.Start(ctx, "rag.generate")
+	aiResp, err := s.aiProvider.Generate(genCtx, aiReq)
+	genSpan.End()
 	metrics.ObserveRAGStage("generate", time.Since(stageStart))
 	if err != nil {
 		metrics.CountRAGQuery("error")

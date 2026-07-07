@@ -11,6 +11,7 @@ import (
 	memoryApp "company-brain/api/internal/intelligence/memory/application"
 	memoryDom "company-brain/api/internal/intelligence/memory/domain"
 	reflectionApp "company-brain/api/internal/intelligence/reflection"
+	"company-brain/api/internal/observability/tracing"
 	"github.com/google/uuid"
 )
 
@@ -242,6 +243,8 @@ func (e *WorkflowEngine) executeRun(runID uuid.UUID) {
 
 func (e *WorkflowEngine) executeStep(runID uuid.UUID, stepID uuid.UUID) {
 	ctx := context.Background()
+	ctx, span := tracing.Start(ctx, "workflow.step")
+	defer span.End()
 	s, err := e.repo.GetStep(ctx, stepID)
 	if err != nil {
 		return

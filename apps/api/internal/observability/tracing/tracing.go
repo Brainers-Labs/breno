@@ -15,6 +15,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	semconv "go.opentelemetry.io/otel/semconv/v1.26.0"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // Init configures the global tracer provider. The returned shutdown func
@@ -50,4 +51,13 @@ func Init(ctx context.Context, serviceName, version, env string) (func(context.C
 	))
 
 	return provider.Shutdown, nil
+}
+
+const tracerName = "brainers"
+
+// Start begins a span on the BrainersOS tracer. When tracing is unconfigured
+// the global provider is a no-op, so this is safe to call unconditionally and
+// costs nothing in that case. Callers must End() the returned span.
+func Start(ctx context.Context, name string) (context.Context, trace.Span) {
+	return otel.Tracer(tracerName).Start(ctx, name)
 }
