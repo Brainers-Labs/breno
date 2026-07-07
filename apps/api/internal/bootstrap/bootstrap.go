@@ -412,7 +412,9 @@ func Run() {
 	} else if recovered > 0 {
 		log.Info("recovered in-flight workflow runs after restart", slog.Int("count", recovered))
 	}
-	reasoningEngine := reasoningApp.NewReasoningEngine(agentRepo, nil)
+	// Real LLM strategy evaluator with the heuristic as fallback (H3.5,
+	// resolving the nil evaluator the audit flagged as DEBT-6).
+	reasoningEngine := reasoningApp.NewReasoningEngine(agentRepo, reasoningApp.NewLLMStrategyEvaluator(modelProvider))
 	planningEngine := planningApp.NewPlanningEngine(agentRepo)
 	decisionEngine := decisionApp.NewDecisionEngine(agentRepo)
 	reflectionEngine := reflectionApp.NewReflectionEngine(agentRepo, memoryEngine)
