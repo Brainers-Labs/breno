@@ -1,0 +1,150 @@
+package transport
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"sync"
+	"time"
+
+	"company-brain/api/internal/interfaces/mcp/protocol"
+	"company-brain/api/internal/interfaces/mcp/server"
+	"company-brain/api/internal/shared/response"
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+)
+
+type SSETransport struct {
+	mcpServer *server.Server
+	sessions  map[uuid.UUID]*server.Session
+	channels  map[uuid.UUID]chan *protocol.JSONRPCMessage
+	mu        sync.RWMutex
+}
+
+func NewSSETransport(s *server.Server) *SSETransport {
+	return &SSETransport{
+		mcpServer: s,
+		sessions:  make(map[uuid.UUID]*server.Session),
+		channels:  make(map[uuid.UUID]chan *protocol.JSONRPCMessage),
+	}
+}
+
+func (t *SSETransport) RegisterRoutes(r chi.Router) {
+	r.Get("/sse", t.HandleSSE)
+	r.Post("/message", t.HandleMessage)
+	r.Post("/rpc", t.HandleRPC)
+}
+
+func (t *SSETransport) HandleSSE(w http.ResponseWriter, r *http.Request) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "Streaming unsupported", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+
+	orgID := uuid.MustParse("00000000-0000-0000-0000-000000000001") // Default mock tenant or headers
+	userID := uuid.MustParse("00000000-0000-0000-0000-000000000002")
+
+	sess := server.NewSession(orgID, userID)
+	msgChan := make(chan *protocol.JSONRPCMessage, 50)
+
+	t.mu.Lock()
+	t.sessions[sess.ID] = sess
+	t.channels[sess.ID] = msgChan
+	t.mu.Unlock()
+
+	defer func() {
+		t.mu.Lock()
+		delete(t.sessions, sess.ID)
+		delete(t.channels, sess.ID)
+		t.mu.Unlock()
+		close(msgChan)
+	}()
+
+	// Send initial session identification event
+	fmt.Fprintf(w, "event: endpoint\ndata: /api/v1/mcp/message?session_id=%s\n\n", sess.ID.String())
+	flusher.Flush()
+
+	ticker := time.NewTicker(15 * time.Second)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-ticker.C:
+			// Ping to keep connection alive
+			fmt.Fprintf(w, ": ping\n\n")
+			flusher.Flush()
+		case msg := <-msgChan:
+			bytes, err := json.Marshal(msg)
+			if err == nil {
+				fmt.Fprintf(w, "data: %s\n\n", string(bytes))
+				flusher.Flush()
+			}
+		}
+	}
+}
+
+func (t *SSETransport) HandleMessage(w http.ResponseWriter, r *http.Request) {
+	sessStr := r.URL.Query().Get("session_id")
+	sessID, err := uuid.Parse(sessStr)
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid session_id query", nil)
+		return
+	}
+
+	t.mu.RLock()
+	sess, exists := t.sessions[sessID]
+	msgChan, chanExists := t.channels[sessID]
+	t.mu.RUnlock()
+
+	if !exists || !chanExists {
+		response.Error(w, http.StatusNotFound, "SESSION_NOT_FOUND", "session not found or expired", nil)
+		return
+	}
+
+	var msg protocol.JSONRPCMessage
+	if errDec := json.NewDecoder(r.Body).Decode(&msg); errDec != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", errDec.Error(), nil)
+		return
+	}
+
+	sessionCtx := server.ContextWithSession(r.Context(), sess)
+	resp := t.mcpServer.HandleMessage(sessionCtx, &msg)
+
+	if resp != nil {
+		select {
+		case msgChan <- resp:
+		default:
+			// Channel buffer full
+		}
+	}
+
+	response.JSON(w, http.StatusOK, map[string]bool{"success": true}, nil)
+}
+
+func (t *SSETransport) HandleRPC(w http.ResponseWriter, r *http.Request) {
+	var msg protocol.JSONRPCMessage
+	if errDec := json.NewDecoder(r.Body).Decode(&msg); errDec != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", errDec.Error(), nil)
+		return
+	}
+
+	orgID := uuid.MustParse("00000000-0000-0000-0000-000000000001") // Enforce default tenant
+	userID := uuid.MustParse("00000000-0000-0000-0000-000000000002")
+	sess := server.NewSession(orgID, userID)
+	sessionCtx := server.ContextWithSession(r.Context(), sess)
+
+	resp := t.mcpServer.HandleMessage(sessionCtx, &msg)
+	if resp != nil {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(resp)
+	} else {
+		response.JSON(w, http.StatusOK, map[string]bool{"success": true}, nil)
+	}
+}
