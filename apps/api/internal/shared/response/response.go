@@ -55,3 +55,15 @@ func Error(w http.ResponseWriter, statusCode int, code string, message string, d
 
 	_ = json.NewEncoder(w).Encode(envelope)
 }
+
+// FieldError is a machine-readable, per-field validation failure (H4.3), so
+// clients can map errors to form fields instead of parsing a message string.
+type FieldError struct {
+	Field   string `json:"field"`
+	Message string `json:"message"`
+}
+
+// ValidationError returns 422 with structured field errors in details.
+func ValidationError(w http.ResponseWriter, fields []FieldError) {
+	Error(w, http.StatusUnprocessableEntity, "VALIDATION_FAILED", "one or more fields are invalid", fields)
+}

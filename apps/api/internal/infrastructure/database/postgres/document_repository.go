@@ -97,6 +97,27 @@ func (r *DocumentRepositoryImpl) ListByOrg(ctx context.Context, orgID string) ([
 	return documents, nil
 }
 
+// ListByOrgPage returns a bounded page of documents at the DB level (H4.3).
+func (r *DocumentRepositoryImpl) ListByOrgPage(ctx context.Context, orgID string, limit, offset int) ([]*entities.Document, error) {
+	rows, err := r.client.Pool.Query(ctx, sql.DocListByOrgPage, orgID, limit, offset)
+	if err != nil {
+		return nil, fmt.Errorf("query documents page failed: %w", err)
+	}
+	defer rows.Close()
+
+	var documents []*entities.Document
+	for rows.Next() {
+		var doc entities.Document
+		if err := rows.Scan(
+			&doc.ID, &doc.OrgID, &doc.SourceID, &doc.Title, &doc.ContentHash, &doc.StoragePath, &doc.Status, &doc.CreatedAt, &doc.UpdatedAt, &doc.DeletedAt,
+		); err != nil {
+			return nil, err
+		}
+		documents = append(documents, &doc)
+	}
+	return documents, nil
+}
+
 // ListByOrgPaginated implements cursor pagination stubs
 func (r *DocumentRepositoryImpl) ListByOrgPaginated(ctx context.Context, orgID string, cursor string, limit int) ([]*entities.Document, string, error) {
 	// Temporarily fallback to simple listing during Hackathon MVP phase

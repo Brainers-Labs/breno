@@ -50,6 +50,13 @@ const (
 		WHERE org_id = $1 AND deleted_at IS NULL
 		ORDER BY created_at DESC;
 	`
+	DocListByOrgPage = `
+		SELECT id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at, deleted_at
+		FROM documents
+		WHERE org_id = $1 AND deleted_at IS NULL
+		ORDER BY created_at DESC
+		LIMIT $2 OFFSET $3;
+	`
 	DocUpdate = `
 		UPDATE documents
 		SET title = $1, storage_path = $2, status = $3, updated_at = $4

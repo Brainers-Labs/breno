@@ -311,6 +311,7 @@ func Run() {
 
 	authMiddleware := middleware.NewAuthMiddleware(jwtProvider, container.PG, container.Redis)
 	rateLimiter := middleware.NewRateLimiter(container.Redis, log)
+	idempotency := middleware.NewIdempotency(container.Redis)
 
 	authHandler := dochttp.NewAuthHandler(authSvc)
 	adminHandler := dochttp.NewAdminHandler(userSvc, providerSvc, settingsSvc, auditSvc)
@@ -551,10 +552,12 @@ func Run() {
 			w.Write([]byte(`{"openapi": "3.1.0", "info": {"title": "BrainersOS API", "version": "1.0.0"}}`))
 		})
 
-		// Business routes — all tenant-scoped, all require authentication
+		// Business routes — all tenant-scoped, all require authentication.
+		// Idempotency replays retried POSTs carrying an Idempotency-Key (H4.3).
 		r.Group(func(r chi.Router) {
 			r.Use(authMiddleware.Authenticate)
 			r.Use(rateLimiter.Limit)
+			r.Use(idempotency.Middleware)
 
 			// Documents — ingestion + CRUD
 			r.Route("/documents", func(r chi.Router) {

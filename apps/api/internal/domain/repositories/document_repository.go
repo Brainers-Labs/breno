@@ -13,6 +13,8 @@ type DocumentRepository interface {
 	GetByIDForOrg(ctx context.Context, id string, orgID string) (*entities.Document, error)
 	GetByHash(ctx context.Context, hash string) (*entities.Document, error)
 	ListByOrg(ctx context.Context, orgID string) ([]*entities.Document, error)
+	// ListByOrgPage returns a bounded page (limit/offset) at the DB level.
+	ListByOrgPage(ctx context.Context, orgID string, limit, offset int) ([]*entities.Document, error)
 	// ListByOrgPaginated prepares cursor-based pagination stubs
 	ListByOrgPaginated(ctx context.Context, orgID string, cursor string, limit int) ([]*entities.Document, string, error)
 	Update(ctx context.Context, doc *entities.Document) error

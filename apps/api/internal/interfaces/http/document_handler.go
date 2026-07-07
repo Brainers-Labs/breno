@@ -9,6 +9,7 @@ import (
 	"company-brain/api/internal/application/services"
 	"company-brain/api/internal/application/sources"
 	"company-brain/api/internal/domain/repositories"
+	"company-brain/api/internal/shared/pagination"
 	"company-brain/api/internal/shared/response"
 	"github.com/go-chi/chi/v5"
 )
@@ -114,7 +115,8 @@ func (h *DocumentHandler) ListDocuments(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	docs, err := h.docRepo.ListByOrg(ctx, orgID)
+	page := pagination.Parse(r)
+	docs, err := h.docRepo.ListByOrgPage(ctx, orgID, page.Limit, page.Offset)
 	if err != nil {
 		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to list documents", nil)
 		return
@@ -132,7 +134,7 @@ func (h *DocumentHandler) ListDocuments(w http.ResponseWriter, r *http.Request) 
 			UpdatedAt:   doc.UpdatedAt,
 		})
 	}
-	response.JSON(w, http.StatusOK, results, nil)
+	response.JSON(w, http.StatusOK, results, page.NewMeta(len(results)))
 }
 
 // DeleteDocument handles DELETE /api/v1/documents/{id}
