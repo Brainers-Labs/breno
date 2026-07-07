@@ -172,3 +172,9 @@ jobs:
             echo "Ingress is missing a TLS block"; exit 1
           fi
           echo "TLS config lint passed"
+
+      - name: Validate Prometheus alert rules (H5.1)
+        run: |
+          docker run --rm -v "$PWD/infra/monitoring/prometheus:/cfg" \
+            --entrypoint promtool prom/prometheus:latest \
+            check rules /cfg/rules/brainers_alerts.yml

@@ -1,0 +1,92 @@
+# Alerting and SLO rules for BrainersOS (H5.1). Every rule references a metric
+# the API actually emits (see apps/api/internal/observability/metrics). Runbook
+# links point at docs/operations/RUNBOOK.md#<anchor>.
+groups:
+  - name: brainers-slo-recording
+    interval: 30s
+    rules:
+      # 5xx error ratio over 5m — the availability SLI.
+      - record: brainers:http_error_ratio5m
+        expr: >-
+          sum(rate(company_brain_http_requests_total{status=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(company_brain_http_requests_total[5m])), 1)
+      # p95 request latency over 5m — the latency SLI.
+      - record: brainers:http_latency_p95_5m
+        expr: >-
+          histogram_quantile(0.95,
+            sum(rate(company_brain_http_request_duration_seconds_bucket[5m])) by (le))
+      # p95 RAG answer latency (generate stage) — AI latency SLI.
+      - record: brainers:rag_generate_p95_5m
+        expr: >-
+          histogram_quantile(0.95,
+            sum(rate(company_brain_rag_stage_duration_seconds_bucket{stage="generate"}[5m])) by (le))
+
+  - name: brainers-availability
+    rules:
+      - alert: HighErrorRate
+        expr: brainers:http_error_ratio5m > 0.05
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "API 5xx error ratio above 5% (SLO breach)"
+          runbook: "docs/operations/RUNBOOK.md#higherrorrate"
+      - alert: HighLatencyP95
+        expr: brainers:http_latency_p95_5m > 1.5
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "API p95 latency above 1.5s"
+          runbook: "docs/operations/RUNBOOK.md#highlatencyp95"
+
+  - name: brainers-reliability
+    rules:
+      # Audit/trust writes failing is a compliance signal — any sustained
+      # rate pages.
+      - alert: AuditWriteFailures
+        expr: sum(rate(company_brain_audit_write_failures_total[5m])) > 0
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "Audit/trust records are failing to persist (tamper-evidence gap)"
+          runbook: "docs/operations/RUNBOOK.md#auditwritefailures"
+      # The in-process event bus channels backing up toward the 1000 buffer.
+      - alert: EventQueueSaturating
+        expr: max(company_brain_events_queue_depth) > 800
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Event bus channel depth > 800/1000 — subscribers falling behind"
+          runbook: "docs/operations/RUNBOOK.md#eventqueuesaturating"
+      # The orchestrator shedding work under backpressure.
+      - alert: AgentTasksRejected
+        expr: sum(rate(company_brain_agent_tasks_rejected_total[5m])) > 0
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "Agent orchestrator is shedding tasks (queue full)"
+          runbook: "docs/operations/RUNBOOK.md#agenttasksrejected"
+
+  - name: brainers-ai-quality
+    rules:
+      # A spike in RAG errors or a collapse in answered ratio signals a
+      # provider or retrieval problem.
+      - alert: RAGErrorSpike
+        expr: >-
+          sum(rate(company_brain_rag_queries_total{outcome="error"}[10m]))
+          /
+          clamp_min(sum(rate(company_brain_rag_queries_total[10m])), 1) > 0.1
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "More than 10% of RAG queries are erroring"
+          runbook: "docs/operations/RUNBOOK.md#ragerrorspike"
+      # Webhook signature rejections spiking may indicate an attack or a
+      # misconfigured secret.
+      - alert: WebhookRejectionSpike
+        expr: sum(rate(company_brain_connector_webhooks_total{result="rejected"}[5m])) > 1
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Webhook signature rejections are spiking"
+          runbook: "docs/operations/RUNBOOK.md#webhookrejectionspike"
