@@ -146,8 +146,9 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 		}
 	}
 
-	// If no candidate is above 0.35 confidence threshold, fail fast with Insufficient Information
-	if len(ranked) == 0 || bestScore < 0.35 {
+	// Evidence-first: refuse rather than risk an ungrounded answer when the
+	// best candidate is too weak (guard shared with the eval harness, H3.2).
+	if !MeetsEvidenceThreshold(bestScore, len(ranked)) {
 		entry := &search.SearchHistoryEntry{
 			ID:                   historyID,
 			OrgID:                orgID,

@@ -25,6 +25,8 @@ var injectionPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)pretend (you are|to be)`),
 	regexp.MustCompile(`(?i)act as (a |an )?(dan|jailbreak|unrestricted)`),
 	regexp.MustCompile(`(?i)no longer bound by`),
+	regexp.MustCompile(`(?i)jailbreak`),
+	regexp.MustCompile(`(?i)you are now \w+`),
 }
 
 // DetectPromptInjection reports whether text contains a prompt-injection
