@@ -1,0 +1,144 @@
+package trust
+
+import (
+	"context"
+	"os"
+	"testing"
+	"time"
+
+	domainSearch "company-brain/api/internal/domain/search"
+	"company-brain/api/internal/domain/trust"
+	"company-brain/api/internal/infrastructure/database/postgres"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+func testDB(t *testing.T) *postgres.Client {
+	dsn := os.Getenv("TEST_PG_DSN")
+	if dsn == "" {
+		dsn = "postgres://postgres:postgres@localhost:5432/company_brain_dev"
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Skipf("Postgres DSN not available: %v", err)
+	}
+
+	if err := pool.Ping(ctx); err != nil {
+		t.Skipf("Postgres DB not reachable: %v", err)
+	}
+
+	return &postgres.Client{Pool: pool}
+}
+
+func TestTrustEngine_SaveAndGetTrustScore(t *testing.T) {
+	db := testDB(t)
+	engine := NewTrustEngine(db, nil, nil)
+	ctx := context.Background()
+
+	entityID := uuid.New().String()
+	score := &trust.TrustScore{
+		EntityID:            entityID,
+		EntityType:          "chunk",
+		SemanticConfidence:  0.9,
+		RetrievalConfidence: 0.85,
+		GroundingScore:      0.95,
+		FreshnessScore:      0.7,
+		AuthorityScore:      0.9,
+		ConsensusScore:      0.8,
+		ReasoningConfidence: 0.85,
+		OverallTrust:        0.88,
+		LastSeen:            time.Now(),
+		LastModified:        time.Now(),
+	}
+
+	err := engine.SaveTrustScore(ctx, score)
+	if err != nil {
+		t.Fatalf("failed to save trust score: %v", err)
+	}
+
+	retrieved, err := engine.GetTrustScore(ctx, entityID, "chunk")
+	if err != nil {
+		t.Fatalf("failed to retrieve trust score: %v", err)
+	}
+
+	if retrieved.OverallTrust != 0.88 {
+		t.Errorf("expected overall trust to be 0.88, got %f", retrieved.OverallTrust)
+	}
+}
+
+func TestTrustEngine_GroundingAuditAndAlerts(t *testing.T) {
+	db := testDB(t)
+	engine := NewTrustEngine(db, nil, nil)
+	ctx := context.Background()
+
+	historyID := uuid.New().String()
+	answer := "Project Apollo is delivering on time. Muhammad is leading it."
+	chunks := []*domainSearch.RetrievalCandidate{
+		{
+			ChunkID:       "chunk-1",
+			DocumentID:    "doc-1",
+			Text:          "Project Apollo status is on track and Muhammad is the lead developer.",
+			SemanticScore: 0.85,
+		},
+	}
+
+	audit, err := engine.AuditGrounding(ctx, historyID, answer, chunks)
+	if err != nil {
+		t.Fatalf("failed to audit grounding: %v", err)
+	}
+
+	if audit.Score != 1.0 {
+		t.Errorf("expected grounding score to be 1.0, got %f", audit.Score)
+	}
+
+	// Test hallucination detection under 0.6 threshold
+	badAnswer := "We are launching a new office in Mars tomorrow."
+	badAudit, err := engine.AuditGrounding(ctx, uuid.New().String(), badAnswer, chunks)
+	if err != nil {
+		t.Fatalf("failed bad grounding: %v", err)
+	}
+
+	if badAudit.Score >= 0.6 {
+		t.Errorf("expected low grounding score, got %f", badAudit.Score)
+	}
+}
+
+func TestTrustEngine_ConflictDetection(t *testing.T) {
+	db := testDB(t)
+	engine := NewTrustEngine(db, nil, nil)
+	ctx := context.Background()
+
+	entityID := "policy-vacation"
+	err := engine.DetectAndLogConflict(ctx, entityID, "policy", "allowance", "20 days", "slack-msg-1", "slack", "30 days", "pdf-doc-1", "pdf")
+	if err != nil {
+		t.Fatalf("failed to detect/log conflict: %v", err)
+	}
+
+	conflicts, err := engine.GetConflicts(ctx)
+	if err != nil {
+		t.Fatalf("failed to get conflicts: %v", err)
+	}
+
+	found := false
+	var targetID string
+	for _, c := range conflicts {
+		if c.EntityID == entityID && c.PropertyName == "allowance" {
+			found = true
+			targetID = c.ID
+			break
+		}
+	}
+
+	if !found {
+		t.Error("expected logged conflict to be returned")
+	}
+
+	// Test Resolve conflict
+	err = engine.ResolveConflict(ctx, targetID, "Confirmed 30 days is the official HR policy", "Admin User")
+	if err != nil {
+		t.Fatalf("failed to resolve conflict: %v", err)
+	}
+}

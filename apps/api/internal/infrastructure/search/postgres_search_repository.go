@@ -5,6 +5,7 @@ import (
 	"company-brain/api/internal/infrastructure/database/postgres"
 	"context"
 	"fmt"
+	"github.com/google/uuid"
 )
 
 type PostgresSearchRepository struct {
@@ -45,17 +46,20 @@ func (r *PostgresSearchRepository) GetEmbedding(ctx context.Context, evidenceID 
 }
 
 func (r *PostgresSearchRepository) SaveHistory(ctx context.Context, entry *search.SearchHistoryEntry) error {
+	if entry.ID == "" {
+		entry.ID = uuid.New().String()
+	}
 	query := `
 		INSERT INTO search_history (
-			org_id, question, answer, confidence, search_mode, prompt_version, model_version,
+			id, org_id, question, answer, confidence, search_mode, prompt_version, model_version,
 			retrieval_version, processing_time_ms, retrieved_chunk_count, retrieved_entity_count,
 			retrieved_docs, retrieved_entities, feedback, tokens_used
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
 		RETURNING id, created_at
 	`
 	err := r.client.Pool.QueryRow(ctx, query,
-		entry.OrgID, entry.Question, entry.Answer, entry.Confidence, entry.SearchMode, entry.PromptVersion,
+		entry.ID, entry.OrgID, entry.Question, entry.Answer, entry.Confidence, entry.SearchMode, entry.PromptVersion,
 		entry.ModelVersion, entry.RetrievalVersion, entry.ProcessingTimeMs, entry.RetrievedChunkCount,
 		entry.RetrievedEntityCount, entry.RetrievedDocs, entry.RetrievedEntities, entry.Feedback, entry.TokensUsed,
 	).Scan(&entry.ID, &entry.CreatedAt)

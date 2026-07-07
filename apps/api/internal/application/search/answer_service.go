@@ -2,13 +2,16 @@ package search
 
 import (
 	"context"
-	"regexp"
+	"fmt"
 	"strings"
 	"time"
 
 	"company-brain/api/internal/ai/providers"
 	"company-brain/api/internal/domain/search"
+	domainTrust "company-brain/api/internal/domain/trust"
 	"company-brain/api/internal/observability/metrics"
+	appTrust "company-brain/api/internal/trust"
+	"github.com/google/uuid"
 )
 
 type AnswerService struct {
@@ -20,6 +23,8 @@ type AnswerService struct {
 	aiProvider   providers.ModelProvider
 	repo         search.SearchRepository
 	analytics    *AnalyticsService
+	trustEngine  *appTrust.TrustEngine
+	telemetry    *appTrust.TelemetryCollector
 }
 
 func NewAnswerService(
@@ -31,6 +36,8 @@ func NewAnswerService(
 	aiProvider providers.ModelProvider,
 	repo search.SearchRepository,
 	analytics *AnalyticsService,
+	trustEngine *appTrust.TrustEngine,
+	telemetry *appTrust.TelemetryCollector,
 ) *AnswerService {
 	return &AnswerService{
 		analyzer:     analyzer,
@@ -41,11 +48,19 @@ func NewAnswerService(
 		aiProvider:   aiProvider,
 		repo:         repo,
 		analytics:    analytics,
+		trustEngine:  trustEngine,
+		telemetry:    telemetry,
 	}
 }
 
 func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, mode string) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
 	startTime := time.Now()
+	historyID := uuid.New().String()
+
+	s.telemetry.StartTrace(ctx, historyID, s.aiProvider.Name())
+	defer func() {
+		s.telemetry.RecordLatency(historyID, "overall", startTime)
+	}()
 
 	// 1. Analyze query
 	stageStart := time.Now()
@@ -60,6 +75,15 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 		sq.SearchMode = mode
 	}
 
+	_ = s.trustEngine.RecordReasoningTrace(ctx, &domainTrust.ReasoningTrace{
+		HistoryID:        historyID,
+		StepName:         "Query Analysis",
+		StepDescription:  fmt.Sprintf("Analyzed user query. Detected search mode: %s", sq.SearchMode),
+		InputPayload:     fmt.Sprintf(`{"question": %q}`, question),
+		OutputPayload:    fmt.Sprintf(`{"search_mode": %q, "entities": %v}`, sq.SearchMode, sq.Entities),
+		ConfidenceBounds: 0.95,
+	})
+
 	// 2. Retrieve candidates
 	stageStart = time.Now()
 	candidates, err := s.retriever.Retrieve(ctx, sq)
@@ -68,6 +92,16 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 		metrics.CountRAGQuery("error")
 		return nil, nil, err
 	}
+	s.telemetry.RecordLatency(historyID, "retrieval", stageStart)
+
+	_ = s.trustEngine.RecordReasoningTrace(ctx, &domainTrust.ReasoningTrace{
+		HistoryID:        historyID,
+		StepName:         "Hybrid Retrieval",
+		StepDescription:  fmt.Sprintf("Retrieved %d candidates from semantic, keyword, and graph indexes", len(candidates)),
+		InputPayload:     fmt.Sprintf(`{"entities": %v}`, sq.Entities),
+		OutputPayload:    fmt.Sprintf(`{"candidate_count": %d}`, len(candidates)),
+		ConfidenceBounds: 0.90,
+	})
 
 	// 3. Rank candidates
 	stageStart = time.Now()
@@ -77,6 +111,16 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 		metrics.CountRAGQuery("error")
 		return nil, nil, err
 	}
+	s.telemetry.RecordLatency(historyID, "graph", stageStart)
+
+	_ = s.trustEngine.RecordReasoningTrace(ctx, &domainTrust.ReasoningTrace{
+		HistoryID:        historyID,
+		StepName:         "Ranking Candidates",
+		StepDescription:  fmt.Sprintf("Ranked and filtered candidates to top %d", len(ranked)),
+		InputPayload:     `{}`,
+		OutputPayload:    fmt.Sprintf(`{"ranked_count": %d}`, len(ranked)),
+		ConfidenceBounds: 0.85,
+	})
 
 	// 4. Evidence-First retrieval threshold validation
 	var bestScore float64
@@ -89,6 +133,7 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 	// If no candidate is above 0.35 confidence threshold, fail fast with Insufficient Information
 	if len(ranked) == 0 || bestScore < 0.35 {
 		entry := &search.SearchHistoryEntry{
+			ID:                   historyID,
 			OrgID:                orgID,
 			Question:             question,
 			Answer:               "Insufficient information to answer your question from organizational records.",
@@ -107,6 +152,7 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 		}
 		_ = s.repo.SaveHistory(ctx, entry)
 		metrics.CountRAGQuery("insufficient")
+		s.telemetry.CommitTrace(ctx, historyID, 0.0)
 		return entry, nil, nil
 	}
 
@@ -137,10 +183,61 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 		metrics.CountRAGQuery("error")
 		return nil, nil, err
 	}
+	s.telemetry.RecordLatency(historyID, "reasoning", stageStart)
+	s.telemetry.RecordTokens(historyID, aiResp.PromptTokens, aiResp.OutputTokens)
 
-	// 7. Verify dynamic citation links matching included chunks
-	citationRegex := regexp.MustCompile(`\[Chunk ID: ([a-zA-Z0-9_\-]+)\]`)
-	matches := citationRegex.FindAllStringSubmatch(aiResp.Content, -1)
+	_ = s.trustEngine.RecordReasoningTrace(ctx, &domainTrust.ReasoningTrace{
+		HistoryID:        historyID,
+		StepName:         "LLM Answer Generation",
+		StepDescription:  "Generated draft response using LLM provider",
+		InputPayload:     `{}`,
+		OutputPayload:    fmt.Sprintf(`{"tokens": %d}`, aiResp.TotalTokens),
+		ConfidenceBounds: bestScore,
+	})
+
+	// 7. Trust Layer: Audit Grounding & Provenance
+	tAudit := time.Now()
+	audit, errAudit := s.trustEngine.AuditGrounding(ctx, historyID, aiResp.Content, includedChunks)
+	if errAudit == nil {
+		_ = s.trustEngine.RecordSearchProvenance(ctx, historyID, includedChunks, aiResp.Content)
+	}
+	s.telemetry.RecordLatency(historyID, "connector", tAudit)
+
+	_ = s.trustEngine.RecordReasoningTrace(ctx, &domainTrust.ReasoningTrace{
+		HistoryID:        historyID,
+		StepName:         "Grounding Audit",
+		StepDescription:  fmt.Sprintf("Evaluated response grounding score: %.2f", audit.Score),
+		InputPayload:     `{}`,
+		OutputPayload:    fmt.Sprintf(`{"grounding_score": %.2f, "statements": %d}`, audit.Score, len(audit.Statements)),
+		ConfidenceBounds: audit.Score,
+	})
+
+	answerContent := aiResp.Content
+	overallConfidence := bestScore * audit.Score
+	if audit.Score < 0.6 {
+		answerContent = "Warning: The generated answer failed platform trust grounding standards and might contain hallucinated info.\n\n" + answerContent
+		overallConfidence = 0.1
+	}
+
+	if strings.Contains(strings.ToLower(answerContent), "insufficient information") {
+		overallConfidence = 0.0
+	}
+
+	// Update trust score for this action/history entry
+	_ = s.trustEngine.SaveTrustScore(ctx, &domainTrust.TrustScore{
+		EntityID:            historyID,
+		EntityType:          "search_history",
+		SemanticConfidence:  bestScore,
+		RetrievalConfidence: bestScore,
+		GroundingScore:      audit.Score,
+		FreshnessScore:      0.9,
+		AuthorityScore:      0.9,
+		ConsensusScore:      0.9,
+		ReasoningConfidence: 0.9,
+		OverallTrust:        overallConfidence,
+		LastSeen:            time.Now(),
+		LastModified:        time.Now(),
+	})
 
 	retrievedDocs := make(map[string]bool)
 	retrievedEntities := make(map[string]bool)
@@ -161,16 +258,11 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 		entList = append(entList, id)
 	}
 
-	// Overall confidence calculations
-	overallConfidence := bestScore
-	if strings.Contains(strings.ToLower(aiResp.Content), "insufficient information") {
-		overallConfidence = 0.0
-	}
-
 	entry := &search.SearchHistoryEntry{
+		ID:                   historyID,
 		OrgID:                orgID,
 		Question:             question,
-		Answer:               aiResp.Content,
+		Answer:               answerContent,
 		Confidence:           overallConfidence,
 		SearchMode:           sq.SearchMode,
 		PromptVersion:        "v1.0",
@@ -187,8 +279,15 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 
 	// Record execution metrics in analytics & history DB
 	_ = s.repo.SaveHistory(ctx, entry)
-	s.analytics.LogSearchQuery(ctx, question, time.Since(startTime), len(includedChunks), len(matches))
+	s.analytics.LogSearchQuery(ctx, question, time.Since(startTime), len(includedChunks), len(audit.Statements))
 	metrics.CountRAGQuery("answered")
+
+	// Commit telemetry trace
+	hallucinationRate := 0.0
+	if audit.Score < 1.0 {
+		hallucinationRate = 1.0 - audit.Score
+	}
+	s.telemetry.CommitTrace(ctx, historyID, hallucinationRate)
 
 	return entry, includedChunks, nil
 }
