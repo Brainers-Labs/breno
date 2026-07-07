@@ -125,13 +125,43 @@ jobs:
           cache-dependency-path: apps/web/package-lock.json
 
       - name: Install Dependencies
-        run: npm ci
+        # RC-era peer ranges (Next 15 / React 19) require legacy peer resolution.
+        run: npm ci --legacy-peer-deps
 
       - name: Type Check
         run: npx tsc --noEmit
 
       - name: Build
         run: npm run build
+
+  frontend-e2e:
+    name: Frontend E2E Smoke
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Install Playwright (ephemeral) + browser
+        run: |
+          npm install --no-save --legacy-peer-deps @playwright/test@1.48.2
+          npx playwright install --with-deps chromium
+
+      - name: Build
+        run: npm run build
+
+      - name: Run E2E smoke
+        run: npx playwright test
 
   backend-image:
     name: Production Image Build

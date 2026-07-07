@@ -115,3 +115,7 @@ node_modules/
 .pnpm-store/
 pnpm-lock.yaml
 graphify/
+
+# Playwright
+apps/web/test-results/
+apps/web/playwright-report/
