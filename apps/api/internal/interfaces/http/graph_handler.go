@@ -308,9 +308,10 @@ func (h *GraphHandler) mapEdge(e *graph.Relationship) *dto.GraphEdgeDTO {
 // ─── G7 Organizational Digital Twin Handlers ─────────────────────────────────
 
 func (h *GraphHandler) GetGraphDiff(w http.ResponseWriter, r *http.Request) {
-	orgID := r.URL.Query().Get("org_id")
-	if orgID == "" {
-		orgID = "00000000-0000-0000-0000-000000000001"
+	orgID, ok := orgFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing tenant identity", nil)
+		return
 	}
 	fromStr := r.URL.Query().Get("from")
 	toStr := r.URL.Query().Get("to")

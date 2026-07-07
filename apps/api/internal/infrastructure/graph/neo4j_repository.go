@@ -10,10 +10,28 @@ import (
 	"company-brain/api/internal/domain/entities"
 	"company-brain/api/internal/domain/graph"
 	dbNeo4j "company-brain/api/internal/infrastructure/database/neo4j"
+	"company-brain/api/internal/shared/types"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
+
+// errNoTenant is returned by graph reads when the request context carries no
+// authenticated organization — the explorer fails closed rather than serving
+// another tenant's graph.
+var errNoTenant = fmt.Errorf("graph: no authenticated tenant in request context")
+
+// orgScope extracts the caller's organization from the request context. All
+// explorer read queries funnel through this so a future query cannot forget
+// to scope: no org, no results.
+func orgScope(ctx context.Context) (string, error) {
+	reqCtx := types.FromContext(ctx)
+	if reqCtx == nil || reqCtx.Identity == nil ||
+		reqCtx.Identity.OrganizationID == uuid.Nil {
+		return "", errNoTenant
+	}
+	return reqCtx.Identity.OrganizationID.String(), nil
+}
 
 type Neo4jRepository struct {
 	client        *dbNeo4j.Client
@@ -198,12 +216,16 @@ func (r *Neo4jRepository) SyncRelationships(ctx context.Context, version *graph.
 }
 
 func (r *Neo4jRepository) GetNodes(ctx context.Context, filters map[string]interface{}, limit, offset int) ([]*graph.Entity, error) {
+	orgID, err := orgScope(ctx)
+	if err != nil {
+		return nil, err
+	}
 	session := r.client.Driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeRead})
 	defer session.Close(ctx)
 
 	cypherQuery := `
 		MATCH (e:Entity)
-		WHERE ($type IS NULL OR e.type = $type)
+		WHERE e.org_id = $org_id AND ($type IS NULL OR e.type = $type)
 		RETURN e
 		ORDER BY e.name
 		SKIP $offset LIMIT $limit
@@ -215,6 +237,7 @@ func (r *Neo4jRepository) GetNodes(ctx context.Context, filters map[string]inter
 
 	res, err := session.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
 		result, err := tx.Run(ctx, cypherQuery, map[string]interface{}{
+			"org_id": orgID,
 			"type":   typeFilter,
 			"limit":  limit,
 			"offset": offset,
@@ -243,17 +266,23 @@ func (r *Neo4jRepository) GetNodes(ctx context.Context, filters map[string]inter
 }
 
 func (r *Neo4jRepository) GetEdges(ctx context.Context, limit, offset int) ([]*graph.Relationship, error) {
+	orgID, err := orgScope(ctx)
+	if err != nil {
+		return nil, err
+	}
 	session := r.client.Driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeRead})
 	defer session.Close(ctx)
 
 	cypherQuery := `
 		MATCH (a:Entity)-[r]->(b:Entity)
+		WHERE a.org_id = $org_id AND b.org_id = $org_id
 		RETURN r, a.id as from_id, b.id as to_id
 		SKIP $offset LIMIT $limit
 	`
 
 	res, err := session.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
 		result, err := tx.Run(ctx, cypherQuery, map[string]interface{}{
+			"org_id": orgID,
 			"limit":  limit,
 			"offset": offset,
 		})
@@ -284,13 +313,17 @@ func (r *Neo4jRepository) GetEdges(ctx context.Context, limit, offset int) ([]*g
 }
 
 func (r *Neo4jRepository) GetNodeByID(ctx context.Context, id string) (*graph.Entity, error) {
+	orgID, err := orgScope(ctx)
+	if err != nil {
+		return nil, err
+	}
 	session := r.client.Driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeRead})
 	defer session.Close(ctx)
 
-	cypherQuery := `MATCH (e:Entity {id: $id}) RETURN e`
+	cypherQuery := `MATCH (e:Entity {id: $id}) WHERE e.org_id = $org_id RETURN e`
 
 	res, err := session.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
-		result, err := tx.Run(ctx, cypherQuery, map[string]interface{}{"id": id})
+		result, err := tx.Run(ctx, cypherQuery, map[string]interface{}{"id": id, "org_id": orgID})
 		if err != nil {
 			return nil, err
 		}
@@ -307,19 +340,25 @@ func (r *Neo4jRepository) GetNodeByID(ctx context.Context, id string) (*graph.En
 }
 
 func (r *Neo4jRepository) GetNodeRelationships(ctx context.Context, id string) ([]*graph.Relationship, error) {
+	orgID, err := orgScope(ctx)
+	if err != nil {
+		return nil, err
+	}
 	session := r.client.Driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeRead})
 	defer session.Close(ctx)
 
 	cypherQuery := `
 		MATCH (a:Entity {id: $id})-[r]->(b:Entity)
+		WHERE a.org_id = $org_id AND b.org_id = $org_id
 		RETURN r, a.id as from_id, b.id as to_id
 		UNION
 		MATCH (a:Entity)-[r]->(b:Entity {id: $id})
+		WHERE a.org_id = $org_id AND b.org_id = $org_id
 		RETURN r, a.id as from_id, b.id as to_id
 	`
 
 	res, err := session.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
-		result, err := tx.Run(ctx, cypherQuery, map[string]interface{}{"id": id})
+		result, err := tx.Run(ctx, cypherQuery, map[string]interface{}{"id": id, "org_id": orgID})
 		if err != nil {
 			return nil, err
 		}
@@ -347,16 +386,21 @@ func (r *Neo4jRepository) GetNodeRelationships(ctx context.Context, id string) (
 }
 
 func (r *Neo4jRepository) GetNodeEvidence(ctx context.Context, id string) ([]*graph.Evidence, error) {
+	orgID, err := orgScope(ctx)
+	if err != nil {
+		return nil, err
+	}
 	session := r.client.Driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeRead})
 	defer session.Close(ctx)
 
 	cypherQuery := `
 		MATCH (e:Entity {id: $id})-[rel:SUPPORTED_BY]->(d:Document)
+		WHERE e.org_id = $org_id
 		RETURN rel, d
 	`
 
 	res, err := session.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
-		result, err := tx.Run(ctx, cypherQuery, map[string]interface{}{"id": id})
+		result, err := tx.Run(ctx, cypherQuery, map[string]interface{}{"id": id, "org_id": orgID})
 		if err != nil {
 			return nil, err
 		}
@@ -385,12 +429,17 @@ func (r *Neo4jRepository) GetNodeEvidence(ctx context.Context, id string) ([]*gr
 }
 
 func (r *Neo4jRepository) Search(ctx context.Context, query string, types []string, limit, offset int) ([]*graph.Entity, error) {
+	orgID, err := orgScope(ctx)
+	if err != nil {
+		return nil, err
+	}
 	session := r.client.Driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeRead})
 	defer session.Close(ctx)
 
 	cypherQuery := `
 		MATCH (e:Entity)
-		WHERE (toUpper(e.name) CONTAINS toUpper($query) OR toUpper(e.description) CONTAINS toUpper($query))
+		WHERE e.org_id = $org_id
+		  AND (toUpper(e.name) CONTAINS toUpper($query) OR toUpper(e.description) CONTAINS toUpper($query))
 		  AND (size($types) = 0 OR e.type IN $types)
 		RETURN e
 		ORDER BY e.name
@@ -399,6 +448,7 @@ func (r *Neo4jRepository) Search(ctx context.Context, query string, types []stri
 
 	res, err := session.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
 		result, err := tx.Run(ctx, cypherQuery, map[string]interface{}{
+			"org_id": orgID,
 			"query":  query,
 			"types":  types,
 			"limit":  limit,
@@ -427,14 +477,19 @@ func (r *Neo4jRepository) Search(ctx context.Context, query string, types []stri
 }
 
 func (r *Neo4jRepository) GetStatistics(ctx context.Context) (*graph.Statistics, error) {
+	orgID, err := orgScope(ctx)
+	if err != nil {
+		return nil, err
+	}
 	session := r.client.Driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeRead})
 	defer session.Close(ctx)
 
 	stats := &graph.Statistics{}
+	p := map[string]interface{}{"org_id": orgID}
 
-	_, err := session.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
+	_, err = session.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
 		// Total entities
-		res, err := tx.Run(ctx, "MATCH (e:Entity) RETURN count(e) as count", nil)
+		res, err := tx.Run(ctx, "MATCH (e:Entity) WHERE e.org_id = $org_id RETURN count(e) as count", p)
 		if err == nil && res.Next(ctx) {
 			val, _ := res.Record().Get("count")
 			if i, ok := val.(int64); ok {
@@ -443,7 +498,7 @@ func (r *Neo4jRepository) GetStatistics(ctx context.Context) (*graph.Statistics,
 		}
 
 		// Total relationships
-		res, err = tx.Run(ctx, "MATCH ()-[r]->() WHERE type(r) <> 'SUPPORTED_BY' RETURN count(r) as count", nil)
+		res, err = tx.Run(ctx, "MATCH (a:Entity)-[r]->(b:Entity) WHERE a.org_id = $org_id AND b.org_id = $org_id AND type(r) <> 'SUPPORTED_BY' RETURN count(r) as count", p)
 		if err == nil && res.Next(ctx) {
 			val, _ := res.Record().Get("count")
 			if i, ok := val.(int64); ok {
@@ -453,11 +508,11 @@ func (r *Neo4jRepository) GetStatistics(ctx context.Context) (*graph.Statistics,
 
 		// Average node degree
 		res, err = tx.Run(ctx, `
-			MATCH (e:Entity)
+			MATCH (e:Entity) WHERE e.org_id = $org_id
 			OPTIONAL MATCH (e)-[r]-() WHERE type(r) <> 'SUPPORTED_BY'
 			WITH e, count(r) as degree
 			RETURN avg(degree) as avg_degree
-		`, nil)
+		`, p)
 		if err == nil && res.Next(ctx) {
 			val, _ := res.Record().Get("avg_degree")
 			if f, ok := val.(float64); ok {
@@ -472,7 +527,7 @@ func (r *Neo4jRepository) GetStatistics(ctx context.Context) (*graph.Statistics,
 		}
 
 		// Documents processed count
-		res, err = tx.Run(ctx, "MATCH (d:Document) RETURN count(d) as count", nil)
+		res, err = tx.Run(ctx, "MATCH (d:Document) WHERE d.org_id = $org_id RETURN count(d) as count", p)
 		if err == nil && res.Next(ctx) {
 			val, _ := res.Record().Get("count")
 			if i, ok := val.(int64); ok {
@@ -482,10 +537,10 @@ func (r *Neo4jRepository) GetStatistics(ctx context.Context) (*graph.Statistics,
 
 		// Largest entity type
 		res, err = tx.Run(ctx, `
-			MATCH (e:Entity)
+			MATCH (e:Entity) WHERE e.org_id = $org_id
 			RETURN e.type as type, count(e) as count
 			ORDER BY count DESC LIMIT 1
-		`, nil)
+		`, p)
 		if err == nil && res.Next(ctx) {
 			val, _ := res.Record().Get("type")
 			if s, ok := val.(string); ok {
@@ -495,10 +550,10 @@ func (r *Neo4jRepository) GetStatistics(ctx context.Context) (*graph.Statistics,
 
 		// Largest relationship type
 		res, err = tx.Run(ctx, `
-			MATCH ()-[r]->() WHERE type(r) <> 'SUPPORTED_BY'
+			MATCH (a:Entity)-[r]->(b:Entity) WHERE a.org_id = $org_id AND b.org_id = $org_id AND type(r) <> 'SUPPORTED_BY'
 			RETURN type(r) as type, count(r) as count
 			ORDER BY count DESC LIMIT 1
-		`, nil)
+		`, p)
 		if err == nil && res.Next(ctx) {
 			val, _ := res.Record().Get("type")
 			if s, ok := val.(string); ok {
@@ -508,11 +563,11 @@ func (r *Neo4jRepository) GetStatistics(ctx context.Context) (*graph.Statistics,
 
 		// Average evidence per entity
 		res, err = tx.Run(ctx, `
-			MATCH (e:Entity)
+			MATCH (e:Entity) WHERE e.org_id = $org_id
 			OPTIONAL MATCH (e)-[r:SUPPORTED_BY]->()
 			WITH e, count(r) as ev_count
 			RETURN avg(ev_count) as avg_ev
-		`, nil)
+		`, p)
 		if err == nil && res.Next(ctx) {
 			val, _ := res.Record().Get("avg_ev")
 			if f, ok := val.(float64); ok {
@@ -527,12 +582,18 @@ func (r *Neo4jRepository) GetStatistics(ctx context.Context) (*graph.Statistics,
 }
 
 func (r *Neo4jRepository) GetSubgraph(ctx context.Context, rootID string, depth int) ([]*graph.Entity, []*graph.Relationship, error) {
+	orgID, err := orgScope(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
 	session := r.client.Driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeRead})
 	defer session.Close(ctx)
 
-	// Fetch path matching root ID and depth
+	// Fetch path matching root ID and depth, scoped so traversal cannot
+	// cross into another tenant's subgraph.
 	cypherQuery := `
 		MATCH p = (root:Entity {id: $rootID})-[r*0..2]-(other:Entity)
+		WHERE root.org_id = $org_id AND all(x IN nodes(p) WHERE x.org_id = $org_id)
 		UNWIND nodes(p) as n
 		UNWIND relationships(p) as rel
 		RETURN collect(distinct n) as nodes, collect(distinct rel) as relationships
@@ -544,6 +605,7 @@ func (r *Neo4jRepository) GetSubgraph(ctx context.Context, rootID string, depth 
 	res, err := session.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
 		result, err := tx.Run(ctx, cypherQuery, map[string]interface{}{
 			"rootID": rootID,
+			"org_id": orgID,
 			"depth":  depth,
 		})
 		if err != nil {
@@ -631,14 +693,19 @@ func (r *Neo4jRepository) generateStableUUID(orgID, entityType, canonicalName st
 // ─── G7 Organizational Digital Twin ──────────────────────────────────────────
 
 func (r *Neo4jRepository) GetNodePath(ctx context.Context, fromID, toID string) ([]*graph.Entity, []*graph.Relationship, error) {
+	orgID, err := orgScope(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
 	session := r.client.Driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeRead})
 	defer session.Close(ctx)
 
 	res, err := session.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
 		result, errRun := tx.Run(ctx, `
 			MATCH p = shortestPath((a:Entity {id: $fromID})-[*..10]-(b:Entity {id: $toID}))
+			WHERE a.org_id = $org_id AND b.org_id = $org_id AND all(x IN nodes(p) WHERE x.org_id = $org_id)
 			RETURN nodes(p) as nodes, relationships(p) as rels
-		`, map[string]interface{}{"fromID": fromID, "toID": toID})
+		`, map[string]interface{}{"fromID": fromID, "toID": toID, "org_id": orgID})
 		if errRun != nil {
 			return nil, errRun
 		}
@@ -703,14 +770,19 @@ func (r *Neo4jRepository) GetNodePath(ctx context.Context, fromID, toID string) 
 }
 
 func (r *Neo4jRepository) GetTemporalTimeline(ctx context.Context, id string) ([]*graph.Entity, error) {
+	orgID, err := orgScope(ctx)
+	if err != nil {
+		return nil, err
+	}
 	session := r.client.Driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeRead})
 	defer session.Close(ctx)
 
 	res, err := session.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
 		result, errRun := tx.Run(ctx, `
 			MATCH (e:Entity {id: $id})<-[:VERSION_OF*0..]-(v:Entity)
+			WHERE e.org_id = $org_id AND v.org_id = $org_id
 			RETURN v ORDER BY v.created_at DESC
-		`, map[string]interface{}{"id": id})
+		`, map[string]interface{}{"id": id, "org_id": orgID})
 		if errRun != nil {
 			return nil, errRun
 		}
@@ -798,6 +870,10 @@ func (r *Neo4jRepository) GetGraphDiff(ctx context.Context, orgID string, from, 
 }
 
 func (r *Neo4jRepository) GetBlastRadius(ctx context.Context, id string) (*graph.BlastRadius, error) {
+	orgID, err := orgScope(ctx)
+	if err != nil {
+		return nil, err
+	}
 	session := r.client.Driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeRead})
 	defer session.Close(ctx)
 
@@ -805,9 +881,11 @@ func (r *Neo4jRepository) GetBlastRadius(ctx context.Context, id string) (*graph
 		// Run BFS query up to depth 3
 		result, errRun := tx.Run(ctx, `
 			MATCH (e:Entity {id: $id})
+			WHERE e.org_id = $org_id
 			MATCH p = (e)-[*1..3]->(affected:Entity)
+			WHERE all(x IN nodes(p) WHERE x.org_id = $org_id)
 			RETURN affected, length(p) as depth
-		`, map[string]interface{}{"id": id})
+		`, map[string]interface{}{"id": id, "org_id": orgID})
 		if errRun != nil {
 			return nil, errRun
 		}
@@ -877,20 +955,24 @@ func (r *Neo4jRepository) GetBlastRadius(ctx context.Context, id string) (*graph
 }
 
 func (r *Neo4jRepository) QuerySemanticGraph(ctx context.Context, query string) (string, error) {
+	orgID, err := orgScope(ctx)
+	if err != nil {
+		return "", err
+	}
 	session := r.client.Driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeRead})
 	defer session.Close(ctx)
 
-	cypher := `MATCH (n:Entity) RETURN n LIMIT 10`
+	cypher := `MATCH (n:Entity) WHERE n.org_id = $org_id RETURN n LIMIT 10`
 	if len(query) > 0 {
 		cypher = `
 			MATCH (n:Entity)
-			WHERE toLower(n.name) CONTAINS toLower($q) OR toLower(n.description) CONTAINS toLower($q)
+			WHERE n.org_id = $org_id AND (toLower(n.name) CONTAINS toLower($q) OR toLower(n.description) CONTAINS toLower($q))
 			RETURN n LIMIT 10
 		`
 	}
 
 	res, err := session.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
-		result, errRun := tx.Run(ctx, cypher, map[string]interface{}{"q": query})
+		result, errRun := tx.Run(ctx, cypher, map[string]interface{}{"q": query, "org_id": orgID})
 		if errRun != nil {
 			return nil, errRun
 		}
