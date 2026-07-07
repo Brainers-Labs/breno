@@ -178,3 +178,23 @@ jobs:
           docker run --rm -v "$PWD/infra/monitoring/prometheus:/cfg" \
             --entrypoint promtool prom/prometheus:latest \
             check rules /cfg/rules/brainers_alerts.yml
+
+  load-chaos:
+    name: Load & Chaos Validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Validate k6 load script (H5.6)
+        # Archive parses + compiles the script and resolves imports; a broken
+        # load test fails CI instead of being discovered during an incident.
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work grafana/k6:latest \
+            archive tests/load/k6_test.js -O /dev/null
+
+      - name: Lint chaos scripts
+        run: |
+          sudo apt-get update && sudo apt-get install -y shellcheck
+          shellcheck tests/chaos/*.sh
+          for f in tests/chaos/*.sh; do bash -n "$f"; done
