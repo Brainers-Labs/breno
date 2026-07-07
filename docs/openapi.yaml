@@ -1,65 +1,468 @@
-openapi: 3.1.0
+openapi: 3.0.3
 info:
-  title: BrainersOS Enterprise Intelligence API
-  version: 1.0.0
-  description: Public developer API for the BrainersOS Enterprise Intelligence Operating System.
+  title: BrainersOS API
+  description: >-
+    Enterprise Intelligence Operating System API. All /api/v1 endpoints except
+    the health, metrics, auth, and webhook routes require a Bearer JWT and are
+    tenant-scoped to the caller's organization.
+  version: "1.0.0"
 servers:
-  - url: http://localhost:3000/api/v1
+  - url: /api/v1
+    description: API v1
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: health
+  - name: auth
+  - name: scim
+  - name: documents
+  - name: processing
+  - name: graph
+  - name: search
+  - name: trust
+  - name: events
+  - name: agents
+  - name: intelligence
+  - name: governance
+  - name: plugins
+  - name: mcp
+  - name: connectors
+  - name: admin
+
 paths:
+  /health/live:
+    get:
+      tags: [health]
+      security: []
+      summary: Liveness probe
+      responses:
+        "200": { description: Alive }
+  /health/ready:
+    get:
+      tags: [health]
+      security: []
+      summary: Readiness probe
+      responses:
+        "200": { description: Ready }
+  /health/deep:
+    get:
+      tags: [health]
+      summary: Deep dependency health (requires system:manage)
+      responses:
+        "200": { description: Dependency health report }
+  /metrics:
+    get:
+      tags: [health]
+      security: []
+      summary: Prometheus metrics (private-network scrape)
+      responses:
+        "200": { description: Prometheus exposition format }
+
   /auth/login:
     post:
-      summary: Authenticate user session
+      tags: [auth]
+      security: []
+      summary: Password login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LoginRequest" }
+      responses:
+        "200":
+          description: Session issued
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LoginResult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { description: Rate limited }
+  /auth/refresh:
+    post:
+      tags: [auth]
+      security: []
+      summary: Refresh an access token
+      responses:
+        "200": { description: New session }
+  /auth/oidc/login:
+    post:
+      tags: [auth]
+      security: []
+      summary: Exchange an OIDC ID token for a session (SSO)
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              properties:
-                username:
-                  type: string
-                password:
-                  type: string
-              required: [username, password]
+              properties: { id_token: { type: string } }
+              required: [id_token]
       responses:
-        '200':
-          description: Authentication success
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  token:
-                    type: string
-  /intelligence/memory/consolidate:
+        "200": { description: Session issued }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /auth/logout:
     post:
-      summary: Manually trigger memory consolidation cycles
+      tags: [auth]
+      summary: Invalidate the current session
       responses:
-        '200':
-          description: Consolidation run initiated
+        "200": { description: Logged out }
+
+  /scim/v2/Users:
+    get:
+      tags: [scim]
+      summary: List provisioned users
+      responses:
+        "200": { description: SCIM ListResponse }
+    post:
+      tags: [scim]
+      summary: Provision a user
+      responses:
+        "201": { description: Created }
+        "409": { description: Already exists }
+  /scim/v2/Users/{id}:
+    get:
+      tags: [scim]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Get a provisioned user
+      responses:
+        "200": { description: SCIM User }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [scim]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Patch a user (e.g. deprovision via active=false)
+      responses:
+        "200": { description: Updated }
+    delete:
+      tags: [scim]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Deprovision a user
+      responses:
+        "204": { description: Deleted }
+
+  /documents:
+    get:
+      tags: [documents]
+      summary: List documents (paginated)
+      parameters:
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Offset" }
+      responses:
+        "200":
+          description: A page of documents
           content:
             application/json:
               schema:
                 type: object
                 properties:
-                  success:
-                    type: boolean
-  /plugins:
-    get:
-      summary: List registered sandbox plugins
+                  success: { type: boolean }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Document" }
+                  meta: { $ref: "#/components/schemas/PageMeta" }
+  /documents/upload:
+    post:
+      tags: [documents]
+      summary: Upload a document for ingestion
+      parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }]
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties: { file: { type: string, format: binary } }
       responses:
-        '200':
-          description: Plugins retrieved
+        "201": { description: Ingestion accepted }
+  /documents/{id}:
+    get:
+      tags: [documents]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Get a document
+      responses:
+        "200":
+          description: Document
           content:
             application/json:
-              schema:
-                type: array
-                items:
-                  type: object
-                  properties:
-                    name:
-                      type: string
-                    version:
-                      type: string
-                    state:
-                      type: string
+              schema: { $ref: "#/components/schemas/Document" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [documents]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Delete a document
+      responses:
+        "200": { description: Deleted }
+  /documents/{id}/status:
+    get:
+      tags: [documents]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Document processing status
+      responses:
+        "200": { description: Status }
+  /documents/{id}/analysis:
+    get:
+      tags: [documents]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: AI analysis for a document
+      responses:
+        "200": { description: Analysis }
+
+  /processing/run/{documentId}:
+    post:
+      tags: [processing]
+      parameters: [{ name: documentId, in: path, required: true, schema: { type: string } }]
+      summary: Trigger AI processing for a document
+      responses:
+        "202": { description: Processing queued }
+  /processing/status/{jobId}:
+    get:
+      tags: [processing]
+      parameters: [{ name: jobId, in: path, required: true, schema: { type: string } }]
+      summary: Processing job status
+      responses:
+        "200": { description: Job status }
+
+  /search/ask:
+    post:
+      tags: [search]
+      summary: Ask a grounded question (RAG)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AskRequest" }
+      responses:
+        "200":
+          description: Grounded answer with evidence
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AnswerData" }
+  /search/query:
+    post:
+      tags: [search]
+      summary: Retrieve candidates without generation
+      responses:
+        "200": { description: Candidates }
+  /search/feedback:
+    post:
+      tags: [search]
+      summary: Submit feedback on an answer
+      responses:
+        "200": { description: Recorded }
+  /search/history:
+    get:
+      tags: [search]
+      summary: Search history (org-scoped)
+      responses:
+        "200": { description: History }
+  /search/suggestions:
+    get:
+      tags: [search]
+      summary: Query suggestions
+      responses:
+        "200": { description: Suggestions }
+
+  /graph:
+    get: { tags: [graph], summary: Graph overview, responses: { "200": { description: Graph } } }
+  /graph/nodes:
+    get: { tags: [graph], summary: List nodes, responses: { "200": { description: Nodes } } }
+  /graph/edges:
+    get: { tags: [graph], summary: List edges, responses: { "200": { description: Edges } } }
+  /graph/node/{id}:
+    get:
+      tags: [graph]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      responses: { "200": { description: Node } }
+  /graph/node/{id}/relationships:
+    get:
+      tags: [graph]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      responses: { "200": { description: Relationships } }
+  /graph/node/{id}/evidence:
+    get:
+      tags: [graph]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      responses: { "200": { description: Evidence } }
+  /graph/search:
+    post: { tags: [graph], summary: Search the graph, responses: { "200": { description: Results } } }
+  /graph/statistics:
+    get: { tags: [graph], summary: Graph statistics, responses: { "200": { description: Stats } } }
+  /graph/subgraph:
+    get: { tags: [graph], summary: Extract a subgraph, responses: { "200": { description: Subgraph } } }
+  /graph/diff:
+    get: { tags: [graph], summary: Temporal graph diff, responses: { "200": { description: Diff } } }
+  /graph/blast-radius/{id}:
+    get:
+      tags: [graph]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Blast-radius impact analysis
+      responses: { "200": { description: Blast radius } }
+  /graph/gds/metrics:
+    get: { tags: [graph], summary: Graph algorithm metrics, responses: { "200": { description: Metrics } } }
+  /graph/health:
+    get: { tags: [graph], summary: Graph health score, responses: { "200": { description: Health } } }
+  /graph/query:
+    post: { tags: [graph], summary: Semantic graph query, responses: { "200": { description: Results } } }
+  /graph/path:
+    get: { tags: [graph], summary: Shortest path between nodes, responses: { "200": { description: Path } } }
+  /graph/timeline/{id}:
+    get:
+      tags: [graph]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Temporal timeline for a node
+      responses: { "200": { description: Timeline } }
+
+  /trust/entity/{id}:
+    get: { tags: [trust], parameters: [{ $ref: "#/components/parameters/PathId" }], summary: Entity trust score, responses: { "200": { description: Trust } } }
+  /trust/conflicts:
+    get: { tags: [trust], summary: Knowledge conflicts, responses: { "200": { description: Conflicts } } }
+  /trust/conflicts/{id}/resolve:
+    post: { tags: [trust], parameters: [{ $ref: "#/components/parameters/PathId" }], summary: Resolve a conflict, responses: { "200": { description: Resolved } } }
+  /trust/provenance/{id}:
+    get: { tags: [trust], parameters: [{ $ref: "#/components/parameters/PathId" }], summary: Answer provenance, responses: { "200": { description: Provenance } } }
+  /trust/reasoning/{id}:
+    get: { tags: [trust], parameters: [{ $ref: "#/components/parameters/PathId" }], summary: Reasoning trace, responses: { "200": { description: Trace } } }
+  /trust/explain/{id}:
+    get: { tags: [trust], parameters: [{ $ref: "#/components/parameters/PathId" }], summary: Explain an answer, responses: { "200": { description: Explanation } } }
+  /trust/alerts:
+    get: { tags: [trust], summary: Trust/hallucination alerts, responses: { "200": { description: Alerts } } }
+  /trust/metrics:
+    get: { tags: [trust], summary: AI trust metrics, responses: { "200": { description: Metrics } } }
+
+  /events/stream:
+    get: { tags: [events], summary: SSE event stream, responses: { "200": { description: SSE stream } } }
+  /events/replay:
+    get: { tags: [events], summary: Replay events, responses: { "200": { description: Events } } }
+  /events/publish:
+    post: { tags: [events], summary: Publish an event, responses: { "202": { description: Accepted } } }
+  /events/trace/{correlation_id}:
+    get: { tags: [events], parameters: [{ name: correlation_id, in: path, required: true, schema: { type: string } }], summary: Event correlation trace, responses: { "200": { description: Trace } } }
+  /events/dlq:
+    get: { tags: [events], summary: Dead-letter queue, responses: { "200": { description: DLQ } } }
+  /events/triggers:
+    get: { tags: [events], summary: List triggers, responses: { "200": { description: Triggers } } }
+    post: { tags: [events], summary: Create a trigger, responses: { "201": { description: Created } } }
+
+  /agents:
+    get: { tags: [agents], summary: "Agent runtime (see /agents sub-routes)", responses: { "200": { description: OK } } }
+  /intelligence/memory:
+    get: { tags: [intelligence], summary: "Memory engine (see sub-routes)", responses: { "200": { description: OK } } }
+  /governance/policies:
+    get: { tags: [governance], summary: "Governance policies (PDP/PEP/PAP)", responses: { "200": { description: OK } } }
+  /plugins:
+    get: { tags: [plugins], summary: "Plugin platform (see sub-routes)", responses: { "200": { description: OK } } }
+  /mcp:
+    get: { tags: [mcp], summary: "MCP server transport (SSE/stdio)", responses: { "200": { description: OK } } }
+  /connectors:
+    get: { tags: [connectors], summary: "Connector framework (see sub-routes)", responses: { "200": { description: OK } } }
+
+  /users:
+    get: { tags: [admin], summary: List users, responses: { "200": { description: Users } } }
+    post: { tags: [admin], summary: Invite a user, responses: { "201": { description: Created } } }
+  /users/{id}:
+    patch: { tags: [admin], parameters: [{ $ref: "#/components/parameters/PathId" }], summary: Update a user role, responses: { "200": { description: Updated } } }
+    delete: { tags: [admin], parameters: [{ $ref: "#/components/parameters/PathId" }], summary: Delete a user, responses: { "200": { description: Deleted } } }
+  /providers:
+    get: { tags: [admin], summary: List AI providers, responses: { "200": { description: Providers } } }
+    patch: { tags: [admin], summary: Update provider settings, responses: { "200": { description: Updated } } }
+  /settings:
+    get: { tags: [admin], summary: Get settings, responses: { "200": { description: Settings } } }
+    patch: { tags: [admin], summary: Update settings, responses: { "200": { description: Updated } } }
+  /audit:
+    get: { tags: [admin], summary: List audit logs, responses: { "200": { description: Audit logs } } }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    PathId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, default: 50, maximum: 200 }
+    Offset:
+      name: offset
+      in: query
+      schema: { type: integer, default: 0, minimum: 0 }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      schema: { type: string }
+      description: Retry-safe key; a repeated POST replays the stored response.
+  responses:
+    Unauthorized:
+      description: Missing or invalid credentials
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Error:
+      type: object
+      properties:
+        success: { type: boolean, example: false }
+        error:
+          type: object
+          properties:
+            code: { type: string }
+            message: { type: string }
+            details: {}
+    PageMeta:
+      type: object
+      properties:
+        limit: { type: integer }
+        offset: { type: integer }
+        count: { type: integer }
+        has_more: { type: boolean }
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, format: password }
+    LoginResult:
+      type: object
+      properties:
+        access_token: { type: string }
+        refresh_token: { type: string }
+        user_id: { type: string, format: uuid }
+        org_id: { type: string, format: uuid }
+        role: { type: string }
+    Document:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        org_id: { type: string, format: uuid }
+        title: { type: string }
+        status: { type: string }
+        content_hash: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    AskRequest:
+      type: object
+      required: [question]
+      properties:
+        question: { type: string }
+        mode: { type: string }
+    AnswerData:
+      type: object
+      properties:
+        answer: { type: string }
+        confidence: { type: number }
+        search_mode: { type: string }
+        prompt_version: { type: string }
+        model_version: { type: string }
+        evidence:
+          type: array
+          items: { type: object }
