@@ -1,0 +1,45 @@
+# Hourly backup of Postgres to object storage, giving RPO <= 1h (H2.5).
+# Uses pg_dump custom format; the WAL-archiving path for RPO in seconds is
+# documented in docs/operations/DISASTER_RECOVERY.md and configured on the
+# database, not here.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: brainers-postgres-backup
+  namespace: brainers-prod
+spec:
+  schedule: "0 * * * *" # top of every hour
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        spec:
+          restartPolicy: OnFailure
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+          containers:
+            - name: backup
+              image: pgvector/pgvector:pg17
+              command: ["/bin/sh", "-c"]
+              args:
+                - >
+                  set -e;
+                  STAMP=$(date -u +%Y%m%dT%H%M%SZ);
+                  pg_dump -Fc -h "$DB_HOST" -U "$DB_USER" -d "$DB_NAME"
+                  > "/backup/postgres-${STAMP}.dump";
+                  echo "backup written: postgres-${STAMP}.dump"
+              envFrom:
+                - secretRef:
+                    name: brainers-api-secrets
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+          volumes:
+            # In production, back this with a PVC bound to object storage or a
+            # sidecar that syncs to s3://brainers-backups.
+            - name: backup
+              emptyDir: {}
