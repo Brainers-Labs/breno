@@ -19,19 +19,43 @@ var shellCmd = &cobra.Command{
 	},
 }
 
-// Stubs for future intelligence platform phases
+// previewFlag reveals not-yet-implemented (preview) commands in help output.
+var previewFlag bool
+
+// previewCommands are registered but hidden from the default command tree so
+// `--help` shows only working commands (H4.6). Pass --preview to reveal them.
+var previewCommands []*cobra.Command
+
+// createStubCommand builds a preview command that announces it is not yet
+// active. It is hidden by default and tracked for --preview revelation.
 func createStubCommand(use, short string) *cobra.Command {
-	return &cobra.Command{
-		Use:   use,
-		Short: "[G-OS Roadmap] " + short,
+	c := &cobra.Command{
+		Use:    use,
+		Short:  "[preview] " + short,
+		Hidden: true,
 		Run: func(cmd *cobra.Command, args []string) {
-			fmt.Printf("Command '%s' is registered. This capability will be activated in a subsequent G-phase.\n", cmd.Name())
+			fmt.Printf("Command '%s' is a preview capability and is not yet active.\n", cmd.Name())
 		},
+	}
+	previewCommands = append(previewCommands, c)
+	return c
+}
+
+// revealPreviewIfRequested un-hides preview commands when --preview is set.
+// Registered with cobra.OnInitialize so it runs after flag parsing.
+func revealPreviewIfRequested() {
+	if !previewFlag {
+		return
+	}
+	for _, c := range previewCommands {
+		c.Hidden = false
 	}
 }
 
 func init() {
 	rootCmd.AddCommand(shellCmd)
+	rootCmd.PersistentFlags().BoolVar(&previewFlag, "preview", false, "show preview (not-yet-implemented) commands")
+	cobra.OnInitialize(revealPreviewIfRequested)
 
 	// Direct Core Commands
 	rootCmd.AddCommand(createStubCommand("ask <question>", "Query the Enterprise Intelligence RAG engine"))
@@ -44,7 +68,8 @@ func init() {
 	rootCmd.AddCommand(createStubCommand("update", "Check, download, and install CLI tool updates"))
 
 	// Connector Subcommands
-	connectorCmd := &cobra.Command{Use: "connector", Short: "Configure and inspect enterprise software connectors"}
+	connectorCmd := &cobra.Command{Use: "connector", Short: "[preview] Configure and inspect enterprise software connectors", Hidden: true}
+	previewCommands = append(previewCommands, connectorCmd)
 	connectorCmd.AddCommand(createStubCommand("list", "List configured data connectors"))
 	connectorCmd.AddCommand(createStubCommand("add <provider>", "Configure and add a new connector"))
 	connectorCmd.AddCommand(createStubCommand("sync <id>", "Sync data from a specific connector"))
@@ -53,7 +78,8 @@ func init() {
 	rootCmd.AddCommand(connectorCmd)
 
 	// Report Subcommands
-	reportCmd := &cobra.Command{Use: "report", Short: "Synthesize scheduled intelligence reports"}
+	reportCmd := &cobra.Command{Use: "report", Short: "[preview] Synthesize scheduled intelligence reports", Hidden: true}
+	previewCommands = append(previewCommands, reportCmd)
 	reportCmd.AddCommand(createStubCommand("daily", "Generate daily digest of organization changes"))
 	reportCmd.AddCommand(createStubCommand("weekly", "Generate weekly summary department updates"))
 	reportCmd.AddCommand(createStubCommand("executive", "Generate executive RAG-narrative summary report"))
