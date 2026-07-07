@@ -124,3 +124,18 @@ jobs:
 
       - name: Build production image
         run: docker build -f infra/docker/backend/Dockerfile.prod -t company-brain-api:ci .
+
+  k8s-manifests:
+    name: Kubernetes Manifest Validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Install kubeconform
+        run: |
+          curl -sSfL https://github.com/yannh/kubeconform/releases/latest/download/kubeconform-linux-amd64.tar.gz \
+            | tar xz -C /usr/local/bin kubeconform
+
+      - name: Validate manifests
+        run: kubeconform -summary -strict -kubernetes-version 1.29.0 infra/k8s/*.yaml

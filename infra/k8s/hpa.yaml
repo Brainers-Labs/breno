@@ -1,0 +1,24 @@
+# Horizontal autoscaling is DISABLED until the transactional outbox (H2.1)
+# makes the API horizontally scalable. With the current in-process event
+# bus and schedulers, scaling out produces disconnected nervous systems.
+# This manifest is retained (min=max=1) so re-enabling is a one-line change
+# once H2.1 lands: raise maxReplicas and lower the guard comment.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: brainers-api-hpa
+  namespace: brainers-prod
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: brainers-api
+  minReplicas: 1
+  maxReplicas: 1
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 75
