@@ -83,11 +83,10 @@ func (m *mockGraphRepo) GetLatestHealthScore(ctx context.Context, orgID string) 
 	}
 	return m.savedScores[len(m.savedScores)-1], nil
 }
-func (m *mockGraphRepo) RunGDSCentrality(ctx context.Context) (map[string]float64, error) {
-	return map[string]float64{"n1": 2.5}, nil
-}
-func (m *mockGraphRepo) RunGDSLouvain(ctx context.Context) (map[string]int64, error) {
-	return map[string]int64{"n1": 1}, nil
+func (m *mockGraphRepo) RunGraphAlgorithms(ctx context.Context, orgID string) (map[string]*graph.NodeAlgorithmResult, error) {
+	return map[string]*graph.NodeAlgorithmResult{
+		"n1": {Degree: 2, PageRank: 0.25, Betweenness: 1.0, Community: 1},
+	}, nil
 }
 
 func TestTwinService_BlastRadius(t *testing.T) {

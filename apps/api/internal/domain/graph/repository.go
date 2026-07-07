@@ -33,9 +33,10 @@ type Repository interface {
 	SaveHealthScore(ctx context.Context, score *GraphHealthScore) error
 	GetLatestHealthScore(ctx context.Context, orgID string) (*GraphHealthScore, error)
 
-	// GDS Algorithms
-	RunGDSCentrality(ctx context.Context) (map[string]float64, error)
-	RunGDSLouvain(ctx context.Context) (map[string]int64, error)
+	// Graph algorithms (degree, PageRank, betweenness, communities) computed
+	// in Go over the exported org-scoped entity graph — see
+	// infrastructure/graph/algorithms.go for the implementations.
+	RunGraphAlgorithms(ctx context.Context, orgID string) (map[string]*NodeAlgorithmResult, error)
 }
 
 type ProjectionVersion struct {

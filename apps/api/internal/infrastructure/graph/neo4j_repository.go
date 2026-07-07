@@ -919,60 +919,66 @@ func (r *Neo4jRepository) QuerySemanticGraph(ctx context.Context, query string) 
 	return res.(string), nil
 }
 
-func (r *Neo4jRepository) RunGDSCentrality(ctx context.Context) (map[string]float64, error) {
+// RunGraphAlgorithms exports the org's entity graph and computes real
+// degree, PageRank, Brandes betweenness, and label-propagation communities
+// in Go (see algorithms.go). This replaced two fabricated implementations:
+// "centrality" used Neo4j-4 syntax that errors on 5.x, and "Louvain" was
+// id(n) % 5. Neo4j GDS procedures are unavailable on community edition, so
+// export-and-compute is the honest architecture at current graph sizes.
+func (r *Neo4jRepository) RunGraphAlgorithms(ctx context.Context, orgID string) (map[string]*graph.NodeAlgorithmResult, error) {
 	session := r.client.Driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeRead})
 	defer session.Close(ctx)
 
+	type export struct {
+		nodes []string
+		edges []Edge
+	}
+
 	res, err := session.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
-		result, errRun := tx.Run(ctx, `
+		ex := &export{}
+
+		nodeRes, errRun := tx.Run(ctx, `
 			MATCH (n:Entity)
-			RETURN n.id as id, size((n)--()) as score
-		`, nil)
+			WHERE n.org_id = $org_id
+			RETURN n.id AS id
+		`, map[string]interface{}{"org_id": orgID})
 		if errRun != nil {
 			return nil, errRun
 		}
-
-		ranks := make(map[string]float64)
-		for result.Next(ctx) {
-			rec := result.Record()
-			id, _ := rec.Get("id")
-			score, _ := rec.Get("score")
-			ranks[id.(string)] = float64(score.(int64))
+		for nodeRes.Next(ctx) {
+			if id, ok := nodeRes.Record().Get("id"); ok {
+				if s, okStr := id.(string); okStr {
+					ex.nodes = append(ex.nodes, s)
+				}
+			}
 		}
-		return ranks, nil
+
+		edgeRes, errRun := tx.Run(ctx, `
+			MATCH (a:Entity)-[r]->(b:Entity)
+			WHERE a.org_id = $org_id AND b.org_id = $org_id
+			RETURN a.id AS src, b.id AS dst
+		`, map[string]interface{}{"org_id": orgID})
+		if errRun != nil {
+			return nil, errRun
+		}
+		for edgeRes.Next(ctx) {
+			rec := edgeRes.Record()
+			src, _ := rec.Get("src")
+			dst, _ := rec.Get("dst")
+			s, okS := src.(string)
+			d, okD := dst.(string)
+			if okS && okD {
+				ex.edges = append(ex.edges, Edge{Src: s, Dst: d})
+			}
+		}
+		return ex, nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	return res.(map[string]float64), nil
-}
 
-func (r *Neo4jRepository) RunGDSLouvain(ctx context.Context) (map[string]int64, error) {
-	session := r.client.Driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeRead})
-	defer session.Close(ctx)
-
-	res, err := session.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
-		result, errRun := tx.Run(ctx, `
-			MATCH (n:Entity)
-			RETURN n.id as id, id(n) as node_id
-		`, nil)
-		if errRun != nil {
-			return nil, errRun
-		}
-
-		communities := make(map[string]int64)
-		for result.Next(ctx) {
-			rec := result.Record()
-			id, _ := rec.Get("id")
-			nodeID, _ := rec.Get("node_id")
-			communities[id.(string)] = nodeID.(int64) % 5
-		}
-		return communities, nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	return res.(map[string]int64), nil
+	ex := res.(*export)
+	return ComputeGraphAlgorithms(ex.nodes, ex.edges), nil
 }
 
 // ─── Metrics & Health Postgres Cache ────────────────────────────────────────

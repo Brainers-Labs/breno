@@ -79,27 +79,21 @@ func (s *TwinService) CalculateHealthScore(ctx context.Context, orgID uuid.UUID)
 }
 
 func (s *TwinService) CacheGDSRun(ctx context.Context, orgID uuid.UUID) error {
-	centrality, errCent := s.repo.RunGDSCentrality(ctx)
-	if errCent != nil {
-		return errCent
-	}
-
-	louvain, errLou := s.repo.RunGDSLouvain(ctx)
-	if errLou != nil {
-		return errLou
+	results, err := s.repo.RunGraphAlgorithms(ctx, orgID.String())
+	if err != nil {
+		return err
 	}
 
 	var metrics []*graph.NodeMetric
-	for nodeID, rank := range centrality {
-		comm := louvain[nodeID]
+	for nodeID, r := range results {
 		metrics = append(metrics, &graph.NodeMetric{
 			ID:           uuid.New(),
 			OrgID:        orgID,
 			NodeID:       nodeID,
-			PageRank:     rank,
-			Betweenness:  rank * 0.5,
-			Community:    comm,
-			Degree:       int(rank),
+			PageRank:     r.PageRank,
+			Betweenness:  r.Betweenness,
+			Community:    r.Community,
+			Degree:       r.Degree,
 			CalculatedAt: time.Now(),
 		})
 	}

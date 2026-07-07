@@ -83,6 +83,14 @@ type NodeMetric struct {
 	CalculatedAt time.Time `json:"calculated_at"`
 }
 
+// NodeAlgorithmResult carries computed graph metrics for one node.
+type NodeAlgorithmResult struct {
+	Degree      int     `json:"degree"`
+	PageRank    float64 `json:"pagerank"`
+	Betweenness float64 `json:"betweenness"`
+	Community   int64   `json:"community"`
+}
+
 // GraphHealthScore represents organization-wide knowledge and structural scores.
 type GraphHealthScore struct {
 	ID                 uuid.UUID `json:"id"`
