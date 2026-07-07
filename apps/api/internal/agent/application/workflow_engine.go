@@ -14,11 +14,20 @@ import (
 	"github.com/google/uuid"
 )
 
+// PolicyEnforcer is the governance gate a workflow step must clear before an
+// agent executes. It mirrors the policy PEP's Enforce signature; a non-nil
+// error means the action is denied and the step must not run. Kept as an
+// interface so the agent package does not depend on the policy package.
+type PolicyEnforcer interface {
+	Enforce(ctx context.Context, orgID, userID uuid.UUID, userRole, location, classification, action, payload string) (string, error)
+}
+
 type WorkflowEngine struct {
 	repo       domain.Repository
 	registry   *AgentRegistry
 	memory     *memoryApp.MemoryEngine
 	reflection *reflectionApp.ReflectionEngine
+	enforcer   PolicyEnforcer
 	mu         sync.Mutex
 }
 
@@ -32,6 +41,12 @@ func NewWorkflowEngine(repo domain.Repository, registry *AgentRegistry, memory *
 
 func (e *WorkflowEngine) SetReflectionEngine(re *reflectionApp.ReflectionEngine) {
 	e.reflection = re
+}
+
+// SetPolicyEnforcer wires mandatory governance into step execution. When set,
+// every non-approval step is evaluated by the PEP before its agent runs.
+func (e *WorkflowEngine) SetPolicyEnforcer(pe PolicyEnforcer) {
+	e.enforcer = pe
 }
 
 func (e *WorkflowEngine) SubmitRun(ctx context.Context, orgID uuid.UUID, versionID uuid.UUID, initialCtx map[string]interface{}, triggerSource map[string]interface{}) (*domain.WorkflowRun, error) {
@@ -201,6 +216,25 @@ func (e *WorkflowEngine) executeStep(runID uuid.UUID, stepID uuid.UUID) {
 		s.ErrorMsg = errAgent.Error()
 		_ = e.repo.SaveStep(ctx, s)
 		return
+	}
+
+	// Mandatory governance: every step clears the policy engine before its
+	// agent runs. A Deny decision halts the step (H1.6 — governance is no
+	// longer opt-in; it sits athwart the execution path, not beside it).
+	if e.enforcer != nil {
+		orgID := uuid.Nil
+		if run, errRun := e.repo.GetRunByID(ctx, s.RunID); errRun == nil && run != nil {
+			orgID = run.OrgID
+		}
+		payload := string(s.RuntimeInput)
+		if _, errPolicy := e.enforcer.Enforce(ctx, orgID, uuid.Nil, "System", "", "", "workflow.step:"+s.AgentName, payload); errPolicy != nil {
+			s.Status = domain.StepFailed
+			s.ErrorMsg = "blocked by governance policy: " + errPolicy.Error()
+			s.UpdatedAt = time.Now()
+			_ = e.repo.SaveStep(ctx, s)
+			go e.executeRun(runID)
+			return
+		}
 	}
 
 	// Execution loop with Retry support

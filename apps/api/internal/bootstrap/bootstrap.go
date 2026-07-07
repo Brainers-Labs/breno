@@ -335,7 +335,6 @@ func Run() {
 	policyPAP := policyAdmin.NewPAP(container.PG.Pool)
 	policyPDP := policyDecision.NewPDP()
 	policyPEP := policyEnforcement.NewPEP(policyPAP, policyPDP, container.PG.Pool)
-	_ = policyPEP
 	policyHandler := policyHttp.NewPolicyHandler(policyPAP)
 
 	// Initialize Agent Runtime Subsystem
@@ -347,6 +346,9 @@ func Run() {
 	agentRegistry.Register(agentAgents.NewComplianceAgent())
 	agentRegistry.Register(agentAgents.NewConnectorAgent())
 	workflowEngine := agentApp.NewWorkflowEngine(agentRepo, agentRegistry, memoryEngine)
+	// Governance is mandatory: every workflow step clears the PEP before its
+	// agent runs (H1.6).
+	workflowEngine.SetPolicyEnforcer(policyPEP)
 	reasoningEngine := reasoningApp.NewReasoningEngine(agentRepo, nil)
 	planningEngine := planningApp.NewPlanningEngine(agentRepo)
 	decisionEngine := decisionApp.NewDecisionEngine(agentRepo)

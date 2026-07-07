@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -167,6 +168,52 @@ func (r *MockRepo) ListSteps(ctx context.Context, runID uuid.UUID) ([]*domain.Wo
 		}
 	}
 	return steps, nil
+}
+
+// denyEnforcer denies every action — stands in for a governance policy
+// that blocks a workflow step.
+type denyEnforcer struct{ called bool }
+
+func (d *denyEnforcer) Enforce(ctx context.Context, orgID, userID uuid.UUID, userRole, location, classification, action, payload string) (string, error) {
+	d.called = true
+	return "", errors.New("action blocked by policy engine: data residency violation")
+}
+
+// TestWorkflowStep_GovernanceDenyHaltsExecution is the H1.6 acceptance test:
+// when the PEP denies a step, the agent must not run and the step must fail
+// with the policy reason.
+func TestWorkflowStep_GovernanceDenyHaltsExecution(t *testing.T) {
+	repo := NewMockRepo()
+	registry := NewAgentRegistry()
+	registry.Register(&MockAgent{name: "TestAgent", role: "Tester"})
+
+	memRepo := &MockMemoryRepo{}
+	memEngine := memoryApp.NewMemoryEngine(memRepo, nil, memoryApp.NewEventBus(), 30.0)
+
+	engine := NewWorkflowEngine(repo, registry, memEngine)
+	enforcer := &denyEnforcer{}
+	engine.SetPolicyEnforcer(enforcer)
+
+	run, _ := engine.SubmitRun(context.Background(), uuid.New(), uuid.New(), map[string]interface{}{}, map[string]interface{}{})
+	step := &domain.WorkflowStep{
+		ID:        uuid.New(),
+		RunID:     run.ID,
+		NodeID:    "restricted",
+		AgentName: "TestAgent",
+		Goal:      "exfiltrate EU-SECRET",
+		Status:    domain.StepPending,
+	}
+	_ = repo.SaveStep(context.Background(), step)
+
+	engine.executeStep(run.ID, step.ID)
+
+	if !enforcer.called {
+		t.Fatal("policy enforcer was not consulted before agent execution")
+	}
+	got, _ := repo.GetStep(context.Background(), step.ID)
+	if got.Status != domain.StepFailed {
+		t.Fatalf("expected denied step to be StepFailed, got %s", got.Status)
+	}
 }
 
 func TestWorkflowEngineDAGExecution(t *testing.T) {
