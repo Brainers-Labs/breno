@@ -1,0 +1,34 @@
+# Data-retention job (H5.5 / GDPR Art. 5(1)(e)): purge expired sessions and
+# authentication events older than the retention window. Runs daily.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: brainers-retention
+  namespace: brainers-prod
+spec:
+  schedule: "30 3 * * *" # 03:30 daily
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        spec:
+          restartPolicy: OnFailure
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+          containers:
+            - name: retention
+              image: pgvector/pgvector:pg17
+              command: ["/bin/sh", "-c"]
+              args:
+                - >
+                  set -e;
+                  psql -h "$DB_HOST" -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -c
+                  "DELETE FROM sessions WHERE expires_at < NOW();
+                   DELETE FROM authentication_events WHERE created_at < NOW() - INTERVAL '400 days';"
+              envFrom:
+                - secretRef:
+                    name: brainers-api-secrets

@@ -24,6 +24,7 @@ import (
 	"company-brain/api/internal/application/search"
 	"company-brain/api/internal/application/services"
 	"company-brain/api/internal/cluster"
+	"company-brain/api/internal/compliance"
 	"company-brain/api/internal/config"
 	connApp "company-brain/api/internal/connector/application"
 	connInfra "company-brain/api/internal/connector/infrastructure"
@@ -246,6 +247,7 @@ func Run() {
 	meterSvc := metering.NewService(container.PG.Pool)
 	answerSvc.SetMeter(meterSvc)
 	usageHandler := dochttp.NewUsageHandler(meterSvc)
+	complianceHandler := dochttp.NewComplianceHandler(compliance.NewService(container.PG.Pool))
 
 	// 12. Initialize HTTP Handlers
 	documentHandler := dochttp.NewDocumentHandler(
@@ -682,6 +684,14 @@ func Run() {
 			r.Route("/audit", func(r chi.Router) {
 				r.Use(authMiddleware.RequirePermission("audit", "read"))
 				r.Get("/", adminHandler.ListAuditLogs)
+			})
+
+			// Compliance — GDPR DSR + audit export (H5.5), admin-gated.
+			r.Route("/compliance", func(r chi.Router) {
+				r.Use(authMiddleware.RequirePermission("users", "write"))
+				r.Get("/users/{id}/export", complianceHandler.ExportUser)
+				r.Delete("/users/{id}", complianceHandler.EraseUser)
+				r.Get("/audit-export", complianceHandler.ExportAuditLogs)
 			})
 		})
 

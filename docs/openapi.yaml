@@ -379,6 +379,29 @@ paths:
   /audit:
     get: { tags: [admin], summary: List audit logs, responses: { "200": { description: Audit logs } } }
 
+  /compliance/users/{id}/export:
+    get:
+      tags: [admin]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "GDPR access request — export a user's personal data"
+      responses:
+        "200": { description: Exported data }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /compliance/users/{id}:
+    delete:
+      tags: [admin]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "GDPR erasure — anonymize a user's PII"
+      responses:
+        "200": { description: Erased }
+  /compliance/audit-export:
+    get:
+      tags: [admin]
+      parameters: [{ name: days, in: query, schema: { type: integer, default: 90, maximum: 3650 } }]
+      summary: Export the org's audit trail (SOC 2 evidence)
+      responses:
+        "200": { description: Audit logs }
+
 components:
   securitySchemes:
     bearerAuth:
