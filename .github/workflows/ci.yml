@@ -143,6 +143,16 @@ jobs:
       - name: Build production image
         run: docker build -f infra/docker/backend/Dockerfile.prod -t company-brain-api:ci .
 
+  frontend-image:
+    name: Frontend Production Image Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Build production web image (standalone)
+        run: docker build -f infra/docker/frontend/Dockerfile.prod -t brainersos-web:ci .
+
   k8s-manifests:
     name: Kubernetes Manifest Validation
     runs-on: ubuntu-latest

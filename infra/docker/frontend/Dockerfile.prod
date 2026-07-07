@@ -1,0 +1,43 @@
+# Production Dockerfile for the Next.js frontend.
+# Build from the repo root:
+#   docker build -f infra/docker/frontend/Dockerfile.prod -t brainersos-web .
+#
+# Uses Next.js standalone output (next.config.ts: output: "standalone") so the
+# runtime image ships only the server bundle + static assets, no node_modules.
+
+# ── Dependencies stage ────────────────────────────────────────────────────────
+FROM node:20-alpine AS deps
+WORKDIR /app
+COPY apps/web/package.json apps/web/package-lock.json ./
+# RC-era peer ranges (Next 15 / React 19) require legacy peer resolution.
+RUN npm ci --legacy-peer-deps --no-audit --no-fund
+
+# ── Build stage ───────────────────────────────────────────────────────────────
+FROM node:20-alpine AS build
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
+COPY apps/web/ ./
+ENV NEXT_TELEMETRY_DISABLED=1
+RUN npm run build
+
+# ── Runtime stage ─────────────────────────────────────────────────────────────
+FROM node:20-alpine AS runtime
+WORKDIR /app
+ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
+ENV PORT=3000
+
+RUN apk add --no-cache curl \
+    && addgroup -S app && adduser -S -G app app
+
+# Standalone server + static assets (public/ is optional and may be absent).
+COPY --from=build /app/.next/standalone ./
+COPY --from=build /app/.next/static ./.next/static
+
+USER app
+EXPOSE 3000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+    CMD curl -fsS http://localhost:3000/login || exit 1
+
+CMD ["node", "server.js"]

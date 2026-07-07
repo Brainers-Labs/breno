@@ -1,14 +1,48 @@
+# Two-tier network policy: the browser reaches the web tier; the web BFF (and
+# external API clients via the ingress) reach the API tier. Egress is left open
+# so pods can reach Postgres/Neo4j/Redis (managed/out-of-cluster).
+---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: brainers-default-deny
+  name: brainers-web-ingress
   namespace: brainers-prod
 spec:
-  podSelector: {}
+  podSelector:
+    matchLabels:
+      app: web
   policyTypes:
     - Ingress
   ingress:
+    # From the ingress controller (any namespace) to the Next.js server.
+    - ports:
+        - protocol: TCP
+          port: 3000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: brainers-api-ingress
+  namespace: brainers-prod
+spec:
+  podSelector:
+    matchLabels:
+      app: api
+  policyTypes:
+    - Ingress
+  ingress:
+    # From the web BFF and other API replicas.
     - from:
         - podSelector:
             matchLabels:
+              app: web
+        - podSelector:
+            matchLabels:
               app: api
+      ports:
+        - protocol: TCP
+          port: 8080
+    # From the ingress controller (external /api/v1 clients: CLI, SDK, MCP).
+    - ports:
+        - protocol: TCP
+          port: 8080
