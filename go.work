@@ -6,4 +6,5 @@ use (
 	./packages/config
 	./packages/db
 	./packages/types
+	./packages/sdk-go
 )

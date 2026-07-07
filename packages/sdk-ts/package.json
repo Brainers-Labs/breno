@@ -1,0 +1,13 @@
+{
+  "name": "@brainers/sdk-ts",
+  "version": "1.0.0",
+  "description": "TypeScript SDK Client wrapper for BrainersOS Platform APIs",
+  "main": "dist/client.js",
+  "types": "dist/client.d.ts",
+  "scripts": {
+    "build": "tsc"
+  },
+  "devDependencies": {
+    "typescript": "^5.0.0"
+  }
+}

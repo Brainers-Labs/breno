@@ -1,0 +1,65 @@
+openapi: 3.1.0
+info:
+  title: BrainersOS Enterprise Intelligence API
+  version: 1.0.0
+  description: Public developer API for the BrainersOS Enterprise Intelligence Operating System.
+servers:
+  - url: http://localhost:3000/api/v1
+paths:
+  /auth/login:
+    post:
+      summary: Authenticate user session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                username:
+                  type: string
+                password:
+                  type: string
+              required: [username, password]
+      responses:
+        '200':
+          description: Authentication success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token:
+                    type: string
+  /intelligence/memory/consolidate:
+    post:
+      summary: Manually trigger memory consolidation cycles
+      responses:
+        '200':
+          description: Consolidation run initiated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+  /plugins:
+    get:
+      summary: List registered sandbox plugins
+      responses:
+        '200':
+          description: Plugins retrieved
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    name:
+                      type: string
+                    version:
+                      type: string
+                    state:
+                      type: string
