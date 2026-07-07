@@ -56,6 +56,17 @@ jobs:
             exit 1
           fi
 
+      - name: Simulated Capability Gate
+        # Fails on markers of stubbed security controls presented as real
+        # (audit finding SEC-1: a fake Vault client returned hardcoded secrets)
+        run: |
+          MATCHES=$(grep -rniE 'vault-secured-|simulation stub|fake secret' apps/api apps/cli --include='*.go' || true)
+          if [ -n "$MATCHES" ]; then
+            echo "Simulated security capability detected:"
+            echo "$MATCHES"
+            exit 1
+          fi
+
       - name: Vet
         run: cd apps/api && go vet ./...
 
