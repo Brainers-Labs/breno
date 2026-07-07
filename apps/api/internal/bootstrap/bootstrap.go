@@ -21,6 +21,7 @@ import (
 	"company-brain/api/internal/application/platform"
 	"company-brain/api/internal/application/search"
 	"company-brain/api/internal/application/services"
+	"company-brain/api/internal/cluster"
 	"company-brain/api/internal/config"
 	connApp "company-brain/api/internal/connector/application"
 	connInfra "company-brain/api/internal/connector/infrastructure"
@@ -158,8 +159,13 @@ func Run() {
 		log,
 	)
 
-	// 11. Initialize and Start Background AI Worker
+	// 11. Initialize and Start Background AI Worker.
+	// Leader election makes the background singletons (AI worker, connector
+	// scheduler) safe to run on every replica — only the lock holder acts
+	// (H2.6), which is what makes replicas > 1 correct.
+	leaderElector := cluster.NewLeader(container.PG.Pool)
 	aiWorker := services.NewAIWorkerService(aiPipeline, log)
+	aiWorker.SetLeader(leaderElector)
 	workerCtx := context.Background()
 	cancelWorker := aiWorker.Start(workerCtx)
 	defer cancelWorker()
@@ -312,6 +318,7 @@ func Run() {
 
 	connectorEngine := connApp.NewSyncEngine(connectorRegistry, connectorRepo, connectorBus, log)
 	connectorScheduler := connSched.NewScheduler(connectorEngine, connectorRepo, log)
+	connectorScheduler.SetLeader(leaderElector) // leader-only sync dispatch (H2.6)
 	webhookCtl := connWebhooks.NewWebhookController(connectorRegistry, connectorRepo, connectorBus, log)
 	connectorHandler := connIface.NewConnectorHandler(connectorRepo, connectorEngine, connectorRegistry, webhookCtl, log)
 

@@ -4,6 +4,8 @@ import (
 	"context"
 	"log/slog"
 	"time"
+
+	"company-brain/api/internal/cluster"
 )
 
 const (
@@ -14,16 +16,22 @@ const (
 // AIWorkerService is a background service that polls for queued processing jobs
 // and dispatches them to the AIPipelineService.
 //
-// Design for MVP: single goroutine, one job at a time.
-// Design for scale: replace with a distributed job queue (e.g. Asynq, Temporal).
+// Across replicas it is a single runner: each poll is gated on an advisory
+// lock so only the leader replica processes jobs (H2.6), avoiding the
+// double-processing that ListQueued (no SKIP LOCKED) would otherwise cause.
 type AIWorkerService struct {
 	pipeline *AIPipelineService
 	log      *slog.Logger
+	leader   *cluster.Leader
 }
 
 func NewAIWorkerService(pipeline *AIPipelineService, log *slog.Logger) *AIWorkerService {
 	return &AIWorkerService{pipeline: pipeline, log: log}
 }
+
+// SetLeader enables cross-replica coordination. When unset, the worker runs
+// unconditionally (single-replica).
+func (w *AIWorkerService) SetLeader(l *cluster.Leader) { w.leader = l }
 
 // Start begins the polling loop in the background.
 // It returns immediately; the loop runs in a goroutine.
@@ -45,7 +53,11 @@ func (w *AIWorkerService) run(ctx context.Context) {
 			w.log.Info("ai worker stopped gracefully")
 			return
 		case <-ticker.C:
-			w.processBatch(ctx)
+			if w.leader != nil {
+				w.leader.DoIfLeader(ctx, cluster.KeyAIWorker, func() { w.processBatch(ctx) })
+			} else {
+				w.processBatch(ctx)
+			}
 		}
 	}
 }

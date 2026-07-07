@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"company-brain/api/internal/cluster"
 	"company-brain/api/internal/connector/application"
 	"company-brain/api/internal/connector/domain"
 )
@@ -29,6 +30,7 @@ type Scheduler struct {
 	repo    domain.ConnectorRepository
 	log     *slog.Logger
 	quit    chan struct{}
+	leader  *cluster.Leader
 }
 
 // NewScheduler creates a new connector polling scheduler.
@@ -41,6 +43,10 @@ func NewScheduler(engine *application.SyncEngine, repo domain.ConnectorRepositor
 		quit:    make(chan struct{}),
 	}
 }
+
+// SetLeader enables cross-replica coordination so only the leader replica
+// fires connector syncs (H2.6). Unset = single-replica, always runs.
+func (s *Scheduler) SetLeader(l *cluster.Leader) { s.leader = l }
 
 // Register adds or updates a polling entry for a connector.
 // Staggering is applied by offsetting the first run by a small random delay.
@@ -113,7 +119,11 @@ func (s *Scheduler) loop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case now := <-ticker.C:
-			s.dispatch(ctx, now)
+			if s.leader != nil {
+				s.leader.DoIfLeader(ctx, cluster.KeyConnectorSched, func() { s.dispatch(ctx, now) })
+			} else {
+				s.dispatch(ctx, now)
+			}
 		}
 	}
 }

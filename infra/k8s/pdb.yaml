@@ -4,11 +4,9 @@ metadata:
   name: brainers-api-pdb
   namespace: brainers-prod
 spec:
-  # With a single replica (until H2.1), minAvailable:2 would be
-  # unsatisfiable and block ALL voluntary disruptions (node drains,
-  # upgrades). maxUnavailable:1 permits the single pod to be evicted.
-  # Revisit to minAvailable when replicas > 1.
-  maxUnavailable: 1
+  # With >=2 replicas, keep at least 1 serving during voluntary disruptions
+  # (node drains, rolling updates).
+  minAvailable: 1
   selector:
     matchLabels:
       app: api
