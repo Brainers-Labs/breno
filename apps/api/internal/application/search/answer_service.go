@@ -3,6 +3,7 @@ package search
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -13,6 +14,21 @@ import (
 	appTrust "company-brain/api/internal/trust"
 	"github.com/google/uuid"
 )
+
+// auditWrite records the outcome of a compliance-relevant write (trust
+// trace, provenance, history, trust score). Previously these were fired
+// with `_ =`, so a failed audit/trust record vanished silently — a
+// tamper-evidence gap. Now every failure is logged and counted on the
+// company_brain_audit_write_failures_total metric so it can alert.
+func auditWrite(record, historyID string, err error) {
+	if err != nil {
+		metrics.CountAuditWriteFailure(record)
+		slog.Default().Error("audit/trust write failed",
+			slog.String("record", record),
+			slog.String("history_id", historyID),
+			slog.Any("error", err))
+	}
+}
 
 type AnswerService struct {
 	analyzer     *QueryAnalyzer
@@ -75,14 +91,14 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 		sq.SearchMode = mode
 	}
 
-	_ = s.trustEngine.RecordReasoningTrace(ctx, &domainTrust.ReasoningTrace{
+	auditWrite("reasoning_trace", historyID, s.trustEngine.RecordReasoningTrace(ctx, &domainTrust.ReasoningTrace{
 		HistoryID:        historyID,
 		StepName:         "Query Analysis",
 		StepDescription:  fmt.Sprintf("Analyzed user query. Detected search mode: %s", sq.SearchMode),
 		InputPayload:     fmt.Sprintf(`{"question": %q}`, question),
 		OutputPayload:    fmt.Sprintf(`{"search_mode": %q, "entities": %v}`, sq.SearchMode, sq.Entities),
 		ConfidenceBounds: 0.95,
-	})
+	}))
 
 	// 2. Retrieve candidates
 	stageStart = time.Now()
@@ -94,14 +110,14 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 	}
 	s.telemetry.RecordLatency(historyID, "retrieval", stageStart)
 
-	_ = s.trustEngine.RecordReasoningTrace(ctx, &domainTrust.ReasoningTrace{
+	auditWrite("reasoning_trace", historyID, s.trustEngine.RecordReasoningTrace(ctx, &domainTrust.ReasoningTrace{
 		HistoryID:        historyID,
 		StepName:         "Hybrid Retrieval",
 		StepDescription:  fmt.Sprintf("Retrieved %d candidates from semantic, keyword, and graph indexes", len(candidates)),
 		InputPayload:     fmt.Sprintf(`{"entities": %v}`, sq.Entities),
 		OutputPayload:    fmt.Sprintf(`{"candidate_count": %d}`, len(candidates)),
 		ConfidenceBounds: 0.90,
-	})
+	}))
 
 	// 3. Rank candidates
 	stageStart = time.Now()
@@ -113,14 +129,14 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 	}
 	s.telemetry.RecordLatency(historyID, "graph", stageStart)
 
-	_ = s.trustEngine.RecordReasoningTrace(ctx, &domainTrust.ReasoningTrace{
+	auditWrite("reasoning_trace", historyID, s.trustEngine.RecordReasoningTrace(ctx, &domainTrust.ReasoningTrace{
 		HistoryID:        historyID,
 		StepName:         "Ranking Candidates",
 		StepDescription:  fmt.Sprintf("Ranked and filtered candidates to top %d", len(ranked)),
 		InputPayload:     `{}`,
 		OutputPayload:    fmt.Sprintf(`{"ranked_count": %d}`, len(ranked)),
 		ConfidenceBounds: 0.85,
-	})
+	}))
 
 	// 4. Evidence-First retrieval threshold validation
 	var bestScore float64
@@ -150,7 +166,7 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 			Feedback:             "",
 			TokensUsed:           0,
 		}
-		_ = s.repo.SaveHistory(ctx, entry)
+		auditWrite("search_history", historyID, s.repo.SaveHistory(ctx, entry))
 		metrics.CountRAGQuery("insufficient")
 		s.telemetry.CommitTrace(ctx, historyID, 0.0)
 		return entry, nil, nil
@@ -186,31 +202,31 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 	s.telemetry.RecordLatency(historyID, "reasoning", stageStart)
 	s.telemetry.RecordTokens(historyID, aiResp.PromptTokens, aiResp.OutputTokens)
 
-	_ = s.trustEngine.RecordReasoningTrace(ctx, &domainTrust.ReasoningTrace{
+	auditWrite("reasoning_trace", historyID, s.trustEngine.RecordReasoningTrace(ctx, &domainTrust.ReasoningTrace{
 		HistoryID:        historyID,
 		StepName:         "LLM Answer Generation",
 		StepDescription:  "Generated draft response using LLM provider",
 		InputPayload:     `{}`,
 		OutputPayload:    fmt.Sprintf(`{"tokens": %d}`, aiResp.TotalTokens),
 		ConfidenceBounds: bestScore,
-	})
+	}))
 
 	// 7. Trust Layer: Audit Grounding & Provenance
 	tAudit := time.Now()
 	audit, errAudit := s.trustEngine.AuditGrounding(ctx, historyID, aiResp.Content, includedChunks)
 	if errAudit == nil {
-		_ = s.trustEngine.RecordSearchProvenance(ctx, historyID, includedChunks, aiResp.Content)
+		auditWrite("search_provenance", historyID, s.trustEngine.RecordSearchProvenance(ctx, historyID, includedChunks, aiResp.Content))
 	}
 	s.telemetry.RecordLatency(historyID, "connector", tAudit)
 
-	_ = s.trustEngine.RecordReasoningTrace(ctx, &domainTrust.ReasoningTrace{
+	auditWrite("reasoning_trace", historyID, s.trustEngine.RecordReasoningTrace(ctx, &domainTrust.ReasoningTrace{
 		HistoryID:        historyID,
 		StepName:         "Grounding Audit",
 		StepDescription:  fmt.Sprintf("Evaluated response grounding score: %.2f", audit.Score),
 		InputPayload:     `{}`,
 		OutputPayload:    fmt.Sprintf(`{"grounding_score": %.2f, "statements": %d}`, audit.Score, len(audit.Statements)),
 		ConfidenceBounds: audit.Score,
-	})
+	}))
 
 	answerContent := aiResp.Content
 	overallConfidence := bestScore * audit.Score
@@ -224,7 +240,7 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 	}
 
 	// Update trust score for this action/history entry
-	_ = s.trustEngine.SaveTrustScore(ctx, &domainTrust.TrustScore{
+	auditWrite("trust_score", historyID, s.trustEngine.SaveTrustScore(ctx, &domainTrust.TrustScore{
 		EntityID:            historyID,
 		EntityType:          "search_history",
 		SemanticConfidence:  bestScore,
@@ -237,7 +253,7 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 		OverallTrust:        overallConfidence,
 		LastSeen:            time.Now(),
 		LastModified:        time.Now(),
-	})
+	}))
 
 	retrievedDocs := make(map[string]bool)
 	retrievedEntities := make(map[string]bool)
@@ -278,7 +294,7 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 	}
 
 	// Record execution metrics in analytics & history DB
-	_ = s.repo.SaveHistory(ctx, entry)
+	auditWrite("search_history", historyID, s.repo.SaveHistory(ctx, entry))
 	s.analytics.LogSearchQuery(ctx, question, time.Since(startTime), len(includedChunks), len(audit.Statements))
 	metrics.CountRAGQuery("answered")
 

@@ -58,7 +58,26 @@ var (
 		Name:      "webhooks_total",
 		Help:      "Incoming webhooks by provider and result (accepted, rejected, duplicate).",
 	}, []string{"provider", "result"})
+
+	auditWriteFailures = promauto.NewCounterVec(prometheus.CounterOpts{
+		Namespace: "company_brain",
+		Subsystem: "audit",
+		Name:      "write_failures_total",
+		Help:      "Audit/trust/provenance record writes that failed. Any non-zero value is a compliance signal and should alert.",
+	}, []string{"record"})
 )
+
+// CountAuditWriteFailure records a dropped audit, trust, or provenance
+// write so a silent failure becomes an observable, alertable event.
+func CountAuditWriteFailure(record string) {
+	auditWriteFailures.WithLabelValues(record).Inc()
+}
+
+// AuditWriteFailuresForTest exposes the counter for a given record label to
+// tests via prometheus/testutil. Not for production use.
+func AuditWriteFailuresForTest(record string) prometheus.Counter {
+	return auditWriteFailures.WithLabelValues(record)
+}
 
 // Handler serves the Prometheus scrape endpoint.
 func Handler() http.Handler {
