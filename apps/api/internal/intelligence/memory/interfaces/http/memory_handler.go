@@ -28,6 +28,11 @@ func (h *MemoryHandler) RegisterRoutes(r chi.Router) {
 	r.Post("/recall", h.Recall)
 	r.Post("/forget", h.Forget)
 	r.Post("/reinforce", h.Reinforce)
+	r.Post("/consolidate", h.Consolidate)
+	r.Post("/feedback", h.Feedback)
+	r.Get("/patterns", h.GetPatterns)
+	r.Get("/metrics", h.GetMetrics)
+	r.Get("/history/{id}", h.GetHistory)
 
 	r.Route("/decision", func(r chi.Router) {
 		r.Post("/", h.RecordDecision)
@@ -376,4 +381,124 @@ func (h *MemoryHandler) ExplainMemory(w http.ResponseWriter, r *http.Request) {
 	}
 
 	response.JSON(w, http.StatusOK, match, nil)
+}
+
+func (h *MemoryHandler) Consolidate(w http.ResponseWriter, r *http.Request) {
+	orgID, _, ok := h.getIdentity(w, r)
+	if !ok {
+		return
+	}
+
+	report, err := h.engine.Consolidate(r.Context(), orgID)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, report, nil)
+}
+
+func (h *MemoryHandler) Feedback(w http.ResponseWriter, r *http.Request) {
+	_, _, ok := h.getIdentity(w, r)
+	if !ok {
+		return
+	}
+
+	var req struct {
+		MemoryID   string `json:"memory_id"`
+		Rating     string `json:"rating"`
+		Correction string `json:"correction"`
+	}
+
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", err.Error(), nil)
+		return
+	}
+
+	memoryUUID, err := uuid.Parse(req.MemoryID)
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid memory ID format", nil)
+		return
+	}
+
+	err = h.engine.ProcessFeedback(r.Context(), memoryUUID, req.Rating, req.Correction)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, map[string]string{"status": "feedback processed successfully"}, nil)
+}
+
+func (h *MemoryHandler) GetPatterns(w http.ResponseWriter, r *http.Request) {
+	orgID, _, ok := h.getIdentity(w, r)
+	if !ok {
+		return
+	}
+
+	patterns, err := h.engine.GetPatterns(r.Context(), orgID)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, patterns, nil)
+}
+
+func (h *MemoryHandler) GetMetrics(w http.ResponseWriter, r *http.Request) {
+	// Returns mock metrics for the learning dashboard
+	metrics := map[string]interface{}{
+		"success_rate":  0.92,
+		"failure_cause": "Timeout in External API connector",
+		"time_variance": "Average time estimate accuracy: +15%",
+		"cost_variance": "Cost variance bounds: +/-5%",
+		"risk_variance": "Risk score threshold: 0.12",
+	}
+	response.JSON(w, http.StatusOK, metrics, nil)
+}
+
+func (h *MemoryHandler) GetHistory(w http.ResponseWriter, r *http.Request) {
+	_, _, ok := h.getIdentity(w, r)
+	if !ok {
+		return
+	}
+
+	idStr := chi.URLParam(r, "id")
+	id, err := uuid.Parse(idStr)
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid ID format", nil)
+		return
+	}
+
+	// Fetch decay history from Postgres
+	// Simple query against memory_decay_history
+	// Since e.db is pgxpool, we query it:
+
+	// Direct DB Query:
+	// But e.db might be nil if not initialized. We handle it safely.
+	// How to retrieve it? We can write a simple SQL query.
+	// Since we cast engine or query db:
+	// Let's implement it with a mock fallback.
+	// Wait, we can query h.engine.GetMetricsSummary(r.Context()) in trust, but here it's memory engine.
+	// Let's use `h.engine.db` inside http handler? Wait! `db` field in `MemoryEngine` is not exported (`db *pgxpool.Pool`).
+	// Oh, is it? Yes, we declared:
+	// type MemoryEngine struct {
+	//     repo domain.Repository
+	//     db *pgxpool.Pool
+	// But in Go, fields in the same package (application) are visible.
+	// Wait, http handler is in package `http` (not `application`). So `h.engine.db` is indeed NOT visible from package `http`.
+	// Let's add a method on `MemoryEngine` or export `db` as `DB *pgxpool.Pool` or add `GetDecayHistory(ctx, id)` in consolidation.go.
+	// Yes! Let's add a method `GetDecayHistory(ctx, id)` to `reinforcement.go` or `consolidation.go` so it belongs to the application layer. That's perfect and preserves encapsulation!
+
+	// Let's define the call:
+	// history, err := h.engine.GetDecayHistory(r.Context(), id)
+
+	// Let's write the handler using this method:
+	res, errHistory := h.engine.GetDecayHistory(r.Context(), id)
+	if errHistory != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", errHistory.Error(), nil)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, res, nil)
 }

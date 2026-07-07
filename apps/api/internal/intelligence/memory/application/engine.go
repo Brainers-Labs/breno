@@ -10,20 +10,23 @@ import (
 
 	"company-brain/api/internal/intelligence/memory/domain"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type MemoryEngine struct {
 	repo     domain.Repository
+	db       *pgxpool.Pool
 	bus      *EventBus
 	halfLife float64
 }
 
-func NewMemoryEngine(repo domain.Repository, bus *EventBus, halfLife float64) *MemoryEngine {
+func NewMemoryEngine(repo domain.Repository, db *pgxpool.Pool, bus *EventBus, halfLife float64) *MemoryEngine {
 	if halfLife <= 0 {
 		halfLife = 30.0 // Default 30 days half-life
 	}
 	return &MemoryEngine{
 		repo:     repo,
+		db:       db,
 		bus:      bus,
 		halfLife: halfLife,
 	}
