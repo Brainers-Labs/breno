@@ -33,6 +33,7 @@ import (
 	connWebhooks "company-brain/api/internal/connector/webhooks"
 	domainSearch "company-brain/api/internal/domain/search"
 	"company-brain/api/internal/events"
+	"company-brain/api/internal/featureflags"
 	"company-brain/api/internal/health"
 	"company-brain/api/internal/infrastructure/extractor"
 	infraGraph "company-brain/api/internal/infrastructure/graph"
@@ -174,6 +175,8 @@ func Run() {
 	// scheduler) safe to run on every replica — only the lock holder acts
 	// (H2.6), which is what makes replicas > 1 correct.
 	leaderElector := cluster.NewLeader(container.PG.Pool)
+	featureFlags := featureflags.NewService(container.PG.Pool)
+	_ = featureFlags // available to gate progressive-delivery features (H5.3)
 	aiWorker := services.NewAIWorkerService(aiPipeline, log)
 	aiWorker.SetLeader(leaderElector)
 	workerCtx := context.Background()
