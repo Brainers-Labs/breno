@@ -92,6 +92,21 @@ jobs:
           TEST_PG_DSN: postgres://postgres:postgres@localhost:5432/company_brain_test
         run: cd apps/api && go test -race ./...
 
+  sdk-go:
+    name: Go SDK CI
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.25'
+
+      - name: Build and test SDK
+        run: cd packages/sdk-go && go build ./... && go test ./...
+
   frontend:
     name: Next.js Frontend CI
     runs-on: ubuntu-latest
