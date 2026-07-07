@@ -1,0 +1,135 @@
+package integration
+
+import (
+	"context"
+	"os"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"company-brain/api/internal/events"
+)
+
+// countingSink records delivered events (stands in for the bus).
+type countingSink struct {
+	mu      sync.Mutex
+	seen    map[string]int
+	failIDs map[string]bool
+}
+
+func newCountingSink() *countingSink {
+	return &countingSink{seen: map[string]int{}, failIDs: map[string]bool{}}
+}
+
+func (s *countingSink) DeliverSync(ctx context.Context, e *events.CloudEvent) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.seen[e.ID]++
+	if s.failIDs[e.ID] {
+		return context.DeadlineExceeded // simulate a subscriber failure
+	}
+	return nil
+}
+
+func (s *countingSink) count(id string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.seen[id]
+}
+
+func outboxTestPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	dsn := os.Getenv("TEST_PG_DSN")
+	if dsn == "" {
+		t.Skip("TEST_PG_DSN not set")
+	}
+	pool, err := pgxpool.New(context.Background(), dsn)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	t.Cleanup(pool.Close)
+	return pool
+}
+
+// TestOutbox_CommittedEventsDeliverExactlyOnce is the H2.1 acceptance test:
+// an event written in a committed transaction is delivered, a rolled-back one
+// never is, and delivery marks the row so it is not redelivered.
+func TestOutbox_CommittedEventsDeliverExactlyOnce(t *testing.T) {
+	pool := outboxTestPool(t)
+	ctx := context.Background()
+	writer := events.NewOutboxWriter()
+	sink := newCountingSink()
+	dispatcher := events.NewOutboxDispatcher(pool, sink, nil)
+
+	committedID := uuid.NewString()
+	rolledBackID := uuid.NewString()
+	t.Cleanup(func() {
+		_, _ = pool.Exec(ctx, "DELETE FROM event_outbox WHERE id = ANY($1)", []string{committedID, rolledBackID})
+	})
+
+	// Committed transaction → event must be delivered.
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatalf("begin: %v", err)
+	}
+	if err := writer.WriteTx(ctx, tx, &events.CloudEvent{ID: committedID, Type: events.SystemBooted, OrgID: uuid.New()}); err != nil {
+		t.Fatalf("write committed: %v", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatalf("commit: %v", err)
+	}
+
+	// Rolled-back transaction → event must NOT be delivered.
+	tx2, _ := pool.Begin(ctx)
+	_ = writer.WriteTx(ctx, tx2, &events.CloudEvent{ID: rolledBackID, Type: events.SystemBooted, OrgID: uuid.New()})
+	_ = tx2.Rollback(ctx)
+
+	// Drain a few times; delivery must be exactly once for the committed event.
+	for i := 0; i < 5; i++ {
+		dispatcher.RunOnceForTest(ctx)
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	if got := sink.count(committedID); got != 1 {
+		t.Errorf("committed event should deliver exactly once, got %d", got)
+	}
+	if got := sink.count(rolledBackID); got != 0 {
+		t.Errorf("rolled-back event must never deliver, got %d", got)
+	}
+}
+
+// TestOutbox_FailedDeliveryRetains proves a failing delivery leaves the row
+// undispatched (durable, retried) rather than dropping it — the "lose zero
+// events on failure" property.
+func TestOutbox_FailedDeliveryRetains(t *testing.T) {
+	pool := outboxTestPool(t)
+	ctx := context.Background()
+	writer := events.NewOutboxWriter()
+	sink := newCountingSink()
+	dispatcher := events.NewOutboxDispatcher(pool, sink, nil)
+
+	id := uuid.NewString()
+	sink.failIDs[id] = true
+	t.Cleanup(func() { _, _ = pool.Exec(ctx, "DELETE FROM event_outbox WHERE id = $1", id) })
+
+	tx, _ := pool.Begin(ctx)
+	_ = writer.WriteTx(ctx, tx, &events.CloudEvent{ID: id, Type: events.SystemBooted, OrgID: uuid.New()})
+	_ = tx.Commit(ctx)
+
+	dispatcher.RunOnceForTest(ctx)
+
+	var dispatchedAt *time.Time
+	var attempts int
+	if err := pool.QueryRow(ctx, "SELECT dispatched_at, attempts FROM event_outbox WHERE id = $1", id).Scan(&dispatchedAt, &attempts); err != nil {
+		t.Fatalf("query: %v", err)
+	}
+	if dispatchedAt != nil {
+		t.Error("a failed delivery must not mark the row dispatched")
+	}
+	if attempts != 1 {
+		t.Errorf("expected attempts=1 after one failed delivery, got %d", attempts)
+	}
+}

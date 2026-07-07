@@ -243,6 +243,14 @@ func Run() {
 	eventBus.Start()
 	defer eventBus.Stop()
 
+	// Transactional outbox dispatcher (H2.1): drains durably-committed events
+	// to the bus. Leader-elected via advisory lock, so it is safe to run on
+	// every replica — only one dispatches at a time.
+	outboxDispatcher := events.NewOutboxDispatcher(container.PG.Pool, eventBus, log)
+	outboxCtx, cancelOutbox := context.WithCancel(context.Background())
+	go outboxDispatcher.Run(outboxCtx)
+	defer cancelOutbox()
+
 	// 12b. Initialize Platform Security & Admin Subsystems
 	jwtProvider, err := security.NewJWTProvider(os.Getenv("JWT_SECRET"))
 	if err != nil {

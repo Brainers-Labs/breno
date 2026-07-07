@@ -143,6 +143,28 @@ func (b *AsynchronousEventBus) dispatch(event *CloudEvent) {
 	}
 }
 
+// DeliverSync runs every subscriber for the event synchronously and returns
+// the first handler error. The outbox dispatcher uses this so it only marks
+// a row dispatched once delivery actually succeeded (at-least-once). A
+// subscriber failure routes to the DLQ, matching async behavior, but is also
+// surfaced so the dispatcher can leave the row for retry.
+func (b *AsynchronousEventBus) DeliverSync(ctx context.Context, event *CloudEvent) error {
+	b.mu.RLock()
+	handlers := append([]Subscription(nil), b.subs[event.Type]...)
+	b.mu.RUnlock()
+
+	var firstErr error
+	for _, sub := range handlers {
+		if err := sub.Handler(ctx, event); err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			b.forwardToDLQ(event, err)
+		}
+	}
+	return firstErr
+}
+
 func (b *AsynchronousEventBus) executeWithRetry(sub Subscription, event *CloudEvent) {
 	var err error
 	for attempt := 1; attempt <= sub.MaxRetries; attempt++ {
