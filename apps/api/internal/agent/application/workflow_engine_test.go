@@ -177,7 +177,7 @@ func TestWorkflowEngineDAGExecution(t *testing.T) {
 
 	memRepo := &MockMemoryRepo{}
 	memBus := memoryApp.NewEventBus()
-	memEngine := memoryApp.NewMemoryEngine(memRepo, memBus, 30.0)
+	memEngine := memoryApp.NewMemoryEngine(memRepo, nil, memBus, 30.0)
 
 	engine := NewWorkflowEngine(repo, registry, memEngine)
 

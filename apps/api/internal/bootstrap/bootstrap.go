@@ -40,14 +40,26 @@ import (
 	memoryInfra "company-brain/api/internal/intelligence/memory/infrastructure"
 	memoryHttp "company-brain/api/internal/intelligence/memory/interfaces/http"
 	planningApp "company-brain/api/internal/intelligence/planning"
+	policyAdmin "company-brain/api/internal/intelligence/policy/administration"
+	policyDecision "company-brain/api/internal/intelligence/policy/decision"
+	policyEnforcement "company-brain/api/internal/intelligence/policy/enforcement"
+	policyHttp "company-brain/api/internal/intelligence/policy/interfaces/http"
 	reasoningApp "company-brain/api/internal/intelligence/reasoning"
 	reflectionApp "company-brain/api/internal/intelligence/reflection"
 	dochttp "company-brain/api/internal/interfaces/http"
+	mcpPrompts "company-brain/api/internal/interfaces/mcp/prompts"
+	mcpRegistry "company-brain/api/internal/interfaces/mcp/registry"
+	mcpResources "company-brain/api/internal/interfaces/mcp/resources"
+	mcpServer "company-brain/api/internal/interfaces/mcp/server"
+	mcpTools "company-brain/api/internal/interfaces/mcp/tools"
+	mcpTransport "company-brain/api/internal/interfaces/mcp/transport"
 	"company-brain/api/internal/logger"
 	"company-brain/api/internal/middleware"
 	"company-brain/api/internal/observability/metrics"
 	"company-brain/api/internal/observability/tracing"
+	"company-brain/api/internal/plugin/manager"
 	"company-brain/api/internal/security"
+	"company-brain/api/internal/trust"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 )
@@ -171,7 +183,11 @@ func Run() {
 	metadataRetriever := search.NewMetadataRetriever(container.PG)
 	hybridRetriever := search.NewHybridRetriever(keywordRetriever, semanticRetriever, graphRetriever, metadataRetriever)
 
-	// 11e. Initialize RAG Subsystem
+	// 11e. Initialize Trust Subsystem & Observability
+	trustEngine := trust.NewTrustEngine(container.PG, glmProvider, log)
+	telemetryCollector := trust.NewTelemetryCollector(trustEngine, log)
+
+	// 11f. Initialize RAG Subsystem
 	queryAnalyzer := search.NewQueryAnalyzer()
 	rankingSvc := search.NewRankingService(container.PG)
 	contextBuilder := search.NewContextBuilder(container.PG)
@@ -186,6 +202,8 @@ func Run() {
 		glmProvider,
 		repos.SearchRepo,
 		analyticsSvc,
+		trustEngine,
+		telemetryCollector,
 	)
 
 	// 12. Initialize HTTP Handlers
@@ -216,6 +234,7 @@ func Run() {
 		queryAnalyzer,
 		repos.SearchRepo,
 	)
+	trustHandler := dochttp.NewTrustHandler(trustEngine)
 
 	// G8 Initialize Event-Driven Enterprise Nervous System
 	eventBus := events.NewAsynchronousEventBus(container.PG.Pool, log)
@@ -279,11 +298,45 @@ func Run() {
 	// Initialize Intelligence Memory Subsystem
 	memoryRepo := memoryInfra.NewPostgresMemoryRepository(container.PG.Pool)
 	memoryBus := memoryApp.NewEventBus()
-	memoryEngine := memoryApp.NewMemoryEngine(memoryRepo, memoryBus, 30.0)
+	memoryEngine := memoryApp.NewMemoryEngine(memoryRepo, container.PG.Pool, memoryBus, 30.0)
+	memorySubscriber := events.NewMemoryEventSubscriber(memoryEngine, eventBus, log)
+	memorySubscriber.Start(context.Background())
+
 	memoryWorkerPool := memoryApp.NewWorkerPool(memoryEngine, log)
 	memoryWorkerPool.Start()
 	defer memoryWorkerPool.Stop()
 	memoryHandler := memoryHttp.NewMemoryHandler(memoryEngine)
+
+	// Initialize MCP Subsystem
+	mcpReg := mcpRegistry.NewToolRegistry()
+	mcpTools.RegisterSearchTools(mcpReg)
+	mcpTools.RegisterGraphTools(mcpReg)
+	mcpTools.RegisterReasoningTools(mcpReg)
+	mcpTools.RegisterPlanningTools(mcpReg)
+	mcpTools.RegisterWorkflowTools(mcpReg)
+	mcpTools.RegisterReportTools(mcpReg)
+	mcpTools.RegisterTrustTools(mcpReg)
+	mcpTools.RegisterMemoryTools(mcpReg)
+	mcpTools.RegisterEventsTools(mcpReg)
+	mcpPrompts.RegisterPrompts(mcpReg)
+	mcpResources.RegisterResources(mcpReg)
+
+	mcpSrv := mcpServer.NewServer(mcpReg, log)
+	mcpSSETransport := mcpTransport.NewSSETransport(mcpSrv)
+
+	// Initialize Plugin and Extension Subsystem
+	pluginMgr := manager.NewPluginManager(log)
+	if err := pluginMgr.Start(context.Background()); err != nil {
+		log.Error("Failed to start plugin manager", slog.String("error", err.Error()))
+	}
+	pluginHandler := dochttp.NewPluginHandler(pluginMgr)
+
+	// Initialize Enterprise Governance & Policy Engine Subsystem
+	policyPAP := policyAdmin.NewPAP(container.PG.Pool)
+	policyPDP := policyDecision.NewPDP()
+	policyPEP := policyEnforcement.NewPEP(policyPAP, policyPDP, container.PG.Pool)
+	_ = policyPEP
+	policyHandler := policyHttp.NewPolicyHandler(policyPAP)
 
 	// Initialize Agent Runtime Subsystem
 	agentRepo := agentInfra.NewPostgresAgentRepository(container.PG.Pool)
@@ -391,12 +444,32 @@ func Run() {
 			})
 		})
 
+		// MCP server
+		r.Route("/mcp", func(r chi.Router) {
+			mcpSSETransport.RegisterRoutes(r)
+		})
+
 		// Agent Runtime
 		r.Group(func(r chi.Router) {
 			r.Use(authMiddleware.Authenticate)
 			r.Route("/agents", func(r chi.Router) {
 				agentHandler.RegisterRoutes(r)
 			})
+		})
+
+		// Plugins Subsystem
+		r.Route("/plugins", func(r chi.Router) {
+			pluginHandler.RegisterRoutes(r)
+		})
+
+		// Governance Subsystem
+		r.Route("/governance/policies", func(r chi.Router) {
+			policyHandler.RegisterRoutes(r)
+		})
+
+		r.Get("/openapi.json", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.Write([]byte(`{"openapi": "3.1.0", "info": {"title": "BrainersOS API", "version": "1.0.0"}}`))
 		})
 
 		// Business routes — all tenant-scoped, all require authentication
@@ -453,6 +526,18 @@ func Run() {
 				r.Post("/feedback", searchHandler.Feedback)
 				r.Get("/history", searchHandler.History)
 				r.Get("/suggestions", searchHandler.Suggestions)
+			})
+
+			// Trust Layer & AI Observability
+			r.Route("/trust", func(r chi.Router) {
+				r.Get("/entity/{id}", trustHandler.GetEntityScore)
+				r.Get("/conflicts", trustHandler.GetConflicts)
+				r.Get("/provenance/{id}", trustHandler.GetProvenance)
+				r.Get("/reasoning/{id}", trustHandler.GetReasoning)
+				r.Get("/explain/{id}", trustHandler.GetExplain)
+				r.Get("/alerts", trustHandler.GetAlerts)
+				r.Post("/conflicts/{id}/resolve", trustHandler.ResolveConflict)
+				r.Get("/metrics", trustHandler.GetMetrics)
 			})
 
 			// Events — Event-Driven Enterprise Nervous System (ENS)

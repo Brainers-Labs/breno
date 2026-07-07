@@ -1,0 +1,11 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: "brainers-api"
+    static_configs:
+      - targets: ["brainers-api-service.brainers-prod.svc.cluster.local:80"]
+  - job_name: "brainers-workers"
+    static_configs:
+      - targets: ["brainers-workers.brainers-prod.svc.cluster.local:9090"]

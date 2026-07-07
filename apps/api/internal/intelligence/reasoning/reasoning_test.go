@@ -243,7 +243,7 @@ func TestDeliberativeReasoningAndReflection(t *testing.T) {
 
 	// 2. Reflection Engine & Learning Signal Test
 	memBus := memoryApp.NewEventBus()
-	memEngine := memoryApp.NewMemoryEngine(&mockMemoryRepo{}, memBus, 30.0)
+	memEngine := memoryApp.NewMemoryEngine(&mockMemoryRepo{}, nil, memBus, 30.0)
 	refEngine := reflection.NewReflectionEngine(repo, memEngine)
 
 	runID := uuid.New()

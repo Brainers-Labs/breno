@@ -40,7 +40,6 @@ func init() {
 	rootCmd.AddCommand(createStubCommand("sync", "Manually trigger all configured connectors"))
 	rootCmd.AddCommand(createStubCommand("learn", "Trigger organizational reflection and time-decay learning digest"))
 	rootCmd.AddCommand(createStubCommand("watch", "Watch file systems/directories for changes to auto-ingest"))
-	rootCmd.AddCommand(createStubCommand("serve", "Start the BrainersOS Model Context Protocol (MCP) server"))
 	rootCmd.AddCommand(createStubCommand("benchmark", "Run performance profiling benchmarks"))
 	rootCmd.AddCommand(createStubCommand("update", "Check, download, and install CLI tool updates"))
 
@@ -62,8 +61,6 @@ func init() {
 
 	// G2 Amendment 17: Additional OS command stubs
 	rootCmd.AddCommand(createStubCommand("workflow", "Manage or trigger event-driven automated workflows"))
-	rootCmd.AddCommand(createStubCommand("policy", "Configure and inspect the Intelligence Policy Engine rules"))
-	rootCmd.AddCommand(createStubCommand("plugin", "Install or manage developer extensions and prompt packs"))
 	rootCmd.AddCommand(createStubCommand("extension", "List or manage custom frontend visualization widgets"))
 	rootCmd.AddCommand(createStubCommand("monitor", "Monitor system metrics and workspace load factors"))
 	rootCmd.AddCommand(createStubCommand("logs", "Tail system logs or tail connector runtime execution outputs"))
