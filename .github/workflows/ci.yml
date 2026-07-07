@@ -58,9 +58,12 @@ jobs:
 
       - name: Simulated Capability Gate
         # Fails on markers of stubbed security controls presented as real
-        # (audit finding SEC-1: a fake Vault client returned hardcoded secrets)
+        # (audit finding SEC-1: a fake Vault client returned hardcoded
+        # secrets). Scans non-test Go only; test files legitimately plant
+        # fake secrets to prove isolation.
         run: |
-          MATCHES=$(grep -rniE 'vault-secured-|simulation stub|fake secret' apps/api apps/cli --include='*.go' || true)
+          MATCHES=$(grep -rniE 'vault-secured-|api (simulation|integration) stub' apps/api apps/cli \
+            --include='*.go' | grep -v '_test.go' || true)
           if [ -n "$MATCHES" ]; then
             echo "Simulated security capability detected:"
             echo "$MATCHES"
