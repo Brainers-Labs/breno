@@ -512,6 +512,9 @@ func Run() {
 			r.Group(func(r chi.Router) {
 				r.Use(rateLimiter.LimitAuth(10, time.Minute))
 				r.Post("/login", authHandler.Login)
+				r.Post("/register", authHandler.Register)
+				r.Post("/forgot-password", authHandler.ForgotPassword)
+				r.Post("/reset-password", authHandler.ResetPassword)
 				r.Post("/refresh", authHandler.Refresh)
 				r.Post("/oidc/login", authHandler.LoginOIDC)
 			})
@@ -529,6 +532,13 @@ func Run() {
 			r.Route("/scim/v2", func(r chi.Router) {
 				scimHandler.RegisterRoutes(r)
 			})
+		})
+
+		// Current-user profile — any authenticated user, no admin permission.
+		r.Group(func(r chi.Router) {
+			r.Use(authMiddleware.Authenticate)
+			r.Get("/me", adminHandler.GetMe)
+			r.Put("/me", adminHandler.UpdateMe)
 		})
 
 		// Memory Engine

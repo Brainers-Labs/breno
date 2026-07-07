@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 
-const API_BASE = process.env.API_URL || 'http://localhost:8080'
+import { API_ORIGIN as API_BASE } from '@/lib/server/backend';
 
 function proxyHeaders(req: NextRequest): Record<string, string> {
   const h: Record<string, string> = { 'Content-Type': 'application/json' }

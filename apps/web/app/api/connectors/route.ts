@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 
-const API_BASE = process.env.API_URL || 'http://localhost:8080'
+import { API_ORIGIN as API_BASE } from '@/lib/server/backend';
 
 async function proxyRequest(req: NextRequest, path: string, method?: string) {
   const url = `${API_BASE}/api/v1${path}`

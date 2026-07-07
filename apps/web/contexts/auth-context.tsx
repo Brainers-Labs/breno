@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { AuthUser, getToken, setToken, clearToken, getStoredUser, storeUser, clearUser, isAuthenticated } from '@/lib/auth';
+import { AuthUser, getStoredUser, storeUser, clearUser } from '@/lib/auth';
 
 interface AuthContextType {
   user: AuthUser | null;
@@ -20,9 +20,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
 
   useEffect(() => {
-    if (isAuthenticated()) {
-      setUser(getStoredUser());
-    }
+    // The token cookie is httpOnly (unreadable from JS); the stored profile is
+    // our client-side signal that a session exists. The server (middleware +
+    // BFF) enforces the actual token on every request.
+    setUser(getStoredUser());
     setLoading(false);
   }, []);
 
@@ -36,12 +37,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const data = await res.json();
 
       if (res.ok && data.success && data.data) {
-        const token = data.data.access_token;
-        setToken(token);
-        if (typeof window !== 'undefined') {
-          localStorage.setItem('cb_access_token', token);
-        }
-
+        // The BFF already set the httpOnly session cookie; we only persist the
+        // display profile for the client UI.
         const authUser: AuthUser = {
           id: data.data.user?.id || data.data.id || '',
           email: data.data.user?.email || email,
@@ -61,15 +58,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     try {
+      // The BFF clears the httpOnly session cookie server-side.
       await fetch('/api/auth/logout', { method: 'POST' });
     } catch {
       // non-fatal
     }
-    clearToken();
     clearUser();
-    if (typeof window !== 'undefined') {
-      localStorage.removeItem('cb_access_token');
-    }
     setUser(null);
     router.push('/login');
   }, [router]);

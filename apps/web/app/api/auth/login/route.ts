@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
+import { backendUrl, setAuthCookie } from '@/lib/server/backend';
 
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const response = await fetch(`${API_BASE}/api/v1/auth/login`, {
+    const response = await fetch(backendUrl('/auth/login'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -14,12 +14,7 @@ export async function POST(request: NextRequest) {
 
     if (response.ok && data.data) {
       const res = NextResponse.json(data, { status: 200 });
-      res.cookies.set('token', data.data.access_token, {
-        httpOnly: false, // Let client read for Authorization headers mapping
-        secure: false,
-        sameSite: 'strict',
-        path: '/',
-      });
+      setAuthCookie(res, data.data.access_token);
       return res;
     }
     return NextResponse.json(data, { status: response.status });

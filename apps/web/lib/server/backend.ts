@@ -1,0 +1,62 @@
+import type { NextRequest, NextResponse } from 'next/server';
+
+// Single source of truth for the Go API origin used by every BFF route.
+//
+// NEXT_PUBLIC_API_URL may be given with or without a trailing "/api/v1" — both
+// the browser client convention (…/api/v1) and the previous BFF convention
+// (bare host) appeared in the codebase, which meant setting the variable the
+// "obvious" way produced a doubled …/api/v1/api/v1 path and 404'd every call.
+// We normalize to the bare origin here so `backendUrl('/documents')` is always
+// correct regardless of how the env var is written.
+function normalizeOrigin(raw: string): string {
+  let origin = raw.trim().replace(/\/+$/, ''); // drop trailing slashes
+  origin = origin.replace(/\/api\/v1$/, ''); // drop a trailing /api/v1
+  return origin;
+}
+
+export const API_ORIGIN = normalizeOrigin(
+  process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080'
+);
+
+// backendUrl builds a fully-qualified Go API URL. `path` must start with '/'
+// and must NOT include the /api/v1 prefix (added here).
+export function backendUrl(path: string): string {
+  return `${API_ORIGIN}/api/v1${path}`;
+}
+
+// authHeaders forwards the session token (stored as an httpOnly `token` cookie)
+// to the Go API as a Bearer credential.
+export function authHeaders(request: NextRequest): Record<string, string> {
+  const token = request.cookies.get('token')?.value;
+  return {
+    'Content-Type': 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
+
+const AUTH_COOKIE = 'token';
+const SESSION_MAX_AGE = 60 * 60 * 24; // 24h
+
+// setAuthCookie writes the session token as an httpOnly, SameSite=Lax cookie
+// (Secure in production). httpOnly keeps it out of reach of XSS/JS; the token
+// never touches localStorage.
+export function setAuthCookie(res: NextResponse, token: string): void {
+  res.cookies.set(AUTH_COOKIE, token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/',
+    maxAge: SESSION_MAX_AGE,
+  });
+}
+
+// clearAuthCookie removes the session cookie on logout.
+export function clearAuthCookie(res: NextResponse): void {
+  res.cookies.set(AUTH_COOKIE, '', {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/',
+    maxAge: 0,
+  });
+}
