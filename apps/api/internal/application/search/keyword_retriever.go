@@ -26,7 +26,7 @@ func (r *KeywordRetriever) Retrieve(ctx context.Context, sq *search.StructuredQu
 		JOIN documents d ON e.doc_id = d.id
 		WHERE d.deleted_at IS NULL
 		  AND d.org_id = $1
-		  AND (e.extracted_text ILIKE $2 OR d.filename ILIKE $2)
+		  AND (e.extracted_text ILIKE $2 OR d.title ILIKE $2)
 		LIMIT $3
 	`
 	searchTerm := "%" + sq.OriginalQuery + "%"

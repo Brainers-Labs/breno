@@ -16,23 +16,28 @@ func NewPostgresSimilarityProvider(client *postgres.Client) *PostgresSimilarityP
 }
 
 func (p *PostgresSimilarityProvider) ComputeSimilarity(ctx context.Context, queryVector []float64, orgID string, limit int) ([]*search.RetrievalCandidate, error) {
+	// Use pgvector's cosine-distance operator (<=>) against the HNSW index.
+	// score = 1 - distance recovers cosine similarity, so higher is better,
+	// matching the prior contract. Rows are ordered by distance so the index
+	// serves the ORDER BY (sublinear vs the old float8[] linear scan).
 	query := `
 		SELECT
 			e.id AS chunk_id,
 			e.doc_id AS document_id,
 			e.extracted_text AS text,
-			cosine_similarity(ee.embedding, $1) AS score,
+			1 - (ee.embedding_vec <=> $1::vector) AS score,
 			e.confidence_score AS confidence
 		FROM evidence_embeddings ee
 		JOIN evidence e ON ee.evidence_id = e.id
 		JOIN documents d ON e.doc_id = d.id
 		WHERE d.deleted_at IS NULL
 		  AND d.org_id = $2
-		ORDER BY score DESC
+		  AND ee.embedding_vec IS NOT NULL
+		ORDER BY ee.embedding_vec <=> $1::vector
 		LIMIT $3
 	`
 
-	rows, err := p.client.Pool.Query(ctx, query, queryVector, orgID, limit)
+	rows, err := p.client.Pool.Query(ctx, query, vectorLiteral(queryVector), orgID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("failed to compute similarity: %w", err)
 	}

@@ -5,7 +5,7 @@
 services:
   # 1. PostgreSQL Relational Index & Evidence Store
   postgres:
-    image: postgres:17-alpine
+    image: pgvector/pgvector:pg17
     container_name: cb-postgres
     restart: always
     environment:

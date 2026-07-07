@@ -17,18 +17,27 @@ func NewPostgresSearchRepository(client *postgres.Client) *PostgresSearchReposit
 }
 
 func (r *PostgresSearchRepository) SaveEmbedding(ctx context.Context, evidenceID string, embedding []float64, modelName, modelVersion string, dims int, runID string, docVer int) error {
+	// Write both the legacy float8[] and the pgvector column so the HNSW
+	// index (024) can serve similarity queries. Only vectors of the fixed
+	// dimension go into embedding_vec; others leave it NULL and fall out of
+	// the ANN path.
+	var vec interface{}
+	if len(embedding) == embeddingDimensions {
+		vec = vectorLiteral(embedding)
+	}
 	query := `
-		INSERT INTO evidence_embeddings (evidence_id, embedding, model_name, model_version, dimensions, processing_run_id, document_version)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		INSERT INTO evidence_embeddings (evidence_id, embedding, embedding_vec, model_name, model_version, dimensions, processing_run_id, document_version)
+		VALUES ($1, $2, $3::vector, $4, $5, $6, $7, $8)
 		ON CONFLICT (evidence_id) DO UPDATE SET
 			embedding = EXCLUDED.embedding,
+			embedding_vec = EXCLUDED.embedding_vec,
 			model_name = EXCLUDED.model_name,
 			model_version = EXCLUDED.model_version,
 			dimensions = EXCLUDED.dimensions,
 			processing_run_id = EXCLUDED.processing_run_id,
 			document_version = EXCLUDED.document_version
 	`
-	_, err := r.client.Pool.Exec(ctx, query, evidenceID, embedding, modelName, modelVersion, dims, runID, docVer)
+	_, err := r.client.Pool.Exec(ctx, query, evidenceID, embedding, vec, modelName, modelVersion, dims, runID, docVer)
 	if err != nil {
 		return fmt.Errorf("failed to save embedding: %w", err)
 	}

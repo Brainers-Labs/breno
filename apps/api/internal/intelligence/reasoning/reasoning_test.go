@@ -59,6 +59,9 @@ func (m *mockAgentRepo) GetRunByID(ctx context.Context, id uuid.UUID) (*domain.W
 func (m *mockAgentRepo) ListRuns(ctx context.Context, orgID uuid.UUID) ([]*domain.WorkflowRun, error) {
 	return nil, nil
 }
+func (m *mockAgentRepo) ListRunsByStatus(ctx context.Context, status domain.WorkflowRunStatus) ([]*domain.WorkflowRun, error) {
+	return nil, nil
+}
 func (m *mockAgentRepo) SaveStep(ctx context.Context, s *domain.WorkflowStep) error { return nil }
 func (m *mockAgentRepo) GetStep(ctx context.Context, id uuid.UUID) (*domain.WorkflowStep, error) {
 	return nil, nil

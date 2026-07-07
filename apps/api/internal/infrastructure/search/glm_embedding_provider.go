@@ -87,4 +87,4 @@ func (p *GLMEmbeddingProvider) GenerateEmbedding(ctx context.Context, text strin
 
 func (p *GLMEmbeddingProvider) Name() string    { return "embedding-2" }
 func (p *GLMEmbeddingProvider) Version() string { return "v1.0" }
-func (p *GLMEmbeddingProvider) Dimensions() int { return 1024 }
+func (p *GLMEmbeddingProvider) Dimensions() int { return embeddingDimensions }
