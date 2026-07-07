@@ -94,6 +94,9 @@ infra/docker/postgres_data/
 infra/docker/neo4j_data/
 infra/docker/redis_data/
 
+# Claude Code local settings temp files
+.claude/*.tmp.*
+
 # OS Files
 .DS_Store
 Thumbs.db
