@@ -22,13 +22,35 @@ type PolicyEnforcer interface {
 	Enforce(ctx context.Context, orgID, userID uuid.UUID, userRole, location, classification, action, payload string) (string, error)
 }
 
+// OutcomePublisher publishes a workflow outcome event (Workflow.Completed /
+// Workflow.Failed) that the learning loop consumes. A narrow interface so the
+// agent package takes no dependency on the events package (H3.1).
+type OutcomePublisher interface {
+	PublishOutcome(ctx context.Context, eventType string, orgID uuid.UUID, payload map[string]interface{})
+}
+
 type WorkflowEngine struct {
 	repo       domain.Repository
 	registry   *AgentRegistry
 	memory     *memoryApp.MemoryEngine
 	reflection *reflectionApp.ReflectionEngine
 	enforcer   PolicyEnforcer
+	publisher  OutcomePublisher
 	mu         sync.Mutex
+}
+
+// SetOutcomePublisher wires the learning-loop event publisher.
+func (e *WorkflowEngine) SetOutcomePublisher(p OutcomePublisher) { e.publisher = p }
+
+func (e *WorkflowEngine) publishOutcome(ctx context.Context, eventType string, run *domain.WorkflowRun) {
+	if e.publisher == nil {
+		return
+	}
+	e.publisher.PublishOutcome(ctx, eventType, run.OrgID, map[string]interface{}{
+		"workflow_run_id": run.ID.String(),
+		"goal":            "workflow:" + run.ID.String(),
+		"agent_name":      "workflow-engine",
+	})
 }
 
 func NewWorkflowEngine(repo domain.Repository, registry *AgentRegistry, memory *memoryApp.MemoryEngine) *WorkflowEngine {
@@ -180,6 +202,7 @@ func (e *WorkflowEngine) executeRun(runID uuid.UUID) {
 			run.Status = domain.RunFailed
 			run.UpdatedAt = time.Now()
 			_ = e.repo.SaveRun(ctx, run)
+			e.publishOutcome(ctx, "Workflow.Failed", run)
 			return
 		}
 
@@ -187,6 +210,7 @@ func (e *WorkflowEngine) executeRun(runID uuid.UUID) {
 			run.Status = domain.RunSucceeded
 			run.UpdatedAt = time.Now()
 			_ = e.repo.SaveRun(ctx, run)
+			e.publishOutcome(ctx, "Workflow.Completed", run)
 
 			// Write workflow completed memory summary to long-term memory
 			summaryContent := map[string]interface{}{

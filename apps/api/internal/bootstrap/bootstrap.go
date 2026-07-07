@@ -376,6 +376,9 @@ func Run() {
 	// Governance is mandatory: every workflow step clears the PEP before its
 	// agent runs (H1.6).
 	workflowEngine.SetPolicyEnforcer(policyPEP)
+	// Close the learning loop (H3.1): workflow outcomes publish events the
+	// MemoryEventSubscriber turns into execution memories + pattern discovery.
+	workflowEngine.SetOutcomePublisher(events.NewBusOutcomePublisher(eventBus))
 	// Recover workflow runs left mid-flight by a previous crash (H2.3).
 	if recovered, recErr := workflowEngine.RecoverInFlightRuns(context.Background()); recErr != nil {
 		log.Warn("workflow crash recovery failed", slog.Any("error", recErr))
