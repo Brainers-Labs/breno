@@ -53,9 +53,12 @@ func (s *Server) HandleMessage(ctx context.Context, msg *protocol.JSONRPCMessage
 		result := protocol.InitializeResult{
 			ProtocolVersion: "2024-11-05",
 			Capabilities: protocol.ServerCapabilities{
-				Tools:     map[string]interface{}{},
-				Prompts:   map[string]interface{}{},
-				Resources: map[string]interface{}{},
+				// Advertise each capability as a populated object so clients
+				// (Claude Desktop) reliably detect support; an empty map would
+				// be dropped by omitempty.
+				Tools:     map[string]interface{}{"listChanged": false},
+				Prompts:   map[string]interface{}{"listChanged": false},
+				Resources: map[string]interface{}{"listChanged": false, "subscribe": false},
 			},
 			ServerInfo: protocol.Implementation{
 				Name:    "BrainersOS MCP Server",
