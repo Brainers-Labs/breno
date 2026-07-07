@@ -16,6 +16,8 @@ import (
 	agentInfra "company-brain/api/internal/agent/infrastructure"
 	agentHttp "company-brain/api/internal/agent/interfaces/http"
 	"company-brain/api/internal/ai/chunking"
+	aiProviders "company-brain/api/internal/ai/providers"
+	"company-brain/api/internal/ai/providers/anthropic"
 	"company-brain/api/internal/ai/providers/glm"
 	appGraph "company-brain/api/internal/application/graph"
 	"company-brain/api/internal/application/platform"
@@ -129,12 +131,20 @@ func Run() {
 		log,
 	)
 
-	// 8. Initialize GLM AI Provider
+	// 8. Initialize AI provider(s) with routing + failover (H3.4). GLM is
+	// primary; if ANTHROPIC_API_KEY is set, Claude is registered as a
+	// fallback so a GLM outage does not take down generation.
 	glmProvider := glm.New(glm.Config{
 		APIKey:  cfg.AI.APIKey,
 		BaseURL: cfg.AI.APIBase,
 		Model:   cfg.AI.ModelName,
 	})
+	var modelProvider aiProviders.ModelProvider = glmProvider
+	if anthropicKey := os.Getenv("ANTHROPIC_API_KEY"); anthropicKey != "" {
+		claude := anthropic.New(anthropic.Config{APIKey: anthropicKey, Model: os.Getenv("ANTHROPIC_MODEL")})
+		modelProvider = aiProviders.NewRoutingProvider(log, glmProvider, claude)
+		log.Info("AI generation routing enabled", slog.String("primary", glmProvider.Name()), slog.String("fallback", claude.Name()))
+	}
 
 	// 9. Initialize Document Chunker
 	chunker := chunking.NewRecursiveChunker(chunking.DefaultConfig)
@@ -154,7 +164,7 @@ func Run() {
 		repos.AIRelationRepo,
 		repos.AIAnalysisRepo,
 		projectionSvc,
-		glmProvider,
+		modelProvider,
 		chunker,
 		log,
 	)
@@ -177,8 +187,19 @@ func Run() {
 
 	// 11c. Initialize Embeddings & Similarity Providers
 	var embedder domainSearch.EmbeddingProvider = postgresSearch.NewMockEmbeddingProvider()
+	usingMockEmbeddings := true
 	if cfg.AI.APIKey != "" {
 		embedder = postgresSearch.NewGLMEmbeddingProvider(cfg.AI.APIKey, cfg.AI.APIBase)
+		usingMockEmbeddings = false
+	}
+	if usingMockEmbeddings {
+		// Loud banner (H3.4): mock embeddings return random vectors, so
+		// semantic search results are meaningless. Never run this in prod.
+		log.Warn("⚠️  MOCK EMBEDDINGS ACTIVE — semantic search returns random vectors; set GLM_API_KEY for real retrieval")
+		if cfg.App.Env == "production" {
+			log.Error("Critical: mock embeddings in production is not permitted")
+			os.Exit(1)
+		}
 	}
 	similarityProvider := postgresSearch.NewPostgresSimilarityProvider(container.PG)
 
@@ -205,7 +226,7 @@ func Run() {
 		rankingSvc,
 		contextBuilder,
 		promptBuilder,
-		glmProvider,
+		modelProvider,
 		repos.SearchRepo,
 		analyticsSvc,
 		trustEngine,
