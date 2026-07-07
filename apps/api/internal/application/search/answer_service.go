@@ -31,6 +31,12 @@ func auditWrite(record, historyID string, err error) {
 	}
 }
 
+// Meter records per-org usage for billing (H5.4). Kept as a narrow interface
+// so the search package takes no dependency on the metering package.
+type Meter interface {
+	Record(ctx context.Context, orgID, metric string, quantity int64)
+}
+
 type AnswerService struct {
 	analyzer     *QueryAnalyzer
 	retriever    *HybridRetriever
@@ -42,7 +48,11 @@ type AnswerService struct {
 	analytics    *AnalyticsService
 	trustEngine  *appTrust.TrustEngine
 	telemetry    *appTrust.TelemetryCollector
+	meter        Meter
 }
+
+// SetMeter enables usage metering on the answer path.
+func (s *AnswerService) SetMeter(m Meter) { s.meter = m }
 
 func NewAnswerService(
 	analyzer *QueryAnalyzer,
@@ -312,6 +322,14 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 	auditWrite("search_history", historyID, s.repo.SaveHistory(ctx, entry))
 	s.analytics.LogSearchQuery(ctx, question, time.Since(startTime), len(includedChunks), len(audit.Statements))
 	metrics.CountRAGQuery("answered")
+
+	// Meter billable usage (H5.4).
+	if s.meter != nil {
+		s.meter.Record(ctx, orgID, "rag_query", 1)
+		if aiResp.TotalTokens > 0 {
+			s.meter.Record(ctx, orgID, "llm_tokens", int64(aiResp.TotalTokens))
+		}
+	}
 
 	// Commit telemetry trace
 	hallucinationRate := 0.0

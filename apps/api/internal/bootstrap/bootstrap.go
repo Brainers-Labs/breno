@@ -58,6 +58,7 @@ import (
 	mcpTools "company-brain/api/internal/interfaces/mcp/tools"
 	mcpTransport "company-brain/api/internal/interfaces/mcp/transport"
 	"company-brain/api/internal/logger"
+	"company-brain/api/internal/metering"
 	"company-brain/api/internal/middleware"
 	"company-brain/api/internal/observability/metrics"
 	"company-brain/api/internal/observability/tracing"
@@ -241,6 +242,10 @@ func Run() {
 		trustEngine,
 		telemetryCollector,
 	)
+	// Usage metering (H5.4): the answer path records billable usage.
+	meterSvc := metering.NewService(container.PG.Pool)
+	answerSvc.SetMeter(meterSvc)
+	usageHandler := dochttp.NewUsageHandler(meterSvc)
 
 	// 12. Initialize HTTP Handlers
 	documentHandler := dochttp.NewDocumentHandler(
@@ -612,6 +617,9 @@ func Run() {
 				r.Get("/history", searchHandler.History)
 				r.Get("/suggestions", searchHandler.Suggestions)
 			})
+
+			// Usage metering export (H5.4)
+			r.Get("/usage", usageHandler.GetUsage)
 
 			// Trust Layer & AI Observability
 			r.Route("/trust", func(r chi.Router) {

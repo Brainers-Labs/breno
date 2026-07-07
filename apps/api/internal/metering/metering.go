@@ -1,0 +1,66 @@
+// Package metering records per-org usage for billing and cost observability
+// (H5.4). Recording is best-effort and non-blocking on the request path;
+// rollups aggregate the append-only event log over a window.
+package metering
+
+import (
+	"context"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// Standard metric names.
+const (
+	MetricRAGQuery       = "rag_query"
+	MetricLLMTokens      = "llm_tokens"
+	MetricDocumentIngest = "document_ingest"
+)
+
+type Service struct {
+	pool *pgxpool.Pool
+}
+
+func NewService(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
+
+// Record appends a usage event. Errors are swallowed: metering must never
+// fail a user request. quantity <= 0 is ignored.
+func (s *Service) Record(ctx context.Context, orgID, metric string, quantity int64) {
+	if s.pool == nil || orgID == "" || quantity <= 0 {
+		return
+	}
+	_, _ = s.pool.Exec(ctx,
+		`INSERT INTO usage_events (org_id, metric, quantity) VALUES ($1, $2, $3)`,
+		orgID, metric, quantity)
+}
+
+// Rollup is a metric total for an org over a window.
+type Rollup struct {
+	Metric string `json:"metric"`
+	Total  int64  `json:"total"`
+}
+
+// Report aggregates usage for an org since `since`. Powers the usage export
+// API and, downstream, billing.
+func (s *Service) Report(ctx context.Context, orgID string, since time.Time) ([]Rollup, error) {
+	rows, err := s.pool.Query(ctx,
+		`SELECT metric, COALESCE(SUM(quantity),0) AS total
+		 FROM usage_events
+		 WHERE org_id = $1 AND created_at >= $2
+		 GROUP BY metric
+		 ORDER BY metric`, orgID, since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []Rollup
+	for rows.Next() {
+		var r Rollup
+		if err := rows.Scan(&r.Metric, &r.Total); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, nil
+}

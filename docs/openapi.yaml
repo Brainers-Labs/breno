@@ -261,6 +261,14 @@ paths:
       summary: Query suggestions
       responses:
         "200": { description: Suggestions }
+  /usage:
+    get:
+      tags: [admin]
+      summary: Usage rollups for the caller's org (metering export)
+      parameters:
+        - { name: days, in: query, schema: { type: integer, default: 30, maximum: 365 } }
+      responses:
+        "200": { description: Usage totals by metric }
 
   /graph:
     get: { tags: [graph], summary: Graph overview, responses: { "200": { description: Graph } } }
