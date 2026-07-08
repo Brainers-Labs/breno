@@ -314,6 +314,12 @@ func (e *MemoryEngine) GetRecordByID(ctx context.Context, id uuid.UUID) (*domain
 	return e.repo.GetRecordByID(ctx, id)
 }
 
+// ListOrgIDs returns every org that currently has memory records, so
+// background workers can process each tenant rather than a single org.
+func (e *MemoryEngine) ListOrgIDs(ctx context.Context) ([]uuid.UUID, error) {
+	return e.repo.ListOrgIDs(ctx)
+}
+
 // ─── Decayer ───────────────────────────────────────────────────────────────
 
 func (e *MemoryEngine) Decay(ctx context.Context) error {

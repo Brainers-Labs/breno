@@ -130,6 +130,9 @@ func (r *MockMemoryRepo) ListSignals(ctx context.Context, orgID uuid.UUID, entit
 	return nil, nil
 }
 func (r *MockMemoryRepo) ApplyTimeDecay(ctx context.Context, halfLifeDays float64) error { return nil }
+func (r *MockMemoryRepo) ListOrgIDs(ctx context.Context) ([]uuid.UUID, error) {
+	return nil, nil
+}
 
 // blockingAgent never returns until released, so it pins a worker.
 type blockingAgent struct{ release chan struct{} }

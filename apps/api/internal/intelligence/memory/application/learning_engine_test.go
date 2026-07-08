@@ -66,6 +66,18 @@ func (m *mockMemoryRepository) ListRecords(ctx context.Context, orgID uuid.UUID,
 	return results, nil
 }
 
+func (m *mockMemoryRepository) ListOrgIDs(ctx context.Context) ([]uuid.UUID, error) {
+	var orgIDs []uuid.UUID
+	seen := map[uuid.UUID]bool{}
+	for _, rec := range m.records {
+		if !seen[rec.OrgID] {
+			seen[rec.OrgID] = true
+			orgIDs = append(orgIDs, rec.OrgID)
+		}
+	}
+	return orgIDs, nil
+}
+
 func (m *mockMemoryRepository) SaveDecision(ctx context.Context, d *domain.DecisionMemory) error {
 	return nil
 }

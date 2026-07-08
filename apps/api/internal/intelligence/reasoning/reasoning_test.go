@@ -204,6 +204,9 @@ func (mr *mockMemoryRepo) ListSignals(ctx context.Context, orgID uuid.UUID, enti
 	return nil, nil
 }
 func (mr *mockMemoryRepo) ApplyTimeDecay(ctx context.Context, halfLifeDays float64) error { return nil }
+func (mr *mockMemoryRepo) ListOrgIDs(ctx context.Context) ([]uuid.UUID, error) {
+	return nil, nil
+}
 
 func TestDeliberativeReasoningAndReflection(t *testing.T) {
 	repo := &mockAgentRepo{
