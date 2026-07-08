@@ -19,7 +19,11 @@ import {
   BarChart3,
   Bot,
   Brain,
+  Cpu,
   Landmark,
+  Plug,
+  ScrollText,
+  Users,
   Workflow,
   Zap
 } from "lucide-react";
@@ -51,6 +55,10 @@ export const Sidebar: React.FC = () => {
           { label: "Governance", href: "/governance", icon: Landmark },
           { label: "Usage", href: "/admin/usage", icon: BarChart3 },
           { label: "Events", href: "/admin/events", icon: Zap },
+          { label: "Users", href: "/admin/users", icon: Users },
+          { label: "Providers", href: "/admin/providers", icon: Cpu },
+          { label: "Connectors", href: "/admin/connectors", icon: Plug },
+          { label: "Audit", href: "/admin/audit", icon: ScrollText },
         ]
       : []),
     { label: "Profile", href: "/profile", icon: User },
