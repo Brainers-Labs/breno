@@ -320,6 +320,51 @@ func (e *MemoryEngine) Decay(ctx context.Context) error {
 	return e.repo.ApplyTimeDecay(ctx, e.halfLife)
 }
 
+// Metrics returns real per-org memory health rollups (record counts by
+// layer/status, confidence and decay averages) — replacing the hardcoded
+// numbers the learning dashboard used to receive.
+func (e *MemoryEngine) Metrics(ctx context.Context, orgID uuid.UUID) (map[string]interface{}, error) {
+	if e.db == nil {
+		return map[string]interface{}{}, nil
+	}
+
+	var total, active int
+	var avgConfidence, avgDecay float64
+	err := e.db.QueryRow(ctx, `
+		SELECT COUNT(*)::int,
+		       COUNT(*) FILTER (WHERE status = 'active')::int,
+		       COALESCE(AVG(confidence), 0)::float,
+		       COALESCE(AVG(decay_score), 0)::float
+		FROM memory_records WHERE org_id = $1`, orgID).
+		Scan(&total, &active, &avgConfidence, &avgDecay)
+	if err != nil {
+		return nil, err
+	}
+
+	byLayer := map[string]int{}
+	rows, err := e.db.Query(ctx, `
+		SELECT layer, COUNT(*)::int FROM memory_records
+		WHERE org_id = $1 GROUP BY layer`, orgID)
+	if err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var layer string
+			var n int
+			if rows.Scan(&layer, &n) == nil {
+				byLayer[layer] = n
+			}
+		}
+	}
+
+	return map[string]interface{}{
+		"total_records":  total,
+		"active_records": active,
+		"avg_confidence": avgConfidence,
+		"avg_decay":      avgDecay,
+		"by_layer":       byLayer,
+	}, nil
+}
+
 func stringsContainsFold(s, substr string) bool {
 	return strings.Contains(strings.ToLower(s), strings.ToLower(substr))
 }

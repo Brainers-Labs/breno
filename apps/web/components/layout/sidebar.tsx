@@ -18,6 +18,7 @@ import {
   Share2,
   BarChart3,
   Bot,
+  Brain,
   Landmark,
   Workflow,
   Zap
@@ -43,6 +44,7 @@ export const Sidebar: React.FC = () => {
     { label: "Agents", href: "/agents", icon: Bot },
     { label: "Workflows", href: "/workflows", icon: Workflow },
     { label: "Trust", href: "/trust", icon: ShieldCheck },
+    { label: "Memory", href: "/memory", icon: Brain },
     // Admin-only screens (the backend enforces permissions regardless).
     ...(isAdmin
       ? [

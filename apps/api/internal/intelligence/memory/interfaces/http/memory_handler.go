@@ -446,13 +446,14 @@ func (h *MemoryHandler) GetPatterns(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *MemoryHandler) GetMetrics(w http.ResponseWriter, r *http.Request) {
-	// Returns mock metrics for the learning dashboard
-	metrics := map[string]interface{}{
-		"success_rate":  0.92,
-		"failure_cause": "Timeout in External API connector",
-		"time_variance": "Average time estimate accuracy: +15%",
-		"cost_variance": "Cost variance bounds: +/-5%",
-		"risk_variance": "Risk score threshold: 0.12",
+	orgID, _, ok := h.getIdentity(w, r)
+	if !ok {
+		return
+	}
+	metrics, err := h.engine.Metrics(r.Context(), orgID)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
 	}
 	response.JSON(w, http.StatusOK, metrics, nil)
 }
