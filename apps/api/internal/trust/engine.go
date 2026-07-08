@@ -53,6 +53,18 @@ func (e *TrustEngine) grader() providers.ModelProvider {
 	return e.aiProvider
 }
 
+// orgScope returns the tenant the request/worker context is bound to, as a
+// nullable SQL parameter: conflicts and alerts are written with the caller's
+// org and listed only within it (migration 032). A context with no org
+// yields NULL, which no tenant filter matches — fail closed, same posture as
+// the RLS policies.
+func orgScope(ctx context.Context) interface{} {
+	if org, ok := postgres.OrgIDFromContext(ctx); ok {
+		return org
+	}
+	return nil
+}
+
 // 1. Get/Set Trust Scores
 func (e *TrustEngine) GetTrustScore(ctx context.Context, entityID, entityType string) (*trust.TrustScore, error) {
 	query := `
@@ -292,9 +304,9 @@ You MUST respond ONLY with a raw JSON array matching this structure:
 		// Log hallucination alert if grounding score is low
 		if overallScore < 0.6 {
 			alertQuery := `
-				INSERT INTO trust_alerts (alert_type, severity, message, entity_id, entity_type)
-				VALUES ($1, $2, $3, $4, $5)`
-			_, _ = e.db.Pool.Exec(ctx, alertQuery, "hallucination", "high", fmt.Sprintf("Potential hallucination detected in query history ID %s (grounding: %.2f)", historyID, overallScore), historyID, "search_history")
+				INSERT INTO trust_alerts (alert_type, severity, message, entity_id, entity_type, org_id)
+				VALUES ($1, $2, $3, $4, $5, $6)`
+			_, _ = e.db.Pool.Exec(ctx, alertQuery, "hallucination", "high", fmt.Sprintf("Potential hallucination detected in query history ID %s (grounding: %.2f)", historyID, overallScore), historyID, "search_history", orgScope(ctx))
 
 			repQuery := `
 				INSERT INTO hallucination_reports (history_id, grounding_score, raw_answer)
@@ -419,18 +431,18 @@ func (e *TrustEngine) DetectAndLogConflict(ctx context.Context, entityID, entity
 
 	// Log Conflict in database
 	query := `
-		INSERT INTO knowledge_conflicts (entity_id, entity_type, property_name, val_a, source_a_id, source_a_type, val_b, source_b_id, source_b_type, status)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'pending_review')`
-	_, err := e.db.Pool.Exec(ctx, query, entityID, entityType, propName, valA, srcAID, srcAType, valB, srcBID, srcBType)
+		INSERT INTO knowledge_conflicts (entity_id, entity_type, property_name, val_a, source_a_id, source_a_type, val_b, source_b_id, source_b_type, status, org_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'pending_review', $10)`
+	_, err := e.db.Pool.Exec(ctx, query, entityID, entityType, propName, valA, srcAID, srcAType, valB, srcBID, srcBType, orgScope(ctx))
 	if err != nil {
 		return err
 	}
 
 	// Trigger alert
 	alertQuery := `
-		INSERT INTO trust_alerts (alert_type, severity, message, entity_id, entity_type)
-		VALUES ($1, $2, $3, $4, $5)`
-	_, _ = e.db.Pool.Exec(ctx, alertQuery, "conflict", "medium", fmt.Sprintf("Knowledge Conflict detected on %s.%s: '%s' vs '%s'", entityType, propName, valA, valB), entityID, entityType)
+		INSERT INTO trust_alerts (alert_type, severity, message, entity_id, entity_type, org_id)
+		VALUES ($1, $2, $3, $4, $5, $6)`
+	_, _ = e.db.Pool.Exec(ctx, alertQuery, "conflict", "medium", fmt.Sprintf("Knowledge Conflict detected on %s.%s: '%s' vs '%s'", entityType, propName, valA, valB), entityID, entityType, orgScope(ctx))
 
 	// Reduce overall trust score for this entity
 	overall := 0.5
@@ -455,8 +467,8 @@ func (e *TrustEngine) DetectAndLogConflict(ctx context.Context, entityID, entity
 }
 
 func (e *TrustEngine) GetConflicts(ctx context.Context) ([]*trust.KnowledgeConflict, error) {
-	query := `SELECT id, entity_id, entity_type, property_name, val_a, source_a_id, source_a_type, val_b, source_b_id, source_b_type, status, resolution_notes, resolved_by, resolved_at, created_at FROM knowledge_conflicts`
-	rows, err := e.db.Pool.Query(ctx, query)
+	query := `SELECT id, entity_id, entity_type, property_name, val_a, source_a_id, source_a_type, val_b, source_b_id, source_b_type, status, resolution_notes, resolved_by, resolved_at, created_at FROM knowledge_conflicts WHERE org_id = $1 ORDER BY created_at DESC`
+	rows, err := e.db.Pool.Query(ctx, query, orgScope(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -484,15 +496,21 @@ func (e *TrustEngine) ResolveConflict(ctx context.Context, conflictID, notes, re
 	query := `
 		UPDATE knowledge_conflicts
 		SET status = 'resolved', resolution_notes = $1, resolved_by = $2, resolved_at = NOW()
-		WHERE id = $3`
-	_, err := e.db.Pool.Exec(ctx, query, notes, resolvedBy, conflictID)
-	return err
+		WHERE id = $3 AND org_id = $4`
+	tag, err := e.db.Pool.Exec(ctx, query, notes, resolvedBy, conflictID, orgScope(ctx))
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return fmt.Errorf("conflict %s not found in this organization", conflictID)
+	}
+	return nil
 }
 
 // 7. General Alerts & Metrics
 func (e *TrustEngine) GetAlerts(ctx context.Context) ([]*trust.TrustAlert, error) {
-	query := `SELECT id, alert_type, severity, message, entity_id, entity_type, metadata::text, resolved, created_at FROM trust_alerts`
-	rows, err := e.db.Pool.Query(ctx, query)
+	query := `SELECT id, alert_type, severity, message, entity_id, entity_type, metadata::text, resolved, created_at FROM trust_alerts WHERE org_id = $1 ORDER BY created_at DESC`
+	rows, err := e.db.Pool.Query(ctx, query, orgScope(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -572,26 +590,29 @@ func (e *TrustEngine) EvaluateConfidence(ctx context.Context, cand *domainSearch
 }
 
 func (e *TrustEngine) GetMetricsSummary(ctx context.Context) (map[string]interface{}, error) {
+	// ai_metrics has no org column; scope through search_history, which does.
 	query := `
-		SELECT 
-			COALESCE(AVG(latency_ms), 0)::float,
-			COALESCE(AVG(prompt_tokens + completion_tokens), 0)::float,
-			COALESCE(AVG(hallucination_rate), 0)::float,
+		SELECT
+			COALESCE(AVG(am.latency_ms), 0)::float,
+			COALESCE(AVG(am.prompt_tokens + am.completion_tokens), 0)::float,
+			COALESCE(AVG(am.hallucination_rate), 0)::float,
 			COUNT(*)::int
-		FROM ai_metrics`
+		FROM ai_metrics am
+		JOIN search_history sh ON sh.id = am.history_id
+		WHERE sh.org_id = $1`
 
 	var avgLat, avgTokens, avgHal float64
 	var totalQ int
-	err := e.db.Pool.QueryRow(ctx, query).Scan(&avgLat, &avgTokens, &avgHal, &totalQ)
+	err := e.db.Pool.QueryRow(ctx, query, orgScope(ctx)).Scan(&avgLat, &avgTokens, &avgHal, &totalQ)
 	if err != nil {
 		return nil, err
 	}
 
 	var conflictCount int
-	_ = e.db.Pool.QueryRow(ctx, `SELECT COUNT(*)::int FROM knowledge_conflicts WHERE status = 'pending_review'`).Scan(&conflictCount)
+	_ = e.db.Pool.QueryRow(ctx, `SELECT COUNT(*)::int FROM knowledge_conflicts WHERE status = 'pending_review' AND org_id = $1`, orgScope(ctx)).Scan(&conflictCount)
 
 	var alertCount int
-	_ = e.db.Pool.QueryRow(ctx, `SELECT COUNT(*)::int FROM trust_alerts WHERE resolved = FALSE`).Scan(&alertCount)
+	_ = e.db.Pool.QueryRow(ctx, `SELECT COUNT(*)::int FROM trust_alerts WHERE resolved = FALSE AND org_id = $1`, orgScope(ctx)).Scan(&alertCount)
 
 	return map[string]interface{}{
 		"avg_latency_ms":         avgLat,

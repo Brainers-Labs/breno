@@ -25,3 +25,11 @@ func orgIDFromContext(ctx context.Context) string {
 	}
 	return ""
 }
+
+// OrgIDFromContext exposes the tenant the context is scoped to — the same
+// value the RLS pool hook uses — for repositories that add app-layer org
+// filters as the first line of defense. ok is false when no org is set.
+func OrgIDFromContext(ctx context.Context) (uuid.UUID, bool) {
+	v, ok := ctx.Value(orgCtxKey{}).(uuid.UUID)
+	return v, ok && v != uuid.Nil
+}

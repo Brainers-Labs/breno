@@ -119,7 +119,14 @@ func TestTrustEngine_GroundingAuditAndAlerts(t *testing.T) {
 func TestTrustEngine_ConflictDetection(t *testing.T) {
 	db := testDB(t)
 	engine := NewTrustEngine(db, nil, nil)
-	ctx := context.Background()
+	// Conflicts are tenant-scoped (migration 032): an org-less context fails
+	// closed, so the test binds one the way the auth middleware does.
+	orgID := uuid.New()
+	ctx := postgres.WithOrgID(context.Background(), orgID)
+	t.Cleanup(func() {
+		_, _ = db.Pool.Exec(context.Background(), "DELETE FROM knowledge_conflicts WHERE org_id=$1", orgID)
+		_, _ = db.Pool.Exec(context.Background(), "DELETE FROM trust_alerts WHERE org_id=$1", orgID)
+	})
 
 	entityID := "policy-vacation"
 	err := engine.DetectAndLogConflict(ctx, entityID, "policy", "allowance", "20 days", "slack-msg-1", "slack", "30 days", "pdf-doc-1", "pdf")
