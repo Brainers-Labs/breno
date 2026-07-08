@@ -60,3 +60,33 @@ export function clearAuthCookie(res: NextResponse): void {
     maxAge: 0,
   });
 }
+
+// The refresh token outlives the 15-minute access token and is scoped to the
+// refresh endpoint only — it is never sent with ordinary BFF calls.
+const REFRESH_COOKIE = 'refresh_token';
+const REFRESH_MAX_AGE = 60 * 60 * 24 * 14; // 14d, matching backend session TTL
+const REFRESH_PATH = '/api/auth';
+
+export function setRefreshCookie(res: NextResponse, token: string): void {
+  res.cookies.set(REFRESH_COOKIE, token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: REFRESH_PATH,
+    maxAge: REFRESH_MAX_AGE,
+  });
+}
+
+export function clearRefreshCookie(res: NextResponse): void {
+  res.cookies.set(REFRESH_COOKIE, '', {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: REFRESH_PATH,
+    maxAge: 0,
+  });
+}
+
+export function refreshTokenFromRequest(request: NextRequest): string | undefined {
+  return request.cookies.get(REFRESH_COOKIE)?.value;
+}

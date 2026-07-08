@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-import { backendUrl, setAuthCookie } from '@/lib/server/backend';
+import { backendUrl, setAuthCookie, setRefreshCookie } from '@/lib/server/backend';
 
 export async function POST(request: NextRequest) {
   try {
@@ -15,6 +15,9 @@ export async function POST(request: NextRequest) {
     if (response.ok && data.data) {
       const res = NextResponse.json(data, { status: 200 });
       setAuthCookie(res, data.data.access_token);
+      if (data.data.refresh_token) {
+        setRefreshCookie(res, data.data.refresh_token);
+      }
       return res;
     }
     return NextResponse.json(data, { status: response.status });

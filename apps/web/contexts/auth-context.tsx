@@ -27,6 +27,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setLoading(false);
   }, []);
 
+  // Silent refresh: the access token hard-expires at 15 minutes, so an active
+  // session renews it every 10 via the refresh cookie. A 401 means the
+  // backend session was revoked/expired — drop the client session so the
+  // middleware redirects to login instead of every call failing.
+  useEffect(() => {
+    if (!user) return;
+    const refresh = async () => {
+      try {
+        const res = await fetch('/api/auth/refresh', { method: 'POST' });
+        if (res.status === 401) {
+          clearUser();
+          setUser(null);
+        }
+      } catch {
+        // transient network failure — keep the session, retry next tick
+      }
+    };
+    refresh();
+    const timer = setInterval(refresh, 10 * 60 * 1000);
+    return () => clearInterval(timer);
+  }, [user]);
+
   const login = useCallback(async (email: string, password: string) => {
     try {
       const res = await fetch('/api/auth/login', {
