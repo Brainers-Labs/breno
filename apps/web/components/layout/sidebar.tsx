@@ -11,10 +11,11 @@ import {
   HelpCircle, 
   History, 
   MessageSquare, 
-  Network, 
-  Settings, 
+  Network,
+  Settings,
+  ShieldCheck,
   User,
-  Share2 
+  Share2
 } from "lucide-react";
 
 export const Sidebar: React.FC = () => {
@@ -27,6 +28,7 @@ export const Sidebar: React.FC = () => {
     { label: "Timeline", href: "/timeline", icon: History },
     { label: "Documents", href: "/documents", icon: FileText },
     { label: "AI Assistant", href: "/assistant", icon: MessageSquare },
+    { label: "Trust", href: "/trust", icon: ShieldCheck },
     { label: "Profile", href: "/profile", icon: User },
     { label: "Settings", href: "/admin/settings", icon: Settings },
   ];

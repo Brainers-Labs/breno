@@ -315,6 +315,12 @@ export default function SearchPage() {
                     <div className="text-[10px] text-slate-500">
                       Evaluated from {answer.evidence.length} retrieved evidence slots
                     </div>
+                    <a
+                      href={`/trust?explain=${answer.history_id}`}
+                      className="inline-block text-[11px] font-semibold text-indigo-400 hover:text-indigo-300 underline underline-offset-2 transition"
+                    >
+                      Why this confidence? View explanation →
+                    </a>
                   </div>
 
                   {/* Citations evidence timeline list */}
