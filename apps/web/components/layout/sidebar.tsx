@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   User,
   Share2,
+  BarChart3,
   Bot,
   Landmark,
   Workflow
@@ -41,8 +42,13 @@ export const Sidebar: React.FC = () => {
     { label: "Agents", href: "/agents", icon: Bot },
     { label: "Workflows", href: "/workflows", icon: Workflow },
     { label: "Trust", href: "/trust", icon: ShieldCheck },
-    // Admin-only screens (the backend enforces system:manage regardless).
-    ...(isAdmin ? [{ label: "Governance", href: "/governance", icon: Landmark }] : []),
+    // Admin-only screens (the backend enforces permissions regardless).
+    ...(isAdmin
+      ? [
+          { label: "Governance", href: "/governance", icon: Landmark },
+          { label: "Usage", href: "/admin/usage", icon: BarChart3 },
+        ]
+      : []),
     { label: "Profile", href: "/profile", icon: User },
     { label: "Settings", href: "/admin/settings", icon: Settings },
   ];
