@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { EmptyState } from "@/components/ui/empty-state";
 import { MessageSquare, Send, Bot, User, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useAsk } from "@/hooks/use-ask";
 
 interface ChatMessage {
   id: string;
@@ -17,7 +18,7 @@ interface ChatMessage {
 export default function AssistantPage() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
-  const [loading, setLoading] = useState(false);
+  const { ask, asking: loading } = useAsk();
   const chatEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -37,33 +38,15 @@ export default function AssistantPage() {
 
     setMessages(prev => [...prev, userMsg]);
     setInput('');
-    setLoading(true);
 
-    try {
-      const res = await fetch('/api/search/ask', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question: input }),
-      });
-      const data = await res.json();
-
-      const assistantMsg: ChatMessage = {
-        id: crypto.randomUUID(),
-        role: 'assistant',
-        content: data.success ? data.data.answer : 'Sorry, I could not find an answer to your question.',
-        timestamp: new Date(),
-      };
-      setMessages(prev => [...prev, assistantMsg]);
-    } catch {
-      setMessages(prev => [...prev, {
-        id: crypto.randomUUID(),
-        role: 'assistant',
-        content: 'Network error. Please try again.',
-        timestamp: new Date(),
-      }]);
-    } finally {
-      setLoading(false);
-    }
+    const result = await ask(input);
+    const assistantMsg: ChatMessage = {
+      id: crypto.randomUUID(),
+      role: 'assistant',
+      content: result?.answer ?? 'Sorry, I could not find an answer to your question.',
+      timestamp: new Date(),
+    };
+    setMessages(prev => [...prev, assistantMsg]);
   };
 
   return (

@@ -3,10 +3,11 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
-import { 
-  Search, Sparkles, MessageSquare, History, ThumbsUp, ThumbsDown, 
-  Layers, Clock, FileText, Share2, Gauge, AlertCircle, CheckCircle2 
+import {
+  Search, Sparkles, MessageSquare, History, ThumbsUp, ThumbsDown,
+  Layers, Clock, FileText, Share2, Gauge, AlertCircle, CheckCircle2
 } from 'lucide-react';
+import { useAsk } from '@/hooks/use-ask';
 
 interface Candidate {
   chunk_id: string;
@@ -56,7 +57,9 @@ export default function SearchPage() {
   const [searchMode, setSearchMode] = useState('HYBRID');
   const searchParams = useSearchParams();
   const [query, setQuery] = useState(searchParams.get('q') || '');
-  const [loading, setLoading] = useState(false);
+  const [queryLoading, setQueryLoading] = useState(false);
+  const { ask, asking } = useAsk<AnswerData>();
+  const loading = queryLoading || asking;
   const [answer, setAnswer] = useState<AnswerData | null>(null);
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
@@ -82,46 +85,38 @@ export default function SearchPage() {
       .catch(() => {});
   };
 
-  const handleSearch = (e: React.FormEvent) => {
+  const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!query.trim()) return;
 
-    setLoading(true);
     setAnswer(null);
     setCandidates([]);
     setFeedbackGiven(null);
 
     if (mode === 'ask') {
-      fetch('/api/search/ask', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question: query, mode: searchMode }),
-      })
-        .then(res => res.json())
-        .then(json => {
-          if (json.success) {
-            setAnswer(json.data);
-            setSuggestions(json.data.suggestions || []);
-            fetchHistory();
-          }
-          setLoading(false);
-        })
-        .catch(() => setLoading(false));
-    } else {
-      fetch('/api/search/query', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: query, mode: searchMode }),
-      })
-        .then(res => res.json())
-        .then(json => {
-          if (json.success) {
-            setCandidates(json.data || []);
-          }
-          setLoading(false);
-        })
-        .catch(() => setLoading(false));
+      const result = await ask(query, searchMode);
+      if (result) {
+        setAnswer(result);
+        setSuggestions(result.suggestions || []);
+        fetchHistory();
+      }
+      return;
     }
+
+    setQueryLoading(true);
+    fetch('/api/search/query', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: query, mode: searchMode }),
+    })
+      .then(res => res.json())
+      .then(json => {
+        if (json.success) {
+          setCandidates(json.data || []);
+        }
+        setQueryLoading(false);
+      })
+      .catch(() => setQueryLoading(false));
   };
 
   const handleFeedback = (rating: 'thumb_up' | 'thumb_down') => {
