@@ -15,7 +15,9 @@ import {
   Settings,
   ShieldCheck,
   User,
-  Share2
+  Share2,
+  Bot,
+  Workflow
 } from "lucide-react";
 
 export const Sidebar: React.FC = () => {
@@ -28,6 +30,8 @@ export const Sidebar: React.FC = () => {
     { label: "Timeline", href: "/timeline", icon: History },
     { label: "Documents", href: "/documents", icon: FileText },
     { label: "AI Assistant", href: "/assistant", icon: MessageSquare },
+    { label: "Agents", href: "/agents", icon: Bot },
+    { label: "Workflows", href: "/workflows", icon: Workflow },
     { label: "Trust", href: "/trust", icon: ShieldCheck },
     { label: "Profile", href: "/profile", icon: User },
     { label: "Settings", href: "/admin/settings", icon: Settings },

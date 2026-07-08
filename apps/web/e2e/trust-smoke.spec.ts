@@ -72,12 +72,12 @@ test.beforeEach(async ({ page }) => {
 test('trust dashboard renders metrics, alerts, and conflicts', async ({ page }) => {
   await page.goto('/trust');
 
-  await expect(page.getByText('Evidence & Trust Console')).toBeVisible();
-  await expect(page.getByText('Queries Audited')).toBeVisible();
-  await expect(page.getByText('128')).toBeVisible();
-  await expect(page.getByText(/Knowledge Conflict detected on policy.allowance/)).toBeVisible();
-  await expect(page.getByText('20 days', { exact: true })).toBeVisible();
-  await expect(page.getByText('30 days', { exact: true })).toBeVisible();
+  await expect(page.getByText('Evidence & Trust Console').first()).toBeVisible();
+  await expect(page.getByText('Queries Audited').first()).toBeVisible();
+  await expect(page.getByText('128').first()).toBeVisible();
+  await expect(page.getByText(/Knowledge Conflict detected on policy.allowance/).first()).toBeVisible();
+  await expect(page.getByText('20 days', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('30 days', { exact: true }).first()).toBeVisible();
 });
 
 test('resolving a conflict round-trips through the BFF', async ({ page }) => {
@@ -94,9 +94,9 @@ test('resolving a conflict round-trips through the BFF', async ({ page }) => {
   });
 
   await page.goto('/trust');
-  await page.getByRole('button', { name: /resolve conflict/i }).click();
-  await page.getByPlaceholder(/resolution notes/i).fill('Confirmed 30 days is the HR policy');
-  await page.getByRole('button', { name: /^confirm$/i }).click();
+  await page.getByRole('button', { name: /resolve conflict/i }).first().click();
+  await page.getByPlaceholder(/resolution notes/i).first().fill('Confirmed 30 days is the HR policy');
+  await page.getByRole('button', { name: /^confirm$/i }).first().click();
 
   await expect.poll(() => resolveCalled).toBe(true);
 });
