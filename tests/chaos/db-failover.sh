@@ -17,7 +17,12 @@ HEALTH_URL="${HEALTH_URL:?set HEALTH_URL to the API readiness endpoint}"
 TIMEOUT="${TIMEOUT:-120}"
 
 echo "== Baseline health =="
-curl -sf "$HEALTH_URL" >/dev/null && echo "  ready" || { echo "API not ready before chaos"; exit 1; }
+if curl -sf "$HEALTH_URL" >/dev/null; then
+  echo "  ready"
+else
+  echo "API not ready before chaos"
+  exit 1
+fi
 
 case "$MODE" in
   restart)

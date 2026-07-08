@@ -10,6 +10,11 @@ jobs:
   secret-scan:
     name: Secret Scanning
     runs-on: ubuntu-latest
+    permissions:
+      # gitleaks-action reads PR metadata on pull_request events; without
+      # this the job 403s before scanning anything.
+      contents: read
+      pull-requests: read
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
