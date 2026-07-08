@@ -19,7 +19,8 @@ import {
   BarChart3,
   Bot,
   Landmark,
-  Workflow
+  Workflow,
+  Zap
 } from "lucide-react";
 import { getStoredUser } from "@/lib/auth";
 
@@ -47,6 +48,7 @@ export const Sidebar: React.FC = () => {
       ? [
           { label: "Governance", href: "/governance", icon: Landmark },
           { label: "Usage", href: "/admin/usage", icon: BarChart3 },
+          { label: "Events", href: "/admin/events", icon: Zap },
         ]
       : []),
     { label: "Profile", href: "/profile", icon: User },
