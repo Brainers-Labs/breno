@@ -10,6 +10,7 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@sentry/nextjs": "^10.64.0",
     "clsx": "^2.1.1",
     "lucide-react": "^1.23.0",
     "next": "^15.5.0",
