@@ -1,6 +1,7 @@
 package http
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strconv"
@@ -34,12 +35,24 @@ func mustParseOrg(orgID string, r *http.Request) (org uuid.UUID, actor uuid.UUID
 	return org, actor
 }
 
+// Flags is the narrow feature-flag surface the handler needs (the H5.3
+// service satisfies it); unknown flags fail closed, which keeps streaming
+// dark until explicitly enabled per org.
+type Flags interface {
+	IsEnabled(ctx context.Context, orgID, flagKey string) bool
+}
+
 type SearchHandler struct {
 	answerService *search.AnswerService
 	retriever     *search.HybridRetriever
 	analyzer      *search.QueryAnalyzer
 	repo          domain.SearchRepository
+	flags         Flags
 }
+
+// SetFlags wires progressive-delivery gating (optional; nil keeps every
+// gated feature off).
+func (h *SearchHandler) SetFlags(f Flags) { h.flags = f }
 
 func NewSearchHandler(
 	answerService *search.AnswerService,
@@ -74,6 +87,13 @@ func (h *SearchHandler) Ask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	response.JSON(w, http.StatusOK, buildAnswerData(entry, chunks), nil)
+}
+
+// buildAnswerData maps a pipeline result to the wire DTO — shared by the
+// blocking Ask response and the streaming done event, so both deliver an
+// identical final payload.
+func buildAnswerData(entry *domain.SearchHistoryEntry, chunks []*domain.RetrievalCandidate) *dto.SearchAnswerData {
 	var suggestions []string
 	if len(entry.RetrievedEntities) > 0 {
 		ent := entry.RetrievedEntities[0]
@@ -106,7 +126,7 @@ func (h *SearchHandler) Ask(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	data := &dto.SearchAnswerData{
+	return &dto.SearchAnswerData{
 		Answer:           entry.Answer,
 		Confidence:       entry.Confidence,
 		SearchMode:       entry.SearchMode,
@@ -118,8 +138,57 @@ func (h *SearchHandler) Ask(w http.ResponseWriter, r *http.Request) {
 		HistoryID:        entry.ID,
 		Suggestions:      suggestions,
 	}
+}
 
-	response.JSON(w, http.StatusOK, data, nil)
+// AskStream handles GET /search/ask/stream?question=…&mode=… — the SSE
+// variant of Ask (R3). Generation tokens arrive as `chunk` events; one
+// terminal `done` event carries the same SearchAnswerData the blocking
+// endpoint returns, produced AFTER the grounding audit — the client's final
+// state is trust-gated exactly like the non-streaming path. Gated by the
+// org-scoped streaming_answers feature flag, which fails closed.
+func (h *SearchHandler) AskStream(w http.ResponseWriter, r *http.Request) {
+	orgID, ok := orgFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing tenant identity", nil)
+		return
+	}
+	if h.flags == nil || !h.flags.IsEnabled(r.Context(), orgID, "streaming_answers") {
+		response.Error(w, http.StatusForbidden, "FEATURE_DISABLED", "streaming answers are not enabled for this organization", nil)
+		return
+	}
+	question := r.URL.Query().Get("question")
+	if question == "" {
+		response.Error(w, http.StatusBadRequest, "BAD_REQUEST", "question is required", nil)
+		return
+	}
+	mode := r.URL.Query().Get("mode")
+
+	flusher, canFlush := w.(http.Flusher)
+	if !canFlush {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "streaming unsupported", nil)
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache, no-transform")
+	w.Header().Set("Connection", "keep-alive")
+
+	writeEvent := func(event string, payload interface{}) {
+		data, err := json.Marshal(payload)
+		if err != nil {
+			return
+		}
+		_, _ = w.Write([]byte("event: " + event + "\ndata: " + string(data) + "\n\n"))
+		flusher.Flush()
+	}
+
+	entry, chunks, err := h.answerService.AskStream(r.Context(), orgID, question, mode, func(text string) {
+		writeEvent("chunk", map[string]string{"text": text})
+	})
+	if err != nil {
+		writeEvent("error", map[string]string{"message": err.Error()})
+		return
+	}
+	writeEvent("done", buildAnswerData(entry, chunks))
 }
 
 func (h *SearchHandler) Query(w http.ResponseWriter, r *http.Request) {

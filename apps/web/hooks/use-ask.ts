@@ -49,5 +49,72 @@ export function useAsk<T = AskAnswer>() {
     }
   }, []);
 
-  return { ask, asking, error };
+  // askStream delivers generation text incrementally via onChunk, then
+  // resolves with the final trust-gated answer from the `done` event. Any
+  // failure — the streaming_answers flag being off (403), a proxy error, a
+  // broken stream — falls back to the blocking ask() transparently, so
+  // callers can always use this variant.
+  const askStream = useCallback(async (
+    question: string,
+    mode: string | undefined,
+    onChunk: (text: string) => void,
+  ): Promise<T | null> => {
+    setAsking(true);
+    setError(null);
+    try {
+      const qs = new URLSearchParams({ question, ...(mode ? { mode } : {}) });
+      const res = await fetch(`/api/search/ask/stream?${qs.toString()}`);
+      if (!res.ok || !res.body || !(res.headers.get('content-type') || '').includes('text/event-stream')) {
+        setAsking(false);
+        return ask(question, mode);
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let final: T | null = null;
+      let streamFailed = false;
+
+      // Minimal SSE parse: events are separated by a blank line; we only
+      // consume `event:`/`data:` fields.
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let sep;
+        while ((sep = buffer.indexOf('\n\n')) >= 0) {
+          const raw = buffer.slice(0, sep);
+          buffer = buffer.slice(sep + 2);
+          let event = 'message';
+          let data = '';
+          for (const line of raw.split('\n')) {
+            if (line.startsWith('event: ')) event = line.slice(7).trim();
+            else if (line.startsWith('data: ')) data += line.slice(6);
+          }
+          if (!data) continue;
+          try {
+            const payload = JSON.parse(data);
+            if (event === 'chunk' && payload.text) onChunk(payload.text);
+            else if (event === 'done') final = payload as T;
+            else if (event === 'error') streamFailed = true;
+          } catch {
+            // ignore malformed frames
+          }
+        }
+      }
+
+      if (final && !streamFailed) return final;
+      // Stream ended without a done event (or reported an error): recover
+      // with the blocking path.
+      setAsking(false);
+      return ask(question, mode);
+    } catch {
+      setAsking(false);
+      return ask(question, mode);
+    } finally {
+      setAsking(false);
+    }
+  }, [ask]);
+
+  return { ask, askStream, asking, error };
 }

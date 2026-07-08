@@ -237,6 +237,30 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/AnswerData" }
+  /search/ask/stream:
+    get:
+      tags: [search]
+      summary: Ask with streamed generation (SSE; flag-gated)
+      description: >
+        Server-sent events variant of /search/ask, gated by the org-scoped
+        streaming_answers feature flag (403 when disabled). Emits `chunk`
+        events ({"text"}) as the model generates, then one `done` event
+        carrying the same AnswerData as the blocking endpoint — produced
+        after the grounding audit, so the final payload is trust-gated
+        identically.
+      parameters:
+        - name: question
+          in: query
+          required: true
+          schema: { type: string }
+        - name: mode
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: text/event-stream of chunk events then a done event
+        "403":
+          description: streaming_answers flag disabled for this organization
   /search/query:
     post:
       tags: [search]
