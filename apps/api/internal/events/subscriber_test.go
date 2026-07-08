@@ -73,6 +73,9 @@ func (r *recordingMemoryRepo) ListSignals(ctx context.Context, orgID uuid.UUID, 
 func (r *recordingMemoryRepo) ApplyTimeDecay(ctx context.Context, halfLifeDays float64) error {
 	return nil
 }
+func (r *recordingMemoryRepo) ListOrgIDs(ctx context.Context) ([]uuid.UUID, error) {
+	return nil, nil
+}
 
 // TestLearningLoop_WorkflowCompletedRecordsMemory is the H3.1 acceptance test:
 // publishing a Workflow.Completed event through the bus causes the
