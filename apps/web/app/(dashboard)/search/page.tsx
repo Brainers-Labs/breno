@@ -58,9 +58,10 @@ export default function SearchPage() {
   const searchParams = useSearchParams();
   const [query, setQuery] = useState(searchParams.get('q') || '');
   const [queryLoading, setQueryLoading] = useState(false);
-  const { ask, asking } = useAsk<AnswerData>();
+  const { askStream, asking } = useAsk<AnswerData>();
   const loading = queryLoading || asking;
   const [answer, setAnswer] = useState<AnswerData | null>(null);
+  const [streamingText, setStreamingText] = useState('');
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [showHistory, setShowHistory] = useState(false);
@@ -94,12 +95,16 @@ export default function SearchPage() {
     setFeedbackGiven(null);
 
     if (mode === 'ask') {
-      const result = await ask(query, searchMode);
+      // Streamed when the org's streaming_answers flag is on; otherwise the
+      // hook falls back to the blocking POST transparently.
+      setStreamingText('');
+      const result = await askStream(query, searchMode, t => setStreamingText(prev => prev + t));
       if (result) {
         setAnswer(result);
         setSuggestions(result.suggestions || []);
         fetchHistory();
       }
+      setStreamingText('');
       return;
     }
 
@@ -228,6 +233,24 @@ export default function SearchPage() {
                 </button>
               </div>
             </form>
+
+            {/* Live generation view: tokens as they stream, before the
+                trust-gated final answer (with evidence + confidence) lands */}
+            {mode === 'ask' && !answer && streamingText && (
+              <div className="p-6 bg-slate-900/40 border border-slate-800/80 rounded-2xl space-y-3 backdrop-blur-sm">
+                <h3 className="font-bold text-slate-200 text-md flex items-center gap-2">
+                  <MessageSquare size={16} className="text-indigo-400" />
+                  Generating…
+                  <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border border-amber-500/30 bg-amber-500/10 text-amber-400">
+                    grounding audit pending
+                  </span>
+                </h3>
+                <p className="text-sm text-slate-300 leading-relaxed whitespace-pre-wrap">
+                  {streamingText}
+                  <span className="inline-block w-2 h-4 bg-indigo-400 animate-pulse align-text-bottom ml-0.5" />
+                </p>
+              </div>
+            )}
 
             {/* AI Answer & Evidence View */}
             {mode === 'ask' && answer && (

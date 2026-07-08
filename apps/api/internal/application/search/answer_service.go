@@ -81,6 +81,20 @@ func NewAnswerService(
 }
 
 func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, mode string) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
+	return s.askPipeline(ctx, orgID, question, mode, nil)
+}
+
+// AskStream runs the identical RAG pipeline but delivers generation text
+// incrementally through onChunk as the model produces it. The trust gate is
+// unchanged: the grounding audit runs on the full answer after generation,
+// and the returned history entry — the final answer with any hallucination
+// warning and the real confidence — is only available once the audit
+// completes. Streaming changes delivery, not trust.
+func (s *AnswerService) AskStream(ctx context.Context, orgID string, question string, mode string, onChunk func(text string)) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
+	return s.askPipeline(ctx, orgID, question, mode, onChunk)
+}
+
+func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question string, mode string, onChunk func(text string)) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
 	startTime := time.Now()
 	historyID := uuid.New().String()
 
@@ -217,7 +231,28 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 
 	stageStart = time.Now()
 	genCtx, genSpan := tracing.Start(ctx, "rag.generate")
-	aiResp, err := s.aiProvider.Generate(genCtx, aiReq)
+	var aiResp providers.GenerateResponse
+	if onChunk == nil {
+		aiResp, err = s.aiProvider.Generate(genCtx, aiReq)
+	} else {
+		// Streaming delivery: forward text increments to the caller while
+		// the full response assembles; providers without native streaming
+		// fall back to a single chunk.
+		var stream <-chan providers.StreamChunk
+		stream, err = providers.GenerateStreamOrFallback(genCtx, s.aiProvider, aiReq)
+		if err == nil {
+			for chunk := range stream {
+				if chunk.Done {
+					err = chunk.Err
+					aiResp = chunk.Response
+					break
+				}
+				if chunk.Text != "" {
+					onChunk(chunk.Text)
+				}
+			}
+		}
+	}
 	genSpan.End()
 	metrics.ObserveRAGStage("generate", time.Since(stageStart))
 	if err != nil {

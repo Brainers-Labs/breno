@@ -179,7 +179,6 @@ func Run() {
 	// (H2.6), which is what makes replicas > 1 correct.
 	leaderElector := cluster.NewLeader(container.PG.Pool)
 	featureFlags := featureflags.NewService(container.PG.Pool)
-	_ = featureFlags // available to gate progressive-delivery features (H5.3)
 	aiWorker := services.NewAIWorkerService(aiPipeline, log)
 	aiWorker.SetLeader(leaderElector)
 	workerCtx := context.Background()
@@ -279,6 +278,9 @@ func Run() {
 		queryAnalyzer,
 		repos.SearchRepo,
 	)
+	// Streaming answers ship dark: the streaming_answers flag fails closed
+	// until enabled per org (H5.3 progressive delivery).
+	searchHandler.SetFlags(featureFlags)
 	trustHandler := dochttp.NewTrustHandler(trustEngine)
 
 	// G8 Initialize Event-Driven Enterprise Nervous System
@@ -645,6 +647,7 @@ func Run() {
 			// Search — Semantic Search & RAG Retrieval
 			r.Route("/search", func(r chi.Router) {
 				r.Post("/ask", searchHandler.Ask)
+				r.Get("/ask/stream", searchHandler.AskStream)
 				r.Post("/query", searchHandler.Query)
 				r.Post("/feedback", searchHandler.Feedback)
 				r.Get("/history", searchHandler.History)
