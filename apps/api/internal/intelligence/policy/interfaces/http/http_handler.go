@@ -7,6 +7,7 @@ import (
 	"company-brain/api/internal/intelligence/policy/administration"
 	"company-brain/api/internal/intelligence/policy/domain"
 	"company-brain/api/internal/shared/response"
+	"company-brain/api/internal/shared/types"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 )
@@ -24,8 +25,23 @@ func (h *PolicyHandler) RegisterRoutes(r chi.Router) {
 	r.Post("/", h.CreatePolicy)
 }
 
+// orgFromIdentity resolves the caller's tenant from the authenticated request
+// context. Policies are strictly org-scoped: a missing identity is a 401, not
+// a fallback org.
+func orgFromIdentity(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
+	reqCtx := types.FromContext(r.Context())
+	if reqCtx == nil || reqCtx.Identity == nil || reqCtx.Identity.OrganizationID == uuid.Nil {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing tenant identity", nil)
+		return uuid.Nil, false
+	}
+	return reqCtx.Identity.OrganizationID, true
+}
+
 func (h *PolicyHandler) ListPolicies(w http.ResponseWriter, r *http.Request) {
-	orgID := uuid.MustParse("00000000-0000-0000-0000-000000000001") // Mock org context
+	orgID, ok := orgFromIdentity(w, r)
+	if !ok {
+		return
+	}
 	list, err := h.pap.ListActivePolicies(r.Context(), orgID)
 	if err != nil {
 		response.Error(w, http.StatusInternalServerError, "DB_ERROR", err.Error(), nil)
@@ -46,8 +62,15 @@ func (h *PolicyHandler) CreatePolicy(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", err.Error(), nil)
 		return
 	}
+	if req.Name == "" {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "policy name is required", nil)
+		return
+	}
 
-	orgID := uuid.MustParse("00000000-0000-0000-0000-000000000001")
+	orgID, ok := orgFromIdentity(w, r)
+	if !ok {
+		return
+	}
 	p := &domain.Policy{
 		ID:            uuid.New(),
 		OrgID:         orgID,

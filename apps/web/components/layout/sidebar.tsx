@@ -17,12 +17,20 @@ import {
   User,
   Share2,
   Bot,
+  Landmark,
   Workflow
 } from "lucide-react";
+import { getStoredUser } from "@/lib/auth";
 
 export const Sidebar: React.FC = () => {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  React.useEffect(() => {
+    const user = getStoredUser();
+    setIsAdmin(!!user && /admin/i.test(user.role || ""));
+  }, []);
 
   const navItems = [
     { label: "Dashboard", href: "/dashboard", icon: Activity },
@@ -33,6 +41,8 @@ export const Sidebar: React.FC = () => {
     { label: "Agents", href: "/agents", icon: Bot },
     { label: "Workflows", href: "/workflows", icon: Workflow },
     { label: "Trust", href: "/trust", icon: ShieldCheck },
+    // Admin-only screens (the backend enforces system:manage regardless).
+    ...(isAdmin ? [{ label: "Governance", href: "/governance", icon: Landmark }] : []),
     { label: "Profile", href: "/profile", icon: User },
     { label: "Settings", href: "/admin/settings", icon: Settings },
   ];
