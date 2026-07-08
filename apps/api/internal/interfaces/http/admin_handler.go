@@ -33,6 +33,44 @@ func NewAdminHandler(
 	}
 }
 
+// GetMe returns the authenticated user's own profile. Available to any
+// authenticated user (no admin permission required).
+func (h *AdminHandler) GetMe(w http.ResponseWriter, r *http.Request) {
+	reqCtx := types.FromContext(r.Context())
+	if reqCtx == nil || reqCtx.Identity == nil {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Unauthenticated request context", nil)
+		return
+	}
+	user, err := h.userSvc.GetUser(r.Context(), reqCtx.Identity.UserID, reqCtx.Identity.OrganizationID)
+	if err != nil {
+		response.Error(w, http.StatusNotFound, "NOT_FOUND", "user profile not found", nil)
+		return
+	}
+	response.JSON(w, http.StatusOK, user, nil)
+}
+
+// UpdateMe lets the authenticated user edit their own display name.
+func (h *AdminHandler) UpdateMe(w http.ResponseWriter, r *http.Request) {
+	reqCtx := types.FromContext(r.Context())
+	if reqCtx == nil || reqCtx.Identity == nil {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Unauthenticated request context", nil)
+		return
+	}
+	var body struct {
+		Name string `json:"name"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid payload", nil)
+		return
+	}
+	user, err := h.userSvc.UpdateProfile(r.Context(), reqCtx.Identity.UserID, reqCtx.Identity.OrganizationID, body.Name)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "could not update profile", nil)
+		return
+	}
+	response.JSON(w, http.StatusOK, user, nil)
+}
+
 func (h *AdminHandler) ListUsers(w http.ResponseWriter, r *http.Request) {
 	reqCtx := types.FromContext(r.Context())
 	if reqCtx == nil || reqCtx.Identity == nil {

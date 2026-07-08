@@ -37,11 +37,15 @@ type WorkflowEngine struct {
 	reflection *reflectionApp.ReflectionEngine
 	enforcer   PolicyEnforcer
 	publisher  OutcomePublisher
+	meter      Meter
 	mu         sync.Mutex
 }
 
 // SetOutcomePublisher wires the learning-loop event publisher.
 func (e *WorkflowEngine) SetOutcomePublisher(p OutcomePublisher) { e.publisher = p }
+
+// SetMeter enables usage metering of workflow run submissions.
+func (e *WorkflowEngine) SetMeter(m Meter) { e.meter = m }
 
 func (e *WorkflowEngine) publishOutcome(ctx context.Context, eventType string, run *domain.WorkflowRun) {
 	if e.publisher == nil {
@@ -118,6 +122,10 @@ func (e *WorkflowEngine) SubmitRun(ctx context.Context, orgID uuid.UUID, version
 
 	if err := e.repo.SaveRun(ctx, run); err != nil {
 		return nil, err
+	}
+
+	if e.meter != nil {
+		e.meter.Record(ctx, orgID.String(), "workflow_run", 1)
 	}
 
 	// Scaffold Steps from version definition

@@ -14,18 +14,18 @@ import (
 
 const (
 	jobInsert = `
-		INSERT INTO processing_jobs (id, doc_id, status, worker_id, error_message, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7);
+		INSERT INTO processing_jobs (id, doc_id, org_id, status, worker_id, error_message, created_at, updated_at)
+		VALUES ($1, $2, NULLIF($3,'')::uuid, $4, $5, $6, $7, $8);
 	`
 	jobGetByDocID = `
-		SELECT id, doc_id, status, worker_id, error_message, started_at, completed_at, created_at, updated_at
+		SELECT id, doc_id, COALESCE(org_id::text, ''), status, worker_id, error_message, started_at, completed_at, created_at, updated_at
 		FROM processing_jobs
 		WHERE doc_id = $1
 		ORDER BY created_at DESC
 		LIMIT 1;
 	`
 	jobGetByID = `
-		SELECT id, doc_id, status, worker_id, error_message, started_at, completed_at, created_at, updated_at
+		SELECT id, doc_id, COALESCE(org_id::text, ''), status, worker_id, error_message, started_at, completed_at, created_at, updated_at
 		FROM processing_jobs
 		WHERE id = $1;
 	`
@@ -35,7 +35,7 @@ const (
 		WHERE id = $4;
 	`
 	jobListQueued = `
-		SELECT id, doc_id, status, worker_id, error_message, started_at, completed_at, created_at, updated_at
+		SELECT id, doc_id, COALESCE(org_id::text, ''), status, worker_id, error_message, started_at, completed_at, created_at, updated_at
 		FROM processing_jobs
 		WHERE status = 'queued'
 		ORDER BY created_at ASC
@@ -53,7 +53,7 @@ func NewProcessingJobRepository(client *Client) repositories.ProcessingJobReposi
 
 func (r *ProcessingJobRepositoryImpl) Create(ctx context.Context, job *entities.ProcessingJob) error {
 	_, err := r.client.Pool.Exec(ctx, jobInsert,
-		job.ID, job.DocID, job.Status, job.WorkerID, job.ErrorMessage, job.CreatedAt, job.UpdatedAt,
+		job.ID, job.DocID, job.OrgID, job.Status, job.WorkerID, job.ErrorMessage, job.CreatedAt, job.UpdatedAt,
 	)
 	if err != nil {
 		return fmt.Errorf("failed to create processing job: %w", err)
@@ -64,7 +64,7 @@ func (r *ProcessingJobRepositoryImpl) Create(ctx context.Context, job *entities.
 func (r *ProcessingJobRepositoryImpl) GetByDocumentID(ctx context.Context, docID string) (*entities.ProcessingJob, error) {
 	var job entities.ProcessingJob
 	err := r.client.Pool.QueryRow(ctx, jobGetByDocID, docID).Scan(
-		&job.ID, &job.DocID, &job.Status, &job.WorkerID, &job.ErrorMessage,
+		&job.ID, &job.DocID, &job.OrgID, &job.Status, &job.WorkerID, &job.ErrorMessage,
 		&job.StartedAt, &job.CompletedAt, &job.CreatedAt, &job.UpdatedAt,
 	)
 	if err != nil {
@@ -79,7 +79,7 @@ func (r *ProcessingJobRepositoryImpl) GetByDocumentID(ctx context.Context, docID
 func (r *ProcessingJobRepositoryImpl) GetByJobID(ctx context.Context, jobID string) (*entities.ProcessingJob, error) {
 	var job entities.ProcessingJob
 	err := r.client.Pool.QueryRow(ctx, jobGetByID, jobID).Scan(
-		&job.ID, &job.DocID, &job.Status, &job.WorkerID, &job.ErrorMessage,
+		&job.ID, &job.DocID, &job.OrgID, &job.Status, &job.WorkerID, &job.ErrorMessage,
 		&job.StartedAt, &job.CompletedAt, &job.CreatedAt, &job.UpdatedAt,
 	)
 	if err != nil {
@@ -110,7 +110,7 @@ func (r *ProcessingJobRepositoryImpl) ListQueued(ctx context.Context, limit int)
 	for rows.Next() {
 		var job entities.ProcessingJob
 		if err := rows.Scan(
-			&job.ID, &job.DocID, &job.Status, &job.WorkerID, &job.ErrorMessage,
+			&job.ID, &job.DocID, &job.OrgID, &job.Status, &job.WorkerID, &job.ErrorMessage,
 			&job.StartedAt, &job.CompletedAt, &job.CreatedAt, &job.UpdatedAt,
 		); err != nil {
 			return nil, err

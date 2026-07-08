@@ -1,4 +1,10 @@
-const TOKEN_COOKIE = 'token';
+// Client-side auth state.
+//
+// The session token lives in an httpOnly `token` cookie set by the BFF login
+// route and read server-side by middleware and the BFF proxies. It is
+// deliberately NOT readable from JS (XSS hardening), so client components track
+// "am I logged in?" via the stored user profile, not the token.
+
 const USER_STORAGE_KEY = 'cb_user';
 
 export interface AuthUser {
@@ -6,20 +12,6 @@ export interface AuthUser {
   email: string;
   name: string;
   role: string;
-}
-
-export function getToken(): string | null {
-  if (typeof document === 'undefined') return null;
-  const match = document.cookie.match(new RegExp(`(^| )${TOKEN_COOKIE}=([^;]+)`));
-  return match ? decodeURIComponent(match[2]) : null;
-}
-
-export function setToken(token: string): void {
-  document.cookie = `${TOKEN_COOKIE}=${encodeURIComponent(token)}; path=/; sameSite=strict; max-age=86400`;
-}
-
-export function clearToken(): void {
-  document.cookie = `${TOKEN_COOKIE}=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT`;
 }
 
 export function getStoredUser(): AuthUser | null {
@@ -38,8 +30,4 @@ export function storeUser(user: AuthUser): void {
 
 export function clearUser(): void {
   localStorage.removeItem(USER_STORAGE_KEY);
-}
-
-export function isAuthenticated(): boolean {
-  return !!getToken();
 }

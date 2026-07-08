@@ -10,9 +10,22 @@ import (
 	"company-brain/api/internal/interfaces/mcp/protocol"
 	"company-brain/api/internal/interfaces/mcp/server"
 	"company-brain/api/internal/shared/response"
+	"company-brain/api/internal/shared/types"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 )
+
+// identity extracts the authenticated org/user from the request context. The
+// MCP routes sit behind the auth middleware, so a missing identity is a
+// programming/wiring error rather than a normal path — callers should reject
+// the request when ok is false rather than fall back to a shared tenant.
+func identity(r *http.Request) (orgID, userID uuid.UUID, ok bool) {
+	reqCtx := types.FromContext(r.Context())
+	if reqCtx == nil || reqCtx.Identity == nil || reqCtx.Identity.OrganizationID == uuid.Nil {
+		return uuid.Nil, uuid.Nil, false
+	}
+	return reqCtx.Identity.OrganizationID, reqCtx.Identity.UserID, true
+}
 
 type SSETransport struct {
 	mcpServer *server.Server
@@ -42,12 +55,15 @@ func (t *SSETransport) HandleSSE(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	orgID, userID, ok := identity(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "MCP requires an authenticated caller", nil)
+		return
+	}
+
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
-
-	orgID := uuid.MustParse("00000000-0000-0000-0000-000000000001") // Default mock tenant or headers
-	userID := uuid.MustParse("00000000-0000-0000-0000-000000000002")
 
 	sess := server.NewSession(orgID, userID)
 	msgChan := make(chan *protocol.JSONRPCMessage, 50)
@@ -135,8 +151,11 @@ func (t *SSETransport) HandleRPC(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	orgID := uuid.MustParse("00000000-0000-0000-0000-000000000001") // Enforce default tenant
-	userID := uuid.MustParse("00000000-0000-0000-0000-000000000002")
+	orgID, userID, ok := identity(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "MCP requires an authenticated caller", nil)
+		return
+	}
 	sess := server.NewSession(orgID, userID)
 	sessionCtx := server.ContextWithSession(r.Context(), sess)
 

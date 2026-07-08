@@ -11,15 +11,33 @@ import {
   HelpCircle, 
   History, 
   MessageSquare, 
-  Network, 
-  Settings, 
+  Network,
+  Settings,
+  ShieldCheck,
   User,
-  Share2 
+  Share2,
+  BarChart3,
+  Bot,
+  Brain,
+  Cpu,
+  Landmark,
+  Plug,
+  ScrollText,
+  Users,
+  Workflow,
+  Zap
 } from "lucide-react";
+import { getStoredUser } from "@/lib/auth";
 
 export const Sidebar: React.FC = () => {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  React.useEffect(() => {
+    const user = getStoredUser();
+    setIsAdmin(!!user && /admin/i.test(user.role || ""));
+  }, []);
 
   const navItems = [
     { label: "Dashboard", href: "/dashboard", icon: Activity },
@@ -27,6 +45,22 @@ export const Sidebar: React.FC = () => {
     { label: "Timeline", href: "/timeline", icon: History },
     { label: "Documents", href: "/documents", icon: FileText },
     { label: "AI Assistant", href: "/assistant", icon: MessageSquare },
+    { label: "Agents", href: "/agents", icon: Bot },
+    { label: "Workflows", href: "/workflows", icon: Workflow },
+    { label: "Trust", href: "/trust", icon: ShieldCheck },
+    { label: "Memory", href: "/memory", icon: Brain },
+    // Admin-only screens (the backend enforces permissions regardless).
+    ...(isAdmin
+      ? [
+          { label: "Governance", href: "/governance", icon: Landmark },
+          { label: "Usage", href: "/admin/usage", icon: BarChart3 },
+          { label: "Events", href: "/admin/events", icon: Zap },
+          { label: "Users", href: "/admin/users", icon: Users },
+          { label: "Providers", href: "/admin/providers", icon: Cpu },
+          { label: "Connectors", href: "/admin/connectors", icon: Plug },
+          { label: "Audit", href: "/admin/audit", icon: ScrollText },
+        ]
+      : []),
     { label: "Profile", href: "/profile", icon: User },
     { label: "Settings", href: "/admin/settings", icon: Settings },
   ];

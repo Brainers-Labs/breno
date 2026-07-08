@@ -16,6 +16,7 @@ import (
 	appGraph "company-brain/api/internal/application/graph"
 	"company-brain/api/internal/domain/entities"
 	"company-brain/api/internal/domain/repositories"
+	"company-brain/api/internal/infrastructure/database/postgres"
 	"github.com/google/uuid"
 )
 
@@ -75,6 +76,15 @@ func (s *AIPipelineService) ProcessJob(ctx context.Context, jobID string) error 
 	}
 	if job.Status != "queued" {
 		return fmt.Errorf("stage 1 — job %s is not queued (status: %s)", jobID, job.Status)
+	}
+
+	// Engage the owning tenant for the rest of the pipeline so that, under RLS,
+	// the worker can read/write this job's evidence and documents. processing_jobs
+	// is not RLS-protected, so loading the job above works without an org set.
+	if job.OrgID != "" {
+		if orgUUID, perr := uuid.Parse(job.OrgID); perr == nil {
+			ctx = postgres.WithOrgID(ctx, orgUUID)
+		}
 	}
 
 	s.log.Info("ai pipeline started",

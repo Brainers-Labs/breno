@@ -1,0 +1,188 @@
+'use client';
+
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { DashboardLayout } from '@/components/layout/dashboard-layout';
+import { Bot, Loader2, Play, XCircle } from 'lucide-react';
+
+interface AgentInfo {
+  name: string;
+  role: string;
+}
+
+interface AgentTask {
+  id: string;
+  agent_name: string;
+  goal: string;
+  status: string; // pending | running | completed | failed ...
+  outputs?: unknown;
+  error_msg?: string;
+  duration_ms: number;
+  created_at: string;
+}
+
+const statusStyles: Record<string, string> = {
+  completed: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400',
+  failed: 'border-rose-500/30 bg-rose-500/10 text-rose-400',
+  running: 'border-indigo-500/30 bg-indigo-500/10 text-indigo-400',
+  pending: 'border-amber-500/30 bg-amber-500/10 text-amber-400',
+};
+
+export default function AgentsPage() {
+  const [agents, setAgents] = useState<AgentInfo[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const [selected, setSelected] = useState<string | null>(null);
+  const [goal, setGoal] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [task, setTask] = useState<AgentTask | null>(null);
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    fetch('/api/agents')
+      .then(r => r.json())
+      .then(d => {
+        if (d.success === false) { setError('Failed to load the agent catalog.'); return; }
+        setAgents(Array.isArray(d.data) ? d.data : []);
+      })
+      .catch(() => setError('Failed to reach the agent service.'))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const stopPolling = useCallback(() => {
+    if (pollRef.current) {
+      clearInterval(pollRef.current);
+      pollRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => stopPolling, [stopPolling]);
+
+  const pollTask = useCallback((id: string) => {
+    stopPolling();
+    pollRef.current = setInterval(() => {
+      fetch(`/api/agents/tasks/${id}`)
+        .then(r => r.json())
+        .then(d => {
+          if (!d.data) return;
+          setTask(d.data);
+          if (['completed', 'failed', 'cancelled'].includes(d.data.status)) stopPolling();
+        })
+        .catch(() => {});
+    }, 2000);
+  }, [stopPolling]);
+
+  const submit = () => {
+    if (!selected || goal.trim().length === 0) return;
+    setSubmitting(true);
+    setTask(null);
+    fetch('/api/agents/tasks', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ agent_name: selected, goal, inputs: {} }),
+    })
+      .then(r => r.json())
+      .then(d => {
+        if (d.success === false || !d.data) {
+          setError(d.error?.message || 'Task submission failed.');
+          return;
+        }
+        setTask(d.data);
+        pollTask(d.data.id);
+      })
+      .catch(() => setError('Failed to submit the task.'))
+      .finally(() => setSubmitting(false));
+  };
+
+  return (
+    <DashboardLayout title="Agents">
+      <div className="space-y-8 max-w-6xl mx-auto font-sans text-slate-300">
+
+        <div className="flex flex-col gap-2">
+          <h2 className="text-2xl font-bold text-slate-200 tracking-tight">Agent Runtime</h2>
+          <p className="text-sm text-slate-500 max-w-xl">
+            Registered autonomous agents for this organization. Submit a goal and watch the task execute.
+          </p>
+        </div>
+
+        {error && (
+          <div className="p-4 border border-rose-500/30 bg-rose-500/10 rounded-xl text-sm text-rose-300">{error}</div>
+        )}
+
+        {/* Agent catalog */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {loading && [0, 1, 2].map(i => <div key={i} className="h-28 rounded-2xl bg-slate-800/60 animate-pulse" />)}
+          {!loading && agents.length === 0 && (
+            <p className="col-span-3 py-8 text-center text-sm text-slate-600">No agents are registered for this organization.</p>
+          )}
+          {agents.map(a => (
+            <button
+              key={a.name}
+              onClick={() => setSelected(a.name)}
+              className={`text-left p-5 rounded-2xl border transition backdrop-blur-sm ${
+                selected === a.name
+                  ? 'bg-indigo-500/10 border-indigo-500/50'
+                  : 'bg-slate-900/40 border-slate-800 hover:border-slate-700'
+              }`}
+            >
+              <div className="flex items-center gap-2 mb-2">
+                <Bot size={16} className="text-indigo-400" />
+                <span className="text-sm font-bold text-slate-200">{a.name}</span>
+              </div>
+              <p className="text-xs text-slate-500">{a.role}</p>
+            </button>
+          ))}
+        </div>
+
+        {/* Run-task form */}
+        <div className="p-6 bg-slate-900/40 border border-slate-800 rounded-2xl space-y-4 backdrop-blur-md">
+          <h3 className="font-bold text-slate-200 text-sm flex items-center gap-2">
+            <Play size={16} className="text-indigo-400" />
+            Run a task {selected ? <span className="text-indigo-400 font-mono text-xs">→ {selected}</span> : <span className="text-slate-600 text-xs">(select an agent above)</span>}
+          </h3>
+          <div className="flex items-center gap-2">
+            <input
+              value={goal}
+              onChange={e => setGoal(e.target.value)}
+              placeholder="Describe the goal, e.g. 'Summarize this week's new documents'"
+              className="flex-1 px-3 py-2.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-300 placeholder:text-slate-600 focus:border-indigo-500/50 focus:outline-none"
+            />
+            <button
+              onClick={submit}
+              disabled={!selected || goal.trim().length === 0 || submitting}
+              className="px-4 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-xs font-bold text-white transition flex items-center gap-2"
+            >
+              {submitting && <Loader2 size={12} className="animate-spin" />}
+              Submit task
+            </button>
+          </div>
+        </div>
+
+        {/* Task status */}
+        {task && (
+          <div className="p-6 bg-slate-900/40 border border-slate-800 rounded-2xl space-y-3 backdrop-blur-md">
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-slate-200 text-sm">
+                Task <span className="font-mono text-xs text-slate-500">{task.id.slice(0, 8)}</span>
+              </h3>
+              <span className={`text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${statusStyles[task.status] || statusStyles.pending}`}>
+                {['pending', 'running'].includes(task.status) && <Loader2 size={9} className="animate-spin inline mr-1" />}
+                {task.status}
+              </span>
+            </div>
+            <p className="text-xs text-slate-400">{task.goal}</p>
+            {task.error_msg && (
+              <p className="text-xs text-rose-400 flex items-center gap-1.5"><XCircle size={12} /> {task.error_msg}</p>
+            )}
+            {task.status === 'completed' && task.outputs != null && (
+              <pre className="text-[11px] text-slate-400 whitespace-pre-wrap font-mono p-3 bg-slate-950/60 rounded-xl border border-slate-800 max-h-64 overflow-y-auto">
+                {JSON.stringify(task.outputs, null, 2)}
+              </pre>
+            )}
+          </div>
+        )}
+
+      </div>
+    </DashboardLayout>
+  );
+}

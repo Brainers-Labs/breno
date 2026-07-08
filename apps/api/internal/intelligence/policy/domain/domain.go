@@ -7,14 +7,14 @@ import (
 )
 
 type Policy struct {
-	ID            uuid.UUID
-	OrgID         uuid.UUID
-	Name          string
-	Version       string
-	Status        string // Published, Deprecated
-	PolicyType    string // GDPR, NDPA, HIPAA, AI
-	RiskThreshold int
-	CreatedAt     time.Time
+	ID            uuid.UUID `json:"id"`
+	OrgID         uuid.UUID `json:"org_id"`
+	Name          string    `json:"name"`
+	Version       string    `json:"version"`
+	Status        string    `json:"status"`      // Published, Deprecated
+	PolicyType    string    `json:"policy_type"` // GDPR, NDPA, HIPAA, AI
+	RiskThreshold int       `json:"risk_threshold"`
+	CreatedAt     time.Time `json:"created_at"`
 }
 
 type Rule struct {

@@ -10,10 +10,23 @@ import (
 
 	appEvents "company-brain/api/internal/events"
 	"company-brain/api/internal/shared/response"
+	"company-brain/api/internal/shared/types"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+// orgUUIDFromRequest returns the authenticated caller's organization as a UUID.
+// Event/graph routes sit behind the auth middleware, so this is always present;
+// callers must never take the org from request bodies/queries (that would let
+// one tenant act on another's data).
+func orgUUIDFromRequest(r *http.Request) (uuid.UUID, bool) {
+	reqCtx := types.FromContext(r.Context())
+	if reqCtx == nil || reqCtx.Identity == nil || reqCtx.Identity.OrganizationID == uuid.Nil {
+		return uuid.Nil, false
+	}
+	return reqCtx.Identity.OrganizationID, true
+}
 
 type EventHandler struct {
 	bus           *appEvents.AsynchronousEventBus
@@ -131,9 +144,10 @@ func (h *EventHandler) PostPublish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	orgUUID, err := uuid.Parse(payload.OrgID)
-	if err != nil {
-		orgUUID = uuid.MustParse("00000000-0000-0000-0000-000000000001")
+	orgUUID, ok := orgUUIDFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "authenticated organization required", nil)
+		return
 	}
 
 	event := &appEvents.CloudEvent{
@@ -159,11 +173,11 @@ func (h *EventHandler) PostPublish(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *EventHandler) GetReplay(w http.ResponseWriter, r *http.Request) {
-	orgIDStr := r.URL.Query().Get("org_id")
-	if orgIDStr == "" {
-		orgIDStr = "00000000-0000-0000-0000-000000000001"
+	orgID, ok := orgUUIDFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "authenticated organization required", nil)
+		return
 	}
-	orgID := uuid.MustParse(orgIDStr)
 	aggID := r.URL.Query().Get("aggregate_id")
 	aggType := r.URL.Query().Get("aggregate_type")
 
@@ -186,6 +200,11 @@ func (h *EventHandler) GetReplay(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *EventHandler) GetTrace(w http.ResponseWriter, r *http.Request) {
+	orgID, ok := orgUUIDFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "authenticated organization required", nil)
+		return
+	}
 	corrIDStr := chi.URLParam(r, "correlation_id")
 	corrID, err := uuid.Parse(corrIDStr)
 	if err != nil {
@@ -197,8 +216,8 @@ func (h *EventHandler) GetTrace(w http.ResponseWriter, r *http.Request) {
 	rows, errQuery := h.db.Query(r.Context(), `
 		SELECT id, event_type, aggregate_id, created_at
 		FROM event_store
-		WHERE correlation_id = $1
-		ORDER BY created_at ASC`, corrID)
+		WHERE correlation_id = $1 AND org_id = $2
+		ORDER BY created_at ASC`, corrID, orgID)
 	if errQuery != nil {
 		response.JSON(w, http.StatusOK, []interface{}{}, nil)
 		return
@@ -224,10 +243,16 @@ func (h *EventHandler) GetTrace(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *EventHandler) GetDLQ(w http.ResponseWriter, r *http.Request) {
+	orgID, ok := orgUUIDFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "authenticated organization required", nil)
+		return
+	}
 	rows, errQuery := h.db.Query(r.Context(), `
 		SELECT id, org_id, event_id, event_type, payload, error_message, failed_at
 		FROM event_dlq
-		ORDER BY failed_at DESC`)
+		WHERE org_id = $1
+		ORDER BY failed_at DESC`, orgID)
 	if errQuery != nil {
 		response.JSON(w, http.StatusOK, []interface{}{}, nil)
 		return
@@ -260,9 +285,15 @@ func (h *EventHandler) GetDLQ(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *EventHandler) GetTriggers(w http.ResponseWriter, r *http.Request) {
+	orgID, ok := orgUUIDFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "authenticated organization required", nil)
+		return
+	}
 	rows, errQuery := h.db.Query(r.Context(), `
 		SELECT id, org_id, name, event_type_pattern, is_active, created_at
-		FROM event_triggers`)
+		FROM event_triggers
+		WHERE org_id = $1`, orgID)
 	if errQuery != nil {
 		response.JSON(w, http.StatusOK, []interface{}{}, nil)
 		return
@@ -290,8 +321,14 @@ func (h *EventHandler) GetTriggers(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *EventHandler) PostTrigger(w http.ResponseWriter, r *http.Request) {
+	// The trigger belongs to the caller's tenant — never taken from the body
+	// (see orgUUIDFromRequest note above).
+	orgID, ok := orgUUIDFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "authenticated organization required", nil)
+		return
+	}
 	var payload struct {
-		OrgID   string `json:"org_id"`
 		Name    string `json:"name"`
 		Pattern string `json:"pattern"`
 	}
@@ -299,12 +336,15 @@ func (h *EventHandler) PostTrigger(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", err.Error(), nil)
 		return
 	}
+	if payload.Name == "" || payload.Pattern == "" {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "name and pattern are required", nil)
+		return
+	}
 
-	orgUUID, _ := uuid.Parse(payload.OrgID)
 	_, err := h.db.Exec(r.Context(), `
 		INSERT INTO event_triggers (org_id, name, event_type_pattern)
 		VALUES ($1, $2, $3)`,
-		orgUUID, payload.Name, payload.Pattern,
+		orgID, payload.Name, payload.Pattern,
 	)
 	if err != nil {
 		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)

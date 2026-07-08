@@ -28,12 +28,13 @@ type AppConfig struct {
 }
 
 type DBConfig struct {
-	Host     string
-	Port     string
-	User     string
-	Password string
-	Name     string
-	SSLMode  string
+	Host       string
+	Port       string
+	User       string
+	Password   string
+	Name       string
+	SSLMode    string
+	RLSEnforce bool
 }
 
 type RedisConfig struct {
@@ -86,6 +87,7 @@ func LoadConfig() (*Config, error) {
 	dbPassword := getEnv("DB_PASSWORD", "postgres")
 	dbName := getEnv("DB_NAME", "company_brain_dev")
 	dbSSLMode := getEnv("DB_SSLMODE", "disable")
+	dbRLSEnforce, _ := strconv.ParseBool(getEnv("DB_RLS_ENFORCE", "false"))
 
 	// 3. Redis Configuration
 	redisHost := getEnv("REDIS_HOST", "localhost")
@@ -138,12 +140,13 @@ func LoadConfig() (*Config, error) {
 			StoragePath: appStoragePath,
 		},
 		DB: DBConfig{
-			Host:     dbHost,
-			Port:     dbPort,
-			User:     dbUser,
-			Password: dbPassword,
-			Name:     dbName,
-			SSLMode:  dbSSLMode,
+			Host:       dbHost,
+			Port:       dbPort,
+			User:       dbUser,
+			Password:   dbPassword,
+			Name:       dbName,
+			SSLMode:    dbSSLMode,
+			RLSEnforce: dbRLSEnforce,
 		},
 		Redis: RedisConfig{
 			Host:     redisHost,

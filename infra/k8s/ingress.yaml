@@ -17,10 +17,21 @@ spec:
     - host: brainers.example.com
       http:
         paths:
-          - path: /
+          # External API clients (CLI, SDK, MCP) reach the Go API directly.
+          # The browser never uses this path — its BFF lives under /api/* on
+          # the web tier, which does not collide with /api/v1.
+          - path: /api/v1
             pathType: Prefix
             backend:
               service:
                 name: brainers-api-service
+                port:
+                  number: 80
+          # Everything else — the Next.js app and its /api/* BFF routes.
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: brainers-web-service
                 port:
                   number: 80

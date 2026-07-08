@@ -19,6 +19,7 @@ import (
 	aiProviders "company-brain/api/internal/ai/providers"
 	"company-brain/api/internal/ai/providers/anthropic"
 	"company-brain/api/internal/ai/providers/glm"
+	"company-brain/api/internal/apidocs"
 	appGraph "company-brain/api/internal/application/graph"
 	"company-brain/api/internal/application/platform"
 	"company-brain/api/internal/application/search"
@@ -246,6 +247,7 @@ func Run() {
 	// Usage metering (H5.4): the answer path records billable usage.
 	meterSvc := metering.NewService(container.PG.Pool)
 	answerSvc.SetMeter(meterSvc)
+	ingestionSvc.SetMeter(meterSvc)
 	usageHandler := dochttp.NewUsageHandler(meterSvc)
 	complianceHandler := dochttp.NewComplianceHandler(compliance.NewService(container.PG.Pool))
 
@@ -316,6 +318,7 @@ func Run() {
 			os.Exit(1)
 		}
 		authSvc.SetOIDCVerifier(oidcAuth)
+		authSvc.SetOIDCFrontChannel(oidcAuth.FrontChannel())
 		log.Info("SSO enabled via OIDC issuer", slog.String("issuer", issuer))
 	}
 
@@ -355,6 +358,7 @@ func Run() {
 	connectorRegistry.Register(providers.NewClickUpProvider())
 
 	connectorEngine := connApp.NewSyncEngine(connectorRegistry, connectorRepo, connectorBus, log)
+	connectorEngine.SetMeter(meterSvc)
 	connectorScheduler := connSched.NewScheduler(connectorEngine, connectorRepo, log)
 	connectorScheduler.SetLeader(leaderElector) // leader-only sync dispatch (H2.6)
 	webhookCtl := connWebhooks.NewWebhookController(connectorRegistry, connectorRepo, connectorBus, log)
@@ -411,6 +415,7 @@ func Run() {
 	agentRegistry.Register(agentAgents.NewComplianceAgent())
 	agentRegistry.Register(agentAgents.NewConnectorAgent())
 	workflowEngine := agentApp.NewWorkflowEngine(agentRepo, agentRegistry, memoryEngine)
+	workflowEngine.SetMeter(meterSvc)
 	// Governance is mandatory: every workflow step clears the PEP before its
 	// agent runs (H1.6).
 	workflowEngine.SetPolicyEnforcer(policyPEP)
@@ -443,6 +448,7 @@ func Run() {
 		return nil
 	})
 	agentOrch := agentApp.NewOrchestrator(agentRepo, agentRegistry, memoryEngine)
+	agentOrch.SetMeter(meterSvc)
 	defer agentOrch.Stop() // drain the bounded worker pool on shutdown
 	agentHandler := agentHttp.NewAgentHandler(agentOrch, workflowEngine, reasoningEngine, planningEngine, decisionEngine, reflectionEngine)
 
@@ -507,8 +513,12 @@ func Run() {
 			r.Group(func(r chi.Router) {
 				r.Use(rateLimiter.LimitAuth(10, time.Minute))
 				r.Post("/login", authHandler.Login)
+				r.Post("/register", authHandler.Register)
+				r.Post("/forgot-password", authHandler.ForgotPassword)
+				r.Post("/reset-password", authHandler.ResetPassword)
 				r.Post("/refresh", authHandler.Refresh)
 				r.Post("/oidc/login", authHandler.LoginOIDC)
+				r.Get("/oidc/config", authHandler.OIDCConfig)
 			})
 			r.Group(func(r chi.Router) {
 				r.Use(authMiddleware.Authenticate)
@@ -526,6 +536,13 @@ func Run() {
 			})
 		})
 
+		// Current-user profile — any authenticated user, no admin permission.
+		r.Group(func(r chi.Router) {
+			r.Use(authMiddleware.Authenticate)
+			r.Get("/me", adminHandler.GetMe)
+			r.Put("/me", adminHandler.UpdateMe)
+		})
+
 		// Memory Engine
 		r.Group(func(r chi.Router) {
 			r.Use(authMiddleware.Authenticate)
@@ -534,9 +551,14 @@ func Run() {
 			})
 		})
 
-		// MCP server
-		r.Route("/mcp", func(r chi.Router) {
-			mcpSSETransport.RegisterRoutes(r)
+		// MCP server — authenticated so tool execution runs as the caller's
+		// real tenant/user (the transport reads identity from the request
+		// context), never an anonymous hardcoded org.
+		r.Group(func(r chi.Router) {
+			r.Use(authMiddleware.Authenticate)
+			r.Route("/mcp", func(r chi.Router) {
+				mcpSSETransport.RegisterRoutes(r)
+			})
 		})
 
 		// Agent Runtime
@@ -547,20 +569,29 @@ func Run() {
 			})
 		})
 
-		// Plugins Subsystem
-		r.Route("/plugins", func(r chi.Router) {
-			pluginHandler.RegisterRoutes(r)
+		// Plugins Subsystem — installing/enabling code is a privileged admin
+		// operation; require authentication and system:manage.
+		r.Group(func(r chi.Router) {
+			r.Use(authMiddleware.Authenticate)
+			r.Use(rateLimiter.Limit)
+			r.Use(authMiddleware.RequirePermission("system", "manage"))
+			r.Route("/plugins", func(r chi.Router) {
+				pluginHandler.RegisterRoutes(r)
+			})
 		})
 
-		// Governance Subsystem
-		r.Route("/governance/policies", func(r chi.Router) {
-			policyHandler.RegisterRoutes(r)
+		// Governance Subsystem — the policy control plane must not be
+		// editable anonymously; require authentication and system:manage.
+		r.Group(func(r chi.Router) {
+			r.Use(authMiddleware.Authenticate)
+			r.Use(rateLimiter.Limit)
+			r.Use(authMiddleware.RequirePermission("system", "manage"))
+			r.Route("/governance/policies", func(r chi.Router) {
+				policyHandler.RegisterRoutes(r)
+			})
 		})
 
-		r.Get("/openapi.json", func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Content-Type", "application/json")
-			w.Write([]byte(`{"openapi": "3.1.0", "info": {"title": "BrainersOS API", "version": "1.0.0"}}`))
-		})
+		r.Get("/openapi.json", apidocs.Handler())
 
 		// Business routes — all tenant-scoped, all require authentication.
 		// Idempotency replays retried POSTs carrying an Idempotency-Key (H4.3).

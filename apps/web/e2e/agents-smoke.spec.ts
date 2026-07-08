@@ -1,0 +1,106 @@
+import { test, expect } from '@playwright/test';
+
+// Agents & Workflows smoke (P2.2). Network-mocked: catalog + task submit on
+// /agents, and the run-detail approve round trip on /workflows/[id].
+
+const runId = '7b0e8a3c-0000-4000-8000-000000000001';
+const stepId = '9d1f2b4a-0000-4000-8000-000000000002';
+
+test.beforeEach(async ({ page }) => {
+  await page.context().addCookies([
+    { name: 'token', value: 'e2e-test-token', domain: 'localhost', path: '/' },
+  ]);
+});
+
+test('agents page lists the catalog and submits a task', async ({ page }) => {
+  await page.route('**/api/agents', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        success: true,
+        data: [
+          { name: 'researcher', role: 'Finds and summarizes internal knowledge' },
+          { name: 'analyst', role: 'Cross-references graph entities' },
+        ],
+      }),
+    })
+  );
+  let submitted: { agent_name?: string; goal?: string } = {};
+  await page.route('**/api/agents/tasks', async (route) => {
+    submitted = route.request().postDataJSON();
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        success: true,
+        data: {
+          id: 'aaaaaaaa-0000-4000-8000-000000000003',
+          agent_name: 'researcher',
+          goal: submitted.goal,
+          status: 'completed',
+          outputs: { summary: 'done' },
+          duration_ms: 12,
+          created_at: new Date().toISOString(),
+        },
+      }),
+    });
+  });
+
+  await page.goto('/agents');
+  await expect(page.getByText('Agent Runtime').first()).toBeVisible();
+  await expect(page.getByText('researcher').first()).toBeVisible();
+
+  await page.getByText('researcher').first().click();
+  await page.getByPlaceholder(/describe the goal/i).first().fill('Summarize the week');
+  await page.getByRole('button', { name: /submit task/i }).first().click();
+
+  await expect(page.getByText(/"summary": "done"/).first()).toBeVisible();
+  expect(submitted.agent_name).toBe('researcher');
+});
+
+test('run detail shows steps and approves a waiting step', async ({ page }) => {
+  await page.route(`**/api/agents/workflows/runs/${runId}`, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        success: true,
+        data: { id: runId, status: 'waiting_approval', created_at: new Date().toISOString(), updated_at: new Date().toISOString() },
+      }),
+    })
+  );
+  await page.route(`**/api/agents/workflows/runs/${runId}/steps`, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        success: true,
+        data: [
+          { id: 'step-1', node_id: 'gather', agent_name: 'researcher', goal: 'Gather sources', status: 'completed', duration_ms: 40, step_order: 1, retry_count: 0, max_retries: 2 },
+          { id: stepId, node_id: 'publish', agent_name: 'publisher', goal: 'Publish the digest', status: 'waiting_approval', duration_ms: 0, step_order: 2, retry_count: 0, max_retries: 2 },
+        ],
+      }),
+    })
+  );
+  await page.route(`**/api/agents/reflections/${runId}`, (route) =>
+    route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ success: false }) })
+  );
+
+  let approved = false;
+  await page.route(`**/api/agents/workflows/steps/${stepId}/approve`, async (route) => {
+    approved = true;
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: true, data: { status: 'approved' } }),
+    });
+  });
+
+  await page.goto(`/workflows/${runId}`);
+  await expect(page.getByText('Step timeline').first()).toBeVisible();
+  await expect(page.getByText('Publish the digest').first()).toBeVisible();
+
+  await page.getByRole('button', { name: /^approve$/i }).first().click();
+  await expect.poll(() => approved).toBe(true);
+});

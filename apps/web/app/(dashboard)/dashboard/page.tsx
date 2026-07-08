@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Activity, Network, ShieldAlert, FileText, UploadCloud, Send, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useRouter } from "next/navigation";
+import { useAsk } from "@/hooks/use-ask";
 
 interface DashboardStats {
   knowledgeScore: number;
@@ -20,7 +21,7 @@ export default function DashboardPage() {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [question, setQuestion] = useState("");
-  const [asking, setAsking] = useState(false);
+  const { ask, asking } = useAsk();
   const router = useRouter();
 
   useEffect(() => {
@@ -45,21 +46,10 @@ export default function DashboardPage() {
   const handleAsk = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!question.trim()) return;
-    setAsking(true);
-    try {
-      const res = await fetch('/api/search/ask', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        router.push(`/search?q=${encodeURIComponent(question)}`);
-      }
-    } catch {
-      // silent
+    const result = await ask(question);
+    if (result) {
+      router.push(`/search?q=${encodeURIComponent(question)}`);
     }
-    setAsking(false);
   };
 
   const displayStats = [

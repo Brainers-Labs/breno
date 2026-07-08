@@ -15,6 +15,9 @@ const (
 	MetricRAGQuery       = "rag_query"
 	MetricLLMTokens      = "llm_tokens"
 	MetricDocumentIngest = "document_ingest"
+	MetricAgentRun       = "agent_run"
+	MetricWorkflowRun    = "workflow_run"
+	MetricConnectorSync  = "connector_sync"
 )
 
 type Service struct {

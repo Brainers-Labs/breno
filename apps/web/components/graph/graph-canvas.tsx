@@ -11,7 +11,7 @@ import ReactFlow, {
   Node,
 } from 'reactflow';
 import 'reactflow/dist/style.css';
-import { useGraph, NodeData, EdgeData } from '@/context/GraphContext';
+import { useGraph, NodeData, EdgeData } from '@/contexts/graph-context';
 import { applyLayout } from '@/services/layout_service';
 import { getEntityStyle } from '@/styles/entity_theme';
 
@@ -32,8 +32,9 @@ export const GraphCanvas: React.FC = () => {
   const [nodes, setNodes, onNodesChange] = useNodesState([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
   const [loading, setLoading] = useState(true);
+  const [expanding, setExpanding] = useState(false);
 
-  // Fetch initial graph
+  // Fetch initial graph (capped — large graphs grow via Expand, not one pull)
   useEffect(() => {
     fetch('/api/graph?limit=200')
       .then(res => res.json())
@@ -46,6 +47,30 @@ export const GraphCanvas: React.FC = () => {
       })
       .catch(() => setLoading(false));
   }, []);
+
+  // Expand the selected node's neighborhood via /graph/subgraph and merge it
+  // into the canvas — the pagination path for graphs beyond the initial cap.
+  const expandNeighborhood = useCallback(() => {
+    if (!selectedNode) return;
+    setExpanding(true);
+    fetch(`/api/graph/subgraph?id=${encodeURIComponent(selectedNode.id)}&depth=2`)
+      .then(res => res.json())
+      .then(json => {
+        if (!json.success || !json.data) return;
+        const newNodes: NodeData[] = json.data.nodes || [];
+        const newEdges: EdgeData[] = json.data.edges || [];
+        setRawNodes(prev => {
+          const seen = new Set(prev.map(n => n.id));
+          return [...prev, ...newNodes.filter(n => !seen.has(n.id))];
+        });
+        setRawEdges(prev => {
+          const seen = new Set(prev.map(e => e.id));
+          return [...prev, ...newEdges.filter(e => !seen.has(e.id))];
+        });
+      })
+      .catch(() => {})
+      .finally(() => setExpanding(false));
+  }, [selectedNode]);
 
   // Map and Apply layout & filtering
   useEffect(() => {
@@ -159,6 +184,15 @@ export const GraphCanvas: React.FC = () => {
             {layout}
           </button>
         ))}
+        {selectedNode && (
+          <button
+            onClick={expandNeighborhood}
+            disabled={expanding}
+            className="px-3 py-1.5 rounded-lg text-xs font-semibold uppercase tracking-wider transition bg-emerald-900/60 hover:bg-emerald-800/60 text-emerald-300 border border-emerald-700/50 disabled:opacity-50"
+          >
+            {expanding ? 'Expanding…' : 'Expand ×2'}
+          </button>
+        )}
       </div>
 
       <ReactFlow

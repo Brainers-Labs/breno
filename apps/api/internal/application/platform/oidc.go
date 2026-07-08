@@ -29,6 +29,16 @@ type TokenVerifier interface {
 // checked by go-oidc).
 type OIDCAuthenticator struct {
 	verifier *oidc.IDTokenVerifier
+	front    OIDCFrontChannel
+}
+
+// OIDCFrontChannel is the non-secret configuration a browser needs to start
+// the SSO front-channel flow (redirect to the IdP and return with an ID
+// token). Everything here is public by design — no client secret exists.
+type OIDCFrontChannel struct {
+	Issuer                string `json:"issuer"`
+	ClientID              string `json:"client_id"`
+	AuthorizationEndpoint string `json:"authorization_endpoint"`
 }
 
 // NewOIDCAuthenticator performs OIDC discovery against the issuer and returns
@@ -44,7 +54,17 @@ func NewOIDCAuthenticator(ctx context.Context, issuer, clientID string) (*OIDCAu
 	}
 	return &OIDCAuthenticator{
 		verifier: provider.Verifier(&oidc.Config{ClientID: clientID}),
+		front: OIDCFrontChannel{
+			Issuer:                issuer,
+			ClientID:              clientID,
+			AuthorizationEndpoint: provider.Endpoint().AuthURL,
+		},
 	}, nil
+}
+
+// FrontChannel returns the public IdP config discovered from the issuer.
+func (a *OIDCAuthenticator) FrontChannel() OIDCFrontChannel {
+	return a.front
 }
 
 // Verify checks the token's signature/issuer/audience/expiry and returns its

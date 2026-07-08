@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { useGraph } from '@/context/GraphContext';
+import { useGraph } from '@/contexts/graph-context';
 import { X, FileText, ChevronRight } from 'lucide-react';
 
 interface Evidence {
@@ -17,13 +17,37 @@ interface Evidence {
   created_at: string;
 }
 
+interface BlastRadius {
+  node_id: string;
+  direct_impact_count: number;
+  indirect_impact: number;
+  affected_employees: string[];
+  affected_processes: string[];
+  affected_policies: string[];
+  affected_decisions: string[];
+  affected_customers: string[];
+}
+
 export function DetailsPanel() {
   const { selectedNode, setSelectedNode, selectedEdge, setSelectedEdge } = useGraph();
   const [evidence, setEvidence] = useState<Evidence[]>([]);
   const [activeTab, setActiveTab] = useState<'info' | 'evidence'>('info');
   const [loading, setLoading] = useState(false);
+  const [blast, setBlast] = useState<BlastRadius | null>(null);
+  const [blastLoading, setBlastLoading] = useState(false);
+
+  const loadBlastRadius = () => {
+    if (!selectedNode) return;
+    setBlastLoading(true);
+    fetch(`/api/graph/blast-radius/${selectedNode.id}`)
+      .then(res => res.json())
+      .then(json => setBlast(json.data ?? null))
+      .catch(() => setBlast(null))
+      .finally(() => setBlastLoading(false));
+  };
 
   useEffect(() => {
+    setBlast(null); // impact is per-node; recompute on demand
     if (!selectedNode) {
       setEvidence([]);
       return;
@@ -106,6 +130,45 @@ export function DetailsPanel() {
                     <span className="text-xs text-slate-500 font-medium block">Documents</span>
                     <span className="text-lg font-bold text-slate-200">{selectedNode.doc_count}</span>
                   </div>
+                </div>
+
+                {/* Blast radius: what breaks if this entity changes (G7 twin) */}
+                <div className="border-t border-slate-800 pt-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs text-slate-500 font-medium">Change impact</span>
+                    <button
+                      onClick={loadBlastRadius}
+                      disabled={blastLoading}
+                      className="px-2.5 py-1 rounded-lg border border-amber-500/40 text-[10px] font-bold text-amber-400 hover:bg-amber-500/10 disabled:opacity-40 transition"
+                    >
+                      {blastLoading ? 'Computing…' : 'Compute blast radius'}
+                    </button>
+                  </div>
+                  {blast && (
+                    <div className="space-y-2">
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="bg-slate-950/40 p-3 rounded-lg border border-slate-800/40">
+                          <span className="text-xs text-slate-500 font-medium block">Direct impact</span>
+                          <span className="text-lg font-bold text-amber-400">{blast.direct_impact_count}</span>
+                        </div>
+                        <div className="bg-slate-950/40 p-3 rounded-lg border border-slate-800/40">
+                          <span className="text-xs text-slate-500 font-medium block">Indirect</span>
+                          <span className="text-lg font-bold text-amber-400">{blast.indirect_impact}</span>
+                        </div>
+                      </div>
+                      {([
+                        ['Processes', blast.affected_processes],
+                        ['Policies', blast.affected_policies],
+                        ['People', blast.affected_employees],
+                        ['Decisions', blast.affected_decisions],
+                        ['Customers', blast.affected_customers],
+                      ] as [string, string[]][]).filter(([, v]) => v && v.length > 0).map(([label, values]) => (
+                        <div key={label} className="text-[11px] text-slate-500">
+                          <span className="font-semibold text-slate-400">{label}:</span> {values.slice(0, 5).join(', ')}{values.length > 5 ? ` +${values.length - 5} more` : ''}
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <div className="border-t border-slate-800 pt-4 text-xs text-slate-500 space-y-2">

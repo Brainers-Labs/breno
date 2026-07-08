@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
+	"strings"
 	"time"
 
 	"company-brain/api/internal/infrastructure/database/postgres"
@@ -15,20 +17,35 @@ import (
 )
 
 type AuthService struct {
-	pg     *postgres.Client
-	jwt    *security.JWTProvider
-	hasher *security.PasswordHasher
-	oidc   TokenVerifier
+	pg          *postgres.Client
+	jwt         *security.JWTProvider
+	hasher      *security.PasswordHasher
+	oidc        TokenVerifier
+	oidcFront   *OIDCFrontChannel
+	resetSender PasswordResetSender
+	log         *slog.Logger
 }
 
 func NewAuthService(pg *postgres.Client, jwt *security.JWTProvider, hasher *security.PasswordHasher) *AuthService {
-	return &AuthService{pg: pg, jwt: jwt, hasher: hasher}
+	return &AuthService{pg: pg, jwt: jwt, hasher: hasher, log: slog.Default()}
 }
 
 // SetOIDCVerifier enables SSO login. When unset, LoginWithOIDC returns an
 // error rather than accepting any token.
 func (s *AuthService) SetOIDCVerifier(v TokenVerifier) {
 	s.oidc = v
+}
+
+// SetOIDCFrontChannel publishes the IdP's public config so the login page
+// can start the front-channel flow.
+func (s *AuthService) SetOIDCFrontChannel(f OIDCFrontChannel) {
+	s.oidcFront = &f
+}
+
+// OIDCFrontChannelConfig returns the public SSO config, or nil when SSO is
+// not configured.
+func (s *AuthService) OIDCFrontChannelConfig() *OIDCFrontChannel {
+	return s.oidcFront
 }
 
 // issueSession creates a session row and access/refresh tokens for an
@@ -114,6 +131,66 @@ type LoginResult struct {
 	UserID       uuid.UUID `json:"user_id"`
 	OrgID        uuid.UUID `json:"org_id"`
 	Role         string    `json:"role"`
+}
+
+// ErrEmailTaken is returned by Register when the email already exists.
+var ErrEmailTaken = errors.New("an account with this email already exists")
+
+// Register performs self-serve tenant signup: it creates a new organization,
+// the first user as its Admin (bcrypt-hashed password), the membership, and
+// then issues a session — so the caller is logged in immediately. Email
+// uniqueness is enforced by the users table; a collision maps to ErrEmailTaken.
+func (s *AuthService) Register(ctx context.Context, email, name, password, orgName, device, browser, os, ip, country string) (*LoginResult, error) {
+	hash, err := s.hasher.HashPassword(password)
+	if err != nil {
+		return nil, fmt.Errorf("failed to hash password: %w", err)
+	}
+
+	tx, err := s.pg.Pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+
+	// Reject a duplicate email before creating an org we'd have to roll back.
+	var exists bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE email = $1 AND deleted_at IS NULL)`, email).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if exists {
+		return nil, ErrEmailTaken
+	}
+
+	var orgID uuid.UUID
+	if err := tx.QueryRow(ctx, `INSERT INTO organizations (name) VALUES ($1) RETURNING id`, orgName).Scan(&orgID); err != nil {
+		return nil, fmt.Errorf("failed to create organization: %w", err)
+	}
+
+	var userID uuid.UUID
+	if err := tx.QueryRow(ctx, `
+		INSERT INTO users (email, name, password_hash, status)
+		VALUES ($1, $2, $3, 'active')
+		RETURNING id`, email, name, hash).Scan(&userID); err != nil {
+		return nil, fmt.Errorf("failed to create user: %w", err)
+	}
+
+	// First user of a self-serve org is its Admin.
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO organization_members (org_id, user_id, role)
+		VALUES ($1, $2, 'Admin')`, orgID, userID); err != nil {
+		return nil, fmt.Errorf("failed to create membership: %w", err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+
+	res, err := s.issueSession(ctx, userID, orgID, "Admin", device, browser, os, ip, country)
+	if err != nil {
+		return nil, err
+	}
+	s.logAuthEvent(ctx, userID, email, "Registration Success", ip, device)
+	return res, nil
 }
 
 func (s *AuthService) Login(ctx context.Context, email, password, device, browser, os, ip, country string) (*LoginResult, error) {
@@ -235,6 +312,98 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken, device, browser
 		OrgID:        orgID,
 		Role:         role,
 	}, nil
+}
+
+// PasswordResetSender delivers a reset token to a user (email, etc.). Kept as
+// an interface so the auth service does not depend on an email provider; when
+// none is wired, RequestPasswordReset logs the token (dev) instead of sending.
+type PasswordResetSender interface {
+	SendPasswordReset(ctx context.Context, email, rawToken string) error
+}
+
+// SetPasswordResetSender wires the delivery channel for reset tokens.
+func (s *AuthService) SetPasswordResetSender(sender PasswordResetSender) { s.resetSender = sender }
+
+const passwordResetTTL = time.Hour
+
+// RequestPasswordReset issues a single-use reset token for the account with the
+// given email and hands it to the configured sender. To avoid user
+// enumeration it returns nil whether or not the email exists; only a hash of
+// the token is stored.
+func (s *AuthService) RequestPasswordReset(ctx context.Context, email, ip, device string) error {
+	email = strings.ToLower(strings.TrimSpace(email))
+	var userID uuid.UUID
+	err := s.pg.Pool.QueryRow(ctx, `SELECT id FROM users WHERE email = $1 AND deleted_at IS NULL AND status = 'active'`, email).Scan(&userID)
+	if err != nil {
+		// Unknown/inactive email — succeed silently (no enumeration).
+		return nil
+	}
+
+	rawToken := uuid.NewString() + uuid.NewString()
+	sum := sha256.Sum256([]byte(rawToken))
+	tokenHash := hex.EncodeToString(sum[:])
+
+	if _, err := s.pg.Pool.Exec(ctx, `
+		INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
+		VALUES ($1, $2, $3)`, userID, tokenHash, time.Now().Add(passwordResetTTL)); err != nil {
+		return fmt.Errorf("failed to store reset token: %w", err)
+	}
+
+	s.logAuthEvent(ctx, userID, email, "Password Reset Requested", ip, device)
+
+	if s.resetSender != nil {
+		return s.resetSender.SendPasswordReset(ctx, email, rawToken)
+	}
+	// No sender configured (dev): surface the token in logs so the flow is
+	// exercisable without an email provider. Never do this in production.
+	if s.log != nil {
+		s.log.Warn("password reset token issued but no sender configured; logging token for dev only",
+			"email", email, "reset_token", rawToken)
+	}
+	return nil
+}
+
+// ErrInvalidResetToken is returned when a reset token is unknown, expired, or
+// already used.
+var ErrInvalidResetToken = errors.New("invalid or expired reset token")
+
+// ResetPassword consumes a reset token and sets a new bcrypt password. The
+// token is single-use; all of the user's sessions are revoked on success.
+func (s *AuthService) ResetPassword(ctx context.Context, rawToken, newPassword string) error {
+	sum := sha256.Sum256([]byte(rawToken))
+	tokenHash := hex.EncodeToString(sum[:])
+
+	tx, err := s.pg.Pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	var id, userID uuid.UUID
+	err = tx.QueryRow(ctx, `
+		SELECT id, user_id FROM password_reset_tokens
+		WHERE token_hash = $1 AND used_at IS NULL AND expires_at > NOW()`, tokenHash).Scan(&id, &userID)
+	if err != nil {
+		return ErrInvalidResetToken
+	}
+
+	hash, err := s.hasher.HashPassword(newPassword)
+	if err != nil {
+		return fmt.Errorf("failed to hash password: %w", err)
+	}
+
+	if _, err := tx.Exec(ctx, `UPDATE users SET password_hash = $1, updated_at = NOW() WHERE id = $2`, hash, userID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE password_reset_tokens SET used_at = NOW() WHERE id = $1`, id); err != nil {
+		return err
+	}
+	// Revoke existing sessions so a leaked session can't survive a reset.
+	if _, err := tx.Exec(ctx, `UPDATE sessions SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL`, userID); err != nil {
+		return err
+	}
+
+	return tx.Commit(ctx)
 }
 
 func (s *AuthService) Logout(ctx context.Context, sessionID uuid.UUID) error {
@@ -376,6 +545,20 @@ func (s *UserService) GetUser(ctx context.Context, userID, orgID uuid.UUID) (*Us
 		return nil, err
 	}
 	return &u, nil
+}
+
+// UpdateProfile lets a user edit their own display name. Scoped to (user, org)
+// so it can only touch the caller's own membership row.
+func (s *UserService) UpdateProfile(ctx context.Context, userID, orgID uuid.UUID, name string) (*UserDTO, error) {
+	_, err := s.pg.Pool.Exec(ctx, `
+		UPDATE users SET name = $1, updated_at = NOW()
+		WHERE id = $2 AND deleted_at IS NULL
+		  AND EXISTS (SELECT 1 FROM organization_members om WHERE om.user_id = $2 AND om.org_id = $3 AND om.deleted_at IS NULL)`,
+		name, userID, orgID)
+	if err != nil {
+		return nil, err
+	}
+	return s.GetUser(ctx, userID, orgID)
 }
 
 // GetUserByEmail resolves an org-scoped user by email (SCIM filter support).

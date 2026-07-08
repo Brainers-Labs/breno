@@ -30,10 +30,17 @@ type taskJob struct {
 	agent  domain.Agent
 }
 
+// Meter records per-org usage for billing (H5.4). Narrow interface so this
+// package takes no dependency on the metering package.
+type Meter interface {
+	Record(ctx context.Context, orgID, metric string, quantity int64)
+}
+
 type Orchestrator struct {
 	repo     domain.Repository
 	registry *AgentRegistry
 	memory   *memoryApp.MemoryEngine
+	meter    Meter
 
 	jobs    chan taskJob
 	workers int
@@ -41,6 +48,9 @@ type Orchestrator struct {
 	stop    chan struct{}
 	once    sync.Once
 }
+
+// SetMeter enables usage metering of agent task submissions.
+func (o *Orchestrator) SetMeter(m Meter) { o.meter = m }
 
 func NewOrchestrator(repo domain.Repository, registry *AgentRegistry, memory *memoryApp.MemoryEngine) *Orchestrator {
 	o := &Orchestrator{
@@ -118,6 +128,9 @@ func (o *Orchestrator) SubmitTask(ctx context.Context, orgID uuid.UUID, agentNam
 	select {
 	case o.jobs <- taskJob{taskID: t.ID, orgID: orgID, agent: agent}:
 		metrics.SetAgentQueueDepth(len(o.jobs))
+		if o.meter != nil {
+			o.meter.Record(ctx, orgID.String(), "agent_run", 1)
+		}
 	default:
 		metrics.CountAgentTaskRejected()
 		t.Status = domain.StatusFailed

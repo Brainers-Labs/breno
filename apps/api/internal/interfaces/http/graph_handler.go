@@ -12,7 +12,6 @@ import (
 	"company-brain/api/internal/domain/graph"
 	"company-brain/api/internal/shared/response"
 	"github.com/go-chi/chi/v5"
-	"github.com/google/uuid"
 )
 
 type GraphHandler struct {
@@ -357,11 +356,11 @@ func (h *GraphHandler) GetGDSRunMetrics(w http.ResponseWriter, r *http.Request) 
 }
 
 func (h *GraphHandler) GetGraphHealth(w http.ResponseWriter, r *http.Request) {
-	orgIDStr := r.URL.Query().Get("org_id")
-	if orgIDStr == "" {
-		orgIDStr = "00000000-0000-0000-0000-000000000001"
+	orgID, ok := orgUUIDFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "authenticated organization required", nil)
+		return
 	}
-	orgID := uuid.MustParse(orgIDStr)
 
 	res, err := h.twinSvc.CalculateHealthScore(r.Context(), orgID)
 	if err != nil {

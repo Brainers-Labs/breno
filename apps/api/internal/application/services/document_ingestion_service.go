@@ -20,6 +20,12 @@ import (
 	"github.com/google/uuid"
 )
 
+// Meter records per-org usage for billing (H5.4). Kept as a narrow interface
+// so this package takes no dependency on the metering package.
+type Meter interface {
+	Record(ctx context.Context, orgID, metric string, quantity int64)
+}
+
 // DocumentIngestionService orchestrates the full document acquisition pipeline.
 // It delegates each responsibility to a focused sub-service.
 type DocumentIngestionService struct {
@@ -32,8 +38,12 @@ type DocumentIngestionService struct {
 	extractorReg  extractor.Registry
 	storageSvc    storage.Storage
 	scanner       security.Scanner
+	meter         Meter
 	log           *slog.Logger
 }
+
+// SetMeter enables usage metering on the ingestion path.
+func (s *DocumentIngestionService) SetMeter(m Meter) { s.meter = m }
 
 func NewDocumentIngestionService(
 	docRepo repositories.DocumentRepository,
@@ -192,7 +202,7 @@ func (s *DocumentIngestionService) Ingest(ctx context.Context, source sources.Do
 	// 13. Create processing job — INGESTION BOUNDARY
 	// AI extraction, knowledge graph construction, and RAG search start in Phase 2.7.
 	// This service stops here and only creates the queued job record.
-	job, err := s.jobSvc.Create(ctx, docID)
+	job, err := s.jobSvc.Create(ctx, docID, req.OrgID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create processing job: %w", err)
 	}
@@ -202,6 +212,12 @@ func (s *DocumentIngestionService) Ingest(ctx context.Context, source sources.Do
 	doc.UpdatedAt = time.Now()
 	if err := s.docRepo.Update(ctx, doc); err != nil {
 		s.log.Warn("failed to update document status to queued", "doc_id", docID, "error", err)
+	}
+
+	// Meter one billable ingestion for the org (best-effort, never fails the
+	// request).
+	if s.meter != nil {
+		s.meter.Record(ctx, req.OrgID, "document_ingest", 1)
 	}
 
 	s.log.Info("ingestion completed",

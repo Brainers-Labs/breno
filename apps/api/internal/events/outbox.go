@@ -156,8 +156,28 @@ func (d *OutboxDispatcher) dispatchBatch(ctx context.Context, conn *pgx.Conn) {
 	for _, p := range batch {
 		if err := d.sink.DeliverSync(ctx, p.event); err != nil {
 			_, _ = conn.Exec(ctx, `UPDATE event_outbox SET attempts = attempts + 1, last_error = $2 WHERE id = $1`, p.id, err.Error())
+			// Terminal: once the retry budget is exhausted, move the event to
+			// the DLQ exactly once (not on every attempt) so it stops blocking
+			// and is visible for manual inspection/replay.
+			if p.attempts+1 >= d.maxAttempts {
+				d.forwardToDLQ(ctx, conn, p.event, err)
+			}
 			continue
 		}
 		_, _ = conn.Exec(ctx, `UPDATE event_outbox SET dispatched_at = NOW() WHERE id = $1`, p.id)
+	}
+}
+
+// forwardToDLQ records a permanently-failed outbox event in the DLQ. It is
+// idempotent on (event_id) so a race between replicas cannot double-insert.
+func (d *OutboxDispatcher) forwardToDLQ(ctx context.Context, conn *pgx.Conn, event *CloudEvent, cause error) {
+	payload, _ := json.Marshal(event.Data)
+	_, err := conn.Exec(ctx, `
+		INSERT INTO event_dlq (org_id, event_id, event_type, payload, error_message)
+		VALUES ($1, $2, $3, $4, $5)
+		ON CONFLICT (event_id) DO NOTHING`,
+		event.OrgID, uuid.MustParse(event.ID), event.Type, payload, cause.Error())
+	if err != nil {
+		d.log.Error("outbox: failed to write DLQ", "event_id", event.ID, "error", err)
 	}
 }

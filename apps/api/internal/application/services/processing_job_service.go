@@ -23,12 +23,15 @@ func NewProcessingJobService(jobRepo repositories.ProcessingJobRepository) *Proc
 	return &ProcessingJobService{jobRepo: jobRepo}
 }
 
-// Create inserts a new QUEUED processing job record linked to the given document
-func (s *ProcessingJobService) Create(ctx context.Context, documentID string) (*entities.ProcessingJob, error) {
+// Create inserts a new QUEUED processing job record linked to the given
+// document. orgID stamps the owning tenant so the background worker can engage
+// Row-Level Security before touching evidence/documents (see migration 029).
+func (s *ProcessingJobService) Create(ctx context.Context, documentID, orgID string) (*entities.ProcessingJob, error) {
 	now := time.Now()
 	job := &entities.ProcessingJob{
 		ID:        uuid.New().String(),
 		DocID:     documentID,
+		OrgID:     orgID,
 		Status:    "queued",
 		WorkerID:  "",
 		CreatedAt: now,

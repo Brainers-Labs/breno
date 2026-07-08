@@ -2,6 +2,7 @@ package http
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 
@@ -54,6 +55,71 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, http.StatusOK, result, nil)
 }
 
+type RegisterRequest struct {
+	Email            string `json:"email"`
+	Name             string `json:"name"`
+	Password         string `json:"password"`
+	OrganizationName string `json:"organization_name"`
+}
+
+// Register performs self-serve signup: a new organization plus its first
+// (Admin) user, returning a session so the client is immediately logged in.
+func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
+	var req RegisterRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid registration payload", nil)
+		return
+	}
+
+	req.Email = strings.TrimSpace(strings.ToLower(req.Email))
+	req.Name = strings.TrimSpace(req.Name)
+	if req.Email == "" || !strings.Contains(req.Email, "@") {
+		response.Error(w, http.StatusBadRequest, "INVALID_EMAIL", "a valid email is required", nil)
+		return
+	}
+	if len(req.Password) < 8 {
+		response.Error(w, http.StatusBadRequest, "WEAK_PASSWORD", "password must be at least 8 characters", nil)
+		return
+	}
+	if req.Name == "" {
+		req.Name = req.Email
+	}
+	if strings.TrimSpace(req.OrganizationName) == "" {
+		req.OrganizationName = req.Name + "'s Organization"
+	}
+
+	device := r.Header.Get("User-Agent")
+	ip := r.RemoteAddr
+	result, err := h.authSvc.Register(r.Context(), req.Email, req.Name, req.Password, req.OrganizationName, device, "", "", ip, "")
+	if err != nil {
+		if errors.Is(err, platform.ErrEmailTaken) {
+			response.Error(w, http.StatusConflict, "EMAIL_TAKEN", err.Error(), nil)
+			return
+		}
+		response.Error(w, http.StatusInternalServerError, "REGISTRATION_FAILED", "could not complete registration", nil)
+		return
+	}
+
+	response.JSON(w, http.StatusCreated, result, nil)
+}
+
+// OIDCConfig serves the public SSO configuration (issuer, client id,
+// authorization endpoint) the login page needs to start the front-channel
+// flow. enabled:false when SSO is not configured — nothing here is secret.
+func (h *AuthHandler) OIDCConfig(w http.ResponseWriter, r *http.Request) {
+	cfg := h.authSvc.OIDCFrontChannelConfig()
+	if cfg == nil {
+		response.JSON(w, http.StatusOK, map[string]interface{}{"enabled": false}, nil)
+		return
+	}
+	response.JSON(w, http.StatusOK, map[string]interface{}{
+		"enabled":                true,
+		"issuer":                 cfg.Issuer,
+		"client_id":              cfg.ClientID,
+		"authorization_endpoint": cfg.AuthorizationEndpoint,
+	}, nil)
+}
+
 // OIDCLoginRequest carries an ID token obtained by the client from the
 // configured identity provider (front-channel auth-code flow completed in
 // the browser).
@@ -77,6 +143,53 @@ func (h *AuthHandler) LoginOIDC(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.JSON(w, http.StatusOK, result, nil)
+}
+
+type ForgotPasswordRequest struct {
+	Email string `json:"email"`
+}
+
+// ForgotPassword issues a single-use reset token. It always returns 200 to
+// avoid revealing whether an email is registered.
+func (h *AuthHandler) ForgotPassword(w http.ResponseWriter, r *http.Request) {
+	var req ForgotPasswordRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.Email) == "" {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "email is required", nil)
+		return
+	}
+	_ = h.authSvc.RequestPasswordReset(r.Context(), req.Email, r.RemoteAddr, r.Header.Get("User-Agent"))
+	response.JSON(w, http.StatusOK, map[string]string{"message": "If the email is registered, a reset link has been sent."}, nil)
+}
+
+type ResetPasswordRequest struct {
+	Token    string `json:"token"`
+	Password string `json:"password"`
+}
+
+// ResetPassword consumes a reset token and sets a new password.
+func (h *AuthHandler) ResetPassword(w http.ResponseWriter, r *http.Request) {
+	var req ResetPasswordRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid payload", nil)
+		return
+	}
+	if strings.TrimSpace(req.Token) == "" {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "token is required", nil)
+		return
+	}
+	if len(req.Password) < 8 {
+		response.Error(w, http.StatusBadRequest, "WEAK_PASSWORD", "password must be at least 8 characters", nil)
+		return
+	}
+	if err := h.authSvc.ResetPassword(r.Context(), req.Token, req.Password); err != nil {
+		if errors.Is(err, platform.ErrInvalidResetToken) {
+			response.Error(w, http.StatusBadRequest, "INVALID_TOKEN", err.Error(), nil)
+			return
+		}
+		response.Error(w, http.StatusInternalServerError, "RESET_FAILED", "could not reset password", nil)
+		return
+	}
+	response.JSON(w, http.StatusOK, map[string]string{"message": "Password updated. Please sign in."}, nil)
 }
 
 type RefreshRequest struct {

@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
-import { GraphProvider, useGraph } from '@/context/GraphContext';
+import { GraphProvider, useGraph } from '@/contexts/graph-context';
 import dynamic from 'next/dynamic';
 
 const GraphCanvas = dynamic(() => import('@/components/graph/graph-canvas'), {

@@ -14,20 +14,30 @@ import (
 )
 
 func testDB(t *testing.T) *postgres.Client {
+	// When TEST_PG_DSN is set (CI), the database is provided on purpose: an
+	// unreachable DB is a real failure, not a reason to skip — skipping here is
+	// how a red suite masquerades as green. Only skip when no DSN is configured
+	// (local dev without a test database).
 	dsn := os.Getenv("TEST_PG_DSN")
+	required := dsn != ""
 	if dsn == "" {
 		dsn = "postgres://postgres:postgres@localhost:5432/company_brain_dev"
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
+	fail := t.Skipf
+	if required {
+		fail = t.Fatalf
+	}
+
 	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil {
-		t.Skipf("Postgres DSN not available: %v", err)
+		fail("Postgres DSN not available: %v", err)
 	}
 
 	if err := pool.Ping(ctx); err != nil {
-		t.Skipf("Postgres DB not reachable: %v", err)
+		fail("Postgres DB not reachable: %v", err)
 	}
 
 	return &postgres.Client{Pool: pool}
@@ -109,7 +119,14 @@ func TestTrustEngine_GroundingAuditAndAlerts(t *testing.T) {
 func TestTrustEngine_ConflictDetection(t *testing.T) {
 	db := testDB(t)
 	engine := NewTrustEngine(db, nil, nil)
-	ctx := context.Background()
+	// Conflicts are tenant-scoped (migration 032): an org-less context fails
+	// closed, so the test binds one the way the auth middleware does.
+	orgID := uuid.New()
+	ctx := postgres.WithOrgID(context.Background(), orgID)
+	t.Cleanup(func() {
+		_, _ = db.Pool.Exec(context.Background(), "DELETE FROM knowledge_conflicts WHERE org_id=$1", orgID)
+		_, _ = db.Pool.Exec(context.Background(), "DELETE FROM trust_alerts WHERE org_id=$1", orgID)
+	})
 
 	entityID := "policy-vacation"
 	err := engine.DetectAndLogConflict(ctx, entityID, "policy", "allowance", "20 days", "slack-msg-1", "slack", "30 days", "pdf-doc-1", "pdf")
