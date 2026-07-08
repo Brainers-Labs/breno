@@ -1,21 +1,56 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { KeyRound, Mail, Share2, AlertCircle } from 'lucide-react';
+import { Building2, KeyRound, Mail, Share2, AlertCircle } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/auth-context';
+
+interface SSOConfig {
+  enabled: boolean;
+  client_id?: string;
+  authorization_endpoint?: string;
+}
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [sso, setSso] = useState<SSOConfig | null>(null);
   const router = useRouter();
   const searchParams = useSearchParams();
   const { login } = useAuth();
+
+  // The SSO button appears only when the backend has an IdP configured.
+  useEffect(() => {
+    fetch('/api/auth/oidc/config')
+      .then(r => r.json())
+      .then(d => setSso(d.data ?? null))
+      .catch(() => setSso(null));
+  }, []);
+
+  const startSSO = () => {
+    if (!sso?.enabled || !sso.authorization_endpoint || !sso.client_id) return;
+    // Implicit id_token flow: state guards the round trip; the backend
+    // verifies the token's signature/issuer/audience/expiry on exchange.
+    const state = crypto.randomUUID();
+    const nonce = crypto.randomUUID();
+    sessionStorage.setItem('oidc_state', state);
+    sessionStorage.setItem('oidc_nonce', nonce);
+    const params = new URLSearchParams({
+      response_type: 'id_token',
+      response_mode: 'fragment',
+      client_id: sso.client_id,
+      redirect_uri: `${window.location.origin}/oidc/callback`,
+      scope: 'openid email profile',
+      state,
+      nonce,
+    });
+    window.location.href = `${sso.authorization_endpoint}?${params.toString()}`;
+  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -81,15 +116,33 @@ export default function LoginPage() {
           </Link>
         </div>
 
-        <Button 
-          variant="primary" 
-          type="submit" 
-          disabled={loading} 
+        <Button
+          variant="primary"
+          type="submit"
+          disabled={loading}
           className="w-full justify-center bg-indigo-600 hover:bg-indigo-500 text-white font-bold"
         >
           {loading ? 'Authenticating...' : 'Sign In'}
         </Button>
       </form>
+
+      {sso?.enabled && (
+        <>
+          <div className="flex items-center gap-3">
+            <div className="flex-1 h-px bg-slate-800" />
+            <span className="text-[10px] uppercase font-bold tracking-wider text-slate-600">or</span>
+            <div className="flex-1 h-px bg-slate-800" />
+          </div>
+          <Button
+            type="button"
+            onClick={startSSO}
+            className="w-full justify-center gap-2 border border-slate-700 text-slate-300 hover:bg-slate-800/60 font-bold"
+          >
+            <Building2 size={16} />
+            Sign in with SSO
+          </Button>
+        </>
+      )}
 
       <p className="text-xs text-center text-slate-500">
         Don't have an account?{' '}

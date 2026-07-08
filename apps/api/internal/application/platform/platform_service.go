@@ -21,6 +21,7 @@ type AuthService struct {
 	jwt         *security.JWTProvider
 	hasher      *security.PasswordHasher
 	oidc        TokenVerifier
+	oidcFront   *OIDCFrontChannel
 	resetSender PasswordResetSender
 	log         *slog.Logger
 }
@@ -33,6 +34,18 @@ func NewAuthService(pg *postgres.Client, jwt *security.JWTProvider, hasher *secu
 // error rather than accepting any token.
 func (s *AuthService) SetOIDCVerifier(v TokenVerifier) {
 	s.oidc = v
+}
+
+// SetOIDCFrontChannel publishes the IdP's public config so the login page
+// can start the front-channel flow.
+func (s *AuthService) SetOIDCFrontChannel(f OIDCFrontChannel) {
+	s.oidcFront = &f
+}
+
+// OIDCFrontChannelConfig returns the public SSO config, or nil when SSO is
+// not configured.
+func (s *AuthService) OIDCFrontChannelConfig() *OIDCFrontChannel {
+	return s.oidcFront
 }
 
 // issueSession creates a session row and access/refresh tokens for an

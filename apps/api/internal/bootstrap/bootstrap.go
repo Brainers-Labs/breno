@@ -318,6 +318,7 @@ func Run() {
 			os.Exit(1)
 		}
 		authSvc.SetOIDCVerifier(oidcAuth)
+		authSvc.SetOIDCFrontChannel(oidcAuth.FrontChannel())
 		log.Info("SSO enabled via OIDC issuer", slog.String("issuer", issuer))
 	}
 
@@ -517,6 +518,7 @@ func Run() {
 				r.Post("/reset-password", authHandler.ResetPassword)
 				r.Post("/refresh", authHandler.Refresh)
 				r.Post("/oidc/login", authHandler.LoginOIDC)
+				r.Get("/oidc/config", authHandler.OIDCConfig)
 			})
 			r.Group(func(r chi.Router) {
 				r.Use(authMiddleware.Authenticate)

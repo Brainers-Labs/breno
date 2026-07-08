@@ -103,6 +103,23 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, http.StatusCreated, result, nil)
 }
 
+// OIDCConfig serves the public SSO configuration (issuer, client id,
+// authorization endpoint) the login page needs to start the front-channel
+// flow. enabled:false when SSO is not configured — nothing here is secret.
+func (h *AuthHandler) OIDCConfig(w http.ResponseWriter, r *http.Request) {
+	cfg := h.authSvc.OIDCFrontChannelConfig()
+	if cfg == nil {
+		response.JSON(w, http.StatusOK, map[string]interface{}{"enabled": false}, nil)
+		return
+	}
+	response.JSON(w, http.StatusOK, map[string]interface{}{
+		"enabled":                true,
+		"issuer":                 cfg.Issuer,
+		"client_id":              cfg.ClientID,
+		"authorization_endpoint": cfg.AuthorizationEndpoint,
+	}, nil)
+}
+
 // OIDCLoginRequest carries an ID token obtained by the client from the
 // configured identity provider (front-channel auth-code flow completed in
 // the browser).
