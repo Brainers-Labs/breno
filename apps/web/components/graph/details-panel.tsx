@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { useGraph } from '@/context/GraphContext';
+import { useGraph } from '@/contexts/graph-context';
 import { X, FileText, ChevronRight } from 'lucide-react';
 
 interface Evidence {

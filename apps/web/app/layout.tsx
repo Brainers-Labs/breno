@@ -1,6 +1,6 @@
 import "./globals.css";
 import type { Metadata } from "next";
-import { UIProvider } from "../store/ui-context";
+import { UIProvider } from "../contexts/ui-context";
 import { ThemeProvider } from "../components/providers/theme-provider";
 import { AuthProvider } from "../contexts/auth-context";
 

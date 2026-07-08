@@ -11,7 +11,7 @@ import ReactFlow, {
   Node,
 } from 'reactflow';
 import 'reactflow/dist/style.css';
-import { useGraph, NodeData, EdgeData } from '@/context/GraphContext';
+import { useGraph, NodeData, EdgeData } from '@/contexts/graph-context';
 import { applyLayout } from '@/services/layout_service';
 import { getEntityStyle } from '@/styles/entity_theme';
 
