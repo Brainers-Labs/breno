@@ -135,6 +135,16 @@ func (w *statusWriter) WriteHeader(code int) {
 	w.ResponseWriter.WriteHeader(code)
 }
 
+// Flush forwards http.Flusher through the wrapper. Without this, every SSE
+// endpoint (/events/stream, /search/ask/stream) failed its Flusher assertion
+// in a live deployment: this middleware wraps ALL routes, and an embedded
+// ResponseWriter does not satisfy interface type assertions on the wrapper.
+func (w *statusWriter) Flush() {
+	if f, ok := w.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
 // ObserveRAGStage records the latency of one RAG pipeline stage.
 func ObserveRAGStage(stage string, d time.Duration) {
 	ragStageDuration.WithLabelValues(stage).Observe(d.Seconds())
