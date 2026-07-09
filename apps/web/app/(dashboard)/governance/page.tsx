@@ -32,7 +32,9 @@ export default function GovernancePage() {
     // UI gate mirroring the backend's system:manage requirement — the API
     // still enforces it server-side for anyone hitting the route directly.
     const user = getStoredUser();
-    setIsAdmin(!!user && /admin/i.test(user.role || ''));
+    React.startTransition(() => {
+      setIsAdmin(!!user && /admin/i.test(user.role || ''));
+    });
   }, []);
 
   const load = useCallback(() => {
