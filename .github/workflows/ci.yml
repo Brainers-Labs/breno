@@ -161,9 +161,9 @@ jobs:
           npm install --no-save @playwright/test@1.61.1
           npx playwright install --with-deps chromium
 
-      - name: Build
-        run: npm run build
-
+      # The Playwright webServer builds + serves under its own .next-e2e
+      # distDir (playwright.config.ts), so no separate build step is needed —
+      # and the build never collides with a dev server's .next.
       - name: Run E2E smoke
         run: npx playwright test
 
