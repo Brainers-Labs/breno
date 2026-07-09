@@ -17,11 +17,14 @@ export default defineConfig({
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
   ],
   webServer: {
-    // Dedicated port so the smoke never latches onto an unrelated app already
-    // bound to Next's default 3000.
-    command: 'PORT=3100 npm run start',
+    // Build + serve under a dedicated distDir (.next-e2e) so this never
+    // clobbers the `.next` a local `next dev` server (e.g. the docker dev
+    // stack) is using — a shared dir leaves the dev server serving HTML whose
+    // hashed CSS chunks 404 (unstyled page). Dedicated port too, so the smoke
+    // never latches onto an app already bound to Next's default 3000.
+    command: 'NEXT_DIST_DIR=.next-e2e npm run build && NEXT_DIST_DIR=.next-e2e PORT=3100 npm run start',
     url: 'http://localhost:3100/login',
     reuseExistingServer: false,
-    timeout: 120_000,
+    timeout: 180_000,
   },
 });
