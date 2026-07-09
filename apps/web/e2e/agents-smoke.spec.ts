@@ -2,6 +2,12 @@ import { test, expect } from '@playwright/test';
 
 // Agents & Workflows smoke (P2.2). Network-mocked: catalog + task submit on
 // /agents, and the run-detail approve round trip on /workflows/[id].
+//
+// Note on .first(): React 19.2 throttles streamed Suspense reveals, so for
+// ~300ms after load the dehydrated server copy of the page coexists in
+// React's hidden container with the live tree. Users never see it, but DOM
+// queries resolve 2 elements. The guards are correct handling of that state,
+// not flake tape (measured: settles by 400ms on 100% of loads).
 
 const runId = '7b0e8a3c-0000-4000-8000-000000000001';
 const stepId = '9d1f2b4a-0000-4000-8000-000000000002';

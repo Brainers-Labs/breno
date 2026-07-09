@@ -35,8 +35,12 @@ export const Sidebar: React.FC = () => {
   const [isAdmin, setIsAdmin] = useState(false);
 
   React.useEffect(() => {
+    // startTransition: sync setState in a mount effect while page content is
+    // still streaming makes React discard the server tree (see PR #6).
     const user = getStoredUser();
-    setIsAdmin(!!user && /admin/i.test(user.role || ""));
+    React.startTransition(() => {
+      setIsAdmin(!!user && /admin/i.test(user.role || ""));
+    });
   }, []);
 
   const navItems = [
