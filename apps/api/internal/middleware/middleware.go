@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"runtime/debug"
+	"strings"
 	"time"
 
 	"company-brain/api/internal/logger"
@@ -28,6 +29,14 @@ func NewResponseWriterWrapper(w http.ResponseWriter) *ResponseWriterWrapper {
 func (rw *ResponseWriterWrapper) WriteHeader(code int) {
 	rw.StatusCode = code
 	rw.ResponseWriter.WriteHeader(code)
+}
+
+// Flush forwards http.Flusher so SSE responses can stream through the
+// logging wrapper (same requirement as the metrics statusWriter).
+func (rw *ResponseWriterWrapper) Flush() {
+	if f, ok := rw.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
 }
 
 // 1. RequestID Middleware
@@ -114,6 +123,15 @@ func CORS(next http.Handler) http.Handler {
 func Timeout(duration time.Duration) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// SSE endpoints are long-lived by design: a request deadline
+			// would sever the events feed every 30s and cut generation
+			// streams mid-answer. Their lifetime is governed by client
+			// disconnect (request context cancellation) instead.
+			if strings.HasSuffix(r.URL.Path, "/stream") {
+				next.ServeHTTP(w, r)
+				return
+			}
+
 			ctx, cancel := context.WithTimeout(r.Context(), duration)
 			defer cancel()
 
