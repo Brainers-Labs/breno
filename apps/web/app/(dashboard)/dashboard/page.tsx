@@ -29,12 +29,18 @@ export default function DashboardPage() {
       fetch('/api/graph/statistics').then(r => r.json()).catch(() => ({ success: false })),
       fetch('/api/documents').then(r => r.json()).catch(() => ({ success: false })),
     ]).then(([graphData, docData]) => {
-      const entityCount = graphData.success ? (graphData.data?.nodeCount || graphData.data?.total_nodes || 0) : 0;
-      const knowledgeScore = graphData.success ? (graphData.data?.score || 0) : 0;
+      // Field names must match the /graph/statistics contract
+      // (domain/graph.Statistics): total_entities and processing_success_rate.
+      // The old nodeCount/total_nodes/score keys never existed, so these two
+      // tiles were permanently zero regardless of real graph state.
+      const stat = graphData.success ? graphData.data : null;
+      const entityCount = stat?.total_entities ?? 0;
+      // processing_success_rate is a 0–1 ratio; present it as a 0–100 score.
+      const knowledgeScore = (stat?.processing_success_rate ?? 0) * 100;
       const docCount = docData.success ? (docData.data?.length || 0) : 0;
 
       setStats({
-        knowledgeScore: typeof knowledgeScore === 'number' ? knowledgeScore : 0,
+        knowledgeScore,
         extractedEntities: entityCount,
         documentCount: docCount,
         riskCount: 0,
