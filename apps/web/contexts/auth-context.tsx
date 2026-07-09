@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, startTransition, ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { AuthUser, getStoredUser, storeUser, clearUser } from '@/lib/auth';
 
@@ -23,8 +23,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // The token cookie is httpOnly (unreadable from JS); the stored profile is
     // our client-side signal that a session exists. The server (middleware +
     // BFF) enforces the actual token on every request.
-    setUser(getStoredUser());
-    setLoading(false);
+    //
+    // startTransition: this fires right after the shell hydrates, while the
+    // page content may still be streaming into its Suspense boundary. A sync
+    // update above a pending boundary makes React abandon the dehydrated
+    // server tree and client-render it (briefly showing two copies of the
+    // page); a transition lets React keep waiting and adopt the server HTML.
+    startTransition(() => {
+      setUser(getStoredUser());
+      setLoading(false);
+    });
   }, []);
 
   // Silent refresh: the access token hard-expires at 15 minutes, so an active
