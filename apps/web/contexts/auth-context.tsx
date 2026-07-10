@@ -73,7 +73,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           id: data.data.user?.id || data.data.id || '',
           email: data.data.user?.email || email,
           name: data.data.user?.name || data.data.user?.email || email,
-          role: data.data.user?.role || 'Standard User',
+          // The login payload returns role at the top level (data.data.role)
+          // and has no nested user object, so the old data.data.user?.role
+          // always fell through to 'Standard User' — hiding the entire admin
+          // nav (Connectors, Providers, Governance…) from real admins. The
+          // OIDC callback already reads data.role; keep login consistent.
+          role: data.data.user?.role || data.data.role || 'Standard User',
         };
         storeUser(authUser);
         setUser(authUser);
