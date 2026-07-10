@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import UploadZone from '@/components/ui/upload-zone';
+import { DashboardLayout } from '@/components/layout/dashboard-layout';
 
 interface Document {
   id: string;
@@ -122,6 +123,7 @@ export default function DocumentsPage() {
   }, [fetchDocuments]);
 
   return (
+    <DashboardLayout title="Documents">
     <div className="documents-page">
       {/* Page Header */}
       <div className="documents-header">
@@ -222,17 +224,18 @@ export default function DocumentsPage() {
       </div>
 
       <style jsx>{`
-        .documents-page { padding: 32px; max-width: 1200px; }
-        
+        /* Light theme, aligned with the app shell (bg #F8FAFC, slate text). */
+        .documents-page { max-width: 1200px; }
+
         .documents-header {
           display: flex; justify-content: space-between; align-items: flex-start;
           margin-bottom: 32px;
         }
         .documents-title {
-          font-size: 1.75rem; font-weight: 700; color: #f1f5f9; margin: 0 0 8px;
+          font-size: 1.75rem; font-weight: 700; color: #0f172a; margin: 0 0 8px;
         }
         .documents-subtitle { color: #64748b; margin: 0; font-size: 0.9rem; }
-        
+
         .documents-upload-btn {
           display: flex; align-items: center; gap: 8px;
           background: #6366f1; color: white; border: none; border-radius: 12px;
@@ -240,57 +243,58 @@ export default function DocumentsPage() {
           transition: all 0.15s ease; white-space: nowrap;
         }
         .documents-upload-btn:hover { background: #4f46e5; transform: translateY(-1px); }
-        
+
         .documents-upload-panel {
-          background: rgba(15, 23, 42, 0.6); border: 1px solid #1e293b;
+          background: #ffffff; border: 1px solid #e2e8f0;
           border-radius: 20px; padding: 24px; margin-bottom: 24px;
         }
-        
+
         .documents-stats {
           display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px;
         }
         .documents-stat {
-          background: rgba(255,255,255,0.03); border: 1px solid #1e293b;
+          background: #ffffff; border: 1px solid #e2e8f0;
           border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 4px;
         }
-        .documents-stat__value { font-size: 1.75rem; font-weight: 700; color: #f1f5f9; }
-        .documents-stat__label { font-size: 0.8rem; color: #475569; }
-        
+        .documents-stat__value { font-size: 1.75rem; font-weight: 700; color: #0f172a; }
+        .documents-stat__label { font-size: 0.8rem; color: #64748b; }
+
         .documents-list-container {
-          background: rgba(15, 23, 42, 0.4); border: 1px solid #1e293b; border-radius: 20px; overflow: hidden;
+          background: #ffffff; border: 1px solid #e2e8f0; border-radius: 20px; overflow: hidden;
         }
-        
+
         .documents-table__header {
           display: grid; grid-template-columns: 1fr 140px 160px 120px;
-          padding: 14px 24px; background: rgba(255,255,255,0.02);
-          border-bottom: 1px solid #1e293b;
-          font-size: 0.75rem; color: #475569; text-transform: uppercase; letter-spacing: 0.06em;
+          padding: 14px 24px; background: #f8fafc;
+          border-bottom: 1px solid #e2e8f0;
+          font-size: 0.75rem; color: #64748b; text-transform: uppercase; letter-spacing: 0.06em;
           font-weight: 600;
         }
         .documents-table__row {
           display: grid; grid-template-columns: 1fr 140px 160px 120px;
-          padding: 16px 24px; border-bottom: 1px solid #0f172a;
+          padding: 16px 24px; border-bottom: 1px solid #f1f5f9;
           transition: background 0.15s ease; align-items: center;
         }
         .documents-table__row:last-child { border-bottom: none; }
-        .documents-table__row:hover { background: rgba(255,255,255,0.025); }
-        
+        .documents-table__row:hover { background: #f8fafc; }
+
         .documents-table__cell--title { display: flex; align-items: center; gap: 10px; overflow: hidden; }
         .doc-icon { color: #6366f1; flex-shrink: 0; }
-        .doc-title { color: #e2e8f0; font-size: 0.9rem; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .doc-title { color: #334155; font-size: 0.9rem; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .documents-table__cell--hash code { color: #64748b; font-size: 0.8rem; font-family: monospace; }
-        .documents-table__cell--date { color: #475569; font-size: 0.85rem; }
-        
+        .documents-table__cell--date { color: #64748b; font-size: 0.85rem; }
+
         .empty-state {
           padding: 64px 32px; text-align: center; display: flex;
           flex-direction: column; align-items: center; gap: 12px;
         }
-        .empty-state__icon { color: #334155; }
+        .empty-state__icon { color: #cbd5e1; }
         .empty-state__icon--spin svg { animation: spin 1s linear infinite; }
         @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
         .empty-state__text { font-size: 1.1rem; color: #475569; font-weight: 500; margin: 0; }
-        .empty-state__subtext { color: #334155; font-size: 0.85rem; margin: 0; max-width: 360px; }
+        .empty-state__subtext { color: #94a3b8; font-size: 0.85rem; margin: 0; max-width: 360px; }
       `}</style>
     </div>
+    </DashboardLayout>
   );
 }
