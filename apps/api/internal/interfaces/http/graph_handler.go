@@ -370,6 +370,41 @@ func (h *GraphHandler) GetGraphHealth(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, http.StatusOK, res, nil)
 }
 
+// GetEntityDistribution returns the org's entity counts grouped by type for the
+// dashboard's distribution chart.
+func (h *GraphHandler) GetEntityDistribution(w http.ResponseWriter, r *http.Request) {
+	dist, err := h.statsSvc.GetEntityDistribution(r.Context())
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+	if dist == nil {
+		dist = []graph.EntityTypeCount{}
+	}
+	response.JSON(w, http.StatusOK, dist, nil)
+}
+
+// GetGraphHealthHistory returns the org's recent health scores (oldest-first)
+// for the knowledge-health trend chart.
+func (h *GraphHandler) GetGraphHealthHistory(w http.ResponseWriter, r *http.Request) {
+	orgID, ok := orgUUIDFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "authenticated organization required", nil)
+		return
+	}
+
+	limit := h.getQueryInt(r, "limit", 30)
+	history, err := h.twinSvc.GetHealthScoreHistory(r.Context(), orgID, limit)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+	if history == nil {
+		history = []*graph.GraphHealthScore{}
+	}
+	response.JSON(w, http.StatusOK, history, nil)
+}
+
 func (h *GraphHandler) QuerySemanticGraph(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Query string `json:"query"`
