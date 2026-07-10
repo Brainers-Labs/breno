@@ -94,19 +94,21 @@ export const Sidebar: React.FC = () => {
 
   return (
     <aside
-      className={`h-screen border-r border-slate-200/70 bg-surface flex flex-col justify-between p-4 transition-all duration-300 relative z-sidebar ${
-        collapsed ? "w-20" : "w-64"
+      className={`h-screen border-r border-slate-200/70 dark:border-slate-800 bg-surface dark:bg-slate-900 flex flex-col justify-between p-4 transition-all duration-300 relative z-sidebar ${
+        // Below lg the sidebar is always an icon rail so page content keeps its
+        // width on tablets and phones; above lg it honors the manual collapse.
+        collapsed ? "w-20" : "w-20 lg:w-64"
       }`}
     >
       <div className="min-h-0 flex flex-col">
         {/* Logo lockup */}
-        <div className={`flex items-center gap-3 mb-7 px-2 ${collapsed ? "justify-center" : ""}`}>
+        <div className={`flex items-center gap-3 mb-7 px-2 ${collapsed ? "justify-center" : "justify-center lg:justify-start"}`}>
           <div className="h-9 w-9 flex-shrink-0 rounded-xl bg-brand-gradient flex items-center justify-center text-white shadow-primary-glow">
             <Share2 size={18} />
           </div>
           {!collapsed && (
-            <div className="animate-fade-in select-none">
-              <h1 className="text-sm font-extrabold tracking-tight text-slate-900 leading-tight">Company Brain</h1>
+            <div className="hidden lg:block animate-fade-in select-none">
+              <h1 className="text-sm font-extrabold tracking-tight text-slate-900 dark:text-slate-100 leading-tight">Company Brain</h1>
               <span className="text-[10px] font-semibold text-accent uppercase tracking-widest block mt-0.5">
                 Knowledge OS
               </span>
@@ -118,7 +120,7 @@ export const Sidebar: React.FC = () => {
         <nav className="space-y-5 overflow-y-auto custom-scrollbar flex-1 pr-1">
           {navGroups.map((group) => (
             <div key={group.title} className="space-y-1">
-              {!collapsed && <p className="eyebrow px-3 mb-1.5">{group.title}</p>}
+              {!collapsed && <p className="eyebrow px-3 mb-1.5 hidden lg:block">{group.title}</p>}
               {group.items.map((item) => {
                 const Icon = item.icon;
                 const isActive =
@@ -131,15 +133,15 @@ export const Sidebar: React.FC = () => {
                     title={collapsed ? item.label : undefined}
                     className={`group relative flex items-center gap-3 px-3 py-2 rounded-md text-xs font-bold transition-all duration-150 select-none ${
                       isActive
-                        ? "bg-primary-light text-primary"
-                        : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"
-                    } ${collapsed ? "justify-center" : ""}`}
+                        ? "bg-primary-light dark:bg-blue-500/15 text-primary dark:text-blue-300"
+                        : "text-slate-500 hover:bg-slate-50 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                    } ${collapsed ? "justify-center" : "justify-center lg:justify-start"}`}
                   >
                     {isActive && (
                       <span className="absolute left-0 top-1/2 -translate-y-1/2 h-5 w-1 rounded-r-full bg-primary" />
                     )}
                     <Icon size={16} className="flex-shrink-0" />
-                    {!collapsed && <span className="truncate">{item.label}</span>}
+                    {!collapsed && <span className="truncate hidden lg:inline">{item.label}</span>}
                   </Link>
                 );
               })}
@@ -150,22 +152,23 @@ export const Sidebar: React.FC = () => {
 
       {/* Collapse controls & system details footer */}
       <div>
+        {/* The rail is forced below lg, so the manual toggle only applies above it. */}
         <button
           onClick={() => setCollapsed(!collapsed)}
-          className="absolute -right-3 top-10 h-6 w-6 rounded-full bg-white border border-slate-200 shadow-sm flex items-center justify-center text-slate-400 hover:text-slate-600 focus:outline-none transition-colors duration-150"
+          className="hidden lg:flex absolute -right-3 top-10 h-6 w-6 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 focus:outline-none transition-colors duration-150"
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
         >
           {collapsed ? <ChevronRight size={14} /> : <ChevronLeft size={14} />}
         </button>
 
-        <div className={`border-t border-slate-100 pt-4 flex flex-col gap-1.5 text-[10px] text-slate-400 select-none ${
-          collapsed ? "items-center" : ""
+        <div className={`border-t border-slate-100 dark:border-slate-800 pt-4 flex flex-col gap-1.5 text-[10px] text-slate-400 dark:text-slate-500 select-none ${
+          collapsed ? "items-center" : "items-center lg:items-start"
         }`}>
           <div className="flex items-center gap-2">
             <span className="h-1.5 w-1.5 rounded-full bg-success flex-shrink-0"></span>
-            {!collapsed && <span className="font-bold">v1.0.0 Online</span>}
+            {!collapsed && <span className="font-bold hidden lg:inline">v1.0.0 Online</span>}
           </div>
-          {!collapsed && <p className="leading-relaxed">Port 3000</p>}
+          {!collapsed && <p className="leading-relaxed hidden lg:block">Port 3000</p>}
         </div>
       </div>
     </aside>

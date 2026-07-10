@@ -3,6 +3,7 @@
 import React from 'react';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { HealthPoint } from '@/hooks/use-graph-analytics';
+import { useChartTheme } from '@/hooks/use-chart-theme';
 
 interface Props {
   data: HealthPoint[];
@@ -12,6 +13,7 @@ interface Props {
 // HealthTrendChart plots the org's overall health score (0..100) over its
 // recent calculations. Single series, so no legend — the title names it.
 export const HealthTrendChart: React.FC<Props> = ({ data, ariaLabel }) => {
+  const ct = useChartTheme();
   const points = data.map((p) => ({
     label: new Date(p.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
     score: Math.round(p.overallScore),
@@ -25,24 +27,30 @@ export const HealthTrendChart: React.FC<Props> = ({ data, ariaLabel }) => {
       <div style={{ width: '100%', height: 200 }}>
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart data={points} margin={{ top: 8, right: 12, bottom: 4, left: -16 }}>
-            <CartesianGrid vertical={false} stroke="#E2E8F0" strokeDasharray="3 3" />
+            <CartesianGrid vertical={false} stroke={ct.grid} strokeDasharray="3 3" />
             <XAxis
               dataKey="label"
               tickLine={false}
               axisLine={false}
-              tick={{ fontSize: 11, fill: '#94A3B8' }}
+              tick={{ fontSize: 11, fill: ct.axis }}
               minTickGap={24}
             />
             <YAxis
               domain={[0, 100]}
               tickLine={false}
               axisLine={false}
-              tick={{ fontSize: 11, fill: '#94A3B8' }}
+              tick={{ fontSize: 11, fill: ct.axis }}
               width={40}
             />
             <Tooltip
               formatter={(value) => [`${Math.round(Number(value))} / 100`, 'Score']}
-              contentStyle={{ borderRadius: 12, border: '1px solid #E2E8F0', fontSize: 12 }}
+              contentStyle={{
+                borderRadius: 12,
+                border: `1px solid ${ct.tooltipBorder}`,
+                background: ct.tooltipBg,
+                color: ct.tooltipText,
+                fontSize: 12,
+              }}
             />
             <Area
               type="monotone"

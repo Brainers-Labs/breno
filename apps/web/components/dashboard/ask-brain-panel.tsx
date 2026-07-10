@@ -91,13 +91,13 @@ export const AskBrainPanel: React.FC = () => {
         <div className="flex-1 overflow-y-auto custom-scrollbar space-y-4 pr-1">
           {empty ? (
             <div className="h-full flex flex-col justify-center gap-3">
-              <p className="text-xs text-slate-400 font-medium text-center">Try asking</p>
+              <p className="text-xs text-slate-400 dark:text-slate-500 font-medium text-center">Try asking</p>
               <div className="grid gap-2">
                 {STARTERS.map((s) => (
                   <button
                     key={s}
                     onClick={() => send(s)}
-                    className="text-left text-xs bg-slate-50 border border-slate-200 hover:bg-slate-100 hover:border-slate-300 text-slate-600 px-4 py-2.5 rounded-sm transition-all duration-150 font-medium"
+                    className="text-left text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 hover:border-slate-300 text-slate-600 dark:text-slate-300 px-4 py-2.5 rounded-sm transition-all duration-150 font-medium"
                   >
                     &quot;{s}&quot;
                   </button>
@@ -108,7 +108,7 @@ export const AskBrainPanel: React.FC = () => {
             messages.map((msg) => (
               <div key={msg.id} className={`flex gap-3 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                 {msg.role === 'assistant' && (
-                  <div className="h-8 w-8 rounded-full bg-accent-light flex items-center justify-center text-accent flex-shrink-0">
+                  <div className="h-8 w-8 rounded-full bg-accent-light dark:bg-violet-500/15 flex items-center justify-center text-accent dark:text-violet-300 flex-shrink-0">
                     <Bot size={16} />
                   </div>
                 )}
@@ -117,7 +117,7 @@ export const AskBrainPanel: React.FC = () => {
                     className={`px-4 py-3 rounded-2xl text-sm ${
                       msg.role === 'user'
                         ? 'bg-primary text-white rounded-br-md'
-                        : 'bg-slate-100 text-slate-700 rounded-bl-md'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-bl-md'
                     }`}
                   >
                     {msg.content || (msg.streaming ? <TypingDots /> : '')}
@@ -130,7 +130,7 @@ export const AskBrainPanel: React.FC = () => {
                         .map((id) => (
                           <span
                             key={id}
-                            className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-500 bg-white border border-slate-200 px-2 py-0.5 rounded-full"
+                            className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-500 dark:text-slate-400 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded-full"
                           >
                             <FileText size={11} />
                             {id.slice(0, 8)}
@@ -145,7 +145,7 @@ export const AskBrainPanel: React.FC = () => {
                   )}
                 </div>
                 {msg.role === 'user' && (
-                  <div className="h-8 w-8 rounded-full bg-slate-200 flex items-center justify-center text-slate-600 flex-shrink-0 order-2">
+                  <div className="h-8 w-8 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 flex-shrink-0 order-2">
                     <User size={16} />
                   </div>
                 )}
@@ -160,14 +160,14 @@ export const AskBrainPanel: React.FC = () => {
             e.preventDefault();
             send(input);
           }}
-          className="flex gap-2 pt-4 mt-2 border-t border-slate-100"
+          className="flex gap-2 pt-4 mt-2 border-t border-slate-100 dark:border-slate-800"
         >
           <input
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Ask about people, decisions, or projects..."
-            className="flex-1 px-4 py-2.5 rounded-btn border border-neutral-border focus:outline-none focus:border-primary text-sm shadow-sm"
+            className="flex-1 px-4 py-2.5 rounded-btn border border-neutral-border dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:placeholder:text-slate-500 focus:outline-none focus:border-primary text-sm shadow-sm"
             disabled={asking}
           />
           <Button type="submit" variant="primary" loading={asking} disabled={!input.trim() || asking}>

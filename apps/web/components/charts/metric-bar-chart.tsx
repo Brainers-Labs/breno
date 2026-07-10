@@ -10,6 +10,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { useChartTheme } from '@/hooks/use-chart-theme';
 
 export interface MetricDatum {
   name: string;
@@ -35,6 +36,7 @@ interface Props {
 // 0..100 metrics (e.g. graph health sub-metrics). Themed to the app's slate
 // palette; each bar is coloured by health status.
 export const MetricBarChart: React.FC<Props> = ({ data, ariaLabel }) => {
+  const ct = useChartTheme();
   return (
     <figure className="m-0" role="group" aria-label={ariaLabel}>
       <div style={{ width: '100%', height: Math.max(data.length * 44, 120) }}>
@@ -52,14 +54,16 @@ export const MetricBarChart: React.FC<Props> = ({ data, ariaLabel }) => {
               width={140}
               tickLine={false}
               axisLine={false}
-              tick={{ fontSize: 12, fill: '#64748B' }}
+              tick={{ fontSize: 12, fill: ct.axis }}
             />
             <Tooltip
               cursor={{ fill: 'rgba(148,163,184,0.12)' }}
               formatter={(value) => [`${Math.round(Number(value))}%`, 'Score']}
               contentStyle={{
                 borderRadius: 12,
-                border: '1px solid #E2E8F0',
+                border: `1px solid ${ct.tooltipBorder}`,
+                background: ct.tooltipBg,
+                color: ct.tooltipText,
                 fontSize: 12,
                 boxShadow: '0 4px 12px rgba(15,23,42,0.08)',
               }}

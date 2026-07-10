@@ -2,7 +2,7 @@ import React from "react";
 
 export const Footer: React.FC = () => {
   return (
-    <footer className="h-12 border-t border-slate-100 bg-surface px-8 flex items-center justify-between text-[10px] text-slate-400 select-none">
+    <footer className="h-12 border-t border-slate-100 dark:border-slate-800 bg-surface dark:bg-slate-900 px-8 flex items-center justify-between text-[10px] text-slate-400 dark:text-slate-500 select-none">
       <div>
         <span>&copy; 2026 Company Brain Platform</span>
       </div>

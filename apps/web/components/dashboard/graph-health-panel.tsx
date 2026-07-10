@@ -22,7 +22,14 @@ const ScoreRing: React.FC<{ score: number }> = ({ score }) => {
 
   return (
     <svg width="92" height="92" viewBox="0 0 92 92" role="img" aria-label={`Overall graph health ${Math.round(score)} out of 100`}>
-      <circle cx="46" cy="46" r={radius} fill="none" stroke="#E2E8F0" strokeWidth="8" />
+      <circle
+        cx="46"
+        cy="46"
+        r={radius}
+        fill="none"
+        strokeWidth="8"
+        className="stroke-slate-200 dark:stroke-slate-800"
+      />
       <circle
         cx="46"
         cy="46"
@@ -34,10 +41,24 @@ const ScoreRing: React.FC<{ score: number }> = ({ score }) => {
         strokeDasharray={`${dash} ${circumference - dash}`}
         transform="rotate(-90 46 46)"
       />
-      <text x="46" y="44" textAnchor="middle" className="fill-slate-900" fontSize="22" fontWeight="800">
+      <text
+        x="46"
+        y="44"
+        textAnchor="middle"
+        className="fill-slate-900 dark:fill-slate-100"
+        fontSize="22"
+        fontWeight="800"
+      >
         {Math.round(score)}
       </text>
-      <text x="46" y="60" textAnchor="middle" className="fill-slate-400" fontSize="10" fontWeight="600">
+      <text
+        x="46"
+        y="60"
+        textAnchor="middle"
+        className="fill-slate-400 dark:fill-slate-500"
+        fontSize="10"
+        fontWeight="600"
+      >
         / 100
       </text>
     </svg>
@@ -75,14 +96,14 @@ export const GraphHealthPanel: React.FC<Props> = ({ health, loading }) => {
         {loading ? (
           <div className="space-y-3">
             {Array.from({ length: 5 }).map((_, i) => (
-              <div key={i} className="h-6 bg-slate-100 rounded animate-pulse" />
+              <div key={i} className="h-6 bg-slate-100 dark:bg-slate-800 rounded animate-pulse" />
             ))}
           </div>
         ) : hasData ? (
           <div className="flex flex-col sm:flex-row sm:items-center gap-6">
             <div className="flex flex-col items-center gap-1 flex-shrink-0 self-center">
               <ScoreRing score={health!.overallScore} />
-              <span className="text-[11px] text-slate-400 font-medium">Overall</span>
+              <span className="text-[11px] text-slate-400 dark:text-slate-500 font-medium">Overall</span>
             </div>
             {/* w-full keeps the chart's width when the row stacks; min-w-0 stops
                 the flex child from overflowing and starving ResponsiveContainer. */}
