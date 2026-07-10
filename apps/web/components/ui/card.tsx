@@ -9,7 +9,7 @@ export const Card = React.forwardRef<HTMLDivElement, CardProps>(
     return (
       <div
         ref={ref}
-        className={`rounded-lg bg-surface border border-slate-200/70 shadow-card hover:shadow-card-hover transition-shadow duration-200 p-6 overflow-hidden ${
+        className={`rounded-lg bg-surface dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 shadow-card hover:shadow-card-hover transition-shadow duration-200 p-6 overflow-hidden ${
           glass ? "glass-panel" : ""
         } ${className}`}
         {...props}
@@ -36,7 +36,7 @@ export const CardTitle: React.FC<React.HTMLAttributes<HTMLHeadingElement>> = ({
   children,
   ...props
 }) => (
-  <h3 className={`text-base font-bold text-slate-900 tracking-tight ${className}`} {...props}>
+  <h3 className={`text-base font-bold text-slate-900 dark:text-slate-100 tracking-tight ${className}`} {...props}>
     {children}
   </h3>
 );
@@ -46,7 +46,7 @@ export const CardDescription: React.FC<React.HTMLAttributes<HTMLParagraphElement
   children,
   ...props
 }) => (
-  <p className={`text-xs text-slate-400 font-medium ${className}`} {...props}>
+  <p className={`text-xs text-slate-400 dark:text-slate-500 font-medium ${className}`} {...props}>
     {children}
   </p>
 );

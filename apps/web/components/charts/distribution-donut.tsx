@@ -3,6 +3,7 @@
 import React from 'react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 import { DistributionSlice } from '@/hooks/use-graph-analytics';
+import { useChartTheme } from '@/hooks/use-chart-theme';
 
 // Categorical palette (fixed order, colourblind-considered), stable in light
 // and dark. Colour encodes the entity type, never its rank.
@@ -23,6 +24,7 @@ interface Props {
 }
 
 export const DistributionDonut: React.FC<Props> = ({ data, ariaLabel }) => {
+  const ct = useChartTheme();
   const slices = normalize(data);
   const total = slices.reduce((sum, d) => sum + d.count, 0);
   const nf = new Intl.NumberFormat();
@@ -48,13 +50,21 @@ export const DistributionDonut: React.FC<Props> = ({ data, ariaLabel }) => {
             </Pie>
             <Tooltip
               formatter={(value, name) => [nf.format(Math.round(Number(value))), String(name)]}
-              contentStyle={{ borderRadius: 12, border: '1px solid #E2E8F0', fontSize: 12 }}
+              contentStyle={{
+                borderRadius: 12,
+                border: `1px solid ${ct.tooltipBorder}`,
+                background: ct.tooltipBg,
+                color: ct.tooltipText,
+                fontSize: 12,
+              }}
             />
           </PieChart>
         </ResponsiveContainer>
         <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-          <span className="text-2xl font-extrabold text-slate-900 tabular-nums leading-none">{nf.format(total)}</span>
-          <span className="text-[10px] text-slate-400 font-medium mt-0.5">entities</span>
+          <span className="text-2xl font-extrabold text-slate-900 dark:text-slate-100 tabular-nums leading-none">
+            {nf.format(total)}
+          </span>
+          <span className="text-[10px] text-slate-400 dark:text-slate-500 font-medium mt-0.5">entities</span>
         </div>
       </div>
 
@@ -64,9 +74,9 @@ export const DistributionDonut: React.FC<Props> = ({ data, ariaLabel }) => {
           return (
             <li key={s.type} className="flex items-center gap-2 text-xs">
               <span className="h-2.5 w-2.5 rounded-sm flex-shrink-0" style={{ background: COLORS[i % COLORS.length] }} />
-              <span className="text-slate-600 capitalize truncate flex-1">{s.type}</span>
-              <span className="text-slate-400 font-medium tabular-nums">{nf.format(s.count)}</span>
-              <span className="text-slate-300 tabular-nums w-9 text-right">{pct}%</span>
+              <span className="text-slate-600 dark:text-slate-300 capitalize truncate flex-1">{s.type}</span>
+              <span className="text-slate-400 dark:text-slate-500 font-medium tabular-nums">{nf.format(s.count)}</span>
+              <span className="text-slate-300 dark:text-slate-600 tabular-nums w-9 text-right">{pct}%</span>
             </li>
           );
         })}

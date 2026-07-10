@@ -35,7 +35,7 @@ export const DashboardHeader: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-3 flex-shrink-0">
+        <div className="flex flex-wrap items-center gap-3 flex-shrink-0">
           <Link
             href="/assistant"
             className="inline-flex items-center gap-2 bg-white text-primary text-sm font-semibold px-4 py-2.5 rounded-btn shadow-sm hover:bg-white/90 transition-colors duration-150"

@@ -9,11 +9,11 @@ import { cn } from '@/lib/utils';
 type Tone = 'primary' | 'accent' | 'info' | 'success' | 'danger';
 
 const toneChip: Record<Tone, string> = {
-  primary: 'bg-primary-light text-primary',
-  accent: 'bg-accent-light text-accent',
-  info: 'bg-info-light text-info',
-  success: 'bg-success-light text-success',
-  danger: 'bg-error-light text-error',
+  primary: 'bg-primary-light text-primary dark:bg-blue-500/15 dark:text-blue-300',
+  accent: 'bg-accent-light text-accent dark:bg-violet-500/15 dark:text-violet-300',
+  info: 'bg-info-light text-info dark:bg-sky-500/15 dark:text-sky-300',
+  success: 'bg-success-light text-success dark:bg-emerald-500/15 dark:text-emerald-300',
+  danger: 'bg-error-light text-error dark:bg-red-500/15 dark:text-red-300',
 };
 
 const toneStroke: Record<Tone, string> = {
@@ -30,10 +30,10 @@ export interface KpiBadge {
 }
 
 const badgeTone: Record<KpiBadge['tone'], string> = {
-  success: 'bg-success-light text-success',
-  warning: 'bg-warning-light text-warning',
-  danger: 'bg-error-light text-error',
-  neutral: 'bg-slate-100 text-slate-500',
+  success: 'bg-success-light text-success dark:bg-emerald-500/15 dark:text-emerald-300',
+  warning: 'bg-warning-light text-warning dark:bg-amber-500/15 dark:text-amber-300',
+  danger: 'bg-error-light text-error dark:bg-red-500/15 dark:text-red-300',
+  neutral: 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400',
 };
 
 interface Props {
@@ -55,11 +55,11 @@ export const KpiTile: React.FC<Props> = ({ label, value, detail, icon: Icon, ton
     return (
       <Card className="p-5">
         <div className="flex items-center justify-between mb-4">
-          <div className="h-3 w-24 bg-slate-200 rounded animate-pulse" />
-          <div className="h-10 w-10 rounded-xl bg-slate-200 animate-pulse" />
+          <div className="h-3 w-24 bg-slate-200 dark:bg-slate-800 rounded animate-pulse" />
+          <div className="h-10 w-10 rounded-xl bg-slate-200 dark:bg-slate-800 animate-pulse" />
         </div>
-        <div className="h-8 w-20 bg-slate-200 rounded animate-pulse mb-2" />
-        <div className="h-3 w-28 bg-slate-200 rounded animate-pulse" />
+        <div className="h-8 w-20 bg-slate-200 dark:bg-slate-800 rounded animate-pulse mb-2" />
+        <div className="h-3 w-28 bg-slate-200 dark:bg-slate-800 rounded animate-pulse" />
       </Card>
     );
   }
@@ -81,7 +81,7 @@ export const KpiTile: React.FC<Props> = ({ label, value, detail, icon: Icon, ton
       <div className="flex items-end justify-between gap-2">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className="text-[28px] leading-none font-extrabold tracking-tight text-slate-900 tabular-nums">
+            <span className="text-[28px] leading-none font-extrabold tracking-tight text-slate-900 dark:text-slate-100 tabular-nums">
               {value}
             </span>
             {badge && (
@@ -90,7 +90,7 @@ export const KpiTile: React.FC<Props> = ({ label, value, detail, icon: Icon, ton
               </span>
             )}
           </div>
-          <p className="text-[11px] text-slate-400 font-medium mt-2">{detail}</p>
+          <p className="text-[11px] text-slate-400 dark:text-slate-500 font-medium mt-2">{detail}</p>
         </div>
         {trend && trend.length >= 2 && (
           <Sparkline data={trend} color={toneStroke[tone]} className="flex-shrink-0 mb-0.5" />

@@ -22,13 +22,10 @@ export const ThemeProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     // would make React abandon the server-rendered tree and re-render it
     // client-side (see auth-context.tsx for the full story).
     const savedTheme = localStorage.getItem("cb-theme") as Theme | null;
+    const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
     startTransition(() => {
-      if (savedTheme) {
-        setTheme(savedTheme);
-      } else if (window.matchMedia("(prefers-color-scheme: dark)").matches) {
-        // Fallback to system preferences
-        setTheme("light"); // Default to light theme for MVP, ready for dark theme
-      }
+      // Honor an explicit saved choice, otherwise follow the OS preference.
+      setTheme(savedTheme ?? (prefersDark ? "dark" : "light"));
     });
   }, []);
 

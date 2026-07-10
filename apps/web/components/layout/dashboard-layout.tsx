@@ -11,7 +11,7 @@ export interface DashboardLayoutProps {
 
 export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ title, children }) => {
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-background text-slate-800 font-sans">
+    <div className="flex h-screen w-screen overflow-hidden bg-background dark:bg-slate-950 text-slate-800 dark:text-slate-200 font-sans">
       {/* Global ⌘K / Ctrl+K search palette stub */}
       <CommandPalette />
 
@@ -24,7 +24,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ title, childre
         <Header title={title} />
 
         {/* Dynamic page content wrapper */}
-        <main className="flex-1 overflow-y-auto p-8 custom-scrollbar app-backdrop">
+        <main className="flex-1 overflow-y-auto p-4 md:p-8 custom-scrollbar app-backdrop">
           {children}
         </main>
 

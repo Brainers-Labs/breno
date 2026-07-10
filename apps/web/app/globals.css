@@ -74,6 +74,12 @@
       radial-gradient(60rem 60rem at 110% -10%, rgba(124, 58, 237, 0.06), transparent 55%),
       radial-gradient(50rem 50rem at -10% 0%, rgba(37, 99, 235, 0.06), transparent 50%);
   }
+  :is(.dark) .app-backdrop {
+    background-color: #020617;
+    background-image:
+      radial-gradient(60rem 60rem at 110% -10%, rgba(124, 58, 237, 0.16), transparent 55%),
+      radial-gradient(50rem 50rem at -10% 0%, rgba(37, 99, 235, 0.14), transparent 50%);
+  }
 
   /* Premium surface: soft elevation that lifts on hover */
   .card-elevated {
@@ -115,6 +121,6 @@
     background: transparent;
   }
   .custom-scrollbar::-webkit-scrollbar-thumb {
-    @apply bg-slate-200 rounded-full hover:bg-slate-300;
+    @apply bg-slate-200 rounded-full hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600;
   }
 }
