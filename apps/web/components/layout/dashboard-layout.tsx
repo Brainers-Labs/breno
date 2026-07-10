@@ -24,7 +24,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ title, childre
         <Header title={title} />
 
         {/* Dynamic page content wrapper */}
-        <main className="flex-1 overflow-y-auto p-8 custom-scrollbar">
+        <main className="flex-1 overflow-y-auto p-8 custom-scrollbar app-backdrop">
           {children}
         </main>
 

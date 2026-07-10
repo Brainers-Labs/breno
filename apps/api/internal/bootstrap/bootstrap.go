@@ -408,6 +408,13 @@ func Run() {
 	policyPEP := policyEnforcement.NewPEP(policyPAP, policyPDP, container.PG.Pool)
 	policyHandler := policyHttp.NewPolicyHandler(policyPAP)
 
+	// Feed the graph health score's decision_confidence and compliance_rate
+	// sub-metrics from their real sources (trust engine + governance) now that
+	// both exist. twinSvc is a pointer already held by the graph handler, so
+	// these setters take effect there too.
+	twinSvc.SetDecisionConfidenceSource(trustEngine)
+	twinSvc.SetComplianceSource(policyPEP)
+
 	// Initialize Agent Runtime Subsystem
 	agentRepo := agentInfra.NewPostgresAgentRepository(container.PG.Pool)
 	agentRegistry := agentApp.NewAgentRegistry()
@@ -634,11 +641,13 @@ func Run() {
 				r.Get("/node/{id}/evidence", graphHandler.GetNodeEvidence)
 				r.Post("/search", graphHandler.Search)
 				r.Get("/statistics", graphHandler.GetStatistics)
+				r.Get("/distribution", graphHandler.GetEntityDistribution)
 				r.Get("/subgraph", graphHandler.GetSubgraph)
 				r.Get("/diff", graphHandler.GetGraphDiff)
 				r.Get("/blast-radius/{id}", graphHandler.GetBlastRadius)
 				r.Get("/gds/metrics", graphHandler.GetGDSRunMetrics)
 				r.Get("/health", graphHandler.GetGraphHealth)
+				r.Get("/health/history", graphHandler.GetGraphHealthHistory)
 				r.Post("/query", graphHandler.QuerySemanticGraph)
 				r.Get("/path", graphHandler.GetNodePath)
 				r.Get("/timeline/{id}", graphHandler.GetTemporalTimeline)

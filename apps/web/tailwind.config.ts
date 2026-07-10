@@ -80,7 +80,32 @@ const config: Config = {
       },
       transitionTimingFunction: {
         smooth: "cubic-bezier(0.4, 0, 0.2, 1)",
-      }
+      },
+      boxShadow: {
+        // Soft, layered elevations for a premium dashboard surface.
+        card: "0 1px 2px rgba(15,23,42,0.04), 0 1px 3px rgba(15,23,42,0.06)",
+        "card-hover": "0 4px 12px rgba(15,23,42,0.08), 0 2px 4px rgba(15,23,42,0.04)",
+        elevated: "0 10px 30px -8px rgba(15,23,42,0.15), 0 4px 8px -4px rgba(15,23,42,0.06)",
+        "primary-glow": "0 8px 24px -6px rgba(37,99,235,0.35)",
+      },
+      backgroundImage: {
+        "brand-gradient": "linear-gradient(135deg, #2563EB 0%, #7C3AED 100%)",
+        "brand-soft": "linear-gradient(135deg, #EFF6FF 0%, #F5F3FF 100%)",
+      },
+      keyframes: {
+        "fade-up": {
+          "0%": { opacity: "0", transform: "translateY(8px)" },
+          "100%": { opacity: "1", transform: "translateY(0)" },
+        },
+        "fade-in": {
+          "0%": { opacity: "0" },
+          "100%": { opacity: "1" },
+        },
+      },
+      animation: {
+        "fade-up": "fade-up 0.4s cubic-bezier(0.4, 0, 0.2, 1) both",
+        "fade-in": "fade-in 0.3s ease-out both",
+      },
     },
   },
   plugins: [],

@@ -564,6 +564,37 @@ func (e *TrustEngine) GetAIMetrics(ctx context.Context, historyID string) (*trus
 	return &m, nil
 }
 
+// OrgDecisionConfidence returns the org's average answer/decision confidence
+// (0..1), computed as 1 - avg(hallucination_rate) over the org's answered
+// queries. ai_metrics has no org column, so it is scoped through search_history
+// (same join as GetMetricsSummary). An org with no measured queries returns 0
+// — an honest "not yet measured" rather than a fabricated high value. Feeds the
+// graph health score's decision_confidence sub-metric.
+func (e *TrustEngine) OrgDecisionConfidence(ctx context.Context) (float64, error) {
+	query := `
+		SELECT COALESCE(AVG(am.hallucination_rate), 0)::float, COUNT(*)::int
+		FROM ai_metrics am
+		JOIN search_history sh ON sh.id = am.history_id
+		WHERE sh.org_id = $1`
+
+	var avgHal float64
+	var total int
+	if err := e.db.Pool.QueryRow(ctx, query, orgScope(ctx)).Scan(&avgHal, &total); err != nil {
+		return 0, err
+	}
+	if total == 0 {
+		return 0, nil
+	}
+	conf := 1.0 - avgHal
+	if conf < 0 {
+		conf = 0
+	}
+	if conf > 1 {
+		conf = 1
+	}
+	return conf, nil
+}
+
 // 8. Dynamic multi-dimensional score logic
 func (e *TrustEngine) EvaluateConfidence(ctx context.Context, cand *domainSearch.RetrievalCandidate, grounding float64) *trust.TrustScore {
 	authority, _ := e.GetSourceAuthority(ctx, cand.Method)
