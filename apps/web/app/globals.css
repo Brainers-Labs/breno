@@ -18,6 +18,18 @@
     outline: 2px solid theme('colors.primary.DEFAULT');
     outline-offset: 2px;
   }
+
+  /* Respect users who prefer reduced motion */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
 }
 
 @layer utilities {
@@ -53,6 +65,32 @@
   /* Glassmorphism panel styles */
   .glass-panel {
     @apply bg-white/80 backdrop-blur-md border border-slate-200/60;
+  }
+
+  /* Tinted app backdrop so cards read as elevated surfaces */
+  .app-backdrop {
+    background-color: #F8FAFC;
+    background-image:
+      radial-gradient(60rem 60rem at 110% -10%, rgba(124, 58, 237, 0.06), transparent 55%),
+      radial-gradient(50rem 50rem at -10% 0%, rgba(37, 99, 235, 0.06), transparent 50%);
+  }
+
+  /* Premium surface: soft elevation that lifts on hover */
+  .card-elevated {
+    @apply bg-surface border border-slate-200/70 rounded-lg shadow-card transition-all duration-200;
+  }
+  .card-elevated:hover {
+    @apply shadow-card-hover border-slate-300/70;
+  }
+
+  /* Brand gradient text for hero numerals and accents */
+  .text-gradient {
+    @apply bg-brand-gradient bg-clip-text text-transparent;
+  }
+
+  /* Section eyebrow label */
+  .eyebrow {
+    @apply text-[11px] font-bold uppercase tracking-widest text-slate-400;
   }
 
   /* Visually hidden but available to screen readers (chart/data fallbacks) */

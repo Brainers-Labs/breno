@@ -1,0 +1,12 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "web",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["-lc", "cd apps/web && PORT=3222 npm run dev"],
+      "port": 3222,
+      "autoPort": false
+    }
+  ]
+}

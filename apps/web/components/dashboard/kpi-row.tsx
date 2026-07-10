@@ -39,6 +39,7 @@ export const KpiRow: React.FC<Props> = ({ data, loading }) => {
         icon={Activity}
         tone="primary"
         badge={scoreBadge(data?.knowledgeScore ?? null)}
+        trend={data?.scoreTrend}
       />
       <KpiTile
         loading={loading}

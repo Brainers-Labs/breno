@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { useRouter } from "next/navigation";
 import { useDashboardData } from "@/hooks/use-dashboard-data";
 import { KpiRow } from "@/components/dashboard/kpi-row";
+import { DashboardHeader } from "@/components/dashboard/dashboard-header";
 import { GraphHealthPanel } from "@/components/dashboard/graph-health-panel";
 import { AnalyticsRow } from "@/components/dashboard/analytics-row";
 import { ActivityFeed } from "@/components/dashboard/activity-feed";
@@ -21,14 +22,8 @@ export default function DashboardPage() {
   return (
     <DashboardLayout title="dashboard">
       <div className="space-y-8 select-none">
-        {/* Header banner */}
-        <div className="flex flex-col gap-2">
-          <h2 className="text-heading">Organizational Context Map</h2>
-          <p className="text-body max-w-2xl">
-            Company Brain converts your team&apos;s unstructured Slack logs, meeting transcripts, and Git
-            commits into an explainable knowledge graph.
-          </p>
-        </div>
+        {/* Hero command bar */}
+        <DashboardHeader />
 
         {/* KPI overview */}
         <KpiRow data={data} loading={loading} />

@@ -20,6 +20,7 @@ export interface DashboardData {
   relationships: number;
   documents: number;
   openRisks: number | null; // trust conflicts + unresolved alerts
+  scoreTrend: number[]; // real overall-score history (oldest-first) for a sparkline
 }
 
 interface DashboardState {
@@ -54,9 +55,14 @@ export function useDashboardData(): DashboardState {
       fetchData<Record<string, number>>('/api/graph/health'),
       fetchData<unknown[]>('/api/documents'),
       fetchData<Record<string, number>>('/api/trust/metrics'),
+      fetchData<Array<{ overall_score: number }>>('/api/graph/health/history?limit=20'),
     ])
-      .then(([stats, health, docs, trust]) => {
+      .then(([stats, health, docs, trust, historyRows]) => {
         if (!active) return;
+
+        const scoreTrend = (historyRows ?? [])
+          .map((h) => h.overall_score ?? 0)
+          .filter((n) => typeof n === 'number');
 
         const graphHealth: GraphHealth | null = health
           ? {
@@ -82,6 +88,7 @@ export function useDashboardData(): DashboardState {
             relationships: stats?.total_relationships ?? 0,
             documents: Array.isArray(docs) ? docs.length : stats?.documents_processed ?? 0,
             openRisks,
+            scoreTrend,
           },
           loading: false,
           error: null,

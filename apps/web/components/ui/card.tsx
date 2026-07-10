@@ -9,7 +9,7 @@ export const Card = React.forwardRef<HTMLDivElement, CardProps>(
     return (
       <div
         ref={ref}
-        className={`rounded-lg bg-surface border border-neutral-border shadow-sm p-6 overflow-hidden ${
+        className={`rounded-lg bg-surface border border-slate-200/70 shadow-card hover:shadow-card-hover transition-shadow duration-200 p-6 overflow-hidden ${
           glass ? "glass-panel" : ""
         } ${className}`}
         {...props}

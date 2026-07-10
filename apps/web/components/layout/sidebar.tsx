@@ -43,73 +43,108 @@ export const Sidebar: React.FC = () => {
     });
   }, []);
 
-  const navItems = [
-    { label: "Dashboard", href: "/dashboard", icon: Activity },
-    { label: "Knowledge Map", href: "/graph", icon: Network },
-    { label: "Timeline", href: "/timeline", icon: History },
-    { label: "Documents", href: "/documents", icon: FileText },
-    { label: "AI Assistant", href: "/assistant", icon: MessageSquare },
-    { label: "Agents", href: "/agents", icon: Bot },
-    { label: "Workflows", href: "/workflows", icon: Workflow },
-    { label: "Trust", href: "/trust", icon: ShieldCheck },
-    { label: "Memory", href: "/memory", icon: Brain },
+  const navGroups: { title: string; items: { label: string; href: string; icon: typeof Activity }[] }[] = [
+    {
+      title: "Overview",
+      items: [{ label: "Dashboard", href: "/dashboard", icon: Activity }],
+    },
+    {
+      title: "Knowledge",
+      items: [
+        { label: "Knowledge Map", href: "/graph", icon: Network },
+        { label: "Timeline", href: "/timeline", icon: History },
+        { label: "Documents", href: "/documents", icon: FileText },
+        { label: "Memory", href: "/memory", icon: Brain },
+      ],
+    },
+    {
+      title: "Intelligence",
+      items: [
+        { label: "AI Assistant", href: "/assistant", icon: MessageSquare },
+        { label: "Agents", href: "/agents", icon: Bot },
+        { label: "Workflows", href: "/workflows", icon: Workflow },
+        { label: "Trust", href: "/trust", icon: ShieldCheck },
+      ],
+    },
     // Admin-only screens (the backend enforces permissions regardless).
     ...(isAdmin
       ? [
-          { label: "Governance", href: "/governance", icon: Landmark },
-          { label: "Usage", href: "/admin/usage", icon: BarChart3 },
-          { label: "Events", href: "/admin/events", icon: Zap },
-          { label: "Users", href: "/admin/users", icon: Users },
-          { label: "Providers", href: "/admin/providers", icon: Cpu },
-          { label: "Connectors", href: "/admin/connectors", icon: Plug },
-          { label: "Audit", href: "/admin/audit", icon: ScrollText },
+          {
+            title: "Administration",
+            items: [
+              { label: "Governance", href: "/governance", icon: Landmark },
+              { label: "Usage", href: "/admin/usage", icon: BarChart3 },
+              { label: "Events", href: "/admin/events", icon: Zap },
+              { label: "Users", href: "/admin/users", icon: Users },
+              { label: "Providers", href: "/admin/providers", icon: Cpu },
+              { label: "Connectors", href: "/admin/connectors", icon: Plug },
+              { label: "Audit", href: "/admin/audit", icon: ScrollText },
+            ],
+          },
         ]
       : []),
-    { label: "Profile", href: "/profile", icon: User },
-    { label: "Settings", href: "/admin/settings", icon: Settings },
+    {
+      title: "Account",
+      items: [
+        { label: "Profile", href: "/profile", icon: User },
+        { label: "Settings", href: "/admin/settings", icon: Settings },
+      ],
+    },
   ];
 
   return (
     <aside
-      className={`h-screen border-r border-neutral-border bg-surface flex flex-col justify-between p-6 transition-all duration-300 relative z-sidebar ${
+      className={`h-screen border-r border-slate-200/70 bg-surface flex flex-col justify-between p-4 transition-all duration-300 relative z-sidebar ${
         collapsed ? "w-20" : "w-64"
       }`}
     >
-      <div>
-        {/* Logo Console Header */}
-        <div className="flex items-center gap-3 mb-8">
-          <div className="h-10 w-10 flex-shrink-0 rounded-sm bg-primary flex items-center justify-center text-white shadow-sm">
-            <Share2 size={20} />
+      <div className="min-h-0 flex flex-col">
+        {/* Logo lockup */}
+        <div className={`flex items-center gap-3 mb-7 px-2 ${collapsed ? "justify-center" : ""}`}>
+          <div className="h-9 w-9 flex-shrink-0 rounded-xl bg-brand-gradient flex items-center justify-center text-white shadow-primary-glow">
+            <Share2 size={18} />
           </div>
           {!collapsed && (
             <div className="animate-fade-in select-none">
               <h1 className="text-sm font-extrabold tracking-tight text-slate-900 leading-tight">Company Brain</h1>
-              <span className="text-[10px] font-semibold text-accent uppercase tracking-widest block mt-0.5">Hackathon MVP</span>
+              <span className="text-[10px] font-semibold text-accent uppercase tracking-widest block mt-0.5">
+                Knowledge OS
+              </span>
             </div>
           )}
         </div>
 
-        {/* Navigation list */}
-        <nav className="space-y-1.5">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = pathname === item.href || (item.href !== "/dashboard" && pathname.startsWith(item.href));
-            
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`flex items-center gap-3 px-3 py-2.5 rounded-md text-xs font-bold transition-all duration-150 select-none ${
-                  isActive
-                    ? "bg-slate-100 text-primary"
-                    : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"
-                }`}
-              >
-                <Icon size={16} className="flex-shrink-0" />
-                {!collapsed && <span className="truncate">{item.label}</span>}
-              </Link>
-            );
-          })}
+        {/* Grouped navigation */}
+        <nav className="space-y-5 overflow-y-auto custom-scrollbar flex-1 pr-1">
+          {navGroups.map((group) => (
+            <div key={group.title} className="space-y-1">
+              {!collapsed && <p className="eyebrow px-3 mb-1.5">{group.title}</p>}
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                const isActive =
+                  pathname === item.href || (item.href !== "/dashboard" && pathname.startsWith(item.href));
+
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    title={collapsed ? item.label : undefined}
+                    className={`group relative flex items-center gap-3 px-3 py-2 rounded-md text-xs font-bold transition-all duration-150 select-none ${
+                      isActive
+                        ? "bg-primary-light text-primary"
+                        : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"
+                    } ${collapsed ? "justify-center" : ""}`}
+                  >
+                    {isActive && (
+                      <span className="absolute left-0 top-1/2 -translate-y-1/2 h-5 w-1 rounded-r-full bg-primary" />
+                    )}
+                    <Icon size={16} className="flex-shrink-0" />
+                    {!collapsed && <span className="truncate">{item.label}</span>}
+                  </Link>
+                );
+              })}
+            </div>
+          ))}
         </nav>
       </div>
 
