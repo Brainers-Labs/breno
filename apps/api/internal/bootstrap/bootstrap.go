@@ -377,6 +377,9 @@ func Run() {
 	// identities (exact → alias → trigram; ambiguous pairs go to the human
 	// merge queue) so the graph stops fragmenting into surface forms.
 	aiPipeline.SetEntityResolver(appGraph.NewEntityResolver(container.PG, log))
+
+	// Temporal point-in-time queries (036) read the Postgres edge store.
+	graphHandler.SetRelationshipRepo(repos.AIRelationRepo)
 	connectorScheduler := connSched.NewScheduler(connectorEngine, connectorRepo, log)
 	connectorScheduler.SetLeader(leaderElector) // leader-only sync dispatch (H2.6)
 	webhookCtl := connWebhooks.NewWebhookController(connectorRegistry, connectorRepo, connectorBus, log)
@@ -667,6 +670,7 @@ func Run() {
 				r.Post("/query", graphHandler.QuerySemanticGraph)
 				r.Get("/path", graphHandler.GetNodePath)
 				r.Get("/timeline/{id}", graphHandler.GetTemporalTimeline)
+				r.Get("/relationships/as-of", graphHandler.GetRelationshipsAsOf)
 			})
 
 			// Search — Semantic Search & RAG Retrieval
