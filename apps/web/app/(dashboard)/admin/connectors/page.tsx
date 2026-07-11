@@ -50,11 +50,11 @@ const STATE_COLORS: Record<string, string> = {
   Healthy:      'bg-emerald-500/20 text-emerald-400 border-emerald-500/30',
   Connected:    'bg-blue-500/20 text-blue-400 border-blue-500/30',
   Syncing:      'bg-amber-500/20 text-amber-400 border-amber-500/30',
-  Disconnected: 'bg-slate-500/20 text-slate-400 border-slate-500/30',
+  Disconnected: 'bg-slate-200 dark:bg-slate-500/20 text-slate-500 dark:text-slate-400 border-slate-300 dark:border-slate-500/30',
   Error:        'bg-red-500/20 text-red-400 border-red-500/30',
   RateLimited:  'bg-orange-500/20 text-orange-400 border-orange-500/30',
   Expired:      'bg-red-500/20 text-red-400 border-red-500/30',
-  Disabled:     'bg-slate-700/40 text-slate-500 border-slate-700/30',
+  Disabled:     'bg-slate-200 dark:bg-slate-700/40 text-slate-500 border-slate-300 dark:border-slate-700/30',
   Connecting:   'bg-blue-500/20 text-blue-300 border-blue-500/30',
 }
 
@@ -67,7 +67,7 @@ const STATE_DOTS: Record<string, string> = {
 }
 
 function StateBadge({ state }: { state: string }) {
-  const cls = STATE_COLORS[state] || 'bg-slate-500/20 text-slate-400 border-slate-500/30'
+  const cls = STATE_COLORS[state] || 'bg-slate-200 dark:bg-slate-500/20 text-slate-500 dark:text-slate-400 border-slate-300 dark:border-slate-500/30'
   const dot = STATE_DOTS[state] || STATE_DOTS.default
   return (
     <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-medium ${cls}`}>
@@ -122,7 +122,7 @@ function ConnectorCard({
             <ProviderIcon logoUrl={manifest?.logo_url || ''} name={connector.provider_name} />
             <div>
               <p className="font-semibold text-white text-sm">{connector.name}</p>
-              <p className="text-xs text-slate-400 capitalize">{connector.provider_name.replace(/_/g, ' ')}</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 capitalize">{connector.provider_name.replace(/_/g, ' ')}</p>
             </div>
           </div>
           <StateBadge state={connector.state} />
@@ -186,7 +186,7 @@ function InfoPill({ label, value }: { label: string; value: string }) {
   return (
     <div className="bg-white/[0.04] rounded-lg px-3 py-1.5">
       <p className="text-[10px] text-slate-500 mb-0.5">{label}</p>
-      <p className="text-xs text-slate-300 font-medium truncate">{value}</p>
+      <p className="text-xs text-slate-700 dark:text-slate-300 font-medium truncate">{value}</p>
     </div>
   )
 }
@@ -219,15 +219,15 @@ function CatalogModal({
   return (
     <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={onClose}>
       <div
-        className="w-full max-w-3xl max-h-[80vh] overflow-y-auto bg-slate-900 border border-white/10 rounded-2xl shadow-2xl"
+        className="w-full max-w-3xl max-h-[80vh] overflow-y-auto bg-white dark:bg-slate-900 border border-white/10 rounded-2xl shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="sticky top-0 bg-slate-900 border-b border-white/10 p-6 flex items-center justify-between">
+        <div className="sticky top-0 bg-white dark:bg-slate-900 border-b border-white/10 p-6 flex items-center justify-between">
           <div>
             <h2 className="text-xl font-bold text-white">Connector Catalog</h2>
-            <p className="text-sm text-slate-400 mt-0.5">{manifests.length} integrations available</p>
+            <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">{manifests.length} integrations available</p>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-white transition-colors">✕</button>
+          <button onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-white transition-colors">✕</button>
         </div>
         <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-3">
           {manifests.map((m) => (
@@ -238,8 +238,8 @@ function CatalogModal({
               <ProviderIcon logoUrl={m.logo_url} name={m.display_name} />
               <div className="flex-1 min-w-0">
                 <p className="font-semibold text-sm text-white">{m.display_name}</p>
-                <p className="text-xs text-slate-400 truncate mt-0.5">{m.description}</p>
-                <p className="text-[10px] text-slate-600 mt-1">v{m.version}</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">{m.description}</p>
+                <p className="text-[10px] text-slate-600 dark:text-slate-400 mt-1">v{m.version}</p>
               </div>
               <span className="text-violet-400 opacity-0 group-hover:opacity-100 transition-opacity text-sm">+ Add</span>
             </div>
@@ -269,25 +269,25 @@ function AddConnectorModal({
   return (
     <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={onClose}>
       <div
-        className="w-full max-w-md bg-slate-900 border border-white/10 rounded-2xl shadow-2xl p-6"
+        className="w-full max-w-md bg-white dark:bg-slate-900 border border-white/10 rounded-2xl shadow-2xl p-6"
         onClick={(e) => e.stopPropagation()}
       >
         <h3 className="text-lg font-bold text-white mb-1">Connect {displayName}</h3>
-        <p className="text-sm text-slate-400 mb-5">Configure your new connector</p>
+        <p className="text-sm text-slate-500 dark:text-slate-400 mb-5">Configure your new connector</p>
 
         <div className="space-y-4">
           <div>
-            <label className="block text-xs text-slate-400 mb-1.5 font-medium">Connector Name</label>
+            <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1.5 font-medium">Connector Name</label>
             <input
               id="connector-name-input"
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-violet-500/50 focus:ring-1 focus:ring-violet-500/20 transition-all"
+              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-violet-500/50 focus:ring-1 focus:ring-violet-500/20 transition-all"
             />
           </div>
           <div>
-            <label className="block text-xs text-slate-400 mb-1.5 font-medium">Sync Policy</label>
+            <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1.5 font-medium">Sync Policy</label>
             <select
               id="connector-policy-select"
               value={policy}
@@ -307,7 +307,7 @@ function AddConnectorModal({
 
         <div className="flex gap-3 mt-6">
           <button onClick={onClose}
-            className="flex-1 px-4 py-2.5 rounded-xl border border-white/10 text-slate-400 hover:text-white text-sm transition-all">
+            className="flex-1 px-4 py-2.5 rounded-xl border border-white/10 text-slate-500 dark:text-slate-400 hover:text-white text-sm transition-all">
             Cancel
           </button>
           <button
@@ -464,7 +464,7 @@ export default function ConnectorsPage() {
             <h1 className="text-3xl font-bold text-white tracking-tight">
               Connector<span className="text-violet-400">s</span>
             </h1>
-            <p className="text-slate-400 mt-1">
+            <p className="text-slate-500 dark:text-slate-400 mt-1">
               Manage enterprise integrations — {manifests.length} providers registered
             </p>
           </div>
@@ -491,7 +491,7 @@ export default function ConnectorsPage() {
           <div className="flex items-center justify-center py-32">
             <div className="flex flex-col items-center gap-4">
               <div className="w-10 h-10 rounded-full border-2 border-violet-500 border-t-transparent animate-spin" />
-              <p className="text-slate-400 text-sm">Loading connectors...</p>
+              <p className="text-slate-500 dark:text-slate-400 text-sm">Loading connectors...</p>
             </div>
           </div>
         ) : connectors.length === 0 ? (
@@ -500,7 +500,7 @@ export default function ConnectorsPage() {
               🔌
             </div>
             <h3 className="text-xl font-semibold text-white mb-2">No Connectors Yet</h3>
-            <p className="text-slate-400 text-sm max-w-sm mb-6">
+            <p className="text-slate-500 dark:text-slate-400 text-sm max-w-sm mb-6">
               Connect your enterprise tools to start building a living knowledge base.
             </p>
             <button

@@ -59,9 +59,9 @@ function ResetPasswordForm() {
   if (!token) {
     return (
       <div className="flex flex-col items-center gap-4 text-center">
-        <AlertCircle size={32} className="text-rose-400" />
+        <AlertCircle size={32} className="text-rose-600" />
         <p className="text-sm text-slate-400">Invalid or missing reset token.</p>
-        <Link href="/forgot-password" className="text-xs text-indigo-400 hover:text-indigo-300 font-semibold">
+        <Link href="/forgot-password" className="text-xs text-indigo-600 hover:text-indigo-700 font-semibold">
           Request a new reset link
         </Link>
       </div>
@@ -74,14 +74,14 @@ function ResetPasswordForm() {
         <div className="h-12 w-12 rounded-sm bg-indigo-600 flex items-center justify-center text-white mb-3 shadow-md">
           <Share2 size={24} />
         </div>
-        <h2 className="text-lg font-bold tracking-tight text-slate-200 leading-tight">Set New Password</h2>
+        <h2 className="text-lg font-bold tracking-tight text-slate-900 leading-tight">Set New Password</h2>
         <p className="text-xs text-slate-500 mt-1">
           Enter your new password below
         </p>
       </div>
 
       {error && (
-        <div className="flex items-center gap-2 p-3 rounded-lg border border-rose-500/30 bg-rose-500/10 text-xs text-rose-400">
+        <div className="flex items-center gap-2 p-3 rounded-lg border border-rose-200 bg-rose-50 text-xs text-rose-600">
           <AlertCircle size={14} />
           <span>{error}</span>
         </div>
@@ -126,7 +126,7 @@ function ResetPasswordForm() {
       </form>
 
       <div className="flex justify-center">
-        <Link href="/login" className="text-xs text-indigo-400 hover:text-indigo-300 font-semibold">
+        <Link href="/login" className="text-xs text-indigo-600 hover:text-indigo-700 font-semibold">
           Back to Sign In
         </Link>
       </div>
