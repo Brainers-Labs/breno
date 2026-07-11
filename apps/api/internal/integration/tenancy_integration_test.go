@@ -48,8 +48,8 @@ func TestRBAC_RolesResolveDisjointPermissionSets(t *testing.T) {
 	// Effective permission count per seeded role, resolved through the
 	// same chain the middleware uses (via a synthetic user per role).
 	rolePerms := map[string]int{
-		"Super Admin":        8,
-		"Organization Owner": 7,
+		"Super Admin":        9,
+		"Organization Owner": 8,
 		"Standard User":      3,
 	}
 

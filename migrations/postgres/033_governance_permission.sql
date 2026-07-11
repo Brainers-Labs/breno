@@ -8,8 +8,12 @@ INSERT INTO permissions (id, resource, action, description)
 VALUES ('00000000-0000-0000-0000-000000000028', 'governance', 'manage', 'Manage organization governance policies')
 ON CONFLICT DO NOTHING;
 
--- Grant to the Organization Owner Policy (the Super Admin Policy already
--- covers every permission, so it needs no change).
+-- Grant to the Organization Owner Policy AND the Super Admin Policy. The
+-- Super Admin Policy was seeded (009) with a static SELECT over the
+-- permissions that existed then, so it does not automatically pick up new
+-- permissions — grant explicitly to keep Super Admin a strict superset.
 INSERT INTO policy_permissions (policy_id, permission_id, effect)
-VALUES ('00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000028', 'allow')
+VALUES
+    ('00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000028', 'allow'),
+    ('00000000-0000-0000-0000-000000000030', '00000000-0000-0000-0000-000000000028', 'allow')
 ON CONFLICT DO NOTHING;
