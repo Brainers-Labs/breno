@@ -7,22 +7,34 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"time"
 )
 
 type GLMEmbeddingProvider struct {
 	apiKey  string
 	baseURL string
+	model   string
 	client  *http.Client
 }
 
 func NewGLMEmbeddingProvider(apiKey, baseURL string) *GLMEmbeddingProvider {
 	if baseURL == "" {
-		baseURL = "https://open.bigmodel.cn/api/paas/v4"
+		baseURL = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
+	}
+	// The request/response shapes are OpenAI-compatible, so this provider
+	// works against any compatible /embeddings endpoint; only the model
+	// name differs per vendor. Default to Qwen's text-embedding-v3
+	// (1024-dim, matching embeddingDimensions); QWEN_EMBEDDING_MODEL
+	// overrides for other endpoints.
+	model := os.Getenv("QWEN_EMBEDDING_MODEL")
+	if model == "" {
+		model = "text-embedding-v3"
 	}
 	return &GLMEmbeddingProvider{
 		apiKey:  apiKey,
 		baseURL: baseURL,
+		model:   model,
 		client:  &http.Client{Timeout: 15 * time.Second},
 	}
 }
@@ -47,7 +59,7 @@ func (p *GLMEmbeddingProvider) GenerateEmbedding(ctx context.Context, text strin
 	}
 
 	reqBody := embeddingRequest{
-		Model: "embedding-2",
+		Model: p.model,
 		Input: text,
 	}
 	payload, err := json.Marshal(reqBody)
@@ -85,6 +97,6 @@ func (p *GLMEmbeddingProvider) GenerateEmbedding(ctx context.Context, text strin
 	return res.Data[0].Embedding, nil
 }
 
-func (p *GLMEmbeddingProvider) Name() string    { return "embedding-2" }
+func (p *GLMEmbeddingProvider) Name() string    { return p.model }
 func (p *GLMEmbeddingProvider) Version() string { return "v1.0" }
 func (p *GLMEmbeddingProvider) Dimensions() int { return embeddingDimensions }

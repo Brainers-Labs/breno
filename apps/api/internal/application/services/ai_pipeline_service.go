@@ -36,7 +36,21 @@ type AIPipelineService struct {
 	projectionSvc *appGraph.ProjectionService
 	provider      providers.ModelProvider
 	chunker       chunking.Chunker
+	embedIndexer  EvidenceIndexer // optional — semantic retrieval indexing
 	log           *slog.Logger
+}
+
+// EvidenceIndexer generates and stores an embedding for an evidence row so
+// semantic retrieval can find it. Satisfied by search.EmbeddingService.
+type EvidenceIndexer interface {
+	IndexEvidence(ctx context.Context, evidenceID string, text string, runID string, docVer int) error
+}
+
+// SetEvidenceIndexer wires embedding indexing into the pipeline. Without it,
+// documents are extracted into the graph but never embedded, so semantic
+// search can't retrieve them (only lexical/graph retrieval works).
+func (s *AIPipelineService) SetEvidenceIndexer(ix EvidenceIndexer) {
+	s.embedIndexer = ix
 }
 
 func NewAIPipelineService(
@@ -217,6 +231,19 @@ func (s *AIPipelineService) runPipeline(ctx context.Context, job *entities.Proce
 	// ── STAGE 13b: Sync to Neo4j knowledge graph ─────────────────────────────
 	s.syncToNeo4j(ctx, job, doc)
 
+	// ── STAGE 13c: Index evidence embeddings for semantic retrieval ──────────
+	// Non-fatal: entities/graph are already persisted and lexical retrieval
+	// still works without vectors — but log loudly, because silent embedding
+	// failures leave semantic search returning nothing.
+	if s.embedIndexer != nil {
+		for _, ev := range evidenceList {
+			if err := s.embedIndexer.IndexEvidence(ctx, ev.ID, ev.ExtractedText, jobID, 1); err != nil {
+				s.log.Error("evidence embedding indexing failed — semantic search will miss this document",
+					"evidence_id", ev.ID, "doc_id", docID, "error", err)
+			}
+		}
+	}
+
 	// ── STAGE 14: Persist analysis result summary ─────────────────────────────
 	overallConfidence := confidence.Aggregate(chunkScores)
 	combinedSummary := strings.Join(summaries, " ")
@@ -283,9 +310,12 @@ func (s *AIPipelineService) processChunk(
 	resp, err := s.provider.Generate(ctx, providers.GenerateRequest{
 		SystemPrompt: prompt.System,
 		UserPrompt:   prompt.User,
-		MaxTokens:    1500,
-		Temperature:  0.1, // low temperature for deterministic extraction
-		JSONMode:     true,
+		// 6000, not 1500: Qwen writes richer entity descriptions than GLM and
+		// a truncated response is unparseable ("unexpected end of JSON input"),
+		// failing the whole chunk. qwen-plus supports 8K output tokens.
+		MaxTokens:   6000,
+		Temperature: 0.1, // low temperature for deterministic extraction
+		JSONMode:    true,
 	})
 	if err != nil {
 		return nil, nil, confidence.Score{}, 0, "", fmt.Errorf("stage 7 — model call: %w", err)

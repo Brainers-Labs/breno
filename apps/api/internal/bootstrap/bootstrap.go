@@ -209,6 +209,12 @@ func Run() {
 	}
 	similarityProvider := postgresSearch.NewPostgresSimilarityProvider(container.PG)
 
+	// Wire embedding indexing into the AI pipeline (stage 13c): without this,
+	// extracted documents are never embedded and semantic retrieval finds
+	// nothing — Ask Brain degrades to lexical/graph matches only.
+	embeddingSvc := search.NewEmbeddingService(postgresSearch.NewPostgresSearchRepository(container.PG), embedder)
+	aiPipeline.SetEvidenceIndexer(embeddingSvc)
+
 	// 11d. Initialize Retrievers
 	keywordRetriever := search.NewKeywordRetriever(container.PG)
 	semanticRetriever := search.NewSemanticRetriever(embedder, similarityProvider)
