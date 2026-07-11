@@ -313,9 +313,9 @@ func (s *AIPipelineService) processChunk(
 		// 6000, not 1500: Qwen writes richer entity descriptions than GLM and
 		// a truncated response is unparseable ("unexpected end of JSON input"),
 		// failing the whole chunk. qwen-plus supports 8K output tokens.
-		MaxTokens:    6000,
-		Temperature:  0.1, // low temperature for deterministic extraction
-		JSONMode:     true,
+		MaxTokens:   6000,
+		Temperature: 0.1, // low temperature for deterministic extraction
+		JSONMode:    true,
 	})
 	if err != nil {
 		return nil, nil, confidence.Score{}, 0, "", fmt.Errorf("stage 7 — model call: %w", err)
