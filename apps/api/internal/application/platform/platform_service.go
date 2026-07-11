@@ -181,6 +181,17 @@ func (s *AuthService) Register(ctx context.Context, email, name, password, orgNa
 		return nil, fmt.Errorf("failed to create membership: %w", err)
 	}
 
+	// Grant the creator the Organization Owner RBAC role (migration 009/017).
+	// Without this, user_roles is empty and loadPermissions returns nothing,
+	// so every RequirePermission-gated route (providers, connectors, users,
+	// governance) 403s — even for the org's own admin.
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO user_roles (user_id, role_id)
+		VALUES ($1, '00000000-0000-0000-0000-000000000011')
+		ON CONFLICT DO NOTHING`, userID); err != nil {
+		return nil, fmt.Errorf("failed to assign owner role: %w", err)
+	}
+
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
