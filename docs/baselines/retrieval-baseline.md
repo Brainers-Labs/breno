@@ -3,6 +3,34 @@
 First published baseline of live retrieval quality over the real corpus.
 Reproduce with `scripts/retrieval-eval.py` against a running backend.
 
+## 2026-07-12 — chunk-level embeddings (migration 034)
+
+**Change:** evidence is now embedded per ~3200-char chunk (79 chunk vectors
+across 17 documents) instead of one whole-document vector; the similarity
+provider retrieves passages. This also fixed a hard failure: documents over
+the embedding model's 8K-token input cap (the 50K-char Drive audit reports)
+previously could not be embedded at all.
+
+**Corpus:** 17 documents across four acquisition paths (upload, GitHub,
+Google Drive, Slack) — substantially harder than the 5-doc baseline corpus.
+
+| Metric | 2026-07-11 baseline | 2026-07-12 chunked | Δ |
+|--------|--------------------:|-------------------:|---|
+| hit@1  | 11% | **55%** | **5×** |
+| hit@3  | 77% | 66% | −11 pts |
+| MRR    | 0.398 | **0.667** | **+68%** |
+
+**Honest read:** both primary metrics beat the baseline decisively — the
+Gate-G1 "beat the baseline" requirement is met on hit@1 and MRR. The hit@3
+dip has a specific, diagnosed cause: graph-retriever edges (e.g.
+`Brainers RELATED_TO github-commits-…`) crowd the top-5 for entity-heavy
+queries, outranking the semantic passages in the hybrid blend. They are
+*relevant* results, but the ranking weights across retrievers deserve tuning
+against this golden set — logged as the next retrieval work item (P2/P4
+territory). One methodology note: questions the corpus now answers from
+several legitimate documents accept any of them (list-valued expectations in
+the golden set).
+
 ## 2026-07-11 — initial baseline
 
 **Setup:** 5 documents (3 uploaded architecture/standards docs + 2 GitHub
