@@ -87,8 +87,9 @@ func (h *ConnectorHandler) CreateConnector(w http.ResponseWriter, r *http.Reques
 		SyncPolicy   string                 `json:"sync_policy"`
 		Config       map[string]interface{} `json:"config,omitempty"`
 		Credential   *struct {
-			AuthType string `json:"auth_type"` // "pat", "api_key", "oauth"
-			Token    string `json:"token"`
+			AuthType string          `json:"auth_type"` // "pat", "api_key", "oauth", "service_account"
+			Token    string          `json:"token,omitempty"`
+			Payload  json.RawMessage `json:"payload,omitempty"` // raw provider payload (e.g. a service-account JSON key)
 		} `json:"credential,omitempty"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -133,9 +134,12 @@ func (h *ConnectorHandler) CreateConnector(w http.ResponseWriter, r *http.Reques
 	}
 
 	// Persist the credential so the engine can Authenticate() at sync time.
-	// The token is stored server-side only and never echoed back.
-	if req.Credential != nil && req.Credential.Token != "" {
-		payload, _ := json.Marshal(map[string]string{"token": req.Credential.Token})
+	// The secret is stored server-side only and never echoed back.
+	if req.Credential != nil && (req.Credential.Token != "" || len(req.Credential.Payload) > 0) {
+		payload := []byte(req.Credential.Payload)
+		if len(payload) == 0 {
+			payload, _ = json.Marshal(map[string]string{"token": req.Credential.Token})
+		}
 		cred := &domain.ConnectorCredential{
 			ConnectorID:      connector.ID,
 			OrgID:            connector.OrgID,
