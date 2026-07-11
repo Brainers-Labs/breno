@@ -18,7 +18,7 @@ import (
 	"company-brain/api/internal/ai/chunking"
 	aiProviders "company-brain/api/internal/ai/providers"
 	"company-brain/api/internal/ai/providers/anthropic"
-	"company-brain/api/internal/ai/providers/glm"
+	"company-brain/api/internal/ai/providers/qwen"
 	"company-brain/api/internal/apidocs"
 	appGraph "company-brain/api/internal/application/graph"
 	"company-brain/api/internal/application/platform"
@@ -135,19 +135,20 @@ func Run() {
 		log,
 	)
 
-	// 8. Initialize AI provider(s) with routing + failover (H3.4). GLM is
-	// primary; if ANTHROPIC_API_KEY is set, Claude is registered as a
-	// fallback so a GLM outage does not take down generation.
-	glmProvider := glm.New(glm.Config{
+	// 8. Initialize AI provider(s) with routing + failover (H3.4). Qwen
+	// (Alibaba DashScope, OpenAI-compatible) is primary; if ANTHROPIC_API_KEY
+	// is set, Claude is registered as a fallback so a Qwen outage does not
+	// take down generation. cfg.AI is populated from QWEN_* (GLM_* fallback).
+	primaryLLM := qwen.New(qwen.Config{
 		APIKey:  cfg.AI.APIKey,
 		BaseURL: cfg.AI.APIBase,
 		Model:   cfg.AI.ModelName,
 	})
-	var modelProvider aiProviders.ModelProvider = glmProvider
+	var modelProvider aiProviders.ModelProvider = primaryLLM
 	if anthropicKey := os.Getenv("ANTHROPIC_API_KEY"); anthropicKey != "" {
 		claude := anthropic.New(anthropic.Config{APIKey: anthropicKey, Model: os.Getenv("ANTHROPIC_MODEL")})
-		modelProvider = aiProviders.NewRoutingProvider(log, glmProvider, claude)
-		log.Info("AI generation routing enabled", slog.String("primary", glmProvider.Name()), slog.String("fallback", claude.Name()))
+		modelProvider = aiProviders.NewRoutingProvider(log, primaryLLM, claude)
+		log.Info("AI generation routing enabled", slog.String("primary", primaryLLM.Name()), slog.String("fallback", claude.Name()))
 	}
 
 	// 9. Initialize Document Chunker
@@ -200,7 +201,7 @@ func Run() {
 	if usingMockEmbeddings {
 		// Loud banner (H3.4): mock embeddings return random vectors, so
 		// semantic search results are meaningless. Never run this in prod.
-		log.Warn("⚠️  MOCK EMBEDDINGS ACTIVE — semantic search returns random vectors; set GLM_API_KEY for real retrieval")
+		log.Warn("⚠️  MOCK EMBEDDINGS ACTIVE — semantic search returns random vectors; set QWEN_API_KEY for real retrieval")
 		if cfg.App.Env == "production" {
 			log.Error("Critical: mock embeddings in production is not permitted")
 			os.Exit(1)
@@ -216,7 +217,7 @@ func Run() {
 	hybridRetriever := search.NewHybridRetriever(keywordRetriever, semanticRetriever, graphRetriever, metadataRetriever)
 
 	// 11e. Initialize Trust Subsystem & Observability
-	trustEngine := trust.NewTrustEngine(container.PG, glmProvider, log)
+	trustEngine := trust.NewTrustEngine(container.PG, primaryLLM, log)
 	// Independent grounding auditor (H3.3): when Claude is configured, grade
 	// grounding with a different model than the one that generated the answer.
 	if anthropicKey := os.Getenv("ANTHROPIC_API_KEY"); anthropicKey != "" {
