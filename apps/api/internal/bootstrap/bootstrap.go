@@ -594,7 +594,7 @@ func Run() {
 		r.Group(func(r chi.Router) {
 			r.Use(authMiddleware.Authenticate)
 			r.Use(rateLimiter.Limit)
-			r.Use(authMiddleware.RequirePermission("system", "manage"))
+			r.Use(authMiddleware.RequirePermission("governance", "manage"))
 			r.Route("/governance/policies", func(r chi.Router) {
 				policyHandler.RegisterRoutes(r)
 			})
