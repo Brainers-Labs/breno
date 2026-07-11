@@ -27,17 +27,18 @@ import (
 // This service is deliberately agnostic to any specific AI provider.
 // It receives a providers.ModelProvider interface and delegates all LLM calls to it.
 type AIPipelineService struct {
-	docRepo       repositories.DocumentRepository
-	evRepo        repositories.EvidenceRepository
-	jobRepo       repositories.ProcessingJobRepository
-	entityRepo    repositories.AIEntityRepository
-	relationRepo  repositories.AIRelationshipRepository
-	analysisRepo  repositories.AIAnalysisResultRepository
-	projectionSvc *appGraph.ProjectionService
-	provider      providers.ModelProvider
-	chunker       chunking.Chunker
-	embedIndexer  EvidenceIndexer // optional — semantic retrieval indexing
-	log           *slog.Logger
+	docRepo        repositories.DocumentRepository
+	evRepo         repositories.EvidenceRepository
+	jobRepo        repositories.ProcessingJobRepository
+	entityRepo     repositories.AIEntityRepository
+	relationRepo   repositories.AIRelationshipRepository
+	analysisRepo   repositories.AIAnalysisResultRepository
+	projectionSvc  *appGraph.ProjectionService
+	provider       providers.ModelProvider
+	chunker        chunking.Chunker
+	embedIndexer   EvidenceIndexer    // optional — semantic retrieval indexing
+	entityResolver EntityResolverPort // optional — canonical identity (035)
+	log            *slog.Logger
 }
 
 // EvidenceIndexer stores embeddings for evidence chunks so semantic retrieval
@@ -53,6 +54,19 @@ type EvidenceIndexer interface {
 // search can't retrieve them (only lexical/graph retrieval works).
 func (s *AIPipelineService) SetEvidenceIndexer(ix EvidenceIndexer) {
 	s.embedIndexer = ix
+}
+
+// EntityResolverPort maps a mention to its canonical entity id (035).
+// Satisfied by graph.EntityResolver.
+type EntityResolverPort interface {
+	Resolve(ctx context.Context, orgID, entityType, name, description string, confidence float64) (string, error)
+}
+
+// SetEntityResolver wires canonical entity resolution into stage 12. Without
+// it, mentions persist with no canonical identity and every surface form
+// becomes its own graph node ("Go" ×19 measured live before 035).
+func (s *AIPipelineService) SetEntityResolver(er EntityResolverPort) {
+	s.entityResolver = er
 }
 
 func NewAIPipelineService(
@@ -216,8 +230,19 @@ func (s *AIPipelineService) runPipeline(ctx context.Context, job *entities.Proce
 		return fmt.Errorf("ai pipeline: %s", msg)
 	}
 
-	// ── STAGE 12: Persist entities ────────────────────────────────────────────
+	// ── STAGE 12: Resolve canonical identity, then persist mentions ──────────
+	// Resolution failures are non-fatal (the mention still persists with its
+	// provenance) but logged: unresolved mentions fragment the graph.
 	for _, entity := range allEntities {
+		if s.entityResolver != nil && job.OrgID != "" {
+			canonicalID, err := s.entityResolver.Resolve(ctx, job.OrgID, entity.EntityType, entity.Name, entity.Description, entity.ConfidenceScore)
+			if err != nil {
+				s.log.Warn("entity resolution failed — mention persists unresolved",
+					"name", entity.Name, "type", entity.EntityType, "error", err)
+			} else {
+				entity.CanonicalID = canonicalID
+			}
+		}
 		if err := s.entityRepo.Create(ctx, entity); err != nil {
 			s.log.Warn("failed to persist entity", "name", entity.Name, "error", err)
 		}

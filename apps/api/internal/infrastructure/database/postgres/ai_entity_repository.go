@@ -11,8 +11,8 @@ import (
 const (
 	aiEntityInsert = `
 		INSERT INTO ai_entities
-		  (id, doc_id, job_id, entity_type, name, description, confidence_score, source_text, chunk_id, metadata, created_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11);
+		  (id, doc_id, job_id, entity_type, name, description, confidence_score, source_text, chunk_id, metadata, created_at, canonical_id)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NULLIF($12,'')::uuid);
 	`
 	aiEntityListByDoc = `
 		SELECT id, doc_id, job_id, entity_type, name, description,
@@ -38,7 +38,7 @@ func NewAIEntityRepository(client *Client) repositories.AIEntityRepository {
 func (r *AIEntityRepositoryImpl) Create(ctx context.Context, e *entities.AIEntity) error {
 	_, err := r.client.Pool.Exec(ctx, aiEntityInsert,
 		e.ID, e.DocID, e.JobID, e.EntityType, e.Name, e.Description,
-		e.ConfidenceScore, e.SourceText, e.ChunkID, e.Metadata, e.CreatedAt,
+		e.ConfidenceScore, e.SourceText, e.ChunkID, e.Metadata, e.CreatedAt, e.CanonicalID,
 	)
 	if err != nil {
 		return fmt.Errorf("failed to insert ai_entity: %w", err)
