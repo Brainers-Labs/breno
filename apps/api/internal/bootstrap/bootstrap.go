@@ -368,6 +368,10 @@ func Run() {
 
 	connectorEngine := connApp.NewSyncEngine(connectorRegistry, connectorRepo, connectorBus, log)
 	connectorEngine.SetMeter(meterSvc)
+	// Feed synced connector content into the ingestion pipeline — this is the
+	// Provider → Normalization → AcquisitionRequest → pipeline path; without
+	// it, synced items are counted and dropped.
+	connectorEngine.SetContentSink(services.NewConnectorContentSink(ingestionSvc))
 	connectorScheduler := connSched.NewScheduler(connectorEngine, connectorRepo, log)
 	connectorScheduler.SetLeader(leaderElector) // leader-only sync dispatch (H2.6)
 	webhookCtl := connWebhooks.NewWebhookController(connectorRegistry, connectorRepo, connectorBus, log)
