@@ -2,20 +2,40 @@ package providers
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
 	"company-brain/api/internal/connector/domain"
 )
 
 // GitHubProvider syncs repositories, commits, issues, and pull requests from GitHub.
+//
+// Configuration keys:
+//   - "repository": "owner/name" — the repo to sync (required)
+//   - "organization": legacy fallback; used as owner if repository has no slash
+//
+// Credential payload (ConnectorCredential.EncryptedPayload, JSON):
+//   - {"token": "<PAT>"}
 type GitHubProvider struct {
 	baseProvider
-	token string
-	org   string
+	token   string
+	owner   string
+	repo    string
+	apiBase string
+	client  *http.Client
 }
 
-func NewGitHubProvider() *GitHubProvider { return &GitHubProvider{} }
+func NewGitHubProvider() *GitHubProvider {
+	return &GitHubProvider{
+		apiBase: "https://api.github.com",
+		client:  &http.Client{Timeout: 30 * time.Second},
+	}
+}
 
 func (p *GitHubProvider) Manifest() domain.ConnectorManifest {
 	return domain.ConnectorManifest{
@@ -46,14 +66,41 @@ func (p *GitHubProvider) Capabilities() domain.ConnectorCapabilities {
 }
 
 func (p *GitHubProvider) Initialize(ctx context.Context, cfg *domain.ConnectorConfiguration) error {
-	if o, ok := cfg.Config["organization"].(string); ok {
-		p.org = o
+	if cfg == nil || cfg.Config == nil {
+		return fmt.Errorf("github: missing configuration")
+	}
+	if r, ok := cfg.Config["repository"].(string); ok && r != "" {
+		parts := strings.SplitN(r, "/", 2)
+		if len(parts) == 2 {
+			p.owner, p.repo = parts[0], parts[1]
+		} else {
+			p.repo = r
+		}
+	}
+	if o, ok := cfg.Config["organization"].(string); ok && o != "" && p.owner == "" {
+		p.owner = o
+	}
+	if p.owner == "" || p.repo == "" {
+		return fmt.Errorf(`github: config "repository" must be "owner/name"`)
 	}
 	return nil
 }
 
+// Authenticate reads the PAT from the credential payload: {"token": "..."}.
 func (p *GitHubProvider) Authenticate(ctx context.Context, cred *domain.ConnectorCredential) error {
-	p.token = "ghp-stub-token"
+	if cred == nil || len(cred.EncryptedPayload) == 0 {
+		return fmt.Errorf("github: no credential configured")
+	}
+	var payload struct {
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(cred.EncryptedPayload, &payload); err != nil {
+		return fmt.Errorf("github: invalid credential payload: %w", err)
+	}
+	if payload.Token == "" {
+		return fmt.Errorf("github: credential payload has no token")
+	}
+	p.token = payload.Token
 	return nil
 }
 
@@ -61,41 +108,187 @@ func (p *GitHubProvider) Validate(ctx context.Context) error {
 	if p.token == "" {
 		return fmt.Errorf("github: no token configured")
 	}
+	var user struct {
+		Login string `json:"login"`
+	}
+	if err := p.get(ctx, "/user", &user); err != nil {
+		return fmt.Errorf("github: token validation failed: %w", err)
+	}
 	return nil
 }
 
+// SyncDocuments surfaces the repository README and recent commit history as
+// documents. Checkpoint: the repo's pushed_at timestamp — unchanged repos are
+// skipped entirely.
 func (p *GitHubProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
-	// README files and wiki pages are surfaced as documents
-	return &domain.SyncResult{ObjectType: "documents", NewCheckpoint: cp.CheckpointValue}, nil
-}
+	var repoMeta struct {
+		FullName    string    `json:"full_name"`
+		Description string    `json:"description"`
+		HTMLURL     string    `json:"html_url"`
+		PushedAt    time.Time `json:"pushed_at"`
+		Language    string    `json:"language"`
+	}
+	if err := p.get(ctx, fmt.Sprintf("/repos/%s/%s", p.owner, p.repo), &repoMeta); err != nil {
+		return nil, fmt.Errorf("github: fetch repo: %w", err)
+	}
 
-func (p *GitHubProvider) SyncRepositories(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
-	// Production: GET /orgs/{org}/repos with since=checkpoint_cursor
+	newCheckpoint := repoMeta.PushedAt.UTC().Format(time.RFC3339)
+	if cp.CheckpointValue == newCheckpoint {
+		// Nothing pushed since the last sync — incremental no-op.
+		return &domain.SyncResult{ObjectType: "documents", NewCheckpoint: newCheckpoint, ItemsSkipped: 1}, nil
+	}
+
+	var docs []*domain.CanonicalDocument
+
+	// README (raw)
+	readme, err := p.getRaw(ctx, fmt.Sprintf("/repos/%s/%s/readme", p.owner, p.repo))
+	if err == nil && len(readme) > 0 {
+		docs = append(docs, &domain.CanonicalDocument{
+			ExternalID:  fmt.Sprintf("github-readme-%s-%s", p.owner, p.repo),
+			Title:       fmt.Sprintf("%s — README", repoMeta.FullName),
+			Content:     string(readme),
+			ContentType: "text/markdown",
+			Size:        int64(len(readme)),
+			SourceURL:   repoMeta.HTMLURL,
+			Tags:        []string{"github", "readme"},
+			Metadata:    map[string]string{"repository": repoMeta.FullName, "language": repoMeta.Language},
+			UpdatedAt:   repoMeta.PushedAt,
+		})
+	}
+
+	// Recent commit history as a digest document (since checkpoint when set)
+	q := url.Values{"per_page": {"30"}}
+	if cp.CheckpointValue != "" {
+		q.Set("since", cp.CheckpointValue)
+	}
+	var commits []struct {
+		SHA    string `json:"sha"`
+		Commit struct {
+			Message string `json:"message"`
+			Author  struct {
+				Name string    `json:"name"`
+				Date time.Time `json:"date"`
+			} `json:"author"`
+		} `json:"commit"`
+	}
+	if err := p.get(ctx, fmt.Sprintf("/repos/%s/%s/commits?%s", p.owner, p.repo, q.Encode()), &commits); err == nil && len(commits) > 0 {
+		var b strings.Builder
+		fmt.Fprintf(&b, "Commit history for %s (%d commits)\n\n", repoMeta.FullName, len(commits))
+		for _, c := range commits {
+			fmt.Fprintf(&b, "- %s (%s, %s): %s\n",
+				c.SHA[:7], c.Commit.Author.Name,
+				c.Commit.Author.Date.Format("2006-01-02"),
+				strings.SplitN(c.Commit.Message, "\n", 2)[0])
+		}
+		docs = append(docs, &domain.CanonicalDocument{
+			ExternalID:  fmt.Sprintf("github-commits-%s-%s-%s", p.owner, p.repo, newCheckpoint),
+			Title:       fmt.Sprintf("%s — commit digest %s", repoMeta.FullName, time.Now().UTC().Format("2006-01-02")),
+			Content:     b.String(),
+			ContentType: "text/markdown",
+			Size:        int64(b.Len()),
+			SourceURL:   repoMeta.HTMLURL + "/commits",
+			Tags:        []string{"github", "commits"},
+			Metadata:    map[string]string{"repository": repoMeta.FullName},
+			UpdatedAt:   time.Now().UTC(),
+		})
+	}
+
 	return &domain.SyncResult{
-		ObjectType:    "repositories",
-		NewCheckpoint: fmt.Sprintf("%d", time.Now().Unix()),
-		ItemsTotal:    0,
+		ObjectType:    "documents",
+		Documents:     docs,
+		NewCheckpoint: newCheckpoint,
+		ItemsTotal:    len(docs),
 	}, nil
 }
 
+// SyncIssues pulls issues updated since the checkpoint (RFC3339). Pull
+// requests appear on the issues API too and are filtered out.
 func (p *GitHubProvider) SyncIssues(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
-	// Production: GET /repos/{owner}/{repo}/issues with since=checkpoint_cursor
-	issues := []*domain.CanonicalIssue{
-		{
-			ExternalID:  "gh-issue-42",
-			Title:       "Add semantic search for graph queries",
-			Description: "We need to support fuzzy matching on graph entity labels.",
-			Status:      "open",
-			Priority:    "high",
-			ReporterID:  "user-001",
-			CreatedAt:   time.Now().Add(-48 * time.Hour),
-			UpdatedAt:   time.Now(),
-		},
+	q := url.Values{"state": {"all"}, "per_page": {"50"}, "sort": {"updated"}, "direction": {"desc"}}
+	if cp.CheckpointValue != "" {
+		q.Set("since", cp.CheckpointValue)
 	}
+	var raw []struct {
+		Number    int       `json:"number"`
+		Title     string    `json:"title"`
+		Body      string    `json:"body"`
+		State     string    `json:"state"`
+		HTMLURL   string    `json:"html_url"`
+		CreatedAt time.Time `json:"created_at"`
+		UpdatedAt time.Time `json:"updated_at"`
+		User      struct {
+			Login string `json:"login"`
+		} `json:"user"`
+		PullRequest *struct{} `json:"pull_request,omitempty"`
+	}
+	if err := p.get(ctx, fmt.Sprintf("/repos/%s/%s/issues?%s", p.owner, p.repo, q.Encode()), &raw); err != nil {
+		return nil, fmt.Errorf("github: fetch issues: %w", err)
+	}
+
+	var issues []*domain.CanonicalIssue
+	for _, it := range raw {
+		if it.PullRequest != nil {
+			continue // PRs ride the issues API; skip them here
+		}
+		issues = append(issues, &domain.CanonicalIssue{
+			ExternalID:  fmt.Sprintf("github-issue-%s-%s-%d", p.owner, p.repo, it.Number),
+			Title:       it.Title,
+			Description: it.Body,
+			Status:      it.State,
+			ReporterID:  it.User.Login,
+			CreatedAt:   it.CreatedAt,
+			UpdatedAt:   it.UpdatedAt,
+		})
+	}
+
+	// Filtered PRs are not "skipped items" — reporting them as skipped makes
+	// the engine's processed counter go negative.
 	return &domain.SyncResult{
 		ObjectType:    "issues",
 		Issues:        issues,
-		NewCheckpoint: time.Now().Format(time.RFC3339),
+		NewCheckpoint: time.Now().UTC().Format(time.RFC3339),
 		ItemsTotal:    len(issues),
 	}, nil
+}
+
+// ─── HTTP helpers ─────────────────────────────────────────────────────────────
+
+func (p *GitHubProvider) get(ctx context.Context, path string, out interface{}) error {
+	body, err := p.do(ctx, path, "application/vnd.github+json")
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(body, out)
+}
+
+func (p *GitHubProvider) getRaw(ctx context.Context, path string) ([]byte, error) {
+	return p.do(ctx, path, "application/vnd.github.raw+json")
+}
+
+func (p *GitHubProvider) do(ctx context.Context, path, accept string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, p.apiBase+path, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+p.token)
+	req.Header.Set("Accept", accept)
+	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
+
+	resp, err := p.client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 10<<20)) // 10 MB cap
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode == http.StatusForbidden && resp.Header.Get("X-RateLimit-Remaining") == "0" {
+		return nil, fmt.Errorf("github: rate limited (resets %s)", resp.Header.Get("X-RateLimit-Reset"))
+	}
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		return nil, fmt.Errorf("github: %s returned %d: %.200s", path, resp.StatusCode, string(body))
+	}
+	return body, nil
 }
