@@ -162,10 +162,16 @@ func (s *AIPipelineService) runPipeline(ctx context.Context, job *entities.Proce
 	// tempID → persistent UUID mapping for relationship resolution across chunks
 	tempIDToDBID := make(map[string]string)
 
+	var chunkFailures int
+	var lastChunkErr error
 	for _, chunk := range chunks {
 		chunkEntities, chunkRels, chunkScore, tokens, summary, err := s.processChunk(ctx, chunk, docID, jobID, doc.Title, tempIDToDBID)
 		if err != nil {
-			// Log chunk failures as warnings — don't abort the whole job
+			// A single bad chunk shouldn't sink the job — log and skip. But we
+			// count failures so a wholesale extraction failure (e.g. a bad LLM
+			// key or an outage) is surfaced below, not silently "completed".
+			chunkFailures++
+			lastChunkErr = err
 			s.log.Warn("chunk processing failed — skipping",
 				"job_id", jobID, "chunk_id", chunk.ID, "error", err)
 			continue
@@ -177,6 +183,21 @@ func (s *AIPipelineService) runPipeline(ctx context.Context, job *entities.Proce
 		if summary != "" {
 			summaries = append(summaries, summary)
 		}
+	}
+
+	// If every chunk failed extraction, the document produced no knowledge —
+	// that is a failure, not a success. Marking it "completed" (as this
+	// pipeline used to) hid a dead/misconfigured LLM behind a green status.
+	if len(chunks) > 0 && chunkFailures == len(chunks) {
+		msg := fmt.Sprintf("extraction failed for all %d chunk(s): %v", len(chunks), lastChunkErr)
+		if err := s.jobRepo.UpdateStatus(ctx, jobID, "failed", msg); err != nil {
+			s.log.Error("failed to mark job failed after total extraction failure", "job_id", jobID, "error", err)
+		}
+		doc.Status = "failed"
+		doc.UpdatedAt = time.Now()
+		_ = s.docRepo.Update(ctx, doc)
+		s.log.Error("ai pipeline failed — no chunks extracted", "job_id", jobID, "doc_id", docID, "chunks", len(chunks))
+		return fmt.Errorf("ai pipeline: %s", msg)
 	}
 
 	// ── STAGE 12: Persist entities ────────────────────────────────────────────
