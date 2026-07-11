@@ -44,6 +44,28 @@ func (r *PostgresSearchRepository) SaveEmbedding(ctx context.Context, evidenceID
 	return nil
 }
 
+// SaveChunkEmbedding stores one chunk's vector (034). Chunk-level vectors fit
+// the embedding model's input cap and give retrieval passage-level precision;
+// chunk_text is persisted so retrieval is self-contained across chunker changes.
+func (r *PostgresSearchRepository) SaveChunkEmbedding(ctx context.Context, evidenceID string, chunkIndex int, chunkText string, embedding []float64, modelName string) error {
+	var vec interface{}
+	if len(embedding) == embeddingDimensions {
+		vec = vectorLiteral(embedding)
+	}
+	_, err := r.client.Pool.Exec(ctx, `
+		INSERT INTO evidence_chunk_embeddings (evidence_id, chunk_index, chunk_text, embedding_vec, model_name)
+		VALUES ($1, $2, $3, $4::vector, $5)
+		ON CONFLICT (evidence_id, chunk_index) DO UPDATE SET
+			chunk_text = EXCLUDED.chunk_text,
+			embedding_vec = EXCLUDED.embedding_vec,
+			model_name = EXCLUDED.model_name`,
+		evidenceID, chunkIndex, chunkText, vec, modelName)
+	if err != nil {
+		return fmt.Errorf("failed to save chunk embedding: %w", err)
+	}
+	return nil
+}
+
 func (r *PostgresSearchRepository) GetEmbedding(ctx context.Context, evidenceID string) ([]float64, error) {
 	query := `SELECT embedding FROM evidence_embeddings WHERE evidence_id = $1`
 	var vec []float64

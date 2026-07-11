@@ -40,10 +40,12 @@ type AIPipelineService struct {
 	log           *slog.Logger
 }
 
-// EvidenceIndexer generates and stores an embedding for an evidence row so
-// semantic retrieval can find it. Satisfied by search.EmbeddingService.
+// EvidenceIndexer stores embeddings for evidence chunks so semantic retrieval
+// can find them. Chunk-level (not whole-document): large documents exceed the
+// embedding model's input cap, and passage vectors retrieve with far better
+// precision. Satisfied by search.EmbeddingService.
 type EvidenceIndexer interface {
-	IndexEvidence(ctx context.Context, evidenceID string, text string, runID string, docVer int) error
+	IndexEvidenceChunk(ctx context.Context, evidenceID string, chunkIndex int, chunkText string) error
 }
 
 // SetEvidenceIndexer wires embedding indexing into the pipeline. Without it,
@@ -235,12 +237,21 @@ func (s *AIPipelineService) runPipeline(ctx context.Context, job *entities.Proce
 	// Non-fatal: entities/graph are already persisted and lexical retrieval
 	// still works without vectors — but log loudly, because silent embedding
 	// failures leave semantic search returning nothing.
+	// Per-chunk, reusing the stage-5 chunks: whole documents can exceed the
+	// embedding model's 8K-token input cap (observed live with 50K-char audit
+	// reports), and passage-level vectors retrieve with far better precision.
 	if s.embedIndexer != nil {
-		for _, ev := range evidenceList {
-			if err := s.embedIndexer.IndexEvidence(ctx, ev.ID, ev.ExtractedText, jobID, 1); err != nil {
-				s.log.Error("evidence embedding indexing failed — semantic search will miss this document",
-					"evidence_id", ev.ID, "doc_id", docID, "error", err)
+		evidenceID := evidenceList[0].ID
+		var embedFailures int
+		for _, chunk := range chunks {
+			if err := s.embedIndexer.IndexEvidenceChunk(ctx, evidenceID, chunk.Index, chunk.Text); err != nil {
+				embedFailures++
+				s.log.Error("chunk embedding indexing failed — semantic search will miss this passage",
+					"evidence_id", evidenceID, "doc_id", docID, "chunk", chunk.Index, "error", err)
 			}
+		}
+		if embedFailures == 0 {
+			s.log.Info("chunk embeddings indexed", "doc_id", docID, "chunks", len(chunks))
 		}
 	}
 

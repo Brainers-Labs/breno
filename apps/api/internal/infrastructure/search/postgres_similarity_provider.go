@@ -16,6 +16,11 @@ func NewPostgresSimilarityProvider(client *postgres.Client) *PostgresSimilarityP
 }
 
 func (p *PostgresSimilarityProvider) ComputeSimilarity(ctx context.Context, queryVector []float64, orgID string, limit int) ([]*search.RetrievalCandidate, error) {
+	// Chunk-level (034): candidates are passages, not whole documents — the
+	// text returned is the matching chunk, which is what the answer prompt
+	// should quote. chunk_id remains the evidence id so citations keep
+	// resolving through the evidence/provenance chain.
+	//
 	// Use pgvector's cosine-distance operator (<=>) against the HNSW index.
 	// score = 1 - distance recovers cosine similarity, so higher is better,
 	// matching the prior contract. Rows are ordered by distance so the index
@@ -24,16 +29,16 @@ func (p *PostgresSimilarityProvider) ComputeSimilarity(ctx context.Context, quer
 		SELECT
 			e.id AS chunk_id,
 			e.doc_id AS document_id,
-			e.extracted_text AS text,
-			1 - (ee.embedding_vec <=> $1::vector) AS score,
+			ce.chunk_text AS text,
+			1 - (ce.embedding_vec <=> $1::vector) AS score,
 			e.confidence_score AS confidence
-		FROM evidence_embeddings ee
-		JOIN evidence e ON ee.evidence_id = e.id
+		FROM evidence_chunk_embeddings ce
+		JOIN evidence e ON ce.evidence_id = e.id
 		JOIN documents d ON e.doc_id = d.id
 		WHERE d.deleted_at IS NULL
 		  AND d.org_id = $2
-		  AND ee.embedding_vec IS NOT NULL
-		ORDER BY ee.embedding_vec <=> $1::vector
+		  AND ce.embedding_vec IS NOT NULL
+		ORDER BY ce.embedding_vec <=> $1::vector
 		LIMIT $3
 	`
 
