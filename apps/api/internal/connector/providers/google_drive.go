@@ -2,20 +2,51 @@ package providers
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
 	"time"
 
 	"company-brain/api/internal/connector/domain"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-// GoogleDriveProvider syncs files and folders from Google Drive.
+const (
+	driveScope   = "https://www.googleapis.com/auth/drive.readonly"
+	driveAPIBase = "https://www.googleapis.com/drive/v3"
+	maxDriveDocs = 20      // files per sync run
+	maxDriveByte = 2 << 20 // 2 MB text cap per file
+)
+
+// GoogleDriveProvider syncs files from Google Drive using a service account.
+//
+// Credential payload (ConnectorCredential.EncryptedPayload): the full
+// service-account JSON key (client_email, private_key, token_uri). The
+// service account only sees files/folders explicitly shared with its
+// client_email — share the source folder with it.
+//
+// Configuration keys:
+//   - "folder_id": optional Drive folder ID to scope the sync
 type GoogleDriveProvider struct {
 	baseProvider
+	clientEmail string
+	privateKey  string
+	tokenURI    string
+	folderID    string
+	client      *http.Client
+
+	mu          sync.Mutex
 	accessToken string
-	changeToken string
+	tokenExpiry time.Time
 }
 
-func NewGoogleDriveProvider() *GoogleDriveProvider { return &GoogleDriveProvider{} }
+func NewGoogleDriveProvider() *GoogleDriveProvider {
+	return &GoogleDriveProvider{client: &http.Client{Timeout: 45 * time.Second}}
+}
 
 func (p *GoogleDriveProvider) Manifest() domain.ConnectorManifest {
 	return domain.ConnectorManifest{
@@ -27,7 +58,7 @@ func (p *GoogleDriveProvider) Manifest() domain.ConnectorManifest {
 		Author:           "Company Brain",
 		Description:      "Sync documents, spreadsheets, and presentations from Google Drive.",
 		LogoURL:          "https://ssl.gstatic.com/images/branding/product/1x/drive_2020q4_48dp.png",
-		Scopes:           []string{"https://www.googleapis.com/auth/drive.readonly"},
+		Scopes:           []string{driveScope},
 		SupportedObjects: []string{"documents", "attachments"},
 		RateLimits:       domain.RateLimitConfig{RequestsPerMin: 300, RequestsPerDay: 1000000, BurstSize: 50},
 		Capabilities:     p.Capabilities(),
@@ -46,37 +77,227 @@ func (p *GoogleDriveProvider) Capabilities() domain.ConnectorCapabilities {
 }
 
 func (p *GoogleDriveProvider) Initialize(ctx context.Context, cfg *domain.ConnectorConfiguration) error {
+	if cfg != nil && cfg.Config != nil {
+		if f, ok := cfg.Config["folder_id"].(string); ok {
+			p.folderID = f
+		}
+	}
 	return nil
 }
 
+// Authenticate parses the service-account JSON key from the credential payload.
 func (p *GoogleDriveProvider) Authenticate(ctx context.Context, cred *domain.ConnectorCredential) error {
-	p.accessToken = "gdrive-stub-access-token"
+	if cred == nil || len(cred.EncryptedPayload) == 0 {
+		return fmt.Errorf("google_drive: no credential configured")
+	}
+	var sa struct {
+		ClientEmail string `json:"client_email"`
+		PrivateKey  string `json:"private_key"`
+		TokenURI    string `json:"token_uri"`
+	}
+	if err := json.Unmarshal(cred.EncryptedPayload, &sa); err != nil {
+		return fmt.Errorf("google_drive: invalid service-account payload: %w", err)
+	}
+	if sa.ClientEmail == "" || sa.PrivateKey == "" {
+		return fmt.Errorf("google_drive: service-account key missing client_email/private_key")
+	}
+	if sa.TokenURI == "" {
+		sa.TokenURI = "https://oauth2.googleapis.com/token"
+	}
+	p.clientEmail, p.privateKey, p.tokenURI = sa.ClientEmail, sa.PrivateKey, sa.TokenURI
 	return nil
 }
 
 func (p *GoogleDriveProvider) Validate(ctx context.Context) error {
-	if p.accessToken == "" {
-		return fmt.Errorf("google_drive: no access token")
+	if p.clientEmail == "" {
+		return fmt.Errorf("google_drive: not authenticated")
+	}
+	if _, err := p.token(ctx); err != nil {
+		return fmt.Errorf("google_drive: token exchange failed: %w", err)
 	}
 	return nil
 }
 
-func (p *GoogleDriveProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
-	// Production: call Drive files.list with pageToken=cp.CheckpointValue
-	docs := []*domain.CanonicalDocument{
-		{
-			ExternalID:  "gdrive-file-001",
-			Title:       "Company OKRs Q3 2025.docx",
-			Content:     "Q3 Objectives and Key Results...",
-			ContentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-			Author:      "ceo@company.com",
-			UpdatedAt:   time.Now(),
-		},
+// token returns a cached OAuth2 access token, exchanging a signed JWT
+// assertion (RS256, service-account flow) when expired.
+func (p *GoogleDriveProvider) token(ctx context.Context) (string, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.accessToken != "" && time.Now().Before(p.tokenExpiry.Add(-2*time.Minute)) {
+		return p.accessToken, nil
 	}
+
+	key, err := jwt.ParseRSAPrivateKeyFromPEM([]byte(p.privateKey))
+	if err != nil {
+		return "", fmt.Errorf("parse private key: %w", err)
+	}
+	now := time.Now()
+	assertion, err := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.MapClaims{
+		"iss":   p.clientEmail,
+		"scope": driveScope,
+		"aud":   p.tokenURI,
+		"iat":   now.Unix(),
+		"exp":   now.Add(time.Hour).Unix(),
+	}).SignedString(key)
+	if err != nil {
+		return "", fmt.Errorf("sign assertion: %w", err)
+	}
+
+	form := url.Values{
+		"grant_type": {"urn:ietf:params:oauth:grant-type:jwt-bearer"},
+		"assertion":  {assertion},
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.tokenURI, strings.NewReader(form.Encode()))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	resp, err := p.client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("token endpoint %d: %.300s", resp.StatusCode, string(body))
+	}
+	var tok struct {
+		AccessToken string `json:"access_token"`
+		ExpiresIn   int    `json:"expires_in"`
+	}
+	if err := json.Unmarshal(body, &tok); err != nil || tok.AccessToken == "" {
+		return "", fmt.Errorf("token endpoint returned no access_token")
+	}
+	p.accessToken = tok.AccessToken
+	p.tokenExpiry = time.Now().Add(time.Duration(tok.ExpiresIn) * time.Second)
+	return p.accessToken, nil
+}
+
+// SyncDocuments lists files modified since the checkpoint (RFC3339) and pulls
+// text content: Google Docs are exported as text/plain; plain-text/markdown
+// files are downloaded; other formats are skipped (metadata-only would add
+// noise, not knowledge).
+func (p *GoogleDriveProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
+	q := []string{"trashed = false"}
+	if cp.CheckpointValue != "" {
+		q = append(q, fmt.Sprintf("modifiedTime > '%s'", cp.CheckpointValue))
+	}
+	if p.folderID != "" {
+		q = append(q, fmt.Sprintf("'%s' in parents", p.folderID))
+	}
+	params := url.Values{
+		"q":                         {strings.Join(q, " and ")},
+		"pageSize":                  {fmt.Sprint(maxDriveDocs)},
+		"orderBy":                   {"modifiedTime"},
+		"fields":                    {"files(id,name,mimeType,modifiedTime,webViewLink,owners(emailAddress))"},
+		"supportsAllDrives":         {"true"},
+		"includeItemsFromAllDrives": {"true"},
+	}
+	var list struct {
+		Files []struct {
+			ID           string    `json:"id"`
+			Name         string    `json:"name"`
+			MimeType     string    `json:"mimeType"`
+			ModifiedTime time.Time `json:"modifiedTime"`
+			WebViewLink  string    `json:"webViewLink"`
+			Owners       []struct {
+				EmailAddress string `json:"emailAddress"`
+			} `json:"owners"`
+		} `json:"files"`
+	}
+	if err := p.getJSON(ctx, driveAPIBase+"/files?"+params.Encode(), &list); err != nil {
+		return nil, fmt.Errorf("google_drive: files.list: %w", err)
+	}
+
+	newCheckpoint := cp.CheckpointValue
+	var docs []*domain.CanonicalDocument
+	var skipped int
+	for _, f := range list.Files {
+		if f.ModifiedTime.UTC().Format(time.RFC3339) > newCheckpoint {
+			newCheckpoint = f.ModifiedTime.UTC().Format(time.RFC3339)
+		}
+		content, err := p.fileText(ctx, f.ID, f.MimeType)
+		if err != nil || strings.TrimSpace(content) == "" {
+			skipped++
+			continue
+		}
+		author := ""
+		if len(f.Owners) > 0 {
+			author = f.Owners[0].EmailAddress
+		}
+		docs = append(docs, &domain.CanonicalDocument{
+			ExternalID:  "gdrive-" + f.ID,
+			Title:       f.Name,
+			Content:     content,
+			ContentType: "text/plain",
+			Size:        int64(len(content)),
+			SourceURL:   f.WebViewLink,
+			Author:      author,
+			Tags:        []string{"google_drive"},
+			Metadata:    map[string]string{"mime_type": f.MimeType},
+			UpdatedAt:   f.ModifiedTime,
+		})
+	}
+
 	return &domain.SyncResult{
 		ObjectType:    "documents",
 		Documents:     docs,
-		NewCheckpoint: "gdrive-page-token-002",
+		NewCheckpoint: newCheckpoint,
 		ItemsTotal:    len(docs),
+		ItemsSkipped:  skipped,
+		HasMore:       len(list.Files) == maxDriveDocs,
 	}, nil
+}
+
+// fileText pulls readable text for supported mime types.
+func (p *GoogleDriveProvider) fileText(ctx context.Context, id, mime string) (string, error) {
+	switch {
+	case mime == "application/vnd.google-apps.document",
+		mime == "application/vnd.google-apps.presentation":
+		return p.getText(ctx, fmt.Sprintf("%s/files/%s/export?mimeType=text%%2Fplain", driveAPIBase, id))
+	case mime == "application/vnd.google-apps.spreadsheet":
+		return p.getText(ctx, fmt.Sprintf("%s/files/%s/export?mimeType=text%%2Fcsv", driveAPIBase, id))
+	case strings.HasPrefix(mime, "text/"):
+		return p.getText(ctx, fmt.Sprintf("%s/files/%s?alt=media&supportsAllDrives=true", driveAPIBase, id))
+	default:
+		return "", fmt.Errorf("unsupported mime type %s", mime)
+	}
+}
+
+func (p *GoogleDriveProvider) getJSON(ctx context.Context, u string, out interface{}) error {
+	body, err := p.get(ctx, u)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(body, out)
+}
+
+func (p *GoogleDriveProvider) getText(ctx context.Context, u string) (string, error) {
+	body, err := p.get(ctx, u)
+	return string(body), err
+}
+
+func (p *GoogleDriveProvider) get(ctx context.Context, u string) ([]byte, error) {
+	tok, err := p.token(ctx)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+tok)
+	resp, err := p.client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxDriveByte))
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		return nil, fmt.Errorf("drive API %d: %.300s", resp.StatusCode, string(body))
+	}
+	return body, nil
 }

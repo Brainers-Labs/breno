@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"math"
 	"math/rand"
+	"strings"
 	"time"
 
 	"company-brain/api/internal/connector/domain"
@@ -256,6 +257,34 @@ func (e *SyncEngine) ingestResult(ctx context.Context, connector *domain.Connect
 	}
 	for _, w := range result.WikiPages {
 		ingest(sanitizeFilename(w.ExternalID)+".md", w.Title, fmt.Sprintf("# %s\n\n%s", w.Title, w.Content))
+	}
+
+	// Messages are batched into one digest document per channel per sync —
+	// individual chat lines are too small to extract knowledge from, and a
+	// digest keeps the dedup/document model intact.
+	if len(result.Messages) > 0 {
+		byChannel := map[string][]*domain.CanonicalMessage{}
+		for _, m := range result.Messages {
+			byChannel[m.ChannelID] = append(byChannel[m.ChannelID], m)
+		}
+		for channelID, msgs := range byChannel {
+			name := channelID
+			if n := msgs[0].Metadata["channel_name"]; n != "" {
+				name = n
+			}
+			var b strings.Builder
+			fmt.Fprintf(&b, "# %s conversation digest (%s, %d messages)\n\n",
+				name, connector.ProviderName, len(msgs))
+			for _, m := range msgs {
+				fmt.Fprintf(&b, "- [%s] %s: %s\n",
+					m.Timestamp.Format("2006-01-02 15:04"), m.AuthorName, m.Content)
+			}
+			ingest(
+				sanitizeFilename(fmt.Sprintf("%s-%s-%s", connector.ProviderName, name, msgs[len(msgs)-1].ExternalID))+".md",
+				name+" digest",
+				b.String(),
+			)
+		}
 	}
 	return ingested, failed
 }

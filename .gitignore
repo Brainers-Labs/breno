@@ -122,3 +122,4 @@ apps/web/playwright-report/
 
 # Runtime document storage (uploaded files land here; not source)
 /storage/
+keys.md

@@ -2,23 +2,39 @@ package providers
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
 	"time"
 
 	"company-brain/api/internal/connector/domain"
 )
 
+const slackAPIBase = "https://slack.com/api"
+
 // SlackProvider is the Slack integration adapter.
-// It supports message polling, channel discovery, attachment sync, and webhook events.
+//
+// Credential payload (ConnectorCredential.EncryptedPayload, JSON):
+//   - {"token": "xoxb-..."} — a bot token with channels:read + channels:history
+//
+// Configuration keys:
+//   - "team_id": optional workspace filter
+//   - "channels": optional []string of channel IDs to sync (default: every
+//     public channel the bot is a member of)
 type SlackProvider struct {
 	baseProvider
 	botToken string
 	teamID   string
+	channels []string
+	client   *http.Client
 }
 
 // NewSlackProvider creates a new Slack connector adapter.
 func NewSlackProvider() *SlackProvider {
-	return &SlackProvider{}
+	return &SlackProvider{client: &http.Client{Timeout: 30 * time.Second}}
 }
 
 func (p *SlackProvider) Manifest() domain.ConnectorManifest {
@@ -52,16 +68,37 @@ func (p *SlackProvider) Capabilities() domain.ConnectorCapabilities {
 }
 
 func (p *SlackProvider) Initialize(ctx context.Context, cfg *domain.ConnectorConfiguration) error {
+	if cfg == nil || cfg.Config == nil {
+		return nil
+	}
 	if t, ok := cfg.Config["team_id"].(string); ok {
 		p.teamID = t
+	}
+	if raw, ok := cfg.Config["channels"].([]interface{}); ok {
+		for _, c := range raw {
+			if s, ok := c.(string); ok && s != "" {
+				p.channels = append(p.channels, s)
+			}
+		}
 	}
 	return nil
 }
 
+// Authenticate reads the bot token from the credential payload: {"token": "xoxb-..."}.
 func (p *SlackProvider) Authenticate(ctx context.Context, cred *domain.ConnectorCredential) error {
-	// In production: decrypt the payload and extract bot_token
-	// For MVP: set a stub token to allow compilation and test flows
-	p.botToken = "xoxb-stub-token"
+	if cred == nil || len(cred.EncryptedPayload) == 0 {
+		return fmt.Errorf("slack: no credential configured")
+	}
+	var payload struct {
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(cred.EncryptedPayload, &payload); err != nil {
+		return fmt.Errorf("slack: invalid credential payload: %w", err)
+	}
+	if payload.Token == "" {
+		return fmt.Errorf("slack: credential payload has no token")
+	}
+	p.botToken = payload.Token
 	return nil
 }
 
@@ -69,79 +106,194 @@ func (p *SlackProvider) Validate(ctx context.Context) error {
 	if p.botToken == "" {
 		return fmt.Errorf("slack: no bot token configured")
 	}
+	var res struct {
+		OK    bool   `json:"ok"`
+		Error string `json:"error"`
+		Team  string `json:"team"`
+	}
+	if err := p.call(ctx, "auth.test", nil, &res); err != nil {
+		return fmt.Errorf("slack: auth.test failed: %w", err)
+	}
+	if !res.OK {
+		return fmt.Errorf("slack: auth.test rejected token: %s", res.Error)
+	}
 	return nil
 }
 
 func (p *SlackProvider) Discover(ctx context.Context) (*domain.DiscoveryResult, error) {
-	// Production: call Slack conversations.list API
-	return &domain.DiscoveryResult{
-		Channels: []string{"#general", "#engineering", "#product"},
-	}, nil
+	channels, err := p.listChannels(ctx)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, 0, len(channels))
+	for _, c := range channels {
+		names = append(names, "#"+c.Name)
+	}
+	return &domain.DiscoveryResult{Channels: names}, nil
 }
 
-func (p *SlackProvider) SyncMessages(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
-	// Production: call Slack conversations.history with oldest=cp.CheckpointValue
-	// Stub: return sample messages for MVP testing
-	newTS := fmt.Sprintf("%.6f", float64(time.Now().UnixMicro())/1e6)
-	messages := []*domain.CanonicalMessage{
-		{
-			ExternalID: "slack-msg-001",
-			ChannelID:  "C01234",
-			AuthorID:   "U001",
-			AuthorName: "alice@example.com",
-			Content:    "The Q3 roadmap is finalized. Please review the Notion doc.",
-			Timestamp:  time.Now().Add(-1 * time.Hour),
-		},
+type slackChannel struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	IsMember bool   `json:"is_member"`
+}
+
+func (p *SlackProvider) listChannels(ctx context.Context) ([]slackChannel, error) {
+	var res struct {
+		OK       bool           `json:"ok"`
+		Error    string         `json:"error"`
+		Channels []slackChannel `json:"channels"`
 	}
+	params := url.Values{"types": {"public_channel"}, "limit": {"200"}, "exclude_archived": {"true"}}
+	if p.teamID != "" {
+		params.Set("team_id", p.teamID)
+	}
+	if err := p.call(ctx, "conversations.list?"+params.Encode(), nil, &res); err != nil {
+		return nil, err
+	}
+	if !res.OK {
+		return nil, fmt.Errorf("slack: conversations.list: %s", res.Error)
+	}
+	return res.Channels, nil
+}
+
+// SyncMessages pulls channel history newer than the checkpoint (a Slack ts).
+// Only channels the bot is a member of are readable with channels:history.
+func (p *SlackProvider) SyncMessages(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
+	channels, err := p.listChannels(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	wanted := func(c slackChannel) bool {
+		if !c.IsMember {
+			return false
+		}
+		if len(p.channels) == 0 {
+			return true
+		}
+		for _, id := range p.channels {
+			if id == c.ID || id == c.Name {
+				return true
+			}
+		}
+		return false
+	}
+
+	var msgs []*domain.CanonicalMessage
+	maxTS := cp.CheckpointValue
+	for _, c := range channels {
+		if !wanted(c) {
+			continue
+		}
+		params := url.Values{"channel": {c.ID}, "limit": {"100"}}
+		if cp.CheckpointValue != "" {
+			params.Set("oldest", cp.CheckpointValue)
+		}
+		var hist struct {
+			OK       bool   `json:"ok"`
+			Error    string `json:"error"`
+			Messages []struct {
+				TS       string `json:"ts"`
+				User     string `json:"user"`
+				Text     string `json:"text"`
+				ThreadTS string `json:"thread_ts"`
+				Subtype  string `json:"subtype"`
+			} `json:"messages"`
+		}
+		if err := p.call(ctx, "conversations.history?"+params.Encode(), nil, &hist); err != nil {
+			return nil, fmt.Errorf("slack: history %s: %w", c.Name, err)
+		}
+		if !hist.OK {
+			return nil, fmt.Errorf("slack: history %s: %s", c.Name, hist.Error)
+		}
+		for _, m := range hist.Messages {
+			if m.Subtype != "" || m.Text == "" { // joins, bots, edits
+				continue
+			}
+			ts := parseSlackTS(m.TS)
+			var thread *string
+			if m.ThreadTS != "" && m.ThreadTS != m.TS {
+				t := m.ThreadTS
+				thread = &t
+			}
+			msgs = append(msgs, &domain.CanonicalMessage{
+				ExternalID: fmt.Sprintf("slack-%s-%s", c.ID, m.TS),
+				ChannelID:  c.ID,
+				AuthorID:   m.User,
+				AuthorName: m.User,
+				Content:    m.Text,
+				ThreadID:   thread,
+				Metadata:   map[string]string{"channel_name": c.Name},
+				Timestamp:  ts,
+			})
+			if m.TS > maxTS {
+				maxTS = m.TS
+			}
+		}
+	}
+
 	return &domain.SyncResult{
 		ObjectType:    "messages",
-		Messages:      messages,
-		NewCheckpoint: newTS,
-		ItemsTotal:    len(messages),
+		Messages:      msgs,
+		NewCheckpoint: maxTS,
+		ItemsTotal:    len(msgs),
 	}, nil
 }
 
 func (p *SlackProvider) SyncChannels(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
-	// Production: call Slack conversations.list API
+	channels, err := p.listChannels(ctx)
+	if err != nil {
+		return nil, err
+	}
 	return &domain.SyncResult{
 		ObjectType:    "channels",
 		NewCheckpoint: cp.CheckpointValue,
-		ItemsTotal:    3,
+		ItemsTotal:    len(channels),
 	}, nil
 }
 
 func (p *SlackProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
-	// Slack files are handled via SyncAttachments
+	// Slack has no first-class documents; content arrives via messages.
 	return &domain.SyncResult{ObjectType: "documents", NewCheckpoint: cp.CheckpointValue}, nil
 }
 
-func (p *SlackProvider) SyncAttachments(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
-	// Production: call Slack files.list API
-	attachments := []*domain.CanonicalAttachment{
-		{
-			ExternalID:  "slack-file-001",
-			ParentID:    "slack-msg-001",
-			ParentType:  "message",
-			Filename:    "q3_roadmap.pdf",
-			ContentType: "application/pdf",
-			Size:        204800,
-			DownloadURL: "https://files.slack.com/stub/q3_roadmap.pdf",
-			CreatedAt:   time.Now().Add(-2 * time.Hour),
-		},
-	}
-	return &domain.SyncResult{
-		ObjectType:    "attachments",
-		Attachments:   attachments,
-		NewCheckpoint: cp.CheckpointValue,
-		ItemsTotal:    len(attachments),
-	}, nil
-}
-
 func (p *SlackProvider) HandleWebhook(ctx context.Context, event *domain.WebhookEvent) (*domain.WebhookResult, error) {
-	// Production: parse event type and route to appropriate handler
 	return &domain.WebhookResult{
 		Acknowledged: true,
 		EventType:    "message",
 		ItemsQueued:  1,
 	}, nil
+}
+
+// ─── helpers ─────────────────────────────────────────────────────────────────
+
+func (p *SlackProvider) call(ctx context.Context, method string, body io.Reader, out interface{}) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, slackAPIBase+"/"+method, body)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+p.botToken)
+	resp, err := p.client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("slack API %d: %.200s", resp.StatusCode, string(raw))
+	}
+	return json.Unmarshal(raw, out)
+}
+
+// parseSlackTS converts a Slack "1234567890.123456" ts into time.Time.
+func parseSlackTS(ts string) time.Time {
+	f, err := strconv.ParseFloat(ts, 64)
+	if err != nil {
+		return time.Time{}
+	}
+	return time.Unix(int64(f), 0).UTC()
 }
