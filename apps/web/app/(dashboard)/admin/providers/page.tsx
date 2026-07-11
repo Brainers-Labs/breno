@@ -76,7 +76,7 @@ export default function AdminProvidersPage() {
 
             <div className="space-y-2">
               {providers.length === 0 && (
-                <div className="text-xs text-slate-500">No active custom provider overrides. Using system fallback (GLM).</div>
+                <div className="text-xs text-slate-500">No active custom provider overrides. Using system default (Qwen).</div>
               )}
               {providers.map(p => (
                 <button

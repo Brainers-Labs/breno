@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { UserPlus, Mail, Lock, Share2, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { useAuth } from '@/contexts/auth-context';
 
 export default function RegisterPage() {
   const [name, setName] = useState('');
@@ -16,6 +17,7 @@ export default function RegisterPage() {
   const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(false);
   const router = useRouter();
+  const { register } = useAuth();
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -36,18 +38,12 @@ export default function RegisterPage() {
     setSuccess('');
 
     try {
-      const response = await fetch('/api/auth/register', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, email, password }),
-      });
-      const data = await response.json();
-
-      if (response.ok && data.success) {
-        setSuccess('Account created successfully! Redirecting to login...');
-        setTimeout(() => router.push('/login'), 2000);
+      const result = await register(name, email, password);
+      if (result.success) {
+        setSuccess('Account created successfully! Taking you to your workspace...');
+        router.push('/dashboard');
       } else {
-        setError(data.error?.message || 'Registration failed. Please try again.');
+        setError(result.error || 'Registration failed. Please try again.');
       }
     } catch {
       setError('A network error occurred.');
