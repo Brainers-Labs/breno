@@ -372,6 +372,11 @@ func Run() {
 	// Provider → Normalization → AcquisitionRequest → pipeline path; without
 	// it, synced items are counted and dropped.
 	connectorEngine.SetContentSink(services.NewConnectorContentSink(ingestionSvc))
+
+	// Canonical entity resolution (035): stage 12 maps mentions onto canonical
+	// identities (exact → alias → trigram; ambiguous pairs go to the human
+	// merge queue) so the graph stops fragmenting into surface forms.
+	aiPipeline.SetEntityResolver(appGraph.NewEntityResolver(container.PG, log))
 	connectorScheduler := connSched.NewScheduler(connectorEngine, connectorRepo, log)
 	connectorScheduler.SetLeader(leaderElector) // leader-only sync dispatch (H2.6)
 	webhookCtl := connWebhooks.NewWebhookController(connectorRegistry, connectorRepo, connectorBus, log)
