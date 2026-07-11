@@ -77,14 +77,14 @@ export default function LoginPage() {
         <div className="h-12 w-12 rounded-sm bg-indigo-600 flex items-center justify-center text-white mb-3 shadow-md">
           <Share2 size={24} />
         </div>
-        <h2 className="text-lg font-bold tracking-tight text-slate-200 leading-tight">Company Brain</h2>
+        <h2 className="text-lg font-bold tracking-tight text-slate-900 leading-tight">Company Brain</h2>
         <p className="text-xs text-slate-500 mt-1">
           AI-native Organizational Intelligence Portal
         </p>
       </div>
 
       {error && (
-        <div className="flex items-center gap-2 p-3 rounded-lg border border-rose-500/30 bg-rose-500/10 text-xs text-rose-400">
+        <div className="flex items-center gap-2 p-3 rounded-lg border border-rose-200 bg-rose-50 text-xs text-rose-600">
           <AlertCircle size={14} />
           <span>{error}</span>
         </div>
@@ -111,7 +111,7 @@ export default function LoginPage() {
         />
         
         <div className="flex justify-end">
-          <Link href="/forgot-password" className="text-xs text-indigo-400 hover:text-indigo-300 font-semibold">
+          <Link href="/forgot-password" className="text-xs text-indigo-600 hover:text-indigo-700 font-semibold">
             Forgot Password?
           </Link>
         </div>
@@ -129,14 +129,14 @@ export default function LoginPage() {
       {sso?.enabled && (
         <>
           <div className="flex items-center gap-3">
-            <div className="flex-1 h-px bg-slate-800" />
-            <span className="text-[10px] uppercase font-bold tracking-wider text-slate-600">or</span>
-            <div className="flex-1 h-px bg-slate-800" />
+            <div className="flex-1 h-px bg-slate-200" />
+            <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">or</span>
+            <div className="flex-1 h-px bg-slate-200" />
           </div>
           <Button
             type="button"
             onClick={startSSO}
-            className="w-full justify-center gap-2 border border-slate-700 text-slate-300 hover:bg-slate-800/60 font-bold"
+            className="w-full justify-center gap-2 border border-slate-300 text-slate-700 hover:bg-slate-100 font-bold"
           >
             <Building2 size={16} />
             Sign in with SSO
@@ -146,7 +146,7 @@ export default function LoginPage() {
 
       <p className="text-xs text-center text-slate-500">
         Don't have an account?{' '}
-        <Link href="/register" className="text-indigo-400 hover:text-indigo-300 font-semibold">
+        <Link href="/register" className="text-indigo-600 hover:text-indigo-700 font-semibold">
           Create one
         </Link>
       </p>

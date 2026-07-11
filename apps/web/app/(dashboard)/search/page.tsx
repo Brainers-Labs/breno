@@ -154,7 +154,7 @@ export default function SearchPage() {
         {/* Header section */}
         <div className="flex justify-between items-center">
           <div className="flex flex-col gap-2">
-            <h2 className="text-2xl font-bold text-slate-200 font-sans tracking-tight">Enterprise Retrieval Engine</h2>
+            <h2 className="text-2xl font-bold text-slate-800 dark:text-slate-200 font-sans tracking-tight">Enterprise Retrieval Engine</h2>
             <p className="text-sm text-slate-500 max-w-xl">
               Submit natural language questions. Get answers grounded entirely in verified organizational evidence.
             </p>
@@ -162,7 +162,7 @@ export default function SearchPage() {
           
           <button 
             onClick={() => setShowHistory(!showHistory)}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-800 hover:border-slate-700 bg-slate-900/60 text-slate-400 hover:text-slate-200 text-xs font-semibold uppercase tracking-wider transition"
+            className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-700 bg-white/90 dark:bg-slate-900/60 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 text-xs font-semibold uppercase tracking-wider transition"
           >
             <History size={14} />
             {showHistory ? 'Close History' : 'History'}
@@ -175,15 +175,15 @@ export default function SearchPage() {
           <div className={`space-y-6 ${showHistory ? 'lg:col-span-3' : 'lg:col-span-4'} transition-all duration-300`}>
             
             {/* Search Input bar */}
-            <form id="search-form" onSubmit={handleSearch} className="p-4 bg-slate-900/50 border border-slate-800 rounded-2xl backdrop-blur-md space-y-4 shadow-xl">
+            <form id="search-form" onSubmit={handleSearch} className="p-4 bg-white/90 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-2xl backdrop-blur-md space-y-4 shadow-xl">
               
               {/* Ask/Query Toggles */}
-              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-                <div className="flex bg-slate-950 p-0.5 rounded-lg border border-slate-800">
+              <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+                <div className="flex bg-white dark:bg-slate-950 p-0.5 rounded-lg border border-slate-200 dark:border-slate-800">
                   <button
                     type="button"
                     onClick={() => setMode('ask')}
-                    className={`flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold uppercase tracking-wider transition ${mode === 'ask' ? 'bg-indigo-600 text-white shadow' : 'text-slate-500 hover:text-slate-300'}`}
+                    className={`flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold uppercase tracking-wider transition ${mode === 'ask' ? 'bg-indigo-600 text-white shadow' : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-300'}`}
                   >
                     <Sparkles size={12} />
                     Ask AI
@@ -191,7 +191,7 @@ export default function SearchPage() {
                   <button
                     type="button"
                     onClick={() => setMode('query')}
-                    className={`flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold uppercase tracking-wider transition ${mode === 'query' ? 'bg-indigo-600 text-white shadow' : 'text-slate-500 hover:text-slate-300'}`}
+                    className={`flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold uppercase tracking-wider transition ${mode === 'query' ? 'bg-indigo-600 text-white shadow' : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-300'}`}
                   >
                     <Search size={12} />
                     Query Candidates
@@ -200,11 +200,11 @@ export default function SearchPage() {
 
                 {/* Explicit search modes */}
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] uppercase font-bold tracking-wider text-slate-600">Mode:</span>
+                  <span className="text-[10px] uppercase font-bold tracking-wider text-slate-600 dark:text-slate-400">Mode:</span>
                   <select
                     value={searchMode}
                     onChange={e => setSearchMode(e.target.value)}
-                    className="bg-slate-950 border border-slate-800 focus:border-indigo-500 text-slate-400 text-xs px-2.5 py-1.5 rounded-md outline-none transition"
+                    className="bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:border-indigo-500 text-slate-500 dark:text-slate-400 text-xs px-2.5 py-1.5 rounded-md outline-none transition"
                   >
                     {SEARCH_MODES.map(sm => (
                       <option key={sm.value} value={sm.value}>{sm.label}</option>
@@ -221,7 +221,7 @@ export default function SearchPage() {
                     value={query}
                     onChange={e => setQuery(e.target.value)}
                     placeholder={mode === 'ask' ? "Ask a question about policies, roles, systems..." : "Enter keyword or term query to scan candidates..."}
-                    className="w-full bg-slate-950 border border-slate-800 focus:border-indigo-500 text-slate-200 pl-4 pr-4 py-3 rounded-xl text-sm outline-none transition placeholder-slate-600"
+                    className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:border-indigo-500 text-slate-800 dark:text-slate-200 pl-4 pr-4 py-3 rounded-xl text-sm outline-none transition placeholder-slate-600"
                   />
                 </div>
                 <button
@@ -237,15 +237,15 @@ export default function SearchPage() {
             {/* Live generation view: tokens as they stream, before the
                 trust-gated final answer (with evidence + confidence) lands */}
             {mode === 'ask' && !answer && streamingText && (
-              <div className="p-6 bg-slate-900/40 border border-slate-800/80 rounded-2xl space-y-3 backdrop-blur-sm">
-                <h3 className="font-bold text-slate-200 text-md flex items-center gap-2">
+              <div className="p-6 bg-white/90 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800/80 rounded-2xl space-y-3 backdrop-blur-sm">
+                <h3 className="font-bold text-slate-800 dark:text-slate-200 text-md flex items-center gap-2">
                   <MessageSquare size={16} className="text-indigo-400" />
                   Generating…
                   <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border border-amber-500/30 bg-amber-500/10 text-amber-400">
                     grounding audit pending
                   </span>
                 </h3>
-                <p className="text-sm text-slate-300 leading-relaxed whitespace-pre-wrap">
+                <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-wrap">
                   {streamingText}
                   <span className="inline-block w-2 h-4 bg-indigo-400 animate-pulse align-text-bottom ml-0.5" />
                 </p>
@@ -258,41 +258,41 @@ export default function SearchPage() {
                 
                 {/* Answer box (left/middle span) */}
                 <div className="md:col-span-2 space-y-6">
-                  <div className="p-6 bg-slate-900/40 border border-slate-800/80 rounded-2xl space-y-4 backdrop-blur-sm">
-                    <div className="flex justify-between items-start border-b border-slate-800/60 pb-3">
-                      <h3 className="font-bold text-slate-200 text-md flex items-center gap-2">
+                  <div className="p-6 bg-white/90 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800/80 rounded-2xl space-y-4 backdrop-blur-sm">
+                    <div className="flex justify-between items-start border-b border-slate-200 dark:border-slate-800/60 pb-3">
+                      <h3 className="font-bold text-slate-800 dark:text-slate-200 text-md flex items-center gap-2">
                         <MessageSquare size={16} className="text-indigo-400" />
                         Grounded AI Response
                       </h3>
                       <div className="flex items-center gap-1">
-                        <span className="text-[10px] text-slate-500 font-medium font-mono uppercase bg-slate-950 px-2 py-1 rounded">
+                        <span className="text-[10px] text-slate-500 font-medium font-mono uppercase bg-white dark:bg-slate-950 px-2 py-1 rounded">
                           Prompt: {answer.prompt_version}
                         </span>
-                        <span className="text-[10px] text-slate-500 font-medium font-mono uppercase bg-slate-950 px-2 py-1 rounded">
+                        <span className="text-[10px] text-slate-500 font-medium font-mono uppercase bg-white dark:bg-slate-950 px-2 py-1 rounded">
                           Retrieval: {answer.retrieval_version}
                         </span>
                       </div>
                     </div>
 
-                    <div className="text-sm text-slate-300 leading-relaxed font-sans whitespace-pre-wrap">
+                    <div className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed font-sans whitespace-pre-wrap">
                       {answer.answer}
                     </div>
 
                     {/* Feedback row */}
-                    <div className="flex justify-between items-center border-t border-slate-800/60 pt-4 text-xs">
-                      <span className="text-slate-500">Latency: <span className="text-slate-400 font-semibold">{answer.processing_time_ms}ms</span></span>
+                    <div className="flex justify-between items-center border-t border-slate-200 dark:border-slate-800/60 pt-4 text-xs">
+                      <span className="text-slate-500">Latency: <span className="text-slate-500 dark:text-slate-400 font-semibold">{answer.processing_time_ms}ms</span></span>
                       
                       <div className="flex items-center gap-2">
                         <span className="text-slate-500">Helpful?</span>
                         <button 
                           onClick={() => handleFeedback('thumb_up')}
-                          className={`p-1.5 rounded-lg border transition ${feedbackGiven === 'thumb_up' ? 'border-emerald-500 bg-emerald-500/10 text-emerald-400' : 'border-slate-800 hover:border-slate-700 text-slate-400 hover:text-slate-200'}`}
+                          className={`p-1.5 rounded-lg border transition ${feedbackGiven === 'thumb_up' ? 'border-emerald-500 bg-emerald-500/10 text-emerald-400' : 'border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'}`}
                         >
                           <ThumbsUp size={14} />
                         </button>
                         <button 
                           onClick={() => handleFeedback('thumb_down')}
-                          className={`p-1.5 rounded-lg border transition ${feedbackGiven === 'thumb_down' ? 'border-rose-500 bg-rose-500/10 text-rose-400' : 'border-slate-800 hover:border-slate-700 text-slate-400 hover:text-slate-200'}`}
+                          className={`p-1.5 rounded-lg border transition ${feedbackGiven === 'thumb_down' ? 'border-rose-500 bg-rose-500/10 text-rose-400' : 'border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'}`}
                         >
                           <ThumbsDown size={14} />
                         </button>
@@ -301,8 +301,8 @@ export default function SearchPage() {
                   </div>
 
                   {/* Suggestions list */}
-                  <div className="p-4 bg-slate-950/40 border border-slate-900 rounded-xl space-y-3">
-                    <h4 className="text-xs uppercase font-bold tracking-wider text-slate-600 flex items-center gap-1.5">
+                  <div className="p-4 bg-slate-50 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-900 rounded-xl space-y-3">
+                    <h4 className="text-xs uppercase font-bold tracking-wider text-slate-600 dark:text-slate-400 flex items-center gap-1.5">
                       <Sparkles size={12} />
                       Follow-up Inquiries
                     </h4>
@@ -311,7 +311,7 @@ export default function SearchPage() {
                         <button
                           key={idx}
                           onClick={() => handleSuggestionClick(s)}
-                          className="w-full text-left px-3.5 py-2.5 rounded-lg bg-slate-900/40 hover:bg-indigo-500/10 border border-slate-800/60 hover:border-indigo-500/40 text-xs text-slate-400 hover:text-indigo-300 font-semibold transition"
+                          className="w-full text-left px-3.5 py-2.5 rounded-lg bg-white/90 dark:bg-slate-900/40 hover:bg-indigo-500/10 border border-slate-200 dark:border-slate-800/60 hover:border-indigo-500/40 text-xs text-slate-500 dark:text-slate-400 hover:text-indigo-300 font-semibold transition"
                         >
                           {s}
                         </button>
@@ -324,10 +324,10 @@ export default function SearchPage() {
                 <div className="space-y-6">
                   
                   {/* Overall Confidence Gauge */}
-                  <div className="p-5 bg-slate-900/40 border border-slate-800 rounded-2xl text-center space-y-3 backdrop-blur-sm">
+                  <div className="p-5 bg-white/90 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-2xl text-center space-y-3 backdrop-blur-sm">
                     <Gauge size={24} className="text-indigo-400 mx-auto" />
                     <span className="text-xs uppercase font-bold tracking-wider text-slate-500 block">Overall RAG Confidence</span>
-                    <div className="text-4xl font-extrabold text-slate-200 mt-1">
+                    <div className="text-4xl font-extrabold text-slate-800 dark:text-slate-200 mt-1">
                       {Math.round(answer.confidence * 100)}%
                     </div>
                     <div className="text-[10px] text-slate-500">
@@ -342,20 +342,20 @@ export default function SearchPage() {
                   </div>
 
                   {/* Citations evidence timeline list */}
-                  <div className="p-5 bg-slate-900/40 border border-slate-800 rounded-2xl space-y-4 backdrop-blur-sm">
-                    <h3 className="font-bold text-slate-200 text-xs uppercase tracking-wider flex items-center gap-1.5">
+                  <div className="p-5 bg-white/90 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-2xl space-y-4 backdrop-blur-sm">
+                    <h3 className="font-bold text-slate-800 dark:text-slate-200 text-xs uppercase tracking-wider flex items-center gap-1.5">
                       <FileText size={12} className="text-indigo-400" />
                       Supporting Citations
                     </h3>
 
                     <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
                       {answer.evidence.map(ev => (
-                        <div key={ev.chunk_id} className="p-3 bg-slate-950/40 border border-slate-800/60 rounded-xl space-y-1.5">
+                        <div key={ev.chunk_id} className="p-3 bg-slate-50 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-800/60 rounded-xl space-y-1.5">
                           <div className="flex justify-between items-center text-[10px]">
-                            <span className="text-slate-400 font-mono">Chunk: {ev.chunk_id.slice(0, 8)}…</span>
+                            <span className="text-slate-500 dark:text-slate-400 font-mono">Chunk: {ev.chunk_id.slice(0, 8)}…</span>
                             <span className="text-emerald-400 font-semibold">{(ev.final_score * 100).toFixed(0)}%</span>
                           </div>
-                          <p className="text-[11px] text-slate-400 italic line-clamp-2">
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 italic line-clamp-2">
                             "{ev.text}"
                           </p>
                         </div>
@@ -369,16 +369,16 @@ export default function SearchPage() {
 
             {/* Query Candidates visual spreadsheet layout (explainable scores list) */}
             {mode === 'query' && candidates.length > 0 && (
-              <div className="p-6 bg-slate-900/40 border border-slate-800 rounded-2xl space-y-4 backdrop-blur-sm shadow-xl">
-                <h3 className="font-bold text-slate-200 text-sm flex items-center gap-2">
+              <div className="p-6 bg-white/90 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-2xl space-y-4 backdrop-blur-sm shadow-xl">
+                <h3 className="font-bold text-slate-800 dark:text-slate-200 text-sm flex items-center gap-2">
                   <Layers size={16} className="text-indigo-400" />
                   Candidate Spreadsheet Retrieval (Top {candidates.length})
                 </h3>
 
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs text-slate-400">
+                  <table className="w-full text-left text-xs text-slate-500 dark:text-slate-400">
                     <thead>
-                      <tr className="border-b border-slate-800 text-[10px] uppercase font-bold tracking-wider text-slate-500">
+                      <tr className="border-b border-slate-200 dark:border-slate-800 text-[10px] uppercase font-bold tracking-wider text-slate-500">
                         <th className="pb-3">Candidate Source Text</th>
                         <th className="pb-3 text-center">Semantic</th>
                         <th className="pb-3 text-center">Keyword</th>
@@ -390,7 +390,7 @@ export default function SearchPage() {
                     </thead>
                     <tbody>
                       {candidates.map((c, idx) => (
-                        <tr key={idx} className="border-b border-slate-900 hover:bg-slate-950/30 transition-colors">
+                        <tr key={idx} className="border-b border-slate-200 dark:border-slate-900 hover:bg-slate-100 dark:hover:bg-slate-950/30 transition-colors">
                           <td className="py-3.5 pr-4 max-w-sm line-clamp-2">{c.text}</td>
                           <td className="py-3.5 text-center font-mono">{(c.semantic_score * 100).toFixed(0)}%</td>
                           <td className="py-3.5 text-center font-mono">{(c.keyword_score * 100).toFixed(0)}%</td>
@@ -408,10 +408,10 @@ export default function SearchPage() {
 
             {/* Empty state panel */}
             {!loading && !answer && candidates.length === 0 && (
-              <div className="p-16 border border-slate-800 border-dashed rounded-2xl text-center space-y-3">
-                <AlertCircle size={32} className="text-slate-600 mx-auto" />
-                <h4 className="text-slate-400 font-bold text-sm">Retrieve Grounded Context</h4>
-                <p className="text-xs text-slate-600 max-w-md mx-auto">
+              <div className="p-16 border border-slate-200 dark:border-slate-800 border-dashed rounded-2xl text-center space-y-3">
+                <AlertCircle size={32} className="text-slate-600 dark:text-slate-400 mx-auto" />
+                <h4 className="text-slate-500 dark:text-slate-400 font-bold text-sm">Retrieve Grounded Context</h4>
+                <p className="text-xs text-slate-600 dark:text-slate-400 max-w-md mx-auto">
                   Type a prompt above, toggle modes, and query the backend to analyze RAG pipeline coordinates.
                 </p>
               </div>
@@ -421,23 +421,23 @@ export default function SearchPage() {
 
           {/* Search history sidebar (collapsible right panel) */}
           {showHistory && (
-            <div className="lg:col-span-1 p-4 bg-slate-900/30 border border-slate-800 rounded-2xl space-y-4 backdrop-blur-sm self-start h-[500px] overflow-y-auto custom-scrollbar">
-              <h3 className="font-bold text-slate-200 text-xs uppercase tracking-wider flex items-center gap-1.5 border-b border-slate-800 pb-2">
+            <div className="lg:col-span-1 p-4 bg-white/80 dark:bg-slate-900/30 border border-slate-200 dark:border-slate-800 rounded-2xl space-y-4 backdrop-blur-sm self-start h-[500px] overflow-y-auto custom-scrollbar">
+              <h3 className="font-bold text-slate-800 dark:text-slate-200 text-xs uppercase tracking-wider flex items-center gap-1.5 border-b border-slate-200 dark:border-slate-800 pb-2">
                 <Clock size={12} className="text-indigo-400" />
                 RAG Logs
               </h3>
 
               <div className="space-y-3">
                 {history.length === 0 && (
-                  <p className="text-[10px] text-slate-600">No logs matching active session.</p>
+                  <p className="text-[10px] text-slate-600 dark:text-slate-400">No logs matching active session.</p>
                 )}
                 {history.map(entry => (
                   <button
                     key={entry.id}
                     onClick={() => handleSuggestionClick(entry.question)}
-                    className="w-full text-left p-3 bg-slate-950/40 border border-slate-800/80 hover:border-indigo-500/40 rounded-xl space-y-1.5 transition"
+                    className="w-full text-left p-3 bg-slate-50 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-800/80 hover:border-indigo-500/40 rounded-xl space-y-1.5 transition"
                   >
-                    <p className="text-[11px] text-slate-300 font-semibold line-clamp-1">{entry.question}</p>
+                    <p className="text-[11px] text-slate-700 dark:text-slate-300 font-semibold line-clamp-1">{entry.question}</p>
                     <div className="flex justify-between items-center text-[9px] text-slate-500">
                       <span>{new Date(entry.created_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</span>
                       <span className="text-indigo-400">{(entry.confidence*100).toFixed(0)}% Match</span>

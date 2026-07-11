@@ -57,10 +57,10 @@ export default function AdminProvidersPage() {
 
   return (
     <DashboardLayout title="AI Providers Config">
-      <div className="space-y-8 max-w-6xl mx-auto select-none font-sans text-slate-300">
+      <div className="space-y-8 max-w-6xl mx-auto select-none font-sans text-slate-700 dark:text-slate-300">
         
         <div className="flex flex-col gap-2">
-          <h2 className="text-2xl font-bold text-slate-200 tracking-tight">AI Provider Subsystem</h2>
+          <h2 className="text-2xl font-bold text-slate-800 dark:text-slate-200 tracking-tight">AI Provider Subsystem</h2>
           <p className="text-sm text-slate-500 max-w-xl">
             Configure default and fallback model engines, set temperatures, and prioritize routing rules.
           </p>
@@ -68,8 +68,8 @@ export default function AdminProvidersPage() {
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           
-          <div className="p-5 bg-slate-900/40 border border-slate-800 rounded-2xl space-y-4 backdrop-blur-md">
-            <h3 className="font-bold text-slate-200 text-xs uppercase tracking-wider flex items-center gap-1.5 border-b border-slate-800 pb-2">
+          <div className="p-5 bg-white/90 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-2xl space-y-4 backdrop-blur-md">
+            <h3 className="font-bold text-slate-800 dark:text-slate-200 text-xs uppercase tracking-wider flex items-center gap-1.5 border-b border-slate-200 dark:border-slate-800 pb-2">
               <Cpu size={12} className="text-indigo-400" />
               Active Provider Engines
             </h3>
@@ -82,10 +82,10 @@ export default function AdminProvidersPage() {
                 <button
                   key={p.id}
                   onClick={() => setSelectedProvider(p)}
-                  className={`w-full flex items-center justify-between p-3 rounded-xl border transition ${selectedProvider?.id === p.id ? 'border-indigo-500/60 bg-indigo-500/5 text-indigo-300' : 'border-slate-800 hover:border-slate-700 bg-slate-950/20 text-slate-400'}`}
+                  className={`w-full flex items-center justify-between p-3 rounded-xl border transition ${selectedProvider?.id === p.id ? 'border-indigo-500/60 bg-indigo-500/5 text-indigo-300' : 'border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-700 bg-slate-50 dark:bg-slate-950/20 text-slate-500 dark:text-slate-400'}`}
                 >
                   <span className="font-semibold text-xs">{p.provider_name}</span>
-                  <span className={`text-[9px] font-bold px-2 py-0.5 rounded ${p.enabled ? 'bg-emerald-500/10 text-emerald-400' : 'bg-slate-800 text-slate-600'}`}>
+                  <span className={`text-[9px] font-bold px-2 py-0.5 rounded ${p.enabled ? 'bg-emerald-500/10 text-emerald-400' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'}`}>
                     {p.enabled ? 'ACTIVE' : 'INACTIVE'}
                   </span>
                 </button>
@@ -94,9 +94,9 @@ export default function AdminProvidersPage() {
           </div>
 
           {selectedProvider && (
-            <div className="lg:col-span-2 p-6 bg-slate-900/40 border border-slate-800 rounded-2xl space-y-5 backdrop-blur-md">
-              <div className="flex justify-between items-center border-b border-slate-800 pb-3">
-                <h3 className="font-bold text-slate-200 text-sm flex items-center gap-2">
+            <div className="lg:col-span-2 p-6 bg-white/90 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-2xl space-y-5 backdrop-blur-md">
+              <div className="flex justify-between items-center border-b border-slate-200 dark:border-slate-800 pb-3">
+                <h3 className="font-bold text-slate-800 dark:text-slate-200 text-sm flex items-center gap-2">
                   <Settings size={16} className="text-indigo-400" />
                   Configure: {selectedProvider.provider_name}
                 </h3>
@@ -110,7 +110,7 @@ export default function AdminProvidersPage() {
                     type="text"
                     value={selectedProvider.endpoint}
                     onChange={e => setSelectedProvider({ ...selectedProvider, endpoint: e.target.value })}
-                    className="w-full bg-slate-950 border border-slate-800 focus:border-indigo-500 text-slate-200 px-3 py-2 rounded-xl text-xs outline-none transition"
+                    className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:border-indigo-500 text-slate-800 dark:text-slate-200 px-3 py-2 rounded-xl text-xs outline-none transition"
                   />
                 </div>
 
@@ -120,7 +120,7 @@ export default function AdminProvidersPage() {
                     type="text"
                     value={selectedProvider.model_name}
                     onChange={e => setSelectedProvider({ ...selectedProvider, model_name: e.target.value })}
-                    className="w-full bg-slate-950 border border-slate-800 focus:border-indigo-500 text-slate-200 px-3 py-2 rounded-xl text-xs outline-none transition"
+                    className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:border-indigo-500 text-slate-800 dark:text-slate-200 px-3 py-2 rounded-xl text-xs outline-none transition"
                   />
                 </div>
 
@@ -130,7 +130,7 @@ export default function AdminProvidersPage() {
                     type="text"
                     value={selectedProvider.embedding_model_name}
                     onChange={e => setSelectedProvider({ ...selectedProvider, embedding_model_name: e.target.value })}
-                    className="w-full bg-slate-950 border border-slate-800 focus:border-indigo-500 text-slate-200 px-3 py-2 rounded-xl text-xs outline-none transition"
+                    className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:border-indigo-500 text-slate-800 dark:text-slate-200 px-3 py-2 rounded-xl text-xs outline-none transition"
                   />
                 </div>
 
@@ -143,7 +143,7 @@ export default function AdminProvidersPage() {
                     max="1"
                     value={selectedProvider.temperature}
                     onChange={e => setSelectedProvider({ ...selectedProvider, temperature: parseFloat(e.target.value) })}
-                    className="w-full bg-slate-950 border border-slate-800 focus:border-indigo-500 text-slate-200 px-3 py-2 rounded-xl text-xs outline-none transition"
+                    className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:border-indigo-500 text-slate-800 dark:text-slate-200 px-3 py-2 rounded-xl text-xs outline-none transition"
                   />
                 </div>
 
@@ -153,7 +153,7 @@ export default function AdminProvidersPage() {
                     type="number"
                     value={selectedProvider.max_tokens}
                     onChange={e => setSelectedProvider({ ...selectedProvider, max_tokens: parseInt(e.target.value) })}
-                    className="w-full bg-slate-950 border border-slate-800 focus:border-indigo-500 text-slate-200 px-3 py-2 rounded-xl text-xs outline-none transition"
+                    className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:border-indigo-500 text-slate-800 dark:text-slate-200 px-3 py-2 rounded-xl text-xs outline-none transition"
                   />
                 </div>
 
@@ -163,16 +163,16 @@ export default function AdminProvidersPage() {
                     type="number"
                     value={selectedProvider.priority}
                     onChange={e => setSelectedProvider({ ...selectedProvider, priority: parseInt(e.target.value) })}
-                    className="w-full bg-slate-950 border border-slate-800 focus:border-indigo-500 text-slate-200 px-3 py-2 rounded-xl text-xs outline-none transition"
+                    className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:border-indigo-500 text-slate-800 dark:text-slate-200 px-3 py-2 rounded-xl text-xs outline-none transition"
                   />
                 </div>
 
-                <div className="flex items-center gap-3 md:col-span-2 pt-2 border-t border-slate-800">
+                <div className="flex items-center gap-3 md:col-span-2 pt-2 border-t border-slate-200 dark:border-slate-800">
                   <button
                     onClick={() => setSelectedProvider({ ...selectedProvider, enabled: !selectedProvider.enabled })}
-                    className="text-slate-400 hover:text-slate-200 flex items-center gap-1.5 text-xs font-semibold"
+                    className="text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 flex items-center gap-1.5 text-xs font-semibold"
                   >
-                    {selectedProvider.enabled ? <ToggleRight className="text-indigo-500" size={24} /> : <ToggleLeft className="text-slate-600" size={24} />}
+                    {selectedProvider.enabled ? <ToggleRight className="text-indigo-500" size={24} /> : <ToggleLeft className="text-slate-600 dark:text-slate-400" size={24} />}
                     {selectedProvider.enabled ? 'Provider Enabled' : 'Provider Disabled'}
                   </button>
                 </div>
