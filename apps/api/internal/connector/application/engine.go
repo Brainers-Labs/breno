@@ -146,8 +146,12 @@ func (e *SyncEngine) runSync(
 
 	objectTypes := e.resolveObjectTypes(caps)
 	for _, objType := range objectTypes {
-		cp, _ := e.repo.GetCheckpoint(ctx, connector.ID, objType)
-		if cp == nil {
+		// GetCheckpoint returns a NON-nil zero-value struct alongside its
+		// error on first sync (no row yet) — checking only for nil left
+		// ConnectorID empty, which made every SaveCheckpoint below fail on
+		// the uuid column and silently disabled incremental sync.
+		cp, cpErr := e.repo.GetCheckpoint(ctx, connector.ID, objType)
+		if cpErr != nil || cp == nil || cp.ConnectorID == "" {
 			cp = &domain.SyncCheckpoint{ConnectorID: connector.ID, ObjectType: objType}
 		}
 
@@ -171,11 +175,17 @@ func (e *SyncEngine) runSync(
 				fmt.Sprintf("[%s] ingested %d items into pipeline (%d failed)", objType, ingested, failed))
 		}
 
-		// Persist the new checkpoint
+		// Persist the new checkpoint. A failed save must be loud: without a
+		// checkpoint every future sync silently degrades to a full re-pull.
 		if result.NewCheckpoint != "" {
 			cp.CheckpointValue = result.NewCheckpoint
 			cp.UpdatedAt = time.Now()
-			_ = e.repo.SaveCheckpoint(ctx, cp)
+			if err := e.repo.SaveCheckpoint(ctx, cp); err != nil {
+				e.log.Error("checkpoint save failed — incremental sync degraded to full re-pull",
+					"connector_id", connector.ID, "object_type", objType, "error", err)
+				e.appendLog(ctx, job.ID, connector.ID, "error",
+					fmt.Sprintf("[%s] checkpoint save failed: %v", objType, err))
+			}
 			e.bus.Publish(Event{
 				Type:        EventCheckpointUpdated,
 				ConnectorID: connector.ID,
