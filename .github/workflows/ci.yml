@@ -21,10 +21,17 @@ jobs:
         with:
           fetch-depth: 0 # full history so gitleaks scans every commit
 
+      # The gitleaks GitHub *Action* requires a paid license for
+      # organization-owned repos (broke on the Brainers-Labs migration).
+      # The gitleaks CLI itself is MIT — invoke it directly: same scan,
+      # same rules, no license, pinned version.
       - name: Run Gitleaks
-        uses: gitleaks/gitleaks-action@v2
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_VERSION: "8.21.2"
+        run: |
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
+            | tar -xz gitleaks
+          ./gitleaks detect --source . --redact -v
 
   backend:
     name: Go Backend CI
