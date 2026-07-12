@@ -383,6 +383,8 @@ func Run() {
 	// Temporal point-in-time queries (036) read the Postgres edge store.
 	graphHandler.SetRelationshipRepo(repos.AIRelationRepo)
 	graphHandler.SetMergeService(appGraph.NewMergeService(container.PG, log))
+	// P4.5: co-occurrence relationship proposals + embedding merge candidates.
+	graphHandler.SetDiscoveryService(appGraph.NewDiscoveryService(container.PG, embedder, log))
 	connectorScheduler := connSched.NewScheduler(connectorEngine, connectorRepo, log)
 	connectorScheduler.SetLeader(leaderElector) // leader-only sync dispatch (H2.6)
 	webhookCtl := connWebhooks.NewWebhookController(connectorRegistry, connectorRepo, connectorBus, log)
@@ -692,6 +694,9 @@ func Run() {
 				r.Get("/relationships/as-of", graphHandler.GetRelationshipsAsOf)
 				r.Get("/merge-candidates", graphHandler.ListMergeCandidates)
 				r.Post("/merge-candidates/{id}/{decision}", graphHandler.DecideMergeCandidate)
+				r.Post("/discovery/run", graphHandler.RunDiscovery)
+				r.Get("/relationship-candidates", graphHandler.ListRelationshipCandidates)
+				r.Post("/relationship-candidates/{id}/{decision}", graphHandler.DecideRelationshipCandidate)
 			})
 
 			// Search — Semantic Search & RAG Retrieval
