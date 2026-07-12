@@ -19,6 +19,35 @@
   processed **zero** real documents — blocked solely on a real `QWEN_API_KEY`
   and live connector credentials.
 
+## Progress ledger (updated 2026-07-12)
+
+| Phase | Gate | Status | Tag | Key evidence |
+|---|---|---|---|---|
+| **P0** | G0 | ✅ PASSED 2026-07-11 | `plan-p0-complete` | Real Qwen extraction (PRs #19/#23), first live connector GitHub (#24), grounded cited answer, dashboard 78/Healthy |
+| **P1** | G1 | ✅ PASSED 2026-07-12 | `plan-p1-complete` | 3 live connectors (GitHub/Drive/Slack, #27), incremental sync fixed+proven (#25), chunk embeddings beat baseline hit@1 5×/MRR +68% (#28), confidence semantics (#29), event catalog (#26) |
+| **P2** | G2 | ✅ PASSED 2026-07-12 | `plan-p2-complete` | Canonical identity layer 644→424 (#30), temporal edges + as-of queries 0→14→442 (#31), ADR-009 ontology, merge queue 21/19 decided, precision 100%-by-construction (#32) |
+| **P3** | G3 | ⏳ **NEXT — starts here** | — | Context Orchestrator + memory tiers; the largest net-new build |
+| P4–P8 | G4–G6 | blocked behind P3, in order | — | — |
+
+**Commitment:** the plan is executed strictly and in gate order until every
+blueprint section (§1–40) is delivered per the traceability matrix — no
+detours, no scope improvisation. Founder-confirmed 2026-07-12.
+
+**Parked follow-ups (do NOT interleave; scheduled slots):**
+- Neo4j canonical-id re-projection (approved merges should collapse graph
+  nodes) → first item of the P3 leg touching graph reads
+- Embedding-based merge candidates (`method='embedding'`) → P4.5
+- Hybrid ranking-weight tuning (graph-edge crowding in top-5) → P4.2
+- GitHub PAT rotation → founder action, still open
+
+**P3 opening moves (tomorrow):**
+1. DD-1/DD-2 design sketch folded into the orchestrator spec (§4/§5 → code)
+2. Memory tiers on the existing memory module: working (Redis) / episodic /
+   semantic / procedural schemas + promotion rules (3.2, 3.3)
+3. Context Orchestrator service skeleton with explicit token budget (3.1)
+4. Wire orchestrator behind a feature flag into Ask Brain; A/B on the eval
+   harness is the G3 gate (assistant measurably better ON vs OFF)
+
 ## Phase 0 — Close the Loop (Days 0–3) 🔒 HARD GATE
 
 Nothing below proceeds until G0 passes. Requires founder secrets.
