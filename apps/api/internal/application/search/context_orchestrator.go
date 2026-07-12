@@ -1,0 +1,181 @@
+package search
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"strings"
+
+	memDomain "company-brain/api/internal/intelligence/memory/domain"
+	"github.com/google/uuid"
+)
+
+// OrchestratorFlag gates the orchestrator per org so G3 can A/B it live.
+const OrchestratorFlag = "context_orchestrator"
+
+// Budget split (P3.1): the answer context is a fixed token budget divided
+// across sources. Memory gets a bounded slice — organizational recall should
+// sharpen answers, never crowd out primary evidence.
+const (
+	totalContextTokens  = 3000
+	memoryBudgetTokens  = 450 // ≤15% of the window
+	maxRecalledMemories = 5
+	maxRecallTerms      = 4
+)
+
+// MemorySource is the narrow slice of the memory engine the orchestrator
+// needs (satisfied by memoryApp.MemoryEngine).
+type MemorySource interface {
+	Recall(ctx context.Context, orgID uuid.UUID, layer memDomain.MemoryLayer, query string) ([]*memDomain.MemoryRecord, error)
+	Observe(ctx context.Context, orgID uuid.UUID, layer memDomain.MemoryLayer, key string, val json.RawMessage, prov memDomain.Provenance) error
+}
+
+// FlagChecker is the feature-flag gate (satisfied by featureflags.Service).
+type FlagChecker interface {
+	IsEnabled(ctx context.Context, orgID, flagKey string) bool
+}
+
+// ContextOrchestrator assembles the answer context from multiple sources
+// under an explicit token budget (Master Plan P3.1 — the blueprint's Part IV
+// box). Foundation leg: working+long-term memory recall alongside evidence;
+// graph-neighbor and episodic sections are later P3 legs.
+//
+// It also closes the observe loop: every answered question is written into
+// working memory, so the next related question can recall it.
+type ContextOrchestrator struct {
+	memory MemorySource
+	flags  FlagChecker
+	log    *slog.Logger
+}
+
+func NewContextOrchestrator(memory MemorySource, flags FlagChecker, log *slog.Logger) *ContextOrchestrator {
+	return &ContextOrchestrator{memory: memory, flags: flags, log: log}
+}
+
+// Enabled reports whether the org has the orchestrator turned on.
+func (o *ContextOrchestrator) Enabled(ctx context.Context, orgID string) bool {
+	return o != nil && o.flags != nil && o.flags.IsEnabled(ctx, orgID, OrchestratorFlag)
+}
+
+// MemorySection recalls organizational memory relevant to the question and
+// renders it as a labeled, token-bounded context section. Returns ("", 0)
+// when nothing relevant is remembered — the answer path then behaves exactly
+// as before, which is what makes the G3 A/B clean.
+func (o *ContextOrchestrator) MemorySection(ctx context.Context, orgID string, question string) (string, int) {
+	orgUUID, err := uuid.Parse(orgID)
+	if err != nil {
+		return "", 0
+	}
+
+	// Recall is substring-based (foundation phase), so query per significant
+	// term and merge, rather than requiring the whole question to match.
+	seen := map[uuid.UUID]*memDomain.MemoryRecord{}
+	var ordered []*memDomain.MemoryRecord
+	for _, layer := range []memDomain.MemoryLayer{memDomain.LayerWorking, memDomain.LayerLongTerm} {
+		for _, term := range recallTerms(question) {
+			recs, err := o.memory.Recall(ctx, orgUUID, layer, term)
+			if err != nil {
+				o.log.Warn("memory recall failed", "layer", layer, "term", term, "error", err)
+				continue
+			}
+			for _, r := range recs {
+				if _, dup := seen[r.ID]; !dup {
+					seen[r.ID] = r
+					ordered = append(ordered, r)
+				}
+			}
+		}
+	}
+	if len(ordered) == 0 {
+		return "", 0
+	}
+	if len(ordered) > maxRecalledMemories {
+		ordered = ordered[:maxRecalledMemories]
+	}
+
+	var b strings.Builder
+	b.WriteString("## Organizational memory (recalled from prior interactions — secondary to Evidence)\n")
+	used := 0
+	count := 0
+	for _, r := range ordered {
+		line := fmt.Sprintf("- [%s memory, confidence %.2f] %s\n", r.Layer, r.Confidence, compactValue(r.Value))
+		lineTokens := len(line) / 4 // chars→tokens heuristic, consistent with chunker
+		if used+lineTokens > memoryBudgetTokens {
+			break
+		}
+		b.WriteString(line)
+		used += lineTokens
+		count++
+	}
+	if count == 0 {
+		return "", 0
+	}
+	return b.String(), count
+}
+
+// ObserveInteraction writes an answered question into working memory so
+// subsequent related questions can recall it. Non-fatal by contract — the
+// caller logs, never fails the answer.
+func (o *ContextOrchestrator) ObserveInteraction(ctx context.Context, orgID, historyID, question, answer string, confidence float64, docs []string) error {
+	orgUUID, err := uuid.Parse(orgID)
+	if err != nil {
+		return err
+	}
+	val, err := json.Marshal(map[string]interface{}{
+		"question":   question,
+		"answer":     answer,
+		"confidence": confidence,
+		"documents":  docs,
+	})
+	if err != nil {
+		return err
+	}
+	return o.memory.Observe(ctx, orgUUID, memDomain.LayerWorking, "qa:"+historyID, val, memDomain.Provenance{
+		Reason:         "ask_brain interaction",
+		ConversationID: historyID,
+		EvidenceRefs:   docs,
+	})
+}
+
+// recallTerms extracts up to maxRecallTerms significant words from the
+// question for substring recall.
+func recallTerms(question string) []string {
+	stop := map[string]bool{
+		"what": true, "which": true, "where": true, "when": true, "who": true,
+		"how": true, "why": true, "does": true, "the": true, "and": true,
+		"are": true, "our": true, "for": true, "with": true, "about": true,
+		"from": true, "this": true, "that": true, "into": true, "have": true,
+	}
+	var terms []string
+	for _, w := range strings.Fields(strings.ToLower(question)) {
+		w = strings.Trim(w, "?.,!:;\"'()")
+		if len(w) > 3 && !stop[w] {
+			terms = append(terms, w)
+			if len(terms) == maxRecallTerms {
+				break
+			}
+		}
+	}
+	return terms
+}
+
+// compactValue renders a memory value payload as a single context line.
+func compactValue(raw json.RawMessage) string {
+	var payload struct {
+		Question string `json:"question"`
+		Answer   string `json:"answer"`
+	}
+	if err := json.Unmarshal(raw, &payload); err == nil && payload.Question != "" {
+		a := payload.Answer
+		if len(a) > 300 {
+			a = a[:300] + "…"
+		}
+		return fmt.Sprintf("Previously asked %q → %s", payload.Question, a)
+	}
+	s := string(raw)
+	if len(s) > 300 {
+		s = s[:300] + "…"
+	}
+	return s
+}

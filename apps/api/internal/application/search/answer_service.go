@@ -49,7 +49,13 @@ type AnswerService struct {
 	trustEngine  *appTrust.TrustEngine
 	telemetry    *appTrust.TelemetryCollector
 	meter        Meter
+	orchestrator *ContextOrchestrator // optional — P3 context orchestration (flag-gated)
 }
+
+// SetContextOrchestrator wires memory-aware context assembly (P3.1). The
+// orchestrator is flag-gated per org (context_orchestrator), so setting it
+// changes nothing until the flag is enabled — that separation is the G3 A/B.
+func (s *AnswerService) SetContextOrchestrator(o *ContextOrchestrator) { s.orchestrator = o }
 
 // SetMeter enables usage metering on the answer path.
 func (s *AnswerService) SetMeter(m Meter) { s.meter = m }
@@ -207,15 +213,38 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 		return entry, nil, nil
 	}
 
-	// 5. Build Context (3000 tokens limit)
+	// 5. Build Context under one explicit token budget (P3.1). When the
+	// orchestrator is enabled for the org, a bounded organizational-memory
+	// section joins the evidence; the evidence budget shrinks accordingly so
+	// the total window is unchanged (clean A/B against the flag-off path).
 	stageStart = time.Now()
 	buildCtx, buildSpan := tracing.Start(ctx, "rag.context")
-	contextText, includedChunks, err := s.contextBuild.BuildContext(buildCtx, orgID, ranked, 3000)
+	evidenceBudget := totalContextTokens
+	memorySection := ""
+	memoryCount := 0
+	if s.orchestrator.Enabled(ctx, orgID) {
+		memorySection, memoryCount = s.orchestrator.MemorySection(buildCtx, orgID, question)
+		if memorySection != "" {
+			evidenceBudget = totalContextTokens - memoryBudgetTokens
+		}
+	}
+	contextText, includedChunks, err := s.contextBuild.BuildContext(buildCtx, orgID, ranked, evidenceBudget)
 	buildSpan.End()
 	metrics.ObserveRAGStage("context", time.Since(stageStart))
 	if err != nil {
 		metrics.CountRAGQuery("error")
 		return nil, nil, err
+	}
+	if memorySection != "" {
+		contextText = memorySection + "\n\n" + contextText
+		auditWrite("reasoning_trace", historyID, s.trustEngine.RecordReasoningTrace(ctx, &domainTrust.ReasoningTrace{
+			HistoryID:        historyID,
+			StepName:         "Memory Recall",
+			StepDescription:  fmt.Sprintf("Context orchestrator recalled %d organizational memories into the context window", memoryCount),
+			InputPayload:     fmt.Sprintf(`{"question": %q}`, question),
+			OutputPayload:    fmt.Sprintf(`{"memories": %d, "memory_budget_tokens": %d}`, memoryCount, memoryBudgetTokens),
+			ConfidenceBounds: 0.80,
+		}))
 	}
 
 	// 6. Generate answer using AI model provider
@@ -372,6 +401,15 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 		hallucinationRate = 1.0 - audit.Score
 	}
 	s.telemetry.CommitTrace(ctx, historyID, hallucinationRate)
+
+	// Close the observe loop (P3.1): remember this interaction in working
+	// memory so subsequent related questions can recall it. Non-fatal.
+	if s.orchestrator.Enabled(ctx, orgID) {
+		if err := s.orchestrator.ObserveInteraction(ctx, orgID, historyID, question, entry.Answer, entry.Confidence, entry.RetrievedDocs); err != nil {
+			// The answer already succeeded — memory write failure must not fail it.
+			metrics.CountRAGQuery("memory_observe_failed")
+		}
+	}
 
 	return entry, includedChunks, nil
 }
