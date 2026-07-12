@@ -26,8 +26,13 @@
 | **P0** | G0 | ✅ PASSED 2026-07-11 | `plan-p0-complete` | Real Qwen extraction (PRs #19/#23), first live connector GitHub (#24), grounded cited answer, dashboard 78/Healthy |
 | **P1** | G1 | ✅ PASSED 2026-07-12 | `plan-p1-complete` | 3 live connectors (GitHub/Drive/Slack, #27), incremental sync fixed+proven (#25), chunk embeddings beat baseline hit@1 5×/MRR +68% (#28), confidence semantics (#29), event catalog (#26) |
 | **P2** | G2 | ✅ PASSED 2026-07-12 | `plan-p2-complete` | Canonical identity layer 644→424 (#30), temporal edges + as-of queries 0→14→442 (#31), ADR-009 ontology, merge queue 21/19 decided, precision 100%-by-construction (#32) |
-| **P3** | G3 | ⏳ **NEXT — starts here** | — | Context Orchestrator + memory tiers; the largest net-new build |
-| P4–P8 | G4–G6 | blocked behind P3, in order | — | — |
+| **P3** | G3 | ✅ PASSED 2026-07-12 | `plan-p3-complete` | Context Orchestrator + memory tiers (#34–#36), A/B evidence: class-B 2/6→5/6, refusals 2→0, grounding parity (docs/baselines/context-orchestrator-ab.md); auditor sees orchestrator context (#37); loud retriever degradation + semantic retry (#38) |
+| **P4** | G4 | ✅ PASSED 2026-07-12 | `plan-p4-complete` | Correction changes answers durably (GLM→Qwen demo), survives cross-lexical rephrasing via semantic recall (039); critic verdicts live (regen branch unit-only, carried); multi-hop connections; discovery 12 proposals→2 approved edges (#40–#45); evidence: gate-g4-evidence.md, DD-3 |
+| **P5** | G5 | ✅ PASSED 2026-07-12 | `plan-p5-complete` | Weekly-org-digest ran unattended, suspended at HumanApproval, resumed on API approval, published + memorized (#46); engine defects fixed (step scaffolding, OrgID, context merge); evidence: gate-g5-evidence.md |
+| **P6** | G6 | ✅ PASSED 2026-07-12 | `plan-p6-complete` | Two-user contested fact (Vercel vs K8s) auto-detected, attributed, resolved; resolution wins re-ask; attributed comments (041) (#47); evidence: gate-g6-evidence.md. **Carried before P8: 6.1 knowledge spaces + 6.4 per-object ACLs** |
+| **P7** | — (parallel) | ✅ COMPLETE 2026-07-12 | `plan-p7-complete` | Decision surface (4 queues, honest loading) + palette coverage of all admin surfaces (#48); graph time-travel slider on the real as-of API (July 3→0, Now→200, live-verified) + full 15-type ADR-009 filter (#49). 7.4 canvas/voice → backlog by PM ruling |
+| **Spaces/ACLs leg** | — | ⏳ **NEXT — starts here** | — | Carried 6.1 intra-org knowledge spaces + 6.4 per-object ACLs; must land before P8 |
+| P8 | — | blocked behind spaces/ACLs leg | — | Load ladder 100/1k/10k, pruning jobs, infinite-context program, on-prem option |
 
 **Commitment:** the plan is executed strictly and in gate order until every
 blueprint section (§1–40) is delivered per the traceability matrix — no
