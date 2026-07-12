@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"sort"
 	"strings"
 
 	memDomain "company-brain/api/internal/intelligence/memory/domain"
@@ -176,12 +177,20 @@ func (o *ContextOrchestrator) MemorySection(ctx context.Context, orgID string, q
 	if len(ordered) == 0 {
 		return "", 0
 	}
+	// User corrections are authoritative: they outrank every prior answer,
+	// regardless of usage-based recall ranking (Gate G4 — a correction must
+	// visibly change the next related answer).
+	sort.SliceStable(ordered, func(i, j int) bool {
+		ci := strings.HasPrefix(ordered[i].Key, "correction:")
+		cj := strings.HasPrefix(ordered[j].Key, "correction:")
+		return ci && !cj
+	})
 	if len(ordered) > maxRecalledMemories {
 		ordered = ordered[:maxRecalledMemories]
 	}
 
 	var b strings.Builder
-	b.WriteString("## Organizational memory (recalled from prior interactions — secondary to Evidence)\n")
+	b.WriteString("## Organizational memory (recalled from prior interactions — secondary to Evidence; USER CORRECTION entries override prior answers)\n")
 	used := 0
 	count := 0
 	for _, r := range ordered {
@@ -248,6 +257,13 @@ func recallTerms(question string) []string {
 
 // compactValue renders a memory value payload as a single context line.
 func compactValue(raw json.RawMessage) string {
+	var corr struct {
+		Question   string `json:"question"`
+		Correction string `json:"correction"`
+	}
+	if err := json.Unmarshal(raw, &corr); err == nil && corr.Correction != "" {
+		return fmt.Sprintf("USER CORRECTION (authoritative) — for %q the correct answer is: %s", corr.Question, corr.Correction)
+	}
 	var payload struct {
 		Question string `json:"question"`
 		Answer   string `json:"answer"`

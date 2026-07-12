@@ -42,12 +42,16 @@ type Flags interface {
 	IsEnabled(ctx context.Context, orgID, flagKey string) bool
 }
 
+// SetLearningService wires answer-feedback learning (P4).
+func (h *SearchHandler) SetLearningService(l *search.LearningService) { h.learning = l }
+
 type SearchHandler struct {
 	answerService *search.AnswerService
 	retriever     *search.HybridRetriever
 	analyzer      *search.QueryAnalyzer
 	repo          domain.SearchRepository
 	flags         Flags
+	learning      *search.LearningService // optional — P4 learning loop
 }
 
 // SetFlags wires progressive-delivery gating (optional; nil keeps every
@@ -256,6 +260,17 @@ func (h *SearchHandler) Feedback(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
 		return
+	}
+
+	// Close the learning loop (P4.3/P4.4): the rating reinforces or demotes
+	// the answer's memory; a correction becomes durable knowledge that the
+	// orchestrator surfaces on the next related question. Non-fatal — the
+	// recorded rating above is the source of truth.
+	if h.learning != nil {
+		if lerr := h.learning.ProcessAnswerFeedback(r.Context(), orgID, req.HistoryID, req.Rating, req.Correction); lerr != nil {
+			// logged inside the service; feedback itself already succeeded
+			_ = lerr
+		}
 	}
 
 	response.JSON(w, http.StatusOK, map[string]interface{}{"success": true}, nil)
