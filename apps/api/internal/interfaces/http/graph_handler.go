@@ -12,6 +12,7 @@ import (
 	"company-brain/api/internal/domain/graph"
 	"company-brain/api/internal/domain/repositories"
 	"company-brain/api/internal/shared/response"
+	"company-brain/api/internal/shared/types"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -21,7 +22,71 @@ type GraphHandler struct {
 	statsSvc    *appGraph.StatisticsService
 	twinSvc     *appGraph.TwinService
 	relRepo     repositories.AIRelationshipRepository // optional — temporal queries (036)
+	mergeSvc    *appGraph.MergeService                // optional — entity merge queue (035/037)
 	log         *slog.Logger
+}
+
+// userIDFromRequest returns the authenticated user id ("" when absent) for
+// decided_by attribution on merge decisions.
+func userIDFromRequest(r *http.Request) string {
+	reqCtx := types.FromContext(r.Context())
+	if reqCtx == nil || reqCtx.Identity == nil {
+		return ""
+	}
+	return reqCtx.Identity.UserID.String()
+}
+
+// SetMergeService enables the entity merge-candidate endpoints.
+func (h *GraphHandler) SetMergeService(m *appGraph.MergeService) { h.mergeSvc = m }
+
+// ListMergeCandidates returns pending near-duplicate pairs for human review.
+func (h *GraphHandler) ListMergeCandidates(w http.ResponseWriter, r *http.Request) {
+	if h.mergeSvc == nil {
+		response.Error(w, http.StatusNotImplemented, "NOT_WIRED", "merge queue not enabled", nil)
+		return
+	}
+	orgID, ok := orgFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "authenticated organization required", nil)
+		return
+	}
+	items, err := h.mergeSvc.ListPending(r.Context(), orgID, h.getQueryInt(r, "limit", 100))
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+	response.JSON(w, http.StatusOK, map[string]interface{}{"count": len(items), "candidates": items}, nil)
+}
+
+// DecideMergeCandidate approves or rejects one candidate:
+// POST /graph/merge-candidates/{id}/{decision} where decision ∈ approve|reject.
+func (h *GraphHandler) DecideMergeCandidate(w http.ResponseWriter, r *http.Request) {
+	if h.mergeSvc == nil {
+		response.Error(w, http.StatusNotImplemented, "NOT_WIRED", "merge queue not enabled", nil)
+		return
+	}
+	orgID, ok := orgFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "authenticated organization required", nil)
+		return
+	}
+	id := chi.URLParam(r, "id")
+	decision := chi.URLParam(r, "decision")
+	var err error
+	switch decision {
+	case "approve":
+		err = h.mergeSvc.Approve(r.Context(), orgID, id, userIDFromRequest(r))
+	case "reject":
+		err = h.mergeSvc.Reject(r.Context(), orgID, id, userIDFromRequest(r))
+	default:
+		response.Error(w, http.StatusBadRequest, "BAD_REQUEST", "decision must be approve or reject", nil)
+		return
+	}
+	if err != nil {
+		response.Error(w, http.StatusConflict, "MERGE_DECISION_FAILED", err.Error(), nil)
+		return
+	}
+	response.JSON(w, http.StatusOK, map[string]interface{}{"id": id, "decision": decision + "d"}, nil)
 }
 
 // SetRelationshipRepo enables the point-in-time relationship query (036).
