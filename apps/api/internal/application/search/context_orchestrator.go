@@ -42,6 +42,7 @@ type FlagChecker interface {
 
 // CanonicalEntityContext is one identity-layer row rendered into context.
 type CanonicalEntityContext struct {
+	ID           string
 	Name         string
 	EntityType   string
 	Description  string
@@ -54,6 +55,9 @@ type CanonicalEntityContext struct {
 // carry. Satisfied by graph.EntityResolver's companion lookup.
 type GraphSource interface {
 	LookupCanonical(ctx context.Context, orgID, term string, limit int) ([]*CanonicalEntityContext, error)
+	// Connections renders ≤2-hop paths between two canonical entities
+	// (P4.2 multi-hop reasoning); empty when none exist.
+	Connections(ctx context.Context, orgID, canonicalA, canonicalB string, limit int) ([]string, error)
 }
 
 // ContextOrchestrator assembles the answer context from multiple sources
@@ -136,6 +140,22 @@ func (o *ContextOrchestrator) GraphSection(ctx context.Context, orgID, question 
 	}
 	if count == 0 {
 		return "", 0
+	}
+
+	// Multi-hop connections (P4.2): when the question names ≥2 known
+	// entities, show how they relate — the "who worked on what that touched
+	// Z" knowledge that no single passage carries.
+	if len(ents) >= 2 {
+		paths, err := o.graph.Connections(ctx, orgID, ents[0].ID, ents[1].ID, 3)
+		if err == nil && len(paths) > 0 {
+			line := "Known connections:\n"
+			for _, p := range paths {
+				line += "  " + p + "\n"
+			}
+			if used+len(line)/4 <= graphBudgetTokens {
+				b.WriteString(line)
+			}
+		}
 	}
 	return b.String(), count
 }

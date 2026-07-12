@@ -10,10 +10,18 @@ import (
 // orchestrator's GraphSource port.
 type ResolverGraphSource struct {
 	resolver *appGraph.EntityResolver
+	reasoner *appGraph.GraphReasoner
 }
 
-func NewResolverGraphSource(r *appGraph.EntityResolver) *ResolverGraphSource {
-	return &ResolverGraphSource{resolver: r}
+func NewResolverGraphSource(r *appGraph.EntityResolver, gr *appGraph.GraphReasoner) *ResolverGraphSource {
+	return &ResolverGraphSource{resolver: r, reasoner: gr}
+}
+
+func (g *ResolverGraphSource) Connections(ctx context.Context, orgID, canonicalA, canonicalB string, limit int) ([]string, error) {
+	if g.reasoner == nil {
+		return nil, nil
+	}
+	return g.reasoner.FindConnections(ctx, orgID, canonicalA, canonicalB, limit)
 }
 
 func (g *ResolverGraphSource) LookupCanonical(ctx context.Context, orgID, term string, limit int) ([]*CanonicalEntityContext, error) {
@@ -24,6 +32,7 @@ func (g *ResolverGraphSource) LookupCanonical(ctx context.Context, orgID, term s
 	out := make([]*CanonicalEntityContext, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, &CanonicalEntityContext{
+			ID:           r.ID,
 			Name:         r.Name,
 			EntityType:   r.EntityType,
 			Description:  r.Description,
