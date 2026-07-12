@@ -3,6 +3,7 @@ package http
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"strconv"
 
@@ -268,8 +269,11 @@ func (h *SearchHandler) Feedback(w http.ResponseWriter, r *http.Request) {
 	// recorded rating above is the source of truth.
 	if h.learning != nil {
 		if lerr := h.learning.ProcessAnswerFeedback(r.Context(), orgID, req.HistoryID, req.Rating, req.Correction); lerr != nil {
-			// logged inside the service; feedback itself already succeeded
-			_ = lerr
+			// The recorded rating above is the source of truth, but a dead
+			// learning path must be LOUD — a rating that silently teaches
+			// nothing is the exact failure this feature exists to prevent.
+			slog.Warn("learning loop failed for feedback",
+				"history_id", req.HistoryID, "rating", req.Rating, "error", lerr)
 		}
 	}
 
