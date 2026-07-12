@@ -222,10 +222,16 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 	evidenceBudget := totalContextTokens
 	memorySection := ""
 	memoryCount := 0
+	graphSection := ""
+	graphCount := 0
 	if s.orchestrator.Enabled(ctx, orgID) {
 		memorySection, memoryCount = s.orchestrator.MemorySection(buildCtx, orgID, question)
 		if memorySection != "" {
-			evidenceBudget = totalContextTokens - memoryBudgetTokens
+			evidenceBudget -= memoryBudgetTokens
+		}
+		graphSection, graphCount = s.orchestrator.GraphSection(buildCtx, orgID, question)
+		if graphSection != "" {
+			evidenceBudget -= graphBudgetTokens
 		}
 	}
 	contextText, includedChunks, err := s.contextBuild.BuildContext(buildCtx, orgID, ranked, evidenceBudget)
@@ -235,6 +241,9 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 		metrics.CountRAGQuery("error")
 		return nil, nil, err
 	}
+	if graphSection != "" {
+		contextText = graphSection + "\n\n" + contextText
+	}
 	if memorySection != "" {
 		contextText = memorySection + "\n\n" + contextText
 		auditWrite("reasoning_trace", historyID, s.trustEngine.RecordReasoningTrace(ctx, &domainTrust.ReasoningTrace{
@@ -242,7 +251,7 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 			StepName:         "Memory Recall",
 			StepDescription:  fmt.Sprintf("Context orchestrator recalled %d organizational memories into the context window", memoryCount),
 			InputPayload:     fmt.Sprintf(`{"question": %q}`, question),
-			OutputPayload:    fmt.Sprintf(`{"memories": %d, "memory_budget_tokens": %d}`, memoryCount, memoryBudgetTokens),
+			OutputPayload:    fmt.Sprintf(`{"memories": %d, "graph_entities": %d, "memory_budget_tokens": %d, "graph_budget_tokens": %d}`, memoryCount, graphCount, memoryBudgetTokens, graphBudgetTokens),
 			ConfidenceBounds: 0.80,
 		}))
 	}
