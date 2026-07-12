@@ -90,16 +90,24 @@ func (o *ContextOrchestrator) GraphSection(ctx context.Context, orgID, question 
 	}
 	seen := map[string]bool{}
 	var ents []*CanonicalEntityContext
+	// anchors: the FIRST match per distinct question term. Connection paths
+	// must run between different question entities — two matches for the
+	// same term (e.g. "PostgreSQL" and "PostgreSQL Audit") are not a pair
+	// worth connecting, which made the connections section silently empty.
+	var anchors []*CanonicalEntityContext
 	for _, term := range recallTerms(question) {
 		found, err := o.graph.LookupCanonical(ctx, orgID, term, 2)
 		if err != nil {
 			o.log.Warn("graph lookup failed", "term", term, "error", err)
 			continue
 		}
-		for _, e := range found {
+		for i, e := range found {
 			if !seen[e.Name] {
 				seen[e.Name] = true
 				ents = append(ents, e)
+				if i == 0 {
+					anchors = append(anchors, e)
+				}
 			}
 		}
 		if len(ents) >= maxGraphEntities {
@@ -145,9 +153,16 @@ func (o *ContextOrchestrator) GraphSection(ctx context.Context, orgID, question 
 	// Multi-hop connections (P4.2): when the question names ≥2 known
 	// entities, show how they relate — the "who worked on what that touched
 	// Z" knowledge that no single passage carries.
-	if len(ents) >= 2 {
-		paths, err := o.graph.Connections(ctx, orgID, ents[0].ID, ents[1].ID, 3)
+	o.log.Info("graph section assembled", "entities", len(ents), "anchors", len(anchors))
+	if len(anchors) >= 2 {
+		paths, err := o.graph.Connections(ctx, orgID, anchors[0].ID, anchors[1].ID, 3)
+		if err != nil {
+			o.log.Warn("graph connections lookup degraded", "error", err)
+		}
+		o.log.Info("graph connections lookup", "from", anchors[0].Name, "to", anchors[1].Name, "paths", len(paths))
 		if err == nil && len(paths) > 0 {
+			o.log.Info("graph connections rendered into context",
+				"from", anchors[0].Name, "to", anchors[1].Name, "paths", len(paths))
 			line := "Known connections:\n"
 			for _, p := range paths {
 				line += "  " + p + "\n"
