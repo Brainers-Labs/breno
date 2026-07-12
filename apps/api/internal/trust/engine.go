@@ -424,6 +424,10 @@ func (e *TrustEngine) GetReasoningTraces(ctx context.Context, historyID string) 
 }
 
 // 6. Conflict Detection
+// DB exposes the engine's Postgres client for collaboration reads/writes
+// that share the trust surface (comments on conflicts, P6.2).
+func (e *TrustEngine) DB() *postgres.Client { return e.db }
+
 func (e *TrustEngine) DetectAndLogConflict(ctx context.Context, entityID, entityType, propName, valA, srcAID, srcAType, valB, srcBID, srcBType string) error {
 	if valA == valB {
 		return nil

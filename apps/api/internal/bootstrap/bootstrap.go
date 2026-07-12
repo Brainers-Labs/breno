@@ -411,7 +411,10 @@ func Run() {
 	// org (context_orchestrator) so G3 can A/B it with everything else equal.
 	// P4: user feedback on answers reinforces/demotes the answer's memory,
 	// and corrections become durable authoritative knowledge.
-	searchHandler.SetLearningService(search.NewLearningService(container.PG, memoryEngine, log))
+	learningSvc := search.NewLearningService(container.PG, memoryEngine, log)
+	learningSvc.SetConflictLogger(trustEngine)
+	searchHandler.SetLearningService(learningSvc)
+	trustHandler.SetLearningService(learningSvc)
 
 	// P4.1: pre-delivery verifier loop (critic_loop flag).
 	answerSvc.SetCritic(search.NewCriticService(modelProvider, featureFlags, log))
@@ -732,6 +735,8 @@ func Run() {
 				r.Get("/explain/{id}", trustHandler.GetExplain)
 				r.Get("/alerts", trustHandler.GetAlerts)
 				r.Post("/conflicts/{id}/resolve", trustHandler.ResolveConflict)
+				r.Post("/comments", trustHandler.AddComment)
+				r.Get("/comments", trustHandler.ListComments)
 				r.Get("/metrics", trustHandler.GetMetrics)
 			})
 
