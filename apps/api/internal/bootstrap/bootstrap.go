@@ -398,6 +398,10 @@ func Run() {
 	defer memoryWorkerPool.Stop()
 	memoryHandler := memoryHttp.NewMemoryHandler(memoryEngine)
 
+	// P3.1: memory-aware context assembly on the answer path, flag-gated per
+	// org (context_orchestrator) so G3 can A/B it with everything else equal.
+	answerSvc.SetContextOrchestrator(search.NewContextOrchestrator(memoryEngine, featureFlags, log))
+
 	// Initialize MCP Subsystem
 	mcpReg := mcpRegistry.NewToolRegistry()
 	mcpTools.RegisterSearchTools(mcpReg)
