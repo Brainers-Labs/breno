@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -32,6 +33,7 @@ func (e *MemoryEngine) Consolidate(ctx context.Context, orgID uuid.UUID) (*Conso
 	prunedCount := 0
 	now := time.Now()
 
+	var expiring []*domain.MemoryRecord
 	for _, rec := range records {
 		// Promotion rules: High confidence, high corroboration, frequently used
 		if rec.UsageCount >= 5 && rec.Confidence >= 0.7 {
@@ -40,9 +42,18 @@ func (e *MemoryEngine) Consolidate(ctx context.Context, orgID uuid.UUID) (*Conso
 				promotedCount++
 			}
 		} else if rec.ExpiresAt != nil && rec.ExpiresAt.Before(now) {
-			// Expired and not promoted -> Prune
-			errPrune := e.Prune(ctx, rec)
-			if errPrune == nil {
+			expiring = append(expiring, rec)
+		}
+	}
+
+	// Compression (P3.4): before pruning, condense the expiring batch into
+	// one durable long-term digest so the knowledge outlives the TTL in
+	// summarized form. Compression failure never blocks pruning — TTL
+	// hygiene wins, and the loss is logged via the pruned events.
+	if len(expiring) > 0 {
+		e.compressExpiring(ctx, orgID, expiring, now)
+		for _, rec := range expiring {
+			if err := e.Prune(ctx, rec); err == nil {
 				prunedCount++
 			}
 		}
@@ -120,4 +131,38 @@ func (e *MemoryEngine) Archive(ctx context.Context, orgID uuid.UUID, layer domai
 	rec.UpdatedAt = time.Now()
 
 	return e.repo.SaveRecord(ctx, rec)
+}
+
+// compressExpiring summarizes a batch of expiring working memories into a
+// single long-term digest record (hierarchical compression, P3.4). No-op
+// without a summarizer.
+func (e *MemoryEngine) compressExpiring(ctx context.Context, orgID uuid.UUID, recs []*domain.MemoryRecord, now time.Time) {
+	if e.summarizer == nil {
+		return
+	}
+	var b []byte
+	for _, r := range recs {
+		b = append(b, r.Value...)
+		b = append(b, '\n')
+	}
+	const inputCap = 12000
+	if len(b) > inputCap {
+		b = b[:inputCap]
+	}
+	summary, err := e.summarizer.Summarize(ctx, string(b), 220)
+	if err != nil || summary == "" {
+		return
+	}
+	val, err := json.Marshal(map[string]interface{}{
+		"digest":       summary,
+		"source_count": len(recs),
+		"period_end":   now.Format(time.RFC3339),
+	})
+	if err != nil {
+		return
+	}
+	key := "digest:" + now.Format("2006-01-02T15")
+	_ = e.Observe(ctx, orgID, domain.LayerLongTerm, key, val, domain.Provenance{
+		Reason: fmt.Sprintf("compressed %d expiring working memories", len(recs)),
+	})
 }
