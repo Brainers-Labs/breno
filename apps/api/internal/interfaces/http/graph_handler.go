@@ -17,13 +17,14 @@ import (
 )
 
 type GraphHandler struct {
-	explorerSvc *appGraph.ExplorerService
-	searchSvc   *appGraph.SearchService
-	statsSvc    *appGraph.StatisticsService
-	twinSvc     *appGraph.TwinService
-	relRepo     repositories.AIRelationshipRepository // optional — temporal queries (036)
-	mergeSvc    *appGraph.MergeService                // optional — entity merge queue (035/037)
-	log         *slog.Logger
+	explorerSvc  *appGraph.ExplorerService
+	searchSvc    *appGraph.SearchService
+	statsSvc     *appGraph.StatisticsService
+	twinSvc      *appGraph.TwinService
+	relRepo      repositories.AIRelationshipRepository // optional — temporal queries (036)
+	mergeSvc     *appGraph.MergeService                // optional — entity merge queue (035/037)
+	discoverySvc *appGraph.DiscoveryService            // optional — relationship discovery (038)
+	log          *slog.Logger
 }
 
 // userIDFromRequest returns the authenticated user id ("" when absent) for
@@ -34,6 +35,67 @@ func userIDFromRequest(r *http.Request) string {
 		return ""
 	}
 	return reqCtx.Identity.UserID.String()
+}
+
+// SetDiscoveryService enables relationship-discovery endpoints (P4.5).
+func (h *GraphHandler) SetDiscoveryService(d *appGraph.DiscoveryService) { h.discoverySvc = d }
+
+// RunDiscovery executes one discovery pass for the org.
+func (h *GraphHandler) RunDiscovery(w http.ResponseWriter, r *http.Request) {
+	if h.discoverySvc == nil {
+		response.Error(w, http.StatusNotImplemented, "NOT_WIRED", "discovery not enabled", nil)
+		return
+	}
+	orgID, ok := orgFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "authenticated organization required", nil)
+		return
+	}
+	report, err := h.discoverySvc.Discover(r.Context(), orgID)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+	response.JSON(w, http.StatusOK, report, nil)
+}
+
+// ListRelationshipCandidates returns pending proposals for review.
+func (h *GraphHandler) ListRelationshipCandidates(w http.ResponseWriter, r *http.Request) {
+	if h.discoverySvc == nil {
+		response.Error(w, http.StatusNotImplemented, "NOT_WIRED", "discovery not enabled", nil)
+		return
+	}
+	orgID, ok := orgFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "authenticated organization required", nil)
+		return
+	}
+	items, err := h.discoverySvc.ListPending(r.Context(), orgID, h.getQueryInt(r, "limit", 100))
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+	response.JSON(w, http.StatusOK, map[string]interface{}{"count": len(items), "candidates": items}, nil)
+}
+
+// DecideRelationshipCandidate approves or rejects one proposal.
+func (h *GraphHandler) DecideRelationshipCandidate(w http.ResponseWriter, r *http.Request) {
+	if h.discoverySvc == nil {
+		response.Error(w, http.StatusNotImplemented, "NOT_WIRED", "discovery not enabled", nil)
+		return
+	}
+	orgID, ok := orgFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "authenticated organization required", nil)
+		return
+	}
+	id := chi.URLParam(r, "id")
+	decision := chi.URLParam(r, "decision")
+	if err := h.discoverySvc.Decide(r.Context(), orgID, id, decision, userIDFromRequest(r)); err != nil {
+		response.Error(w, http.StatusConflict, "DISCOVERY_DECISION_FAILED", err.Error(), nil)
+		return
+	}
+	response.JSON(w, http.StatusOK, map[string]interface{}{"id": id, "decision": decision}, nil)
 }
 
 // SetMergeService enables the entity merge-candidate endpoints.
