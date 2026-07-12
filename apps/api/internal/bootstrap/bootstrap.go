@@ -409,6 +409,9 @@ func Run() {
 	// and corrections become durable authoritative knowledge.
 	searchHandler.SetLearningService(search.NewLearningService(container.PG, memoryEngine, log))
 
+	// P4.1: pre-delivery verifier loop (critic_loop flag).
+	answerSvc.SetCritic(search.NewCriticService(modelProvider, featureFlags, log))
+
 	contextOrchestrator := search.NewContextOrchestrator(memoryEngine, featureFlags, log)
 	contextOrchestrator.SetGraphSource(search.NewResolverGraphSource(entityResolver))
 	answerSvc.SetContextOrchestrator(contextOrchestrator)
