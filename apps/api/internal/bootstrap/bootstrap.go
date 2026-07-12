@@ -290,6 +290,7 @@ func Run() {
 	// until enabled per org (H5.3 progressive delivery).
 	searchHandler.SetFlags(featureFlags)
 	trustHandler := dochttp.NewTrustHandler(trustEngine)
+	decisionsHandler := dochttp.NewDecisionsHandler(container.PG)
 
 	// G8 Initialize Event-Driven Enterprise Nervous System
 	eventBus := events.NewAsynchronousEventBus(container.PG.Pool, log)
@@ -710,6 +711,7 @@ func Run() {
 				r.Post("/merge-candidates/{id}/{decision}", graphHandler.DecideMergeCandidate)
 				r.Post("/discovery/run", graphHandler.RunDiscovery)
 				r.Get("/relationship-candidates", graphHandler.ListRelationshipCandidates)
+				r.Get("/decisions/summary", decisionsHandler.Summary)
 				r.Post("/relationship-candidates/{id}/{decision}", graphHandler.DecideRelationshipCandidate)
 			})
 

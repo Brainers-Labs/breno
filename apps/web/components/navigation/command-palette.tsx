@@ -28,6 +28,13 @@ export const CommandPalette: React.FC = () => {
   const suggestions = [
     { label: "Go to Dashboard", href: "/dashboard", icon: Command },
     { label: "Explore Knowledge Map", href: "/graph", icon: Network },
+    { label: "Memory", href: "/memory", icon: Network },
+    { label: "Agents", href: "/agents", icon: Network },
+    { label: "Workflows & Approvals", href: "/workflows", icon: Network },
+    { label: "Trust & Contested Facts", href: "/trust", icon: Network },
+    { label: "Governance", href: "/governance", icon: Network },
+    { label: "Connectors", href: "/admin/connectors", icon: Network },
+    { label: "AI Providers", href: "/admin/providers", icon: Network },
     { label: "Search Documents", href: "/documents", icon: FileText },
     { label: "Ask AI Assistant", href: "/assistant", icon: Sparkles },
   ];
