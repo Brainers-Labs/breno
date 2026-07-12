@@ -46,6 +46,10 @@ func (m *mockAgentRepo) GetTemplateByName(ctx context.Context, orgID uuid.UUID, 
 	return nil, nil
 }
 func (m *mockAgentRepo) SaveVersion(ctx context.Context, v *domain.WorkflowVersion) error { return nil }
+func (m *mockAgentRepo) GetVersionByID(ctx context.Context, versionID uuid.UUID) (*domain.WorkflowVersion, error) {
+	return nil, nil
+}
+
 func (m *mockAgentRepo) GetActiveVersion(ctx context.Context, templateID uuid.UUID) (*domain.WorkflowVersion, error) {
 	return nil, nil
 }

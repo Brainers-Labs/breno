@@ -13,6 +13,9 @@ import (
 
 // Extend MockRepo with workflow helpers
 func (r *MockRepo) SaveTemplate(ctx context.Context, t *domain.WorkflowTemplate) error { return nil }
+func (r *MockRepo) GetVersionByID(ctx context.Context, versionID uuid.UUID) (*domain.WorkflowVersion, error) {
+	return &domain.WorkflowVersion{ID: versionID, Definition: []byte(`{"steps":[{"node_id":"noop","agent_name":"TestAgent","goal":"noop"}]}`)}, nil
+}
 func (r *MockRepo) GetTemplate(ctx context.Context, orgID uuid.UUID, id uuid.UUID) (*domain.WorkflowTemplate, error) {
 	return nil, nil
 }
