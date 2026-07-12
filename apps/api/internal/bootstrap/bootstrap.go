@@ -465,6 +465,15 @@ func Run() {
 	agentRegistry.Register(agentAgents.NewSearchAgent())
 	agentRegistry.Register(agentAgents.NewComplianceAgent())
 	agentRegistry.Register(agentAgents.NewConnectorAgent())
+	// P5.1: the flagship digest workflow's named roles — real agents, real
+	// data (Researcher reads the live knowledge base; Writer/Critic use the
+	// LLM; Publisher feeds the digest back into the ingestion pipeline;
+	// Memory records the execution into the procedural tier).
+	agentRegistry.Register(agentAgents.NewDigestResearcherAgent(container.PG))
+	agentRegistry.Register(agentAgents.NewDigestWriterAgent(modelProvider))
+	agentRegistry.Register(agentAgents.NewDigestCriticAgent(modelProvider))
+	agentRegistry.Register(agentAgents.NewDigestPublisherAgent(services.NewConnectorContentSink(ingestionSvc)))
+	agentRegistry.Register(agentAgents.NewDigestMemoryAgent(memoryEngine))
 	workflowEngine := agentApp.NewWorkflowEngine(agentRepo, agentRegistry, memoryEngine)
 	workflowEngine.SetMeter(meterSvc)
 	// Governance is mandatory: every workflow step clears the PEP before its

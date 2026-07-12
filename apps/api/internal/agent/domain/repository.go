@@ -24,6 +24,7 @@ type Repository interface {
 
 	SaveVersion(ctx context.Context, v *WorkflowVersion) error
 	GetActiveVersion(ctx context.Context, templateID uuid.UUID) (*WorkflowVersion, error)
+	GetVersionByID(ctx context.Context, versionID uuid.UUID) (*WorkflowVersion, error)
 
 	SaveRun(ctx context.Context, r *WorkflowRun) error
 	GetRun(ctx context.Context, orgID uuid.UUID, id uuid.UUID) (*WorkflowRun, error)

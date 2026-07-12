@@ -54,6 +54,7 @@ func (h *AgentHandler) RegisterRoutes(r chi.Router) {
 		r.Get("/runs/{id}", h.GetRun)
 		r.Get("/runs/{id}/steps", h.ListSteps)
 		r.Post("/steps/{step_id}/approve", h.ApproveStep)
+		r.Post("/versions/{version_id}/run", h.SubmitWorkflowRun)
 		r.Post("/runs/{id}/cancel", h.CancelRun)
 		r.Post("/runs/{id}/retry", h.ResumeRun)
 	})
@@ -213,6 +214,29 @@ func (h *AgentHandler) ListSteps(w http.ResponseWriter, r *http.Request) {
 	}
 
 	response.JSON(w, http.StatusOK, steps, nil)
+}
+
+// SubmitWorkflowRun starts a run of the given workflow version (P5.4).
+func (h *AgentHandler) SubmitWorkflowRun(w http.ResponseWriter, r *http.Request) {
+	orgID, ok := h.getIdentity(w, r)
+	if !ok {
+		return
+	}
+	versionID, err := uuid.Parse(chi.URLParam(r, "version_id"))
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid version ID format", nil)
+		return
+	}
+	var body struct {
+		Context map[string]interface{} `json:"context"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	run, err := h.workflow.SubmitRun(r.Context(), orgID, versionID, body.Context, map[string]interface{}{"source": "api"})
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+	response.JSON(w, http.StatusAccepted, run, nil)
 }
 
 func (h *AgentHandler) ApproveStep(w http.ResponseWriter, r *http.Request) {
