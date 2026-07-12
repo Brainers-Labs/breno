@@ -11,6 +11,7 @@ import { useDashboardData } from "@/hooks/use-dashboard-data";
 import { KpiRow } from "@/components/dashboard/kpi-row";
 import { DashboardHeader } from "@/components/dashboard/dashboard-header";
 import { GraphHealthPanel } from "@/components/dashboard/graph-health-panel";
+import { DecisionQueue } from "@/components/dashboard/decision-queue";
 import { AnalyticsRow } from "@/components/dashboard/analytics-row";
 import { ActivityFeed } from "@/components/dashboard/activity-feed";
 import { AskBrainPanel } from "@/components/dashboard/ask-brain-panel";
@@ -33,7 +34,8 @@ export default function DashboardPage() {
           <div className="lg:col-span-8">
             <GraphHealthPanel health={data?.health ?? null} loading={loading} />
           </div>
-          <div className="lg:col-span-4">
+          <div className="lg:col-span-4 space-y-8">
+            <DecisionQueue />
             <ActivityFeed />
           </div>
         </div>
