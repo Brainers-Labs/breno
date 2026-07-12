@@ -50,7 +50,11 @@ type AnswerService struct {
 	telemetry    *appTrust.TelemetryCollector
 	meter        Meter
 	orchestrator *ContextOrchestrator // optional — P3 context orchestration (flag-gated)
+	critic       *CriticService       // optional — P4.1 verifier loop (flag-gated)
 }
+
+// SetCritic wires the pre-delivery verifier loop (P4.1, critic_loop flag).
+func (s *AnswerService) SetCritic(c *CriticService) { s.critic = c }
 
 // SetContextOrchestrator wires memory-aware context assembly (P3.1). The
 // orchestrator is flag-gated per org (context_orchestrator), so setting it
@@ -326,6 +330,47 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 		OutputPayload:    fmt.Sprintf(`{"tokens": %d}`, aiResp.TotalTokens),
 		ConfidenceBounds: bestScore,
 	}))
+
+	// 6.5. Critic/Verifier loop (P4.1, flag-gated): a second model pass
+	// checks the draft against the exact context the generator saw. A failed
+	// verdict triggers ONE guided regeneration with the critique injected.
+	// Non-streaming only — streamed text has already reached the client and
+	// cannot be unsaid; the post-hoc grounding audit still covers that path.
+	if onChunk == nil && s.critic.Enabled(ctx, orgID) {
+		fullContext := contextText
+		verdict := s.critic.Verify(ctx, question, fullContext, aiResp.Content)
+		auditWrite("reasoning_trace", historyID, s.trustEngine.RecordReasoningTrace(ctx, &domainTrust.ReasoningTrace{
+			HistoryID:        historyID,
+			StepName:         "Critic Verification",
+			StepDescription:  "Verifier model checked the draft answer against its context before delivery",
+			InputPayload:     `{}`,
+			OutputPayload:    fmt.Sprintf(`{"pass": %t, "critique": %q}`, verdict.Pass, verdict.Critique),
+			ConfidenceBounds: 0.85,
+		}))
+		if !verdict.Pass && strings.TrimSpace(verdict.Critique) != "" {
+			regenStart := time.Now()
+			regenResp, regenErr := s.aiProvider.Generate(ctx, providers.GenerateRequest{
+				SystemPrompt: systemPrompt,
+				UserPrompt:   s.critic.RegenerationPrompt(question, fullContext, verdict.Critique),
+				MaxTokens:    512,
+				Temperature:  0.2,
+			})
+			if regenErr == nil && strings.TrimSpace(regenResp.Content) != "" {
+				aiResp.Content = regenResp.Content
+				aiResp.TotalTokens += regenResp.TotalTokens
+				aiResp.OutputTokens += regenResp.OutputTokens
+				auditWrite("reasoning_trace", historyID, s.trustEngine.RecordReasoningTrace(ctx, &domainTrust.ReasoningTrace{
+					HistoryID:        historyID,
+					StepName:         "Critic Regeneration",
+					StepDescription:  "Draft failed verification; answer regenerated under the critic's constraints",
+					InputPayload:     fmt.Sprintf(`{"critique": %q}`, verdict.Critique),
+					OutputPayload:    fmt.Sprintf(`{"regen_ms": %d, "tokens": %d}`, time.Since(regenStart).Milliseconds(), regenResp.TotalTokens),
+					ConfidenceBounds: 0.85,
+				}))
+				metrics.CountRAGQuery("critic_regenerated")
+			}
+		}
+	}
 
 	// 7. Trust Layer: Audit Grounding & Provenance.
 	// The auditor must see the SAME context the generator saw: memory and
