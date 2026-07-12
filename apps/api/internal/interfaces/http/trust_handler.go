@@ -1,18 +1,25 @@
 package http
 
 import (
+	"company-brain/api/internal/application/search"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
 	"company-brain/api/internal/shared/response"
 	appTrust "company-brain/api/internal/trust"
 	"github.com/go-chi/chi/v5"
 )
 
+// SetLearningService enables memory finalization on conflict resolution (P6).
+func (h *TrustHandler) SetLearningService(l *search.LearningService) { h.learning = l }
+
 type TrustHandler struct {
-	engine *appTrust.TrustEngine
+	engine   *appTrust.TrustEngine
+	learning *search.LearningService // optional — P6 conflict finalization
 }
 
 func NewTrustHandler(engine *appTrust.TrustEngine) *TrustHandler {
@@ -103,6 +110,77 @@ func (h *TrustHandler) GetAlerts(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, http.StatusOK, alerts, nil)
 }
 
+// AddComment attaches an attributed comment to a document/entity/conflict (P6.2).
+func (h *TrustHandler) AddComment(w http.ResponseWriter, r *http.Request) {
+	orgID, ok := orgFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "authenticated organization required", nil)
+		return
+	}
+	var payload struct {
+		TargetType string `json:"target_type"` // document | entity | conflict
+		TargetID   string `json:"target_id"`
+		Body       string `json:"body"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil || strings.TrimSpace(payload.Body) == "" {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "target_type, target_id and body are required", nil)
+		return
+	}
+	switch payload.TargetType {
+	case "document", "entity", "conflict":
+	default:
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "target_type must be document, entity or conflict", nil)
+		return
+	}
+	var id string
+	err := h.engine.DB().Pool.QueryRow(r.Context(), `
+		INSERT INTO knowledge_comments (org_id, target_type, target_id, author_id, body)
+		VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+		orgID, payload.TargetType, payload.TargetID, userIDFromRequest(r), payload.Body).Scan(&id)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+	response.JSON(w, http.StatusCreated, map[string]string{"id": id}, nil)
+}
+
+// ListComments returns the attributed discussion for a target (P6.2).
+func (h *TrustHandler) ListComments(w http.ResponseWriter, r *http.Request) {
+	orgID, ok := orgFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "authenticated organization required", nil)
+		return
+	}
+	targetType := r.URL.Query().Get("target_type")
+	targetID := r.URL.Query().Get("target_id")
+	rows, err := h.engine.DB().Pool.Query(r.Context(), `
+		SELECT c.id, c.author_id, coalesce(u.name, u.email, c.author_id::text), c.body, c.created_at
+		FROM knowledge_comments c
+		LEFT JOIN users u ON u.id = c.author_id
+		WHERE c.org_id = $1 AND c.target_type = $2 AND c.target_id = $3
+		ORDER BY c.created_at`, orgID, targetType, targetID)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+	defer rows.Close()
+	type comment struct {
+		ID        string    `json:"id"`
+		AuthorID  string    `json:"author_id"`
+		Author    string    `json:"author"`
+		Body      string    `json:"body"`
+		CreatedAt time.Time `json:"created_at"`
+	}
+	var out []comment
+	for rows.Next() {
+		var c comment
+		if rows.Scan(&c.ID, &c.AuthorID, &c.Author, &c.Body, &c.CreatedAt) == nil {
+			out = append(out, c)
+		}
+	}
+	response.JSON(w, http.StatusOK, map[string]interface{}{"count": len(out), "comments": out}, nil)
+}
+
 func (h *TrustHandler) ResolveConflict(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	var payload struct {
@@ -114,13 +192,31 @@ func (h *TrustHandler) ResolveConflict(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err := h.engine.ResolveConflict(r.Context(), id, payload.Notes, payload.ResolvedBy)
+	// Resolver attribution comes from the authenticated identity, not the
+	// payload — resolutions are accountable (P6.3).
+	resolvedBy := payload.ResolvedBy
+	if uid := userIDFromRequest(r); uid != "" {
+		resolvedBy = uid
+	}
+
+	err := h.engine.ResolveConflict(r.Context(), id, payload.Notes, resolvedBy)
 	if err != nil {
 		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
 		return
 	}
 
-	response.JSON(w, http.StatusOK, map[string]string{"status": "conflict marked resolved"}, nil)
+	// P6.3: for user-contested corrections, the resolution becomes the
+	// authoritative memory and the contested claims are superseded.
+	if h.learning != nil && strings.TrimSpace(payload.Notes) != "" {
+		if orgID, ok := orgFromRequest(r); ok {
+			if lerr := h.learning.ResolveKnowledgeConflict(r.Context(), orgID, id, payload.Notes, resolvedBy); lerr != nil {
+				slog.Warn("conflict resolved in trust layer but memory finalization failed",
+					"conflict", id, "error", lerr)
+			}
+		}
+	}
+
+	response.JSON(w, http.StatusOK, map[string]string{"status": "conflict marked resolved", "resolved_by": resolvedBy}, nil)
 }
 
 func (h *TrustHandler) GetMetrics(w http.ResponseWriter, r *http.Request) {

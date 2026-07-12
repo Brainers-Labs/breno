@@ -268,7 +268,7 @@ func (h *SearchHandler) Feedback(w http.ResponseWriter, r *http.Request) {
 	// orchestrator surfaces on the next related question. Non-fatal — the
 	// recorded rating above is the source of truth.
 	if h.learning != nil {
-		if lerr := h.learning.ProcessAnswerFeedback(r.Context(), orgID, req.HistoryID, req.Rating, req.Correction); lerr != nil {
+		if lerr := h.learning.ProcessAnswerFeedback(r.Context(), orgID, req.HistoryID, req.Rating, req.Correction, userIDFromRequest(r)); lerr != nil {
 			// The recorded rating above is the source of truth, but a dead
 			// learning path must be LOUD — a rating that silently teaches
 			// nothing is the exact failure this feature exists to prevent.
