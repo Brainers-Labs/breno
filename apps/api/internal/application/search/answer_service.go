@@ -178,6 +178,21 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 		ConfidenceBounds: 0.85,
 	}))
 
+	// 3.5. Orchestrated context sources (P3.1). Assembled BEFORE the
+	// evidence threshold: organizational memory is provenance-carrying
+	// knowledge, and a question answerable purely from memory ("what did I
+	// ask you earlier?") must not be refused just because document evidence
+	// is thin — the first G3 A/B showed the gate structurally blocked the
+	// orchestrator's primary use case.
+	memorySection := ""
+	memoryCount := 0
+	graphSection := ""
+	graphCount := 0
+	if s.orchestrator.Enabled(ctx, orgID) {
+		memorySection, memoryCount = s.orchestrator.MemorySection(ctx, orgID, question)
+		graphSection, graphCount = s.orchestrator.GraphSection(ctx, orgID, question)
+	}
+
 	// 4. Evidence-First retrieval threshold validation
 	var bestScore float64
 	for _, c := range ranked {
@@ -186,9 +201,20 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 		}
 	}
 
+	// Recalled memory counts toward answerability with a conservative score:
+	// grounded in prior evidence-backed answers, but one step removed from
+	// primary documents.
+	candidateCount := len(ranked)
+	if memoryCount > 0 {
+		candidateCount++
+		if bestScore < MemoryEvidenceScore {
+			bestScore = MemoryEvidenceScore
+		}
+	}
+
 	// Evidence-first: refuse rather than risk an ungrounded answer when the
 	// best candidate is too weak (guard shared with the eval harness, H3.2).
-	if !MeetsEvidenceThreshold(bestScore, len(ranked)) {
+	if !MeetsEvidenceThreshold(bestScore, candidateCount) {
 		entry := &search.SearchHistoryEntry{
 			ID:                   historyID,
 			OrgID:                orgID,
@@ -220,19 +246,11 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 	stageStart = time.Now()
 	buildCtx, buildSpan := tracing.Start(ctx, "rag.context")
 	evidenceBudget := totalContextTokens
-	memorySection := ""
-	memoryCount := 0
-	graphSection := ""
-	graphCount := 0
-	if s.orchestrator.Enabled(ctx, orgID) {
-		memorySection, memoryCount = s.orchestrator.MemorySection(buildCtx, orgID, question)
-		if memorySection != "" {
-			evidenceBudget -= memoryBudgetTokens
-		}
-		graphSection, graphCount = s.orchestrator.GraphSection(buildCtx, orgID, question)
-		if graphSection != "" {
-			evidenceBudget -= graphBudgetTokens
-		}
+	if memorySection != "" {
+		evidenceBudget -= memoryBudgetTokens
+	}
+	if graphSection != "" {
+		evidenceBudget -= graphBudgetTokens
 	}
 	contextText, includedChunks, err := s.contextBuild.BuildContext(buildCtx, orgID, ranked, evidenceBudget)
 	buildSpan.End()
@@ -309,9 +327,28 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 		ConfidenceBounds: bestScore,
 	}))
 
-	// 7. Trust Layer: Audit Grounding & Provenance
+	// 7. Trust Layer: Audit Grounding & Provenance.
+	// The auditor must see the SAME context the generator saw: memory and
+	// graph sections are provenance-carrying organizational knowledge, and
+	// without them here every orchestrator-informed statement scores as a
+	// hallucination (observed in the first G3 A/B — pair confidence crashed
+	// 0.472→0.100 when memory fed the answer). The API's evidence array is
+	// unchanged; these synthetic candidates exist for the audit only.
+	auditChunks := includedChunks
+	if memorySection != "" {
+		auditChunks = append(auditChunks, &search.RetrievalCandidate{
+			ChunkID: "memory:" + historyID, DocumentID: "memory",
+			Text: memorySection, Method: "MEMORY", ConfidenceScore: 0.8, FinalScore: 0.8,
+		})
+	}
+	if graphSection != "" {
+		auditChunks = append(auditChunks, &search.RetrievalCandidate{
+			ChunkID: "graph:" + historyID, DocumentID: "graph",
+			Text: graphSection, Method: "GRAPH", ConfidenceScore: 0.9, FinalScore: 0.9,
+		})
+	}
 	tAudit := time.Now()
-	audit, errAudit := s.trustEngine.AuditGrounding(ctx, historyID, aiResp.Content, includedChunks)
+	audit, errAudit := s.trustEngine.AuditGrounding(ctx, historyID, aiResp.Content, auditChunks)
 	if errAudit == nil {
 		auditWrite("search_provenance", historyID, s.trustEngine.RecordSearchProvenance(ctx, historyID, includedChunks, aiResp.Content))
 	}
