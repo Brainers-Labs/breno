@@ -37,6 +37,20 @@ PAIRS = [
      "What were the audit findings on logging and tracing?"),
 ]
 
+# Class B — memory-dependent questions: answerable ONLY from conversational
+# memory (the orchestrator's designed use case). The seed plants the memory;
+# the follow-up references the conversation, not the documents. With the
+# orchestrator OFF there is no memory, so a refusal is the correct behavior —
+# the A/B measures the capability the flag adds.
+MEMORY_PAIRS = [
+    ("What storage technologies does Company Brain use?",
+     "What did I previously ask you about storage?"),
+    ("What quality gates must code pass before merging?",
+     "Summarize the questions I have asked you so far in this session."),
+    ("Summarize the recent commits in the Brainers repository",
+     "Earlier I asked about recent repository activity — what did you tell me?"),
+]
+
 
 def sh(args, input_=None):
     return subprocess.run(args, capture_output=True, text=True, input=input_)
@@ -85,21 +99,29 @@ def ask(question, token, retries=2):
     return None
 
 
+REPS = 2  # paraphrase repetitions per pair, to average retrieval variance
+
+
 def run_arm(label, org, email, password):
     print(f"\n=== ARM: orchestrator {label} ===")
     clear_working_memory(org)
-    results = []
-    token = login(email, password)
+    results = {}  # pair index -> list of paraphrase results
     for i, (seed, para) in enumerate(PAIRS, 1):
         token = login(email, password)  # 15-min token hygiene
         s = ask(seed, token)
-        p = ask(para, token)
-        if p is None:
+        runs = []
+        for _ in range(REPS):
+            p = ask(para, token)
+            if p:
+                runs.append(p)
+        if not runs:
             print(f" pair {i}: paraphrase failed, skipping")
             continue
+        conf = statistics.mean(r["confidence"] for r in runs)
         print(f" pair {i}: seed_conf={s['confidence'] if s else '?'} "
-              f"para_conf={p['confidence']:.3f} ms={p['ms']} chunks={p['chunks']}")
-        results.append(p)
+              f"para_conf={conf:.3f} (n={len(runs)}) "
+              f"refusals={sum(1 for r in runs if r['confidence'] == 0)}")
+        results[i] = runs
     return results
 
 
@@ -110,20 +132,61 @@ def main():
     if not (email and password and org):
         sys.exit("set BRAIN_EMAIL, BRAIN_PASSWORD, ORG_ID")
 
+    global PAIRS
+    base_pairs = PAIRS
     set_flag(org, False)
     off = run_arm("OFF", org, email, password)
     set_flag(org, True)
     on = run_arm("ON", org, email, password)
+
+    # Class B: memory-dependent capability check.
+    print("\n=== CLASS B: memory-dependent questions ===")
+    PAIRS = MEMORY_PAIRS
+    set_flag(org, False)
+    off_b = run_arm("OFF (class B)", org, email, password)
+    set_flag(org, True)
+    on_b = run_arm("ON (class B)", org, email, password)
+    PAIRS = base_pairs
+
+    def answered(arm):
+        rows = [r for runs in arm.values() for r in runs]
+        return sum(1 for r in rows if r["confidence"] > 0), len(rows)
+
+    ao, no = answered(off_b)
+    an, nn = answered(on_b)
+    print(f"\nclass B answered: OFF {ao}/{no}  ON {an}/{nn}")
+
+    def flat(arm):
+        return [r for runs in arm.values() for r in runs]
 
     def agg(rows, key):
         vals = [r[key] for r in rows]
         return statistics.mean(vals) if vals else 0.0
 
     print("\n=== G3 A/B RESULT (paraphrase answers) ===")
-    print(f"{'metric':22} {'OFF':>10} {'ON':>10}")
+    print(f"{'metric':26} {'OFF':>10} {'ON':>10}")
     for key, name in [("confidence", "avg confidence"), ("ms", "avg latency ms"),
                       ("chunks", "avg evidence chunks")]:
-        print(f"{name:22} {agg(off, key):>10.3f} {agg(on, key):>10.3f}")
+        print(f"{name:26} {agg(flat(off), key):>10.3f} {agg(flat(on), key):>10.3f}")
+    r_off = sum(1 for r in flat(off) if r["confidence"] == 0)
+    r_on = sum(1 for r in flat(on) if r["confidence"] == 0)
+    print(f"{'refusals':26} {r_off:>10} {r_on:>10}")
+
+    # Paired comparison on pairs answered by BOTH arms (refusal runs excluded):
+    # this is the honest per-question effect, insulated from retrieval variance.
+    wins = losses = ties = 0
+    for i in sorted(set(off) & set(on)):
+        o = [r["confidence"] for r in off[i] if r["confidence"] > 0]
+        n = [r["confidence"] for r in on[i] if r["confidence"] > 0]
+        if not o or not n:
+            continue
+        do, dn = statistics.mean(o), statistics.mean(n)
+        delta = dn - do
+        print(f" pair {i}: OFF={do:.3f} ON={dn:.3f} delta={delta:+.3f}")
+        if delta > 0.02: wins += 1
+        elif delta < -0.02: losses += 1
+        else: ties += 1
+    print(f"paired verdict: ON wins={wins} losses={losses} ties={ties}")
     recalls = psql("SELECT count(*) FROM reasoning_traces WHERE step_name='Memory Recall' "
                    "AND created_at > now() - interval '30 min'")
     print(f"\nMemory Recall trace steps in the ON arm window: {recalls}")
