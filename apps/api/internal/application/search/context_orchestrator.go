@@ -32,6 +32,9 @@ const (
 // needs (satisfied by memoryApp.MemoryEngine).
 type MemorySource interface {
 	Recall(ctx context.Context, orgID uuid.UUID, layer memDomain.MemoryLayer, query string) ([]*memDomain.MemoryRecord, error)
+	// RecallSemantic recalls by meaning (039); returns nil when the engine
+	// has no embedder — callers fall back to substring Recall.
+	RecallSemantic(ctx context.Context, orgID uuid.UUID, layer memDomain.MemoryLayer, query string, limit int) ([]*memDomain.MemoryRecord, error)
 	Observe(ctx context.Context, orgID uuid.UUID, layer memDomain.MemoryLayer, key string, val json.RawMessage, prov memDomain.Provenance) error
 }
 
@@ -190,10 +193,26 @@ func (o *ContextOrchestrator) MemorySection(ctx context.Context, orgID string, q
 		return "", 0
 	}
 
-	// Recall is substring-based (foundation phase), so query per significant
-	// term and merge, rather than requiring the whole question to match.
 	seen := map[uuid.UUID]*memDomain.MemoryRecord{}
 	var ordered []*memDomain.MemoryRecord
+	add := func(recs []*memDomain.MemoryRecord) {
+		for _, r := range recs {
+			if _, dup := seen[r.ID]; !dup {
+				seen[r.ID] = r
+				ordered = append(ordered, r)
+			}
+		}
+	}
+	// Semantic recall first (039): matches by meaning, so "K8s rollout" can
+	// recall a Kubernetes-deployment memory. Substring term recall remains
+	// as the fallback for exact identifiers the embedding may miss.
+	for _, layer := range []memDomain.MemoryLayer{memDomain.LayerWorking, memDomain.LayerLongTerm} {
+		recs, err := o.memory.RecallSemantic(ctx, orgUUID, layer, question, maxRecalledMemories)
+		if err != nil {
+			o.log.Warn("semantic memory recall degraded", "layer", layer, "error", err)
+		}
+		add(recs)
+	}
 	for _, layer := range []memDomain.MemoryLayer{memDomain.LayerWorking, memDomain.LayerLongTerm} {
 		for _, term := range recallTerms(question) {
 			recs, err := o.memory.Recall(ctx, orgUUID, layer, term)
@@ -201,12 +220,7 @@ func (o *ContextOrchestrator) MemorySection(ctx context.Context, orgID string, q
 				o.log.Warn("memory recall failed", "layer", layer, "term", term, "error", err)
 				continue
 			}
-			for _, r := range recs {
-				if _, dup := seen[r.ID]; !dup {
-					seen[r.ID] = r
-					ordered = append(ordered, r)
-				}
-			}
+			add(recs)
 		}
 	}
 	if len(ordered) == 0 {

@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"math"
 	"sort"
 	"strings"
@@ -12,6 +13,12 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+// ValueEmbedder embeds memory values for semantic recall (039). Narrow port;
+// satisfied by the search embedding provider.
+type ValueEmbedder interface {
+	GenerateEmbedding(ctx context.Context, text string) ([]float64, error)
+}
 
 // Summarizer condenses expiring working memories into a durable digest
 // (P3.4 compression). Narrow port so this package stays LLM-agnostic;
@@ -25,8 +32,12 @@ type MemoryEngine struct {
 	db         *pgxpool.Pool
 	bus        *EventBus
 	halfLife   float64
-	summarizer Summarizer // optional — enables compression during consolidation
+	summarizer Summarizer    // optional — enables compression during consolidation
+	embedder   ValueEmbedder // optional — enables semantic recall (039)
 }
+
+// SetEmbedder enables semantic memory recall.
+func (e *MemoryEngine) SetEmbedder(v ValueEmbedder) { e.embedder = v }
 
 // SetSummarizer enables LLM compression of expiring working memories.
 func (e *MemoryEngine) SetSummarizer(s Summarizer) { e.summarizer = s }
@@ -79,6 +90,15 @@ func (e *MemoryEngine) Observe(ctx context.Context, orgID uuid.UUID, layer domai
 	err := e.repo.SaveRecord(ctx, rec)
 	if err != nil {
 		return err
+	}
+
+	// Semantic recall index (039): non-fatal — substring recall still works.
+	if e.embedder != nil && e.db != nil {
+		if vec, embErr := e.embedder.GenerateEmbedding(ctx, string(val)); embErr == nil {
+			_, _ = e.db.Exec(ctx,
+				`UPDATE memory_records SET value_embedding = $2::vector WHERE id = $1`,
+				rec.ID, pgVectorLiteral(vec))
+		}
 	}
 
 	e.bus.Publish(domain.MemoryDomainEvent{
@@ -384,4 +404,57 @@ func (e *MemoryEngine) Metrics(ctx context.Context, orgID uuid.UUID) (map[string
 
 func stringsContainsFold(s, substr string) bool {
 	return strings.Contains(strings.ToLower(s), strings.ToLower(substr))
+}
+
+// RecallSemantic recalls memories by meaning (039): cosine similarity over
+// value embeddings, org+layer scoped, expired rows excluded. Falls back to
+// nothing (caller uses substring Recall) when the embedder is absent.
+func (e *MemoryEngine) RecallSemantic(ctx context.Context, orgID uuid.UUID, layer domain.MemoryLayer, query string, limit int) ([]*domain.MemoryRecord, error) {
+	if e.embedder == nil || e.db == nil {
+		return nil, nil
+	}
+	qvec, err := e.embedder.GenerateEmbedding(ctx, query)
+	if err != nil {
+		return nil, fmt.Errorf("semantic recall: query embedding: %w", err)
+	}
+	rows, err := e.db.Query(ctx, `
+		SELECT id FROM memory_records
+		WHERE org_id = $1 AND layer = $2
+		  AND value_embedding IS NOT NULL
+		  AND (expires_at IS NULL OR expires_at > now())
+		  AND 1 - (value_embedding <=> $3::vector) >= 0.45
+		ORDER BY value_embedding <=> $3::vector
+		LIMIT $4`, orgID, layer, pgVectorLiteral(qvec), limit)
+	if err != nil {
+		return nil, fmt.Errorf("semantic recall: %w", err)
+	}
+	defer rows.Close()
+	var ids []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if rows.Scan(&id) == nil {
+			ids = append(ids, id)
+		}
+	}
+	var out []*domain.MemoryRecord
+	for _, id := range ids {
+		if rec, err := e.repo.GetRecordByID(ctx, id); err == nil {
+			out = append(out, rec)
+		}
+	}
+	return out, nil
+}
+
+// pgVectorLiteral renders a pgvector literal.
+func pgVectorLiteral(v []float64) string {
+	b := make([]byte, 0, len(v)*10+2)
+	b = append(b, '[')
+	for i, f := range v {
+		if i > 0 {
+			b = append(b, ',')
+		}
+		b = append(b, []byte(fmt.Sprintf("%.7f", f))...)
+	}
+	b = append(b, ']')
+	return string(b)
 }
