@@ -17,12 +17,15 @@ const GraphCanvas = dynamic(() => import('@/components/graph/graph-canvas'), {
   ),
 });
 import DetailsPanel from '@/components/graph/details-panel';
+import { TimeTravelBar } from '@/components/graph/time-travel-bar';
 import StatsPanel from '@/components/graph/stats-panel';
 import { Search, Filter, ShieldAlert } from 'lucide-react';
 
+// The full ADR-009 ontology (closed set + CUSTOM).
 const ENTITY_TYPES = [
-  'PERSON', 'ORGANIZATION', 'PROJECT', 'TECHNOLOGY', 'POLICY',
-  'DEPARTMENT', 'PRODUCT', 'DOCUMENT', 'TEAM', 'SKILL'
+  'PERSON', 'ORGANIZATION', 'PROJECT', 'DEPARTMENT', 'TEAM', 'POLICY',
+  'PRODUCT', 'TECHNOLOGY', 'LOCATION', 'DOCUMENT', 'MEETING', 'EVENT',
+  'DATE', 'SKILL', 'CUSTOM',
 ];
 
 function GraphToolbar() {
@@ -97,6 +100,9 @@ function ExplorerContent() {
 
       {/* Toolbar Filter Controls */}
       <GraphToolbar />
+
+      {/* Temporal knowledge: what did the graph know at T? (ADR-009) */}
+      <TimeTravelBar />
 
       {/* Interactive Visual Canvas Container */}
       <div className="bg-slate-50 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-900 rounded-2xl overflow-hidden relative shadow-inner">
