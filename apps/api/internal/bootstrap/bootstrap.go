@@ -376,7 +376,8 @@ func Run() {
 	// Canonical entity resolution (035): stage 12 maps mentions onto canonical
 	// identities (exact → alias → trigram; ambiguous pairs go to the human
 	// merge queue) so the graph stops fragmenting into surface forms.
-	aiPipeline.SetEntityResolver(appGraph.NewEntityResolver(container.PG, log))
+	entityResolver := appGraph.NewEntityResolver(container.PG, log)
+	aiPipeline.SetEntityResolver(entityResolver)
 
 	// Temporal point-in-time queries (036) read the Postgres edge store.
 	graphHandler.SetRelationshipRepo(repos.AIRelationRepo)
@@ -400,7 +401,9 @@ func Run() {
 
 	// P3.1: memory-aware context assembly on the answer path, flag-gated per
 	// org (context_orchestrator) so G3 can A/B it with everything else equal.
-	answerSvc.SetContextOrchestrator(search.NewContextOrchestrator(memoryEngine, featureFlags, log))
+	contextOrchestrator := search.NewContextOrchestrator(memoryEngine, featureFlags, log)
+	contextOrchestrator.SetGraphSource(search.NewResolverGraphSource(entityResolver))
+	answerSvc.SetContextOrchestrator(contextOrchestrator)
 
 	// Initialize MCP Subsystem
 	mcpReg := mcpRegistry.NewToolRegistry()

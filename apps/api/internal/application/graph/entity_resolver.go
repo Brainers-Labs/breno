@@ -147,6 +147,49 @@ func (r *EntityResolver) Resolve(ctx context.Context, orgID, entityType, name, d
 	return id, nil
 }
 
+// CanonicalLookup is the context-section view of a canonical identity.
+type CanonicalLookup struct {
+	Name         string
+	EntityType   string
+	Description  string
+	MentionCount int
+	Aliases      []string
+}
+
+// LookupCanonicalContext finds active canonical entities matching a term
+// (name, alias, or trigram similarity), for the answer-context graph section.
+func (r *EntityResolver) LookupCanonicalContext(ctx context.Context, orgID, term string, limit int) ([]*CanonicalLookup, error) {
+	norm := NormalizeEntityName(term)
+	if norm == "" {
+		return nil, nil
+	}
+	rows, err := r.pg.Pool.Query(ctx, `
+		SELECT c.canonical_name, c.entity_type, coalesce(c.description,''), c.mention_count,
+		       coalesce((SELECT array_agg(a.alias) FROM entity_aliases a WHERE a.canonical_id = c.id), '{}')
+		FROM canonical_entities c
+		WHERE c.org_id = $1
+		  AND c.merged_into IS NULL
+		  AND (c.normalized_name = $2
+		       OR EXISTS (SELECT 1 FROM entity_aliases a WHERE a.canonical_id = c.id AND a.normalized_alias = $2)
+		       OR similarity(c.normalized_name, $2) >= 0.60)
+		ORDER BY c.mention_count DESC
+		LIMIT $3`, orgID, norm, limit)
+	if err != nil {
+		return nil, fmt.Errorf("canonical lookup: %w", err)
+	}
+	defer rows.Close()
+
+	var out []*CanonicalLookup
+	for rows.Next() {
+		var l CanonicalLookup
+		if err := rows.Scan(&l.Name, &l.EntityType, &l.Description, &l.MentionCount, &l.Aliases); err != nil {
+			return nil, err
+		}
+		out = append(out, &l)
+	}
+	return out, nil
+}
+
 func (r *EntityResolver) bumpMention(ctx context.Context, canonicalID string, confidence float64) {
 	_, _ = r.pg.Pool.Exec(ctx, `
 		UPDATE canonical_entities
