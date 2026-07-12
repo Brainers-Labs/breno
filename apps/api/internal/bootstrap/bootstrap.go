@@ -221,6 +221,7 @@ func Run() {
 	graphRetriever := search.NewGraphRetriever(repos.GraphRepo)
 	metadataRetriever := search.NewMetadataRetriever(container.PG)
 	hybridRetriever := search.NewHybridRetriever(keywordRetriever, semanticRetriever, graphRetriever, metadataRetriever)
+	hybridRetriever.SetLogger(log)
 
 	// 11e. Initialize Trust Subsystem & Observability
 	trustEngine := trust.NewTrustEngine(container.PG, primaryLLM, log)

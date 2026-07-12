@@ -35,7 +35,7 @@ func NewGLMEmbeddingProvider(apiKey, baseURL string) *GLMEmbeddingProvider {
 		apiKey:  apiKey,
 		baseURL: baseURL,
 		model:   model,
-		client:  &http.Client{Timeout: 15 * time.Second},
+		client:  &http.Client{Timeout: 30 * time.Second},
 	}
 }
 
