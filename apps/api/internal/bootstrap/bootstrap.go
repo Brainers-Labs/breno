@@ -405,6 +405,10 @@ func Run() {
 
 	// P3.1: memory-aware context assembly on the answer path, flag-gated per
 	// org (context_orchestrator) so G3 can A/B it with everything else equal.
+	// P4: user feedback on answers reinforces/demotes the answer's memory,
+	// and corrections become durable authoritative knowledge.
+	searchHandler.SetLearningService(search.NewLearningService(container.PG, memoryEngine, log))
+
 	contextOrchestrator := search.NewContextOrchestrator(memoryEngine, featureFlags, log)
 	contextOrchestrator.SetGraphSource(search.NewResolverGraphSource(entityResolver))
 	answerSvc.SetContextOrchestrator(contextOrchestrator)
