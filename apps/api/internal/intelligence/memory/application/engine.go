@@ -13,12 +13,23 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-type MemoryEngine struct {
-	repo     domain.Repository
-	db       *pgxpool.Pool
-	bus      *EventBus
-	halfLife float64
+// Summarizer condenses expiring working memories into a durable digest
+// (P3.4 compression). Narrow port so this package stays LLM-agnostic;
+// satisfied by an adapter over the AI provider in bootstrap.
+type Summarizer interface {
+	Summarize(ctx context.Context, text string, maxTokens int) (string, error)
 }
+
+type MemoryEngine struct {
+	repo       domain.Repository
+	db         *pgxpool.Pool
+	bus        *EventBus
+	halfLife   float64
+	summarizer Summarizer // optional — enables compression during consolidation
+}
+
+// SetSummarizer enables LLM compression of expiring working memories.
+func (e *MemoryEngine) SetSummarizer(s Summarizer) { e.summarizer = s }
 
 func NewMemoryEngine(repo domain.Repository, db *pgxpool.Pool, bus *EventBus, halfLife float64) *MemoryEngine {
 	if halfLife <= 0 {

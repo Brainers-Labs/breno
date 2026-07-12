@@ -394,6 +394,9 @@ func Run() {
 	memorySubscriber := events.NewMemoryEventSubscriber(memoryEngine, eventBus, log)
 	memorySubscriber.Start(context.Background())
 
+	// P3.4: expiring working memories are LLM-compressed into long-term
+	// digests during consolidation instead of vanishing at TTL.
+	memoryEngine.SetSummarizer(&providerSummarizer{provider: modelProvider})
 	memoryWorkerPool := memoryApp.NewWorkerPool(memoryEngine, log)
 	memoryWorkerPool.Start()
 	defer memoryWorkerPool.Stop()
