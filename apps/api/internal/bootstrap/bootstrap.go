@@ -413,7 +413,7 @@ func Run() {
 	answerSvc.SetCritic(search.NewCriticService(modelProvider, featureFlags, log))
 
 	contextOrchestrator := search.NewContextOrchestrator(memoryEngine, featureFlags, log)
-	contextOrchestrator.SetGraphSource(search.NewResolverGraphSource(entityResolver))
+	contextOrchestrator.SetGraphSource(search.NewResolverGraphSource(entityResolver, appGraph.NewGraphReasoner(container.PG, log)))
 	answerSvc.SetContextOrchestrator(contextOrchestrator)
 
 	// Initialize MCP Subsystem

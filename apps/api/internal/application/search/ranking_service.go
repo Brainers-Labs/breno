@@ -62,6 +62,15 @@ func (s *RankingService) Rank(ctx context.Context, orgID string, candidates []*s
 			(c.GraphScore * 0.15) +
 			(c.ConfidenceScore * 0.15) +
 			(c.FreshnessScore * 0.10)
+
+		// Content-length factor (P4.2 ranking tune): a candidate's value is
+		// bounded by what it can ground. Bare graph triples (~40 chars) were
+		// outranking full passages on structural score alone — the G1 eval's
+		// diagnosed hit@3 regression. Scale: 0.5 at zero length → 1.0 at
+		// 240+ chars, so short candidates stay present but stop crowding.
+		if n := len(c.Text); n < 240 {
+			c.FinalScore *= 0.5 + 0.5*float64(n)/240.0
+		}
 	}
 
 	sort.Slice(candidates, func(i, j int) bool {

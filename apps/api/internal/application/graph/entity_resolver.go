@@ -149,6 +149,7 @@ func (r *EntityResolver) Resolve(ctx context.Context, orgID, entityType, name, d
 
 // CanonicalLookup is the context-section view of a canonical identity.
 type CanonicalLookup struct {
+	ID           string
 	Name         string
 	EntityType   string
 	Description  string
@@ -164,7 +165,7 @@ func (r *EntityResolver) LookupCanonicalContext(ctx context.Context, orgID, term
 		return nil, nil
 	}
 	rows, err := r.pg.Pool.Query(ctx, `
-		SELECT c.canonical_name, c.entity_type, coalesce(c.description,''), c.mention_count,
+		SELECT c.id, c.canonical_name, c.entity_type, coalesce(c.description,''), c.mention_count,
 		       coalesce((SELECT array_agg(a.alias) FROM entity_aliases a WHERE a.canonical_id = c.id), '{}')
 		FROM canonical_entities c
 		WHERE c.org_id = $1
@@ -182,7 +183,7 @@ func (r *EntityResolver) LookupCanonicalContext(ctx context.Context, orgID, term
 	var out []*CanonicalLookup
 	for rows.Next() {
 		var l CanonicalLookup
-		if err := rows.Scan(&l.Name, &l.EntityType, &l.Description, &l.MentionCount, &l.Aliases); err != nil {
+		if err := rows.Scan(&l.ID, &l.Name, &l.EntityType, &l.Description, &l.MentionCount, &l.Aliases); err != nil {
 			return nil, err
 		}
 		out = append(out, &l)
