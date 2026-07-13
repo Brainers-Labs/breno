@@ -349,6 +349,8 @@ func Run() {
 	connectorRegistry.Register(providers.NewLinearProvider())
 	connectorRegistry.Register(providers.NewGmailProvider())
 	connectorRegistry.Register(providers.NewOutlookProvider())
+	connectorRegistry.Register(providers.NewSentryProvider())
+	connectorRegistry.Register(providers.NewDatadogProvider())
 	// Future connector placeholders
 	connectorRegistry.Register(providers.NewSalesforceProvider())
 	connectorRegistry.Register(providers.NewHubSpotProvider())
