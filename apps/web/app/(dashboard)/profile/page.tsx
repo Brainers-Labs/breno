@@ -105,7 +105,7 @@ export default function ProfilePage() {
               <div className="flex items-center gap-6 text-sm">
                 <div className="flex items-center gap-2 text-slate-500">
                   <Shield size={14} />
-                  <span className="text-xs">Role: <span className="font-semibold text-slate-300">{user?.role || 'Standard User'}</span></span>
+                  <span className="text-xs">Role: <span className="font-semibold text-slate-800">{user?.role || 'Standard User'}</span></span>
                 </div>
               </div>
 

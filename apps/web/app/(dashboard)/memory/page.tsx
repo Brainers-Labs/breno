@@ -93,11 +93,11 @@ export default function MemoryPage() {
 
   return (
     <DashboardLayout title="Memory Engine">
-      <div className="space-y-8 max-w-5xl mx-auto font-sans text-slate-300">
+      <div className="space-y-8 max-w-5xl mx-auto font-sans text-slate-800">
 
         <div className="flex items-end justify-between gap-4 flex-wrap">
           <div className="flex flex-col gap-2">
-            <h2 className="text-2xl font-bold text-slate-200 tracking-tight">Organizational Memory</h2>
+            <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Organizational Memory</h2>
             <p className="text-sm text-slate-500 max-w-xl">
               What the platform has learned for this organization: recallable records, discovered patterns, and memory health.
             </p>
@@ -127,23 +127,23 @@ export default function MemoryPage() {
             { label: 'Avg confidence', value: metrics ? `${(metrics.avg_confidence * 100).toFixed(0)}%` : '—' },
             { label: 'Avg decay', value: metrics ? metrics.avg_decay.toFixed(2) : '—' },
           ].map(tile => (
-            <div key={tile.label} className="p-5 bg-slate-900/40 border border-slate-800 rounded-2xl backdrop-blur-sm">
+            <div key={tile.label} className="p-5 bg-white border border-slate-200 rounded-lg shadow-sm backdrop-blur-sm">
               <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 block">{tile.label}</span>
-              <div className="text-3xl font-extrabold text-slate-200 mt-2">{tile.value}</div>
+              <div className="text-3xl font-extrabold text-slate-900 mt-2">{tile.value}</div>
             </div>
           ))}
         </div>
 
         {/* Recall */}
-        <div className="p-6 bg-slate-900/40 border border-slate-800 rounded-2xl space-y-4 backdrop-blur-md">
-          <h3 className="font-bold text-slate-200 text-sm flex items-center gap-2">
+        <div className="p-6 bg-white border border-slate-200 rounded-lg shadow-sm space-y-4 backdrop-blur-md">
+          <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
             <Search size={16} className="text-indigo-400" /> Recall
           </h3>
           <div className="flex items-center gap-2">
             <select
               value={layer}
               onChange={e => setLayer(e.target.value)}
-              className="px-3 py-2.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-300 focus:border-indigo-500/50 focus:outline-none"
+              className="px-3 py-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800 focus:border-indigo-500/50 focus:outline-none"
             >
               {LAYERS.map(l => <option key={l} value={l}>{l}</option>)}
             </select>
@@ -152,7 +152,7 @@ export default function MemoryPage() {
               onChange={e => setQuery(e.target.value)}
               onKeyDown={e => e.key === 'Enter' && recall()}
               placeholder="What does the organization remember about…"
-              className="flex-1 px-3 py-2.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-300 placeholder:text-slate-600 focus:border-indigo-500/50 focus:outline-none"
+              className="flex-1 px-3 py-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800 placeholder:text-slate-500 focus:border-indigo-500/50 focus:outline-none"
             />
             <button
               onClick={recall}
@@ -165,20 +165,20 @@ export default function MemoryPage() {
 
           {results !== null && (
             results.length === 0 ? (
-              <p className="text-xs text-slate-600">No memories matched in the {layer} layer.</p>
+              <p className="text-xs text-slate-500">No memories matched in the {layer} layer.</p>
             ) : (
               <div className="space-y-2">
                 {results.map(m => (
-                  <div key={m.id} className="p-3 bg-slate-950/40 border border-slate-800/60 rounded-xl space-y-1.5">
+                  <div key={m.id} className="p-3 bg-slate-50 border border-slate-200/60 rounded-lg space-y-1.5">
                     <div className="flex items-center justify-between gap-3">
-                      <span className="text-xs font-bold text-slate-200 font-mono">{m.key}</span>
+                      <span className="text-xs font-bold text-slate-900 font-mono">{m.key}</span>
                       <div className="flex items-center gap-2 text-[10px]">
-                        <span className="px-1.5 py-0.5 rounded bg-slate-950 border border-slate-800 font-mono text-indigo-400">{m.layer}</span>
+                        <span className="px-1.5 py-0.5 rounded bg-slate-50 border border-slate-200 font-mono text-indigo-400">{m.layer}</span>
                         <span className="text-slate-500 font-mono">conf {(m.confidence * 100).toFixed(0)}%</span>
-                        <span className="text-slate-600 font-mono">used {m.usage_count}×</span>
+                        <span className="text-slate-500 font-mono">used {m.usage_count}×</span>
                       </div>
                     </div>
-                    <pre className="text-[11px] text-slate-400 whitespace-pre-wrap font-mono max-h-24 overflow-y-auto">
+                    <pre className="text-[11px] text-slate-700 whitespace-pre-wrap font-mono max-h-24 overflow-y-auto">
                       {typeof m.value === 'string' ? m.value : JSON.stringify(m.value, null, 2)}
                     </pre>
                   </div>
@@ -189,19 +189,19 @@ export default function MemoryPage() {
         </div>
 
         {/* Patterns */}
-        <div className="p-6 bg-slate-900/40 border border-slate-800 rounded-2xl space-y-4 backdrop-blur-md">
-          <h3 className="font-bold text-slate-200 text-sm flex items-center gap-2">
+        <div className="p-6 bg-white border border-slate-200 rounded-lg shadow-sm space-y-4 backdrop-blur-md">
+          <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
             <Brain size={16} className="text-indigo-400" /> Discovered patterns
           </h3>
           {patterns.length === 0 ? (
-            <p className="py-6 text-center text-sm text-slate-600">No behavioral patterns discovered yet.</p>
+            <p className="py-6 text-center text-sm text-slate-500">No behavioral patterns discovered yet.</p>
           ) : (
             <div className="space-y-2">
               {patterns.map(p => (
-                <div key={p.id} className="p-3 bg-slate-950/40 border border-slate-800/60 rounded-xl">
+                <div key={p.id} className="p-3 bg-slate-50 border border-slate-200/60 rounded-lg">
                   <div className="flex items-center justify-between gap-3">
-                    <span className="text-xs font-bold text-slate-200">{p.pattern_name}</span>
-                    <span className="px-1.5 py-0.5 rounded bg-slate-950 border border-slate-800 text-[10px] font-mono text-amber-400">{p.pattern_type}</span>
+                    <span className="text-xs font-bold text-slate-900">{p.pattern_name}</span>
+                    <span className="px-1.5 py-0.5 rounded bg-slate-50 border border-slate-200 text-[10px] font-mono text-amber-400">{p.pattern_type}</span>
                   </div>
                   <p className="text-[11px] text-slate-500 mt-1">{p.description}</p>
                 </div>
