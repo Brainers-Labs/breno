@@ -36,8 +36,8 @@ interface Reflection {
 const statusStyles: Record<string, string> = {
   completed: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400',
   failed: 'border-rose-500/30 bg-rose-500/10 text-rose-400',
-  cancelled: 'border-slate-500/30 bg-slate-500/10 text-slate-400',
-  skipped: 'border-slate-500/30 bg-slate-500/10 text-slate-400',
+  cancelled: 'border-slate-500/30 bg-slate-500/10 text-slate-700',
+  skipped: 'border-slate-500/30 bg-slate-500/10 text-slate-700',
   running: 'border-indigo-500/30 bg-indigo-500/10 text-indigo-400',
   pending: 'border-amber-500/30 bg-amber-500/10 text-amber-400',
   waiting_approval: 'border-amber-500/40 bg-amber-500/10 text-amber-300',
@@ -96,14 +96,14 @@ export default function WorkflowRunPage() {
 
   return (
     <DashboardLayout title="Workflow Run">
-      <div className="space-y-8 max-w-5xl mx-auto font-sans text-slate-300">
+      <div className="space-y-8 max-w-5xl mx-auto font-sans text-slate-800">
 
         <div className="flex items-center justify-between gap-4">
           <div className="flex flex-col gap-1">
-            <Link href="/workflows" className="text-[11px] text-slate-500 hover:text-slate-300 flex items-center gap-1">
+            <Link href="/workflows" className="text-[11px] text-slate-500 hover:text-slate-800 flex items-center gap-1">
               <ArrowLeft size={12} /> All runs
             </Link>
-            <h2 className="text-2xl font-bold text-slate-200 tracking-tight font-mono">
+            <h2 className="text-2xl font-bold text-slate-900 tracking-tight font-mono">
               {runId?.slice(0, 8)}
               {run && (
                 <span className={`align-middle ml-3 text-[9px] font-sans font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${statusStyles[run.status] || statusStyles.pending}`}>
@@ -139,15 +139,15 @@ export default function WorkflowRunPage() {
         )}
 
         {/* Step timeline */}
-        <div className="p-6 bg-slate-900/40 border border-slate-800 rounded-2xl space-y-4 backdrop-blur-md">
-          <h3 className="font-bold text-slate-200 text-sm">Step timeline</h3>
-          {loading && <div className="h-24 rounded-xl bg-slate-800/60 animate-pulse" />}
+        <div className="p-6 bg-white border border-slate-200 rounded-lg shadow-sm space-y-4 backdrop-blur-md">
+          <h3 className="font-bold text-slate-900 text-sm">Step timeline</h3>
+          {loading && <div className="h-24 rounded-xl bg-slate-100 animate-pulse" />}
           {!loading && steps.length === 0 && (
-            <p className="py-6 text-center text-sm text-slate-600">No steps recorded for this run.</p>
+            <p className="py-6 text-center text-sm text-slate-500">No steps recorded for this run.</p>
           )}
           <ol className="space-y-3">
             {steps.map(step => (
-              <li key={step.id} className="p-4 bg-slate-950/40 border border-slate-800/60 rounded-xl">
+              <li key={step.id} className="p-4 bg-slate-50 border border-slate-200/60 rounded-lg">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5">
                     {step.status === 'completed' ? (
@@ -158,7 +158,7 @@ export default function WorkflowRunPage() {
                       <CircleDashed size={16} className="text-slate-500 flex-shrink-0" />
                     )}
                     <div>
-                      <span className="text-xs font-bold text-slate-200">
+                      <span className="text-xs font-bold text-slate-900">
                         {step.step_order}. {step.node_id}
                       </span>
                       <span className="text-[10px] text-slate-500 font-mono ml-2">{step.agent_name}</span>
@@ -181,7 +181,7 @@ export default function WorkflowRunPage() {
                 </div>
                 <p className="text-[11px] text-slate-500 mt-2">{step.goal}</p>
                 {step.error_msg && <p className="text-[11px] text-rose-400 mt-1">{step.error_msg}</p>}
-                <div className="text-[10px] text-slate-600 font-mono mt-1.5">
+                <div className="text-[10px] text-slate-500 font-mono mt-1.5">
                   {step.duration_ms} ms · retries {step.retry_count}/{step.max_retries}
                 </div>
               </li>
@@ -191,11 +191,11 @@ export default function WorkflowRunPage() {
 
         {/* Reflection */}
         {reflection && (reflection.summary || reflection.lessons) && (
-          <div className="p-6 bg-slate-900/40 border border-indigo-500/30 rounded-2xl space-y-2 backdrop-blur-md">
-            <h3 className="font-bold text-slate-200 text-sm flex items-center gap-2">
+          <div className="p-6 bg-white border border-indigo-500/20 rounded-lg shadow-sm space-y-2 backdrop-blur-md">
+            <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
               <Lightbulb size={16} className="text-indigo-400" /> Post-run reflection
             </h3>
-            {reflection.summary && <p className="text-xs text-slate-400">{reflection.summary}</p>}
+            {reflection.summary && <p className="text-xs text-slate-700">{reflection.summary}</p>}
             {reflection.lessons && <p className="text-xs text-slate-500">{reflection.lessons}</p>}
           </div>
         )}
