@@ -51,13 +51,6 @@ func (p *placeholderProvider) SyncDocuments(ctx context.Context, cp *domain.Sync
 }
 
 // Future connector placeholders — register with the registry on startup.
-func NewSalesforceProvider() domain.ConnectorProvider {
-	return newPlaceholder("salesforce", "Salesforce", "Sync Salesforce accounts, opportunities, and cases.")
-}
-
-func NewHubSpotProvider() domain.ConnectorProvider {
-	return newPlaceholder("hubspot", "HubSpot", "Sync HubSpot contacts, deals, and support tickets.")
-}
 
 func NewZendeskProvider() domain.ConnectorProvider {
 	return newPlaceholder("zendesk", "Zendesk", "Sync Zendesk support tickets and knowledge base articles.")
