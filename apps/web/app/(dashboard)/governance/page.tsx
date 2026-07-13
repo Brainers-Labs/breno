@@ -84,9 +84,9 @@ export default function GovernancePage() {
   if (isAdmin === false) {
     return (
       <DashboardLayout title="Governance">
-        <div className="max-w-2xl mx-auto py-16 text-center space-y-3 text-slate-400">
-          <ShieldOff size={32} className="mx-auto text-slate-600" />
-          <h2 className="text-lg font-bold text-slate-300">Administrator access required</h2>
+        <div className="max-w-2xl mx-auto py-16 text-center space-y-3 text-slate-700">
+          <ShieldOff size={32} className="mx-auto text-slate-500" />
+          <h2 className="text-lg font-bold text-slate-800">Administrator access required</h2>
           <p className="text-sm text-slate-500">
             Governance policies can only be managed by organization administrators.
           </p>
@@ -97,10 +97,10 @@ export default function GovernancePage() {
 
   return (
     <DashboardLayout title="Governance">
-      <div className="space-y-8 max-w-5xl mx-auto font-sans text-slate-300">
+      <div className="space-y-8 max-w-5xl mx-auto font-sans text-slate-800">
 
         <div className="flex flex-col gap-2">
-          <h2 className="text-2xl font-bold text-slate-200 tracking-tight">Governance Policies</h2>
+          <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Governance Policies</h2>
           <p className="text-sm text-slate-500 max-w-xl">
             Organization-wide AI governance and compliance policies enforced by the policy decision point.
           </p>
@@ -111,8 +111,8 @@ export default function GovernancePage() {
         )}
 
         {/* Create form */}
-        <div className="p-6 bg-slate-900/40 border border-slate-800 rounded-2xl space-y-4 backdrop-blur-md">
-          <h3 className="font-bold text-slate-200 text-sm flex items-center gap-2">
+        <div className="p-6 bg-white border border-slate-200 rounded-lg shadow-sm space-y-4 backdrop-blur-md">
+          <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
             <Plus size={16} className="text-indigo-400" /> New policy
           </h3>
           <div className="grid md:grid-cols-4 gap-3">
@@ -120,12 +120,12 @@ export default function GovernancePage() {
               value={name}
               onChange={e => setName(e.target.value)}
               placeholder="Policy name"
-              className="md:col-span-2 px-3 py-2.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-300 placeholder:text-slate-600 focus:border-indigo-500/50 focus:outline-none"
+              className="md:col-span-2 px-3 py-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800 placeholder:text-slate-500 focus:border-indigo-500/50 focus:outline-none"
             />
             <select
               value={policyType}
               onChange={e => setPolicyType(e.target.value)}
-              className="px-3 py-2.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-300 focus:border-indigo-500/50 focus:outline-none"
+              className="px-3 py-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800 focus:border-indigo-500/50 focus:outline-none"
             >
               {POLICY_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
             </select>
@@ -136,7 +136,7 @@ export default function GovernancePage() {
                 max={100}
                 value={riskThreshold}
                 onChange={e => setRiskThreshold(Number(e.target.value))}
-                className="w-20 px-3 py-2.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-300 focus:border-indigo-500/50 focus:outline-none"
+                className="w-20 px-3 py-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800 focus:border-indigo-500/50 focus:outline-none"
               />
               <span className="text-[10px] text-slate-500 uppercase font-bold tracking-wider">Risk ≤</span>
             </div>
@@ -151,19 +151,19 @@ export default function GovernancePage() {
         </div>
 
         {/* Policy list */}
-        <div className="p-6 bg-slate-900/40 border border-slate-800 rounded-2xl space-y-4 backdrop-blur-md">
-          <h3 className="font-bold text-slate-200 text-sm flex items-center gap-2">
+        <div className="p-6 bg-white border border-slate-200 rounded-lg shadow-sm space-y-4 backdrop-blur-md">
+          <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
             <Landmark size={16} className="text-indigo-400" /> Active policies
           </h3>
-          {loading && <div className="h-20 rounded-xl bg-slate-800/60 animate-pulse" />}
+          {loading && <div className="h-20 rounded-xl bg-slate-100 animate-pulse" />}
           {!loading && policies.length === 0 && (
-            <p className="py-8 text-center text-sm text-slate-600">No policies defined for this organization yet.</p>
+            <p className="py-8 text-center text-sm text-slate-500">No policies defined for this organization yet.</p>
           )}
           {policies.length > 0 && (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="border-b border-slate-800 text-[10px] uppercase font-bold tracking-wider text-slate-500">
+                  <tr className="border-b border-slate-200 text-[10px] uppercase font-bold tracking-wider text-slate-500">
                     <th className="pb-3">Name</th>
                     <th className="pb-3">Type</th>
                     <th className="pb-3">Version</th>
@@ -173,17 +173,17 @@ export default function GovernancePage() {
                 </thead>
                 <tbody>
                   {policies.map(p => (
-                    <tr key={p.id} className="border-b border-slate-900 hover:bg-slate-950/20 transition">
-                      <td className="py-3.5 text-slate-200 font-semibold">{p.name}</td>
+                    <tr key={p.id} className="border-b border-slate-100 hover:bg-slate-50/50 transition">
+                      <td className="py-3.5 text-slate-900 font-semibold">{p.name}</td>
                       <td className="py-3.5">
-                        <span className="px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-[10px] font-mono text-indigo-400">
+                        <span className="px-2 py-0.5 rounded bg-slate-50 border border-slate-200 text-[10px] font-mono text-indigo-400">
                           {p.policy_type}
                         </span>
                       </td>
                       <td className="py-3.5 font-mono text-[10px] text-slate-500">{p.version}</td>
                       <td className="py-3.5 text-center font-mono">{p.risk_threshold}</td>
                       <td className="py-3.5 text-right">
-                        <span className={`text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${p.status === 'Published' ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400' : 'border-slate-500/30 bg-slate-500/10 text-slate-400'}`}>
+                        <span className={`text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${p.status === 'Published' ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400' : 'border-slate-500/30 bg-slate-500/10 text-slate-700'}`}>
                           {p.status}
                         </span>
                       </td>

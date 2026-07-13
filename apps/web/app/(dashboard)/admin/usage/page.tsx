@@ -50,11 +50,11 @@ export default function AdminUsagePage() {
 
   return (
     <DashboardLayout title="Usage & Billing">
-      <div className="space-y-8 max-w-5xl mx-auto font-sans text-slate-300">
+      <div className="space-y-8 max-w-5xl mx-auto font-sans text-slate-800">
 
         <div className="flex items-end justify-between gap-4 flex-wrap">
           <div className="flex flex-col gap-2">
-            <h2 className="text-2xl font-bold text-slate-200 tracking-tight">Organization Usage</h2>
+            <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Organization Usage</h2>
             <p className="text-sm text-slate-500 max-w-xl">
               Metered consumption for this organization{since ? ` since ${new Date(since).toLocaleDateString()}` : ''}.
             </p>
@@ -67,7 +67,7 @@ export default function AdminUsagePage() {
                 className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition border ${
                   days === r
                     ? 'bg-indigo-600 border-indigo-500 text-white'
-                    : 'border-slate-700 text-slate-400 hover:text-slate-200'
+                    : 'border-slate-200 text-slate-700 hover:text-slate-900'
                 }`}
               >
                 {r}d
@@ -85,10 +85,10 @@ export default function AdminUsagePage() {
           {Object.entries(METRIC_LABELS).map(([metric, label]) => {
             const total = rollups.find(r => r.metric === metric)?.total ?? 0;
             return (
-              <div key={metric} className="p-5 bg-slate-900/40 border border-slate-800 rounded-2xl backdrop-blur-sm">
+              <div key={metric} className="p-5 bg-white border border-slate-200 rounded-lg shadow-sm backdrop-blur-sm">
                 <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 block">{label}</span>
-                <div className="text-3xl font-extrabold text-slate-200 mt-2">
-                  {loading ? <span className="inline-block h-8 w-16 rounded bg-slate-800 animate-pulse" /> : total.toLocaleString()}
+                <div className="text-3xl font-extrabold text-slate-900 mt-2">
+                  {loading ? <span className="inline-block h-8 w-16 rounded bg-slate-100 animate-pulse" /> : total.toLocaleString()}
                 </div>
               </div>
             );
@@ -96,22 +96,22 @@ export default function AdminUsagePage() {
         </div>
 
         {/* Horizontal bar comparison */}
-        <div className="p-6 bg-slate-900/40 border border-slate-800 rounded-2xl space-y-4 backdrop-blur-md">
-          <h3 className="font-bold text-slate-200 text-sm flex items-center gap-2">
+        <div className="p-6 bg-white border border-slate-200 rounded-lg shadow-sm space-y-4 backdrop-blur-md">
+          <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
             <BarChart3 size={16} className="text-indigo-400" /> Relative consumption
           </h3>
-          {loading && <div className="h-24 rounded-xl bg-slate-800/60 animate-pulse" />}
+          {loading && <div className="h-24 rounded-xl bg-slate-100 animate-pulse" />}
           {!loading && rollups.length === 0 && (
-            <p className="py-8 text-center text-sm text-slate-600">No usage recorded in this window.</p>
+            <p className="py-8 text-center text-sm text-slate-500">No usage recorded in this window.</p>
           )}
           <div className="space-y-3">
             {rollups.map(r => (
               <div key={r.metric} className="space-y-1">
                 <div className="flex justify-between text-[11px]">
-                  <span className="font-semibold text-slate-400">{METRIC_LABELS[r.metric] || r.metric}</span>
+                  <span className="font-semibold text-slate-700">{METRIC_LABELS[r.metric] || r.metric}</span>
                   <span className="font-mono text-slate-500">{r.total.toLocaleString()}</span>
                 </div>
-                <div className="h-2 rounded-full bg-slate-950 overflow-hidden">
+                <div className="h-2 rounded-full bg-slate-50 overflow-hidden">
                   <div
                     className="h-full rounded-full bg-indigo-500/80 transition-all duration-500"
                     style={{ width: `${Math.max(2, (r.total / max) * 100)}%` }}
