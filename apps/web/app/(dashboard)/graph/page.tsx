@@ -18,6 +18,7 @@ const GraphCanvas = dynamic(() => import('@/components/graph/graph-canvas'), {
 });
 import DetailsPanel from '@/components/graph/details-panel';
 import { TimeTravelBar } from '@/components/graph/time-travel-bar';
+import { ReviewQueue } from '@/components/graph/review-queue';
 import StatsPanel from '@/components/graph/stats-panel';
 import { Search, Filter, ShieldAlert } from 'lucide-react';
 
@@ -103,6 +104,9 @@ function ExplorerContent() {
 
       {/* Temporal knowledge: what did the graph know at T? (ADR-009) */}
       <TimeTravelBar />
+
+      {/* Human-review queues: discovered relationships + entity merges */}
+      <ReviewQueue />
 
       {/* Interactive Visual Canvas Container */}
       <div className="bg-slate-50 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-900 rounded-2xl overflow-hidden relative shadow-inner">
