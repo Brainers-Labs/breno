@@ -67,10 +67,4 @@ func NewSharePointProvider() domain.ConnectorProvider {
 	return newPlaceholder("sharepoint", "SharePoint", "Sync SharePoint document libraries and lists.")
 }
 
-func NewAsanaProvider() domain.ConnectorProvider {
-	return newPlaceholder("asana", "Asana", "Sync Asana tasks, projects, and portfolios.")
-}
-
-func NewClickUpProvider() domain.ConnectorProvider {
-	return newPlaceholder("clickup", "ClickUp", "Sync ClickUp tasks, docs, and sprints.")
-}
+// End of future placeholders
