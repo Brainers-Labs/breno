@@ -59,14 +59,6 @@ func NewHubSpotProvider() domain.ConnectorProvider {
 	return newPlaceholder("hubspot", "HubSpot", "Sync HubSpot contacts, deals, and support tickets.")
 }
 
-func NewZendeskProvider() domain.ConnectorProvider {
-	return newPlaceholder("zendesk", "Zendesk", "Sync Zendesk support tickets and knowledge base articles.")
-}
-
-func NewSharePointProvider() domain.ConnectorProvider {
-	return newPlaceholder("sharepoint", "SharePoint", "Sync SharePoint document libraries and lists.")
-}
-
 func NewAsanaProvider() domain.ConnectorProvider {
 	return newPlaceholder("asana", "Asana", "Sync Asana tasks, projects, and portfolios.")
 }
