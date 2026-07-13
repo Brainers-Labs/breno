@@ -739,6 +739,7 @@ func Run() {
 				r.Post("/{id}/sync", connectorHandler.TriggerSync)
 				r.Post("/{id}/disconnect", connectorHandler.Disconnect)
 				r.Post("/{id}/test", connectorHandler.TestConnection)
+				r.Post("/{id}/credentials", connectorHandler.SaveCredential)
 				r.Get("/{id}/logs", connectorHandler.GetLogs)
 				r.Get("/{id}/health", connectorHandler.GetHealth)
 				r.Get("/{id}/metrics", connectorHandler.GetMetrics)

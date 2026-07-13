@@ -301,3 +301,50 @@ func (h *ConnectorHandler) TestConnection(w http.ResponseWriter, r *http.Request
 	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "data": result})
 }
+
+// ─── POST /api/v1/connectors/{id}/credentials ────────────────────────────────
+
+func (h *ConnectorHandler) SaveCredential(w http.ResponseWriter, r *http.Request) {
+	connectorID := chi.URLParam(r, "id")
+	orgID := orgIDFromRequest(r)
+
+	// Validate connector exists and belongs to the org
+	_, err := h.repo.GetConnector(r.Context(), orgID, connectorID)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "connector not found")
+		return
+	}
+
+	var req struct {
+		AuthType string `json:"auth_type"`
+		Payload  string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	if req.AuthType == "" || req.Payload == "" {
+		writeError(w, http.StatusBadRequest, "auth_type and payload are required")
+		return
+	}
+
+	now := time.Now()
+	cred := &domain.ConnectorCredential{
+		ConnectorID:      connectorID,
+		OrgID:            orgID,
+		AuthType:         req.AuthType,
+		EncryptedPayload: []byte(req.Payload),
+		CreatedAt:        now,
+		UpdatedAt:        now,
+	}
+
+	if err := h.repo.SaveCredential(r.Context(), cred); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	// Update connector state to Connected since credentials are saved
+	_ = h.repo.UpdateConnectorState(r.Context(), connectorID, domain.StateConnected)
+
+	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "message": "credentials saved successfully"})
+}
