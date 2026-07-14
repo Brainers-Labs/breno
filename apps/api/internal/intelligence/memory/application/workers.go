@@ -41,11 +41,26 @@ func (w *WorkerPool) Stop() {
 	w.cancel()
 }
 
+// forEachOrg enumerates every org that has memory records and invokes fn once
+// per org, so background maintenance covers all tenants, not just one.
+func (w *WorkerPool) forEachOrg(ctx context.Context, fn func(ctx context.Context, orgID uuid.UUID)) error {
+	orgIDs, err := w.engine.ListOrgIDs(ctx)
+	if err != nil {
+		return err
+	}
+	for _, orgID := range orgIDs {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		fn(ctx, orgID)
+	}
+	return nil
+}
+
 func (w *WorkerPool) runDecayWorker() {
 	ticker := time.NewTicker(1 * time.Hour)
 	defer ticker.Stop()
 
-	orgID := uuid.MustParse("00000000-0000-0000-0000-000000000001") // Mock org for local loop
 	for {
 		select {
 		case <-w.ctx.Done():
@@ -53,14 +68,24 @@ func (w *WorkerPool) runDecayWorker() {
 		case <-ticker.C:
 			w.log.Info("Running Memory Engine time-decay calculations...")
 			ctx, cancel := context.WithTimeout(w.ctx, 10*time.Second)
-			if err := w.engine.Decay(ctx); err != nil { // Call old decay
-				w.log.Error("Time-decay calculation failed", slog.String("error", err.Error()))
-			}
-			if err := w.engine.ApplyAdaptiveDecay(ctx, orgID); err != nil { // Call adaptive decay
-				w.log.Error("Adaptive time-decay calculation failed", slog.String("error", err.Error()))
-			}
+			w.runDecayPass(ctx)
 			cancel()
 		}
+	}
+}
+
+func (w *WorkerPool) runDecayPass(ctx context.Context) {
+	if err := w.engine.Decay(ctx); err != nil { // Call old decay
+		w.log.Error("Time-decay calculation failed", slog.String("error", err.Error()))
+	}
+	err := w.forEachOrg(ctx, func(ctx context.Context, orgID uuid.UUID) {
+		if err := w.engine.ApplyAdaptiveDecay(ctx, orgID); err != nil { // Call adaptive decay
+			w.log.Error("Adaptive time-decay calculation failed",
+				slog.String("org_id", orgID.String()), slog.String("error", err.Error()))
+		}
+	})
+	if err != nil {
+		w.log.Error("Failed to enumerate orgs for adaptive decay", slog.String("error", err.Error()))
 	}
 }
 
@@ -68,7 +93,6 @@ func (w *WorkerPool) runConsolidationWorker() {
 	ticker := time.NewTicker(1 * time.Hour)
 	defer ticker.Stop()
 
-	orgID := uuid.MustParse("00000000-0000-0000-0000-000000000001")
 	for {
 		select {
 		case <-w.ctx.Done():
@@ -76,12 +100,21 @@ func (w *WorkerPool) runConsolidationWorker() {
 		case <-ticker.C:
 			w.log.Info("Running Memory Consolidation & Pruning worker...")
 			ctx, cancel := context.WithTimeout(w.ctx, 10*time.Second)
-			_, err := w.engine.Consolidate(ctx, orgID)
-			if err != nil {
-				w.log.Error("Consolidation run failed", slog.String("error", err.Error()))
-			}
+			w.runConsolidationPass(ctx)
 			cancel()
 		}
+	}
+}
+
+func (w *WorkerPool) runConsolidationPass(ctx context.Context) {
+	err := w.forEachOrg(ctx, func(ctx context.Context, orgID uuid.UUID) {
+		if _, err := w.engine.Consolidate(ctx, orgID); err != nil {
+			w.log.Error("Consolidation run failed",
+				slog.String("org_id", orgID.String()), slog.String("error", err.Error()))
+		}
+	})
+	if err != nil {
+		w.log.Error("Failed to enumerate orgs for consolidation", slog.String("error", err.Error()))
 	}
 }
 
@@ -89,7 +122,6 @@ func (w *WorkerPool) runPatternWorker() {
 	ticker := time.NewTicker(1 * time.Hour)
 	defer ticker.Stop()
 
-	orgID := uuid.MustParse("00000000-0000-0000-0000-000000000001")
 	for {
 		select {
 		case <-w.ctx.Done():
@@ -97,11 +129,20 @@ func (w *WorkerPool) runPatternWorker() {
 		case <-ticker.C:
 			w.log.Info("Running Pattern Discovery worker...")
 			ctx, cancel := context.WithTimeout(w.ctx, 10*time.Second)
-			_, err := w.engine.DiscoverPatterns(ctx, orgID)
-			if err != nil {
-				w.log.Error("Pattern discovery failed", slog.String("error", err.Error()))
-			}
+			w.runPatternPass(ctx)
 			cancel()
 		}
+	}
+}
+
+func (w *WorkerPool) runPatternPass(ctx context.Context) {
+	err := w.forEachOrg(ctx, func(ctx context.Context, orgID uuid.UUID) {
+		if _, err := w.engine.DiscoverPatterns(ctx, orgID); err != nil {
+			w.log.Error("Pattern discovery failed",
+				slog.String("org_id", orgID.String()), slog.String("error", err.Error()))
+		}
+	})
+	if err != nil {
+		w.log.Error("Failed to enumerate orgs for pattern discovery", slog.String("error", err.Error()))
 	}
 }

@@ -16,3 +16,7 @@ func NewStatisticsService(repo graph.Repository) *StatisticsService {
 func (s *StatisticsService) GetStatistics(ctx context.Context) (*graph.Statistics, error) {
 	return s.repo.GetStatistics(ctx)
 }
+
+func (s *StatisticsService) GetEntityDistribution(ctx context.Context) ([]graph.EntityTypeCount, error) {
+	return s.repo.GetEntityTypeDistribution(ctx)
+}

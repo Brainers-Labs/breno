@@ -1,0 +1,76 @@
+import { test, expect } from '@playwright/test';
+
+// Streaming answers smoke (R3). Two behaviors, both network-mocked:
+// 1. flag ON — a real SSE body streams chunk events, then done; the page
+//    shows live text and then the final trust-gated answer.
+// 2. flag OFF — the stream endpoint 403s and the hook falls back to the
+//    blocking POST transparently.
+
+const doneData = {
+  answer: 'Our retention policy is 30 days.',
+  confidence: 0.91,
+  search_mode: 'HYBRID',
+  prompt_version: 'v2',
+  model_version: 'mock',
+  retrieval_version: 'v1.0',
+  processing_time_ms: 42,
+  evidence: [],
+  history_id: 'hist-stream-1',
+  suggestions: [],
+};
+
+test.beforeEach(async ({ page }) => {
+  await page.context().addCookies([
+    { name: 'token', value: 'e2e-test-token', domain: 'localhost', path: '/' },
+  ]);
+  await page.route('**/api/search/history**', (r) =>
+    r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: [] }) })
+  );
+});
+
+test('streams chunks then renders the trust-gated final answer', async ({ page }) => {
+  await page.route('**/api/search/ask/stream**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'text/event-stream',
+      body:
+        'event: chunk\ndata: {"text":"Our retention "}\n\n' +
+        'event: chunk\ndata: {"text":"policy is 30 days."}\n\n' +
+        `event: done\ndata: ${JSON.stringify(doneData)}\n\n`,
+    })
+  );
+
+  await page.goto('/search');
+  await page.getByPlaceholder(/ask a question/i).first().fill('What is our retention policy?');
+  await page.getByRole('button', { name: /^search$/i }).first().click();
+
+  await expect(page.getByText('Grounded AI Response').first()).toBeVisible();
+  await expect(page.getByText('Our retention policy is 30 days.').first()).toBeVisible();
+  await expect(page.getByText('91%').first()).toBeVisible();
+});
+
+test('falls back to blocking ask when streaming is flag-disabled', async ({ page }) => {
+  await page.route('**/api/search/ask/stream**', (route) =>
+    route.fulfill({
+      status: 403,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: false, error: { code: 'FEATURE_DISABLED', message: 'off' } }),
+    })
+  );
+  let blockingCalled = false;
+  await page.route('**/api/search/ask', async (route) => {
+    blockingCalled = true;
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: true, data: doneData }),
+    });
+  });
+
+  await page.goto('/search');
+  await page.getByPlaceholder(/ask a question/i).first().fill('What is our retention policy?');
+  await page.getByRole('button', { name: /^search$/i }).first().click();
+
+  await expect(page.getByText('Our retention policy is 30 days.').first()).toBeVisible();
+  expect(blockingCalled).toBe(true);
+});

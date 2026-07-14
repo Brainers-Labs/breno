@@ -46,6 +46,10 @@ func (m *mockAgentRepo) GetTemplateByName(ctx context.Context, orgID uuid.UUID, 
 	return nil, nil
 }
 func (m *mockAgentRepo) SaveVersion(ctx context.Context, v *domain.WorkflowVersion) error { return nil }
+func (m *mockAgentRepo) GetVersionByID(ctx context.Context, versionID uuid.UUID) (*domain.WorkflowVersion, error) {
+	return nil, nil
+}
+
 func (m *mockAgentRepo) GetActiveVersion(ctx context.Context, templateID uuid.UUID) (*domain.WorkflowVersion, error) {
 	return nil, nil
 }
@@ -204,6 +208,9 @@ func (mr *mockMemoryRepo) ListSignals(ctx context.Context, orgID uuid.UUID, enti
 	return nil, nil
 }
 func (mr *mockMemoryRepo) ApplyTimeDecay(ctx context.Context, halfLifeDays float64) error { return nil }
+func (mr *mockMemoryRepo) ListOrgIDs(ctx context.Context) ([]uuid.UUID, error) {
+	return nil, nil
+}
 
 func TestDeliberativeReasoningAndReflection(t *testing.T) {
 	repo := &mockAgentRepo{

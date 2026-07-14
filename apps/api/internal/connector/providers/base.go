@@ -21,11 +21,16 @@ func (b *baseProvider) SyncChannels(ctx context.Context, cp *domain.SyncCheckpoi
 func (b *baseProvider) SyncUsers(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
 	return &domain.SyncResult{ObjectType: "users", NewCheckpoint: cp.CheckpointValue}, nil
 }
+
+// Messages and issues are dispatched for every provider by the engine's
+// resolveObjectTypes — returning an error here sent unsupporting providers
+// through 5 retry attempts per sync and marked the job failed. A no-op
+// empty result (the SyncUsers/SyncComments pattern) is the correct default.
 func (b *baseProvider) SyncMessages(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
-	return nil, fmt.Errorf("provider does not support SyncMessages")
+	return &domain.SyncResult{ObjectType: "messages", NewCheckpoint: cp.CheckpointValue}, nil
 }
 func (b *baseProvider) SyncIssues(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
-	return nil, fmt.Errorf("provider does not support SyncIssues")
+	return &domain.SyncResult{ObjectType: "issues", NewCheckpoint: cp.CheckpointValue}, nil
 }
 func (b *baseProvider) SyncComments(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
 	return &domain.SyncResult{ObjectType: "comments", NewCheckpoint: cp.CheckpointValue}, nil

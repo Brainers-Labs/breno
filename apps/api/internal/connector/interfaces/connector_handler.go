@@ -82,9 +82,15 @@ func (h *ConnectorHandler) GetCatalog(w http.ResponseWriter, r *http.Request) {
 
 func (h *ConnectorHandler) CreateConnector(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Name         string `json:"name"`
-		ProviderName string `json:"provider_name"`
-		SyncPolicy   string `json:"sync_policy"`
+		Name         string                 `json:"name"`
+		ProviderName string                 `json:"provider_name"`
+		SyncPolicy   string                 `json:"sync_policy"`
+		Config       map[string]interface{} `json:"config,omitempty"`
+		Credential   *struct {
+			AuthType string          `json:"auth_type"` // "pat", "api_key", "oauth", "service_account"
+			Token    string          `json:"token,omitempty"`
+			Payload  json.RawMessage `json:"payload,omitempty"` // raw provider payload (e.g. a service-account JSON key)
+		} `json:"credential,omitempty"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")
@@ -112,6 +118,44 @@ func (h *ConnectorHandler) CreateConnector(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+
+	// Persist provider settings so the engine can Initialize() at sync time.
+	if len(req.Config) > 0 {
+		cfg := &domain.ConnectorConfiguration{
+			ConnectorID: connector.ID,
+			Config:      req.Config,
+			CreatedAt:   now,
+			UpdatedAt:   now,
+		}
+		if err := h.repo.SaveConfiguration(r.Context(), cfg); err != nil {
+			writeError(w, http.StatusInternalServerError, "failed to save configuration: "+err.Error())
+			return
+		}
+	}
+
+	// Persist the credential so the engine can Authenticate() at sync time.
+	// The secret is stored server-side only and never echoed back.
+	if req.Credential != nil && (req.Credential.Token != "" || len(req.Credential.Payload) > 0) {
+		payload := []byte(req.Credential.Payload)
+		if len(payload) == 0 {
+			payload, _ = json.Marshal(map[string]string{"token": req.Credential.Token})
+		}
+		cred := &domain.ConnectorCredential{
+			ConnectorID:      connector.ID,
+			OrgID:            connector.OrgID,
+			AuthType:         req.Credential.AuthType,
+			EncryptedPayload: payload,
+			CreatedAt:        now,
+			UpdatedAt:        now,
+		}
+		if err := h.repo.SaveCredential(r.Context(), cred); err != nil {
+			writeError(w, http.StatusInternalServerError, "failed to save credential: "+err.Error())
+			return
+		}
+		connector.State = domain.StateConnected
+		_ = h.repo.UpdateConnectorState(r.Context(), connector.ID, domain.StateConnected)
+	}
+
 	writeJSON(w, http.StatusCreated, map[string]interface{}{"success": true, "data": connector})
 }
 

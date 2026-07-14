@@ -37,6 +37,7 @@ type SearchQueryRequest struct {
 }
 
 type SearchFeedbackRequest struct {
-	HistoryID string `json:"history_id"`
-	Rating    string `json:"rating"` // "thumb_up" or "thumb_down"
+	HistoryID  string `json:"history_id"`
+	Rating     string `json:"rating"`               // thumbs_up | thumbs_down | correction
+	Correction string `json:"correction,omitempty"` // the user's corrected fact, when rating = correction
 }

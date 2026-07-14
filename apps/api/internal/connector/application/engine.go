@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"math"
 	"math/rand"
+	"strings"
 	"time"
 
 	"company-brain/api/internal/connector/domain"
@@ -24,6 +25,15 @@ type Meter interface {
 	Record(ctx context.Context, orgID, metric string, quantity int64)
 }
 
+// ContentSink hands canonical content pulled by providers to the document
+// ingestion pipeline (validate → dedup → store → extract → queue). Narrow
+// interface so this package takes no dependency on application/services.
+// Without a sink, synced items are counted and then dropped — the connector
+// framework syncs into a void.
+type ContentSink interface {
+	IngestText(ctx context.Context, orgID, provider, filename, content string) error
+}
+
 // SyncEngine orchestrates synchronization jobs across all connectors.
 // It supports manual, scheduled, and webhook-triggered runs.
 type SyncEngine struct {
@@ -31,11 +41,15 @@ type SyncEngine struct {
 	repo     domain.ConnectorRepository
 	bus      *EventBus
 	meter    Meter
+	sink     ContentSink
 	log      *slog.Logger
 }
 
 // SetMeter enables usage metering of connector sync runs.
 func (e *SyncEngine) SetMeter(m Meter) { e.meter = m }
+
+// SetContentSink wires synced content into the ingestion pipeline.
+func (e *SyncEngine) SetContentSink(s ContentSink) { e.sink = s }
 
 // NewSyncEngine creates an initialised sync engine.
 func NewSyncEngine(
@@ -133,8 +147,12 @@ func (e *SyncEngine) runSync(
 
 	objectTypes := e.resolveObjectTypes(caps)
 	for _, objType := range objectTypes {
-		cp, _ := e.repo.GetCheckpoint(ctx, connector.ID, objType)
-		if cp == nil {
+		// GetCheckpoint returns a NON-nil zero-value struct alongside its
+		// error on first sync (no row yet) — checking only for nil left
+		// ConnectorID empty, which made every SaveCheckpoint below fail on
+		// the uuid column and silently disabled incremental sync.
+		cp, cpErr := e.repo.GetCheckpoint(ctx, connector.ID, objType)
+		if cpErr != nil || cp == nil || cp.ConnectorID == "" {
 			cp = &domain.SyncCheckpoint{ConnectorID: connector.ID, ObjectType: objType}
 		}
 
@@ -145,15 +163,30 @@ func (e *SyncEngine) runSync(
 			continue
 		}
 
+		// ItemsTotal already excludes skipped items — subtracting ItemsSkipped
+		// again drove the counter negative on providers that filter results.
 		job.ItemsProcessed += result.ItemsTotal
-		job.ItemsProcessed -= result.ItemsSkipped
 		job.APICallsCount++
 
-		// Persist the new checkpoint
+		// Feed synced content into the ingestion pipeline so it becomes
+		// documents → evidence → extraction jobs → knowledge graph.
+		if ingested, failed := e.ingestResult(ctx, connector, result); ingested+failed > 0 {
+			job.ItemsFailed += failed
+			e.appendLog(ctx, job.ID, connector.ID, "info",
+				fmt.Sprintf("[%s] ingested %d items into pipeline (%d failed)", objType, ingested, failed))
+		}
+
+		// Persist the new checkpoint. A failed save must be loud: without a
+		// checkpoint every future sync silently degrades to a full re-pull.
 		if result.NewCheckpoint != "" {
 			cp.CheckpointValue = result.NewCheckpoint
 			cp.UpdatedAt = time.Now()
-			_ = e.repo.SaveCheckpoint(ctx, cp)
+			if err := e.repo.SaveCheckpoint(ctx, cp); err != nil {
+				e.log.Error("checkpoint save failed — incremental sync degraded to full re-pull",
+					"connector_id", connector.ID, "object_type", objType, "error", err)
+				e.appendLog(ctx, job.ID, connector.ID, "error",
+					fmt.Sprintf("[%s] checkpoint save failed: %v", objType, err))
+			}
 			e.bus.Publish(Event{
 				Type:        EventCheckpointUpdated,
 				ConnectorID: connector.ID,
@@ -189,6 +222,89 @@ func (e *SyncEngine) runSync(
 		Payload:     map[string]interface{}{"job_id": job.ID, "items_processed": job.ItemsProcessed},
 	})
 	e.log.Info("sync completed", "connector_id", connector.ID, "items", job.ItemsProcessed)
+}
+
+// ingestResult converts canonical items from a SyncResult into pipeline
+// ingestions. Content-hash dedup downstream drops unchanged re-syncs.
+// Returns (ingested, failed); (0, 0) when there is no sink or nothing to do.
+func (e *SyncEngine) ingestResult(ctx context.Context, connector *domain.Connector, result *domain.SyncResult) (int, int) {
+	if e.sink == nil || result == nil {
+		return 0, 0
+	}
+	var ingested, failed int
+
+	ingest := func(filename, title, content string) {
+		if content == "" {
+			return
+		}
+		if err := e.sink.IngestText(ctx, connector.OrgID, connector.ProviderName, filename, content); err != nil {
+			failed++
+			e.log.Warn("connector content ingestion failed",
+				"connector_id", connector.ID, "provider", connector.ProviderName,
+				"item", title, "error", err)
+			return
+		}
+		ingested++
+	}
+
+	for _, d := range result.Documents {
+		ingest(sanitizeFilename(d.ExternalID)+".md", d.Title, fmt.Sprintf("# %s\n\nSource: %s\n\n%s", d.Title, d.SourceURL, d.Content))
+	}
+	for _, is := range result.Issues {
+		ingest(sanitizeFilename(is.ExternalID)+".md", is.Title,
+			fmt.Sprintf("# Issue: %s\n\nStatus: %s\nReporter: %s\nUpdated: %s\n\n%s",
+				is.Title, is.Status, is.ReporterID, is.UpdatedAt.Format(time.RFC3339), is.Description))
+	}
+	for _, w := range result.WikiPages {
+		ingest(sanitizeFilename(w.ExternalID)+".md", w.Title, fmt.Sprintf("# %s\n\n%s", w.Title, w.Content))
+	}
+
+	// Messages are batched into one digest document per channel per sync —
+	// individual chat lines are too small to extract knowledge from, and a
+	// digest keeps the dedup/document model intact.
+	if len(result.Messages) > 0 {
+		byChannel := map[string][]*domain.CanonicalMessage{}
+		for _, m := range result.Messages {
+			byChannel[m.ChannelID] = append(byChannel[m.ChannelID], m)
+		}
+		for channelID, msgs := range byChannel {
+			name := channelID
+			if n := msgs[0].Metadata["channel_name"]; n != "" {
+				name = n
+			}
+			var b strings.Builder
+			fmt.Fprintf(&b, "# %s conversation digest (%s, %d messages)\n\n",
+				name, connector.ProviderName, len(msgs))
+			for _, m := range msgs {
+				fmt.Fprintf(&b, "- [%s] %s: %s\n",
+					m.Timestamp.Format("2006-01-02 15:04"), m.AuthorName, m.Content)
+			}
+			ingest(
+				sanitizeFilename(fmt.Sprintf("%s-%s-%s", connector.ProviderName, name, msgs[len(msgs)-1].ExternalID))+".md",
+				name+" digest",
+				b.String(),
+			)
+		}
+	}
+	return ingested, failed
+}
+
+// sanitizeFilename keeps connector external IDs within the ingestion
+// pipeline's filename rules (alphanumerics, dash, underscore).
+func sanitizeFilename(id string) string {
+	var b []rune
+	for _, r := range id {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-', r == '_':
+			b = append(b, r)
+		default:
+			b = append(b, '-')
+		}
+	}
+	if len(b) == 0 {
+		return "connector-item"
+	}
+	return string(b)
 }
 
 // syncObjectWithRetry executes an object-type sync with exponential backoff on failure.

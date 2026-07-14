@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useParams } from 'next/navigation';
 import AnalysisCard from '@/components/ui/analysis-card';
+import { DashboardLayout } from '@/components/layout/dashboard-layout';
 
 interface Document {
   id: string;
@@ -84,26 +85,31 @@ export default function DocumentDetailPage() {
 
   if (loadState === 'loading') {
     return (
-      <div className="doc-detail-page">
-        <div className="doc-detail-loading">
-          <div className="doc-detail-spinner" />
-          <span>Loading document...</span>
+      <DashboardLayout title="Document">
+        <div className="doc-detail-page">
+          <div className="doc-detail-loading">
+            <div className="doc-detail-spinner" />
+            <span>Loading document...</span>
+          </div>
         </div>
-      </div>
+      </DashboardLayout>
     );
   }
 
   if (loadState === 'error' || !doc) {
     return (
-      <div className="doc-detail-page">
-        <p style={{ color: '#ef4444' }}>Document not found or failed to load.</p>
-      </div>
+      <DashboardLayout title="Document">
+        <div className="doc-detail-page">
+          <p style={{ color: '#ef4444' }}>Document not found or failed to load.</p>
+        </div>
+      </DashboardLayout>
     );
   }
 
   const statusColor = STATUS_COLORS[doc.status] || '#64748b';
 
   return (
+    <DashboardLayout title="Document">
     <div className="doc-detail-page">
       {/* Breadcrumb */}
       <nav className="doc-detail-breadcrumb">
@@ -162,12 +168,13 @@ export default function DocumentDetailPage() {
       </div>
 
       <style jsx>{`
-        .doc-detail-page { padding: 32px; max-width: 960px; }
+        /* Light theme, aligned with the app shell (bg #F8FAFC, slate text). */
+        .doc-detail-page { max-width: 960px; }
         .doc-detail-loading {
           display: flex; align-items: center; gap: 12px; color: #64748b; padding: 48px;
         }
         .doc-detail-spinner {
-          width: 24px; height: 24px; border: 2px solid #1e293b; border-top-color: #6366f1;
+          width: 24px; height: 24px; border: 2px solid #e2e8f0; border-top-color: #6366f1;
           border-radius: 50%; animation: spin 0.7s linear infinite;
         }
         @keyframes spin { to { transform: rotate(360deg); } }
@@ -175,21 +182,21 @@ export default function DocumentDetailPage() {
         .doc-detail-breadcrumb { display: flex; align-items: center; gap: 8px; margin-bottom: 24px; }
         .doc-detail-breadcrumb__link { color: #6366f1; font-size: 0.85rem; text-decoration: none; }
         .doc-detail-breadcrumb__link:hover { text-decoration: underline; }
-        .doc-detail-breadcrumb__sep { color: #334155; font-size: 0.85rem; }
+        .doc-detail-breadcrumb__sep { color: #94a3b8; font-size: 0.85rem; }
         .doc-detail-breadcrumb__current { color: #64748b; font-size: 0.85rem; }
 
         .doc-detail-header {
           display: flex; justify-content: space-between; align-items: flex-start;
           margin-bottom: 24px; gap: 16px;
         }
-        .doc-detail-title { font-size: 1.6rem; font-weight: 700; color: #f1f5f9; margin: 0 0 10px; }
+        .doc-detail-title { font-size: 1.6rem; font-weight: 700; color: #0f172a; margin: 0 0 10px; }
         .doc-detail-meta { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
         .doc-detail-status {
           border-radius: 6px; padding: 3px 10px; font-size: 0.75rem; font-weight: 600;
           letter-spacing: 0.04em; text-transform: uppercase;
         }
-        .doc-detail-hash code { font-size: 0.8rem; color: #475569; font-family: monospace; }
-        .doc-detail-date { font-size: 0.8rem; color: #475569; }
+        .doc-detail-hash code { font-size: 0.8rem; color: #64748b; font-family: monospace; }
+        .doc-detail-date { font-size: 0.8rem; color: #64748b; }
 
         .doc-detail-process-btn {
           display: flex; align-items: center; gap: 8px;
@@ -214,5 +221,6 @@ export default function DocumentDetailPage() {
         .doc-detail-analysis { margin-top: 8px; }
       `}</style>
     </div>
+    </DashboardLayout>
   );
 }

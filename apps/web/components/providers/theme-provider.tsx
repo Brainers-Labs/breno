@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState, ReactNode } from "react";
+import React, { createContext, useContext, useEffect, useState, startTransition, ReactNode } from "react";
 
 type Theme = "light" | "dark";
 
@@ -16,14 +16,17 @@ export const ThemeProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   const [theme, setTheme] = useState<Theme>("light");
 
   useEffect(() => {
-    // Read local storage settings if present
+    // Read local storage settings if present.
+    // startTransition: runs right after shell hydration while page content may
+    // still be streaming into a pending Suspense boundary; a sync update here
+    // would make React abandon the server-rendered tree and re-render it
+    // client-side (see auth-context.tsx for the full story).
     const savedTheme = localStorage.getItem("cb-theme") as Theme | null;
-    if (savedTheme) {
-      setTheme(savedTheme);
-    } else if (window.matchMedia("(prefers-color-scheme: dark)").matches) {
-      // Fallback to system preferences
-      setTheme("light"); // Default to light theme for MVP, ready for dark theme
-    }
+    const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+    startTransition(() => {
+      // Honor an explicit saved choice, otherwise follow the OS preference.
+      setTheme(savedTheme ?? (prefersDark ? "dark" : "light"));
+    });
   }, []);
 
   useEffect(() => {

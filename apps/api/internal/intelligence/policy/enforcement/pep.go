@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"company-brain/api/internal/infrastructure/database/postgres"
 	"company-brain/api/internal/intelligence/policy/administration"
 	"company-brain/api/internal/intelligence/policy/decision"
 	"github.com/google/uuid"
@@ -50,4 +51,29 @@ func (pep *PolicyEnforcementPoint) Enforce(ctx context.Context, orgID, userID uu
 	}
 
 	return payload, nil
+}
+
+// OrgComplianceRate returns the fraction (0..1) of the org's logged policy
+// evaluations that were not denied, from the compliance_audits table. The org
+// is taken from the request context (fail-closed to 0 when absent). An org with
+// no evaluations returns 0 — an honest "not yet measured" rather than a
+// fabricated constant. Feeds the graph health score's compliance_rate metric.
+func (pep *PolicyEnforcementPoint) OrgComplianceRate(ctx context.Context) (float64, error) {
+	org, ok := postgres.OrgIDFromContext(ctx)
+	if !ok {
+		return 0, nil
+	}
+
+	q := `
+		SELECT COALESCE(
+		    COUNT(*) FILTER (WHERE decision <> 'Deny')::float / NULLIF(COUNT(*), 0),
+		    0)
+		FROM compliance_audits
+		WHERE org_id = $1`
+
+	var rate float64
+	if err := pep.pool.QueryRow(ctx, q, org).Scan(&rate); err != nil {
+		return 0, err
+	}
+	return rate, nil
 }

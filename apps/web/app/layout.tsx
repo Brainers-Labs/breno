@@ -16,7 +16,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className="bg-background text-slate-800 antialiased">
+      <body className="bg-background dark:bg-slate-950 text-slate-800 dark:text-slate-200 antialiased">
         <ThemeProvider>
           <UIProvider>
             <AuthProvider>

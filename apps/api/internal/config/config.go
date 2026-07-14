@@ -101,14 +101,16 @@ func LoadConfig() (*Config, error) {
 	neo4jUser := getEnv("NEO4J_USER", "neo4j")
 	neo4jPassword := getEnv("NEO4J_PASSWORD", "company_brain_pass")
 
-	// 5. AI Configuration
-	aiAPIKey := os.Getenv("GLM_API_KEY")
-	aiAPIBase := getEnv("GLM_API_BASE", "https://api.glm-provider.com/v1")
-	aiModelName := getEnv("GLM_MODEL_NAME", "glm-4")
+	// 5. AI Configuration. Qwen (Alibaba DashScope) is the primary provider;
+	// GLM_* remain as a backward-compatible fallback so existing deployments
+	// keep working until they set QWEN_API_KEY.
+	aiAPIKey := getEnv("QWEN_API_KEY", os.Getenv("GLM_API_KEY"))
+	aiAPIBase := getEnv("QWEN_API_BASE", getEnv("GLM_API_BASE", "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"))
+	aiModelName := getEnv("QWEN_MODEL_NAME", getEnv("GLM_MODEL_NAME", "qwen-plus"))
 
 	// Fail fast on missing critical AI credential key in production
 	if aiAPIKey == "" && appEnv == "production" {
-		return nil, fmt.Errorf("missing required environment variable: GLM_API_KEY")
+		return nil, fmt.Errorf("missing required environment variable: QWEN_API_KEY (or GLM_API_KEY)")
 	}
 
 	// TLS is mandatory outside development: refuse to boot a production

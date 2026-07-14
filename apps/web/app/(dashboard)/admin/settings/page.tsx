@@ -46,19 +46,19 @@ export default function AdminSettingsPage() {
 
   return (
     <DashboardLayout title="Platform Security Configuration">
-      <div className="space-y-8 max-w-4xl mx-auto select-none font-sans text-slate-300">
+      <div className="space-y-8 max-w-4xl mx-auto select-none font-sans text-slate-700 dark:text-slate-300">
         
         <div className="flex flex-col gap-2">
-          <h2 className="text-2xl font-bold text-slate-200 tracking-tight">System Controls & Parameters</h2>
+          <h2 className="text-2xl font-bold text-slate-800 dark:text-slate-200 tracking-tight">System Controls & Parameters</h2>
           <p className="text-sm text-slate-500 max-w-xl">
             Configure default session properties, HSTS limits, and allowed scopes. Overrides inherit across organization levels.
           </p>
         </div>
 
-        <form onSubmit={handleSave} className="p-6 bg-slate-900/40 border border-slate-800 rounded-2xl space-y-6 backdrop-blur-md">
+        <form onSubmit={handleSave} className="p-6 bg-white/90 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-2xl space-y-6 backdrop-blur-md">
           
-          <div className="flex justify-between items-center border-b border-slate-800 pb-3">
-            <h3 className="font-bold text-slate-200 text-sm flex items-center gap-2">
+          <div className="flex justify-between items-center border-b border-slate-200 dark:border-slate-800 pb-3">
+            <h3 className="font-bold text-slate-800 dark:text-slate-200 text-sm flex items-center gap-2">
               <Settings size={16} className="text-indigo-400" />
               Inherited Settings Panel
             </h3>
@@ -76,7 +76,7 @@ export default function AdminSettingsPage() {
                 type="number"
                 value={sessionTimeout}
                 onChange={e => setSessionTimeout(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 focus:border-indigo-500 text-slate-200 px-3 py-2.5 rounded-xl text-xs outline-none transition"
+                className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:border-indigo-500 text-slate-800 dark:text-slate-200 px-3 py-2.5 rounded-xl text-xs outline-none transition"
               />
             </div>
 
@@ -89,7 +89,7 @@ export default function AdminSettingsPage() {
                 type="number"
                 value={rateLimit}
                 onChange={e => setRateLimit(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 focus:border-indigo-500 text-slate-200 px-3 py-2.5 rounded-xl text-xs outline-none transition"
+                className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:border-indigo-500 text-slate-800 dark:text-slate-200 px-3 py-2.5 rounded-xl text-xs outline-none transition"
               />
             </div>
 
@@ -100,14 +100,14 @@ export default function AdminSettingsPage() {
                 value={allowedDomains}
                 onChange={e => setAllowedDomains(e.target.value)}
                 placeholder="company.com, partner.org"
-                className="w-full bg-slate-950 border border-slate-800 focus:border-indigo-500 text-slate-200 px-3 py-2.5 rounded-xl text-xs outline-none transition"
+                className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:border-indigo-500 text-slate-800 dark:text-slate-200 px-3 py-2.5 rounded-xl text-xs outline-none transition"
               />
               <span className="text-[10px] text-slate-500">Comma-separated email suffixes permitted to join.</span>
             </div>
 
           </div>
 
-          <div className="flex justify-end pt-3 border-t border-slate-800">
+          <div className="flex justify-end pt-3 border-t border-slate-200 dark:border-slate-800">
             <button
               type="submit"
               className="flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs uppercase tracking-wider rounded-xl transition shadow-lg"

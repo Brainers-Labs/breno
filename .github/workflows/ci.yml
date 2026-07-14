@@ -21,10 +21,17 @@ jobs:
         with:
           fetch-depth: 0 # full history so gitleaks scans every commit
 
+      # The gitleaks GitHub *Action* requires a paid license for
+      # organization-owned repos (broke on the Brainers-Labs migration).
+      # The gitleaks CLI itself is MIT — invoke it directly: same scan,
+      # same rules, no license, pinned version.
       - name: Run Gitleaks
-        uses: gitleaks/gitleaks-action@v2
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_VERSION: "8.21.2"
+        run: |
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
+            | tar -xz gitleaks
+          ./gitleaks detect --source . --redact -v
 
   backend:
     name: Go Backend CI
@@ -130,8 +137,7 @@ jobs:
           cache-dependency-path: apps/web/package-lock.json
 
       - name: Install Dependencies
-        # RC-era peer ranges (Next 15 / React 19) require legacy peer resolution.
-        run: npm ci --legacy-peer-deps
+        run: npm ci
 
       - name: Type Check
         run: npx tsc --noEmit
@@ -155,16 +161,16 @@ jobs:
           node-version: '20'
 
       - name: Install Dependencies
-        run: npm ci --legacy-peer-deps
+        run: npm ci
 
       - name: Install Playwright (ephemeral) + browser
         run: |
-          npm install --no-save --legacy-peer-deps @playwright/test@1.48.2
+          npm install --no-save @playwright/test@1.61.1
           npx playwright install --with-deps chromium
 
-      - name: Build
-        run: npm run build
-
+      # The Playwright webServer builds + serves under its own .next-e2e
+      # distDir (playwright.config.ts), so no separate build step is needed —
+      # and the build never collides with a dev server's .next.
       - name: Run E2E smoke
         run: npx playwright test
 

@@ -27,16 +27,46 @@ import (
 // This service is deliberately agnostic to any specific AI provider.
 // It receives a providers.ModelProvider interface and delegates all LLM calls to it.
 type AIPipelineService struct {
-	docRepo       repositories.DocumentRepository
-	evRepo        repositories.EvidenceRepository
-	jobRepo       repositories.ProcessingJobRepository
-	entityRepo    repositories.AIEntityRepository
-	relationRepo  repositories.AIRelationshipRepository
-	analysisRepo  repositories.AIAnalysisResultRepository
-	projectionSvc *appGraph.ProjectionService
-	provider      providers.ModelProvider
-	chunker       chunking.Chunker
-	log           *slog.Logger
+	docRepo        repositories.DocumentRepository
+	evRepo         repositories.EvidenceRepository
+	jobRepo        repositories.ProcessingJobRepository
+	entityRepo     repositories.AIEntityRepository
+	relationRepo   repositories.AIRelationshipRepository
+	analysisRepo   repositories.AIAnalysisResultRepository
+	projectionSvc  *appGraph.ProjectionService
+	provider       providers.ModelProvider
+	chunker        chunking.Chunker
+	embedIndexer   EvidenceIndexer    // optional — semantic retrieval indexing
+	entityResolver EntityResolverPort // optional — canonical identity (035)
+	log            *slog.Logger
+}
+
+// EvidenceIndexer stores embeddings for evidence chunks so semantic retrieval
+// can find them. Chunk-level (not whole-document): large documents exceed the
+// embedding model's input cap, and passage vectors retrieve with far better
+// precision. Satisfied by search.EmbeddingService.
+type EvidenceIndexer interface {
+	IndexEvidenceChunk(ctx context.Context, evidenceID string, chunkIndex int, chunkText string) error
+}
+
+// SetEvidenceIndexer wires embedding indexing into the pipeline. Without it,
+// documents are extracted into the graph but never embedded, so semantic
+// search can't retrieve them (only lexical/graph retrieval works).
+func (s *AIPipelineService) SetEvidenceIndexer(ix EvidenceIndexer) {
+	s.embedIndexer = ix
+}
+
+// EntityResolverPort maps a mention to its canonical entity id (035).
+// Satisfied by graph.EntityResolver.
+type EntityResolverPort interface {
+	Resolve(ctx context.Context, orgID, entityType, name, description string, confidence float64) (string, error)
+}
+
+// SetEntityResolver wires canonical entity resolution into stage 12. Without
+// it, mentions persist with no canonical identity and every surface form
+// becomes its own graph node ("Go" ×19 measured live before 035).
+func (s *AIPipelineService) SetEntityResolver(er EntityResolverPort) {
+	s.entityResolver = er
 }
 
 func NewAIPipelineService(
@@ -162,10 +192,16 @@ func (s *AIPipelineService) runPipeline(ctx context.Context, job *entities.Proce
 	// tempID → persistent UUID mapping for relationship resolution across chunks
 	tempIDToDBID := make(map[string]string)
 
+	var chunkFailures int
+	var lastChunkErr error
 	for _, chunk := range chunks {
 		chunkEntities, chunkRels, chunkScore, tokens, summary, err := s.processChunk(ctx, chunk, docID, jobID, doc.Title, tempIDToDBID)
 		if err != nil {
-			// Log chunk failures as warnings — don't abort the whole job
+			// A single bad chunk shouldn't sink the job — log and skip. But we
+			// count failures so a wholesale extraction failure (e.g. a bad LLM
+			// key or an outage) is surfaced below, not silently "completed".
+			chunkFailures++
+			lastChunkErr = err
 			s.log.Warn("chunk processing failed — skipping",
 				"job_id", jobID, "chunk_id", chunk.ID, "error", err)
 			continue
@@ -179,8 +215,34 @@ func (s *AIPipelineService) runPipeline(ctx context.Context, job *entities.Proce
 		}
 	}
 
-	// ── STAGE 12: Persist entities ────────────────────────────────────────────
+	// If every chunk failed extraction, the document produced no knowledge —
+	// that is a failure, not a success. Marking it "completed" (as this
+	// pipeline used to) hid a dead/misconfigured LLM behind a green status.
+	if len(chunks) > 0 && chunkFailures == len(chunks) {
+		msg := fmt.Sprintf("extraction failed for all %d chunk(s): %v", len(chunks), lastChunkErr)
+		if err := s.jobRepo.UpdateStatus(ctx, jobID, "failed", msg); err != nil {
+			s.log.Error("failed to mark job failed after total extraction failure", "job_id", jobID, "error", err)
+		}
+		doc.Status = "failed"
+		doc.UpdatedAt = time.Now()
+		_ = s.docRepo.Update(ctx, doc)
+		s.log.Error("ai pipeline failed — no chunks extracted", "job_id", jobID, "doc_id", docID, "chunks", len(chunks))
+		return fmt.Errorf("ai pipeline: %s", msg)
+	}
+
+	// ── STAGE 12: Resolve canonical identity, then persist mentions ──────────
+	// Resolution failures are non-fatal (the mention still persists with its
+	// provenance) but logged: unresolved mentions fragment the graph.
 	for _, entity := range allEntities {
+		if s.entityResolver != nil && job.OrgID != "" {
+			canonicalID, err := s.entityResolver.Resolve(ctx, job.OrgID, entity.EntityType, entity.Name, entity.Description, entity.ConfidenceScore)
+			if err != nil {
+				s.log.Warn("entity resolution failed — mention persists unresolved",
+					"name", entity.Name, "type", entity.EntityType, "error", err)
+			} else {
+				entity.CanonicalID = canonicalID
+			}
+		}
 		if err := s.entityRepo.Create(ctx, entity); err != nil {
 			s.log.Warn("failed to persist entity", "name", entity.Name, "error", err)
 		}
@@ -195,6 +257,28 @@ func (s *AIPipelineService) runPipeline(ctx context.Context, job *entities.Proce
 
 	// ── STAGE 13b: Sync to Neo4j knowledge graph ─────────────────────────────
 	s.syncToNeo4j(ctx, job, doc)
+
+	// ── STAGE 13c: Index evidence embeddings for semantic retrieval ──────────
+	// Non-fatal: entities/graph are already persisted and lexical retrieval
+	// still works without vectors — but log loudly, because silent embedding
+	// failures leave semantic search returning nothing.
+	// Per-chunk, reusing the stage-5 chunks: whole documents can exceed the
+	// embedding model's 8K-token input cap (observed live with 50K-char audit
+	// reports), and passage-level vectors retrieve with far better precision.
+	if s.embedIndexer != nil {
+		evidenceID := evidenceList[0].ID
+		var embedFailures int
+		for _, chunk := range chunks {
+			if err := s.embedIndexer.IndexEvidenceChunk(ctx, evidenceID, chunk.Index, chunk.Text); err != nil {
+				embedFailures++
+				s.log.Error("chunk embedding indexing failed — semantic search will miss this passage",
+					"evidence_id", evidenceID, "doc_id", docID, "chunk", chunk.Index, "error", err)
+			}
+		}
+		if embedFailures == 0 {
+			s.log.Info("chunk embeddings indexed", "doc_id", docID, "chunks", len(chunks))
+		}
+	}
 
 	// ── STAGE 14: Persist analysis result summary ─────────────────────────────
 	overallConfidence := confidence.Aggregate(chunkScores)
@@ -262,9 +346,12 @@ func (s *AIPipelineService) processChunk(
 	resp, err := s.provider.Generate(ctx, providers.GenerateRequest{
 		SystemPrompt: prompt.System,
 		UserPrompt:   prompt.User,
-		MaxTokens:    1500,
-		Temperature:  0.1, // low temperature for deterministic extraction
-		JSONMode:     true,
+		// 6000, not 1500: Qwen writes richer entity descriptions than GLM and
+		// a truncated response is unparseable ("unexpected end of JSON input"),
+		// failing the whole chunk. qwen-plus supports 8K output tokens.
+		MaxTokens:   6000,
+		Temperature: 0.1, // low temperature for deterministic extraction
+		JSONMode:    true,
 	})
 	if err != nil {
 		return nil, nil, confidence.Score{}, 0, "", fmt.Errorf("stage 7 — model call: %w", err)

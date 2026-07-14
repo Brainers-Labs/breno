@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, startTransition, ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { AuthUser, getStoredUser, storeUser, clearUser } from '@/lib/auth';
 
@@ -8,6 +8,7 @@ interface AuthContextType {
   user: AuthUser | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
+  register: (name: string, email: string, password: string) => Promise<{ success: boolean; error?: string }>;
   logout: () => Promise<void>;
   isAuthenticated: boolean;
 }
@@ -23,8 +24,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // The token cookie is httpOnly (unreadable from JS); the stored profile is
     // our client-side signal that a session exists. The server (middleware +
     // BFF) enforces the actual token on every request.
-    setUser(getStoredUser());
-    setLoading(false);
+    //
+    // startTransition: this fires right after the shell hydrates, while the
+    // page content may still be streaming into its Suspense boundary. A sync
+    // update above a pending boundary makes React abandon the dehydrated
+    // server tree and client-render it (briefly showing two copies of the
+    // page); a transition lets React keep waiting and adopt the server HTML.
+    startTransition(() => {
+      setUser(getStoredUser());
+      setLoading(false);
+    });
   }, []);
 
   // Silent refresh: the access token hard-expires at 15 minutes, so an active
@@ -49,6 +58,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => clearInterval(timer);
   }, [user]);
 
+  // Map a backend session payload to the client display profile and persist
+  // it. The login/register payloads return role at the top level
+  // (data.data.role) with no nested user object, so the role fallback must
+  // read data.data.role — reading only data.data.user?.role silently drops
+  // every admin to 'Standard User' and hides the admin nav.
+  const applySession = useCallback((sessionData: any, email: string) => {
+    const authUser: AuthUser = {
+      id: sessionData.user?.id || sessionData.id || '',
+      email: sessionData.user?.email || email,
+      name: sessionData.user?.name || sessionData.user?.email || email,
+      role: sessionData.user?.role || sessionData.role || 'Standard User',
+    };
+    storeUser(authUser);
+    setUser(authUser);
+  }, []);
+
   const login = useCallback(async (email: string, password: string) => {
     try {
       const res = await fetch('/api/auth/login', {
@@ -61,14 +86,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (res.ok && data.success && data.data) {
         // The BFF already set the httpOnly session cookie; we only persist the
         // display profile for the client UI.
-        const authUser: AuthUser = {
-          id: data.data.user?.id || data.data.id || '',
-          email: data.data.user?.email || email,
-          name: data.data.user?.name || data.data.user?.email || email,
-          role: data.data.user?.role || 'Standard User',
-        };
-        storeUser(authUser);
-        setUser(authUser);
+        applySession(data.data, email);
         return { success: true };
       }
 
@@ -76,7 +94,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       return { success: false, error: 'Network error. Please try again.' };
     }
-  }, []);
+  }, [applySession]);
+
+  // Registration returns the same session payload as login and the BFF logs
+  // the user straight in (sets the httpOnly cookie). Persisting the profile
+  // here — rather than bouncing to /login with nothing stored — is what makes
+  // the admin nav (Connectors, Providers, Governance…) appear immediately for
+  // the org creator, who is provisioned as Organization Owner / Admin.
+  const register = useCallback(async (name: string, email: string, password: string) => {
+    try {
+      const res = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, email, password }),
+      });
+      const data = await res.json();
+
+      if (res.ok && data.success && data.data?.access_token) {
+        applySession(data.data, email);
+        return { success: true };
+      }
+
+      return { success: false, error: data.error?.message || 'Registration failed. Please try again.' };
+    } catch {
+      return { success: false, error: 'Network error. Please try again.' };
+    }
+  }, [applySession]);
 
   const logout = useCallback(async () => {
     try {
@@ -91,7 +134,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [router]);
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout, isAuthenticated: !!user }}>
+    <AuthContext.Provider value={{ user, loading, login, register, logout, isAuthenticated: !!user }}>
       {children}
     </AuthContext.Provider>
   );

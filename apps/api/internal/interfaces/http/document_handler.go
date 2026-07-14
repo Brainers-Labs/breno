@@ -8,6 +8,7 @@ import (
 	"company-brain/api/internal/application/dto"
 	"company-brain/api/internal/application/services"
 	"company-brain/api/internal/application/sources"
+	"company-brain/api/internal/application/spaces"
 	"company-brain/api/internal/domain/repositories"
 	"company-brain/api/internal/shared/pagination"
 	"company-brain/api/internal/shared/response"
@@ -20,8 +21,12 @@ type DocumentHandler struct {
 	ingestionSvc *services.DocumentIngestionService
 	docRepo      repositories.DocumentRepository
 	jobRepo      repositories.ProcessingJobRepository
+	spaces       *spaces.Service // optional — ADR-010 space visibility on reads
 	log          *slog.Logger
 }
+
+// SetSpaces enables ADR-010 space-visibility enforcement on document reads.
+func (h *DocumentHandler) SetSpaces(s *spaces.Service) { h.spaces = s }
 
 func NewDocumentHandler(
 	ingestionSvc *services.DocumentIngestionService,
@@ -94,6 +99,15 @@ func (h *DocumentHandler) GetDocument(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// ADR-010: restricted-space documents 404 for non-members — existence is
+	// not leaked.
+	if h.spaces != nil {
+		if readable, serr := h.spaces.CanRead(ctx, orgID, id, userIDFromRequest(r)); serr != nil || !readable {
+			response.Error(w, http.StatusNotFound, "NOT_FOUND", "document not found", nil)
+			return
+		}
+	}
+
 	resp := dto.DocumentResponse{
 		ID:          doc.ID,
 		OrgID:       doc.OrgID,
@@ -120,6 +134,27 @@ func (h *DocumentHandler) ListDocuments(w http.ResponseWriter, r *http.Request) 
 	if err != nil {
 		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to list documents", nil)
 		return
+	}
+
+	// ADR-010: drop documents the requester may not read. Pages can come back
+	// short — correctness over cosmetic pagination.
+	if h.spaces != nil && len(docs) > 0 {
+		ids := make([]string, 0, len(docs))
+		for _, d := range docs {
+			ids = append(ids, d.ID)
+		}
+		readable, serr := h.spaces.FilterReadable(ctx, orgID, userIDFromRequest(r), ids)
+		if serr != nil {
+			response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to apply space visibility", nil)
+			return
+		}
+		visible := docs[:0]
+		for _, d := range docs {
+			if readable[d.ID] {
+				visible = append(visible, d)
+			}
+		}
+		docs = visible
 	}
 
 	results := make([]dto.DocumentResponse, 0, len(docs))

@@ -46,14 +46,14 @@ export default function ForgotPasswordPage() {
         <div className="h-12 w-12 rounded-sm bg-indigo-600 flex items-center justify-center text-white mb-3 shadow-md">
           <Share2 size={24} />
         </div>
-        <h2 className="text-lg font-bold tracking-tight text-slate-200 leading-tight">Reset Password</h2>
+        <h2 className="text-lg font-bold tracking-tight text-slate-900 leading-tight">Reset Password</h2>
         <p className="text-xs text-slate-500 mt-1">
           Enter your email to receive reset instructions
         </p>
       </div>
 
       {error && (
-        <div className="flex items-center gap-2 p-3 rounded-lg border border-rose-500/30 bg-rose-500/10 text-xs text-rose-400">
+        <div className="flex items-center gap-2 p-3 rounded-lg border border-rose-200 bg-rose-50 text-xs text-rose-600">
           <AlertCircle size={14} />
           <span>{error}</span>
         </div>
@@ -88,7 +88,7 @@ export default function ForgotPasswordPage() {
       </form>
 
       <div className="flex justify-center">
-        <Link href="/login" className="flex items-center gap-1.5 text-xs text-indigo-400 hover:text-indigo-300 font-semibold">
+        <Link href="/login" className="flex items-center gap-1.5 text-xs text-indigo-600 hover:text-indigo-700 font-semibold">
           <ArrowLeft size={14} />
           Back to Sign In
         </Link>

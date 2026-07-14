@@ -207,6 +207,19 @@ func (r *PostgresAgentRepository) SaveVersion(ctx context.Context, v *domain.Wor
 	return err
 }
 
+func (r *PostgresAgentRepository) GetVersionByID(ctx context.Context, versionID uuid.UUID) (*domain.WorkflowVersion, error) {
+	row := r.db.QueryRow(ctx, `
+		SELECT id, workflow_template_id, version_number, definition, status, created_at
+		FROM workflow_versions
+		WHERE id = $1`, versionID)
+	var v domain.WorkflowVersion
+	err := row.Scan(&v.ID, &v.WorkflowTemplateID, &v.VersionNumber, &v.Definition, &v.Status, &v.CreatedAt)
+	if err != nil {
+		return nil, err
+	}
+	return &v, nil
+}
+
 func (r *PostgresAgentRepository) GetActiveVersion(ctx context.Context, templateID uuid.UUID) (*domain.WorkflowVersion, error) {
 	row := r.db.QueryRow(ctx, `
 		SELECT id, workflow_template_id, version_number, definition, status, created_at

@@ -41,3 +41,12 @@ requires retaining the record shell.
 - SOC 2 Type II requires an observation period with collected evidence over
   time — this mapping is the control inventory, not the audit itself.
 - HIPAA is out of scope until a BAA and PHI-handling review are done.
+
+## Error tracking & data egress (R2)
+
+Client/server error tracking (Sentry SDK) is **opt-in via DSN** — with no
+`SENTRY_DSN`/`NEXT_PUBLIC_SENTRY_DSN` configured, the SDK never initializes
+and nothing leaves the platform. When enabled, a `beforeSend` scrub strips
+request cookies, headers, bodies, and query strings from every event, so
+tenant documents, queries, and credentials cannot reach the vendor. Errors
+only: `tracesSampleRate` is 0 and session replay is not installed.
