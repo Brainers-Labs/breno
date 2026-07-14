@@ -2,6 +2,7 @@ package search
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -16,6 +17,17 @@ import (
 	appTrust "company-brain/api/internal/trust"
 	"github.com/google/uuid"
 )
+
+// jsonPayload marshals a trace payload; %v-formatted slices are not JSON
+// (["A" "B"] vs ["A","B"]) and silently fail the reasoning_trace insert on
+// every entity-bearing question — found by the P8 load ladder.
+func jsonPayload(v map[string]interface{}) string {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return "{}"
+	}
+	return string(b)
+}
 
 // auditWrite records the outcome of a compliance-relevant write (trust
 // trace, provenance, history, trust score). Previously these were fired
@@ -143,7 +155,7 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 		StepName:         "Query Analysis",
 		StepDescription:  fmt.Sprintf("Analyzed user query. Detected search mode: %s", sq.SearchMode),
 		InputPayload:     fmt.Sprintf(`{"question": %q}`, question),
-		OutputPayload:    fmt.Sprintf(`{"search_mode": %q, "entities": %v}`, sq.SearchMode, sq.Entities),
+		OutputPayload:    jsonPayload(map[string]interface{}{"search_mode": sq.SearchMode, "entities": sq.Entities}),
 		ConfidenceBounds: 0.95,
 	}))
 
@@ -163,7 +175,7 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 		HistoryID:        historyID,
 		StepName:         "Hybrid Retrieval",
 		StepDescription:  fmt.Sprintf("Retrieved %d candidates from semantic, keyword, and graph indexes", len(candidates)),
-		InputPayload:     fmt.Sprintf(`{"entities": %v}`, sq.Entities),
+		InputPayload:     jsonPayload(map[string]interface{}{"entities": sq.Entities}),
 		OutputPayload:    fmt.Sprintf(`{"candidate_count": %d}`, len(candidates)),
 		ConfidenceBounds: 0.90,
 	}))
@@ -454,7 +466,11 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 
 	docList := []string{}
 	for id := range retrievedDocs {
-		docList = append(docList, id)
+		// Memory/graph synthetic candidates carry no document id; an empty
+		// string fails the uuid[] cast and loses the whole history row.
+		if id != "" {
+			docList = append(docList, id)
+		}
 	}
 	entList := []string{}
 	for id := range retrievedEntities {
