@@ -351,6 +351,13 @@ func Run() {
 
 	authHandler := dochttp.NewAuthHandler(authSvc)
 	adminHandler := dochttp.NewAdminHandler(userSvc, providerSvc, settingsSvc, auditSvc)
+	// Runtime AI credential manager: lets the Settings AI panel apply a key to
+	// the live generation + embedding providers (no restart) and validate keys.
+	var glmEmbedder *postgresSearch.GLMEmbeddingProvider
+	if p, ok := embedder.(*postgresSearch.GLMEmbeddingProvider); ok {
+		glmEmbedder = p
+	}
+	adminHandler.SetAIManager(&aiCredentialManager{gen: primaryLLM, emb: glmEmbedder})
 	scimHandler := dochttp.NewSCIMHandler(userSvc)
 
 	// 12c. Initialize Connector Framework
@@ -813,9 +820,12 @@ func Run() {
 			r.Route("/settings", func(r chi.Router) {
 				r.Use(authMiddleware.RequirePermission("settings", "read"))
 				r.Get("/", adminHandler.GetSettings)
+				r.Get("/ai", adminHandler.GetAIConfig)
 				r.Group(func(r chi.Router) {
 					r.Use(authMiddleware.RequirePermission("settings", "write"))
 					r.Patch("/", adminHandler.UpdateSettings)
+					r.Put("/ai", adminHandler.UpdateAIConfig)
+					r.Post("/ai/test", adminHandler.TestAIConnection)
 				})
 			})
 
@@ -903,4 +913,29 @@ func Run() {
 	} else {
 		log.Info("All active connections complete. Server stopped cleanly.")
 	}
+}
+
+// aiCredentialManager applies AI credentials saved in Settings to the live
+// generation (qwen) and embedding (GLM) providers, and validates a candidate
+// key with a real embedding call. emb is nil when the app booted with mock
+// embeddings; Apply then updates only generation and a restart is needed to
+// switch embeddings from mock to a real provider.
+type aiCredentialManager struct {
+	gen *qwen.Provider
+	emb *postgresSearch.GLMEmbeddingProvider
+}
+
+func (m *aiCredentialManager) Apply(apiKey, baseURL, model string) {
+	if m.gen != nil {
+		m.gen.SetCredentials(apiKey, baseURL, model)
+	}
+	if m.emb != nil {
+		m.emb.SetCredentials(apiKey, baseURL)
+	}
+}
+
+func (m *aiCredentialManager) Test(ctx context.Context, apiKey, baseURL string) error {
+	probe := postgresSearch.NewGLMEmbeddingProvider(apiKey, baseURL)
+	_, err := probe.GenerateEmbedding(ctx, "connection test")
+	return err
 }

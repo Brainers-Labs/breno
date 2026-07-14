@@ -1,20 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 
-import { API_ORIGIN as API_BASE } from '@/lib/server/backend';
+import { API_ORIGIN as API_BASE, authHeaders } from '@/lib/server/backend';
 
+// The backend /connectors routes are behind Authenticate and derive the tenant
+// from the session token — forward it from the httpOnly cookie as a Bearer
+// (via authHeaders), never a raw Authorization header the browser never sets.
 async function proxyRequest(req: NextRequest, path: string, method?: string) {
   const url = `${API_BASE}/api/v1${path}`
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-  }
-  const orgId = req.headers.get('x-org-id')
-  if (orgId) headers['X-Org-ID'] = orgId
-
-  const authHeader = req.headers.get('authorization')
-  if (authHeader) headers['Authorization'] = authHeader
-
-  const cookie = req.headers.get('cookie')
-  if (cookie) headers['Cookie'] = cookie
 
   let body: BodyInit | undefined
   if (method === 'POST' || method === 'PATCH') {
@@ -23,7 +15,7 @@ async function proxyRequest(req: NextRequest, path: string, method?: string) {
 
   const response = await fetch(url, {
     method: method || req.method,
-    headers,
+    headers: authHeaders(req),
     body,
   })
 

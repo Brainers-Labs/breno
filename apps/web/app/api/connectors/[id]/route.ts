@@ -1,23 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 
-import { API_ORIGIN as API_BASE } from '@/lib/server/backend';
-
-function proxyHeaders(req: NextRequest): Record<string, string> {
-  const h: Record<string, string> = { 'Content-Type': 'application/json' }
-  const orgId = req.headers.get('x-org-id')
-  if (orgId) h['X-Org-ID'] = orgId
-  const auth = req.headers.get('authorization')
-  if (auth) h['Authorization'] = auth
-  const cookie = req.headers.get('cookie')
-  if (cookie) h['Cookie'] = cookie
-  return h
-}
+import { API_ORIGIN as API_BASE, authHeaders } from '@/lib/server/backend';
 
 type RouteContext = { params: Promise<{ id: string }> }
 
 export async function GET(req: NextRequest, ctx: RouteContext) {
   const { id } = await ctx.params
-  const res = await fetch(`${API_BASE}/api/v1/connectors/${id}`, { headers: proxyHeaders(req) })
+  const res = await fetch(`${API_BASE}/api/v1/connectors/${id}`, { headers: authHeaders(req) })
   return NextResponse.json(await res.json(), { status: res.status })
 }
 
@@ -25,7 +14,7 @@ export async function PATCH(req: NextRequest, ctx: RouteContext) {
   const { id } = await ctx.params
   const body = await req.text()
   const res = await fetch(`${API_BASE}/api/v1/connectors/${id}`, {
-    method: 'PATCH', headers: proxyHeaders(req), body,
+    method: 'PATCH', headers: authHeaders(req), body,
   })
   return NextResponse.json(await res.json(), { status: res.status })
 }
@@ -33,7 +22,7 @@ export async function PATCH(req: NextRequest, ctx: RouteContext) {
 export async function DELETE(req: NextRequest, ctx: RouteContext) {
   const { id } = await ctx.params
   const res = await fetch(`${API_BASE}/api/v1/connectors/${id}`, {
-    method: 'DELETE', headers: proxyHeaders(req),
+    method: 'DELETE', headers: authHeaders(req),
   })
   return NextResponse.json(await res.json(), { status: res.status })
 }

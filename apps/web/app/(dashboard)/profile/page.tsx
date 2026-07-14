@@ -9,7 +9,7 @@ import { User, Mail, Shield, Calendar, Save, AlertCircle, CheckCircle2 } from 'l
 import { useAuth } from '@/contexts/auth-context';
 
 export default function ProfilePage() {
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, updateUser } = useAuth();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [saving, setSaving] = useState(false);
@@ -35,6 +35,9 @@ export default function ProfilePage() {
       });
       const data = await res.json();
       if (data.success) {
+        // Reflect the saved name across the app (sidebar/header) and on reload —
+        // the backend persisted it; without this the UI keeps the stale value.
+        updateUser({ name: data.data?.name ?? name });
         setMessage({ type: 'success', text: 'Profile updated successfully' });
       } else {
         setMessage({ type: 'error', text: data.error?.message || 'Failed to update profile' });

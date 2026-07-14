@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { Sparkles, Network } from 'lucide-react';
+import { Network } from 'lucide-react';
 import { useAuth } from '@/contexts/auth-context';
 
 function greeting(): string {
@@ -36,13 +36,6 @@ export const DashboardHeader: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-3 flex-shrink-0">
-          <Link
-            href="/assistant"
-            className="inline-flex items-center gap-2 bg-white text-primary text-sm font-semibold px-4 py-2.5 rounded-btn shadow-sm hover:bg-white/90 transition-colors duration-150"
-          >
-            <Sparkles size={15} />
-            Ask Brain
-          </Link>
           <Link
             href="/graph"
             className="inline-flex items-center gap-2 bg-white/15 text-white text-sm font-semibold px-4 py-2.5 rounded-btn border border-white/25 hover:bg-white/25 transition-colors duration-150"

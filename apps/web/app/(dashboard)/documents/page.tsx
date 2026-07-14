@@ -3,6 +3,9 @@
 import { useState, useEffect, useCallback } from 'react';
 import UploadZone from '@/components/ui/upload-zone';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
+import { Card } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { FileText, Upload, X, Loader2, FileWarning } from 'lucide-react';
 
 interface Document {
   id: string;
@@ -14,80 +17,51 @@ interface Document {
   updated_at: string;
 }
 
-const STATUS_COLORS: Record<string, string> = {
-  queued:         '#6366f1',
-  processing:     '#f59e0b',
-  completed:      '#22c55e',
-  failed:         '#ef4444',
-  text_extracted: '#8b5cf6',
-  stored:         '#06b6d4',
-  uploaded:       '#64748b',
+// Theme-aware status pill styles (matches the connectors StateBadge convention).
+const STATUS_STYLES: Record<string, string> = {
+  queued:         'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/30',
+  processing:     'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30',
+  completed:      'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30',
+  failed:         'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/30',
+  text_extracted: 'bg-violet-500/10 text-violet-600 dark:text-violet-400 border-violet-500/30',
+  stored:         'bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border-cyan-500/30',
+  uploaded:       'bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-400/30',
 };
 
 const STATUS_LABELS: Record<string, string> = {
-  queued:         'Queued',
-  processing:     'Processing',
-  completed:      'Completed',
-  failed:         'Failed',
-  text_extracted: 'Text Extracted',
-  stored:         'Stored',
-  uploaded:       'Uploaded',
+  queued: 'Queued', processing: 'Processing', completed: 'Completed', failed: 'Failed',
+  text_extracted: 'Text Extracted', stored: 'Stored', uploaded: 'Uploaded',
 };
 
 function StatusBadge({ status }: { status: string }) {
-  const color = STATUS_COLORS[status] || '#64748b';
+  const cls = STATUS_STYLES[status] || STATUS_STYLES.uploaded;
   return (
-    <span style={{
-      background: `${color}20`,
-      color,
-      border: `1px solid ${color}40`,
-      borderRadius: '6px',
-      padding: '2px 10px',
-      fontSize: '0.75rem',
-      fontWeight: 600,
-      letterSpacing: '0.04em',
-    }}>
+    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-xs font-semibold tracking-wide ${cls}`}>
       {STATUS_LABELS[status] || status}
     </span>
   );
 }
 
-function EmptyState({ type }: { type: 'empty' | 'loading' | 'error' }) {
-  if (type === 'loading') {
-    return (
-      <div className="empty-state" id="documents-loading-state">
-        <div className="empty-state__icon empty-state__icon--spin">
-          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-            <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" strokeLinecap="round"/>
-          </svg>
-        </div>
-        <p className="empty-state__text">Loading documents...</p>
-      </div>
-    );
-  }
-  if (type === 'error') {
-    return (
-      <div className="empty-state" id="documents-error-state">
-        <div className="empty-state__icon" style={{ color: '#ef4444' }}>
-          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-            <circle cx="12" cy="12" r="10"/><path d="M15 9l-6 6M9 9l6 6" strokeLinecap="round"/>
-          </svg>
-        </div>
-        <p className="empty-state__text">Failed to load documents</p>
-        <p className="empty-state__subtext">Check your connection and try again</p>
-      </div>
-    );
-  }
+function StatCard({ label, value, color }: { label: string; value: number; color: string }) {
   return (
-    <div className="empty-state" id="documents-empty-state">
-      <div className="empty-state__icon">
-        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.2">
-          <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/>
-          <line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/>
-        </svg>
-      </div>
-      <p className="empty-state__text">No documents yet</p>
-      <p className="empty-state__subtext">Upload your first document using the panel above to begin building your knowledge base.</p>
+    <Card className="p-5">
+      <p className={`text-2xl font-bold ${color}`}>{value}</p>
+      <p className="text-xs text-slate-500 mt-0.5">{label}</p>
+    </Card>
+  );
+}
+
+function StateBlock({ type }: { type: 'empty' | 'loading' | 'error' }) {
+  const content = {
+    loading: { icon: <Loader2 size={40} className="animate-spin text-indigo-500" />, title: 'Loading documents…', sub: '' },
+    error:   { icon: <FileWarning size={40} className="text-red-500" />, title: 'Failed to load documents', sub: 'Check your connection and try again.' },
+    empty:   { icon: <FileText size={44} className="text-slate-300 dark:text-slate-600" />, title: 'No documents yet', sub: 'Upload your first document using the panel above to begin building your knowledge base.' },
+  }[type];
+  return (
+    <div className="flex flex-col items-center justify-center gap-3 py-20 px-8 text-center">
+      {content.icon}
+      <p className="text-lg font-semibold text-slate-700 dark:text-slate-200">{content.title}</p>
+      {content.sub && <p className="text-sm text-slate-500 dark:text-slate-400 max-w-sm">{content.sub}</p>}
     </div>
   );
 }
@@ -122,179 +96,76 @@ export default function DocumentsPage() {
     fetchDocuments();
   }, [fetchDocuments]);
 
+  const stats = {
+    total: documents.length,
+    processing: documents.filter(d => d.status === 'queued' || d.status === 'processing').length,
+    completed: documents.filter(d => d.status === 'completed').length,
+    failed: documents.filter(d => d.status === 'failed').length,
+  };
+
   return (
     <DashboardLayout title="Documents">
-    <div className="documents-page">
-      {/* Page Header */}
-      <div className="documents-header">
-        <div>
-          <h1 className="documents-title">Knowledge Base</h1>
-          <p className="documents-subtitle">
-            Upload and manage your organisation's documents
-          </p>
+      <div className="max-w-6xl mx-auto space-y-6">
+        {/* Header */}
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-200 tracking-tight">Knowledge Base</h1>
+            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Upload and manage your organisation&apos;s documents.</p>
+          </div>
+          <Button variant={showUpload ? 'outline' : 'primary'} onClick={() => setShowUpload(v => !v)} id="toggle-upload-panel-btn">
+            {showUpload ? <X size={16} /> : <Upload size={16} />}
+            {showUpload ? 'Cancel' : 'Upload Document'}
+          </Button>
         </div>
-        <button
-          className="documents-upload-btn"
-          onClick={() => setShowUpload(v => !v)}
-          id="toggle-upload-panel-btn"
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            {showUpload
-              ? <path d="M18 6L6 18M6 6l12 12" strokeLinecap="round"/>
-              : <><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12" strokeLinecap="round" strokeLinejoin="round"/></>
-            }
-          </svg>
-          {showUpload ? 'Cancel' : 'Upload Document'}
-        </button>
-      </div>
 
-      {/* Upload Panel */}
-      {showUpload && (
-        <div className="documents-upload-panel" id="upload-panel">
-          <UploadZone onUploadComplete={handleUploadComplete} />
-        </div>
-      )}
+        {/* Upload panel */}
+        {showUpload && (
+          <Card id="upload-panel">
+            <UploadZone onUploadComplete={handleUploadComplete} />
+          </Card>
+        )}
 
-      {/* Stats Row */}
-      {loadState === 'done' && documents.length > 0 && (
-        <div className="documents-stats">
-          <div className="documents-stat">
-            <span className="documents-stat__value">{documents.length}</span>
-            <span className="documents-stat__label">Total Documents</span>
-          </div>
-          <div className="documents-stat">
-            <span className="documents-stat__value">
-              {documents.filter(d => d.status === 'queued' || d.status === 'processing').length}
-            </span>
-            <span className="documents-stat__label">Processing</span>
-          </div>
-          <div className="documents-stat">
-            <span className="documents-stat__value">
-              {documents.filter(d => d.status === 'completed').length}
-            </span>
-            <span className="documents-stat__label">Completed</span>
-          </div>
-          <div className="documents-stat">
-            <span className="documents-stat__value">
-              {documents.filter(d => d.status === 'failed').length}
-            </span>
-            <span className="documents-stat__label">Failed</span>
-          </div>
-        </div>
-      )}
-
-      {/* Documents List */}
-      <div className="documents-list-container">
-        {loadState === 'loading' && <EmptyState type="loading" />}
-        {loadState === 'error' && <EmptyState type="error" />}
-        {loadState === 'done' && documents.length === 0 && <EmptyState type="empty" />}
+        {/* Stats */}
         {loadState === 'done' && documents.length > 0 && (
-          <div className="documents-table" id="documents-table">
-            <div className="documents-table__header">
-              <span>Title</span>
-              <span>Status</span>
-              <span>Hash</span>
-              <span>Uploaded</span>
-            </div>
-            {documents.map(doc => (
-              <div key={doc.id} className="documents-table__row" id={`doc-row-${doc.id}`}>
-                <div className="documents-table__cell documents-table__cell--title">
-                  <div className="doc-icon">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/>
-                    </svg>
-                  </div>
-                  <span className="doc-title" title={doc.title}>{doc.title}</span>
-                </div>
-                <div className="documents-table__cell">
-                  <StatusBadge status={doc.status} />
-                </div>
-                <div className="documents-table__cell documents-table__cell--hash">
-                  <code title={doc.content_hash}>{doc.content_hash.slice(0, 12)}…</code>
-                </div>
-                <div className="documents-table__cell documents-table__cell--date">
-                  {new Date(doc.created_at).toLocaleDateString('en-GB', {
-                    day: 'numeric', month: 'short', year: 'numeric',
-                  })}
-                </div>
-              </div>
-            ))}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <StatCard label="Total Documents" value={stats.total} color="text-slate-800 dark:text-slate-200" />
+            <StatCard label="Processing" value={stats.processing} color="text-amber-500 dark:text-amber-400" />
+            <StatCard label="Completed" value={stats.completed} color="text-emerald-500 dark:text-emerald-400" />
+            <StatCard label="Failed" value={stats.failed} color="text-red-500 dark:text-red-400" />
           </div>
         )}
+
+        {/* List */}
+        <Card className="p-0 overflow-hidden">
+          {loadState === 'loading' && <StateBlock type="loading" />}
+          {loadState === 'error' && <StateBlock type="error" />}
+          {loadState === 'done' && documents.length === 0 && <StateBlock type="empty" />}
+          {loadState === 'done' && documents.length > 0 && (
+            <div id="documents-table">
+              <div className="hidden md:grid grid-cols-[1fr_140px_160px_120px] gap-4 px-6 py-3 bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                <span>Title</span><span>Status</span><span>Hash</span><span>Uploaded</span>
+              </div>
+              {documents.map(doc => (
+                <div
+                  key={doc.id}
+                  id={`doc-row-${doc.id}`}
+                  className="grid grid-cols-1 md:grid-cols-[1fr_140px_160px_120px] gap-2 md:gap-4 px-6 py-4 border-b border-slate-100 dark:border-slate-800/60 last:border-b-0 hover:bg-slate-50 dark:hover:bg-slate-900/40 transition-colors items-center"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <FileText size={16} className="text-indigo-500 flex-shrink-0" />
+                    <span className="text-sm font-medium text-slate-700 dark:text-slate-200 truncate" title={doc.title}>{doc.title}</span>
+                  </div>
+                  <div><StatusBadge status={doc.status} /></div>
+                  <div className="text-xs font-mono text-slate-500 dark:text-slate-400" title={doc.content_hash}>{doc.content_hash.slice(0, 12)}…</div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400">
+                    {new Date(doc.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
       </div>
-
-      <style jsx>{`
-        /* Light theme, aligned with the app shell (bg #F8FAFC, slate text). */
-        .documents-page { max-width: 1200px; }
-
-        .documents-header {
-          display: flex; justify-content: space-between; align-items: flex-start;
-          margin-bottom: 32px;
-        }
-        .documents-title {
-          font-size: 1.75rem; font-weight: 700; color: #0f172a; margin: 0 0 8px;
-        }
-        .documents-subtitle { color: #64748b; margin: 0; font-size: 0.9rem; }
-
-        .documents-upload-btn {
-          display: flex; align-items: center; gap: 8px;
-          background: #6366f1; color: white; border: none; border-radius: 12px;
-          padding: 10px 20px; font-size: 0.9rem; font-weight: 500; cursor: pointer;
-          transition: all 0.15s ease; white-space: nowrap;
-        }
-        .documents-upload-btn:hover { background: #4f46e5; transform: translateY(-1px); }
-
-        .documents-upload-panel {
-          background: #ffffff; border: 1px solid #e2e8f0;
-          border-radius: 20px; padding: 24px; margin-bottom: 24px;
-        }
-
-        .documents-stats {
-          display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px;
-        }
-        .documents-stat {
-          background: #ffffff; border: 1px solid #e2e8f0;
-          border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 4px;
-        }
-        .documents-stat__value { font-size: 1.75rem; font-weight: 700; color: #0f172a; }
-        .documents-stat__label { font-size: 0.8rem; color: #64748b; }
-
-        .documents-list-container {
-          background: #ffffff; border: 1px solid #e2e8f0; border-radius: 20px; overflow: hidden;
-        }
-
-        .documents-table__header {
-          display: grid; grid-template-columns: 1fr 140px 160px 120px;
-          padding: 14px 24px; background: #f8fafc;
-          border-bottom: 1px solid #e2e8f0;
-          font-size: 0.75rem; color: #64748b; text-transform: uppercase; letter-spacing: 0.06em;
-          font-weight: 600;
-        }
-        .documents-table__row {
-          display: grid; grid-template-columns: 1fr 140px 160px 120px;
-          padding: 16px 24px; border-bottom: 1px solid #f1f5f9;
-          transition: background 0.15s ease; align-items: center;
-        }
-        .documents-table__row:last-child { border-bottom: none; }
-        .documents-table__row:hover { background: #f8fafc; }
-
-        .documents-table__cell--title { display: flex; align-items: center; gap: 10px; overflow: hidden; }
-        .doc-icon { color: #6366f1; flex-shrink: 0; }
-        .doc-title { color: #334155; font-size: 0.9rem; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .documents-table__cell--hash code { color: #64748b; font-size: 0.8rem; font-family: monospace; }
-        .documents-table__cell--date { color: #64748b; font-size: 0.85rem; }
-
-        .empty-state {
-          padding: 64px 32px; text-align: center; display: flex;
-          flex-direction: column; align-items: center; gap: 12px;
-        }
-        .empty-state__icon { color: #cbd5e1; }
-        .empty-state__icon--spin svg { animation: spin 1s linear infinite; }
-        @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-        .empty-state__text { font-size: 1.1rem; color: #475569; font-weight: 500; margin: 0; }
-        .empty-state__subtext { color: #94a3b8; font-size: 0.85rem; margin: 0; max-width: 360px; }
-      `}</style>
-    </div>
     </DashboardLayout>
   );
 }

@@ -10,6 +10,7 @@ import (
 	"company-brain/api/internal/connector/application"
 	"company-brain/api/internal/connector/domain"
 	"company-brain/api/internal/connector/webhooks"
+	"company-brain/api/internal/shared/types"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 )
@@ -52,17 +53,28 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]interface{}{"success": false, "error": msg})
 }
 
-func orgIDFromRequest(r *http.Request) string {
-	if id := r.Header.Get("X-Org-ID"); id != "" {
-		return id
+// orgIDFromRequest resolves the tenant scope from the authenticated identity
+// installed by the auth middleware. Every connector route is behind
+// Authenticate, so a missing identity means the request somehow bypassed auth —
+// fail closed (ok=false) rather than fall back to a shared header/default that
+// would silently write another tenant's data or a non-UUID org that the
+// database rejects.
+func orgIDFromRequest(r *http.Request) (string, bool) {
+	reqCtx := types.FromContext(r.Context())
+	if reqCtx == nil || reqCtx.Identity == nil {
+		return "", false
 	}
-	return "default-org"
+	return reqCtx.Identity.OrganizationID.String(), true
 }
 
 // ─── GET /api/v1/connectors ───────────────────────────────────────────────────
 
 func (h *ConnectorHandler) ListConnectors(w http.ResponseWriter, r *http.Request) {
-	orgID := orgIDFromRequest(r)
+	orgID, ok := orgIDFromRequest(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthenticated request")
+		return
+	}
 	connectors, err := h.repo.ListConnectors(r.Context(), orgID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
@@ -101,10 +113,16 @@ func (h *ConnectorHandler) CreateConnector(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	orgID, ok := orgIDFromRequest(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthenticated request")
+		return
+	}
+
 	now := time.Now()
 	connector := &domain.Connector{
 		ID:           uuid.NewString(),
-		OrgID:        orgIDFromRequest(r),
+		OrgID:        orgID,
 		Name:         req.Name,
 		ProviderName: req.ProviderName,
 		State:        domain.StateDisconnected,
@@ -163,7 +181,11 @@ func (h *ConnectorHandler) CreateConnector(w http.ResponseWriter, r *http.Reques
 
 func (h *ConnectorHandler) UpdateConnector(w http.ResponseWriter, r *http.Request) {
 	connectorID := chi.URLParam(r, "id")
-	orgID := orgIDFromRequest(r)
+	orgID, ok := orgIDFromRequest(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthenticated request")
+		return
+	}
 
 	connector, err := h.repo.GetConnector(r.Context(), orgID, connectorID)
 	if err != nil {
@@ -213,7 +235,11 @@ func (h *ConnectorHandler) DeleteConnector(w http.ResponseWriter, r *http.Reques
 
 func (h *ConnectorHandler) TriggerSync(w http.ResponseWriter, r *http.Request) {
 	connectorID := chi.URLParam(r, "id")
-	orgID := orgIDFromRequest(r)
+	orgID, ok := orgIDFromRequest(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthenticated request")
+		return
+	}
 
 	job, err := h.engine.TriggerSync(r.Context(), orgID, connectorID)
 	if err != nil {
@@ -318,7 +344,11 @@ func (h *ConnectorHandler) HandleWebhook(w http.ResponseWriter, r *http.Request)
 
 func (h *ConnectorHandler) TestConnection(w http.ResponseWriter, r *http.Request) {
 	connectorID := chi.URLParam(r, "id")
-	orgID := orgIDFromRequest(r)
+	orgID, ok := orgIDFromRequest(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthenticated request")
+		return
+	}
 
 	connector, err := h.repo.GetConnector(r.Context(), orgID, connectorID)
 	if err != nil {
@@ -350,7 +380,11 @@ func (h *ConnectorHandler) TestConnection(w http.ResponseWriter, r *http.Request
 
 func (h *ConnectorHandler) SaveCredential(w http.ResponseWriter, r *http.Request) {
 	connectorID := chi.URLParam(r, "id")
-	orgID := orgIDFromRequest(r)
+	orgID, ok := orgIDFromRequest(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthenticated request")
+		return
+	}
 
 	// Validate connector exists and belongs to the org
 	_, err := h.repo.GetConnector(r.Context(), orgID, connectorID)

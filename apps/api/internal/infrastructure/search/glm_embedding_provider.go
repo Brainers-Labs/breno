@@ -8,15 +8,34 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"sync"
 	"time"
 )
 
 type GLMEmbeddingProvider struct {
+	mu      sync.RWMutex
 	apiKey  string
 	baseURL string
 	model   string
 	client  *http.Client
 }
+
+// SetCredentials swaps the embedding API key (and optional base URL) at runtime
+// so the Settings AI panel can enable real retrieval without a restart. Empty
+// fields are left unchanged.
+func (p *GLMEmbeddingProvider) SetCredentials(apiKey, baseURL string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if apiKey != "" {
+		p.apiKey = apiKey
+	}
+	if baseURL != "" {
+		p.baseURL = baseURL
+	}
+}
+
+func (p *GLMEmbeddingProvider) key() string  { p.mu.RLock(); defer p.mu.RUnlock(); return p.apiKey }
+func (p *GLMEmbeddingProvider) base() string { p.mu.RLock(); defer p.mu.RUnlock(); return p.baseURL }
 
 func NewGLMEmbeddingProvider(apiKey, baseURL string) *GLMEmbeddingProvider {
 	if baseURL == "" {
@@ -54,7 +73,7 @@ type embeddingResponse struct {
 }
 
 func (p *GLMEmbeddingProvider) GenerateEmbedding(ctx context.Context, text string) ([]float64, error) {
-	if p.apiKey == "" {
+	if p.key() == "" {
 		return nil, fmt.Errorf("GLM API Key is empty")
 	}
 
@@ -67,12 +86,12 @@ func (p *GLMEmbeddingProvider) GenerateEmbedding(ctx context.Context, text strin
 		return nil, fmt.Errorf("failed to marshal request: %w", err)
 	}
 
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, p.baseURL+"/embeddings", bytes.NewReader(payload))
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, p.base()+"/embeddings", bytes.NewReader(payload))
 	if err != nil {
 		return nil, err
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("Authorization", "Bearer "+p.apiKey)
+	httpReq.Header.Set("Authorization", "Bearer "+p.key())
 
 	resp, err := p.client.Do(httpReq)
 	if err != nil {

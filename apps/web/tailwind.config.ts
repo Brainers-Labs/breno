@@ -59,6 +59,7 @@ const config: Config = {
         btn: "14px", // Buttons spec
       },
       spacing: {
+        "4.5": "1.125rem", // 18px — button md horizontal padding (12/18/24 size scale)
         grid1: "4px",   // Spacing scale base
         grid2: "8px",   // Double spacing
         grid3: "12px",  // Triple spacing
