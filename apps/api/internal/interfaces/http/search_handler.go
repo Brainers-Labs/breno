@@ -215,6 +215,10 @@ func (h *SearchHandler) Query(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sq.OrgID = orgID
+	// ADR-010: bind the authenticated identity so members can retrieve from
+	// restricted spaces they belong to (without it the predicate correctly
+	// fail-closes to commons + open spaces only).
+	sq.UserID = userIDFromRequest(r)
 	if req.Mode != "" {
 		sq.SearchMode = req.Mode
 	}
