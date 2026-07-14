@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { UserPlus, Mail, Lock, Share2, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { useAuth } from '@/contexts/auth-context';
 
 export default function RegisterPage() {
   const [name, setName] = useState('');
@@ -16,6 +17,7 @@ export default function RegisterPage() {
   const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(false);
   const router = useRouter();
+  const { register } = useAuth();
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -36,18 +38,12 @@ export default function RegisterPage() {
     setSuccess('');
 
     try {
-      const response = await fetch('/api/auth/register', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, email, password }),
-      });
-      const data = await response.json();
-
-      if (response.ok && data.success) {
-        setSuccess('Account created successfully! Redirecting to login...');
-        setTimeout(() => router.push('/login'), 2000);
+      const result = await register(name, email, password);
+      if (result.success) {
+        setSuccess('Account created successfully! Taking you to your workspace...');
+        router.push('/dashboard');
       } else {
-        setError(data.error?.message || 'Registration failed. Please try again.');
+        setError(result.error || 'Registration failed. Please try again.');
       }
     } catch {
       setError('A network error occurred.');
@@ -62,14 +58,14 @@ export default function RegisterPage() {
         <div className="h-12 w-12 rounded-sm bg-indigo-600 flex items-center justify-center text-white mb-3 shadow-md">
           <Share2 size={24} />
         </div>
-        <h2 className="text-lg font-bold tracking-tight text-slate-200 leading-tight">Create Account</h2>
+        <h2 className="text-lg font-bold tracking-tight text-slate-900 leading-tight">Create Account</h2>
         <p className="text-xs text-slate-500 mt-1">
           Register for Company Brain
         </p>
       </div>
 
       {error && (
-        <div className="flex items-center gap-2 p-3 rounded-lg border border-rose-500/30 bg-rose-500/10 text-xs text-rose-400">
+        <div className="flex items-center gap-2 p-3 rounded-lg border border-rose-200 bg-rose-50 text-xs text-rose-600">
           <AlertCircle size={14} />
           <span>{error}</span>
         </div>
@@ -133,7 +129,7 @@ export default function RegisterPage() {
 
       <p className="text-xs text-center text-slate-500">
         Already have an account?{' '}
-        <Link href="/login" className="text-indigo-400 hover:text-indigo-300 font-semibold">
+        <Link href="/login" className="text-indigo-600 hover:text-indigo-700 font-semibold">
           Sign In
         </Link>
       </p>

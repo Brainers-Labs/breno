@@ -14,6 +14,7 @@ type AIEntity struct {
 	ConfidenceScore float64   `json:"confidence_score"` // 0.0–1.0
 	SourceText      string    `json:"source_text"`      // verbatim supporting quote
 	ChunkID         string    `json:"chunk_id"`
-	Metadata        string    `json:"metadata"` // JSON string
+	Metadata        string    `json:"metadata"`               // JSON string
+	CanonicalID     string    `json:"canonical_id,omitempty"` // canonical_entities.id (035); empty = unresolved
 	CreatedAt       time.Time `json:"created_at"`
 }

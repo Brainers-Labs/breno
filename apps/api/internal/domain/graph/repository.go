@@ -18,6 +18,14 @@ type Repository interface {
 	GetNodeEvidence(ctx context.Context, id string) ([]*Evidence, error)
 	Search(ctx context.Context, query string, types []string, limit, offset int) ([]*Entity, error)
 	GetStatistics(ctx context.Context) (*Statistics, error)
+	// GetKnowledgeFreshness returns the fraction (0..1) of the org's entities
+	// updated within the freshness window, computed from entity updated_at
+	// timestamps. Empty orgs return 0. Used by the graph health score so
+	// freshness reflects real recency rather than a hardcoded constant.
+	GetKnowledgeFreshness(ctx context.Context) (float64, error)
+	// GetEntityTypeDistribution returns the org's entity counts grouped by
+	// type, highest first. Powers the dashboard's entity-distribution chart.
+	GetEntityTypeDistribution(ctx context.Context) ([]EntityTypeCount, error)
 	GetSubgraph(ctx context.Context, rootID string, depth int) ([]*Entity, []*Relationship, error)
 
 	// G7 Organizational Digital Twin
@@ -32,6 +40,10 @@ type Repository interface {
 	GetMetricsCache(ctx context.Context, orgID string) ([]*NodeMetric, error)
 	SaveHealthScore(ctx context.Context, score *GraphHealthScore) error
 	GetLatestHealthScore(ctx context.Context, orgID string) (*GraphHealthScore, error)
+	// GetHealthScoreHistory returns the org's most recent health scores in
+	// chronological (oldest-first) order, capped at limit. Powers the
+	// dashboard's knowledge-health trend chart.
+	GetHealthScoreHistory(ctx context.Context, orgID string, limit int) ([]*GraphHealthScore, error)
 
 	// Graph algorithms (degree, PageRank, betweenness, communities) computed
 	// in Go over the exported org-scoped entity graph — see
@@ -45,6 +57,12 @@ type ProjectionVersion struct {
 	ModelVersion    string    `json:"model_version"`
 	PromptVersion   string    `json:"prompt_version"`
 	Timestamp       time.Time `json:"timestamp"`
+}
+
+// EntityTypeCount is the number of entities of a given type within an org.
+type EntityTypeCount struct {
+	Type  string `json:"type"`
+	Count int64  `json:"count"`
 }
 
 type Statistics struct {

@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: BrainersOS API
+  title: SynaX API
   description: >-
     Enterprise Intelligence Operating System API. All /api/v1 endpoints except
     the health, metrics, auth, and webhook routes require a Bearer JWT and are
@@ -237,6 +237,30 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/AnswerData" }
+  /search/ask/stream:
+    get:
+      tags: [search]
+      summary: Ask with streamed generation (SSE; flag-gated)
+      description: >
+        Server-sent events variant of /search/ask, gated by the org-scoped
+        streaming_answers feature flag (403 when disabled). Emits `chunk`
+        events ({"text"}) as the model generates, then one `done` event
+        carrying the same AnswerData as the blocking endpoint — produced
+        after the grounding audit, so the final payload is trust-gated
+        identically.
+      parameters:
+        - name: question
+          in: query
+          required: true
+          schema: { type: string }
+        - name: mode
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: text/event-stream of chunk events then a done event
+        "403":
+          description: streaming_answers flag disabled for this organization
   /search/query:
     post:
       tags: [search]
@@ -363,6 +387,42 @@ paths:
     get: { tags: [mcp], summary: "MCP server transport (SSE/stdio)", responses: { "200": { description: OK } } }
   /connectors:
     get: { tags: [connectors], summary: "Connector framework (see sub-routes)", responses: { "200": { description: OK } } }
+  /connectors/{id}/credentials:
+    post:
+      tags: [connectors]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Save credentials for a connector"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [auth_type, payload]
+              properties:
+                auth_type: { type: string }
+                payload: { type: string }
+      responses:
+        "200": { description: Saved }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /hygiene/run:
+    post: { tags: [admin], summary: "Run a knowledge pruning pass for the org (P8; org admins)", responses: { "200": { description: Pruning report } } }
+  /spaces:
+    get: { tags: [spaces], summary: "List knowledge spaces with the caller's role (ADR-010)", responses: { "200": { description: Spaces } } }
+    post: { tags: [spaces], summary: "Create a knowledge space (creator becomes owner)", responses: { "201": { description: Created } } }
+  /spaces/{id}/members:
+    get: { tags: [spaces], parameters: [{ $ref: "#/components/parameters/PathId" }], summary: "List space members", responses: { "200": { description: Members } } }
+    post: { tags: [spaces], parameters: [{ $ref: "#/components/parameters/PathId" }], summary: "Add or update a member (owners and org admins)", responses: { "200": { description: Member upserted } } }
+  /spaces/{id}/members/{user_id}:
+    delete: { tags: [spaces], parameters: [{ $ref: "#/components/parameters/PathId" }], summary: "Remove a member", responses: { "200": { description: Removed } } }
+  /documents/{id}/space:
+    put: { tags: [spaces], parameters: [{ $ref: "#/components/parameters/PathId" }], summary: "Assign a document to a space (empty space_id = org commons)", responses: { "200": { description: Assigned } } }
+  /documents/{id}/shares:
+    get: { tags: [spaces], parameters: [{ $ref: "#/components/parameters/PathId" }], summary: "List a document's per-user shares (6.4)", responses: { "200": { description: Shares } } }
+    post: { tags: [spaces], parameters: [{ $ref: "#/components/parameters/PathId" }], summary: "Grant a user read on a document", responses: { "201": { description: Shared } } }
+  /documents/{id}/shares/{share_id}:
+    delete: { tags: [spaces], parameters: [{ $ref: "#/components/parameters/PathId" }], summary: "Revoke a share", responses: { "200": { description: Revoked } } }
 
   /users:
     get: { tags: [admin], summary: List users, responses: { "200": { description: Users } } }

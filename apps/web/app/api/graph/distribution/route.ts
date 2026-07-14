@@ -1,0 +1,20 @@
+import { NextRequest, NextResponse } from 'next/server';
+
+import { backendUrl, authHeaders } from '@/lib/server/backend';
+
+// Proxies the org's entity counts grouped by type, for the dashboard's
+// entity-distribution chart.
+export async function GET(request: NextRequest) {
+  try {
+    const response = await fetch(backendUrl('/graph/distribution'), {
+      headers: authHeaders(request),
+    });
+    const data = await response.json();
+    return NextResponse.json(data, { status: response.status });
+  } catch {
+    return NextResponse.json(
+      { success: false, error: { code: 'PROXY_ERROR', message: 'Failed to fetch entity distribution' } },
+      { status: 502 }
+    );
+  }
+}

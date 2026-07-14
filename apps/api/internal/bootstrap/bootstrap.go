@@ -18,12 +18,14 @@ import (
 	"company-brain/api/internal/ai/chunking"
 	aiProviders "company-brain/api/internal/ai/providers"
 	"company-brain/api/internal/ai/providers/anthropic"
-	"company-brain/api/internal/ai/providers/glm"
+	"company-brain/api/internal/ai/providers/qwen"
 	"company-brain/api/internal/apidocs"
 	appGraph "company-brain/api/internal/application/graph"
+	appHygiene "company-brain/api/internal/application/hygiene"
 	"company-brain/api/internal/application/platform"
 	"company-brain/api/internal/application/search"
 	"company-brain/api/internal/application/services"
+	appSpaces "company-brain/api/internal/application/spaces"
 	"company-brain/api/internal/cluster"
 	"company-brain/api/internal/compliance"
 	"company-brain/api/internal/config"
@@ -135,19 +137,20 @@ func Run() {
 		log,
 	)
 
-	// 8. Initialize AI provider(s) with routing + failover (H3.4). GLM is
-	// primary; if ANTHROPIC_API_KEY is set, Claude is registered as a
-	// fallback so a GLM outage does not take down generation.
-	glmProvider := glm.New(glm.Config{
+	// 8. Initialize AI provider(s) with routing + failover (H3.4). Qwen
+	// (Alibaba DashScope, OpenAI-compatible) is primary; if ANTHROPIC_API_KEY
+	// is set, Claude is registered as a fallback so a Qwen outage does not
+	// take down generation. cfg.AI is populated from QWEN_* (GLM_* fallback).
+	primaryLLM := qwen.New(qwen.Config{
 		APIKey:  cfg.AI.APIKey,
 		BaseURL: cfg.AI.APIBase,
 		Model:   cfg.AI.ModelName,
 	})
-	var modelProvider aiProviders.ModelProvider = glmProvider
+	var modelProvider aiProviders.ModelProvider = primaryLLM
 	if anthropicKey := os.Getenv("ANTHROPIC_API_KEY"); anthropicKey != "" {
 		claude := anthropic.New(anthropic.Config{APIKey: anthropicKey, Model: os.Getenv("ANTHROPIC_MODEL")})
-		modelProvider = aiProviders.NewRoutingProvider(log, glmProvider, claude)
-		log.Info("AI generation routing enabled", slog.String("primary", glmProvider.Name()), slog.String("fallback", claude.Name()))
+		modelProvider = aiProviders.NewRoutingProvider(log, primaryLLM, claude)
+		log.Info("AI generation routing enabled", slog.String("primary", primaryLLM.Name()), slog.String("fallback", claude.Name()))
 	}
 
 	// 9. Initialize Document Chunker
@@ -179,7 +182,6 @@ func Run() {
 	// (H2.6), which is what makes replicas > 1 correct.
 	leaderElector := cluster.NewLeader(container.PG.Pool)
 	featureFlags := featureflags.NewService(container.PG.Pool)
-	_ = featureFlags // available to gate progressive-delivery features (H5.3)
 	aiWorker := services.NewAIWorkerService(aiPipeline, log)
 	aiWorker.SetLeader(leaderElector)
 	workerCtx := context.Background()
@@ -201,7 +203,7 @@ func Run() {
 	if usingMockEmbeddings {
 		// Loud banner (H3.4): mock embeddings return random vectors, so
 		// semantic search results are meaningless. Never run this in prod.
-		log.Warn("⚠️  MOCK EMBEDDINGS ACTIVE — semantic search returns random vectors; set GLM_API_KEY for real retrieval")
+		log.Warn("⚠️  MOCK EMBEDDINGS ACTIVE — semantic search returns random vectors; set QWEN_API_KEY for real retrieval")
 		if cfg.App.Env == "production" {
 			log.Error("Critical: mock embeddings in production is not permitted")
 			os.Exit(1)
@@ -209,15 +211,22 @@ func Run() {
 	}
 	similarityProvider := postgresSearch.NewPostgresSimilarityProvider(container.PG)
 
+	// Wire embedding indexing into the AI pipeline (stage 13c): without this,
+	// extracted documents are never embedded and semantic retrieval finds
+	// nothing — Ask Brain degrades to lexical/graph matches only.
+	embeddingSvc := search.NewEmbeddingService(postgresSearch.NewPostgresSearchRepository(container.PG), embedder)
+	aiPipeline.SetEvidenceIndexer(embeddingSvc)
+
 	// 11d. Initialize Retrievers
 	keywordRetriever := search.NewKeywordRetriever(container.PG)
 	semanticRetriever := search.NewSemanticRetriever(embedder, similarityProvider)
 	graphRetriever := search.NewGraphRetriever(repos.GraphRepo)
 	metadataRetriever := search.NewMetadataRetriever(container.PG)
 	hybridRetriever := search.NewHybridRetriever(keywordRetriever, semanticRetriever, graphRetriever, metadataRetriever)
+	hybridRetriever.SetLogger(log)
 
 	// 11e. Initialize Trust Subsystem & Observability
-	trustEngine := trust.NewTrustEngine(container.PG, glmProvider, log)
+	trustEngine := trust.NewTrustEngine(container.PG, primaryLLM, log)
 	// Independent grounding auditor (H3.3): when Claude is configured, grade
 	// grounding with a different model than the one that generated the answer.
 	if anthropicKey := os.Getenv("ANTHROPIC_API_KEY"); anthropicKey != "" {
@@ -258,6 +267,16 @@ func Run() {
 		repos.JobRepo,
 		log,
 	)
+	// Knowledge spaces + per-object sharing (ADR-010): document reads and the
+	// retrieval arms apply the space predicate; the pipeline stays org-wide.
+	spacesSvc := appSpaces.NewService(container.PG, log)
+	documentHandler.SetSpaces(spacesSvc)
+	spacesHandler := dochttp.NewSpacesHandler(spacesSvc)
+
+	// Knowledge pruning (P8): daily sweep + on-demand admin endpoint.
+	hygieneSvc := appHygiene.NewService(container.PG, log)
+	hygieneSvc.StartScheduler(workerCtx, 24*time.Hour)
+	hygieneHandler := dochttp.NewHygieneHandler(hygieneSvc)
 	processingHandler := dochttp.NewProcessingHandler(
 		aiPipeline,
 		repos.JobRepo,
@@ -279,7 +298,11 @@ func Run() {
 		queryAnalyzer,
 		repos.SearchRepo,
 	)
+	// Streaming answers ship dark: the streaming_answers flag fails closed
+	// until enabled per org (H5.3 progressive delivery).
+	searchHandler.SetFlags(featureFlags)
 	trustHandler := dochttp.NewTrustHandler(trustEngine)
+	decisionsHandler := dochttp.NewDecisionsHandler(container.PG)
 
 	// G8 Initialize Event-Driven Enterprise Nervous System
 	eventBus := events.NewAsynchronousEventBus(container.PG.Pool, log)
@@ -359,6 +382,22 @@ func Run() {
 
 	connectorEngine := connApp.NewSyncEngine(connectorRegistry, connectorRepo, connectorBus, log)
 	connectorEngine.SetMeter(meterSvc)
+	// Feed synced connector content into the ingestion pipeline — this is the
+	// Provider → Normalization → AcquisitionRequest → pipeline path; without
+	// it, synced items are counted and dropped.
+	connectorEngine.SetContentSink(services.NewConnectorContentSink(ingestionSvc))
+
+	// Canonical entity resolution (035): stage 12 maps mentions onto canonical
+	// identities (exact → alias → trigram; ambiguous pairs go to the human
+	// merge queue) so the graph stops fragmenting into surface forms.
+	entityResolver := appGraph.NewEntityResolver(container.PG, log)
+	aiPipeline.SetEntityResolver(entityResolver)
+
+	// Temporal point-in-time queries (036) read the Postgres edge store.
+	graphHandler.SetRelationshipRepo(repos.AIRelationRepo)
+	graphHandler.SetMergeService(appGraph.NewMergeService(container.PG, log))
+	// P4.5: co-occurrence relationship proposals + embedding merge candidates.
+	graphHandler.SetDiscoveryService(appGraph.NewDiscoveryService(container.PG, embedder, log))
 	connectorScheduler := connSched.NewScheduler(connectorEngine, connectorRepo, log)
 	connectorScheduler.SetLeader(leaderElector) // leader-only sync dispatch (H2.6)
 	webhookCtl := connWebhooks.NewWebhookController(connectorRegistry, connectorRepo, connectorBus, log)
@@ -371,10 +410,31 @@ func Run() {
 	memorySubscriber := events.NewMemoryEventSubscriber(memoryEngine, eventBus, log)
 	memorySubscriber.Start(context.Background())
 
+	// P3.4: expiring working memories are LLM-compressed into long-term
+	// digests during consolidation instead of vanishing at TTL.
+	memoryEngine.SetSummarizer(&providerSummarizer{provider: modelProvider})
+	// 039: semantic memory recall — values embedded on observe.
+	memoryEngine.SetEmbedder(embedder)
 	memoryWorkerPool := memoryApp.NewWorkerPool(memoryEngine, log)
 	memoryWorkerPool.Start()
 	defer memoryWorkerPool.Stop()
 	memoryHandler := memoryHttp.NewMemoryHandler(memoryEngine)
+
+	// P3.1: memory-aware context assembly on the answer path, flag-gated per
+	// org (context_orchestrator) so G3 can A/B it with everything else equal.
+	// P4: user feedback on answers reinforces/demotes the answer's memory,
+	// and corrections become durable authoritative knowledge.
+	learningSvc := search.NewLearningService(container.PG, memoryEngine, log)
+	learningSvc.SetConflictLogger(trustEngine)
+	searchHandler.SetLearningService(learningSvc)
+	trustHandler.SetLearningService(learningSvc)
+
+	// P4.1: pre-delivery verifier loop (critic_loop flag).
+	answerSvc.SetCritic(search.NewCriticService(modelProvider, featureFlags, log))
+
+	contextOrchestrator := search.NewContextOrchestrator(memoryEngine, featureFlags, log)
+	contextOrchestrator.SetGraphSource(search.NewResolverGraphSource(entityResolver, appGraph.NewGraphReasoner(container.PG, log)))
+	answerSvc.SetContextOrchestrator(contextOrchestrator)
 
 	// Initialize MCP Subsystem
 	mcpReg := mcpRegistry.NewToolRegistry()
@@ -406,6 +466,13 @@ func Run() {
 	policyPEP := policyEnforcement.NewPEP(policyPAP, policyPDP, container.PG.Pool)
 	policyHandler := policyHttp.NewPolicyHandler(policyPAP)
 
+	// Feed the graph health score's decision_confidence and compliance_rate
+	// sub-metrics from their real sources (trust engine + governance) now that
+	// both exist. twinSvc is a pointer already held by the graph handler, so
+	// these setters take effect there too.
+	twinSvc.SetDecisionConfidenceSource(trustEngine)
+	twinSvc.SetComplianceSource(policyPEP)
+
 	// Initialize Agent Runtime Subsystem
 	agentRepo := agentInfra.NewPostgresAgentRepository(container.PG.Pool)
 	agentRegistry := agentApp.NewAgentRegistry()
@@ -414,6 +481,15 @@ func Run() {
 	agentRegistry.Register(agentAgents.NewSearchAgent())
 	agentRegistry.Register(agentAgents.NewComplianceAgent())
 	agentRegistry.Register(agentAgents.NewConnectorAgent())
+	// P5.1: the flagship digest workflow's named roles — real agents, real
+	// data (Researcher reads the live knowledge base; Writer/Critic use the
+	// LLM; Publisher feeds the digest back into the ingestion pipeline;
+	// Memory records the execution into the procedural tier).
+	agentRegistry.Register(agentAgents.NewDigestResearcherAgent(container.PG))
+	agentRegistry.Register(agentAgents.NewDigestWriterAgent(modelProvider))
+	agentRegistry.Register(agentAgents.NewDigestCriticAgent(modelProvider))
+	agentRegistry.Register(agentAgents.NewDigestPublisherAgent(services.NewConnectorContentSink(ingestionSvc)))
+	agentRegistry.Register(agentAgents.NewDigestMemoryAgent(memoryEngine))
 	workflowEngine := agentApp.NewWorkflowEngine(agentRepo, agentRegistry, memoryEngine)
 	workflowEngine.SetMeter(meterSvc)
 	// Governance is mandatory: every workflow step clears the PEP before its
@@ -585,7 +661,7 @@ func Run() {
 		r.Group(func(r chi.Router) {
 			r.Use(authMiddleware.Authenticate)
 			r.Use(rateLimiter.Limit)
-			r.Use(authMiddleware.RequirePermission("system", "manage"))
+			r.Use(authMiddleware.RequirePermission("governance", "manage"))
 			r.Route("/governance/policies", func(r chi.Router) {
 				policyHandler.RegisterRoutes(r)
 			})
@@ -608,6 +684,25 @@ func Run() {
 				r.Get("/{id}/status", documentHandler.GetDocumentStatus)
 				r.Get("/{id}/analysis", processingHandler.GetDocumentAnalysis)
 				r.Delete("/{id}", documentHandler.DeleteDocument)
+				// ADR-010: space assignment + per-object sharing
+				r.Put("/{id}/space", spacesHandler.AssignDocument)
+				r.Post("/{id}/shares", spacesHandler.ShareDocument)
+				r.Get("/{id}/shares", spacesHandler.ListShares)
+				r.Delete("/{id}/shares/{share_id}", spacesHandler.RevokeShare)
+			})
+
+			// Knowledge pruning (P8) — admin-triggered pass for the org
+			r.Route("/hygiene", func(r chi.Router) {
+				r.Post("/run", hygieneHandler.Run)
+			})
+
+			// Knowledge spaces (ADR-010, blueprint 6.1)
+			r.Route("/spaces", func(r chi.Router) {
+				r.Post("/", spacesHandler.CreateSpace)
+				r.Get("/", spacesHandler.ListSpaces)
+				r.Post("/{id}/members", spacesHandler.AddMember)
+				r.Get("/{id}/members", spacesHandler.ListMembers)
+				r.Delete("/{id}/members/{user_id}", spacesHandler.RemoveMember)
 			})
 
 			// Processing — AI pipeline control
@@ -632,19 +727,29 @@ func Run() {
 				r.Get("/node/{id}/evidence", graphHandler.GetNodeEvidence)
 				r.Post("/search", graphHandler.Search)
 				r.Get("/statistics", graphHandler.GetStatistics)
+				r.Get("/distribution", graphHandler.GetEntityDistribution)
 				r.Get("/subgraph", graphHandler.GetSubgraph)
 				r.Get("/diff", graphHandler.GetGraphDiff)
 				r.Get("/blast-radius/{id}", graphHandler.GetBlastRadius)
 				r.Get("/gds/metrics", graphHandler.GetGDSRunMetrics)
 				r.Get("/health", graphHandler.GetGraphHealth)
+				r.Get("/health/history", graphHandler.GetGraphHealthHistory)
 				r.Post("/query", graphHandler.QuerySemanticGraph)
 				r.Get("/path", graphHandler.GetNodePath)
 				r.Get("/timeline/{id}", graphHandler.GetTemporalTimeline)
+				r.Get("/relationships/as-of", graphHandler.GetRelationshipsAsOf)
+				r.Get("/merge-candidates", graphHandler.ListMergeCandidates)
+				r.Post("/merge-candidates/{id}/{decision}", graphHandler.DecideMergeCandidate)
+				r.Post("/discovery/run", graphHandler.RunDiscovery)
+				r.Get("/relationship-candidates", graphHandler.ListRelationshipCandidates)
+				r.Get("/decisions/summary", decisionsHandler.Summary)
+				r.Post("/relationship-candidates/{id}/{decision}", graphHandler.DecideRelationshipCandidate)
 			})
 
 			// Search — Semantic Search & RAG Retrieval
 			r.Route("/search", func(r chi.Router) {
 				r.Post("/ask", searchHandler.Ask)
+				r.Get("/ask/stream", searchHandler.AskStream)
 				r.Post("/query", searchHandler.Query)
 				r.Post("/feedback", searchHandler.Feedback)
 				r.Get("/history", searchHandler.History)
@@ -663,6 +768,8 @@ func Run() {
 				r.Get("/explain/{id}", trustHandler.GetExplain)
 				r.Get("/alerts", trustHandler.GetAlerts)
 				r.Post("/conflicts/{id}/resolve", trustHandler.ResolveConflict)
+				r.Post("/comments", trustHandler.AddComment)
+				r.Get("/comments", trustHandler.ListComments)
 				r.Get("/metrics", trustHandler.GetMetrics)
 			})
 
@@ -739,6 +846,7 @@ func Run() {
 				r.Post("/{id}/sync", connectorHandler.TriggerSync)
 				r.Post("/{id}/disconnect", connectorHandler.Disconnect)
 				r.Post("/{id}/test", connectorHandler.TestConnection)
+				r.Post("/{id}/credentials", connectorHandler.SaveCredential)
 				r.Get("/{id}/logs", connectorHandler.GetLogs)
 				r.Get("/{id}/health", connectorHandler.GetHealth)
 				r.Get("/{id}/metrics", connectorHandler.GetMetrics)

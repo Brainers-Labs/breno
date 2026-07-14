@@ -581,6 +581,83 @@ func (r *Neo4jRepository) GetStatistics(ctx context.Context) (*graph.Statistics,
 	return stats, err
 }
 
+// freshnessWindowDays bounds how recently an entity must have been updated to
+// count as "fresh" for the graph health score.
+const freshnessWindowDays = 90
+
+func (r *Neo4jRepository) GetKnowledgeFreshness(ctx context.Context) (float64, error) {
+	orgID, err := orgScope(ctx)
+	if err != nil {
+		return 0, err
+	}
+	session := r.client.Driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeRead})
+	defer session.Close(ctx)
+
+	res, err := session.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
+		// Fraction of entities whose updated_at falls within the freshness
+		// window. Entities missing updated_at are treated as stale (excluded
+		// from the recent count). An org with no entities returns 0.
+		result, runErr := tx.Run(ctx, `
+			MATCH (e:Entity) WHERE e.org_id = $org_id
+			WITH count(e) AS total,
+			     count(CASE WHEN e.updated_at >= datetime() - duration({days: $window}) THEN 1 END) AS recent
+			RETURN CASE WHEN total = 0 THEN 0.0 ELSE toFloat(recent) / total END AS freshness
+		`, map[string]interface{}{"org_id": orgID, "window": freshnessWindowDays})
+		if runErr != nil {
+			return 0.0, runErr
+		}
+		if result.Next(ctx) {
+			if val, ok := result.Record().Get("freshness"); ok {
+				if f, ok := val.(float64); ok {
+					return f, nil
+				}
+			}
+		}
+		return 0.0, nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return res.(float64), nil
+}
+
+func (r *Neo4jRepository) GetEntityTypeDistribution(ctx context.Context) ([]graph.EntityTypeCount, error) {
+	orgID, err := orgScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	session := r.client.Driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeRead})
+	defer session.Close(ctx)
+
+	res, err := session.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
+		result, runErr := tx.Run(ctx, `
+			MATCH (e:Entity) WHERE e.org_id = $org_id
+			RETURN coalesce(e.type, 'unknown') AS type, count(e) AS count
+			ORDER BY count DESC
+		`, map[string]interface{}{"org_id": orgID})
+		if runErr != nil {
+			return nil, runErr
+		}
+		var counts []graph.EntityTypeCount
+		for result.Next(ctx) {
+			rec := result.Record()
+			typeVal, _ := rec.Get("type")
+			countVal, _ := rec.Get("count")
+			t, _ := typeVal.(string)
+			c, _ := countVal.(int64)
+			if t == "" {
+				t = "unknown"
+			}
+			counts = append(counts, graph.EntityTypeCount{Type: t, Count: c})
+		}
+		return counts, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.([]graph.EntityTypeCount), nil
+}
+
 func (r *Neo4jRepository) GetSubgraph(ctx context.Context, rootID string, depth int) ([]*graph.Entity, []*graph.Relationship, error) {
 	orgID, err := orgScope(ctx)
 	if err != nil {
@@ -1142,4 +1219,39 @@ func (r *Neo4jRepository) GetLatestHealthScore(ctx context.Context, orgID string
 		return nil, err
 	}
 	return &score, nil
+}
+
+func (r *Neo4jRepository) GetHealthScoreHistory(ctx context.Context, orgID string, limit int) ([]*graph.GraphHealthScore, error) {
+	if r.pgPool == nil {
+		return nil, nil
+	}
+	if limit <= 0 {
+		limit = 30
+	}
+	// Take the most recent `limit` rows, then return them oldest-first so the
+	// trend chart reads left-to-right in time.
+	rows, err := r.pgPool.Query(ctx, `
+		SELECT id, org_id, knowledge_density, doc_coverage, freshness, decision_confidence, compliance_rate, overall_score, calculated_at
+		FROM (
+			SELECT id, org_id, knowledge_density, doc_coverage, freshness, decision_confidence, compliance_rate, overall_score, calculated_at
+			FROM graph_health_scores
+			WHERE org_id = $1
+			ORDER BY calculated_at DESC
+			LIMIT $2
+		) recent
+		ORDER BY calculated_at ASC`, orgID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var history []*graph.GraphHealthScore
+	for rows.Next() {
+		var s graph.GraphHealthScore
+		if err := rows.Scan(&s.ID, &s.OrgID, &s.KnowledgeDensity, &s.DocCoverage, &s.Freshness, &s.DecisionConfidence, &s.ComplianceRate, &s.OverallScore, &s.CalculatedAt); err != nil {
+			return nil, err
+		}
+		history = append(history, &s)
+	}
+	return history, rows.Err()
 }

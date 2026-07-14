@@ -144,6 +144,24 @@ func (r *PostgresMemoryRepository) ListRecords(ctx context.Context, orgID uuid.U
 	return records, nil
 }
 
+func (r *PostgresMemoryRepository) ListOrgIDs(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := r.db.Query(ctx, "SELECT DISTINCT org_id FROM memory_records")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var orgIDs []uuid.UUID
+	for rows.Next() {
+		var orgID uuid.UUID
+		if errScan := rows.Scan(&orgID); errScan != nil {
+			return nil, errScan
+		}
+		orgIDs = append(orgIDs, orgID)
+	}
+	return orgIDs, rows.Err()
+}
+
 // ─── Decisions ────────────────────────────────────────────────────────────────
 
 func (r *PostgresMemoryRepository) SaveDecision(ctx context.Context, d *domain.DecisionMemory) error {

@@ -14,15 +14,30 @@ import (
 	"github.com/google/uuid"
 )
 
-// MockAgent implements domain.Agent
+// MockAgent implements domain.Agent. It records the goal of every Execute
+// call so tests can assert exactly-once, dependency-ordered execution.
 type MockAgent struct {
 	name string
 	role string
+
+	mu       sync.Mutex
+	executed []string
 }
 
 func (a *MockAgent) Name() string { return a.name }
 func (a *MockAgent) Role() string { return a.role }
+
+// Executions returns the goals passed to Execute, in call order.
+func (a *MockAgent) Executions() []string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return append([]string(nil), a.executed...)
+}
+
 func (a *MockAgent) Execute(ctx context.Context, task *domain.Task) (*domain.TaskResult, error) {
+	a.mu.Lock()
+	a.executed = append(a.executed, task.Goal)
+	a.mu.Unlock()
 	if task.Goal == "fail" {
 		return nil, errors.New("mock execution failure")
 	}
@@ -34,14 +49,25 @@ func (a *MockAgent) Execute(ctx context.Context, task *domain.Task) (*domain.Tas
 	}, nil
 }
 
-// MockRepo implements domain.Repository
+// MockRepo implements domain.Repository. Runs and steps live in their own
+// maps (an earlier version packed both into the tasks map, which dropped
+// RunID and DependsOn — so the DAG tests never exercised dependency order).
 type MockRepo struct {
 	mu    sync.RWMutex
 	tasks map[uuid.UUID]*domain.Task
+	runs  map[uuid.UUID]*domain.WorkflowRun
+	steps map[uuid.UUID]*domain.WorkflowStep
+	// definition is returned by GetVersionByID; tests may set it before
+	// SubmitRun. Defaults to a single-step noop workflow.
+	definition json.RawMessage
 }
 
 func NewMockRepo() *MockRepo {
-	return &MockRepo{tasks: make(map[uuid.UUID]*domain.Task)}
+	return &MockRepo{
+		tasks: make(map[uuid.UUID]*domain.Task),
+		runs:  make(map[uuid.UUID]*domain.WorkflowRun),
+		steps: make(map[uuid.UUID]*domain.WorkflowStep),
+	}
 }
 
 // SaveTask and GetTask store and return copies, matching the Postgres
@@ -130,6 +156,9 @@ func (r *MockMemoryRepo) ListSignals(ctx context.Context, orgID uuid.UUID, entit
 	return nil, nil
 }
 func (r *MockMemoryRepo) ApplyTimeDecay(ctx context.Context, halfLifeDays float64) error { return nil }
+func (r *MockMemoryRepo) ListOrgIDs(ctx context.Context) ([]uuid.UUID, error) {
+	return nil, nil
+}
 
 // blockingAgent never returns until released, so it pins a worker.
 type blockingAgent struct{ release chan struct{} }

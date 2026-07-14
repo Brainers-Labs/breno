@@ -2,6 +2,7 @@ package search
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -12,9 +13,21 @@ import (
 	domainTrust "company-brain/api/internal/domain/trust"
 	"company-brain/api/internal/observability/metrics"
 	"company-brain/api/internal/observability/tracing"
+	"company-brain/api/internal/shared/types"
 	appTrust "company-brain/api/internal/trust"
 	"github.com/google/uuid"
 )
+
+// jsonPayload marshals a trace payload; %v-formatted slices are not JSON
+// (["A" "B"] vs ["A","B"]) and silently fail the reasoning_trace insert on
+// every entity-bearing question — found by the P8 load ladder.
+func jsonPayload(v map[string]interface{}) string {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return "{}"
+	}
+	return string(b)
+}
 
 // auditWrite records the outcome of a compliance-relevant write (trust
 // trace, provenance, history, trust score). Previously these were fired
@@ -49,7 +62,17 @@ type AnswerService struct {
 	trustEngine  *appTrust.TrustEngine
 	telemetry    *appTrust.TelemetryCollector
 	meter        Meter
+	orchestrator *ContextOrchestrator // optional — P3 context orchestration (flag-gated)
+	critic       *CriticService       // optional — P4.1 verifier loop (flag-gated)
 }
+
+// SetCritic wires the pre-delivery verifier loop (P4.1, critic_loop flag).
+func (s *AnswerService) SetCritic(c *CriticService) { s.critic = c }
+
+// SetContextOrchestrator wires memory-aware context assembly (P3.1). The
+// orchestrator is flag-gated per org (context_orchestrator), so setting it
+// changes nothing until the flag is enabled — that separation is the G3 A/B.
+func (s *AnswerService) SetContextOrchestrator(o *ContextOrchestrator) { s.orchestrator = o }
 
 // SetMeter enables usage metering on the answer path.
 func (s *AnswerService) SetMeter(m Meter) { s.meter = m }
@@ -81,6 +104,20 @@ func NewAnswerService(
 }
 
 func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, mode string) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
+	return s.askPipeline(ctx, orgID, question, mode, nil)
+}
+
+// AskStream runs the identical RAG pipeline but delivers generation text
+// incrementally through onChunk as the model produces it. The trust gate is
+// unchanged: the grounding audit runs on the full answer after generation,
+// and the returned history entry — the final answer with any hallucination
+// warning and the real confidence — is only available once the audit
+// completes. Streaming changes delivery, not trust.
+func (s *AnswerService) AskStream(ctx context.Context, orgID string, question string, mode string, onChunk func(text string)) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
+	return s.askPipeline(ctx, orgID, question, mode, onChunk)
+}
+
+func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question string, mode string, onChunk func(text string)) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
 	startTime := time.Now()
 	historyID := uuid.New().String()
 
@@ -103,6 +140,12 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 		return nil, nil, err
 	}
 	sq.OrgID = orgID
+	// The requesting identity comes from the authenticated context, never the
+	// payload — retrievers bind it to the ADR-010 space predicate. Absent an
+	// identity (internal callers), retrieval sees commons + open spaces only.
+	if reqCtx := types.FromContext(ctx); reqCtx != nil && reqCtx.Identity != nil && reqCtx.Identity.UserID != uuid.Nil {
+		sq.UserID = reqCtx.Identity.UserID.String()
+	}
 	if mode != "" {
 		sq.SearchMode = mode
 	}
@@ -112,7 +155,7 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 		StepName:         "Query Analysis",
 		StepDescription:  fmt.Sprintf("Analyzed user query. Detected search mode: %s", sq.SearchMode),
 		InputPayload:     fmt.Sprintf(`{"question": %q}`, question),
-		OutputPayload:    fmt.Sprintf(`{"search_mode": %q, "entities": %v}`, sq.SearchMode, sq.Entities),
+		OutputPayload:    jsonPayload(map[string]interface{}{"search_mode": sq.SearchMode, "entities": sq.Entities}),
 		ConfidenceBounds: 0.95,
 	}))
 
@@ -132,7 +175,7 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 		HistoryID:        historyID,
 		StepName:         "Hybrid Retrieval",
 		StepDescription:  fmt.Sprintf("Retrieved %d candidates from semantic, keyword, and graph indexes", len(candidates)),
-		InputPayload:     fmt.Sprintf(`{"entities": %v}`, sq.Entities),
+		InputPayload:     jsonPayload(map[string]interface{}{"entities": sq.Entities}),
 		OutputPayload:    fmt.Sprintf(`{"candidate_count": %d}`, len(candidates)),
 		ConfidenceBounds: 0.90,
 	}))
@@ -158,6 +201,21 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 		ConfidenceBounds: 0.85,
 	}))
 
+	// 3.5. Orchestrated context sources (P3.1). Assembled BEFORE the
+	// evidence threshold: organizational memory is provenance-carrying
+	// knowledge, and a question answerable purely from memory ("what did I
+	// ask you earlier?") must not be refused just because document evidence
+	// is thin — the first G3 A/B showed the gate structurally blocked the
+	// orchestrator's primary use case.
+	memorySection := ""
+	memoryCount := 0
+	graphSection := ""
+	graphCount := 0
+	if s.orchestrator.Enabled(ctx, orgID) {
+		memorySection, memoryCount = s.orchestrator.MemorySection(ctx, orgID, question)
+		graphSection, graphCount = s.orchestrator.GraphSection(ctx, orgID, question)
+	}
+
 	// 4. Evidence-First retrieval threshold validation
 	var bestScore float64
 	for _, c := range ranked {
@@ -166,9 +224,20 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 		}
 	}
 
+	// Recalled memory counts toward answerability with a conservative score:
+	// grounded in prior evidence-backed answers, but one step removed from
+	// primary documents.
+	candidateCount := len(ranked)
+	if memoryCount > 0 {
+		candidateCount++
+		if bestScore < MemoryEvidenceScore {
+			bestScore = MemoryEvidenceScore
+		}
+	}
+
 	// Evidence-first: refuse rather than risk an ungrounded answer when the
 	// best candidate is too weak (guard shared with the eval harness, H3.2).
-	if !MeetsEvidenceThreshold(bestScore, len(ranked)) {
+	if !MeetsEvidenceThreshold(bestScore, candidateCount) {
 		entry := &search.SearchHistoryEntry{
 			ID:                   historyID,
 			OrgID:                orgID,
@@ -193,15 +262,39 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 		return entry, nil, nil
 	}
 
-	// 5. Build Context (3000 tokens limit)
+	// 5. Build Context under one explicit token budget (P3.1). When the
+	// orchestrator is enabled for the org, a bounded organizational-memory
+	// section joins the evidence; the evidence budget shrinks accordingly so
+	// the total window is unchanged (clean A/B against the flag-off path).
 	stageStart = time.Now()
 	buildCtx, buildSpan := tracing.Start(ctx, "rag.context")
-	contextText, includedChunks, err := s.contextBuild.BuildContext(buildCtx, orgID, ranked, 3000)
+	evidenceBudget := totalContextTokens
+	if memorySection != "" {
+		evidenceBudget -= memoryBudgetTokens
+	}
+	if graphSection != "" {
+		evidenceBudget -= graphBudgetTokens
+	}
+	contextText, includedChunks, err := s.contextBuild.BuildContext(buildCtx, orgID, ranked, evidenceBudget)
 	buildSpan.End()
 	metrics.ObserveRAGStage("context", time.Since(stageStart))
 	if err != nil {
 		metrics.CountRAGQuery("error")
 		return nil, nil, err
+	}
+	if graphSection != "" {
+		contextText = graphSection + "\n\n" + contextText
+	}
+	if memorySection != "" {
+		contextText = memorySection + "\n\n" + contextText
+		auditWrite("reasoning_trace", historyID, s.trustEngine.RecordReasoningTrace(ctx, &domainTrust.ReasoningTrace{
+			HistoryID:        historyID,
+			StepName:         "Memory Recall",
+			StepDescription:  fmt.Sprintf("Context orchestrator recalled %d organizational memories into the context window", memoryCount),
+			InputPayload:     fmt.Sprintf(`{"question": %q}`, question),
+			OutputPayload:    fmt.Sprintf(`{"memories": %d, "graph_entities": %d, "memory_budget_tokens": %d, "graph_budget_tokens": %d}`, memoryCount, graphCount, memoryBudgetTokens, graphBudgetTokens),
+			ConfidenceBounds: 0.80,
+		}))
 	}
 
 	// 6. Generate answer using AI model provider
@@ -217,7 +310,28 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 
 	stageStart = time.Now()
 	genCtx, genSpan := tracing.Start(ctx, "rag.generate")
-	aiResp, err := s.aiProvider.Generate(genCtx, aiReq)
+	var aiResp providers.GenerateResponse
+	if onChunk == nil {
+		aiResp, err = s.aiProvider.Generate(genCtx, aiReq)
+	} else {
+		// Streaming delivery: forward text increments to the caller while
+		// the full response assembles; providers without native streaming
+		// fall back to a single chunk.
+		var stream <-chan providers.StreamChunk
+		stream, err = providers.GenerateStreamOrFallback(genCtx, s.aiProvider, aiReq)
+		if err == nil {
+			for chunk := range stream {
+				if chunk.Done {
+					err = chunk.Err
+					aiResp = chunk.Response
+					break
+				}
+				if chunk.Text != "" {
+					onChunk(chunk.Text)
+				}
+			}
+		}
+	}
 	genSpan.End()
 	metrics.ObserveRAGStage("generate", time.Since(stageStart))
 	if err != nil {
@@ -236,9 +350,69 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 		ConfidenceBounds: bestScore,
 	}))
 
-	// 7. Trust Layer: Audit Grounding & Provenance
+	// 6.5. Critic/Verifier loop (P4.1, flag-gated): a second model pass
+	// checks the draft against the exact context the generator saw. A failed
+	// verdict triggers ONE guided regeneration with the critique injected.
+	// Non-streaming only — streamed text has already reached the client and
+	// cannot be unsaid; the post-hoc grounding audit still covers that path.
+	if onChunk == nil && s.critic.Enabled(ctx, orgID) {
+		fullContext := contextText
+		verdict := s.critic.Verify(ctx, question, fullContext, aiResp.Content)
+		auditWrite("reasoning_trace", historyID, s.trustEngine.RecordReasoningTrace(ctx, &domainTrust.ReasoningTrace{
+			HistoryID:        historyID,
+			StepName:         "Critic Verification",
+			StepDescription:  "Verifier model checked the draft answer against its context before delivery",
+			InputPayload:     `{}`,
+			OutputPayload:    fmt.Sprintf(`{"pass": %t, "critique": %q}`, verdict.Pass, verdict.Critique),
+			ConfidenceBounds: 0.85,
+		}))
+		if !verdict.Pass && strings.TrimSpace(verdict.Critique) != "" {
+			regenStart := time.Now()
+			regenResp, regenErr := s.aiProvider.Generate(ctx, providers.GenerateRequest{
+				SystemPrompt: systemPrompt,
+				UserPrompt:   s.critic.RegenerationPrompt(question, fullContext, verdict.Critique),
+				MaxTokens:    512,
+				Temperature:  0.2,
+			})
+			if regenErr == nil && strings.TrimSpace(regenResp.Content) != "" {
+				aiResp.Content = regenResp.Content
+				aiResp.TotalTokens += regenResp.TotalTokens
+				aiResp.OutputTokens += regenResp.OutputTokens
+				auditWrite("reasoning_trace", historyID, s.trustEngine.RecordReasoningTrace(ctx, &domainTrust.ReasoningTrace{
+					HistoryID:        historyID,
+					StepName:         "Critic Regeneration",
+					StepDescription:  "Draft failed verification; answer regenerated under the critic's constraints",
+					InputPayload:     fmt.Sprintf(`{"critique": %q}`, verdict.Critique),
+					OutputPayload:    fmt.Sprintf(`{"regen_ms": %d, "tokens": %d}`, time.Since(regenStart).Milliseconds(), regenResp.TotalTokens),
+					ConfidenceBounds: 0.85,
+				}))
+				metrics.CountRAGQuery("critic_regenerated")
+			}
+		}
+	}
+
+	// 7. Trust Layer: Audit Grounding & Provenance.
+	// The auditor must see the SAME context the generator saw: memory and
+	// graph sections are provenance-carrying organizational knowledge, and
+	// without them here every orchestrator-informed statement scores as a
+	// hallucination (observed in the first G3 A/B — pair confidence crashed
+	// 0.472→0.100 when memory fed the answer). The API's evidence array is
+	// unchanged; these synthetic candidates exist for the audit only.
+	auditChunks := includedChunks
+	if memorySection != "" {
+		auditChunks = append(auditChunks, &search.RetrievalCandidate{
+			ChunkID: "memory:" + historyID, DocumentID: "memory",
+			Text: memorySection, Method: "MEMORY", ConfidenceScore: 0.8, FinalScore: 0.8,
+		})
+	}
+	if graphSection != "" {
+		auditChunks = append(auditChunks, &search.RetrievalCandidate{
+			ChunkID: "graph:" + historyID, DocumentID: "graph",
+			Text: graphSection, Method: "GRAPH", ConfidenceScore: 0.9, FinalScore: 0.9,
+		})
+	}
 	tAudit := time.Now()
-	audit, errAudit := s.trustEngine.AuditGrounding(ctx, historyID, aiResp.Content, includedChunks)
+	audit, errAudit := s.trustEngine.AuditGrounding(ctx, historyID, aiResp.Content, auditChunks)
 	if errAudit == nil {
 		auditWrite("search_provenance", historyID, s.trustEngine.RecordSearchProvenance(ctx, historyID, includedChunks, aiResp.Content))
 	}
@@ -292,7 +466,11 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 
 	docList := []string{}
 	for id := range retrievedDocs {
-		docList = append(docList, id)
+		// Memory/graph synthetic candidates carry no document id; an empty
+		// string fails the uuid[] cast and loses the whole history row.
+		if id != "" {
+			docList = append(docList, id)
+		}
 	}
 	entList := []string{}
 	for id := range retrievedEntities {
@@ -337,6 +515,15 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 		hallucinationRate = 1.0 - audit.Score
 	}
 	s.telemetry.CommitTrace(ctx, historyID, hallucinationRate)
+
+	// Close the observe loop (P3.1): remember this interaction in working
+	// memory so subsequent related questions can recall it. Non-fatal.
+	if s.orchestrator.Enabled(ctx, orgID) {
+		if err := s.orchestrator.ObserveInteraction(ctx, orgID, historyID, question, entry.Answer, entry.Confidence, entry.RetrievedDocs); err != nil {
+			// The answer already succeeded — memory write failure must not fail it.
+			metrics.CountRAGQuery("memory_observe_failed")
+		}
+	}
 
 	return entry, includedChunks, nil
 }
