@@ -387,6 +387,24 @@ paths:
     get: { tags: [mcp], summary: "MCP server transport (SSE/stdio)", responses: { "200": { description: OK } } }
   /connectors:
     get: { tags: [connectors], summary: "Connector framework (see sub-routes)", responses: { "200": { description: OK } } }
+  /connectors/{id}/credentials:
+    post:
+      tags: [connectors]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Save credentials for a connector"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [auth_type, payload]
+              properties:
+                auth_type: { type: string }
+                payload: { type: string }
+      responses:
+        "200": { description: Saved }
+        "404": { $ref: "#/components/responses/NotFound" }
 
   /spaces:
     get: { tags: [spaces], summary: "List knowledge spaces with the caller's role (ADR-010)", responses: { "200": { description: Spaces } } }
