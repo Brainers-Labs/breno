@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: BrainersOS API
+  title: SynaX API
   description: >-
     Enterprise Intelligence Operating System API. All /api/v1 endpoints except
     the health, metrics, auth, and webhook routes require a Bearer JWT and are
@@ -387,6 +387,22 @@ paths:
     get: { tags: [mcp], summary: "MCP server transport (SSE/stdio)", responses: { "200": { description: OK } } }
   /connectors:
     get: { tags: [connectors], summary: "Connector framework (see sub-routes)", responses: { "200": { description: OK } } }
+
+  /spaces:
+    get: { tags: [spaces], summary: "List knowledge spaces with the caller's role (ADR-010)", responses: { "200": { description: Spaces } } }
+    post: { tags: [spaces], summary: "Create a knowledge space (creator becomes owner)", responses: { "201": { description: Created } } }
+  /spaces/{id}/members:
+    get: { tags: [spaces], parameters: [{ $ref: "#/components/parameters/PathId" }], summary: "List space members", responses: { "200": { description: Members } } }
+    post: { tags: [spaces], parameters: [{ $ref: "#/components/parameters/PathId" }], summary: "Add or update a member (owners and org admins)", responses: { "200": { description: Member upserted } } }
+  /spaces/{id}/members/{user_id}:
+    delete: { tags: [spaces], parameters: [{ $ref: "#/components/parameters/PathId" }], summary: "Remove a member", responses: { "200": { description: Removed } } }
+  /documents/{id}/space:
+    put: { tags: [spaces], parameters: [{ $ref: "#/components/parameters/PathId" }], summary: "Assign a document to a space (empty space_id = org commons)", responses: { "200": { description: Assigned } } }
+  /documents/{id}/shares:
+    get: { tags: [spaces], parameters: [{ $ref: "#/components/parameters/PathId" }], summary: "List a document's per-user shares (6.4)", responses: { "200": { description: Shares } } }
+    post: { tags: [spaces], parameters: [{ $ref: "#/components/parameters/PathId" }], summary: "Grant a user read on a document", responses: { "201": { description: Shared } } }
+  /documents/{id}/shares/{share_id}:
+    delete: { tags: [spaces], parameters: [{ $ref: "#/components/parameters/PathId" }], summary: "Revoke a share", responses: { "200": { description: Revoked } } }
 
   /users:
     get: { tags: [admin], summary: List users, responses: { "200": { description: Users } } }

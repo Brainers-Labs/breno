@@ -24,6 +24,7 @@ import (
 	"company-brain/api/internal/application/platform"
 	"company-brain/api/internal/application/search"
 	"company-brain/api/internal/application/services"
+	appSpaces "company-brain/api/internal/application/spaces"
 	"company-brain/api/internal/cluster"
 	"company-brain/api/internal/compliance"
 	"company-brain/api/internal/config"
@@ -265,6 +266,11 @@ func Run() {
 		repos.JobRepo,
 		log,
 	)
+	// Knowledge spaces + per-object sharing (ADR-010): document reads and the
+	// retrieval arms apply the space predicate; the pipeline stays org-wide.
+	spacesSvc := appSpaces.NewService(container.PG, log)
+	documentHandler.SetSpaces(spacesSvc)
+	spacesHandler := dochttp.NewSpacesHandler(spacesSvc)
 	processingHandler := dochttp.NewProcessingHandler(
 		aiPipeline,
 		repos.JobRepo,
@@ -672,6 +678,20 @@ func Run() {
 				r.Get("/{id}/status", documentHandler.GetDocumentStatus)
 				r.Get("/{id}/analysis", processingHandler.GetDocumentAnalysis)
 				r.Delete("/{id}", documentHandler.DeleteDocument)
+				// ADR-010: space assignment + per-object sharing
+				r.Put("/{id}/space", spacesHandler.AssignDocument)
+				r.Post("/{id}/shares", spacesHandler.ShareDocument)
+				r.Get("/{id}/shares", spacesHandler.ListShares)
+				r.Delete("/{id}/shares/{share_id}", spacesHandler.RevokeShare)
+			})
+
+			// Knowledge spaces (ADR-010, blueprint 6.1)
+			r.Route("/spaces", func(r chi.Router) {
+				r.Post("/", spacesHandler.CreateSpace)
+				r.Get("/", spacesHandler.ListSpaces)
+				r.Post("/{id}/members", spacesHandler.AddMember)
+				r.Get("/{id}/members", spacesHandler.ListMembers)
+				r.Delete("/{id}/members/{user_id}", spacesHandler.RemoveMember)
 			})
 
 			// Processing — AI pipeline control
