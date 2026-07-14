@@ -12,6 +12,7 @@ import (
 	domainTrust "company-brain/api/internal/domain/trust"
 	"company-brain/api/internal/observability/metrics"
 	"company-brain/api/internal/observability/tracing"
+	"company-brain/api/internal/shared/types"
 	appTrust "company-brain/api/internal/trust"
 	"github.com/google/uuid"
 )
@@ -127,6 +128,12 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 		return nil, nil, err
 	}
 	sq.OrgID = orgID
+	// The requesting identity comes from the authenticated context, never the
+	// payload — retrievers bind it to the ADR-010 space predicate. Absent an
+	// identity (internal callers), retrieval sees commons + open spaces only.
+	if reqCtx := types.FromContext(ctx); reqCtx != nil && reqCtx.Identity != nil && reqCtx.Identity.UserID != uuid.Nil {
+		sq.UserID = reqCtx.Identity.UserID.String()
+	}
 	if mode != "" {
 		sq.SearchMode = mode
 	}

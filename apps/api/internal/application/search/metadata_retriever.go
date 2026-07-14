@@ -1,6 +1,7 @@
 package search
 
 import (
+	"company-brain/api/internal/application/spaces"
 	"company-brain/api/internal/domain/search"
 	"company-brain/api/internal/infrastructure/database/postgres"
 	"context"
@@ -40,6 +41,10 @@ func (r *MetadataRetriever) Retrieve(ctx context.Context, sq *search.StructuredQ
 		args = append(args, k, v)
 		idx += 2
 	}
+	query += " AND " + spaces.DocReadPredicate("d", idx)
+	args = append(args, spaces.UserOrNil(sq.UserID))
+	idx++
+
 	query += fmt.Sprintf(" LIMIT $%d", idx)
 	args = append(args, sq.Limit)
 
