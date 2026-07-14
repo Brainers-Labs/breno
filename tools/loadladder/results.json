@@ -1,0 +1,29 @@
+{
+  "100": {
+    "corpus": 100,
+    "semantic_ms_p50": 3.3,
+    "semantic_ms_p95": 3.7,
+    "needle_hit1": "10/10",
+    "needle_hit5": "10/10",
+    "ask_s_p50": 8.1,
+    "ask_grounded_correct": "5/5"
+  },
+  "1k": {
+    "corpus": 1000,
+    "semantic_ms_p50": 10.1,
+    "semantic_ms_p95": 11.5,
+    "needle_hit1": "8/10",
+    "needle_hit5": "10/10",
+    "ask_s_p50": 6.9,
+    "ask_grounded_correct": "5/5"
+  },
+  "10k": {
+    "corpus": 10000,
+    "semantic_ms_p50": 50.3,
+    "semantic_ms_p95": 86.1,
+    "needle_hit1": "10/10",
+    "needle_hit5": "10/10",
+    "ask_s_p50": 7.9,
+    "ask_grounded_correct": "4/5"
+  }
+}
