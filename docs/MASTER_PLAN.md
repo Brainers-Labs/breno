@@ -32,7 +32,18 @@
 | **P6** | G6 | ✅ PASSED 2026-07-12 | `plan-p6-complete` | Two-user contested fact (Vercel vs K8s) auto-detected, attributed, resolved; resolution wins re-ask; attributed comments (041) (#47); evidence: gate-g6-evidence.md. **Carried before P8: 6.1 knowledge spaces + 6.4 per-object ACLs** |
 | **P7** | — (parallel) | ✅ COMPLETE 2026-07-12 | `plan-p7-complete` | Decision surface (4 queues, honest loading) + palette coverage of all admin surfaces (#48); graph time-travel slider on the real as-of API (July 3→0, Now→200, live-verified) + full 15-type ADR-009 filter (#49). 7.4 canvas/voice → backlog by PM ruling |
 | **Spaces/ACLs leg** | — | ✅ DONE 2026-07-14 | — | ADR-010: knowledge_spaces + shares (043), one predicate at every read seam (conformance-tested), live two-user proof — non-member refused / owner cited / shared user answered (#62); evidence: spaces-acl-evidence.md. Carried: graph projection filtering → P8 |
-| **P8** | — | ⏳ **NEXT — starts here** | — | Load ladder 100/1k/10k with published baselines, pruning jobs, infinite-context program, on-prem option; then the 100%-blueprint declaration |
+| **P8** | — | ✅ COMPLETE 2026-07-14 | `plan-p8-complete` | Load ladder published (hit@5 10/10 every rung, semantic p95 86ms at 10k, grounded answers 14/15) — caught & fixed HNSW multi-tenant recall collapse (044); pruning jobs live-proven; DD-4 infinite-context program; on-prem guide (#65) |
+
+## 🏁 100% Blueprint Declaration (2026-07-14)
+
+Every phase P0–P8 is complete; gates G0–G6 passed in strict order, each with
+live evidence in docs/baselines/. The 40-section Second Brain blueprint is
+delivered per the traceability matrix, with carried gaps named openly rather
+than absorbed: critic regeneration observed only in unit tests, discovery
+precision measured at small n, graph-projection space filtering, dynamic
+runtime planning, digest cron scheduling, Neo4j canonical re-projection, and
+the 100k ladder rung. These are the honest frontier, tracked for the next
+cycle — the commitment of 2026-07-12 is fulfilled.
 
 **Commitment:** the plan is executed strictly and in gate order until every
 blueprint section (§1–40) is delivered per the traceability matrix — no
