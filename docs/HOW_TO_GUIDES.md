@@ -111,30 +111,15 @@ connectorRegistry.Register(providers.NewMyServiceProvider())
 
 ## 3. Resolving "Failed to Load Credentials" in Development
 
-Because the platform currently does not expose a public API endpoint to save connector credentials, attempts to trigger manual syncing for custom integrations will fail with `failed to load credentials: no rows in result set`. Follow this guide to manually seed mock credentials in your PostgreSQL database during development.
+Save connector credentials through the API (no database access needed):
 
-### Step 1: Connect to Postgres
-Use the local database client connection:
 ```bash
-docker exec -it company-brain-postgres psql -U brainers_user -d company_brain
+curl -X POST "$API/connectors/$CONNECTOR_ID/credentials" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"auth_type": "pat", "payload": "{\"token\": \"<provider-token>\"}"}'
 ```
 
-### Step 2: Insert a Mock Credentials Row
-Find the `id` of your target connector in the web dashboard or CLI listing (`brainers config list`), then execute the insert:
-```sql
-INSERT INTO connector_credentials (connector_id, org_id, auth_type, encrypted_payload, created_at, updated_at)
-VALUES (
-    'your-connector-uuid-here',
-    'default-org-uuid',
-    'OAuth2',
-    '{"access_token": "mock-token-xyz"}',
-    NOW(),
-    NOW()
-);
-```
-
-### Step 3: Run the Sync
-You can now safely run the sync command from the CLI or dashboard without errors:
-```bash
-brainers workflows run --id your-connector-uuid-here --sync
-```
+Then trigger a sync with `POST /connectors/$CONNECTOR_ID/sync`. The
+credential is validated against the org before saving; a 404 means the
+connector id does not belong to your organization.

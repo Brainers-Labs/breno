@@ -21,7 +21,7 @@ The canonical OpenAPI 3.0 specification is embedded in the binary and served dyn
 | `POST` | `/api/v1/connectors/{id}/sync` | Triggers a background sync job. |
 | `POST` | `/api/v1/intelligence/memory/remember` | Writes a fact to the Postgres/Neo4j memory layers. |
 | `POST` | `/api/v1/intelligence/memory/consolidate` | Runs the RAG memory consolidation daemon. |
-| `GET` | `/api/v1/search/query` | Executes a hybrid query (Postgres keyword + Neo4j Graph). |
+| `POST` | `/api/v1/search/query` | Executes a hybrid query (Postgres keyword + Neo4j Graph). |
 
 ---
 
