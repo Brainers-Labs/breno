@@ -21,6 +21,7 @@ import (
 	"company-brain/api/internal/ai/providers/qwen"
 	"company-brain/api/internal/apidocs"
 	appGraph "company-brain/api/internal/application/graph"
+	appHygiene "company-brain/api/internal/application/hygiene"
 	"company-brain/api/internal/application/platform"
 	"company-brain/api/internal/application/search"
 	"company-brain/api/internal/application/services"
@@ -271,6 +272,11 @@ func Run() {
 	spacesSvc := appSpaces.NewService(container.PG, log)
 	documentHandler.SetSpaces(spacesSvc)
 	spacesHandler := dochttp.NewSpacesHandler(spacesSvc)
+
+	// Knowledge pruning (P8): daily sweep + on-demand admin endpoint.
+	hygieneSvc := appHygiene.NewService(container.PG, log)
+	hygieneSvc.StartScheduler(workerCtx, 24*time.Hour)
+	hygieneHandler := dochttp.NewHygieneHandler(hygieneSvc)
 	processingHandler := dochttp.NewProcessingHandler(
 		aiPipeline,
 		repos.JobRepo,
@@ -683,6 +689,11 @@ func Run() {
 				r.Post("/{id}/shares", spacesHandler.ShareDocument)
 				r.Get("/{id}/shares", spacesHandler.ListShares)
 				r.Delete("/{id}/shares/{share_id}", spacesHandler.RevokeShare)
+			})
+
+			// Knowledge pruning (P8) — admin-triggered pass for the org
+			r.Route("/hygiene", func(r chi.Router) {
+				r.Post("/run", hygieneHandler.Run)
 			})
 
 			// Knowledge spaces (ADR-010, blueprint 6.1)

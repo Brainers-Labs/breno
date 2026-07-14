@@ -406,6 +406,8 @@ paths:
         "200": { description: Saved }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /hygiene/run:
+    post: { tags: [admin], summary: "Run a knowledge pruning pass for the org (P8; org admins)", responses: { "200": { description: Pruning report } } }
   /spaces:
     get: { tags: [spaces], summary: "List knowledge spaces with the caller's role (ADR-010)", responses: { "200": { description: Spaces } } }
     post: { tags: [spaces], summary: "Create a knowledge space (creator becomes owner)", responses: { "201": { description: Created } } }
