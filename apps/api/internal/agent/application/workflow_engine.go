@@ -184,6 +184,46 @@ func (e *WorkflowEngine) SubmitRun(ctx context.Context, orgID uuid.UUID, version
 	return run, nil
 }
 
+// claimStep atomically transitions a step from Pending to Running. Several
+// scheduler loops can be live for one run at once — SubmitRun spawns one and
+// every completed step spawns another — and each spawns executeStep for every
+// schedulable Pending step it sees. Without a claim the same step could run
+// its agent twice, and a stale executor could flip an already-Succeeded step
+// back to Running. Returns nil when the step is already claimed or gone.
+func (e *WorkflowEngine) claimStep(ctx context.Context, stepID uuid.UUID) *domain.WorkflowStep {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	s, err := e.repo.GetStep(ctx, stepID)
+	if err != nil || s == nil || s.Status != domain.StepPending {
+		return nil
+	}
+	s.Status = domain.StepRunning
+	s.UpdatedAt = time.Now()
+	if errSave := e.repo.SaveStep(ctx, s); errSave != nil {
+		return nil
+	}
+	return s
+}
+
+// transitionRun moves a run to the given status unless another scheduler
+// loop already settled it in a terminal state. Re-reading under the engine
+// mutex makes the terminal transition exactly-once, so outcome events,
+// memory summaries, and reflections are not emitted twice per run.
+func (e *WorkflowEngine) transitionRun(ctx context.Context, runID uuid.UUID, status domain.WorkflowRunStatus) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	current, err := e.repo.GetRunByID(ctx, runID)
+	if err != nil || current == nil {
+		return false
+	}
+	if current.Status == domain.RunSucceeded || current.Status == domain.RunFailed {
+		return false
+	}
+	current.Status = status
+	current.UpdatedAt = time.Now()
+	return e.repo.SaveRun(ctx, current) == nil
+}
+
 func (e *WorkflowEngine) executeRun(runID uuid.UUID) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
@@ -243,25 +283,24 @@ func (e *WorkflowEngine) executeRun(runID uuid.UUID) {
 				allSucceeded = false
 			} else if s.Status == domain.StepSuspended {
 				// Workflow must suspend
-				run.Status = domain.RunSuspended
-				run.UpdatedAt = time.Now()
-				_ = e.repo.SaveRun(ctx, run)
+				e.transitionRun(ctx, runID, domain.RunSuspended)
 				return
 			}
 		}
 
 		if anyFailed {
-			run.Status = domain.RunFailed
-			run.UpdatedAt = time.Now()
-			_ = e.repo.SaveRun(ctx, run)
-			e.publishOutcome(ctx, "Workflow.Failed", run)
+			if e.transitionRun(ctx, runID, domain.RunFailed) {
+				e.publishOutcome(ctx, "Workflow.Failed", run)
+			}
 			return
 		}
 
 		if allSucceeded {
-			run.Status = domain.RunSucceeded
-			run.UpdatedAt = time.Now()
-			_ = e.repo.SaveRun(ctx, run)
+			if !e.transitionRun(ctx, runID, domain.RunSucceeded) {
+				// Another scheduler loop already settled the run and emitted
+				// its outcome; don't publish or reflect a second time.
+				return
+			}
 			e.publishOutcome(ctx, "Workflow.Completed", run)
 
 			// Write workflow completed memory summary to long-term memory
@@ -296,14 +335,10 @@ func (e *WorkflowEngine) executeStep(runID uuid.UUID, stepID uuid.UUID) {
 	ctx := context.Background()
 	ctx, span := tracing.Start(ctx, "workflow.step")
 	defer span.End()
-	s, err := e.repo.GetStep(ctx, stepID)
-	if err != nil {
+	s := e.claimStep(ctx, stepID)
+	if s == nil {
 		return
 	}
-
-	s.Status = domain.StepRunning
-	s.UpdatedAt = time.Now()
-	_ = e.repo.SaveStep(ctx, s)
 
 	// If Step is HumanApproval, suspend step and run
 	if s.AgentName == "HumanApproval" {
