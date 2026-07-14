@@ -31,8 +31,8 @@
 | **P5** | G5 | ✅ PASSED 2026-07-12 | `plan-p5-complete` | Weekly-org-digest ran unattended, suspended at HumanApproval, resumed on API approval, published + memorized (#46); engine defects fixed (step scaffolding, OrgID, context merge); evidence: gate-g5-evidence.md |
 | **P6** | G6 | ✅ PASSED 2026-07-12 | `plan-p6-complete` | Two-user contested fact (Vercel vs K8s) auto-detected, attributed, resolved; resolution wins re-ask; attributed comments (041) (#47); evidence: gate-g6-evidence.md. **Carried before P8: 6.1 knowledge spaces + 6.4 per-object ACLs** |
 | **P7** | — (parallel) | ✅ COMPLETE 2026-07-12 | `plan-p7-complete` | Decision surface (4 queues, honest loading) + palette coverage of all admin surfaces (#48); graph time-travel slider on the real as-of API (July 3→0, Now→200, live-verified) + full 15-type ADR-009 filter (#49). 7.4 canvas/voice → backlog by PM ruling |
-| **Spaces/ACLs leg** | — | ⏳ **NEXT — starts here** | — | Carried 6.1 intra-org knowledge spaces + 6.4 per-object ACLs; must land before P8 |
-| P8 | — | blocked behind spaces/ACLs leg | — | Load ladder 100/1k/10k, pruning jobs, infinite-context program, on-prem option |
+| **Spaces/ACLs leg** | — | ✅ DONE 2026-07-14 | — | ADR-010: knowledge_spaces + shares (043), one predicate at every read seam (conformance-tested), live two-user proof — non-member refused / owner cited / shared user answered (#62); evidence: spaces-acl-evidence.md. Carried: graph projection filtering → P8 |
+| **P8** | — | ⏳ **NEXT — starts here** | — | Load ladder 100/1k/10k with published baselines, pruning jobs, infinite-context program, on-prem option; then the 100%-blueprint declaration |
 
 **Commitment:** the plan is executed strictly and in gate order until every
 blueprint section (§1–40) is delivered per the traceability matrix — no
