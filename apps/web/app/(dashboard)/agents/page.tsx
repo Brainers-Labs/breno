@@ -9,14 +9,17 @@ interface AgentInfo {
   role: string;
 }
 
+interface AgentTrace { model?: string; total_tokens?: number; finish?: string }
+interface AgentOutputs { result?: string; trace?: AgentTrace; [k: string]: unknown }
 interface AgentTask {
   id: string;
   agent_name: string;
   goal: string;
-  status: string; // pending | running | completed | failed ...
-  outputs?: unknown;
+  status: string; // pending | running | succeeded | failed | cancelled
+  outputs?: AgentOutputs;
   error_msg?: string;
   duration_ms: number;
+  cost?: number;
   created_at: string;
 }
 
@@ -176,10 +179,26 @@ export default function AgentsPage() {
               </span>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400">{task.goal}</p>
-            {task.error_msg && (
-              <p className="text-xs text-rose-400 flex items-center gap-1.5"><XCircle size={12} /> {task.error_msg}</p>
+
+            {/* Execution trace: model routed to, tokens, cost, duration */}
+            {(task.status === 'succeeded' || task.status === 'failed') && (
+              <div className="flex flex-wrap gap-1.5">
+                {task.outputs?.trace?.model && <Meta label="model" value={task.outputs.trace.model} />}
+                {task.outputs?.trace?.total_tokens != null && <Meta label="tokens" value={String(task.outputs.trace.total_tokens)} />}
+                {task.cost != null && task.cost > 0 && <Meta label="cost" value={`$${task.cost.toFixed(4)}`} />}
+                {task.duration_ms > 0 && <Meta label="took" value={`${task.duration_ms}ms`} />}
+              </div>
             )}
-            {task.status === 'succeeded' && task.outputs != null && (
+
+            {task.error_msg && (
+              <p className="text-xs text-rose-600 dark:text-rose-400 flex items-start gap-1.5"><XCircle size={12} className="mt-0.5 flex-shrink-0" /> <span className="break-all">{task.error_msg}</span></p>
+            )}
+            {task.status === 'succeeded' && task.outputs?.result && (
+              <div className="text-xs text-slate-700 dark:text-slate-300 whitespace-pre-wrap p-3 bg-slate-50 dark:bg-slate-950/60 rounded-xl border border-slate-200 dark:border-slate-800 max-h-72 overflow-y-auto leading-relaxed">
+                {task.outputs.result}
+              </div>
+            )}
+            {task.status === 'succeeded' && !task.outputs?.result && task.outputs != null && (
               <pre className="text-[11px] text-slate-500 dark:text-slate-400 whitespace-pre-wrap font-mono p-3 bg-slate-50 dark:bg-slate-950/60 rounded-xl border border-slate-200 dark:border-slate-800 max-h-64 overflow-y-auto">
                 {JSON.stringify(task.outputs, null, 2)}
               </pre>
@@ -189,5 +208,14 @@ export default function AgentsPage() {
 
       </div>
     </DashboardLayout>
+  );
+}
+
+function Meta({ label, value }: { label: string; value: string }) {
+  return (
+    <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+      <span className="text-slate-400 dark:text-slate-500">{label}</span>
+      <span className="font-semibold text-slate-600 dark:text-slate-300">{value}</span>
+    </span>
   );
 }
