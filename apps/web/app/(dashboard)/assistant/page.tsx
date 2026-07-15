@@ -55,7 +55,7 @@ export default function AssistantPage() {
         <div className="flex flex-col gap-2">
           <h2 className="text-heading">AI Knowledge Assistant</h2>
           <p className="text-body max-w-2xl">
-            Query Company Brain in natural language to compile contextual dossiers, explain decision roots, and draft evidence-backed timelines.
+            Query sirmX in natural language to compile contextual dossiers, explain decision roots, and draft evidence-backed timelines.
           </p>
         </div>
 

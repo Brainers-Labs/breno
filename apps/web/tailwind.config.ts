@@ -50,7 +50,27 @@ const config: Config = {
           DEFAULT: "#0F172A",  // slate-900 base text
           light: "#64748B",    // slate-500 muted text
           border: "#E2E8F0",   // slate-200 standard border
-        }
+        },
+        // Landing page monochrome tokens
+        space: "#05070a",
+        ink: "#0b1020",
+        violet: "#7c5cfc",
+        "text-primary": "#ffffff",
+        "text-secondary": "#b8c2d1",
+        "text-muted": "#7a8797",
+        edge: "rgba(255, 255, 255, 0.08)",
+        "edge-strong": "rgba(255, 255, 255, 0.14)",
+        electric: "#3d7bff",
+        neon: "#35d6ff",
+        holo: "#050505",
+        "holo-card": "#0d0d0d",
+      },
+      fontFamily: {
+        sans: ["var(--font-geist-sans)", "ui-sans-serif", "system-ui", "sans-serif"],
+        mono: ["var(--font-geist-mono)", "ui-monospace", "monospace"],
+        display: ["var(--font-dm-sans)", "var(--font-geist-sans)", "ui-sans-serif", "system-ui", "sans-serif"],
+        eightgon: ["Eightgon", "sans-serif"],
+        "space-grotesk": ["var(--font-space-grotesk)", "sans-serif"],
       },
       borderRadius: {
         lg: "20px",  // Large card components
@@ -102,10 +122,30 @@ const config: Config = {
           "0%": { opacity: "0" },
           "100%": { opacity: "1" },
         },
+        marquee: {
+          from: { transform: "translateX(0)" },
+          to: { transform: "translateX(-50%)" },
+        },
+        "pulse-soft": {
+          "0%, 100%": { opacity: "0.55", transform: "scale(1)" },
+          "50%": { opacity: "1", transform: "scale(1.035)" },
+        },
+        orbit: {
+          from: { transform: "rotate(0deg)" },
+          to: { transform: "rotate(360deg)" },
+        },
+        "gradient-spin": {
+          from: { transform: "rotate(0deg)" },
+          to: { transform: "rotate(360deg)" },
+        },
       },
       animation: {
         "fade-up": "fade-up 0.4s cubic-bezier(0.4, 0, 0.2, 1) both",
         "fade-in": "fade-in 0.3s ease-out both",
+        marquee: "marquee 42s linear infinite",
+        "pulse-soft": "pulse-soft 4s ease-in-out infinite",
+        orbit: "orbit 24s linear infinite",
+        "gradient-spin": "gradient-spin 4s linear infinite",
       },
     },
   },

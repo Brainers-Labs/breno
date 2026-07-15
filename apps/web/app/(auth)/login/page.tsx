@@ -74,10 +74,11 @@ export default function LoginPage() {
   return (
     <div className="space-y-6 select-none font-sans">
       <div className="flex flex-col items-center justify-center text-center">
-        <div className="h-12 w-12 rounded-sm bg-indigo-600 flex items-center justify-center text-white mb-3 shadow-md">
-          <Share2 size={24} />
+        <div className="h-12 w-12 flex items-center justify-center mb-3">
+          <img src="/logo-light.png" alt="sirmX Logo" className="h-full w-auto object-contain dark:hidden" />
+          <img src="/logo-dark.png" alt="sirmX Logo" className="h-full w-auto object-contain hidden dark:block" />
         </div>
-        <h2 className="text-lg font-bold tracking-tight text-slate-900 leading-tight">Company Brain</h2>
+        <h2 className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 leading-tight">sirmX</h2>
         <p className="text-xs text-slate-500 mt-1">
           AI-native Organizational Intelligence Portal
         </p>

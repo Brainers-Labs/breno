@@ -147,7 +147,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     clearUser();
     startTransition(() => setUser(null));
-    router.push('/login');
+    router.push('/');
   }, [router]);
 
   const updateUser = useCallback((patch: Partial<AuthUser>) => {

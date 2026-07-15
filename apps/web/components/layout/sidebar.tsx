@@ -28,11 +28,15 @@ import {
   Zap
 } from "lucide-react";
 import { getStoredUser } from "@/lib/auth";
+import { useTheme } from "@/components/providers/theme-provider";
 
 export const Sidebar: React.FC = () => {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
+  const { theme } = useTheme();
+
+  const logoSrc = theme === "dark" ? "/logo-dark.png" : "/logo-light.png";
 
   React.useEffect(() => {
     // startTransition: sync setState in a mount effect while page content is
@@ -103,12 +107,12 @@ export const Sidebar: React.FC = () => {
       <div className="min-h-0 flex flex-col">
         {/* Logo lockup */}
         <div className={`flex items-center gap-3 mb-7 px-2 ${collapsed ? "justify-center" : "justify-center lg:justify-start"}`}>
-          <div className="h-9 w-9 flex-shrink-0 rounded-xl bg-brand-gradient flex items-center justify-center text-white shadow-primary-glow">
-            <Share2 size={18} />
+          <div className="h-9 w-9 flex-shrink-0 flex items-center justify-center">
+            <img src={logoSrc} alt="sirmX Logo" className="h-full w-auto object-contain animate-fade-in" />
           </div>
           {!collapsed && (
             <div className="hidden lg:block animate-fade-in select-none">
-              <h1 className="text-sm font-extrabold tracking-tight text-slate-900 dark:text-slate-100 leading-tight">Company Brain</h1>
+              <h1 className="text-sm font-extrabold tracking-tight text-slate-900 dark:text-slate-100 leading-tight">sirmX</h1>
               <span className="text-[10px] font-semibold text-accent uppercase tracking-widest block mt-0.5">
                 Knowledge OS
               </span>
