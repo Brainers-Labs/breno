@@ -329,7 +329,14 @@ func Run() {
 
 	authSvc := platform.NewAuthService(container.PG, jwtProvider, hasher)
 	userSvc := platform.NewUserService(container.PG, hasher)
-	providerSvc := platform.NewProviderService(container.PG)
+	// Cipher for secrets at rest (provider API keys). Nil if no key configured —
+	// providers can still be stored without keys, just not used.
+	credCipher, cipherErr := security.NewCipherFromEnv()
+	if cipherErr != nil {
+		log.Warn("CREDENTIAL_ENCRYPTION_KEY unset — provider API keys cannot be stored encrypted", slog.Any("error", cipherErr))
+		credCipher = nil
+	}
+	providerSvc := platform.NewProviderService(container.PG, credCipher)
 	settingsSvc := platform.NewSettingsService(container.PG)
 	auditSvc := platform.NewAuditService(container.PG)
 
