@@ -73,7 +73,7 @@ type ConnectorManifest struct {
 	// Implemented distinguishes real, connectable providers from stubs and
 	// placeholders shown in the catalog as "coming soon". Only implemented
 	// providers may authenticate, connect, or sync.
-	Implemented      bool                  `json:"implemented"`
+	Implemented bool `json:"implemented"`
 }
 
 // Connector is the central entity representing an active external integration for an organization.
