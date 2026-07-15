@@ -25,6 +25,14 @@ type Tool interface {
 	Run(ctx context.Context, orgID uuid.UUID, args json.RawMessage) (json.RawMessage, error)
 }
 
+// Retriever gathers org-scoped context text for deterministic prompt
+// augmentation (retrieve → ground → generate). Implemented by the tools
+// package (knowledge_search, graph_search, list_documents).
+type Retriever interface {
+	Name() string
+	Gather(ctx context.Context, orgID uuid.UUID, query string, limit int) (string, error)
+}
+
 // BaseAgent gives every real agent a resolved-per-org LLM, standard prompt
 // plumbing, and token/cost accounting. Concrete agents embed it and set their
 // system prompt + build a user prompt from the task.

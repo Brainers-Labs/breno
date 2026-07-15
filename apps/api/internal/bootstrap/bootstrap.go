@@ -13,6 +13,7 @@ import (
 
 	agentApp "company-brain/api/internal/agent/application"
 	agentAgents "company-brain/api/internal/agent/application/agents"
+	agentTools "company-brain/api/internal/agent/application/tools"
 	agentInfra "company-brain/api/internal/agent/infrastructure"
 	agentHttp "company-brain/api/internal/agent/interfaces/http"
 	"company-brain/api/internal/ai/chunking"
@@ -498,10 +499,14 @@ func Run() {
 	agentRegistry := agentApp.NewAgentRegistry()
 	// Real, LLM-backed core agents — each resolves its provider per-org via the
 	// registry/bindings (agentModelResolver), so an org's custom LLM routing
-	// applies to agent runs and workflow steps.
+	// applies to agent runs and workflow steps. Search/Document ground their
+	// answers in real org data via the tool retrievers.
+	knowledgeTool := agentTools.NewKnowledgeSearch(container.PG)
+	graphTool := agentTools.NewGraphSearch(container.PG)
+	docsTool := agentTools.NewListDocuments(container.PG)
 	agentRegistry.Register(agentAgents.NewExecutiveAgent(agentModelResolver))
-	agentRegistry.Register(agentAgents.NewDocumentAgent(agentModelResolver))
-	agentRegistry.Register(agentAgents.NewSearchAgent(agentModelResolver))
+	agentRegistry.Register(agentAgents.NewDocumentAgent(agentModelResolver, docsTool))
+	agentRegistry.Register(agentAgents.NewSearchAgent(agentModelResolver, knowledgeTool, graphTool))
 	agentRegistry.Register(agentAgents.NewComplianceAgent(agentModelResolver))
 	agentRegistry.Register(agentAgents.NewConnectorAgent(agentModelResolver))
 	// P5.1: the flagship digest workflow's named roles — real agents, real
