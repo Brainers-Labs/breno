@@ -2,40 +2,24 @@ package agents
 
 import (
 	"context"
-	"encoding/json"
-	"time"
 
 	"company-brain/api/internal/agent/domain"
 )
 
-type ConnectorAgent struct{}
+// ConnectorAgent advises on integrating and syncing external tools.
+type ConnectorAgent struct{ BaseAgent }
 
-func NewConnectorAgent() *ConnectorAgent {
-	return &ConnectorAgent{}
-}
-
-func (a *ConnectorAgent) Name() string {
-	return "ConnectorAgent"
-}
-
-func (a *ConnectorAgent) Role() string {
-	return "Enterprise Connectors Sync Director"
+func NewConnectorAgent(resolver LLMResolver) *ConnectorAgent {
+	return &ConnectorAgent{newBase(
+		"ConnectorAgent",
+		"Integration and Sync Operations",
+		"You are an integration/connector operations agent. For the described goal, advise which external "+
+			"connectors (Slack, GitHub, Google Drive, Jira, Notion, Confluence, etc.) are relevant, what should be "+
+			"synced, the recommended sync cadence, and any data-governance risks. Be specific and actionable.",
+		resolver, 700, 0.2, false,
+	)}
 }
 
 func (a *ConnectorAgent) Execute(ctx context.Context, task *domain.Task) (*domain.TaskResult, error) {
-	time.Sleep(150 * time.Millisecond)
-
-	outputMap := map[string]interface{}{
-		"active_sync_connectors": []string{"Slack", "Notion", "GitHub"},
-		"checkpoint_status":      "updated",
-		"items_discovered":       34,
-	}
-	outputBytes, _ := json.Marshal(outputMap)
-
-	return &domain.TaskResult{
-		Status:     domain.StatusSucceeded,
-		Outputs:    outputBytes,
-		DurationMS: 150,
-		Cost:       0.010,
-	}, nil
+	return a.generate(ctx, task, promptFromTask(task))
 }

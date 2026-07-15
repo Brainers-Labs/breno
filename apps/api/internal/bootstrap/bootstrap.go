@@ -496,11 +496,14 @@ func Run() {
 	// Initialize Agent Runtime Subsystem
 	agentRepo := agentInfra.NewPostgresAgentRepository(container.PG.Pool)
 	agentRegistry := agentApp.NewAgentRegistry()
-	agentRegistry.Register(agentAgents.NewExecutiveAgent())
-	agentRegistry.Register(agentAgents.NewDocumentAgent())
-	agentRegistry.Register(agentAgents.NewSearchAgent())
-	agentRegistry.Register(agentAgents.NewComplianceAgent())
-	agentRegistry.Register(agentAgents.NewConnectorAgent())
+	// Real, LLM-backed core agents — each resolves its provider per-org via the
+	// registry/bindings (agentModelResolver), so an org's custom LLM routing
+	// applies to agent runs and workflow steps.
+	agentRegistry.Register(agentAgents.NewExecutiveAgent(agentModelResolver))
+	agentRegistry.Register(agentAgents.NewDocumentAgent(agentModelResolver))
+	agentRegistry.Register(agentAgents.NewSearchAgent(agentModelResolver))
+	agentRegistry.Register(agentAgents.NewComplianceAgent(agentModelResolver))
+	agentRegistry.Register(agentAgents.NewConnectorAgent(agentModelResolver))
 	// P5.1: the flagship digest workflow's named roles — real agents, real
 	// data (Researcher reads the live knowledge base; Writer/Critic use the
 	// LLM; Publisher feeds the digest back into the ingestion pipeline;
