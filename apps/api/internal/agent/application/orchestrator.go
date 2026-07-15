@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -159,19 +160,54 @@ func (o *Orchestrator) runTask(taskID uuid.UUID, orgID uuid.UUID, agent domain.A
 		return
 	}
 
+	// Idempotency: a re-delivered job for an already-succeeded task is a no-op,
+	// so a duplicate enqueue never re-runs (and re-bills) completed work.
+	if t.Status == domain.StatusSucceeded {
+		return
+	}
+
 	t.Status = domain.StatusRunning
 	t.UpdatedAt = time.Now()
 	_ = o.repo.SaveTask(ctx, t)
 
 	startTime := time.Now()
-	result, errExec := agent.Execute(ctx, t)
+
+	// Execute with bounded retries on transient failures (network/timeout/rate
+	// limit/5xx). Permanent errors (bad key, 4xx) fail fast — retrying wastes
+	// tokens and latency.
+	var result *domain.TaskResult
+	var errExec error
+	attempt := 0
+	for {
+		attempt++
+		result, errExec = agent.Execute(ctx, t)
+		failMsg := ""
+		if errExec != nil {
+			failMsg = errExec.Error()
+		} else if result != nil && result.Status == domain.StatusFailed {
+			failMsg = result.ErrorMsg
+		}
+		if failMsg == "" || attempt > maxTaskRetries || !isTransientErr(failMsg) {
+			break
+		}
+		metrics.CountAgentTaskRetried()
+		backoff := time.Duration(attempt*attempt) * 500 * time.Millisecond
+		select {
+		case <-ctx.Done():
+			// timed out mid-backoff; fall through and record the last failure
+		case <-time.After(backoff):
+		}
+	}
 	duration := time.Since(startTime)
+	retries := attempt - 1
 
 	if errExec != nil {
 		t.Status = domain.StatusFailed
 		t.ErrorMsg = errExec.Error()
 		t.DurationMS = int(duration.Milliseconds())
+		t.UpdatedAt = time.Now()
 		_ = o.repo.SaveTask(ctx, t)
+		o.recordExecution(ctx, orgID, agent, t, retries)
 		return
 	}
 
@@ -186,8 +222,40 @@ func (o *Orchestrator) runTask(taskID uuid.UUID, orgID uuid.UUID, agent domain.A
 	t.UpdatedAt = time.Now()
 	_ = o.repo.SaveTask(ctx, t)
 
-	// Record to Execution Memory in Memory Engine
-	execRec := &memoryDom.ExecutionMemory{
+	// Meter successful runs' cost (micro-dollars) for billing/usage.
+	if o.meter != nil && t.Status == domain.StatusSucceeded {
+		o.meter.Record(ctx, orgID.String(), "agent_cost_micro", int64(t.Cost*1e6))
+	}
+
+	o.recordExecution(ctx, orgID, agent, t, retries)
+}
+
+// maxTaskRetries bounds transient-error retries per agent task.
+const maxTaskRetries = 2
+
+// isTransientErr reports whether an error message looks retryable (transport,
+// timeout, rate limit, 5xx) versus permanent (bad key, 4xx, validation).
+func isTransientErr(msg string) bool {
+	m := strings.ToLower(msg)
+	for _, k := range []string{
+		"timeout", "timed out", "deadline exceeded", "connection refused",
+		"connection reset", "no such host", "http request failed", "rate limit",
+		"429", "500", "502", "503", "504", "temporarily", "unexpected eof",
+		"network is unreachable", "no route to host", "i/o timeout", "dial tcp",
+	} {
+		if strings.Contains(m, k) {
+			return true
+		}
+	}
+	return false
+}
+
+// recordExecution writes the task outcome to Execution Memory for reflection.
+func (o *Orchestrator) recordExecution(ctx context.Context, orgID uuid.UUID, agent domain.Agent, t *domain.Task, retries int) {
+	if o.memory == nil {
+		return
+	}
+	_ = o.memory.RecordExecution(ctx, &memoryDom.ExecutionMemory{
 		ID:          uuid.New(),
 		OrgID:       orgID,
 		AgentName:   agent.Name(),
@@ -198,14 +266,11 @@ func (o *Orchestrator) runTask(taskID uuid.UUID, orgID uuid.UUID, agent domain.A
 			{Step: "ExecutionStart", Desc: "Triggered execution via Orchestrator"},
 			{Step: "ExecutionComplete", Desc: fmt.Sprintf("Duration: %d ms", t.DurationMS)},
 		},
-		Actions: []memoryDom.ExecutionAction{
-			{Action: "Execute", Status: string(t.Status)},
-		},
+		Actions:    []memoryDom.ExecutionAction{{Action: "Execute", Status: string(t.Status)}},
 		Results:    t.Outputs,
-		Retries:    0,
+		Retries:    retries,
 		DurationMS: t.DurationMS,
 		Cost:       t.Cost,
 		CreatedAt:  time.Now(),
-	}
-	_ = o.memory.RecordExecution(ctx, execRec)
+	})
 }
