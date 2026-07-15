@@ -50,6 +50,8 @@ func (h *AgentHandler) RegisterRoutes(r chi.Router) {
 	r.Get("/tasks/{id}", h.GetTask)
 
 	r.Route("/workflows", func(r chi.Router) {
+		r.Post("/", h.CreateWorkflow)
+		r.Get("/templates", h.ListTemplates)
 		r.Get("/runs", h.ListRuns)
 		r.Get("/runs/{id}", h.GetRun)
 		r.Get("/runs/{id}/steps", h.ListSteps)
@@ -439,4 +441,77 @@ func (h *AgentHandler) GetReflection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.JSON(w, http.StatusOK, reflections, nil)
+}
+
+// CreateWorkflow authors a new workflow template plus its first Active version
+// from a submitted step definition, and returns the runnable version id so the
+// caller can immediately start a run.
+func (h *AgentHandler) CreateWorkflow(w http.ResponseWriter, r *http.Request) {
+	orgID, ok := h.getIdentity(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Name        string `json:"name"`
+		Description string `json:"description"`
+		Steps       []struct {
+			NodeID    string   `json:"node_id"`
+			AgentName string   `json:"agent_name"`
+			Goal      string   `json:"goal"`
+			DependsOn []string `json:"depends_on"`
+		} `json:"steps"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid request body", nil)
+		return
+	}
+	if req.Name == "" || len(req.Steps) == 0 {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "name and at least one step are required", nil)
+		return
+	}
+	// Every step needs a registered agent (or the HumanApproval gate).
+	registered := map[string]bool{"HumanApproval": true}
+	for _, a := range h.orchestrator.GetRegistry().List() {
+		registered[a.Name()] = true
+	}
+	for _, s := range req.Steps {
+		if !registered[s.AgentName] {
+			response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "unknown agent in step: "+s.AgentName, nil)
+			return
+		}
+	}
+
+	now := time.Now()
+	tmpl := &domain.WorkflowTemplate{
+		ID: uuid.New(), OrgID: orgID, Name: req.Name, Description: req.Description,
+		TriggerEvent: "manual", CreatedAt: now, UpdatedAt: now,
+	}
+	if err := h.workflow.GetRepo().SaveTemplate(r.Context(), tmpl); err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+	def, _ := json.Marshal(map[string]interface{}{"steps": req.Steps})
+	ver := &domain.WorkflowVersion{
+		ID: uuid.New(), WorkflowTemplateID: tmpl.ID, VersionNumber: 1,
+		Definition: def, Status: "Active", CreatedAt: now,
+	}
+	if err := h.workflow.GetRepo().SaveVersion(r.Context(), ver); err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+	response.JSON(w, http.StatusCreated, map[string]interface{}{"template": tmpl, "version_id": ver.ID}, nil)
+}
+
+// ListTemplates returns the org's workflow templates.
+func (h *AgentHandler) ListTemplates(w http.ResponseWriter, r *http.Request) {
+	orgID, ok := h.getIdentity(w, r)
+	if !ok {
+		return
+	}
+	tmpls, err := h.workflow.GetRepo().ListTemplates(r.Context(), orgID)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+	response.JSON(w, http.StatusOK, tmpls, nil)
 }

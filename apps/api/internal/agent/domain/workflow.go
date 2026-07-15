@@ -2,6 +2,7 @@ package domain
 
 import (
 	"encoding/json"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -26,6 +27,18 @@ const (
 	StepSuspended WorkflowStepStatus = "Suspended"
 	StepRetrying  WorkflowStepStatus = "Retrying"
 )
+
+// MarshalJSON emits canonical lowercase run/step statuses for the API/UI
+// (running/succeeded/failed/suspended/…), decoupled from the stored constants —
+// so the frontend has one enum to match (including "suspended" = awaiting a
+// HumanApproval gate).
+func (s WorkflowRunStatus) MarshalJSON() ([]byte, error) {
+	return json.Marshal(strings.ToLower(string(s)))
+}
+
+func (s WorkflowStepStatus) MarshalJSON() ([]byte, error) {
+	return json.Marshal(strings.ToLower(string(s)))
+}
 
 type WorkflowTemplate struct {
 	ID           uuid.UUID `json:"id"`
