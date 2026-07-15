@@ -12,6 +12,13 @@ test('login page renders the sign-in form', async ({ page }) => {
 });
 
 test('successful login redirects to the dashboard', async ({ page }) => {
+  // The AuthProvider fires a silent refresh right after login; the fake
+  // session has no refresh cookie, and a 401 there would (correctly, since
+  // the expiry-redirect fix) bounce the page back to /login before the
+  // dashboard assertion runs.
+  await page.route('**/api/auth/refresh', (r) =>
+    r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: { refreshed: true } }) })
+  );
   // Mock the login BFF: return a session and set the auth cookie the way the
   // real BFF does, so middleware admits the dashboard navigation.
   await page.route('**/api/auth/login', async (route) => {
