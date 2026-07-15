@@ -81,7 +81,7 @@ test('run detail shows steps and approves a waiting step', async ({ page }) => {
       contentType: 'application/json',
       body: JSON.stringify({
         success: true,
-        data: { id: runId, status: 'waiting_approval', created_at: new Date().toISOString(), updated_at: new Date().toISOString() },
+        data: { id: runId, status: 'suspended', created_at: new Date().toISOString(), updated_at: new Date().toISOString() },
       }),
     })
   );
@@ -92,8 +92,8 @@ test('run detail shows steps and approves a waiting step', async ({ page }) => {
       body: JSON.stringify({
         success: true,
         data: [
-          { id: 'step-1', node_id: 'gather', agent_name: 'researcher', goal: 'Gather sources', status: 'completed', duration_ms: 40, step_order: 1, retry_count: 0, max_retries: 2 },
-          { id: stepId, node_id: 'publish', agent_name: 'publisher', goal: 'Publish the digest', status: 'waiting_approval', duration_ms: 0, step_order: 2, retry_count: 0, max_retries: 2 },
+          { id: 'step-1', node_id: 'gather', agent_name: 'researcher', goal: 'Gather sources', status: 'succeeded', duration_ms: 40, step_order: 1, retry_count: 0, max_retries: 2 },
+          { id: stepId, node_id: 'publish', agent_name: 'publisher', goal: 'Publish the digest', status: 'suspended', duration_ms: 0, step_order: 2, retry_count: 0, max_retries: 2 },
         ],
       }),
     })
