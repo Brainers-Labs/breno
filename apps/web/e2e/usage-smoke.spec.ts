@@ -7,6 +7,12 @@ test('usage dashboard renders rollups and re-queries on range change', async ({ 
   await page.context().addCookies([
     { name: 'token', value: 'e2e-test-token', domain: 'localhost', path: '/' },
   ]);
+  // The AuthProvider's silent refresh hits /api/auth/refresh; with only the
+  // fake e2e cookie it would 401 and (since the expiry-redirect fix) send the
+  // page to /login mid-test. Mock a benign success so the session persists.
+  await page.route('**/api/auth/refresh', (r) =>
+    r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: { refreshed: true } }) })
+  );
 
   const seenWindows: string[] = [];
   await page.route('**/api/usage**', (route) => {

@@ -50,8 +50,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         const res = await fetch('/api/auth/refresh', { method: 'POST' });
         if (res.status === 401) {
+          // Session is gone server-side. Clear the stale cookie too, then
+          // send the user to login — middleware only guards hard loads, so
+          // without this an open tab dies quietly into dashes.
+          try { await fetch('/api/auth/logout', { method: 'POST' }); } catch { /* best effort */ }
           clearUser();
-          setUser(null);
+          // Root-provider setState must be a transition (React 19.2 reveal
+          // race): a sync set here can cancel the very navigation we issue.
+          startTransition(() => setUser(null));
+          router.replace('/login?reason=session-expired');
         }
       } catch {
         // transient network failure — keep the session, retry next tick
@@ -59,8 +66,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
     refresh();
     const timer = setInterval(refresh, 10 * 60 * 1000);
-    return () => clearInterval(timer);
-  }, [user]);
+    // Re-check when the tab regains focus: laptops sleep, meetings run long.
+    const onFocus = () => { refresh(); };
+    window.addEventListener('focus', onFocus);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [user, router]);
 
   // Map a backend session payload to the client display profile and persist
   // it. The login/register payloads return role at the top level
@@ -75,7 +88,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       role: sessionData.user?.role || sessionData.role || 'Standard User',
     };
     storeUser(authUser);
-    setUser(authUser);
+    startTransition(() => setUser(authUser));
   }, []);
 
   const login = useCallback(async (email: string, password: string) => {
@@ -133,7 +146,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // non-fatal
     }
     clearUser();
-    setUser(null);
+    startTransition(() => setUser(null));
     router.push('/login');
   }, [router]);
 

@@ -8,6 +8,12 @@ import { test, expect } from '@playwright/test';
 const API = 'http://localhost:8080/api/v1';
 
 test('org settings save persists across reload', async ({ page, request }) => {
+  // Full-stack test: requires the real backend. The CI smoke job runs the
+  // frontend alone, so skip (not fail) when :8080 is unreachable — locally
+  // and in integration stages this runs for real.
+  const alive = await request.get(`${API}/health/live`).then((r) => r.ok()).catch(() => false);
+  test.skip(!alive, 'backend not running — full-stack settings test skipped');
+
   const email = `e2e_settings_${Date.now()}@test.local`;
   const password = 'Passw0rd!23';
   const reg = await request.post(`${API}/auth/register`, {
