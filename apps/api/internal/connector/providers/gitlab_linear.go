@@ -2,7 +2,6 @@ package providers
 
 import (
 	"context"
-	"fmt"
 
 	"company-brain/api/internal/connector/domain"
 )
@@ -51,19 +50,15 @@ func (p *GitLabProvider) Initialize(ctx context.Context, cfg *domain.ConnectorCo
 }
 
 func (p *GitLabProvider) Authenticate(ctx context.Context, cred *domain.ConnectorCredential) error {
-	p.token = "glpat-stub-token"
-	return nil
+	return NotImplementedError("gitlab")
 }
 
 func (p *GitLabProvider) Validate(ctx context.Context) error {
-	if p.token == "" {
-		return fmt.Errorf("gitlab: no token configured")
-	}
-	return nil
+	return NotImplementedError("gitlab")
 }
 
 func (p *GitLabProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
-	return &domain.SyncResult{ObjectType: "documents", NewCheckpoint: cp.CheckpointValue}, nil
+	return nil, NotImplementedError("gitlab")
 }
 
 func (p *GitLabProvider) SyncRepositories(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
@@ -116,19 +111,15 @@ func (p *LinearProvider) Initialize(ctx context.Context, cfg *domain.ConnectorCo
 }
 
 func (p *LinearProvider) Authenticate(ctx context.Context, cred *domain.ConnectorCredential) error {
-	p.apiKey = "lin_api_stub"
-	return nil
+	return NotImplementedError("linear")
 }
 
 func (p *LinearProvider) Validate(ctx context.Context) error {
-	if p.apiKey == "" {
-		return fmt.Errorf("linear: no API key")
-	}
-	return nil
+	return NotImplementedError("linear")
 }
 
 func (p *LinearProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
-	return &domain.SyncResult{ObjectType: "documents", NewCheckpoint: cp.CheckpointValue}, nil
+	return nil, NotImplementedError("linear")
 }
 
 func (p *LinearProvider) SyncIssues(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {

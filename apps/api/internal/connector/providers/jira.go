@@ -2,7 +2,6 @@ package providers
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"company-brain/api/internal/connector/domain"
@@ -52,19 +51,15 @@ func (p *JiraProvider) Initialize(ctx context.Context, cfg *domain.ConnectorConf
 }
 
 func (p *JiraProvider) Authenticate(ctx context.Context, cred *domain.ConnectorCredential) error {
-	p.token = "jira-stub-token"
-	return nil
+	return NotImplementedError("jira")
 }
 
 func (p *JiraProvider) Validate(ctx context.Context) error {
-	if p.token == "" {
-		return fmt.Errorf("jira: no token configured")
-	}
-	return nil
+	return NotImplementedError("jira")
 }
 
 func (p *JiraProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
-	return &domain.SyncResult{ObjectType: "documents", NewCheckpoint: cp.CheckpointValue}, nil
+	return nil, NotImplementedError("jira")
 }
 
 func (p *JiraProvider) SyncIssues(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {

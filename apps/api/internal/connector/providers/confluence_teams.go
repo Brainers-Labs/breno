@@ -2,7 +2,6 @@ package providers
 
 import (
 	"context"
-	"fmt"
 
 	"company-brain/api/internal/connector/domain"
 )
@@ -51,20 +50,15 @@ func (p *ConfluenceProvider) Initialize(ctx context.Context, cfg *domain.Connect
 }
 
 func (p *ConfluenceProvider) Authenticate(ctx context.Context, cred *domain.ConnectorCredential) error {
-	p.token = "confluence-stub-token"
-	return nil
+	return NotImplementedError("confluence")
 }
 
 func (p *ConfluenceProvider) Validate(ctx context.Context) error {
-	if p.token == "" {
-		return fmt.Errorf("confluence: no token configured")
-	}
-	return nil
+	return NotImplementedError("confluence")
 }
 
 func (p *ConfluenceProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
-	// Production: GET /wiki/rest/api/content with lastModified >= checkpoint cursor
-	return &domain.SyncResult{ObjectType: "documents", NewCheckpoint: cp.CheckpointValue, ItemsTotal: 0}, nil
+	return nil, NotImplementedError("confluence")
 }
 
 // ---- Microsoft Teams ----
@@ -115,19 +109,15 @@ func (p *TeamsProvider) Initialize(ctx context.Context, cfg *domain.ConnectorCon
 }
 
 func (p *TeamsProvider) Authenticate(ctx context.Context, cred *domain.ConnectorCredential) error {
-	p.token = "teams-stub-access-token"
-	return nil
+	return NotImplementedError("teams")
 }
 
 func (p *TeamsProvider) Validate(ctx context.Context) error {
-	if p.token == "" {
-		return fmt.Errorf("teams: no access token")
-	}
-	return nil
+	return NotImplementedError("teams")
 }
 
 func (p *TeamsProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
-	return &domain.SyncResult{ObjectType: "documents", NewCheckpoint: cp.CheckpointValue}, nil
+	return nil, NotImplementedError("teams")
 }
 
 func (p *TeamsProvider) SyncMessages(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
