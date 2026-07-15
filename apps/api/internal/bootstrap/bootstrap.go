@@ -16,6 +16,7 @@ import (
 	agentInfra "company-brain/api/internal/agent/infrastructure"
 	agentHttp "company-brain/api/internal/agent/interfaces/http"
 	"company-brain/api/internal/ai/chunking"
+	"company-brain/api/internal/ai/llmrouter"
 	aiProviders "company-brain/api/internal/ai/providers"
 	"company-brain/api/internal/ai/providers/anthropic"
 	"company-brain/api/internal/ai/providers/qwen"
@@ -364,7 +365,12 @@ func Run() {
 	if p, ok := embedder.(*postgresSearch.GLMEmbeddingProvider); ok {
 		glmEmbedder = p
 	}
-	adminHandler.SetAIManager(&aiCredentialManager{gen: primaryLLM, emb: glmEmbedder})
+	// Per-agent LLM resolver: reads the org provider registry + agent bindings,
+	// falling back to the env-configured modelProvider. Agents resolve their
+	// provider through this (Phase 3+); the credential manager invalidates its
+	// cache on registry changes.
+	agentModelResolver := llmrouter.NewResolver(container.PG, credCipher, modelProvider)
+	adminHandler.SetAIManager(&aiCredentialManager{gen: primaryLLM, emb: glmEmbedder, resolver: agentModelResolver})
 	scimHandler := dochttp.NewSCIMHandler(userSvc)
 
 	// 12c. Initialize Connector Framework
@@ -818,9 +824,15 @@ func Run() {
 			r.Route("/providers", func(r chi.Router) {
 				r.Use(authMiddleware.RequirePermission("providers", "read"))
 				r.Get("/", adminHandler.ListProviders)
+				r.Get("/bindings", adminHandler.ListBindings)
 				r.Group(func(r chi.Router) {
 					r.Use(authMiddleware.RequirePermission("providers", "write"))
 					r.Patch("/", adminHandler.UpdateProvider)
+					r.Post("/", adminHandler.UpdateProvider)
+					r.Delete("/{name}", adminHandler.DeleteProvider)
+					r.Post("/{name}/test", adminHandler.TestProvider)
+					r.Post("/test", adminHandler.TestProvider)
+					r.Put("/bindings", adminHandler.SetBinding)
 				})
 			})
 
@@ -928,8 +940,9 @@ func Run() {
 // embeddings; Apply then updates only generation and a restart is needed to
 // switch embeddings from mock to a real provider.
 type aiCredentialManager struct {
-	gen *qwen.Provider
-	emb *postgresSearch.GLMEmbeddingProvider
+	gen      *qwen.Provider
+	emb      *postgresSearch.GLMEmbeddingProvider
+	resolver *llmrouter.Resolver
 }
 
 func (m *aiCredentialManager) Apply(apiKey, baseURL, model string) {
@@ -938,6 +951,15 @@ func (m *aiCredentialManager) Apply(apiKey, baseURL, model string) {
 	}
 	if m.emb != nil {
 		m.emb.SetCredentials(apiKey, baseURL)
+	}
+	if m.resolver != nil {
+		m.resolver.Invalidate()
+	}
+}
+
+func (m *aiCredentialManager) InvalidateResolver() {
+	if m.resolver != nil {
+		m.resolver.Invalidate()
 	}
 }
 
