@@ -14,6 +14,7 @@ import 'reactflow/dist/style.css';
 import { useGraph, NodeData, EdgeData } from '@/contexts/graph-context';
 import { applyLayout } from '@/services/layout_service';
 import { getEntityStyle } from '@/styles/entity_theme';
+import { useTheme } from '@/components/providers/theme-provider';
 
 export const GraphCanvas: React.FC = () => {
   const {
@@ -26,6 +27,15 @@ export const GraphCanvas: React.FC = () => {
     filterType,
     minConfidence,
   } = useGraph();
+
+  // ReactFlow's MiniMap/Background render to SVG and can't read CSS variables,
+  // so resolve concrete colours from the active theme (same approach as the
+  // chart wrappers) instead of hardcoding a dark palette that persists in light mode.
+  const { theme } = useTheme();
+  const dark = theme === 'dark';
+  const miniMapStyle = dark
+    ? { background: '#090d16', border: '1px solid #1e293b', borderRadius: '12px' }
+    : { background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px' };
 
   const [rawNodes, setRawNodes] = useState<NodeData[]>([]);
   const [rawEdges, setRawEdges] = useState<EdgeData[]>([]);
@@ -162,7 +172,7 @@ export const GraphCanvas: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="w-full h-full flex items-center justify-center bg-slate-950/20 text-slate-400">
+      <div className="w-full h-full flex items-center justify-center bg-slate-50 dark:bg-slate-950/20 text-slate-500 dark:text-slate-400">
         <div className="flex flex-col items-center gap-2">
           <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-indigo-500 border-r-2" />
           <span>Building knowledge canvas...</span>
@@ -179,7 +189,7 @@ export const GraphCanvas: React.FC = () => {
           <button
             key={layout}
             onClick={() => setActiveLayout(layout)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold uppercase tracking-wider transition ${activeLayout === layout ? 'bg-indigo-600 text-white shadow-md' : 'bg-slate-900/80 hover:bg-slate-800 text-slate-400 border border-slate-800'}`}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold uppercase tracking-wider transition ${activeLayout === layout ? 'bg-indigo-600 text-white shadow-md' : 'bg-white/90 dark:bg-slate-900/80 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-800'}`}
           >
             {layout}
           </button>
@@ -188,7 +198,7 @@ export const GraphCanvas: React.FC = () => {
           <button
             onClick={expandNeighborhood}
             disabled={expanding}
-            className="px-3 py-1.5 rounded-lg text-xs font-semibold uppercase tracking-wider transition bg-emerald-900/60 hover:bg-emerald-800/60 text-emerald-300 border border-emerald-700/50 disabled:opacity-50"
+            className="px-3 py-1.5 rounded-lg text-xs font-semibold uppercase tracking-wider transition bg-emerald-50 dark:bg-emerald-900/60 hover:bg-emerald-100 dark:hover:bg-emerald-800/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700/50 disabled:opacity-50"
           >
             {expanding ? 'Expanding…' : 'Expand ×2'}
           </button>
@@ -205,12 +215,12 @@ export const GraphCanvas: React.FC = () => {
         fitView
       >
         <MiniMap
-          style={{ background: '#090d16', border: '1px solid #1e293b', borderRadius: '12px' }}
-          maskColor="rgba(0, 0, 0, 0.6)"
-          nodeColor={() => '#1e293b'}
+          style={miniMapStyle}
+          maskColor={dark ? 'rgba(0, 0, 0, 0.6)' : 'rgba(148, 163, 184, 0.25)'}
+          nodeColor={() => (dark ? '#1e293b' : '#cbd5e1')}
         />
         <Controls showInteractive={false} />
-        <Background color="#334155" gap={16} size={1} />
+        <Background color={dark ? '#334155' : '#cbd5e1'} gap={16} size={1} />
       </ReactFlow>
     </div>
   );

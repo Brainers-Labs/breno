@@ -711,8 +711,31 @@ func (s *SettingsService) GetMergedSettings(ctx context.Context, orgID, userID u
 	return merged, nil
 }
 
-func (s *SettingsService) UpdateOrgSettings(ctx context.Context, orgID uuid.UUID, settings map[string]interface{}) error {
-	settingsJSON, err := json.Marshal(settings)
+// GetOrgSettings returns the organization's own settings blob (not merged with
+// global/user layers) — the source of truth for editing a single section.
+func (s *SettingsService) GetOrgSettings(ctx context.Context, orgID uuid.UUID) (map[string]interface{}, error) {
+	out := make(map[string]interface{})
+	var raw string
+	_ = s.pg.Pool.QueryRow(ctx, "SELECT settings::text FROM organization_settings WHERE org_id = $1", orgID).Scan(&raw)
+	if raw != "" {
+		_ = json.Unmarshal([]byte(raw), &out)
+	}
+	return out, nil
+}
+
+// UpdateOrgSettings MERGES the patch into the org's existing settings (top-level
+// keys), so each settings section (profile, security, ai, notifications) can be
+// saved independently without wiping the others. A full replace would drop
+// every section not present in the request.
+func (s *SettingsService) UpdateOrgSettings(ctx context.Context, orgID uuid.UUID, patch map[string]interface{}) error {
+	current, err := s.GetOrgSettings(ctx, orgID)
+	if err != nil {
+		return err
+	}
+	for k, v := range patch {
+		current[k] = v
+	}
+	settingsJSON, err := json.Marshal(current)
 	if err != nil {
 		return err
 	}
@@ -721,5 +744,12 @@ func (s *SettingsService) UpdateOrgSettings(ctx context.Context, orgID uuid.UUID
 		VALUES ($1, $2)
 		ON CONFLICT (org_id) DO UPDATE SET settings = EXCLUDED.settings, updated_at = NOW()`,
 		orgID, settingsJSON)
+	return err
+}
+
+// UpdateOrgName updates the canonical organization display name (the
+// organizations.name column), kept in sync when the profile section is saved.
+func (s *SettingsService) UpdateOrgName(ctx context.Context, orgID uuid.UUID, name string) error {
+	_, err := s.pg.Pool.Exec(ctx, "UPDATE organizations SET name = $2 WHERE id = $1", orgID, name)
 	return err
 }

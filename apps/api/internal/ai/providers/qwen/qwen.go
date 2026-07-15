@@ -13,6 +13,7 @@ import (
 	"math"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"company-brain/api/internal/ai/providers"
@@ -36,6 +37,7 @@ type Config struct {
 }
 
 type Provider struct {
+	mu     sync.RWMutex
 	cfg    Config
 	client *http.Client
 }
@@ -53,7 +55,34 @@ func New(cfg Config) *Provider {
 	return &Provider{cfg: cfg, client: &http.Client{Timeout: cfg.Timeout}}
 }
 
-func (p *Provider) Name() string { return p.cfg.Model }
+func (p *Provider) Name() string {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.cfg.Model
+}
+
+// apiKey / baseURL / model read the live config under a read lock so a runtime
+// credential update (SetCredentials, from the Settings AI panel) is picked up
+// by in-flight and subsequent calls without a restart.
+func (p *Provider) apiKey() string  { p.mu.RLock(); defer p.mu.RUnlock(); return p.cfg.APIKey }
+func (p *Provider) baseURL() string { p.mu.RLock(); defer p.mu.RUnlock(); return p.cfg.BaseURL }
+func (p *Provider) model() string   { p.mu.RLock(); defer p.mu.RUnlock(); return p.cfg.Model }
+
+// SetCredentials swaps the API key (and optionally the base URL / model) at
+// runtime. Empty fields are left unchanged, so callers can update just the key.
+func (p *Provider) SetCredentials(apiKey, baseURL, model string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if apiKey != "" {
+		p.cfg.APIKey = apiKey
+	}
+	if baseURL != "" {
+		p.cfg.BaseURL = baseURL
+	}
+	if model != "" {
+		p.cfg.Model = model
+	}
+}
 
 type chatMessage struct {
 	Role    string `json:"role"`
@@ -113,7 +142,7 @@ func (p *Provider) Generate(ctx context.Context, req providers.GenerateRequest) 
 
 func (p *Provider) buildBody(req providers.GenerateRequest, stream bool) chatRequest {
 	body := chatRequest{
-		Model: p.cfg.Model,
+		Model: p.model(),
 		Messages: []chatMessage{
 			{Role: "system", Content: req.SystemPrompt},
 			{Role: "user", Content: req.UserPrompt},
@@ -136,12 +165,12 @@ func (p *Provider) doGenerate(ctx context.Context, req providers.GenerateRequest
 		return providers.GenerateResponse{}, fmt.Errorf("failed to marshal qwen request: %w", err)
 	}
 
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, p.cfg.BaseURL+"/chat/completions", bytes.NewReader(payload))
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, p.baseURL()+"/chat/completions", bytes.NewReader(payload))
 	if err != nil {
 		return providers.GenerateResponse{}, fmt.Errorf("failed to build HTTP request: %w", err)
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("Authorization", "Bearer "+p.cfg.APIKey)
+	httpReq.Header.Set("Authorization", "Bearer "+p.apiKey())
 
 	httpResp, err := p.client.Do(httpReq)
 	if err != nil {
@@ -184,12 +213,12 @@ func (p *Provider) GenerateStream(ctx context.Context, req providers.GenerateReq
 	if err != nil {
 		return nil, fmt.Errorf("qwen: marshal stream request: %w", err)
 	}
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, p.cfg.BaseURL+"/chat/completions", bytes.NewReader(payload))
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, p.baseURL()+"/chat/completions", bytes.NewReader(payload))
 	if err != nil {
 		return nil, err
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("Authorization", "Bearer "+p.cfg.APIKey)
+	httpReq.Header.Set("Authorization", "Bearer "+p.apiKey())
 	httpReq.Header.Set("Accept", "text/event-stream")
 
 	httpResp, err := p.client.Do(httpReq)
@@ -207,7 +236,7 @@ func (p *Provider) GenerateStream(ctx context.Context, req providers.GenerateReq
 		defer close(ch)
 		defer httpResp.Body.Close()
 		var full strings.Builder
-		resp := providers.GenerateResponse{ModelUsed: p.cfg.Model}
+		resp := providers.GenerateResponse{ModelUsed: p.model()}
 
 		scanner := bufio.NewScanner(httpResp.Body)
 		scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
@@ -274,7 +303,7 @@ func (p *Provider) GenerateStream(ctx context.Context, req providers.GenerateReq
 }
 
 func (p *Provider) Health(ctx context.Context) error {
-	if p.cfg.APIKey == "" {
+	if p.apiKey() == "" {
 		return fmt.Errorf("qwen: no API key configured")
 	}
 	_, err := p.doGenerate(ctx, providers.GenerateRequest{

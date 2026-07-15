@@ -1,6 +1,7 @@
 package http
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strconv"
@@ -12,12 +13,26 @@ import (
 	"github.com/google/uuid"
 )
 
+// AICredentialManager applies AI-provider credentials saved in Settings to the
+// live generation + embedding providers (so a new key works without a restart)
+// and validates a candidate key with a real call. Implemented in bootstrap,
+// where the concrete providers are held, to keep this package decoupled.
+type AICredentialManager interface {
+	Apply(apiKey, baseURL, model string)
+	Test(ctx context.Context, apiKey, baseURL string) error
+}
+
 type AdminHandler struct {
 	userSvc     *platform.UserService
 	providerSvc *platform.ProviderService
 	settingsSvc *platform.SettingsService
 	auditSvc    *platform.AuditService
+	aiManager   AICredentialManager
 }
+
+// SetAIManager wires the runtime AI credential manager (called from bootstrap
+// after construction so the constructor signature stays stable).
+func (h *AdminHandler) SetAIManager(m AICredentialManager) { h.aiManager = m }
 
 func NewAdminHandler(
 	userSvc *platform.UserService,
@@ -230,6 +245,14 @@ func (h *AdminHandler) GetSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Never leak the stored AI provider key. Replace it with a boolean marker.
+	if ai, ok := settings["ai"].(map[string]interface{}); ok {
+		if k, _ := ai["api_key"].(string); k != "" {
+			ai["api_key_set"] = true
+		}
+		delete(ai, "api_key")
+	}
+
 	response.JSON(w, http.StatusOK, settings, nil)
 }
 
@@ -246,8 +269,27 @@ func (h *AdminHandler) UpdateSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err := h.settingsSvc.UpdateOrgSettings(r.Context(), reqCtx.Identity.OrganizationID, req)
-	if err != nil {
+	// AI credentials are managed only through the dedicated /settings/ai
+	// endpoint (secret handling + runtime apply). Drop any `ai` key here so a
+	// generic save can never overwrite (and wipe) the stored provider key.
+	delete(req, "ai")
+
+	// Keep the canonical organizations.name column in sync with the profile
+	// section, so the org name is editable and consistent everywhere.
+	if profile, ok := req["profile"].(map[string]interface{}); ok {
+		name, _ := profile["display_name"].(string)
+		if name == "" {
+			name, _ = profile["legal_name"].(string)
+		}
+		if name != "" {
+			if err := h.settingsSvc.UpdateOrgName(r.Context(), reqCtx.Identity.OrganizationID, name); err != nil {
+				response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+				return
+			}
+		}
+	}
+
+	if err := h.settingsSvc.UpdateOrgSettings(r.Context(), reqCtx.Identity.OrganizationID, req); err != nil {
 		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
 		return
 	}
@@ -255,6 +297,135 @@ func (h *AdminHandler) UpdateSettings(w http.ResponseWriter, r *http.Request) {
 	h.auditSvc.Log(r.Context(), "settings:update", "settings", reqCtx.Identity.OrganizationID.String(), nil, req, "success", 0, r)
 
 	response.JSON(w, http.StatusOK, map[string]bool{"success": true}, nil)
+}
+
+// ─── AI provider configuration (/settings/ai) ────────────────────────────────
+
+// GetAIConfig returns the org's AI provider settings with the key redacted.
+func (h *AdminHandler) GetAIConfig(w http.ResponseWriter, r *http.Request) {
+	reqCtx := types.FromContext(r.Context())
+	if reqCtx == nil || reqCtx.Identity == nil {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Unauthenticated request context", nil)
+		return
+	}
+	settings, err := h.settingsSvc.GetOrgSettings(r.Context(), reqCtx.Identity.OrganizationID)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+	ai, _ := settings["ai"].(map[string]interface{})
+	if ai == nil {
+		ai = map[string]interface{}{}
+	}
+	keySet := false
+	if k, _ := ai["api_key"].(string); k != "" {
+		keySet = true
+	}
+	delete(ai, "api_key")
+	ai["api_key_set"] = keySet
+	response.JSON(w, http.StatusOK, ai, nil)
+}
+
+type aiConfigRequest struct {
+	Provider       string  `json:"provider"`
+	APIKey         string  `json:"api_key"`
+	APIBase        string  `json:"api_base"`
+	Model          string  `json:"model"`
+	EmbeddingModel string  `json:"embedding_model"`
+	TopK           int     `json:"top_k"`
+	MinConfidence  float64 `json:"min_confidence"`
+}
+
+// UpdateAIConfig persists the AI provider config and applies it to the live
+// providers so retrieval/ingestion use it immediately. An empty api_key keeps
+// the previously-stored key (so saving other fields doesn't clear it).
+func (h *AdminHandler) UpdateAIConfig(w http.ResponseWriter, r *http.Request) {
+	reqCtx := types.FromContext(r.Context())
+	if reqCtx == nil || reqCtx.Identity == nil {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Unauthenticated request context", nil)
+		return
+	}
+	var req aiConfigRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid ai config payload", nil)
+		return
+	}
+
+	settings, err := h.settingsSvc.GetOrgSettings(r.Context(), reqCtx.Identity.OrganizationID)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+	ai, _ := settings["ai"].(map[string]interface{})
+	if ai == nil {
+		ai = map[string]interface{}{}
+	}
+
+	// Preserve the existing key when the field is left blank.
+	if req.APIKey != "" {
+		ai["api_key"] = req.APIKey
+	}
+	ai["provider"] = req.Provider
+	ai["api_base"] = req.APIBase
+	ai["model"] = req.Model
+	ai["embedding_model"] = req.EmbeddingModel
+	ai["top_k"] = req.TopK
+	ai["min_confidence"] = req.MinConfidence
+
+	if err := h.settingsSvc.UpdateOrgSettings(r.Context(), reqCtx.Identity.OrganizationID, map[string]interface{}{"ai": ai}); err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+
+	// Apply to the live providers (key falls back to the stored one).
+	effectiveKey := req.APIKey
+	if effectiveKey == "" {
+		effectiveKey, _ = ai["api_key"].(string)
+	}
+	if h.aiManager != nil {
+		h.aiManager.Apply(effectiveKey, req.APIBase, req.Model)
+	}
+
+	h.auditSvc.Log(r.Context(), "settings:ai_update", "settings", reqCtx.Identity.OrganizationID.String(), nil, map[string]interface{}{"provider": req.Provider, "model": req.Model}, "success", 0, r)
+	response.JSON(w, http.StatusOK, map[string]bool{"success": true}, nil)
+}
+
+// TestAIConnection validates a candidate key (or the stored one) with a real
+// embedding call, so the user gets immediate pass/fail feedback.
+func (h *AdminHandler) TestAIConnection(w http.ResponseWriter, r *http.Request) {
+	reqCtx := types.FromContext(r.Context())
+	if reqCtx == nil || reqCtx.Identity == nil {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Unauthenticated request context", nil)
+		return
+	}
+	var req aiConfigRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid payload", nil)
+		return
+	}
+	key, base := req.APIKey, req.APIBase
+	if key == "" {
+		settings, _ := h.settingsSvc.GetOrgSettings(r.Context(), reqCtx.Identity.OrganizationID)
+		if ai, ok := settings["ai"].(map[string]interface{}); ok {
+			key, _ = ai["api_key"].(string)
+			if base == "" {
+				base, _ = ai["api_base"].(string)
+			}
+		}
+	}
+	if key == "" {
+		response.Error(w, http.StatusBadRequest, "NO_KEY", "no API key provided or stored to test", nil)
+		return
+	}
+	if h.aiManager == nil {
+		response.Error(w, http.StatusServiceUnavailable, "UNAVAILABLE", "AI manager not configured", nil)
+		return
+	}
+	if err := h.aiManager.Test(r.Context(), key, base); err != nil {
+		response.JSON(w, http.StatusOK, map[string]interface{}{"ok": false, "message": err.Error()}, nil)
+		return
+	}
+	response.JSON(w, http.StatusOK, map[string]interface{}{"ok": true, "message": "Connection successful"}, nil)
 }
 
 func (h *AdminHandler) ListAuditLogs(w http.ResponseWriter, r *http.Request) {

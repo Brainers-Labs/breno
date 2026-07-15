@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Bot, Send, Sparkles, User, FileText } from 'lucide-react';
+import Link from 'next/link';
+import { Bot, Send, Sparkles, User, FileText, ArrowRight } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -78,28 +79,49 @@ export const AskBrainPanel: React.FC = () => {
   const empty = messages.length === 0;
 
   return (
-    <Card className="h-full flex flex-col min-h-[440px]">
-      <CardHeader className="flex-row items-start justify-between">
+    <Card className="relative flex flex-col h-[60vh] min-h-[440px] max-h-[640px] border-accent/30 dark:border-accent/40 shadow-elevated">
+      {/* Thin brand-gradient bar marks Ask Brain as the dashboard's primary surface. */}
+      <div className="absolute inset-x-0 top-0 h-1 bg-brand-gradient" aria-hidden="true" />
+      <CardHeader className="flex-row items-start justify-between gap-4">
         <div className="flex flex-col gap-1.5">
-          <CardTitle>Ask Brain</CardTitle>
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-accent-light text-accent dark:bg-accent/15 dark:text-violet-300">
+              <Sparkles size={16} />
+            </span>
+            Ask Brain
+          </CardTitle>
           <CardDescription>Grounded answers from your knowledge graph.</CardDescription>
         </div>
-        <Badge variant="accent">Grounded</Badge>
+        <div className="flex items-center gap-2 flex-shrink-0">
+          <Badge variant="accent">Grounded</Badge>
+          <Link
+            href="/assistant"
+            className="hidden sm:inline-flex items-center gap-1 text-xs font-semibold text-accent hover:text-accent-hover transition-colors"
+          >
+            Full workspace <ArrowRight size={13} />
+          </Link>
+        </div>
       </CardHeader>
 
       <CardContent className="flex-1 flex flex-col min-h-0">
-        <div className="flex-1 overflow-y-auto custom-scrollbar space-y-4 pr-1">
+        <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar space-y-4 pr-1">
           {empty ? (
-            <div className="h-full flex flex-col justify-center gap-3">
-              <p className="text-xs text-slate-400 dark:text-slate-500 font-medium text-center">Try asking</p>
-              <div className="grid gap-2">
+            <div className="h-full flex flex-col justify-center items-center gap-4">
+              <div className="flex flex-col items-center gap-1.5 text-center">
+                <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-accent-light text-accent dark:bg-accent/15 dark:text-violet-300">
+                  <Sparkles size={22} />
+                </span>
+                <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">Ask anything about your organization</p>
+                <p className="text-xs text-slate-400 dark:text-slate-500 font-medium">Every answer is grounded in your documents and graph.</p>
+              </div>
+              <div className="flex flex-wrap justify-center gap-2 max-w-xl">
                 {STARTERS.map((s) => (
                   <button
                     key={s}
                     onClick={() => send(s)}
-                    className="text-left text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 hover:border-slate-300 text-slate-600 dark:text-slate-300 px-4 py-2.5 rounded-sm transition-all duration-150 font-medium"
+                    className="text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-accent-light dark:hover:bg-slate-700 hover:border-accent/40 hover:text-accent dark:hover:text-violet-300 text-slate-600 dark:text-slate-300 px-4 py-2 rounded-full transition-all duration-150 font-medium"
                   >
-                    &quot;{s}&quot;
+                    {s}
                   </button>
                 ))}
               </div>
