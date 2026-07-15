@@ -50,8 +50,10 @@ test('agents page lists the catalog and submits a task', async ({ page }) => {
           id: 'aaaaaaaa-0000-4000-8000-000000000003',
           agent_name: 'researcher',
           goal: submitted.goal,
-          status: 'completed',
-          outputs: { summary: 'done' },
+          // The redesigned agents page renders outputs.result for 'succeeded'
+          // tasks (the real engine's status enum) instead of raw JSON.
+          status: 'succeeded',
+          outputs: { result: 'Weekly summary: done', trace: { model: 'qwen-plus', total_tokens: 42 } },
           duration_ms: 12,
           created_at: new Date().toISOString(),
         },
@@ -67,7 +69,8 @@ test('agents page lists the catalog and submits a task', async ({ page }) => {
   await page.getByPlaceholder(/describe the goal/i).first().fill('Summarize the week');
   await page.getByRole('button', { name: /submit task/i }).first().click();
 
-  await expect(page.getByText(/"summary": "done"/).first()).toBeVisible();
+  await expect(page.getByText(/Weekly summary: done/).first()).toBeVisible();
+  await expect(page.getByText('qwen-plus').first()).toBeVisible();
   expect(submitted.agent_name).toBe('researcher');
 });
 
