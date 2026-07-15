@@ -13,9 +13,11 @@ import (
 
 	agentApp "company-brain/api/internal/agent/application"
 	agentAgents "company-brain/api/internal/agent/application/agents"
+	agentTools "company-brain/api/internal/agent/application/tools"
 	agentInfra "company-brain/api/internal/agent/infrastructure"
 	agentHttp "company-brain/api/internal/agent/interfaces/http"
 	"company-brain/api/internal/ai/chunking"
+	"company-brain/api/internal/ai/llmrouter"
 	aiProviders "company-brain/api/internal/ai/providers"
 	"company-brain/api/internal/ai/providers/anthropic"
 	"company-brain/api/internal/ai/providers/qwen"
@@ -329,7 +331,14 @@ func Run() {
 
 	authSvc := platform.NewAuthService(container.PG, jwtProvider, hasher)
 	userSvc := platform.NewUserService(container.PG, hasher)
-	providerSvc := platform.NewProviderService(container.PG)
+	// Cipher for secrets at rest (provider API keys). Nil if no key configured —
+	// providers can still be stored without keys, just not used.
+	credCipher, cipherErr := security.NewCipherFromEnv()
+	if cipherErr != nil {
+		log.Warn("CREDENTIAL_ENCRYPTION_KEY unset — provider API keys cannot be stored encrypted", slog.Any("error", cipherErr))
+		credCipher = nil
+	}
+	providerSvc := platform.NewProviderService(container.PG, credCipher)
 	settingsSvc := platform.NewSettingsService(container.PG)
 	auditSvc := platform.NewAuditService(container.PG)
 
@@ -357,7 +366,12 @@ func Run() {
 	if p, ok := embedder.(*postgresSearch.GLMEmbeddingProvider); ok {
 		glmEmbedder = p
 	}
-	adminHandler.SetAIManager(&aiCredentialManager{gen: primaryLLM, emb: glmEmbedder})
+	// Per-agent LLM resolver: reads the org provider registry + agent bindings,
+	// falling back to the env-configured modelProvider. Agents resolve their
+	// provider through this (Phase 3+); the credential manager invalidates its
+	// cache on registry changes.
+	agentModelResolver := llmrouter.NewResolver(container.PG, credCipher, modelProvider)
+	adminHandler.SetAIManager(&aiCredentialManager{gen: primaryLLM, emb: glmEmbedder, resolver: agentModelResolver})
 	scimHandler := dochttp.NewSCIMHandler(userSvc)
 
 	// 12c. Initialize Connector Framework
@@ -483,11 +497,18 @@ func Run() {
 	// Initialize Agent Runtime Subsystem
 	agentRepo := agentInfra.NewPostgresAgentRepository(container.PG.Pool)
 	agentRegistry := agentApp.NewAgentRegistry()
-	agentRegistry.Register(agentAgents.NewExecutiveAgent())
-	agentRegistry.Register(agentAgents.NewDocumentAgent())
-	agentRegistry.Register(agentAgents.NewSearchAgent())
-	agentRegistry.Register(agentAgents.NewComplianceAgent())
-	agentRegistry.Register(agentAgents.NewConnectorAgent())
+	// Real, LLM-backed core agents — each resolves its provider per-org via the
+	// registry/bindings (agentModelResolver), so an org's custom LLM routing
+	// applies to agent runs and workflow steps. Search/Document ground their
+	// answers in real org data via the tool retrievers.
+	knowledgeTool := agentTools.NewKnowledgeSearch(container.PG)
+	graphTool := agentTools.NewGraphSearch(container.PG)
+	docsTool := agentTools.NewListDocuments(container.PG)
+	agentRegistry.Register(agentAgents.NewExecutiveAgent(agentModelResolver))
+	agentRegistry.Register(agentAgents.NewDocumentAgent(agentModelResolver, docsTool))
+	agentRegistry.Register(agentAgents.NewSearchAgent(agentModelResolver, knowledgeTool, graphTool))
+	agentRegistry.Register(agentAgents.NewComplianceAgent(agentModelResolver))
+	agentRegistry.Register(agentAgents.NewConnectorAgent(agentModelResolver))
 	// P5.1: the flagship digest workflow's named roles — real agents, real
 	// data (Researcher reads the live knowledge base; Writer/Critic use the
 	// LLM; Publisher feeds the digest back into the ingestion pipeline;
@@ -811,9 +832,15 @@ func Run() {
 			r.Route("/providers", func(r chi.Router) {
 				r.Use(authMiddleware.RequirePermission("providers", "read"))
 				r.Get("/", adminHandler.ListProviders)
+				r.Get("/bindings", adminHandler.ListBindings)
 				r.Group(func(r chi.Router) {
 					r.Use(authMiddleware.RequirePermission("providers", "write"))
 					r.Patch("/", adminHandler.UpdateProvider)
+					r.Post("/", adminHandler.UpdateProvider)
+					r.Delete("/{name}", adminHandler.DeleteProvider)
+					r.Post("/{name}/test", adminHandler.TestProvider)
+					r.Post("/test", adminHandler.TestProvider)
+					r.Put("/bindings", adminHandler.SetBinding)
 				})
 			})
 
@@ -921,8 +948,9 @@ func Run() {
 // embeddings; Apply then updates only generation and a restart is needed to
 // switch embeddings from mock to a real provider.
 type aiCredentialManager struct {
-	gen *qwen.Provider
-	emb *postgresSearch.GLMEmbeddingProvider
+	gen      *qwen.Provider
+	emb      *postgresSearch.GLMEmbeddingProvider
+	resolver *llmrouter.Resolver
 }
 
 func (m *aiCredentialManager) Apply(apiKey, baseURL, model string) {
@@ -931,6 +959,15 @@ func (m *aiCredentialManager) Apply(apiKey, baseURL, model string) {
 	}
 	if m.emb != nil {
 		m.emb.SetCredentials(apiKey, baseURL)
+	}
+	if m.resolver != nil {
+		m.resolver.Invalidate()
+	}
+}
+
+func (m *aiCredentialManager) InvalidateResolver() {
+	if m.resolver != nil {
+		m.resolver.Invalidate()
 	}
 }
 

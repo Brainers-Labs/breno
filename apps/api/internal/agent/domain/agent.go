@@ -3,6 +3,7 @@ package domain
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -16,6 +17,14 @@ const (
 	StatusSucceeded TaskStatus = "Succeeded"
 	StatusFailed    TaskStatus = "Failed"
 )
+
+// MarshalJSON emits the canonical lowercase status the API and UI consume
+// (pending/running/succeeded/failed). The stored values and internal
+// comparisons keep the capitalized constants; only the wire form is normalized,
+// so the frontend has one consistent enum to match against.
+func (s TaskStatus) MarshalJSON() ([]byte, error) {
+	return json.Marshal(strings.ToLower(string(s)))
+}
 
 type Task struct {
 	ID         uuid.UUID       `json:"id"`

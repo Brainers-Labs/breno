@@ -2,43 +2,24 @@ package agents
 
 import (
 	"context"
-	"encoding/json"
-	"time"
 
 	"company-brain/api/internal/agent/domain"
 )
 
-type ComplianceAgent struct{}
+// ComplianceAgent assesses a goal against policy and regulatory concerns.
+type ComplianceAgent struct{ BaseAgent }
 
-func NewComplianceAgent() *ComplianceAgent {
-	return &ComplianceAgent{}
-}
-
-func (a *ComplianceAgent) Name() string {
-	return "ComplianceAgent"
-}
-
-func (a *ComplianceAgent) Role() string {
-	return "Policy Guardrail and Security Assessor"
+func NewComplianceAgent(resolver LLMResolver) *ComplianceAgent {
+	return &ComplianceAgent{newBase(
+		"ComplianceAgent",
+		"Policy and Compliance Analyst",
+		"You are a compliance and policy analysis agent. Assess the goal against common enterprise policy and "+
+			"regulatory concerns (data privacy, retention, access control, GDPR/CCPA, security). Respond with: a clear "+
+			"recommendation (ALLOW, FLAG, or DENY), the specific risks identified, and a short rationale.",
+		resolver, 700, 0.1, false,
+	)}
 }
 
 func (a *ComplianceAgent) Execute(ctx context.Context, task *domain.Task) (*domain.TaskResult, error) {
-	time.Sleep(50 * time.Millisecond)
-
-	outputMap := map[string]interface{}{
-		"compliance_status": "passed",
-		"checked_rules": []string{
-			"Data residency limits",
-			"Personal identifiable data gate",
-			"Disclosure authorization permissions",
-		},
-	}
-	outputBytes, _ := json.Marshal(outputMap)
-
-	return &domain.TaskResult{
-		Status:     domain.StatusSucceeded,
-		Outputs:    outputBytes,
-		DurationMS: 50,
-		Cost:       0.003,
-	}, nil
+	return a.generate(ctx, task, promptFromTask(task))
 }

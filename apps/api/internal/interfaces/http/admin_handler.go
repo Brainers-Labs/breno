@@ -20,6 +20,9 @@ import (
 type AICredentialManager interface {
 	Apply(apiKey, baseURL, model string)
 	Test(ctx context.Context, apiKey, baseURL string) error
+	// InvalidateResolver clears the per-agent provider cache after a registry or
+	// binding change, so new keys/endpoints take effect immediately.
+	InvalidateResolver()
 }
 
 type AdminHandler struct {
@@ -228,7 +231,108 @@ func (h *AdminHandler) UpdateProvider(w http.ResponseWriter, r *http.Request) {
 	}
 
 	h.auditSvc.Log(r.Context(), "provider:update", "provider", req.ProviderName, nil, map[string]interface{}{"enabled": req.Enabled, "model": req.ModelName}, "success", 0, r)
+	if h.aiManager != nil {
+		h.aiManager.InvalidateResolver()
+	}
+	response.JSON(w, http.StatusOK, map[string]bool{"success": true}, nil)
+}
 
+// DeleteProvider soft-deletes a provider from the org registry.
+func (h *AdminHandler) DeleteProvider(w http.ResponseWriter, r *http.Request) {
+	reqCtx := types.FromContext(r.Context())
+	if reqCtx == nil || reqCtx.Identity == nil {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Unauthenticated request context", nil)
+		return
+	}
+	name := chi.URLParam(r, "name")
+	if err := h.providerSvc.DeleteProvider(r.Context(), reqCtx.Identity.OrganizationID, name); err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+	h.auditSvc.Log(r.Context(), "provider:delete", "provider", name, nil, nil, "success", 0, r)
+	if h.aiManager != nil {
+		h.aiManager.InvalidateResolver()
+	}
+	response.JSON(w, http.StatusOK, map[string]bool{"success": true}, nil)
+}
+
+// TestProvider validates a provider's key (submitted, or the stored one) with a
+// live call, so the user gets immediate pass/fail feedback.
+func (h *AdminHandler) TestProvider(w http.ResponseWriter, r *http.Request) {
+	reqCtx := types.FromContext(r.Context())
+	if reqCtx == nil || reqCtx.Identity == nil {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Unauthenticated request context", nil)
+		return
+	}
+	var req struct {
+		ProviderName string `json:"provider_name"`
+		APIKey       string `json:"api_key"`
+		Endpoint     string `json:"endpoint"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid payload", nil)
+		return
+	}
+	key, base := req.APIKey, req.Endpoint
+	if key == "" && req.ProviderName != "" {
+		e, _, k, err := h.providerSvc.ProviderKey(r.Context(), reqCtx.Identity.OrganizationID, req.ProviderName)
+		if err == nil {
+			key = k
+			if base == "" {
+				base = e
+			}
+		}
+	}
+	if key == "" {
+		response.Error(w, http.StatusBadRequest, "NO_KEY", "no API key provided or stored to test", nil)
+		return
+	}
+	if h.aiManager == nil {
+		response.Error(w, http.StatusServiceUnavailable, "UNAVAILABLE", "AI manager not configured", nil)
+		return
+	}
+	if err := h.aiManager.Test(r.Context(), key, base); err != nil {
+		response.JSON(w, http.StatusOK, map[string]interface{}{"ok": false, "message": err.Error()}, nil)
+		return
+	}
+	response.JSON(w, http.StatusOK, map[string]interface{}{"ok": true, "message": "Connection successful"}, nil)
+}
+
+// ListBindings returns the per-agent provider routing for the org.
+func (h *AdminHandler) ListBindings(w http.ResponseWriter, r *http.Request) {
+	reqCtx := types.FromContext(r.Context())
+	if reqCtx == nil || reqCtx.Identity == nil {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Unauthenticated request context", nil)
+		return
+	}
+	bindings, err := h.providerSvc.ListBindings(r.Context(), reqCtx.Identity.OrganizationID)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+	response.JSON(w, http.StatusOK, bindings, nil)
+}
+
+// SetBinding upserts (or clears) an agent → provider binding.
+func (h *AdminHandler) SetBinding(w http.ResponseWriter, r *http.Request) {
+	reqCtx := types.FromContext(r.Context())
+	if reqCtx == nil || reqCtx.Identity == nil {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Unauthenticated request context", nil)
+		return
+	}
+	var req platform.AgentBinding
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid payload", nil)
+		return
+	}
+	if err := h.providerSvc.SetBinding(r.Context(), reqCtx.Identity.OrganizationID, &req); err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+	h.auditSvc.Log(r.Context(), "provider:bind", "agent", req.AgentName, nil, map[string]interface{}{"provider": req.ProviderName}, "success", 0, r)
+	if h.aiManager != nil {
+		h.aiManager.InvalidateResolver()
+	}
 	response.JSON(w, http.StatusOK, map[string]bool{"success": true}, nil)
 }
 

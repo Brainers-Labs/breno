@@ -33,14 +33,17 @@ interface Reflection {
   score?: number;
 }
 
+// Canonical lowercase statuses from the API (run/step MarshalJSON): pending |
+// running | succeeded | failed | suspended (awaiting approval) | retrying.
 const statusStyles: Record<string, string> = {
-  completed: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400',
-  failed: 'border-rose-500/30 bg-rose-500/10 text-rose-400',
+  succeeded: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
+  failed: 'border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400',
   cancelled: 'border-slate-300 dark:border-slate-500/30 bg-slate-100 dark:bg-slate-500/10 text-slate-500 dark:text-slate-400',
   skipped: 'border-slate-300 dark:border-slate-500/30 bg-slate-100 dark:bg-slate-500/10 text-slate-500 dark:text-slate-400',
-  running: 'border-indigo-500/30 bg-indigo-500/10 text-indigo-400',
-  pending: 'border-amber-500/30 bg-amber-500/10 text-amber-400',
-  waiting_approval: 'border-amber-500/40 bg-amber-500/10 text-amber-300',
+  running: 'border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400',
+  retrying: 'border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400',
+  pending: 'border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400',
+  suspended: 'border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-300',
 };
 
 export default function WorkflowRunPage() {
@@ -91,8 +94,8 @@ export default function WorkflowRunPage() {
       .finally(() => setActing(false));
   };
 
-  const cancellable = run && ['pending', 'running', 'waiting_approval'].includes(run.status);
-  const retryable = run && ['failed', 'cancelled'].includes(run.status);
+  const cancellable = run && ['pending', 'running', 'suspended'].includes(run.status);
+  const retryable = run && ['failed'].includes(run.status);
 
   return (
     <DashboardLayout title="Workflow Run">
@@ -150,7 +153,7 @@ export default function WorkflowRunPage() {
               <li key={step.id} className="p-4 bg-slate-50 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-800/60 rounded-xl">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5">
-                    {step.status === 'completed' ? (
+                    {step.status === 'succeeded' ? (
                       <CheckCircle2 size={16} className="text-emerald-500 flex-shrink-0" />
                     ) : step.status === 'failed' ? (
                       <XCircle size={16} className="text-rose-500 flex-shrink-0" />
@@ -168,7 +171,7 @@ export default function WorkflowRunPage() {
                     <span className={`text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${statusStyles[step.status] || statusStyles.pending}`}>
                       {step.status}
                     </span>
-                    {step.status === 'waiting_approval' && (
+                    {(step.status === 'suspended' || step.agent_name === 'HumanApproval') && step.status !== 'succeeded' && (
                       <button
                         onClick={() => act(`/api/agents/workflows/steps/${step.id}/approve`)}
                         disabled={acting}

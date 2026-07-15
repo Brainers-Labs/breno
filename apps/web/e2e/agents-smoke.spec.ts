@@ -50,8 +50,10 @@ test('agents page lists the catalog and submits a task', async ({ page }) => {
           id: 'aaaaaaaa-0000-4000-8000-000000000003',
           agent_name: 'researcher',
           goal: submitted.goal,
-          status: 'completed',
-          outputs: { summary: 'done' },
+          // The redesigned agents page renders outputs.result for 'succeeded'
+          // tasks (the real engine's status enum) instead of raw JSON.
+          status: 'succeeded',
+          outputs: { result: 'Weekly summary: done', trace: { model: 'qwen-plus', total_tokens: 42 } },
           duration_ms: 12,
           created_at: new Date().toISOString(),
         },
@@ -67,7 +69,8 @@ test('agents page lists the catalog and submits a task', async ({ page }) => {
   await page.getByPlaceholder(/describe the goal/i).first().fill('Summarize the week');
   await page.getByRole('button', { name: /submit task/i }).first().click();
 
-  await expect(page.getByText(/"summary": "done"/).first()).toBeVisible();
+  await expect(page.getByText(/Weekly summary: done/).first()).toBeVisible();
+  await expect(page.getByText('qwen-plus').first()).toBeVisible();
   expect(submitted.agent_name).toBe('researcher');
 });
 
@@ -78,7 +81,7 @@ test('run detail shows steps and approves a waiting step', async ({ page }) => {
       contentType: 'application/json',
       body: JSON.stringify({
         success: true,
-        data: { id: runId, status: 'waiting_approval', created_at: new Date().toISOString(), updated_at: new Date().toISOString() },
+        data: { id: runId, status: 'suspended', created_at: new Date().toISOString(), updated_at: new Date().toISOString() },
       }),
     })
   );
@@ -89,8 +92,8 @@ test('run detail shows steps and approves a waiting step', async ({ page }) => {
       body: JSON.stringify({
         success: true,
         data: [
-          { id: 'step-1', node_id: 'gather', agent_name: 'researcher', goal: 'Gather sources', status: 'completed', duration_ms: 40, step_order: 1, retry_count: 0, max_retries: 2 },
-          { id: stepId, node_id: 'publish', agent_name: 'publisher', goal: 'Publish the digest', status: 'waiting_approval', duration_ms: 0, step_order: 2, retry_count: 0, max_retries: 2 },
+          { id: 'step-1', node_id: 'gather', agent_name: 'researcher', goal: 'Gather sources', status: 'succeeded', duration_ms: 40, step_order: 1, retry_count: 0, max_retries: 2 },
+          { id: stepId, node_id: 'publish', agent_name: 'publisher', goal: 'Publish the digest', status: 'suspended', duration_ms: 0, step_order: 2, retry_count: 0, max_retries: 2 },
         ],
       }),
     })

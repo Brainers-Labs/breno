@@ -87,6 +87,13 @@ var (
 		Name:      "tasks_rejected_total",
 		Help:      "Tasks rejected because the work queue was full (backpressure).",
 	})
+
+	agentTasksRetried = promauto.NewCounter(prometheus.CounterOpts{
+		Namespace: "company_brain",
+		Subsystem: "agent",
+		Name:      "tasks_retried_total",
+		Help:      "Agent task attempts retried after a transient failure.",
+	})
 )
 
 // SetAgentQueueDepth reports the orchestrator work-queue depth.
@@ -94,6 +101,9 @@ func SetAgentQueueDepth(n int) { agentQueueDepth.Set(float64(n)) }
 
 // CountAgentTaskRejected records a task shed under backpressure.
 func CountAgentTaskRejected() { agentTasksRejected.Inc() }
+
+// CountAgentTaskRetried records a transient-failure retry of an agent task.
+func CountAgentTaskRetried() { agentTasksRetried.Inc() }
 
 // AuditWriteFailuresForTest exposes the counter for a given record label to
 // tests via prometheus/testutil. Not for production use.

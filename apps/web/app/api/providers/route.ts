@@ -1,45 +1,25 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-import { API_ORIGIN as API_BASE } from '@/lib/server/backend';
+import { backendUrl, authHeaders } from '@/lib/server/backend';
 
 export async function GET(request: NextRequest) {
   try {
-    const token = request.cookies.get('token')?.value || '';
-    const response = await fetch(`${API_BASE}/api/v1/providers`, {
-      method: 'GET',
-      headers: { 
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${token}`
-      },
-    });
-    const data = await response.json();
-    return NextResponse.json(data, { status: response.status });
+    const res = await fetch(backendUrl('/providers'), { headers: authHeaders(request) });
+    return NextResponse.json(await res.json(), { status: res.status });
   } catch {
-    return NextResponse.json(
-      { success: false, error: { code: 'PROXY_ERROR', message: 'Failed to fetch providers' } },
-      { status: 502 }
-    );
+    return NextResponse.json({ success: false, error: { code: 'PROXY_ERROR', message: 'Failed to fetch providers' } }, { status: 502 });
   }
 }
 
-export async function PATCH(request: NextRequest) {
+async function upsert(request: NextRequest, method: 'POST' | 'PATCH') {
   try {
-    const token = request.cookies.get('token')?.value || '';
-    const body = await request.json();
-    const response = await fetch(`${API_BASE}/api/v1/providers`, {
-      method: 'PATCH',
-      headers: { 
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${token}`
-      },
-      body: JSON.stringify(body),
-    });
-    const data = await response.json();
-    return NextResponse.json(data, { status: response.status });
+    const body = await request.text();
+    const res = await fetch(backendUrl('/providers'), { method, headers: authHeaders(request), body });
+    return NextResponse.json(await res.json(), { status: res.status });
   } catch {
-    return NextResponse.json(
-      { success: false, error: { code: 'PROXY_ERROR', message: 'Failed to update provider settings' } },
-      { status: 502 }
-    );
+    return NextResponse.json({ success: false, error: { code: 'PROXY_ERROR', message: 'Failed to save provider' } }, { status: 502 });
   }
 }
+
+export const POST = (r: NextRequest) => upsert(r, 'POST');
+export const PATCH = (r: NextRequest) => upsert(r, 'PATCH');
