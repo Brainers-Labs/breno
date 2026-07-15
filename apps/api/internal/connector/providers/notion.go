@@ -2,8 +2,6 @@ package providers
 
 import (
 	"context"
-	"fmt"
-	"time"
 
 	"company-brain/api/internal/connector/domain"
 )
@@ -48,45 +46,13 @@ func (p *NotionProvider) Initialize(ctx context.Context, cfg *domain.ConnectorCo
 }
 
 func (p *NotionProvider) Authenticate(ctx context.Context, cred *domain.ConnectorCredential) error {
-	p.token = "notion-stub-token"
-	return nil
+	return NotImplementedError("notion")
 }
 
 func (p *NotionProvider) Validate(ctx context.Context) error {
-	if p.token == "" {
-		return fmt.Errorf("notion: no token configured")
-	}
-	return nil
+	return NotImplementedError("notion")
 }
 
 func (p *NotionProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
-	// Production: call Notion search API with filter last_edited_time >= checkpoint
-	pages := []*domain.CanonicalWikiPage{
-		{
-			ExternalID: "notion-page-001",
-			Title:      "Engineering Handbook",
-			Content:    "# Engineering Handbook\n\nThis page outlines our engineering practices...",
-			SpaceKey:   "engineering",
-			AuthorID:   "user-001",
-			CreatedAt:  time.Now().Add(-24 * time.Hour),
-			UpdatedAt:  time.Now(),
-		},
-	}
-	docs := make([]*domain.CanonicalDocument, 0, len(pages))
-	for _, pg := range pages {
-		docs = append(docs, &domain.CanonicalDocument{
-			ExternalID:  pg.ExternalID,
-			Title:       pg.Title,
-			Content:     pg.Content,
-			ContentType: "text/markdown",
-			Author:      pg.AuthorID,
-			UpdatedAt:   pg.UpdatedAt,
-		})
-	}
-	return &domain.SyncResult{
-		ObjectType:    "documents",
-		Documents:     docs,
-		NewCheckpoint: time.Now().Format(time.RFC3339),
-		ItemsTotal:    len(docs),
-	}, nil
+	return nil, NotImplementedError("notion")
 }

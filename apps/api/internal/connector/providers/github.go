@@ -51,6 +51,7 @@ func (p *GitHubProvider) Manifest() domain.ConnectorManifest {
 		SupportedObjects: []string{"repositories", "issues", "commits", "comments"},
 		RateLimits:       domain.RateLimitConfig{RequestsPerMin: 30, RequestsPerDay: 5000, BurstSize: 5},
 		Capabilities:     p.Capabilities(),
+		Implemented:      true,
 	}
 }
 

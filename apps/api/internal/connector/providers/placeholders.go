@@ -2,6 +2,7 @@ package providers
 
 import (
 	"context"
+	"fmt"
 
 	"company-brain/api/internal/connector/domain"
 )
@@ -73,4 +74,12 @@ func NewAsanaProvider() domain.ConnectorProvider {
 
 func NewClickUpProvider() domain.ConnectorProvider {
 	return newPlaceholder("clickup", "ClickUp", "Sync ClickUp tasks, docs, and sprints.")
+}
+
+// NotImplementedError is returned by stub providers on any attempt to
+// authenticate, validate, or sync: a stub must never look connectable
+// (catalog-honesty rule — a connected stub would silently ingest nothing
+// and report healthy).
+func NotImplementedError(name string) error {
+	return fmt.Errorf("the %s connector is not yet implemented — coming soon", name)
 }

@@ -21,6 +21,7 @@ interface ConnectorManifest {
   description: string
   logo_url: string
   capabilities: ConnectorCapabilities
+  implemented?: boolean
 }
 
 interface Connector {
@@ -222,8 +223,8 @@ function CatalogModal({
         <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-3">
           {manifests.map((m) => (
             <div key={m.provider_name}
-              className="flex items-center gap-4 p-4 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.03] hover:bg-slate-50 dark:hover:bg-white/[0.07] hover:border-violet-500/30 transition-all group cursor-pointer"
-              onClick={() => onAdd(m.provider_name, m.display_name)}
+              className={`flex items-center gap-4 p-4 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.03] transition-all group ${m.implemented ? 'hover:bg-slate-50 dark:hover:bg-white/[0.07] hover:border-violet-500/30 cursor-pointer' : 'opacity-60 cursor-not-allowed'}`}
+              onClick={() => m.implemented && onAdd(m.provider_name, m.display_name)}
             >
               <ProviderIcon logoUrl={m.logo_url} name={m.display_name} />
               <div className="flex-1 min-w-0">
@@ -231,7 +232,11 @@ function CatalogModal({
                 <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">{m.description}</p>
                 <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">v{m.version}</p>
               </div>
-              <span className="text-violet-500 dark:text-violet-400 opacity-0 group-hover:opacity-100 transition-opacity text-sm">+ Add</span>
+              {m.implemented ? (
+                <span className="text-violet-500 dark:text-violet-400 opacity-0 group-hover:opacity-100 transition-opacity text-sm">+ Add</span>
+              ) : (
+                <span className="shrink-0 text-[10px] uppercase tracking-wide font-semibold text-slate-400 dark:text-slate-500 border border-slate-300 dark:border-slate-600 rounded-full px-2 py-0.5">Coming soon</span>
+              )}
             </div>
           ))}
         </div>
@@ -372,6 +377,20 @@ export default function ConnectorsPage() {
       if (data.success) {
         showToast('Sync job queued successfully')
         setConnectors(prev => prev.map(c => c.id === id ? { ...c, state: 'Syncing' } : c))
+        // Sync runs async; failures used to land only in server logs.
+        // Re-check shortly and say so out loud if it went to Error.
+        setTimeout(async () => {
+          try {
+            const chk = await fetch('/api/connectors')
+            const fresh = await chk.json()
+            if (fresh.success) {
+              setConnectors(fresh.data)
+              const c = (fresh.data as Connector[]).find(x => x.id === id)
+              if (c?.state === 'Error') showToast(`${c.name}: sync failed — open its logs for the reason`, 'error')
+              else if (c?.state === 'Healthy') showToast(`${c.name}: sync completed`)
+            }
+          } catch { /* next manual refresh will show it */ }
+        }, 6000)
       } else {
         showToast(data.error || 'Failed to trigger sync', 'error')
       }

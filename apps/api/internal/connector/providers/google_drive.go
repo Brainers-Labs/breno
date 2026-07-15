@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"company-brain/api/internal/connector/domain"
+
 	"github.com/golang-jwt/jwt/v5"
 )
 
@@ -62,6 +63,7 @@ func (p *GoogleDriveProvider) Manifest() domain.ConnectorManifest {
 		SupportedObjects: []string{"documents", "attachments"},
 		RateLimits:       domain.RateLimitConfig{RequestsPerMin: 300, RequestsPerDay: 1000000, BurstSize: 50},
 		Capabilities:     p.Capabilities(),
+		Implemented:      true,
 	}
 }
 

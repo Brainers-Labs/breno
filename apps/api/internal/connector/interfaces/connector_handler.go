@@ -1,7 +1,9 @@
 package interfaces
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -165,6 +167,13 @@ func (h *ConnectorHandler) CreateConnector(w http.ResponseWriter, r *http.Reques
 			EncryptedPayload: payload,
 			CreatedAt:        now,
 			UpdatedAt:        now,
+		}
+		cfg, _ := h.repo.GetConfiguration(r.Context(), connector.ID)
+		if verr := h.validateCredential(r.Context(), connector.ProviderName, cred, cfg); verr != nil {
+			// The connector row stays (Disconnected); the rejected secret is
+			// not stored and the caller learns exactly why.
+			writeError(w, http.StatusUnprocessableEntity, "credential rejected: "+verr.Error())
+			return
 		}
 		if err := h.repo.SaveCredential(r.Context(), cred); err != nil {
 			writeError(w, http.StatusInternalServerError, "failed to save credential: "+err.Error())
@@ -340,6 +349,33 @@ func (h *ConnectorHandler) HandleWebhook(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "data": result})
 }
 
+// validateCredential proves a credential against the real provider before it
+// is trusted: resolve → Initialize(config) → Authenticate → Validate. Stub
+// providers fail here with their not-implemented error, so nothing
+// unimplemented can ever reach the Connected state (catalog-honesty rule).
+func (h *ConnectorHandler) validateCredential(ctx context.Context, providerName string, cred *domain.ConnectorCredential, cfg *domain.ConnectorConfiguration) error {
+	provider, err := h.registry.Resolve(providerName)
+	if err != nil {
+		return fmt.Errorf("provider not registered: %s", providerName)
+	}
+	if !provider.Manifest().Implemented {
+		return fmt.Errorf("the %s connector is not yet implemented — coming soon", providerName)
+	}
+	if cfg == nil {
+		cfg = &domain.ConnectorConfiguration{Config: map[string]interface{}{}}
+	}
+	if err := provider.Initialize(ctx, cfg); err != nil {
+		return fmt.Errorf("initialize failed: %w", err)
+	}
+	if err := provider.Authenticate(ctx, cred); err != nil {
+		return fmt.Errorf("authentication failed: %w", err)
+	}
+	if err := provider.Validate(ctx); err != nil {
+		return fmt.Errorf("validation failed: %w", err)
+	}
+	return nil
+}
+
 // ─── POST /api/v1/connectors/{id}/test ───────────────────────────────────────
 
 func (h *ConnectorHandler) TestConnection(w http.ResponseWriter, r *http.Request) {
@@ -368,12 +404,18 @@ func (h *ConnectorHandler) TestConnection(w http.ResponseWriter, r *http.Request
 		cfg = &domain.ConnectorConfiguration{ConnectorID: connectorID, Config: map[string]interface{}{}}
 	}
 
-	result, err := provider.TestConnection(r.Context(), cred, cfg)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+	// A test must exercise the real path, not the base stub's fabricated
+	// "sandbox connection test passed". No credential = an honest failure.
+	_ = provider
+	if cred == nil {
+		writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "data": &domain.TestResult{Success: false, Message: "no credentials saved — connect this provider first"}})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "data": result})
+	if verr := h.validateCredential(r.Context(), connector.ProviderName, cred, cfg); verr != nil {
+		writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "data": &domain.TestResult{Success: false, Message: verr.Error()}})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "data": &domain.TestResult{Success: true, Message: "credential accepted by " + connector.ProviderName}})
 }
 
 // ─── POST /api/v1/connectors/{id}/credentials ────────────────────────────────
@@ -416,12 +458,23 @@ func (h *ConnectorHandler) SaveCredential(w http.ResponseWriter, r *http.Request
 		UpdatedAt:        now,
 	}
 
+	connector, err := h.repo.GetConnector(r.Context(), orgID, connectorID)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "connector not found")
+		return
+	}
+	cfg, _ := h.repo.GetConfiguration(r.Context(), connectorID)
+	if verr := h.validateCredential(r.Context(), connector.ProviderName, cred, cfg); verr != nil {
+		writeError(w, http.StatusUnprocessableEntity, "credential rejected: "+verr.Error())
+		return
+	}
+
 	if err := h.repo.SaveCredential(r.Context(), cred); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 
-	// Update connector state to Connected since credentials are saved
+	// Connected only after the provider accepted the credential.
 	_ = h.repo.UpdateConnectorState(r.Context(), connectorID, domain.StateConnected)
 
 	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "message": "credentials saved successfully"})

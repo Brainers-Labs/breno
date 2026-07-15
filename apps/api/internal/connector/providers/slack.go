@@ -51,6 +51,7 @@ func (p *SlackProvider) Manifest() domain.ConnectorManifest {
 		SupportedObjects: []string{"messages", "channels", "attachments", "users"},
 		RateLimits:       domain.RateLimitConfig{RequestsPerMin: 50, RequestsPerDay: 72000, BurstSize: 10},
 		Capabilities:     p.Capabilities(),
+		Implemented:      true,
 	}
 }
 

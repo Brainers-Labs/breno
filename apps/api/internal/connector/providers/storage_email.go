@@ -2,7 +2,6 @@ package providers
 
 import (
 	"context"
-	"fmt"
 
 	"company-brain/api/internal/connector/domain"
 )
@@ -51,20 +50,15 @@ func (p *OneDriveProvider) Initialize(ctx context.Context, cfg *domain.Connector
 }
 
 func (p *OneDriveProvider) Authenticate(ctx context.Context, cred *domain.ConnectorCredential) error {
-	p.token = "onedrive-stub-token"
-	return nil
+	return NotImplementedError("onedrive")
 }
 
 func (p *OneDriveProvider) Validate(ctx context.Context) error {
-	if p.token == "" {
-		return fmt.Errorf("onedrive: no access token")
-	}
-	return nil
+	return NotImplementedError("onedrive")
 }
 
 func (p *OneDriveProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
-	// Production: GET /me/drive/delta?token=cp.CheckpointValue
-	return &domain.SyncResult{ObjectType: "documents", NewCheckpoint: "onedrive-delta-token-002", ItemsTotal: 0}, nil
+	return nil, NotImplementedError("onedrive")
 }
 
 // ---- Dropbox ----
@@ -108,20 +102,15 @@ func (p *DropboxProvider) Initialize(ctx context.Context, cfg *domain.ConnectorC
 }
 
 func (p *DropboxProvider) Authenticate(ctx context.Context, cred *domain.ConnectorCredential) error {
-	p.token = "dropbox-stub-token"
-	return nil
+	return NotImplementedError("dropbox")
 }
 
 func (p *DropboxProvider) Validate(ctx context.Context) error {
-	if p.token == "" {
-		return fmt.Errorf("dropbox: no access token")
-	}
-	return nil
+	return NotImplementedError("dropbox")
 }
 
 func (p *DropboxProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
-	// Production: call /2/files/list_folder/continue with cursor=cp.CheckpointValue
-	return &domain.SyncResult{ObjectType: "documents", NewCheckpoint: "dropbox-cursor-002", ItemsTotal: 0}, nil
+	return nil, NotImplementedError("dropbox")
 }
 
 // ---- Gmail ----
@@ -166,19 +155,15 @@ func (p *GmailProvider) Initialize(ctx context.Context, cfg *domain.ConnectorCon
 }
 
 func (p *GmailProvider) Authenticate(ctx context.Context, cred *domain.ConnectorCredential) error {
-	p.token = "gmail-stub-access-token"
-	return nil
+	return NotImplementedError("gmail")
 }
 
 func (p *GmailProvider) Validate(ctx context.Context) error {
-	if p.token == "" {
-		return fmt.Errorf("gmail: no access token")
-	}
-	return nil
+	return NotImplementedError("gmail")
 }
 
 func (p *GmailProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
-	return &domain.SyncResult{ObjectType: "documents", NewCheckpoint: cp.CheckpointValue}, nil
+	return nil, NotImplementedError("gmail")
 }
 
 func (p *GmailProvider) SyncMessages(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
@@ -227,19 +212,15 @@ func (p *OutlookProvider) Initialize(ctx context.Context, cfg *domain.ConnectorC
 }
 
 func (p *OutlookProvider) Authenticate(ctx context.Context, cred *domain.ConnectorCredential) error {
-	p.token = "outlook-stub-token"
-	return nil
+	return NotImplementedError("outlook")
 }
 
 func (p *OutlookProvider) Validate(ctx context.Context) error {
-	if p.token == "" {
-		return fmt.Errorf("outlook: no access token")
-	}
-	return nil
+	return NotImplementedError("outlook")
 }
 
 func (p *OutlookProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
-	return &domain.SyncResult{ObjectType: "documents", NewCheckpoint: cp.CheckpointValue}, nil
+	return nil, NotImplementedError("outlook")
 }
 
 func (p *OutlookProvider) SyncMessages(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
