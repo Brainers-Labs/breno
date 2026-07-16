@@ -96,6 +96,11 @@ func IsIPSafe(ip net.IP) bool {
 		if ip4[0] == 192 && ip4[1] == 168 {
 			return false
 		}
+		// 100.64.0.0/10 — RFC 6598 carrier-grade NAT, also used by overlay
+		// networks (Tailscale et al.) to address internal hosts.
+		if ip4[0] == 100 && (ip4[1] >= 64 && ip4[1] <= 127) {
+			return false
+		}
 		return true
 	}
 
@@ -111,39 +116,33 @@ func IsIPSafe(ip net.IP) bool {
 }
 
 // SafeDialContext returns a dial function that intercepts connections and rejects unsafe target IPs.
+//
+// Control is the authoritative check: it runs after resolution with the concrete
+// address the socket is about to reach, so a name that re-resolves to a private
+// IP between validation and connect (DNS rebinding) is still refused. It is
+// installed once here rather than per-dial because the dialer is shared by every
+// concurrent capture.
 func SafeDialContext(dialer *net.Dialer) func(ctx context.Context, network, address string) (net.Conn, error) {
+	dialer.Control = func(network, address string, c syscall.RawConn) error {
+		host, _, err := net.SplitHostPort(address)
+		if err != nil {
+			return err
+		}
+		ip := net.ParseIP(host)
+		if ip == nil || !IsIPSafe(ip) {
+			return fmt.Errorf("connection blocked: IP %s is unsafe", host)
+		}
+		return nil
+	}
+
 	return func(ctx context.Context, network, address string) (net.Conn, error) {
-		host, port, err := net.SplitHostPort(address)
+		_, port, err := net.SplitHostPort(address)
 		if err != nil {
 			return nil, err
 		}
 
 		if port != "80" && port != "443" {
 			return nil, fmt.Errorf("dial blocked: port %s is not allowed", port)
-		}
-
-		ips, err := net.LookupIP(host)
-		if err != nil {
-			return nil, err
-		}
-
-		for _, ip := range ips {
-			if !IsIPSafe(ip) {
-				return nil, fmt.Errorf("dial blocked: target IP %s is unsafe", ip.String())
-			}
-		}
-
-		// Configure control hook on the connection to prevent TOCTOU redirect races
-		dialer.Control = func(network, address string, c syscall.RawConn) error {
-			host, _, err := net.SplitHostPort(address)
-			if err != nil {
-				return err
-			}
-			ip := net.ParseIP(host)
-			if ip != nil && !IsIPSafe(ip) {
-				return fmt.Errorf("connection blocked: IP %s is unsafe", ip.String())
-			}
-			return nil
 		}
 
 		return dialer.DialContext(ctx, network, address)
