@@ -5,18 +5,29 @@ import (
 	"testing"
 )
 
-type mapStore map[string]struct {
-	enabled bool
-	pct     int
-}
+type mapStore map[string]flag
 
-func (m mapStore) lookup(ctx context.Context, orgID, flagKey string) (bool, int, bool) {
+func (m mapStore) lookup(ctx context.Context, orgID, flagKey string) (flag, bool) {
 	key := flagKey + "|" + orgID
 	if v, ok := m[key]; ok {
-		return v.enabled, v.pct, true
+		return v, true
 	}
-	return false, 0, false
+	return flag{}, false
 }
+
+// orgPlan reports no plan by default; plan-gated tests use planStore.
+func (m mapStore) orgPlan(ctx context.Context, orgID string) string { return "" }
+
+// planStore pairs flags with a per-org plan.
+type planStore struct {
+	flags mapStore
+	plans map[string]string
+}
+
+func (p planStore) lookup(ctx context.Context, orgID, flagKey string) (flag, bool) {
+	return p.flags.lookup(ctx, orgID, flagKey)
+}
+func (p planStore) orgPlan(ctx context.Context, orgID string) string { return p.plans[orgID] }
 
 func TestIsEnabled_UnknownFlagFailsClosed(t *testing.T) {
 	s := NewServiceWithStore(mapStore{})
@@ -42,6 +53,89 @@ func TestIsEnabled_GlobalDefault(t *testing.T) {
 	s := NewServiceWithStore(mapStore{"ga|": {enabled: true, pct: 100}})
 	if !s.IsEnabled(context.Background(), "any-org", "ga") {
 		t.Error("global-enabled flag should be on for all orgs")
+	}
+}
+
+// A flag with no minimum plan is unaffected by the org's plan — every flag
+// that existed before plan gates keeps its behaviour.
+func TestIsEnabled_NoMinPlanIgnoresPlan(t *testing.T) {
+	s := NewServiceWithStore(planStore{
+		flags: mapStore{"ga|": {enabled: true, pct: 100}},
+		plans: map[string]string{"org1": "free"},
+	})
+	if !s.IsEnabled(context.Background(), "org1", "ga") {
+		t.Error("a flag without a min plan must stay on for a free org")
+	}
+}
+
+func TestIsEnabled_MinPlanGates(t *testing.T) {
+	flags := mapStore{"pro_only|": {enabled: true, pct: 100, minPlan: "pro"}}
+	s := NewServiceWithStore(planStore{
+		flags: flags,
+		plans: map[string]string{
+			"free-org":  "free",
+			"basic-org": "basic",
+			"pro-org":   "pro",
+		},
+	})
+	for org, want := range map[string]bool{
+		"free-org":  false,
+		"basic-org": false,
+		"pro-org":   true,
+	} {
+		if got := s.IsEnabled(context.Background(), org, "pro_only"); got != want {
+			t.Errorf("pro_only for %s = %v, want %v", org, got, want)
+		}
+	}
+}
+
+// "basic" means paid: it excludes the personal free tier but admits both paid
+// tiers across editions.
+func TestIsEnabled_BasicMinPlanAdmitsPaidTiers(t *testing.T) {
+	s := NewServiceWithStore(planStore{
+		flags: mapStore{"paid|": {enabled: true, pct: 100, minPlan: "basic"}},
+		plans: map[string]string{"f": "free", "b": "basic", "p": "pro"},
+	})
+	if s.IsEnabled(context.Background(), "f", "paid") {
+		t.Error("free must not reach a basic-gated feature")
+	}
+	for _, org := range []string{"b", "p"} {
+		if !s.IsEnabled(context.Background(), org, "paid") {
+			t.Errorf("%s should reach a basic-gated feature", org)
+		}
+	}
+}
+
+// A feature sold with a plan must not switch on because the plan could not be
+// read.
+func TestIsEnabled_UnknownPlanFailsClosed(t *testing.T) {
+	s := NewServiceWithStore(planStore{
+		flags: mapStore{"pro_only|": {enabled: true, pct: 100, minPlan: "pro"}},
+		plans: map[string]string{}, // org has no readable plan
+	})
+	if s.IsEnabled(context.Background(), "ghost-org", "pro_only") {
+		t.Error("an unreadable plan must fail closed on a plan-gated flag")
+	}
+}
+
+func TestIsEnabled_UnknownMinPlanFailsClosed(t *testing.T) {
+	s := NewServiceWithStore(planStore{
+		flags: mapStore{"weird|": {enabled: true, pct: 100, minPlan: "platinum"}},
+		plans: map[string]string{"org1": "pro"},
+	})
+	if s.IsEnabled(context.Background(), "org1", "weird") {
+		t.Error("an unrecognised min_plan must fail closed")
+	}
+}
+
+// A disabled flag stays off regardless of plan.
+func TestIsEnabled_DisabledFlagStaysOffOnProPlan(t *testing.T) {
+	s := NewServiceWithStore(planStore{
+		flags: mapStore{"off|": {enabled: false, pct: 100, minPlan: "free"}},
+		plans: map[string]string{"org1": "pro"},
+	})
+	if s.IsEnabled(context.Background(), "org1", "off") {
+		t.Error("a disabled flag must stay off even for pro")
 	}
 }
 
