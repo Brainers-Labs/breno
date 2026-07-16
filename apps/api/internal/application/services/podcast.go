@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -25,6 +26,11 @@ var ErrSpotifyUnsupported = fmt.Errorf(
 
 var appleEpisodeIDRe = regexp.MustCompile(`[?&]i=(\d+)`)
 var applePodcastIDRe = regexp.MustCompile(`/id(\d+)`)
+
+// appleEpisodeListLimit is how far back the show listing is searched for the
+// requested episode. The API caps this at 200, and an older episode simply is
+// not resolvable this way — better to say so than to hand back the wrong audio.
+const appleEpisodeListLimit = 200
 
 // isPodcastLink reports whether a URL is a podcast reference that needs
 // resolving to an audio source, as opposed to a direct audio file.
@@ -67,25 +73,31 @@ func (s *CaptureService) resolvePodcastAudio(ctx context.Context, u *url.URL) (s
 // resolveAppleAudio resolves an Apple Podcasts link via the public iTunes
 // lookup API.
 //
-// An episode link (…?i=<episodeID>) resolves directly to that episode's audio.
-// A show link has no episode to pick, so it falls back to the show's RSS feed
-// and takes the latest episode — which is what "save this podcast" means when
-// no episode is named.
+// An Apple link carries the show in its path (/id<showID>) and, for an episode,
+// the episode in a query parameter (?i=<episodeID>). The lookup API has no
+// endpoint that takes an episode id — asking for one returns zero results — so
+// an episode is found by listing the show's episodes and matching trackId.
+//
+// A show link names no episode, so it falls back to the feed's newest episode,
+// which is what "save this podcast" means with nothing more specific. An
+// episode link must never silently fall back to that: the user would get
+// different audio than the one they saved.
 func (s *CaptureService) resolveAppleAudio(ctx context.Context, u *url.URL) (string, error) {
-	if m := appleEpisodeIDRe.FindStringSubmatch(u.String()); len(m) == 2 {
-		if audio, err := s.lookupAppleEpisode(ctx, m[1]); err == nil && audio != "" {
-			return audio, nil
-		} else if err != nil {
-			s.log.Info("apple episode lookup failed, trying the show feed", "reason", err)
-		}
-	}
-
 	m := applePodcastIDRe.FindStringSubmatch(u.Path)
 	if len(m) != 2 {
 		return "", fmt.Errorf("could not find a podcast id in the Apple link")
 	}
+	showID := m[1]
 
-	feedURL, err := s.lookupAppleFeed(ctx, m[1])
+	if e := appleEpisodeIDRe.FindStringSubmatch(u.String()); len(e) == 2 {
+		audio, err := s.lookupAppleEpisode(ctx, showID, e[1])
+		if err != nil {
+			return "", fmt.Errorf("could not resolve that Apple episode: %w", err)
+		}
+		return audio, nil
+	}
+
+	feedURL, err := s.lookupAppleFeed(ctx, showID)
 	if err != nil {
 		return "", err
 	}
@@ -94,8 +106,10 @@ func (s *CaptureService) resolveAppleAudio(ctx context.Context, u *url.URL) (str
 
 type itunesResponse struct {
 	Results []struct {
-		FeedURL    string `json:"feedUrl"`
-		EpisodeURL string `json:"episodeUrl"`
+		WrapperType string `json:"wrapperType"`
+		TrackID     int64  `json:"trackId"`
+		FeedURL     string `json:"feedUrl"`
+		EpisodeURL  string `json:"episodeUrl"`
 	} `json:"results"`
 }
 
@@ -127,17 +141,22 @@ func (s *CaptureService) itunesLookup(ctx context.Context, query string) (*itune
 	return &out, nil
 }
 
-func (s *CaptureService) lookupAppleEpisode(ctx context.Context, episodeID string) (string, error) {
-	out, err := s.itunesLookup(ctx, "id="+url.QueryEscape(episodeID)+"&entity=podcastEpisode")
+// lookupAppleEpisode finds one episode's audio by listing the show's episodes
+// and matching the episode id. The API exposes no direct episode lookup.
+func (s *CaptureService) lookupAppleEpisode(ctx context.Context, showID, episodeID string) (string, error) {
+	out, err := s.itunesLookup(ctx, "id="+url.QueryEscape(showID)+"&entity=podcastEpisode&limit="+strconv.Itoa(appleEpisodeListLimit))
 	if err != nil {
 		return "", err
 	}
 	for _, r := range out.Results {
-		if r.EpisodeURL != "" {
+		if r.WrapperType != "podcastEpisode" || r.EpisodeURL == "" {
+			continue
+		}
+		if strconv.FormatInt(r.TrackID, 10) == episodeID {
 			return r.EpisodeURL, nil
 		}
 	}
-	return "", fmt.Errorf("no episode audio in the itunes lookup")
+	return "", fmt.Errorf("episode %s is not among the show's %d most recent episodes", episodeID, appleEpisodeListLimit)
 }
 
 func (s *CaptureService) lookupAppleFeed(ctx context.Context, podcastID string) (string, error) {

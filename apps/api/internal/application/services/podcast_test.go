@@ -69,3 +69,34 @@ func TestSpotifyErrorNamesTheWayRound(t *testing.T) {
 		}
 	}
 }
+
+// An Apple link carries the show in the path and the episode in ?i=. Both must
+// be picked out correctly: the show id is what the lookup queries, and the
+// episode id is what the results are matched against.
+func TestAppleLinkIDExtraction(t *testing.T) {
+	tests := []struct {
+		url             string
+		wantShow        string
+		wantEpisode     string
+		hasEpisodeParam bool
+	}{
+		{"https://podcasts.apple.com/us/podcast/the-daily/id1200361736?i=1000777040232", "1200361736", "1000777040232", true},
+		{"https://podcasts.apple.com/gb/podcast/show-name/id999?i=111&uo=4", "999", "111", true},
+		{"https://podcasts.apple.com/us/podcast/the-daily/id1200361736", "1200361736", "", false},
+	}
+	for _, tc := range tests {
+		u := mustURL(t, tc.url)
+		show := applePodcastIDRe.FindStringSubmatch(u.Path)
+		if len(show) != 2 || show[1] != tc.wantShow {
+			t.Errorf("show id for %s = %v, want %s", tc.url, show, tc.wantShow)
+		}
+		ep := appleEpisodeIDRe.FindStringSubmatch(u.String())
+		if tc.hasEpisodeParam {
+			if len(ep) != 2 || ep[1] != tc.wantEpisode {
+				t.Errorf("episode id for %s = %v, want %s", tc.url, ep, tc.wantEpisode)
+			}
+		} else if len(ep) == 2 {
+			t.Errorf("a show link must not yield an episode id, got %s", ep[1])
+		}
+	}
+}
