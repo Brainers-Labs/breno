@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -113,5 +114,48 @@ func TestSuccessfulTranscriptionIsChargedOnce(t *testing.T) {
 	}
 	if len(meter.records) != 1 {
 		t.Errorf("recorded %d events, want exactly 1", len(meter.records))
+	}
+}
+
+// Bootstrap only warns when the transcription provider cannot be built and
+// leaves the transcriber nil. Audio capture must answer for that rather than
+// dereference it: the panic happened in the worker goroutine, so a pasted
+// podcast link took the whole backend process down.
+func TestNilTranscriberDoesNotPanic(t *testing.T) {
+	meter := &spyMeter{capAllowed: true}
+	svc := newMeteredService(meter, nil)
+
+	_, err := svc.transcribeAndMeter(context.Background(), "org1",
+		providers.TranscribeRequest{AudioURL: "https://example.com/a.mp3"}, "")
+
+	if err == nil {
+		t.Fatal("expected an error, got nil")
+	}
+	if !errors.Is(err, ErrTranscriptionUnavailable) {
+		t.Errorf("err = %v, want ErrTranscriptionUnavailable", err)
+	}
+	if got := meter.totalFor("media_transcription_seconds"); got != 0 {
+		t.Errorf("charged %d seconds with no transcriber, want 0", got)
+	}
+}
+
+// An audio link is refused at queue time when transcription is unavailable, so
+// the user is told immediately instead of watching a job fail.
+func TestQueueCaptureRefusesAudioWithoutTranscriber(t *testing.T) {
+	docRepo := &mockDocRepo{}
+	svc := NewCaptureService(docRepo, &mockEvRepo{}, &mockJobRepo{}, &spyMeter{capAllowed: true}, nil,
+		slog.New(slog.NewTextHandler(os.Stdout, nil)))
+
+	for _, u := range []string{
+		"https://example.com/episode.mp3",
+		"https://podcasts.apple.com/us/podcast/x/id123?i=456",
+	} {
+		_, _, err := svc.QueueCapture(context.Background(), "org1", u, "concise")
+		if !errors.Is(err, ErrTranscriptionUnavailable) {
+			t.Errorf("QueueCapture(%s) err = %v, want ErrTranscriptionUnavailable", u, err)
+		}
+	}
+	if len(docRepo.docs) != 0 {
+		t.Errorf("created %d documents for un-capturable links, want 0", len(docRepo.docs))
 	}
 }

@@ -42,6 +42,13 @@ const (
 // 429 without string-matching the error text.
 var ErrUploadLimitReached = errors.New("upload limit reached (PLAN_LIMIT)")
 
+// ErrTranscriptionUnavailable is returned when no transcription provider is
+// configured. Bootstrap only warns when the provider fails to build and leaves
+// the transcriber nil, so audio capture has to answer for it rather than
+// dereference it.
+var ErrTranscriptionUnavailable = errors.New(
+	"audio transcription is not configured on this deployment, so media links cannot be captured yet")
+
 // readCapped reads at most limit bytes, failing rather than silently truncating
 // so a partial document is never ingested as if it were whole.
 func readCapped(r io.Reader, limit int64) ([]byte, error) {
@@ -105,6 +112,9 @@ func (s *CaptureService) QueueCapture(ctx context.Context, orgID string, targetU
 	// is told now rather than watching a job fail minutes later.
 	if strings.Contains(strings.ToLower(u.Hostname()), "open.spotify.com") {
 		return nil, nil, ErrSpotifyUnsupported
+	}
+	if s.transcriber == nil && (s.isAudioLink(u) || isPodcastLink(u)) {
+		return nil, nil, ErrTranscriptionUnavailable
 	}
 
 	// 1. Cap checks: Ingesting counts as an upload limit hit
@@ -488,6 +498,14 @@ func (s *CaptureService) transcribeAudioLink(ctx context.Context, audioURL strin
 // never transcribed consumed an entire month's free allowance. Both audio paths
 // go through here so the rule cannot drift apart again.
 func (s *CaptureService) transcribeAndMeter(ctx context.Context, orgID string, req providers.TranscribeRequest, probePath string) (string, error) {
+	// Bootstrap only warns when the transcriber cannot be built, so this is nil
+	// on any deployment without a transcription key. Dereferencing it panicked
+	// the worker goroutine and took the whole process down — a pasted podcast
+	// link was enough to crash the backend.
+	if s.transcriber == nil {
+		return "", ErrTranscriptionUnavailable
+	}
+
 	resp, err := s.transcriber.Transcribe(ctx, req)
 	if err != nil {
 		return "", err

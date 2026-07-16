@@ -51,7 +51,8 @@ func (h *CaptureHandler) Capture(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case errors.Is(err, services.ErrUploadLimitReached):
 			response.Error(w, http.StatusTooManyRequests, "PLAN_LIMIT", "You have reached the upload limit for your Free plan. Please upgrade to Pro for unlimited uploads.", nil)
-		case errors.Is(err, services.ErrSpotifyUnsupported):
+		case errors.Is(err, services.ErrSpotifyUnsupported),
+			errors.Is(err, services.ErrTranscriptionUnavailable):
 			// The user's link is valid, we simply cannot capture it — that is a
 			// 422, not a server error, and the message explains the way round.
 			response.Error(w, http.StatusUnprocessableEntity, "SOURCE_UNSUPPORTED", err.Error(), nil)
