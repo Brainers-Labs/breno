@@ -99,9 +99,12 @@ func (m *mockJobRepo) UpdateStatus(ctx context.Context, id string, status string
 	return nil
 }
 
-type mockTranscriber struct{}
+type mockTranscriber struct {
+	lastReq providers.TranscribeRequest
+}
 
 func (m *mockTranscriber) Transcribe(ctx context.Context, req providers.TranscribeRequest) (providers.TranscribeResponse, error) {
+	m.lastReq = req
 	return providers.TranscribeResponse{Text: "Transcribed audio content successfully."}, nil
 }
 

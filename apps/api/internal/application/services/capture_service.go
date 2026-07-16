@@ -55,11 +55,19 @@ func readCapped(r io.Reader, limit int64) ([]byte, error) {
 	return b, nil
 }
 
+// usageMeter is the slice of metering the capture path uses. It is an interface
+// so the billing decisions here — what gets charged, and when — are testable
+// without a database.
+type usageMeter interface {
+	CheckCap(ctx context.Context, orgID string, action string) (bool, int, error)
+	Record(ctx context.Context, orgID, metric string, quantity int64)
+}
+
 type CaptureService struct {
 	docRepo     repositories.DocumentRepository
 	evRepo      repositories.EvidenceRepository
 	jobRepo     repositories.ProcessingJobRepository
-	meterSvc    *metering.Service
+	meterSvc    usageMeter
 	transcriber providers.Transcriber
 	log         *slog.Logger
 }
@@ -68,7 +76,7 @@ func NewCaptureService(
 	docRepo repositories.DocumentRepository,
 	evRepo repositories.EvidenceRepository,
 	jobRepo repositories.ProcessingJobRepository,
-	meterSvc *metering.Service,
+	meterSvc usageMeter,
 	transcriber providers.Transcriber,
 	log *slog.Logger,
 ) *CaptureService {
@@ -410,17 +418,16 @@ func (s *CaptureService) transcribeYouTubeAudio(ctx context.Context, videoURL, v
 		return "", fmt.Errorf("yt-dlp download failed: %w", err)
 	}
 
-	durationSeconds := s.getAudioDurationSeconds(tmpFile)
-	s.meterSvc.Record(ctx, orgID, metering.MetricMediaTranscription, int64(durationSeconds))
-
-	resp, err := s.transcriber.Transcribe(ctx, providers.TranscribeRequest{
+	// Only a local file exists here: yt-dlp extracts the audio, YouTube exposes
+	// no fetchable audio URL. Providers that only transcribe from a remote URL
+	// (DashScope) therefore cannot serve an uncaptioned video, and say so.
+	text, err := s.transcribeAndMeter(ctx, orgID, providers.TranscribeRequest{
 		FilePath: tmpFile,
-	})
+	}, tmpFile)
 	if err != nil {
-		return "", fmt.Errorf("audio transcription failed: %w", err)
+		return "", fmt.Errorf("this video publishes no captions and transcribing its audio failed: %w", err)
 	}
-
-	return resp.Text, nil
+	return text, nil
 }
 
 func (s *CaptureService) transcribeAudioLink(ctx context.Context, audioURL string, orgID string) (string, error) {
@@ -462,17 +469,40 @@ func (s *CaptureService) transcribeAudioLink(ctx context.Context, audioURL strin
 	}
 	out.Close()
 
-	durationSeconds := s.getAudioDurationSeconds(tmpFile)
-	s.meterSvc.Record(ctx, orgID, "media_transcription_seconds", int64(durationSeconds))
-
-	tResp, err := s.transcriber.Transcribe(ctx, providers.TranscribeRequest{
+	// Both are supplied because the providers consume different inputs:
+	// DashScope transcribes asynchronously and fetches the URL itself, so a
+	// local path is useless to it, while Whisper uploads the bytes we already
+	// hold. Sending only the file path made every podcast fail on the default
+	// provider with "dashscope requires a remote AudioURL".
+	return s.transcribeAndMeter(ctx, orgID, providers.TranscribeRequest{
+		AudioURL: audioURL,
 		FilePath: tmpFile,
-	})
+	}, tmpFile)
+}
+
+// transcribeAndMeter runs the provider and charges only for work that actually
+// happened.
+//
+// The charge used to be recorded before the provider call, so every failure
+// billed the org and the worker's retries multiplied it — one podcast that
+// never transcribed consumed an entire month's free allowance. Both audio paths
+// go through here so the rule cannot drift apart again.
+func (s *CaptureService) transcribeAndMeter(ctx context.Context, orgID string, req providers.TranscribeRequest, probePath string) (string, error) {
+	resp, err := s.transcriber.Transcribe(ctx, req)
 	if err != nil {
 		return "", err
 	}
+	s.meterSvc.Record(ctx, orgID, metering.MetricMediaTranscription, int64(s.transcribedSeconds(resp, probePath)))
+	return resp.Text, nil
+}
 
-	return tResp.Text, nil
+// transcribedSeconds prefers the duration the provider reports, falling back to
+// probing the file we downloaded.
+func (s *CaptureService) transcribedSeconds(resp providers.TranscribeResponse, path string) int {
+	if resp.DurationSeconds > 0 {
+		return resp.DurationSeconds
+	}
+	return s.getAudioDurationSeconds(path)
 }
 
 // fetchGeneralWebpage extracts an article's readable body, returning the
