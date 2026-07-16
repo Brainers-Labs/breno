@@ -44,6 +44,12 @@ const (
 		FROM documents
 		WHERE content_hash = $1 AND deleted_at IS NULL;
 	`
+	DocGetBySourceURL = `
+		SELECT id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at, deleted_at, source_url, capture_metadata
+		FROM documents
+		WHERE source_url = $1 AND org_id = $2 AND deleted_at IS NULL
+		LIMIT 1;
+	`
 	DocListByOrg = `
 		SELECT id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at, deleted_at, source_url, capture_metadata
 		FROM documents

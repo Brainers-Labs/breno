@@ -76,6 +76,22 @@ func (r *DocumentRepositoryImpl) GetByHash(ctx context.Context, hash string) (*e
 	return &doc, nil
 }
 
+// GetBySourceURL reports absence as (nil, nil): a URL the org has never
+// captured is the expected case on every new capture, not an error.
+func (r *DocumentRepositoryImpl) GetBySourceURL(ctx context.Context, sourceURL string, orgID string) (*entities.Document, error) {
+	var doc entities.Document
+	err := r.client.Pool.QueryRow(ctx, sql.DocGetBySourceURL, sourceURL, orgID).Scan(
+		&doc.ID, &doc.OrgID, &doc.SourceID, &doc.Title, &doc.ContentHash, &doc.StoragePath, &doc.Status, &doc.CreatedAt, &doc.UpdatedAt, &doc.DeletedAt, &doc.SourceURL, &doc.CaptureMetadata,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("query document source_url failed: %w", err)
+	}
+	return &doc, nil
+}
+
 func (r *DocumentRepositoryImpl) ListByOrg(ctx context.Context, orgID string) ([]*entities.Document, error) {
 	rows, err := r.client.Pool.Query(ctx, sql.DocListByOrg, orgID)
 	if err != nil {

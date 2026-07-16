@@ -33,6 +33,14 @@ func (m *mockDocRepo) GetByIDForOrg(ctx context.Context, id string, orgID string
 func (m *mockDocRepo) GetByHash(ctx context.Context, hash string) (*entities.Document, error) {
 	return nil, nil
 }
+func (m *mockDocRepo) GetBySourceURL(ctx context.Context, sourceURL string, orgID string) (*entities.Document, error) {
+	for _, d := range m.docs {
+		if d.OrgID == orgID && d.SourceURL != nil && *d.SourceURL == sourceURL {
+			return d, nil
+		}
+	}
+	return nil, nil
+}
 func (m *mockDocRepo) ListByOrg(ctx context.Context, orgID string) ([]*entities.Document, error) {
 	return m.docs, nil
 }
@@ -124,5 +132,62 @@ func TestCaptureService_QueueCapture(t *testing.T) {
 	}
 	if job.Status != "queued" {
 		t.Errorf("job is not queued status")
+	}
+}
+
+// Re-capturing a URL must return the org's existing document rather than
+// creating a second one.
+func TestCaptureService_QueueCaptureDeduplicates(t *testing.T) {
+	docRepo := &mockDocRepo{}
+	jobRepo := &mockJobRepo{}
+	svc := NewCaptureService(docRepo, &mockEvRepo{}, jobRepo, metering.NewService(nil), &mockTranscriber{},
+		slog.New(slog.NewTextHandler(os.Stdout, nil)))
+
+	const url = "https://wikipedia.org/wiki/Go_(programming_language)"
+
+	first, _, err := svc.QueueCapture(context.Background(), "test-org", url, "detailed")
+	if err != nil {
+		t.Fatalf("first capture failed: %v", err)
+	}
+
+	second, job, err := svc.QueueCapture(context.Background(), "test-org", url, "detailed")
+	if err != nil {
+		t.Fatalf("second capture failed: %v", err)
+	}
+
+	if second.ID != first.ID {
+		t.Errorf("re-capture created a new document %s, want the existing %s", second.ID, first.ID)
+	}
+	if len(docRepo.docs) != 1 {
+		t.Errorf("stored %d documents, want 1", len(docRepo.docs))
+	}
+	if job == nil {
+		t.Fatal("re-capture returned a nil job")
+	}
+}
+
+// Dedup is scoped per org: two orgs capturing the same URL each get their own
+// document.
+func TestCaptureService_QueueCaptureDedupIsOrgScoped(t *testing.T) {
+	docRepo := &mockDocRepo{}
+	svc := NewCaptureService(docRepo, &mockEvRepo{}, &mockJobRepo{}, metering.NewService(nil), &mockTranscriber{},
+		slog.New(slog.NewTextHandler(os.Stdout, nil)))
+
+	const url = "https://wikipedia.org/wiki/Go_(programming_language)"
+
+	a, _, err := svc.QueueCapture(context.Background(), "org-a", url, "detailed")
+	if err != nil {
+		t.Fatalf("org-a capture failed: %v", err)
+	}
+	b, _, err := svc.QueueCapture(context.Background(), "org-b", url, "detailed")
+	if err != nil {
+		t.Fatalf("org-b capture failed: %v", err)
+	}
+
+	if a.ID == b.ID {
+		t.Error("two orgs captured the same URL and shared a document; dedup must be org-scoped")
+	}
+	if len(docRepo.docs) != 2 {
+		t.Errorf("stored %d documents, want 2", len(docRepo.docs))
 	}
 }

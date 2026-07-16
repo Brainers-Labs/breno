@@ -25,6 +25,27 @@ import (
 	"company-brain/api/internal/shared/httpclient"
 )
 
+// Capture fetches pull from URLs the user supplies, so every response body is
+// treated as hostile until it is bounded: without a cap a single link can
+// exhaust memory or fill the disk.
+const (
+	maxPageBytes  = 5 << 20   // 5 MiB — far beyond any real article or API extract
+	maxAudioBytes = 500 << 20 // 500 MiB — a long podcast at high bitrate
+)
+
+// readCapped reads at most limit bytes, failing rather than silently truncating
+// so a partial document is never ingested as if it were whole.
+func readCapped(r io.Reader, limit int64) ([]byte, error) {
+	b, err := io.ReadAll(io.LimitReader(r, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(b)) > limit {
+		return nil, fmt.Errorf("response exceeds the %d byte limit", limit)
+	}
+	return b, nil
+}
+
 type CaptureService struct {
 	docRepo     repositories.DocumentRepository
 	evRepo      repositories.EvidenceRepository
@@ -71,29 +92,32 @@ func (s *CaptureService) QueueCapture(ctx context.Context, orgID string, targetU
 		return nil, nil, fmt.Errorf("upload limit reached (PLAN_LIMIT)")
 	}
 
-	// 2. URL deduplication check
-	existing, err := s.docRepo.ListByOrg(ctx, orgID)
-	if err == nil {
-		for _, d := range existing {
-			if d.SourceURL != nil && *d.SourceURL == targetURL {
-				s.log.Info("URL already captured for this organization, returning existing document", "url", targetURL)
-				job, err := s.jobRepo.GetByDocumentID(ctx, d.ID)
-				if err != nil {
-					// create job if missing
-					now := time.Now()
-					job = &entities.ProcessingJob{
-						ID:        orgID + "-" + d.ID,
-						DocID:     d.ID,
-						OrgID:     orgID,
-						Status:    "queued",
-						CreatedAt: now,
-						UpdatedAt: now,
-					}
-					_ = s.jobRepo.Create(ctx, job)
-				}
-				return d, job, nil
+	// 2. URL deduplication check, indexed on (source_url) rather than scanning
+	// every document the org owns.
+	existing, err := s.docRepo.GetBySourceURL(ctx, targetURL, orgID)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed checking for an existing capture: %w", err)
+	}
+	if existing != nil {
+		s.log.Info("URL already captured for this organization, returning existing document", "url", targetURL, "doc_id", existing.ID)
+		job, err := s.jobRepo.GetByDocumentID(ctx, existing.ID)
+		if err != nil {
+			// The document outlived its job; queue a fresh one so the capture
+			// can still be processed.
+			now := time.Now()
+			job = &entities.ProcessingJob{
+				ID:        uuid.NewString(),
+				DocID:     existing.ID,
+				OrgID:     orgID,
+				Status:    "queued",
+				CreatedAt: now,
+				UpdatedAt: now,
+			}
+			if err := s.jobRepo.Create(ctx, job); err != nil {
+				return nil, nil, fmt.Errorf("failed re-queuing job for existing capture: %w", err)
 			}
 		}
+		return existing, job, nil
 	}
 
 	now := time.Now()
@@ -238,6 +262,15 @@ func (s *CaptureService) fetchWikipedia(ctx context.Context, u *url.URL) (string
 	}
 	defer resp.Body.Close()
 
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("wikipedia API returned HTTP %d", resp.StatusCode)
+	}
+
+	body, err := readCapped(resp.Body, maxPageBytes)
+	if err != nil {
+		return "", err
+	}
+
 	var data struct {
 		Query struct {
 			Pages map[string]struct {
@@ -246,7 +279,7 @@ func (s *CaptureService) fetchWikipedia(ctx context.Context, u *url.URL) (string
 		} `json:"query"`
 	}
 
-	if err := json.NewDecoder(resp.Body).Decode(&data); err != nil {
+	if err := json.Unmarshal(body, &data); err != nil {
 		return "", err
 	}
 
@@ -321,15 +354,22 @@ func (s *CaptureService) transcribeAudioLink(ctx context.Context, audioURL strin
 	}
 	defer resp.Body.Close()
 
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("podcast audio returned HTTP %d", resp.StatusCode)
+	}
+
 	out, err := os.Create(tmpFile)
 	if err != nil {
 		return "", err
 	}
 	defer out.Close()
 
-	_, err = io.Copy(out, resp.Body)
+	written, err := io.Copy(out, io.LimitReader(resp.Body, maxAudioBytes+1))
 	if err != nil {
 		return "", err
+	}
+	if written > maxAudioBytes {
+		return "", fmt.Errorf("podcast audio exceeds the %d byte limit", maxAudioBytes)
 	}
 	out.Close()
 
@@ -355,7 +395,11 @@ func (s *CaptureService) fetchGeneralWebpage(ctx context.Context, targetURL stri
 	}
 	defer resp.Body.Close()
 
-	bodyBytes, err := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("fetch returned HTTP %d", resp.StatusCode)
+	}
+
+	bodyBytes, err := readCapped(resp.Body, maxPageBytes)
 	if err != nil {
 		return "", err
 	}
