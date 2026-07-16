@@ -25,7 +25,8 @@ import {
   ScrollText,
   Users,
   Workflow,
-  Zap
+  Zap,
+  Globe
 } from "lucide-react";
 import { getStoredUser } from "@/lib/auth";
 import { useTheme } from "@/components/providers/theme-provider";
@@ -43,10 +44,10 @@ export const Sidebar: React.FC = () => {
     // startTransition: sync setState in a mount effect while page content is
     // still streaming makes React discard the server tree (see PR #6).
     const user = getStoredUser();
-    React.startTransition(() => {
-      setIsAdmin(!!user && /admin/i.test(user.role || ""));
-      setIsPersonal(!!user && user.account_type === "personal");
-    });
+    if (user) {
+      setIsAdmin(user.role === "admin");
+      setIsPersonal(user.organization_id === user.id);
+    }
   }, []);
 
   const navGroups: { title: string; items: { label: string; href: string; icon: typeof Activity }[] }[] = [
@@ -60,6 +61,7 @@ export const Sidebar: React.FC = () => {
         { label: "Knowledge Map", href: "/graph", icon: Network },
         { label: "Timeline", href: "/timeline", icon: History },
         { label: "Documents", href: "/documents", icon: FileText },
+        { label: "Capture", href: "/capture", icon: Globe },
         { label: "Memory", href: "/memory", icon: Brain },
       ],
     },

@@ -1,0 +1,128 @@
+package services
+
+import (
+	"context"
+	"log/slog"
+	"os"
+	"testing"
+
+	"company-brain/api/internal/ai/providers"
+	"company-brain/api/internal/domain/entities"
+	"company-brain/api/internal/metering"
+)
+
+type mockDocRepo struct {
+	docs []*entities.Document
+}
+
+func (m *mockDocRepo) Create(ctx context.Context, doc *entities.Document) error {
+	m.docs = append(m.docs, doc)
+	return nil
+}
+func (m *mockDocRepo) GetByID(ctx context.Context, id string) (*entities.Document, error) {
+	for _, d := range m.docs {
+		if d.ID == id {
+			return d, nil
+		}
+	}
+	return nil, nil
+}
+func (m *mockDocRepo) GetByIDForOrg(ctx context.Context, id string, orgID string) (*entities.Document, error) {
+	return m.GetByID(ctx, id)
+}
+func (m *mockDocRepo) GetByHash(ctx context.Context, hash string) (*entities.Document, error) {
+	return nil, nil
+}
+func (m *mockDocRepo) ListByOrg(ctx context.Context, orgID string) ([]*entities.Document, error) {
+	return m.docs, nil
+}
+func (m *mockDocRepo) ListByOrgPage(ctx context.Context, orgID string, limit, offset int) ([]*entities.Document, error) {
+	return m.docs, nil
+}
+func (m *mockDocRepo) ListByOrgPaginated(ctx context.Context, orgID string, cursor string, limit int) ([]*entities.Document, string, error) {
+	return m.docs, "", nil
+}
+func (m *mockDocRepo) Update(ctx context.Context, doc *entities.Document) error {
+	return nil
+}
+func (m *mockDocRepo) Delete(ctx context.Context, id string) error {
+	return nil
+}
+
+type mockEvRepo struct{}
+
+func (m *mockEvRepo) Create(ctx context.Context, ev *entities.Evidence) error { return nil }
+func (m *mockEvRepo) GetByID(ctx context.Context, id string) (*entities.Evidence, error) {
+	return nil, nil
+}
+func (m *mockEvRepo) ListByDocument(ctx context.Context, docID string) ([]*entities.Evidence, error) {
+	return nil, nil
+}
+func (m *mockEvRepo) Delete(ctx context.Context, id string) error { return nil }
+
+type mockJobRepo struct {
+	jobs []*entities.ProcessingJob
+}
+
+func (m *mockJobRepo) Create(ctx context.Context, job *entities.ProcessingJob) error {
+	m.jobs = append(m.jobs, job)
+	return nil
+}
+func (m *mockJobRepo) GetByDocumentID(ctx context.Context, docID string) (*entities.ProcessingJob, error) {
+	for _, j := range m.jobs {
+		if j.DocID == docID {
+			return j, nil
+		}
+	}
+	return nil, nil
+}
+func (m *mockJobRepo) GetByJobID(ctx context.Context, jobID string) (*entities.ProcessingJob, error) {
+	for _, j := range m.jobs {
+		if j.ID == jobID {
+			return j, nil
+		}
+	}
+	return nil, nil
+}
+func (m *mockJobRepo) ListQueued(ctx context.Context, limit int) ([]*entities.ProcessingJob, error) {
+	return nil, nil
+}
+func (m *mockJobRepo) UpdateStatus(ctx context.Context, id string, status string, errMsg string) error {
+	return nil
+}
+
+type mockTranscriber struct{}
+
+func (m *mockTranscriber) Transcribe(ctx context.Context, req providers.TranscribeRequest) (providers.TranscribeResponse, error) {
+	return providers.TranscribeResponse{Text: "Transcribed audio content successfully."}, nil
+}
+
+func TestCaptureService_QueueCapture(t *testing.T) {
+	docRepo := &mockDocRepo{}
+	evRepo := &mockEvRepo{}
+	jobRepo := &mockJobRepo{}
+	meterSvc := metering.NewService(nil)
+	trans := &mockTranscriber{}
+	log := slog.New(slog.NewTextHandler(os.Stdout, nil))
+
+	svc := NewCaptureService(docRepo, evRepo, jobRepo, meterSvc, trans, log)
+
+	// Verify SSRF block on local address
+	_, _, err := svc.QueueCapture(context.Background(), "test-org", "http://127.0.0.1:8080/api", "detailed")
+	if err == nil {
+		t.Fatal("expected SSRF url error, but got nil")
+	}
+
+	// Verify valid external URL queuing
+	doc, job, err := svc.QueueCapture(context.Background(), "test-org", "https://wikipedia.org/wiki/Go_(programming_language)", "detailed")
+	if err != nil {
+		t.Fatalf("failed valid queue: %v", err)
+	}
+
+	if doc.SourceURL == nil || *doc.SourceURL != "https://wikipedia.org/wiki/Go_(programming_language)" {
+		t.Errorf("incorrect queued document source URL")
+	}
+	if job.Status != "queued" {
+		t.Errorf("job is not queued status")
+	}
+}

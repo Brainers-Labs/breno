@@ -113,6 +113,45 @@
   }
 
   /* Custom scrollbar layout rules */
+  /* Global themed scrollbars: every scroll area matches the theme, not the
+     OS default. Firefox via scrollbar-*, WebKit via pseudo-elements. The
+     .custom-scrollbar utility below remains for back-compat. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(203 213 225) transparent;
+  }
+  :is(.dark) * {
+    scrollbar-color: rgb(51 65 85) transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  *::-webkit-scrollbar-thumb {
+    background: rgb(203 213 225);
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background: rgb(148 163 184);
+    background-clip: content-box;
+  }
+  :is(.dark) *::-webkit-scrollbar-thumb {
+    background: rgb(51 65 85);
+    background-clip: content-box;
+  }
+  :is(.dark) *::-webkit-scrollbar-thumb:hover {
+    background: rgb(71 85 105);
+    background-clip: content-box;
+  }
+  *::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
   .custom-scrollbar::-webkit-scrollbar {
     width: 6px;
     height: 6px;

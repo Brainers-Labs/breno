@@ -262,6 +262,21 @@ func Run() {
 	usageHandler := dochttp.NewUsageHandler(meterSvc)
 	complianceHandler := dochttp.NewComplianceHandler(compliance.NewService(container.PG.Pool))
 
+	transcriber, err := aiProviders.NewTranscriber(cfg.Transcribe)
+	if err != nil {
+		log.Warn("Pluggable transcriber not configured:", slog.String("error", err.Error()))
+	}
+	captureSvc := services.NewCaptureService(
+		repos.DocRepo,
+		repos.EvRepo,
+		repos.JobRepo,
+		meterSvc,
+		transcriber,
+		log,
+	)
+	aiPipeline.SetCaptureService(captureSvc)
+	captureHandler := dochttp.NewCaptureHandler(captureSvc)
+
 	// 12. Initialize HTTP Handlers
 	documentHandler := dochttp.NewDocumentHandler(
 		ingestionSvc,
@@ -709,6 +724,7 @@ func Run() {
 			// Documents — ingestion + CRUD
 			r.Route("/documents", func(r chi.Router) {
 				r.Post("/upload", documentHandler.Upload)
+				r.Post("/capture", captureHandler.Capture)
 				r.Get("/", documentHandler.ListDocuments)
 				r.Get("/{id}", documentHandler.GetDocument)
 				r.Get("/{id}/status", documentHandler.GetDocumentStatus)

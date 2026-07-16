@@ -11,13 +11,21 @@ import (
 )
 
 type Config struct {
-	App   AppConfig
-	DB    DBConfig
-	Redis RedisConfig
-	Neo4j Neo4jConfig
-	AI    AIConfig
-	Log   LogConfig
-	Build BuildInfo
+	App        AppConfig
+	DB         DBConfig
+	Redis      RedisConfig
+	Neo4j      Neo4jConfig
+	AI         AIConfig
+	Transcribe TranscribeConfig
+	Log        LogConfig
+	Build      BuildInfo
+}
+
+type TranscribeConfig struct {
+	Provider  string // "dashscope" or "openai"
+	APIKey    string
+	APIBase   string
+	ModelName string
 }
 
 type AppConfig struct {
@@ -134,6 +142,12 @@ func LoadConfig() (*Config, error) {
 	buildTime := getEnv("BUILD_TIME", time.Now().UTC().Format(time.RFC3339))
 	serviceName := getEnv("SERVICE_NAME", "company-brain-api")
 
+	// 5b. Transcribe Configuration
+	transcribeProvider := getEnv("TRANSCRIBE_PROVIDER", "dashscope")
+	transcribeAPIKey := getEnv("TRANSCRIBE_API_KEY", os.Getenv("QWEN_API_KEY"))
+	transcribeAPIBase := getEnv("TRANSCRIBE_API_BASE", "https://dashscope.aliyuncs.com/api/v1/services/audio/asr/transcription")
+	transcribeModelName := getEnv("TRANSCRIBE_MODEL_NAME", "paraformer-v1")
+
 	cfg := &Config{
 		App: AppConfig{
 			Env:         appEnv,
@@ -165,6 +179,12 @@ func LoadConfig() (*Config, error) {
 			APIKey:    aiAPIKey,
 			APIBase:   aiAPIBase,
 			ModelName: aiModelName,
+		},
+		Transcribe: TranscribeConfig{
+			Provider:  transcribeProvider,
+			APIKey:    transcribeAPIKey,
+			APIBase:   transcribeAPIBase,
+			ModelName: transcribeModelName,
 		},
 		Log: LogConfig{
 			Level:  logLevel,

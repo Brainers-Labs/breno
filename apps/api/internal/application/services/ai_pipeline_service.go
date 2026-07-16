@@ -38,7 +38,12 @@ type AIPipelineService struct {
 	chunker        chunking.Chunker
 	embedIndexer   EvidenceIndexer    // optional — semantic retrieval indexing
 	entityResolver EntityResolverPort // optional — canonical identity (035)
+	captureSvc     *CaptureService    // optional
 	log            *slog.Logger
+}
+
+func (s *AIPipelineService) SetCaptureService(cs *CaptureService) {
+	s.captureSvc = cs
 }
 
 // EvidenceIndexer stores embeddings for evidence chunks so semantic retrieval
@@ -114,6 +119,20 @@ func (s *AIPipelineService) ProcessJob(ctx context.Context, jobID string) error 
 	if job.OrgID != "" {
 		if orgUUID, perr := uuid.Parse(job.OrgID); perr == nil {
 			ctx = postgres.WithOrgID(ctx, orgUUID)
+		}
+	}
+
+	doc, err := s.docRepo.GetByID(ctx, job.DocID)
+	if err != nil {
+		return fmt.Errorf("stage 1 — load document: %w", err)
+	}
+
+	if doc.SourceURL != nil && *doc.SourceURL != "" && doc.Status == "queued" {
+		if s.captureSvc == nil {
+			return fmt.Errorf("stage 1 — document requires capture, but captureSvc is nil")
+		}
+		if err := s.captureSvc.ProcessCapture(ctx, doc); err != nil {
+			return fmt.Errorf("stage 1 — process capture: %w", err)
 		}
 	}
 

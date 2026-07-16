@@ -26,7 +26,7 @@ func (r *DocumentRepositoryImpl) Create(ctx context.Context, doc *entities.Docum
 	doc.UpdatedAt = time.Now()
 
 	err := r.client.Pool.QueryRow(ctx, sql.DocInsert,
-		doc.ID, doc.OrgID, doc.SourceID, doc.Title, doc.ContentHash, doc.StoragePath, doc.Status, doc.CreatedAt, doc.UpdatedAt,
+		doc.ID, doc.OrgID, doc.SourceID, doc.Title, doc.ContentHash, doc.StoragePath, doc.Status, doc.CreatedAt, doc.UpdatedAt, doc.SourceURL, doc.CaptureMetadata,
 	).Scan(&doc.ID, &doc.CreatedAt, &doc.UpdatedAt)
 	if err != nil {
 		return fmt.Errorf("failed to create document record: %w", err)
@@ -37,7 +37,7 @@ func (r *DocumentRepositoryImpl) Create(ctx context.Context, doc *entities.Docum
 func (r *DocumentRepositoryImpl) GetByID(ctx context.Context, id string) (*entities.Document, error) {
 	var doc entities.Document
 	err := r.client.Pool.QueryRow(ctx, sql.DocGetByID, id).Scan(
-		&doc.ID, &doc.OrgID, &doc.SourceID, &doc.Title, &doc.ContentHash, &doc.StoragePath, &doc.Status, &doc.CreatedAt, &doc.UpdatedAt, &doc.DeletedAt,
+		&doc.ID, &doc.OrgID, &doc.SourceID, &doc.Title, &doc.ContentHash, &doc.StoragePath, &doc.Status, &doc.CreatedAt, &doc.UpdatedAt, &doc.DeletedAt, &doc.SourceURL, &doc.CaptureMetadata,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -51,7 +51,7 @@ func (r *DocumentRepositoryImpl) GetByID(ctx context.Context, id string) (*entit
 func (r *DocumentRepositoryImpl) GetByIDForOrg(ctx context.Context, id string, orgID string) (*entities.Document, error) {
 	var doc entities.Document
 	err := r.client.Pool.QueryRow(ctx, sql.DocGetByIDForOrg, id, orgID).Scan(
-		&doc.ID, &doc.OrgID, &doc.SourceID, &doc.Title, &doc.ContentHash, &doc.StoragePath, &doc.Status, &doc.CreatedAt, &doc.UpdatedAt, &doc.DeletedAt,
+		&doc.ID, &doc.OrgID, &doc.SourceID, &doc.Title, &doc.ContentHash, &doc.StoragePath, &doc.Status, &doc.CreatedAt, &doc.UpdatedAt, &doc.DeletedAt, &doc.SourceURL, &doc.CaptureMetadata,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -65,7 +65,7 @@ func (r *DocumentRepositoryImpl) GetByIDForOrg(ctx context.Context, id string, o
 func (r *DocumentRepositoryImpl) GetByHash(ctx context.Context, hash string) (*entities.Document, error) {
 	var doc entities.Document
 	err := r.client.Pool.QueryRow(ctx, sql.DocGetByHash, hash).Scan(
-		&doc.ID, &doc.OrgID, &doc.SourceID, &doc.Title, &doc.ContentHash, &doc.StoragePath, &doc.Status, &doc.CreatedAt, &doc.UpdatedAt, &doc.DeletedAt,
+		&doc.ID, &doc.OrgID, &doc.SourceID, &doc.Title, &doc.ContentHash, &doc.StoragePath, &doc.Status, &doc.CreatedAt, &doc.UpdatedAt, &doc.DeletedAt, &doc.SourceURL, &doc.CaptureMetadata,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -87,7 +87,7 @@ func (r *DocumentRepositoryImpl) ListByOrg(ctx context.Context, orgID string) ([
 	for rows.Next() {
 		var doc entities.Document
 		err := rows.Scan(
-			&doc.ID, &doc.OrgID, &doc.SourceID, &doc.Title, &doc.ContentHash, &doc.StoragePath, &doc.Status, &doc.CreatedAt, &doc.UpdatedAt, &doc.DeletedAt,
+			&doc.ID, &doc.OrgID, &doc.SourceID, &doc.Title, &doc.ContentHash, &doc.StoragePath, &doc.Status, &doc.CreatedAt, &doc.UpdatedAt, &doc.DeletedAt, &doc.SourceURL, &doc.CaptureMetadata,
 		)
 		if err != nil {
 			return nil, err
@@ -109,7 +109,7 @@ func (r *DocumentRepositoryImpl) ListByOrgPage(ctx context.Context, orgID string
 	for rows.Next() {
 		var doc entities.Document
 		if err := rows.Scan(
-			&doc.ID, &doc.OrgID, &doc.SourceID, &doc.Title, &doc.ContentHash, &doc.StoragePath, &doc.Status, &doc.CreatedAt, &doc.UpdatedAt, &doc.DeletedAt,
+			&doc.ID, &doc.OrgID, &doc.SourceID, &doc.Title, &doc.ContentHash, &doc.StoragePath, &doc.Status, &doc.CreatedAt, &doc.UpdatedAt, &doc.DeletedAt, &doc.SourceURL, &doc.CaptureMetadata,
 		); err != nil {
 			return nil, err
 		}
@@ -137,7 +137,7 @@ func (r *DocumentRepositoryImpl) ListByOrgPaginated(ctx context.Context, orgID s
 
 func (r *DocumentRepositoryImpl) Update(ctx context.Context, doc *entities.Document) error {
 	doc.UpdatedAt = time.Now()
-	cmdTag, err := r.client.Pool.Exec(ctx, sql.DocUpdate, doc.Title, doc.StoragePath, doc.Status, doc.UpdatedAt, doc.ID)
+	cmdTag, err := r.client.Pool.Exec(ctx, sql.DocUpdate, doc.Title, doc.StoragePath, doc.Status, doc.UpdatedAt, doc.SourceURL, doc.CaptureMetadata, doc.ID)
 	if err != nil {
 		return fmt.Errorf("failed to update document record: %w", err)
 	}

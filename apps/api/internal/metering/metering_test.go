@@ -14,4 +14,12 @@ func TestCheckCap_NilPoolReturnsTrue(t *testing.T) {
 	if !allowed || rem != 999999 {
 		t.Errorf("expected allowed=true, remaining=999999, got %v, %d", allowed, rem)
 	}
+
+	allowedTrans, remTrans, err := svc.CheckCap(context.Background(), "", "transcription")
+	if err != nil {
+		t.Fatalf("unexpected error on transcription check: %v", err)
+	}
+	if !allowedTrans || remTrans != 999999 {
+		t.Errorf("expected allowed=true for transcription, got %v, %d", allowedTrans, remTrans)
+	}
 }

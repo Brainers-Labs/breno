@@ -18,6 +18,7 @@ const (
 	MetricAgentRun       = "agent_run"
 	MetricWorkflowRun    = "workflow_run"
 	MetricConnectorSync  = "connector_sync"
+	MetricMediaTranscription = "media_transcription_seconds"
 )
 
 type Service struct {
@@ -123,8 +124,22 @@ func (s *Service) CheckCap(ctx context.Context, orgID string, action string) (bo
 		return true, int(limit - total), nil
 
 	case "transcription":
-		// Placeholder constant: 120 minutes limit (to be metered fully in PE1)
-		return true, 120, nil
+		startOfMonth := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
+		var total int64
+		err := s.pool.QueryRow(ctx,
+			`SELECT COALESCE(SUM(quantity), 0) 
+			 FROM usage_events 
+			 WHERE org_id = $1 AND metric = $2 AND created_at >= $3`,
+			orgID, "media_transcription_seconds", startOfMonth).Scan(&total)
+		if err != nil {
+			return true, 999999, err
+		}
+		limitSeconds := int64(7200) // 120 minutes * 60 seconds
+		if total >= limitSeconds {
+			return false, 0, nil
+		}
+		remainingMinutes := int((limitSeconds - total) / 60)
+		return true, remainingMinutes, nil
 
 	default:
 		return true, 999999, nil

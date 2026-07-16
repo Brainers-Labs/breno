@@ -1,8 +1,8 @@
 # Development Dockerfile for Go Monolith Backend
 FROM golang:1.25-alpine
 
-# Install build dependencies, curl for health checks, and bash/git for utilities
-RUN apk add --no-cache curl bash git build-base
+# Install build dependencies, curl for health checks, and bash/git/ffmpeg/yt-dlp for utilities
+RUN apk add --no-cache curl bash git build-base ffmpeg python3 yt-dlp
 
 # Set the working directory to the monorepo root
 WORKDIR /app
