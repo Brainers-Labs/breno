@@ -67,3 +67,67 @@ func (s *Service) Report(ctx context.Context, orgID string, since time.Time) ([]
 	}
 	return out, nil
 }
+
+// CheckCap checks if the organization has remaining capacity for the given action under its plan.
+// If the organization is not on the 'free' plan, checks are bypassed.
+func (s *Service) CheckCap(ctx context.Context, orgID string, action string) (bool, int, error) {
+	if s.pool == nil || orgID == "" {
+		return true, 999999, nil
+	}
+
+	var plan string
+	err := s.pool.QueryRow(ctx, `SELECT plan FROM organizations WHERE id = $1`, orgID).Scan(&plan)
+	if err != nil {
+		return true, 999999, err
+	}
+
+	if plan != "free" {
+		return true, 999999, nil
+	}
+
+	now := time.Now().UTC()
+
+	switch action {
+	case "chat":
+		startOfToday := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+		var total int64
+		err := s.pool.QueryRow(ctx,
+			`SELECT COALESCE(SUM(quantity), 0) 
+			 FROM usage_events 
+			 WHERE org_id = $1 AND metric = $2 AND created_at >= $3`,
+			orgID, MetricRAGQuery, startOfToday).Scan(&total)
+		if err != nil {
+			return true, 999999, err
+		}
+		limit := int64(50)
+		if total >= limit {
+			return false, 0, nil
+		}
+		return true, int(limit - total), nil
+
+	case "upload":
+		startOfMonth := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
+		var total int64
+		err := s.pool.QueryRow(ctx,
+			`SELECT COALESCE(SUM(quantity), 0) 
+			 FROM usage_events 
+			 WHERE org_id = $1 AND metric = $2 AND created_at >= $3`,
+			orgID, MetricDocumentIngest, startOfMonth).Scan(&total)
+		if err != nil {
+			return true, 999999, err
+		}
+		limit := int64(100)
+		if total >= limit {
+			return false, 0, nil
+		}
+		return true, int(limit - total), nil
+
+	case "transcription":
+		// Placeholder constant: 120 minutes limit (to be metered fully in PE1)
+		return true, 120, nil
+
+	default:
+		return true, 999999, nil
+	}
+}
+

@@ -267,6 +267,7 @@ func Run() {
 		ingestionSvc,
 		repos.DocRepo,
 		repos.JobRepo,
+		meterSvc,
 		log,
 	)
 	// Knowledge spaces + per-object sharing (ADR-010): document reads and the
@@ -274,7 +275,7 @@ func Run() {
 	spacesSvc := appSpaces.NewService(container.PG, log)
 	documentHandler.SetSpaces(spacesSvc)
 	spacesHandler := dochttp.NewSpacesHandler(spacesSvc)
-
+	
 	// Knowledge pruning (P8): daily sweep + on-demand admin endpoint.
 	hygieneSvc := appHygiene.NewService(container.PG, log)
 	hygieneSvc.StartScheduler(workerCtx, 24*time.Hour)
@@ -299,6 +300,7 @@ func Run() {
 		hybridRetriever,
 		queryAnalyzer,
 		repos.SearchRepo,
+		meterSvc,
 	)
 	// Streaming answers ship dark: the streaming_answers flag fails closed
 	// until enabled per org (H5.3 progressive delivery).

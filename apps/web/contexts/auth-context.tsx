@@ -8,7 +8,7 @@ interface AuthContextType {
   user: AuthUser | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
-  register: (name: string, email: string, password: string) => Promise<{ success: boolean; error?: string }>;
+  register: (name: string, email: string, password: string, accountType: string) => Promise<{ success: boolean; error?: string }>;
   logout: () => Promise<void>;
   // Merge a change (e.g. an updated display name) into the current user and
   // persist it, so surfaces reading `user` — sidebar, header, reload — reflect
@@ -86,6 +86,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       email: sessionData.user?.email || email,
       name: sessionData.user?.name || sessionData.user?.email || email,
       role: sessionData.user?.role || sessionData.role || 'Standard User',
+      account_type: sessionData.user?.account_type || sessionData.account_type || 'organization',
+      plan: sessionData.user?.plan || sessionData.plan || 'basic',
     };
     storeUser(authUser);
     startTransition(() => setUser(authUser));
@@ -118,12 +120,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // here — rather than bouncing to /login with nothing stored — is what makes
   // the admin nav (Connectors, Providers, Governance…) appear immediately for
   // the org creator, who is provisioned as Organization Owner / Admin.
-  const register = useCallback(async (name: string, email: string, password: string) => {
+  const register = useCallback(async (name: string, email: string, password: string, accountType: string) => {
     try {
       const res = await fetch('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, email, password }),
+        body: JSON.stringify({ name, email, password, account_type: accountType }),
       });
       const data = await res.json();
 

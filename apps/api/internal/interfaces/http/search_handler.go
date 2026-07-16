@@ -10,6 +10,7 @@ import (
 	"company-brain/api/internal/application/dto"
 	"company-brain/api/internal/application/search"
 	domain "company-brain/api/internal/domain/search"
+	"company-brain/api/internal/metering"
 	"company-brain/api/internal/shared/response"
 	"company-brain/api/internal/shared/types"
 	"github.com/google/uuid"
@@ -52,6 +53,7 @@ type SearchHandler struct {
 	analyzer      *search.QueryAnalyzer
 	repo          domain.SearchRepository
 	flags         Flags
+	meterSvc      *metering.Service
 	learning      *search.LearningService // optional — P4 learning loop
 }
 
@@ -64,12 +66,14 @@ func NewSearchHandler(
 	retriever *search.HybridRetriever,
 	analyzer *search.QueryAnalyzer,
 	repo domain.SearchRepository,
+	meterSvc *metering.Service,
 ) *SearchHandler {
 	return &SearchHandler{
 		answerService: answerService,
 		retriever:     retriever,
 		analyzer:      analyzer,
 		repo:          repo,
+		meterSvc:      meterSvc,
 	}
 }
 
@@ -83,6 +87,13 @@ func (h *SearchHandler) Ask(w http.ResponseWriter, r *http.Request) {
 	orgID, ok := orgFromRequest(r)
 	if !ok {
 		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing tenant identity", nil)
+		return
+	}
+
+	if allowed, _, err := h.meterSvc.CheckCap(r.Context(), orgID, "chat"); err != nil {
+		// Log and default allow
+	} else if !allowed {
+		response.Error(w, http.StatusTooManyRequests, "PLAN_LIMIT", "You have reached the daily chat limit for your Free plan. Please upgrade to Pro for unlimited chats.", nil)
 		return
 	}
 
@@ -157,6 +168,14 @@ func (h *SearchHandler) AskStream(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing tenant identity", nil)
 		return
 	}
+
+	if allowed, _, err := h.meterSvc.CheckCap(r.Context(), orgID, "chat"); err != nil {
+		// Log and default allow
+	} else if !allowed {
+		response.Error(w, http.StatusTooManyRequests, "PLAN_LIMIT", "You have reached the daily chat limit for your Free plan. Please upgrade to Pro for unlimited chats.", nil)
+		return
+	}
+
 	if h.flags == nil || !h.flags.IsEnabled(r.Context(), orgID, "streaming_answers") {
 		response.Error(w, http.StatusForbidden, "FEATURE_DISABLED", "streaming answers are not enabled for this organization", nil)
 		return

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-import { backendUrl, authHeaders, clearAuthCookie, clearRefreshCookie } from '@/lib/server/backend';
+import { backendUrl, authHeaders, clearAuthCookie, clearRefreshCookie, clearEditionCookie } from '@/lib/server/backend';
 
 export async function POST(request: NextRequest) {
   try {
@@ -15,5 +15,6 @@ export async function POST(request: NextRequest) {
   const res = NextResponse.json({ success: true, data: { message: 'Logged out' } });
   clearAuthCookie(res);
   clearRefreshCookie(res);
+  clearEditionCookie(res);
   return res;
 }

@@ -90,3 +90,23 @@ export function clearRefreshCookie(res: NextResponse): void {
 export function refreshTokenFromRequest(request: NextRequest): string | undefined {
   return request.cookies.get(REFRESH_COOKIE)?.value;
 }
+
+export function setEditionCookie(res: NextResponse, edition: string): void {
+  res.cookies.set('sirmx_edition', edition, {
+    httpOnly: false,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/',
+    maxAge: SESSION_MAX_AGE,
+  });
+}
+
+export function clearEditionCookie(res: NextResponse): void {
+  res.cookies.set('sirmx_edition', '', {
+    httpOnly: false,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/',
+    maxAge: 0,
+  });
+}

@@ -34,6 +34,7 @@ export const Sidebar: React.FC = () => {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [isPersonal, setIsPersonal] = useState(false);
   const { theme } = useTheme();
 
   const logoSrc = theme === "dark" ? "/logo-dark.png" : "/logo-light.png";
@@ -44,6 +45,7 @@ export const Sidebar: React.FC = () => {
     const user = getStoredUser();
     React.startTransition(() => {
       setIsAdmin(!!user && /admin/i.test(user.role || ""));
+      setIsPersonal(!!user && user.account_type === "personal");
     });
   }, []);
 
@@ -67,11 +69,11 @@ export const Sidebar: React.FC = () => {
         { label: "AI Assistant", href: "/assistant", icon: MessageSquare },
         { label: "Agents", href: "/agents", icon: Bot },
         { label: "Workflows", href: "/workflows", icon: Workflow },
-        { label: "Trust", href: "/trust", icon: ShieldCheck },
+        ...(!isPersonal ? [{ label: "Trust", href: "/trust", icon: ShieldCheck }] : []),
       ],
     },
     // Admin-only screens (the backend enforces permissions regardless).
-    ...(isAdmin
+    ...(isAdmin && !isPersonal
       ? [
           {
             title: "Administration",
@@ -91,7 +93,7 @@ export const Sidebar: React.FC = () => {
       title: "Account",
       items: [
         { label: "Profile", href: "/profile", icon: User },
-        { label: "Settings", href: "/admin/settings", icon: Settings },
+        ...(!isPersonal ? [{ label: "Settings", href: "/admin/settings", icon: Settings }] : []),
       ],
     },
   ];

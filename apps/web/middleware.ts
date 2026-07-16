@@ -21,7 +21,11 @@ export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const token = request.cookies.get("token")?.value;
 
-  const isPublic = PUBLIC_ROUTES.some((route) => pathname.startsWith(route));
+  // "/" must be an exact match: with startsWith it marks EVERY path public,
+  // disabling both the auth gate and the edition gate app-wide.
+  const isPublic = PUBLIC_ROUTES.some((route) =>
+    route === "/" ? pathname === "/" : pathname.startsWith(route)
+  );
   const isAuthRoute = pathname.startsWith("/login") || pathname.startsWith("/register") || pathname.startsWith("/forgot-password") || pathname.startsWith("/reset-password");
 
   if (!token && !isPublic) {
@@ -32,6 +36,14 @@ export function middleware(request: NextRequest) {
 
   if (token && isAuthRoute) {
     return NextResponse.redirect(new URL("/dashboard", request.url));
+  }
+
+  if (token && !isPublic) {
+    const sirmxEdition = request.cookies.get("sirmx_edition")?.value;
+    const isPersonalGatedPath = pathname.startsWith("/governance") || pathname.startsWith("/admin") || pathname.startsWith("/trust");
+    if (sirmxEdition === "personal" && isPersonalGatedPath) {
+      return NextResponse.redirect(new URL("/dashboard", request.url));
+    }
   }
 
   return NextResponse.next();

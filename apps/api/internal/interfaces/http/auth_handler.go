@@ -60,6 +60,8 @@ type RegisterRequest struct {
 	Name             string `json:"name"`
 	Password         string `json:"password"`
 	OrganizationName string `json:"organization_name"`
+	AccountType      string `json:"account_type"`
+	Plan             string `json:"plan"`
 }
 
 // Register performs self-serve signup: a new organization plus its first
@@ -90,7 +92,7 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 
 	device := r.Header.Get("User-Agent")
 	ip := r.RemoteAddr
-	result, err := h.authSvc.Register(r.Context(), req.Email, req.Name, req.Password, req.OrganizationName, device, "", "", ip, "")
+	result, err := h.authSvc.Register(r.Context(), req.Email, req.Name, req.Password, req.OrganizationName, req.AccountType, req.Plan, device, "", "", ip, "")
 	if err != nil {
 		if errors.Is(err, platform.ErrEmailTaken) {
 			response.Error(w, http.StatusConflict, "EMAIL_TAKEN", err.Error(), nil)

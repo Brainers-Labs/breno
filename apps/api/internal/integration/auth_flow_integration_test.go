@@ -44,7 +44,7 @@ func TestAuthFlow_RegisterLoginReset(t *testing.T) {
 	})
 
 	// Register.
-	reg, err := svc.Register(ctx, email, "Reg Tester", "originalPass1", "Reg Org", "dev", "", "", "127.0.0.1", "")
+	reg, err := svc.Register(ctx, email, "Reg Tester", "originalPass1", "Reg Org", "", "", "dev", "", "", "127.0.0.1", "")
 	if err != nil {
 		t.Fatalf("register: %v", err)
 	}
@@ -53,7 +53,7 @@ func TestAuthFlow_RegisterLoginReset(t *testing.T) {
 	}
 
 	// Duplicate registration is rejected.
-	if _, err := svc.Register(ctx, email, "Dup", "whatever1", "Dup Org", "dev", "", "", "127.0.0.1", ""); err != platform.ErrEmailTaken {
+	if _, err := svc.Register(ctx, email, "Dup", "whatever1", "Dup Org", "", "", "dev", "", "", "127.0.0.1", ""); err != platform.ErrEmailTaken {
 		t.Fatalf("expected ErrEmailTaken on duplicate, got %v", err)
 	}
 

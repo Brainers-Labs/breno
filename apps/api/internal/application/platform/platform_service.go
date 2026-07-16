@@ -78,12 +78,21 @@ func (s *AuthService) issueSession(ctx context.Context, userID, orgID uuid.UUID,
 
 	_, _ = s.pg.Pool.Exec(ctx, "UPDATE users SET last_login = NOW(), login_count = login_count + 1 WHERE id = $1", userID)
 
+	var accountType, plan string
+	err = s.pg.Pool.QueryRow(ctx, `SELECT account_type, plan FROM organizations WHERE id = $1`, orgID).Scan(&accountType, &plan)
+	if err != nil {
+		accountType = "organization"
+		plan = "basic"
+	}
+
 	return &LoginResult{
 		AccessToken:  accessToken,
 		RefreshToken: refreshToken,
 		UserID:       userID,
 		OrgID:        orgID,
 		Role:         role,
+		AccountType:  accountType,
+		Plan:         plan,
 	}, nil
 }
 
@@ -131,6 +140,8 @@ type LoginResult struct {
 	UserID       uuid.UUID `json:"user_id"`
 	OrgID        uuid.UUID `json:"org_id"`
 	Role         string    `json:"role"`
+	AccountType  string    `json:"account_type"`
+	Plan         string    `json:"plan"`
 }
 
 // ErrEmailTaken is returned by Register when the email already exists.
@@ -140,7 +151,7 @@ var ErrEmailTaken = errors.New("an account with this email already exists")
 // the first user as its Admin (bcrypt-hashed password), the membership, and
 // then issues a session — so the caller is logged in immediately. Email
 // uniqueness is enforced by the users table; a collision maps to ErrEmailTaken.
-func (s *AuthService) Register(ctx context.Context, email, name, password, orgName, device, browser, os, ip, country string) (*LoginResult, error) {
+func (s *AuthService) Register(ctx context.Context, email, name, password, orgName, accountType, plan, device, browser, os, ip, country string) (*LoginResult, error) {
 	hash, err := s.hasher.HashPassword(password)
 	if err != nil {
 		return nil, fmt.Errorf("failed to hash password: %w", err)
@@ -161,8 +172,19 @@ func (s *AuthService) Register(ctx context.Context, email, name, password, orgNa
 		return nil, ErrEmailTaken
 	}
 
+	if accountType == "" {
+		accountType = "organization"
+	}
+	if plan == "" {
+		if accountType == "personal" {
+			plan = "free"
+		} else {
+			plan = "basic"
+		}
+	}
+
 	var orgID uuid.UUID
-	if err := tx.QueryRow(ctx, `INSERT INTO organizations (name) VALUES ($1) RETURNING id`, orgName).Scan(&orgID); err != nil {
+	if err := tx.QueryRow(ctx, `INSERT INTO organizations (name, account_type, plan) VALUES ($1, $2, $3) RETURNING id`, orgName, accountType, plan).Scan(&orgID); err != nil {
 		return nil, fmt.Errorf("failed to create organization: %w", err)
 	}
 
@@ -446,13 +468,15 @@ func NewUserService(pg *postgres.Client, hasher *security.PasswordHasher) *UserS
 }
 
 type UserDTO struct {
-	ID         uuid.UUID  `json:"id"`
-	Email      string     `json:"email"`
-	Name       string     `json:"name"`
-	Role       string     `json:"role"`
-	Status     string     `json:"status"`
-	LastLogin  *time.Time `json:"last_login,omitempty"`
-	LoginCount int        `json:"login_count"`
+	ID          uuid.UUID  `json:"id"`
+	Email       string     `json:"email"`
+	Name        string     `json:"name"`
+	Role        string     `json:"role"`
+	Status      string     `json:"status"`
+	LastLogin   *time.Time `json:"last_login,omitempty"`
+	LoginCount  int        `json:"login_count"`
+	AccountType string     `json:"account_type"`
+	Plan        string     `json:"plan"`
 }
 
 func (s *UserService) InviteUser(ctx context.Context, email, name, role string, orgID uuid.UUID, actorID uuid.UUID) (*UserDTO, error) {
@@ -547,11 +571,12 @@ func (s *UserService) DeleteUser(ctx context.Context, userID, orgID uuid.UUID, a
 func (s *UserService) GetUser(ctx context.Context, userID, orgID uuid.UUID) (*UserDTO, error) {
 	var u UserDTO
 	err := s.pg.Pool.QueryRow(ctx, `
-		SELECT u.id, u.email, u.name, om.role, u.status, u.last_login, u.login_count
+		SELECT u.id, u.email, u.name, om.role, u.status, u.last_login, u.login_count, o.account_type, o.plan
 		FROM users u
 		JOIN organization_members om ON om.user_id = u.id
+		JOIN organizations o ON o.id = om.org_id
 		WHERE u.id = $1 AND om.org_id = $2 AND u.deleted_at IS NULL AND om.deleted_at IS NULL`,
-		userID, orgID).Scan(&u.ID, &u.Email, &u.Name, &u.Role, &u.Status, &u.LastLogin, &u.LoginCount)
+		userID, orgID).Scan(&u.ID, &u.Email, &u.Name, &u.Role, &u.Status, &u.LastLogin, &u.LoginCount, &u.AccountType, &u.Plan)
 	if err != nil {
 		return nil, err
 	}

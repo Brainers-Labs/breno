@@ -10,6 +10,7 @@ import (
 	"company-brain/api/internal/application/sources"
 	"company-brain/api/internal/application/spaces"
 	"company-brain/api/internal/domain/repositories"
+	"company-brain/api/internal/metering"
 	"company-brain/api/internal/shared/pagination"
 	"company-brain/api/internal/shared/response"
 	"github.com/go-chi/chi/v5"
@@ -22,6 +23,7 @@ type DocumentHandler struct {
 	docRepo      repositories.DocumentRepository
 	jobRepo      repositories.ProcessingJobRepository
 	spaces       *spaces.Service // optional — ADR-010 space visibility on reads
+	meterSvc     *metering.Service
 	log          *slog.Logger
 }
 
@@ -32,12 +34,14 @@ func NewDocumentHandler(
 	ingestionSvc *services.DocumentIngestionService,
 	docRepo repositories.DocumentRepository,
 	jobRepo repositories.ProcessingJobRepository,
+	meterSvc *metering.Service,
 	log *slog.Logger,
 ) *DocumentHandler {
 	return &DocumentHandler{
 		ingestionSvc: ingestionSvc,
 		docRepo:      docRepo,
 		jobRepo:      jobRepo,
+		meterSvc:     meterSvc,
 		log:          log,
 	}
 }
@@ -61,6 +65,13 @@ func (h *DocumentHandler) Upload(w http.ResponseWriter, r *http.Request) {
 	orgID, ok := orgFromRequest(r)
 	if !ok {
 		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing tenant identity", nil)
+		return
+	}
+
+	if allowed, _, err := h.meterSvc.CheckCap(ctx, orgID, "upload"); err != nil {
+		h.log.Error("failed to check upload cap", "error", err, "org_id", orgID)
+	} else if !allowed {
+		response.Error(w, http.StatusTooManyRequests, "PLAN_LIMIT", "You have reached the upload limit for your Free plan. Please upgrade to Pro for unlimited uploads.", nil)
 		return
 	}
 
