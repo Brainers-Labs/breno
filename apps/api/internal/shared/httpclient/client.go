@@ -10,6 +10,15 @@ import (
 	"time"
 )
 
+// maxRedirects matches Go's own default.
+//
+// It is deliberately not lower: podcast audio is routinely served behind
+// analytics prefixes (podtrac → pdst.fm → pscrb.fm → the CDN), and a real
+// episode measured at exactly five hops — a cap of five rejected it. Each hop
+// is still validated against the SSRF rules, so the depth buys reach without
+// widening what we will connect to.
+const maxRedirects = 10
+
 // SSRFSafeClient returns an http.Client configured to prevent Server-Side Request Forgery.
 func SSRFSafeClient(timeout time.Duration) *http.Client {
 	dialer := &net.Dialer{
@@ -31,9 +40,10 @@ func SSRFSafeClient(timeout time.Duration) *http.Client {
 		Timeout:   timeout,
 		Transport: &uaTransport{base: transport},
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if len(via) >= 5 {
-				return fmt.Errorf("stopped after 5 redirects")
+			if len(via) >= maxRedirects {
+				return fmt.Errorf("stopped after %d redirects", maxRedirects)
 			}
+			// Every hop is re-validated, so depth costs reach, not safety.
 			return IsURLSafe(req.URL)
 		},
 	}
