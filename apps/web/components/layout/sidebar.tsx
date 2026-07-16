@@ -46,7 +46,8 @@ export const Sidebar: React.FC = () => {
     const user = getStoredUser();
     if (user) {
       setIsAdmin(user.role === "admin");
-      setIsPersonal(user.organization_id === user.id);
+      // account_type is the edition signal the middleware and BFF agree on.
+      setIsPersonal(user.account_type === "personal");
     }
   }, []);
 
