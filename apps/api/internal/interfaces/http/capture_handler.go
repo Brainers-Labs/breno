@@ -2,6 +2,7 @@ package http
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	"company-brain/api/internal/application/services"
@@ -47,11 +48,16 @@ func (h *CaptureHandler) Capture(w http.ResponseWriter, r *http.Request) {
 
 	doc, job, err := h.captureSvc.QueueCapture(ctx, orgID, req.URL, req.Depth)
 	if err != nil {
-		if err.Error() == "upload limit reached (PLAN_LIMIT)" {
+		switch {
+		case errors.Is(err, services.ErrUploadLimitReached):
 			response.Error(w, http.StatusTooManyRequests, "PLAN_LIMIT", "You have reached the upload limit for your Free plan. Please upgrade to Pro for unlimited uploads.", nil)
-			return
+		case errors.Is(err, services.ErrSpotifyUnsupported):
+			// The user's link is valid, we simply cannot capture it — that is a
+			// 422, not a server error, and the message explains the way round.
+			response.Error(w, http.StatusUnprocessableEntity, "SOURCE_UNSUPPORTED", err.Error(), nil)
+		default:
+			response.Error(w, http.StatusInternalServerError, "CAPTURE_FAILED", err.Error(), nil)
 		}
-		response.Error(w, http.StatusInternalServerError, "CAPTURE_FAILED", err.Error(), nil)
 		return
 	}
 

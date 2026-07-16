@@ -1,11 +1,12 @@
 package services
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"github.com/google/uuid"
 	"html"
 	"io"
 	"log/slog"
@@ -17,6 +18,9 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	readability "github.com/go-shiori/go-readability"
+	"github.com/google/uuid"
 
 	"company-brain/api/internal/ai/providers"
 	"company-brain/api/internal/domain/entities"
@@ -30,8 +34,13 @@ import (
 // exhaust memory or fill the disk.
 const (
 	maxPageBytes  = 5 << 20   // 5 MiB — far beyond any real article or API extract
+	maxFeedBytes  = 20 << 20  // 20 MiB — long-running podcast feeds carry years of items
 	maxAudioBytes = 500 << 20 // 500 MiB — a long podcast at high bitrate
 )
+
+// ErrUploadLimitReached signals the org's plan cap, so the handler can answer
+// 429 without string-matching the error text.
+var ErrUploadLimitReached = errors.New("upload limit reached (PLAN_LIMIT)")
 
 // readCapped reads at most limit bytes, failing rather than silently truncating
 // so a partial document is never ingested as if it were whole.
@@ -84,12 +93,18 @@ func (s *CaptureService) QueueCapture(ctx context.Context, orgID string, targetU
 		return nil, nil, fmt.Errorf("SSRF validation failed: %w", err)
 	}
 
+	// Refuse links we know we cannot capture before queueing them, so the user
+	// is told now rather than watching a job fail minutes later.
+	if strings.Contains(strings.ToLower(u.Hostname()), "open.spotify.com") {
+		return nil, nil, ErrSpotifyUnsupported
+	}
+
 	// 1. Cap checks: Ingesting counts as an upload limit hit
 	allowed, _, err := s.meterSvc.CheckCap(ctx, orgID, "upload")
 	if err != nil {
 		s.log.Error("failed to check upload cap during capture", "error", err, "org_id", orgID)
 	} else if !allowed {
-		return nil, nil, fmt.Errorf("upload limit reached (PLAN_LIMIT)")
+		return nil, nil, ErrUploadLimitReached
 	}
 
 	// 2. URL deduplication check, indexed on (source_url) rather than scanning
@@ -179,21 +194,36 @@ func (s *CaptureService) ProcessCapture(ctx context.Context, doc *entities.Docum
 	s.log.Info("processing URL capture", "url", targetURL, "doc_id", doc.ID)
 
 	var extractedText string
+	var extractedTitle string
 	var mode string
 
-	host := strings.ToLower(u.Host)
-	if strings.Contains(host, "wikipedia.org") {
+	host := strings.ToLower(u.Hostname())
+	switch {
+	case strings.Contains(host, "wikipedia.org"):
 		mode = "wikipedia"
 		extractedText, err = s.fetchWikipedia(ctx, u)
-	} else if strings.Contains(host, "youtube.com") || strings.Contains(host, "youtu.be") {
+
+	case strings.Contains(host, "youtube.com") || strings.Contains(host, "youtu.be"):
 		mode = "youtube"
 		extractedText, err = s.fetchYouTube(ctx, targetURL, doc.OrgID)
-	} else if s.isAudioLink(u) {
+
+	case s.isAudioLink(u):
 		mode = "podcast"
 		extractedText, err = s.transcribeAudioLink(ctx, targetURL, doc.OrgID)
-	} else {
+
+	case isPodcastLink(u):
+		// Apple/Spotify/RSS links point at an episode page or a feed, not at
+		// audio; resolve to the actual media before transcribing.
+		mode = "podcast"
+		var audioURL string
+		audioURL, err = s.resolvePodcastAudio(ctx, u)
+		if err == nil {
+			extractedText, err = s.transcribeAudioLink(ctx, audioURL, doc.OrgID)
+		}
+
+	default:
 		mode = "article"
-		extractedText, err = s.fetchGeneralWebpage(ctx, targetURL)
+		extractedText, extractedTitle, err = s.fetchGeneralWebpage(ctx, targetURL)
 	}
 
 	if err != nil {
@@ -209,10 +239,15 @@ func (s *CaptureService) ProcessCapture(ctx context.Context, doc *entities.Docum
 
 	// Update document title, content hash, and status
 	title := doc.Title
-	if mode == "wikipedia" {
+	switch {
+	case mode == "wikipedia":
 		title = fmt.Sprintf("Wikipedia: %s", filepath.Base(u.Path))
-	} else if mode == "youtube" {
+	case mode == "youtube":
 		title = fmt.Sprintf("YouTube video: %s", targetURL)
+	case extractedTitle != "":
+		// Readability recovered the article's real headline, which reads far
+		// better in a card list than the URL placeholder.
+		title = extractedTitle
 	}
 
 	doc.Title = title
@@ -292,10 +327,74 @@ func (s *CaptureService) fetchWikipedia(ctx context.Context, u *url.URL) (string
 	return "", fmt.Errorf("no content found in wikipedia query")
 }
 
+// fetchYouTube prefers the video's published captions and only transcribes the
+// audio when there are none.
+//
+// The ordering is what keeps the metered transcription minutes honest: most
+// videos already carry a caption track, and transcribing those anyway would
+// spend a user's monthly media budget to reproduce text YouTube gives away.
+// The cap is therefore checked against the audio path only — a captioned video
+// costs no minutes and must not be refused when the meter is full.
 func (s *CaptureService) fetchYouTube(ctx context.Context, videoURL string, orgID string) (string, error) {
-	// Try fetching captions / transcript via scraping fallback
-	// For this Hackathon MVP, we attempt downloading using yt-dlp first
-	// Check transcription caps before doing audio translation
+	videoID := s.extractYouTubeID(videoURL)
+	if videoID == "" {
+		return "", fmt.Errorf("unable to extract YouTube video ID")
+	}
+
+	if text, err := s.fetchYouTubeCaptions(ctx, videoURL, videoID); err == nil && strings.TrimSpace(text) != "" {
+		s.log.Info("captured YouTube captions without transcription", "video_id", videoID)
+		return text, nil
+	} else if err != nil {
+		s.log.Info("no usable YouTube captions, falling back to audio transcription",
+			"video_id", videoID, "reason", err)
+	}
+
+	return s.transcribeYouTubeAudio(ctx, videoURL, videoID, orgID)
+}
+
+// fetchYouTubeCaptions downloads the published subtitle track (manual first,
+// auto-generated second) without fetching the video itself.
+func (s *CaptureService) fetchYouTubeCaptions(ctx context.Context, videoURL, videoID string) (string, error) {
+	dir, err := os.MkdirTemp("", "yt-subs-")
+	if err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(dir)
+
+	outTmpl := filepath.Join(dir, "%(id)s.%(ext)s")
+	cmd := exec.CommandContext(ctx, "yt-dlp",
+		"--skip-download",
+		"--write-subs",
+		"--write-auto-subs",
+		"--sub-langs", subtitleLangs,
+		"--sub-format", "vtt",
+		"-o", outTmpl,
+		videoURL,
+	)
+	if err := cmd.Run(); err != nil {
+		return "", fmt.Errorf("yt-dlp subtitle fetch failed: %w", err)
+	}
+
+	files, err := filepath.Glob(filepath.Join(dir, "*.vtt"))
+	if err != nil || len(files) == 0 {
+		return "", fmt.Errorf("no caption track published for this video")
+	}
+
+	raw, err := os.ReadFile(files[0])
+	if err != nil {
+		return "", err
+	}
+
+	text := parseVTT(string(raw))
+	if strings.TrimSpace(text) == "" {
+		return "", fmt.Errorf("caption track was empty")
+	}
+	return text, nil
+}
+
+// transcribeYouTubeAudio is the fallback for videos with no captions: it costs
+// the org transcription minutes, so the cap is enforced here.
+func (s *CaptureService) transcribeYouTubeAudio(ctx context.Context, videoURL, videoID, orgID string) (string, error) {
 	allowed, _, err := s.meterSvc.CheckCap(ctx, orgID, "transcription")
 	if err != nil {
 		s.log.Error("failed to check transcription cap for youtube", "error", err)
@@ -303,27 +402,17 @@ func (s *CaptureService) fetchYouTube(ctx context.Context, videoURL string, orgI
 		return "", fmt.Errorf("transcription limit reached (PLAN_LIMIT)")
 	}
 
-	videoID := s.extractYouTubeID(videoURL)
-	if videoID == "" {
-		return "", fmt.Errorf("unable to extract YouTube video ID")
-	}
-
 	tmpFile := filepath.Join(os.TempDir(), fmt.Sprintf("yt-%s.mp3", videoID))
 	defer os.Remove(tmpFile)
 
-	// Invoke yt-dlp to download the audio stream directly
 	cmd := exec.CommandContext(ctx, "yt-dlp", "-x", "--audio-format", "mp3", "-o", tmpFile, videoURL)
 	if err := cmd.Run(); err != nil {
 		return "", fmt.Errorf("yt-dlp download failed: %w", err)
 	}
 
-	// Determine audio duration (approximate or use ffprobe)
 	durationSeconds := s.getAudioDurationSeconds(tmpFile)
+	s.meterSvc.Record(ctx, orgID, metering.MetricMediaTranscription, int64(durationSeconds))
 
-	// Charge the organization for the transcription minutes
-	s.meterSvc.Record(ctx, orgID, "media_transcription_seconds", int64(durationSeconds))
-
-	// Transcribe the saved file
 	resp, err := s.transcriber.Transcribe(ctx, providers.TranscribeRequest{
 		FilePath: tmpFile,
 	})
@@ -386,28 +475,51 @@ func (s *CaptureService) transcribeAudioLink(ctx context.Context, audioURL strin
 	return tResp.Text, nil
 }
 
-func (s *CaptureService) fetchGeneralWebpage(ctx context.Context, targetURL string) (string, error) {
+// fetchGeneralWebpage extracts an article's readable body, returning the
+// extracted text and the article title (empty when none could be determined).
+//
+// Readability strips the boilerplate — nav, footers, ads, related-links rails —
+// that a plain tag-strip would ingest as though it were the article. Pages that
+// are not articles (a search results page, an app shell) defeat it, so a
+// tag-strip remains as the fallback rather than failing the capture outright.
+func (s *CaptureService) fetchGeneralWebpage(ctx context.Context, targetURL string) (string, string, error) {
 	client := httpclient.SSRFSafeClient(15 * time.Second)
 	req, _ := http.NewRequestWithContext(ctx, "GET", targetURL, nil)
 	resp, err := client.Do(req)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("fetch returned HTTP %d", resp.StatusCode)
+		return "", "", fmt.Errorf("fetch returned HTTP %d", resp.StatusCode)
 	}
 
 	bodyBytes, err := readCapped(resp.Body, maxPageBytes)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 
-	// Basic HTML scraper strip tags
-	rawHTML := string(bodyBytes)
-	stripped := s.stripHTMLTags(rawHTML)
-	return stripped, nil
+	parsed, err := url.Parse(targetURL)
+	if err != nil {
+		return "", "", fmt.Errorf("invalid URL: %w", err)
+	}
+
+	text, title, viaReadability := s.extractArticle(bodyBytes, parsed)
+	if !viaReadability {
+		s.log.Info("readability found no article body, falling back to tag-strip", "url", targetURL)
+	}
+	return text, title, nil
+}
+
+// extractArticle pulls the readable body out of an HTML page, reporting whether
+// readability succeeded or the tag-strip fallback was used.
+func (s *CaptureService) extractArticle(body []byte, pageURL *url.URL) (text, title string, viaReadability bool) {
+	article, err := readability.FromReader(bytes.NewReader(body), pageURL)
+	if err == nil && strings.TrimSpace(article.TextContent) != "" {
+		return strings.TrimSpace(article.TextContent), strings.TrimSpace(article.Title), true
+	}
+	return s.stripHTMLTags(string(body)), "", false
 }
 
 func (s *CaptureService) extractYouTubeID(u string) string {
