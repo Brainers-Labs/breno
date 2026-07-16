@@ -213,8 +213,12 @@ func (s *AIPipelineService) runPipeline(ctx context.Context, job *entities.Proce
 
 	var chunkFailures int
 	var lastChunkErr error
+	// The depth the capture was requested at shapes how each chunk is
+	// summarised; uploads carry no capture metadata and use the default.
+	depth := depthFromCaptureMetadata(doc.CaptureMetadata)
+
 	for _, chunk := range chunks {
-		chunkEntities, chunkRels, chunkScore, tokens, summary, err := s.processChunk(ctx, chunk, docID, jobID, doc.Title, tempIDToDBID)
+		chunkEntities, chunkRels, chunkScore, tokens, summary, err := s.processChunk(ctx, chunk, docID, jobID, doc.Title, depth, tempIDToDBID)
 		if err != nil {
 			// A single bad chunk shouldn't sink the job — log and skip. But we
 			// count failures so a wholesale extraction failure (e.g. a bad LLM
@@ -351,15 +355,32 @@ func (s *AIPipelineService) runPipeline(ctx context.Context, job *entities.Proce
 }
 
 // processChunk runs stages 6–11 for a single document chunk.
+// depthFromCaptureMetadata reads the depth the capture was queued with. Any
+// document without usable capture metadata — every direct upload — summarises
+// at the default depth.
+func depthFromCaptureMetadata(raw *string) prompts.Depth {
+	if raw == nil || *raw == "" {
+		return prompts.DepthDetailed
+	}
+	var meta struct {
+		Depth string `json:"depth"`
+	}
+	if err := json.Unmarshal([]byte(*raw), &meta); err != nil {
+		return prompts.DepthDetailed
+	}
+	return prompts.ParseDepth(meta.Depth)
+}
+
 func (s *AIPipelineService) processChunk(
 	ctx context.Context,
 	chunk chunking.Chunk,
 	docID, jobID, docTitle string,
+	depth prompts.Depth,
 	tempIDToDBID map[string]string,
 ) ([]*entities.AIEntity, []*entities.AIRelationship, confidence.Score, int, string, error) {
 
 	// STAGE 6: Build prompt
-	prompt := prompts.BuildChunkPrompt(chunk.ID, docTitle, chunk.Text)
+	prompt := prompts.BuildChunkPromptAtDepth(chunk.ID, docTitle, chunk.Text, depth)
 
 	// STAGE 7: Call ModelProvider
 	resp, err := s.provider.Generate(ctx, providers.GenerateRequest{

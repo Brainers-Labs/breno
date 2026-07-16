@@ -5,7 +5,43 @@ import "fmt"
 // Version tracks the active prompt version.
 // Increment this whenever the system or task prompt is modified.
 // This enables reproducibility: every analysis result stores its prompt version.
-const Version = "v1.0"
+// v1.1 — the summary instruction varies with the capture depth selector.
+const Version = "v1.1"
+
+// Depth is the summary depth a capture was requested at. It changes only the
+// summary instruction: entity and relationship extraction is depth-independent,
+// because the graph should not get thinner just because the reader wanted a
+// shorter write-up.
+type Depth string
+
+const (
+	DepthConcise   Depth = "concise"
+	DepthDetailed  Depth = "detailed"
+	DepthFullNotes Depth = "full-notes"
+)
+
+// ParseDepth maps a request value to a known depth, falling back to detailed.
+func ParseDepth(s string) Depth {
+	switch Depth(s) {
+	case DepthConcise, DepthDetailed, DepthFullNotes:
+		return Depth(s)
+	default:
+		return DepthDetailed
+	}
+}
+
+// summaryInstruction is the per-depth text substituted into the schema's
+// "summary" field.
+func (d Depth) summaryInstruction() string {
+	switch d {
+	case DepthConcise:
+		return "One or two sentences capturing only the single most important point of this chunk"
+	case DepthFullNotes:
+		return "Structured study notes for this chunk: the key claims as terse bullet points prefixed with '- ', each on its own line, preserving specific figures, names and definitions verbatim"
+	default:
+		return "One paragraph summarising the key knowledge in this chunk"
+	}
+}
 
 // systemPrompt is the role definition sent at every LLM call.
 // It instructs the model to act as a knowledge extraction engine
@@ -55,7 +91,7 @@ Return JSON matching this exact schema:
       "source_text": "verbatim quote from the text above"
     }
   ],
-  "summary": "One paragraph summarising the key knowledge in this chunk",
+  "summary": "%s",
   "metadata": {
     "chunk_id": "%s",
     "extraction_notes": "Any ambiguities or low-confidence observations"
@@ -95,14 +131,22 @@ type Prompt struct {
 	Version string
 }
 
-// BuildChunkPrompt assembles the full system + user prompt for a given chunk.
+// BuildChunkPrompt assembles the full system + user prompt for a given chunk at
+// the default summary depth.
 func BuildChunkPrompt(chunkID, docTitle, chunkText string) Prompt {
+	return BuildChunkPromptAtDepth(chunkID, docTitle, chunkText, DepthDetailed)
+}
+
+// BuildChunkPromptAtDepth assembles the full system + user prompt for a given
+// chunk, with the summary written at the requested depth.
+func BuildChunkPromptAtDepth(chunkID, docTitle, chunkText string, depth Depth) Prompt {
 	system := systemPrompt + "\n\n" + "EXAMPLES:\n" + fewShotExamples
 
 	user := fmt.Sprintf(taskPrompt,
 		chunkID,
 		docTitle,
 		chunkText,
+		depth.summaryInstruction(),
 		chunkID,
 	)
 
