@@ -51,6 +51,11 @@ export function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!api|_next/static|_next/image|favicon.ico).*)",
+    // Files served straight from /public are excluded by extension. They are not
+    // routes, and matching them sent every logged-out request for an image,
+    // font or video to /login — which blanked the landing page's own hero,
+    // backgrounds and typeface for exactly the visitors it exists to convince.
+    // _next/static only covers the build output, not /public.
+    "/((?!api|_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|jpeg|gif|svg|webp|ico|avif|webm|mp4|ttf|otf|woff|woff2|txt|xml)$).*)",
   ],
 };
