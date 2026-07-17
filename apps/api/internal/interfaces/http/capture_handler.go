@@ -50,7 +50,7 @@ func (h *CaptureHandler) Capture(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		switch {
 		case errors.Is(err, services.ErrUploadLimitReached):
-			response.Error(w, http.StatusTooManyRequests, "PLAN_LIMIT", "You have reached the upload limit for your Free plan. Please upgrade to Pro for unlimited uploads.", nil)
+			response.Error(w, http.StatusTooManyRequests, "PLAN_LIMIT", planLimitMessage, nil)
 		case errors.Is(err, services.ErrSpotifyUnsupported),
 			errors.Is(err, services.ErrTranscriptionUnavailable):
 			// The user's link is valid, we simply cannot capture it — that is a
@@ -66,5 +66,67 @@ func (h *CaptureHandler) Capture(w http.ResponseWriter, r *http.Request) {
 		"document_id": doc.ID,
 		"job_id":      job.ID,
 		"status":      doc.Status,
+	}, nil)
+}
+
+// planLimitMessage is the user-facing copy for a reached plan cap. It lives in
+// the interface layer, so the service can return a code and stay free of UI
+// wording, and both the single and bulk paths say the same thing.
+const planLimitMessage = "You have reached the upload limit for your Free plan. Please upgrade to Pro for unlimited uploads."
+
+type BulkCaptureRequest struct {
+	URLs  []string `json:"urls"`
+	Depth string   `json:"depth"`
+}
+
+// CaptureBulk queues a batch of URLs — a bookmarks import — in one request.
+//
+// Per-URL failures are reported in the results rather than failing the batch:
+// hitting the plan cap half way through a 200-bookmark file is a normal
+// outcome, and the caller needs to see exactly which links were saved.
+func (h *CaptureHandler) CaptureBulk(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+
+	var req BulkCaptureRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_BODY", "unable to parse request JSON", nil)
+		return
+	}
+	if len(req.URLs) == 0 {
+		response.Error(w, http.StatusBadRequest, "MISSING_URLS", "the 'urls' parameter must contain at least one URL", nil)
+		return
+	}
+	if req.Depth == "" {
+		req.Depth = "detailed"
+	}
+
+	orgID, ok := orgFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "missing tenant identity", nil)
+		return
+	}
+
+	results, err := h.captureSvc.QueueCaptureBulk(ctx, orgID, req.URLs, req.Depth)
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "BULK_CAPTURE_FAILED", err.Error(), nil)
+		return
+	}
+
+	queued := 0
+	for i := range results {
+		if results[i].Status == "queued" {
+			queued++
+			continue
+		}
+		// Replace the internal error text with the copy a person should read.
+		if results[i].Code == "PLAN_LIMIT" {
+			results[i].Error = planLimitMessage
+		}
+	}
+
+	response.JSON(w, http.StatusAccepted, map[string]interface{}{
+		"queued":   queued,
+		"rejected": len(results) - queued,
+		"results":  results,
 	}, nil)
 }

@@ -725,6 +725,7 @@ func Run() {
 			r.Route("/documents", func(r chi.Router) {
 				r.Post("/upload", documentHandler.Upload)
 				r.Post("/capture", captureHandler.Capture)
+				r.Post("/capture/bulk", captureHandler.CaptureBulk)
 				r.Get("/", documentHandler.ListDocuments)
 				r.Get("/{id}", documentHandler.GetDocument)
 				r.Get("/{id}/status", documentHandler.GetDocumentStatus)

@@ -74,6 +74,9 @@ export default function CapturePage() {
     reader.readAsText(file);
   };
 
+  // The whole batch goes in one request. Sending one request per bookmark hit
+  // the endpoint rate limit (20/min) long before the plan cap, so most of a
+  // bookmarks file came back 429 and was marked as a permanent error.
   const processBulkCaptures = async () => {
     if (parsedLinks.length === 0 || isProcessingBulk) return;
 
@@ -81,42 +84,55 @@ export default function CapturePage() {
     setProgress(0);
     setMessage(null);
 
-    let processedCount = 0;
-    const linksCopy = [...parsedLinks];
+    const linksCopy = parsedLinks.map(l => ({ ...l, status: 'pending' as const }));
+    setParsedLinks(linksCopy);
 
-    for (let i = 0; i < linksCopy.length; i++) {
-      const item = linksCopy[i];
-      linksCopy[i] = { ...item, status: 'pending' };
-      setParsedLinks([...linksCopy]);
+    try {
+      const res = await fetch('/api/documents/capture/bulk', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ urls: linksCopy.map(l => l.url), depth }),
+      });
+      const data = await res.json();
 
-      try {
-        const res = await fetch('/api/documents/capture', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url: item.url, depth }),
-        });
-
-        const data = await res.json();
-        if (res.ok && data.status) {
-          linksCopy[i].status = 'queued';
-        } else {
-          linksCopy[i].status = 'error';
-          linksCopy[i].errorMsg = data.error?.message || data.message || 'Cap limit exceeded';
-        }
-      } catch {
-        linksCopy[i].status = 'error';
-        linksCopy[i].errorMsg = 'Network request failed';
+      if (!res.ok) {
+        setMessage({ type: 'error', text: data.error?.message || 'Bulk import failed.' });
+        setParsedLinks(linksCopy.map(l => ({ ...l, status: 'error' as const, errorMsg: 'Import failed' })));
+        return;
       }
 
-      processedCount++;
-      setProgress(Math.round((processedCount / linksCopy.length) * 100));
-      setParsedLinks([...linksCopy]);
+      const byURL = new Map<string, { status: string; error?: string; code?: string }>(
+        (data.data?.results ?? []).map((r: { url: string; status: string; error?: string; code?: string }) => [r.url, r])
+      );
+      const updated = linksCopy.map(l => {
+        const r = byURL.get(l.url);
+        return r && r.status === 'queued'
+          ? { ...l, status: 'queued' as const }
+          : { ...l, status: 'error' as const, errorMsg: r?.error || 'Not queued' };
+      });
+      setParsedLinks(updated);
+      setProgress(100);
 
-      // Throttle capture calls progressively to avoid hitting 429 limiter
-      await new Promise(resolve => setTimeout(resolve, 800));
+      const queued = data.data?.queued ?? 0;
+      const rejected = data.data?.rejected ?? 0;
+      // A plan cap reached part-way through is the expected outcome on Free, so
+      // it is reported plainly with its own message rather than as a failure.
+      const planLimited = (data.data?.results ?? []).find(
+        (r: { code?: string }) => r.code === 'PLAN_LIMIT'
+      );
+      // The API already supplies the plan-limit copy, upgrade path included;
+      // this only says how much of the file it applied to.
+      setMessage(
+        planLimited
+          ? { type: 'error', text: `Queued ${queued} of ${linksCopy.length}. ${planLimited.error}` }
+          : { type: 'success', text: `Queued ${queued} link${queued === 1 ? '' : 's'}${rejected ? `, ${rejected} skipped` : ''}.` }
+      );
+    } catch {
+      setMessage({ type: 'error', text: 'Network request failed.' });
+      setParsedLinks(linksCopy.map(l => ({ ...l, status: 'error' as const, errorMsg: 'Network request failed' })));
+    } finally {
+      setIsProcessingBulk(false);
     }
-
-    setIsProcessingBulk(false);
   };
 
   return (

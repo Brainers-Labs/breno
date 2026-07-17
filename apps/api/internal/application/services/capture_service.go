@@ -97,6 +97,65 @@ func NewCaptureService(
 	}
 }
 
+// MaxBulkCaptureURLs bounds one bulk request. A bookmarks export is the driving
+// case and rarely exceeds a few hundred; the limit keeps a single request from
+// pinning a worker.
+const MaxBulkCaptureURLs = 500
+
+// BulkCaptureResult is the per-URL outcome of a bulk capture.
+type BulkCaptureResult struct {
+	URL        string `json:"url"`
+	DocumentID string `json:"document_id,omitempty"`
+	JobID      string `json:"job_id,omitempty"`
+	Status     string `json:"status"`          // "queued" | "rejected"
+	Error      string `json:"error,omitempty"` // why it was rejected
+	Code       string `json:"code,omitempty"`  // PLAN_LIMIT | SOURCE_UNSUPPORTED | INVALID
+}
+
+// QueueCaptureBulk queues many URLs in one request.
+//
+// Bulk import previously fired one HTTP request per bookmark, which collided
+// with the per-endpoint rate limit (20/min): a 200-bookmark file landed ~20 and
+// the rest came back 429 and were marked as permanent errors. Queueing is only
+// an insert, so the whole batch belongs in one request.
+//
+// Every URL still goes through QueueCapture, so SSRF checks, dedup and the plan
+// cap apply per URL — once the cap is reached the remainder come back as
+// PLAN_LIMIT rather than failing the request, so the caller can show exactly
+// what was saved and what was not.
+func (s *CaptureService) QueueCaptureBulk(ctx context.Context, orgID string, urls []string, depth string) ([]BulkCaptureResult, error) {
+	if len(urls) == 0 {
+		return nil, fmt.Errorf("no urls supplied")
+	}
+	if len(urls) > MaxBulkCaptureURLs {
+		return nil, fmt.Errorf("too many urls: %d exceeds the limit of %d", len(urls), MaxBulkCaptureURLs)
+	}
+
+	results := make([]BulkCaptureResult, 0, len(urls))
+	for _, u := range urls {
+		r := BulkCaptureResult{URL: u}
+
+		doc, job, err := s.QueueCapture(ctx, orgID, u, depth)
+		switch {
+		case err == nil:
+			r.Status = "queued"
+			r.DocumentID = doc.ID
+			if job != nil {
+				r.JobID = job.ID
+			}
+		case errors.Is(err, ErrUploadLimitReached):
+			r.Status, r.Code, r.Error = "rejected", "PLAN_LIMIT", err.Error()
+		case errors.Is(err, ErrSpotifyUnsupported), errors.Is(err, ErrTranscriptionUnavailable):
+			r.Status, r.Code, r.Error = "rejected", "SOURCE_UNSUPPORTED", err.Error()
+		default:
+			r.Status, r.Code, r.Error = "rejected", "INVALID", err.Error()
+		}
+		results = append(results, r)
+	}
+
+	return results, nil
+}
+
 // QueueCapture checks caps, deduplicates, and creates a queued document and processing job.
 func (s *CaptureService) QueueCapture(ctx context.Context, orgID string, targetURL string, depth string) (*entities.Document, *entities.ProcessingJob, error) {
 	// Validate URL safety first to prevent SSRF
