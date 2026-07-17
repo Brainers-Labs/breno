@@ -78,12 +78,7 @@ func (s *AuthService) issueSession(ctx context.Context, userID, orgID uuid.UUID,
 
 	_, _ = s.pg.Pool.Exec(ctx, "UPDATE users SET last_login = NOW(), login_count = login_count + 1 WHERE id = $1", userID)
 
-	var accountType, plan string
-	err = s.pg.Pool.QueryRow(ctx, `SELECT account_type, plan FROM organizations WHERE id = $1`, orgID).Scan(&accountType, &plan)
-	if err != nil {
-		accountType = "organization"
-		plan = "basic"
-	}
+	accountType, plan := s.orgEdition(ctx, orgID)
 
 	return &LoginResult{
 		AccessToken:  accessToken,
@@ -94,6 +89,20 @@ func (s *AuthService) issueSession(ctx context.Context, userID, orgID uuid.UUID,
 		AccountType:  accountType,
 		Plan:         plan,
 	}, nil
+}
+
+// orgEdition reads an org's edition and plan.
+//
+// Every session result must carry these: the web client turns account_type into
+// the sirmx_edition cookie, and the middleware's edition gate is a no-op
+// without it. A read failure falls back to the organization defaults rather
+// than empty, so a session can never be issued with no edition at all.
+func (s *AuthService) orgEdition(ctx context.Context, orgID uuid.UUID) (accountType, plan string) {
+	if err := s.pg.Pool.QueryRow(ctx,
+		`SELECT account_type, plan FROM organizations WHERE id = $1`, orgID).Scan(&accountType, &plan); err != nil {
+		return "organization", "basic"
+	}
+	return accountType, plan
 }
 
 // LoginWithOIDC verifies an SSO ID token and issues a session for the
@@ -250,42 +259,18 @@ func (s *AuthService) Login(ctx context.Context, email, password, device, browse
 		return nil, errors.New("invalid credentials")
 	}
 
-	sessionID := uuid.New()
-	refreshTokenBytes := sha256.Sum256([]byte(uuid.New().String() + time.Now().String()))
-	refreshToken := hex.EncodeToString(refreshTokenBytes[:])
-
-	expiresAt := time.Now().Add(7 * 24 * time.Hour)
-	_, err = s.pg.Pool.Exec(ctx, `
-		INSERT INTO sessions (id, user_id, refresh_token, device_name, browser, operating_system, ip_address, country, expires_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-		sessionID, userID, refreshToken, device, browser, os, ip, country, expiresAt)
-	if err != nil {
-		return nil, fmt.Errorf("failed to save session: %w", err)
-	}
-
-	claims := security.JWTClaims{
-		UserID:         userID,
-		OrganizationID: orgID,
-		SessionID:      sessionID,
-		Role:           role,
-		ExpiresAt:      time.Now().Add(15 * time.Minute).Unix(),
-	}
-	accessToken, err := s.jwt.GenerateToken(claims)
+	// Issued through the shared path rather than a second copy of it: the
+	// duplicate here silently omitted account_type and plan, so every password
+	// login returned an empty edition and the client's edition gate never
+	// engaged — while registration, which uses issueSession, worked.
+	res, err := s.issueSession(ctx, userID, orgID, role, device, browser, os, ip, country)
 	if err != nil {
 		return nil, err
 	}
 
-	_, _ = s.pg.Pool.Exec(ctx, "UPDATE users SET last_login = NOW(), login_count = login_count + 1 WHERE id = $1", userID)
-
 	s.logAuthEvent(ctx, userID, email, "Login Success", ip, device)
 
-	return &LoginResult{
-		AccessToken:  accessToken,
-		RefreshToken: refreshToken,
-		UserID:       userID,
-		OrgID:        orgID,
-		Role:         role,
-	}, nil
+	return res, nil
 }
 
 func (s *AuthService) Refresh(ctx context.Context, refreshToken, device, browser, os, ip, country string) (*LoginResult, error) {
@@ -338,12 +323,20 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken, device, browser
 
 	s.logAuthEvent(ctx, userID, email, "Refresh Success", ip, device)
 
+	// Refresh rotates an existing session rather than issuing a new one, so it
+	// cannot reuse issueSession — but it must still return the edition, or a
+	// refresh would blank the client's sirmx_edition cookie and disable the
+	// edition gate.
+	accountType, plan := s.orgEdition(ctx, orgID)
+
 	return &LoginResult{
 		AccessToken:  accessToken,
 		RefreshToken: newRefreshToken,
 		UserID:       userID,
 		OrgID:        orgID,
 		Role:         role,
+		AccountType:  accountType,
+		Plan:         plan,
 	}, nil
 }
 
