@@ -12,8 +12,29 @@ import (
 )
 
 type Store interface {
-	// lookup returns (enabled, rolloutPct, found).
-	lookup(ctx context.Context, orgID, flagKey string) (bool, int, bool)
+	// lookup returns (flag, found).
+	lookup(ctx context.Context, orgID, flagKey string) (flag, bool)
+	// orgPlan returns the org's plan ("free"|"basic"|"pro"), or "" when it
+	// cannot be determined.
+	orgPlan(ctx context.Context, orgID string) string
+}
+
+// flag is a resolved feature_flags row.
+type flag struct {
+	enabled bool
+	pct     int
+	// minPlan is the lowest plan the feature is offered on; empty means every
+	// plan, which is what a flag with no plan requirement gets.
+	minPlan string
+}
+
+// planRank orders the plans for gating. Personal ships free→pro and
+// organization ships basic→pro; ranking them on one scale lets a flag say
+// "paid only" (basic) or "top tier only" (pro) across both editions.
+var planRank = map[string]int{
+	"free":  0,
+	"basic": 1,
+	"pro":   2,
 }
 
 type Service struct {
@@ -29,18 +50,38 @@ func NewServiceWithStore(s Store) *Service { return &Service{store: s} }
 
 // IsEnabled resolves a flag for an org: org-specific override first, then the
 // global default. A flag that exists but is enabled at a rollout percentage
-// is on only for orgs whose stable hash falls under the threshold. Unknown
-// flags are off (fail closed).
+// is on only for orgs whose stable hash falls under the threshold, and a flag
+// carrying a minimum plan is off for orgs below it. Unknown flags are off
+// (fail closed).
 func (s *Service) IsEnabled(ctx context.Context, orgID, flagKey string) bool {
-	// Org-specific row wins.
-	if enabled, pct, found := s.store.lookup(ctx, orgID, flagKey); found {
-		return enabled && inRollout(orgID, flagKey, pct)
+	f, found := s.store.lookup(ctx, orgID, flagKey)
+	if !found {
+		// Global default.
+		f, found = s.store.lookup(ctx, "", flagKey)
 	}
-	// Global default.
-	if enabled, pct, found := s.store.lookup(ctx, "", flagKey); found {
-		return enabled && inRollout(orgID, flagKey, pct)
+	if !found {
+		return false
 	}
-	return false
+	return f.enabled && s.planAllows(ctx, orgID, f.minPlan) && inRollout(orgID, flagKey, f.pct)
+}
+
+// planAllows reports whether the org's plan reaches the flag's minimum.
+//
+// It fails closed: a flag that is sold as part of a plan must not switch on
+// because the plan could not be read.
+func (s *Service) planAllows(ctx context.Context, orgID, minPlan string) bool {
+	if minPlan == "" {
+		return true
+	}
+	required, ok := planRank[minPlan]
+	if !ok {
+		return false
+	}
+	actual, ok := planRank[s.store.orgPlan(ctx, orgID)]
+	if !ok {
+		return false
+	}
+	return actual >= required
 }
 
 // inRollout returns true when the org falls within the rollout percentage for
@@ -60,24 +101,39 @@ func inRollout(orgID, flagKey string, pct int) bool {
 
 type pgStore struct{ pool *pgxpool.Pool }
 
-func (p *pgStore) lookup(ctx context.Context, orgID, flagKey string) (bool, int, bool) {
+func (p *pgStore) lookup(ctx context.Context, orgID, flagKey string) (flag, bool) {
 	if p.pool == nil {
-		return false, 0, false
+		return flag{}, false
 	}
-	var enabled bool
-	var pct int
+	var f flag
+	var minPlan *string
 	var err error
 	if orgID == "" {
 		err = p.pool.QueryRow(ctx,
-			`SELECT enabled, rollout_percentage FROM feature_flags WHERE key=$1 AND org_id IS NULL AND deleted_at IS NULL`,
-			flagKey).Scan(&enabled, &pct)
+			`SELECT enabled, rollout_percentage, min_plan FROM feature_flags WHERE key=$1 AND org_id IS NULL AND deleted_at IS NULL`,
+			flagKey).Scan(&f.enabled, &f.pct, &minPlan)
 	} else {
 		err = p.pool.QueryRow(ctx,
-			`SELECT enabled, rollout_percentage FROM feature_flags WHERE key=$1 AND org_id=$2 AND deleted_at IS NULL`,
-			flagKey, orgID).Scan(&enabled, &pct)
+			`SELECT enabled, rollout_percentage, min_plan FROM feature_flags WHERE key=$1 AND org_id=$2 AND deleted_at IS NULL`,
+			flagKey, orgID).Scan(&f.enabled, &f.pct, &minPlan)
 	}
 	if err != nil {
-		return false, 0, false
+		return flag{}, false
 	}
-	return enabled, pct, true
+	if minPlan != nil {
+		f.minPlan = *minPlan
+	}
+	return f, true
+}
+
+func (p *pgStore) orgPlan(ctx context.Context, orgID string) string {
+	if p.pool == nil || orgID == "" {
+		return ""
+	}
+	var plan string
+	if err := p.pool.QueryRow(ctx,
+		`SELECT plan FROM organizations WHERE id=$1`, orgID).Scan(&plan); err != nil {
+		return ""
+	}
+	return plan
 }

@@ -1,11 +1,50 @@
 package prompts
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // Version tracks the active prompt version.
 // Increment this whenever the system or task prompt is modified.
 // This enables reproducibility: every analysis result stores its prompt version.
-const Version = "v1.0"
+// v1.1 — the summary instruction varies with the capture depth selector.
+const Version = "v1.1"
+
+// Depth is the summary depth a capture was requested at. It changes only the
+// summary instruction: entity and relationship extraction is depth-independent,
+// because the graph should not get thinner just because the reader wanted a
+// shorter write-up.
+type Depth string
+
+const (
+	DepthConcise   Depth = "concise"
+	DepthDetailed  Depth = "detailed"
+	DepthFullNotes Depth = "full-notes"
+)
+
+// ParseDepth maps a request value to a known depth, falling back to detailed.
+func ParseDepth(s string) Depth {
+	switch Depth(s) {
+	case DepthConcise, DepthDetailed, DepthFullNotes:
+		return Depth(s)
+	default:
+		return DepthDetailed
+	}
+}
+
+// summaryInstruction is the per-depth text substituted into the schema's
+// "summary" field.
+func (d Depth) summaryInstruction() string {
+	switch d {
+	case DepthConcise:
+		return "One or two sentences capturing only the single most important point of this chunk"
+	case DepthFullNotes:
+		return "Structured study notes for this chunk: the key claims as terse bullet points prefixed with '- ', each on its own line, preserving specific figures, names and definitions verbatim"
+	default:
+		return "One paragraph summarising the key knowledge in this chunk"
+	}
+}
 
 // systemPrompt is the role definition sent at every LLM call.
 // It instructs the model to act as a knowledge extraction engine
@@ -55,7 +94,7 @@ Return JSON matching this exact schema:
       "source_text": "verbatim quote from the text above"
     }
   ],
-  "summary": "One paragraph summarising the key knowledge in this chunk",
+  "summary": "%s",
   "metadata": {
     "chunk_id": "%s",
     "extraction_notes": "Any ambiguities or low-confidence observations"
@@ -95,14 +134,77 @@ type Prompt struct {
 	Version string
 }
 
-// BuildChunkPrompt assembles the full system + user prompt for a given chunk.
+// briefSystemPrompt turns per-chunk summaries into the document's brief.
+//
+// Chunking is our implementation detail, and it leaks: each chunk summary opens
+// with "This chunk describes…", so concatenating them produced a stuttering
+// wall of text that named a concept the reader has never heard of. A card face
+// shows this text, so it has to read as one piece about the document.
+const briefSystemPrompt = `You are writing the summary card for a document that has already been analysed.
+
+You will be given the summaries of each section of one document, in order.
+
+Rules:
+- Write about the DOCUMENT, never about "chunks", "sections", "excerpts" or the analysis process. The reader does not know the document was split up.
+- Open with a title line: a short, specific headline for the document in sentence case. No markdown heading marks.
+- Then the body, in the requested shape.
+- Use only what the section summaries state. Add nothing.
+- Merge repetition: the same point made in several sections is one point.
+- No preamble, no sign-off, no "this document".`
+
+// briefTaskPrompt is the per-document instruction template.
+const briefTaskPrompt = `Document title: %s
+
+Section summaries, in order:
+---
+%s
+---
+
+Write the summary card. %s
+
+Format exactly:
+<title line>
+<blank line>
+<body>`
+
+// BuildBriefPrompt assembles the reduce prompt that turns section summaries
+// into one brief at the requested depth.
+func BuildBriefPrompt(docTitle string, sectionSummaries []string, depth Depth) Prompt {
+	return Prompt{
+		System:  briefSystemPrompt,
+		User:    fmt.Sprintf(briefTaskPrompt, docTitle, strings.Join(sectionSummaries, "\n\n"), depth.briefInstruction()),
+		Version: Version,
+	}
+}
+
+// briefInstruction is the per-depth body shape for the document brief.
+func (d Depth) briefInstruction() string {
+	switch d {
+	case DepthConcise:
+		return "The body is two or three sentences carrying only what matters most."
+	case DepthFullNotes:
+		return "The body is study notes: bullet points prefixed with '- ', grouped under short '## ' subheadings where the material divides naturally, preserving specific figures, names and definitions."
+	default:
+		return "The body is 3 to 6 bullet points prefixed with '- ', each a complete, specific statement."
+	}
+}
+
+// BuildChunkPrompt assembles the full system + user prompt for a given chunk at
+// the default summary depth.
 func BuildChunkPrompt(chunkID, docTitle, chunkText string) Prompt {
+	return BuildChunkPromptAtDepth(chunkID, docTitle, chunkText, DepthDetailed)
+}
+
+// BuildChunkPromptAtDepth assembles the full system + user prompt for a given
+// chunk, with the summary written at the requested depth.
+func BuildChunkPromptAtDepth(chunkID, docTitle, chunkText string, depth Depth) Prompt {
 	system := systemPrompt + "\n\n" + "EXAMPLES:\n" + fewShotExamples
 
 	user := fmt.Sprintf(taskPrompt,
 		chunkID,
 		docTitle,
 		chunkText,
+		depth.summaryInstruction(),
 		chunkID,
 	)
 

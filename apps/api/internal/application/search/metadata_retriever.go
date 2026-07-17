@@ -37,7 +37,7 @@ func (r *MetadataRetriever) Retrieve(ctx context.Context, sq *search.StructuredQ
 	idx := 2
 	for k, v := range sq.Filters {
 		// Filter keys are bound as parameters, never interpolated, to prevent SQL injection.
-		query += fmt.Sprintf(" AND d.metadata->>($%d::text) = $%d", idx, idx+1)
+		query += fmt.Sprintf(" AND e.metadata->>($%d::text) = $%d", idx, idx+1)
 		args = append(args, k, v)
 		idx += 2
 	}

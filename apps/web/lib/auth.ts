@@ -12,6 +12,8 @@ export interface AuthUser {
   email: string;
   name: string;
   role: string;
+  account_type?: string;
+  plan?: string;
 }
 
 export function getStoredUser(): AuthUser | null {

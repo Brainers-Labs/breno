@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { backendUrl, setAuthCookie, setRefreshCookie } from '@/lib/server/backend';
 
-// Exchanges an IdP-issued ID token for a BrainersOS session — same cookie
+// Exchanges an IdP-issued ID token for a sirmX session — same cookie
 // handling as password login.
 export async function POST(request: NextRequest) {
   try {

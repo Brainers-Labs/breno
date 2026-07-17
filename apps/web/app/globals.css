@@ -75,7 +75,7 @@
       radial-gradient(50rem 50rem at -10% 0%, rgba(37, 99, 235, 0.06), transparent 50%);
   }
   :is(.dark) .app-backdrop {
-    background-color: #020617;
+    background-color: #05070a;
     background-image:
       radial-gradient(60rem 60rem at 110% -10%, rgba(124, 58, 237, 0.16), transparent 55%),
       radial-gradient(50rem 50rem at -10% 0%, rgba(37, 99, 235, 0.14), transparent 50%);
@@ -113,6 +113,45 @@
   }
 
   /* Custom scrollbar layout rules */
+  /* Global themed scrollbars: every scroll area matches the theme, not the
+     OS default. Firefox via scrollbar-*, WebKit via pseudo-elements. The
+     .custom-scrollbar utility below remains for back-compat. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(203 213 225) transparent;
+  }
+  :is(.dark) * {
+    scrollbar-color: rgb(51 65 85) transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  *::-webkit-scrollbar-thumb {
+    background: rgb(203 213 225);
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background: rgb(148 163 184);
+    background-clip: content-box;
+  }
+  :is(.dark) *::-webkit-scrollbar-thumb {
+    background: rgb(51 65 85);
+    background-clip: content-box;
+  }
+  :is(.dark) *::-webkit-scrollbar-thumb:hover {
+    background: rgb(71 85 105);
+    background-clip: content-box;
+  }
+  *::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
   .custom-scrollbar::-webkit-scrollbar {
     width: 6px;
     height: 6px;
@@ -122,5 +161,72 @@
   }
   .custom-scrollbar::-webkit-scrollbar-thumb {
     @apply bg-slate-200 rounded-full hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600;
+  }
+
+  /* ——— Landing Page Utility classes ——— */
+  .glass {
+    background: var(--color-card, rgba(255, 255, 255, 0.04));
+    border: 1px solid var(--color-edge, rgba(255, 255, 255, 0.08));
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+  }
+
+  .glass-strong {
+    background: rgba(11, 16, 32, 0.62);
+    border: 1px solid var(--color-edge, rgba(255, 255, 255, 0.08));
+    backdrop-filter: blur(24px) saturate(1.3);
+    -webkit-backdrop-filter: blur(24px) saturate(1.3);
+  }
+
+  .noise {
+    position: relative;
+  }
+  .noise::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.05;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    z-index: 1;
+  }
+
+  .text-glow {
+    text-shadow: 0 0 40px rgba(59, 130, 246, 0.35);
+  }
+
+  .electric-gradient {
+    background: linear-gradient(135deg, #7c5cfc, #3d7bff 52%, #35d6ff);
+  }
+
+  .gradient-text {
+    background: linear-gradient(120deg, #ffffff 20%, #93b8f8 50%, #a08bff 80%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .hairline-gradient {
+    background: linear-gradient(
+      90deg,
+      transparent,
+      rgba(59, 130, 246, 0.5),
+      rgba(124, 92, 252, 0.5),
+      transparent
+    );
+    height: 1px;
+  }
+
+  .tailwind-grid {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image: 
+      linear-gradient(to right, rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+    background-size: 40px 40px;
+    mask-image: radial-gradient(circle 600px at center, black, transparent 75%);
+    -webkit-mask-image: radial-gradient(circle 600px at center, black, transparent 75%);
+    z-index: 0;
   }
 }

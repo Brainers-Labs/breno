@@ -32,7 +32,9 @@ test('successful login redirects to the dashboard', async ({ page }) => {
           access_token: 'e2e-test-token',
           refresh_token: 'e2e-refresh',
           role: 'Admin',
-          user: { id: 'u1', email: 'admin@company-brain.dev', name: 'Admin', role: 'Admin' },
+          account_type: 'organization',
+          plan: 'basic',
+          user: { id: 'u1', email: 'admin@company-brain.dev', name: 'Admin', role: 'Admin', account_type: 'organization', plan: 'basic' },
         },
       }),
     });

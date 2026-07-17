@@ -11,7 +11,7 @@ export interface DashboardLayoutProps {
 
 export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ title, children }) => {
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-background dark:bg-slate-950 text-slate-800 dark:text-slate-200 font-sans">
+    <div className="flex h-screen w-screen overflow-hidden bg-background dark:bg-space text-slate-800 dark:text-slate-200 font-sans">
       {/* Global ⌘K / Ctrl+K search palette stub */}
       <CommandPalette />
 

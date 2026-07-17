@@ -1,6 +1,6 @@
-# Contributing to Company Brain
+# Contributing to sirmX
 
-We are thrilled that you are contributing to Company Brain! To maintain coding velocity and quality gates during our 7-Day Hackathon build cycle, please adhere strictly to these guidelines.
+We are thrilled that you are contributing to sirmX! To maintain coding velocity and quality gates during our 7-Day Hackathon build cycle, please adhere strictly to these guidelines.
 
 ---
 

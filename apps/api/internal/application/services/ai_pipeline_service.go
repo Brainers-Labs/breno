@@ -38,7 +38,12 @@ type AIPipelineService struct {
 	chunker        chunking.Chunker
 	embedIndexer   EvidenceIndexer    // optional — semantic retrieval indexing
 	entityResolver EntityResolverPort // optional — canonical identity (035)
+	captureSvc     *CaptureService    // optional
 	log            *slog.Logger
+}
+
+func (s *AIPipelineService) SetCaptureService(cs *CaptureService) {
+	s.captureSvc = cs
 }
 
 // EvidenceIndexer stores embeddings for evidence chunks so semantic retrieval
@@ -114,6 +119,20 @@ func (s *AIPipelineService) ProcessJob(ctx context.Context, jobID string) error 
 	if job.OrgID != "" {
 		if orgUUID, perr := uuid.Parse(job.OrgID); perr == nil {
 			ctx = postgres.WithOrgID(ctx, orgUUID)
+		}
+	}
+
+	doc, err := s.docRepo.GetByID(ctx, job.DocID)
+	if err != nil {
+		return fmt.Errorf("stage 1 — load document: %w", err)
+	}
+
+	if doc.SourceURL != nil && *doc.SourceURL != "" && doc.Status == "queued" {
+		if s.captureSvc == nil {
+			return fmt.Errorf("stage 1 — document requires capture, but captureSvc is nil")
+		}
+		if err := s.captureSvc.ProcessCapture(ctx, doc); err != nil {
+			return fmt.Errorf("stage 1 — process capture: %w", err)
 		}
 	}
 
@@ -194,8 +213,12 @@ func (s *AIPipelineService) runPipeline(ctx context.Context, job *entities.Proce
 
 	var chunkFailures int
 	var lastChunkErr error
+	// The depth the capture was requested at shapes how each chunk is
+	// summarised; uploads carry no capture metadata and use the default.
+	depth := depthFromCaptureMetadata(doc.CaptureMetadata)
+
 	for _, chunk := range chunks {
-		chunkEntities, chunkRels, chunkScore, tokens, summary, err := s.processChunk(ctx, chunk, docID, jobID, doc.Title, tempIDToDBID)
+		chunkEntities, chunkRels, chunkScore, tokens, summary, err := s.processChunk(ctx, chunk, docID, jobID, doc.Title, depth, tempIDToDBID)
 		if err != nil {
 			// A single bad chunk shouldn't sink the job — log and skip. But we
 			// count failures so a wholesale extraction failure (e.g. a bad LLM
@@ -282,7 +305,7 @@ func (s *AIPipelineService) runPipeline(ctx context.Context, job *entities.Proce
 
 	// ── STAGE 14: Persist analysis result summary ─────────────────────────────
 	overallConfidence := confidence.Aggregate(chunkScores)
-	combinedSummary := strings.Join(summaries, " ")
+	combinedSummary := s.briefFromSummaries(ctx, doc.Title, summaries, depth)
 	rawOutputJSON, _ := json.Marshal(map[string]interface{}{
 		"entity_count":       len(allEntities),
 		"relationship_count": len(allRelationships),
@@ -332,15 +355,71 @@ func (s *AIPipelineService) runPipeline(ctx context.Context, job *entities.Proce
 }
 
 // processChunk runs stages 6–11 for a single document chunk.
+// briefFromSummaries reduces the per-section summaries into the document's
+// brief — the text a card shows.
+//
+// Joining them is what we did before, and it read badly: chunking is our
+// implementation detail, so each summary opens with "This chunk describes…" and
+// the concatenation stutters through the same framing repeatedly. One extra
+// model call turns them into a titled brief about the document.
+//
+// The join stays as the fallback. The brief is presentation: a rate limit or a
+// provider blip must not throw away extraction that already succeeded, and a
+// stuttering summary beats none.
+func (s *AIPipelineService) briefFromSummaries(ctx context.Context, docTitle string, summaries []string, depth prompts.Depth) string {
+	joined := strings.Join(summaries, " ")
+	if len(summaries) == 0 {
+		return ""
+	}
+	// A single section is already about the document, with nothing to merge.
+	if len(summaries) == 1 {
+		return joined
+	}
+
+	p := prompts.BuildBriefPrompt(docTitle, summaries, depth)
+	resp, err := s.provider.Generate(ctx, providers.GenerateRequest{
+		SystemPrompt: p.System,
+		UserPrompt:   p.User,
+	})
+	if err != nil {
+		s.log.Warn("summary reduce failed — falling back to the joined section summaries",
+			"doc_title", docTitle, "error", err)
+		return joined
+	}
+
+	brief := strings.TrimSpace(resp.Content)
+	if brief == "" {
+		return joined
+	}
+	return brief
+}
+
+// depthFromCaptureMetadata reads the depth the capture was queued with. Any
+// document without usable capture metadata — every direct upload — summarises
+// at the default depth.
+func depthFromCaptureMetadata(raw *string) prompts.Depth {
+	if raw == nil || *raw == "" {
+		return prompts.DepthDetailed
+	}
+	var meta struct {
+		Depth string `json:"depth"`
+	}
+	if err := json.Unmarshal([]byte(*raw), &meta); err != nil {
+		return prompts.DepthDetailed
+	}
+	return prompts.ParseDepth(meta.Depth)
+}
+
 func (s *AIPipelineService) processChunk(
 	ctx context.Context,
 	chunk chunking.Chunk,
 	docID, jobID, docTitle string,
+	depth prompts.Depth,
 	tempIDToDBID map[string]string,
 ) ([]*entities.AIEntity, []*entities.AIRelationship, confidence.Score, int, string, error) {
 
 	// STAGE 6: Build prompt
-	prompt := prompts.BuildChunkPrompt(chunk.ID, docTitle, chunk.Text)
+	prompt := prompts.BuildChunkPromptAtDepth(chunk.ID, docTitle, chunk.Text, depth)
 
 	// STAGE 7: Call ModelProvider
 	resp, err := s.provider.Generate(ctx, providers.GenerateRequest{

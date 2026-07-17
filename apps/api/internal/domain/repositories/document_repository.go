@@ -12,6 +12,10 @@ type DocumentRepository interface {
 	GetByID(ctx context.Context, id string) (*entities.Document, error)
 	GetByIDForOrg(ctx context.Context, id string, orgID string) (*entities.Document, error)
 	GetByHash(ctx context.Context, hash string) (*entities.Document, error)
+	// GetBySourceURL finds an org's existing capture of a URL, so re-capturing
+	// the same link returns the original document instead of a duplicate.
+	// Returns (nil, nil) when the org has not captured that URL.
+	GetBySourceURL(ctx context.Context, sourceURL string, orgID string) (*entities.Document, error)
 	ListByOrg(ctx context.Context, orgID string) ([]*entities.Document, error)
 	// ListByOrgPage returns a bounded page (limit/offset) at the DB level.
 	ListByOrgPage(ctx context.Context, orgID string, limit, offset int) ([]*entities.Document, error)

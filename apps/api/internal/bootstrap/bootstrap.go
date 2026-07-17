@@ -262,17 +262,34 @@ func Run() {
 	usageHandler := dochttp.NewUsageHandler(meterSvc)
 	complianceHandler := dochttp.NewComplianceHandler(compliance.NewService(container.PG.Pool))
 
+	transcriber, err := aiProviders.NewTranscriber(cfg.Transcribe)
+	if err != nil {
+		log.Warn("Pluggable transcriber not configured:", slog.String("error", err.Error()))
+	}
+	captureSvc := services.NewCaptureService(
+		repos.DocRepo,
+		repos.EvRepo,
+		repos.JobRepo,
+		meterSvc,
+		transcriber,
+		log,
+	)
+	aiPipeline.SetCaptureService(captureSvc)
+	captureHandler := dochttp.NewCaptureHandler(captureSvc)
+
 	// 12. Initialize HTTP Handlers
 	documentHandler := dochttp.NewDocumentHandler(
 		ingestionSvc,
 		repos.DocRepo,
 		repos.JobRepo,
+		meterSvc,
 		log,
 	)
 	// Knowledge spaces + per-object sharing (ADR-010): document reads and the
 	// retrieval arms apply the space predicate; the pipeline stays org-wide.
 	spacesSvc := appSpaces.NewService(container.PG, log)
 	documentHandler.SetSpaces(spacesSvc)
+	documentHandler.SetAnalysisRepo(repos.AIAnalysisRepo)
 	spacesHandler := dochttp.NewSpacesHandler(spacesSvc)
 
 	// Knowledge pruning (P8): daily sweep + on-demand admin endpoint.
@@ -299,6 +316,7 @@ func Run() {
 		hybridRetriever,
 		queryAnalyzer,
 		repos.SearchRepo,
+		meterSvc,
 	)
 	// Streaming answers ship dark: the streaming_answers flag fails closed
 	// until enabled per org (H5.3 progressive delivery).
@@ -707,7 +725,11 @@ func Run() {
 			// Documents — ingestion + CRUD
 			r.Route("/documents", func(r chi.Router) {
 				r.Post("/upload", documentHandler.Upload)
+				r.Post("/capture", captureHandler.Capture)
+				r.Post("/capture/bulk", captureHandler.CaptureBulk)
 				r.Get("/", documentHandler.ListDocuments)
+				// Registered before /{id} so "cards" is not read as a document id.
+				r.Get("/cards", documentHandler.ListCards)
 				r.Get("/{id}", documentHandler.GetDocument)
 				r.Get("/{id}/status", documentHandler.GetDocumentStatus)
 				r.Get("/{id}/analysis", processingHandler.GetDocumentAnalysis)

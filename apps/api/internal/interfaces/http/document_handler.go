@@ -1,15 +1,19 @@
 package http
 
 import (
+	"context"
 	"io"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"company-brain/api/internal/application/dto"
 	"company-brain/api/internal/application/services"
 	"company-brain/api/internal/application/sources"
 	"company-brain/api/internal/application/spaces"
+	"company-brain/api/internal/domain/entities"
 	"company-brain/api/internal/domain/repositories"
+	"company-brain/api/internal/metering"
 	"company-brain/api/internal/shared/pagination"
 	"company-brain/api/internal/shared/response"
 	"github.com/go-chi/chi/v5"
@@ -21,23 +25,33 @@ type DocumentHandler struct {
 	ingestionSvc *services.DocumentIngestionService
 	docRepo      repositories.DocumentRepository
 	jobRepo      repositories.ProcessingJobRepository
-	spaces       *spaces.Service // optional — ADR-010 space visibility on reads
+	analysisRepo repositories.AIAnalysisResultRepository // optional — card summaries
+	spaces       *spaces.Service                         // optional — ADR-010 space visibility on reads
+	meterSvc     *metering.Service
 	log          *slog.Logger
 }
 
 // SetSpaces enables ADR-010 space-visibility enforcement on document reads.
 func (h *DocumentHandler) SetSpaces(s *spaces.Service) { h.spaces = s }
 
+// SetAnalysisRepo supplies the summaries a card shows. Without it cards still
+// render, just without their brief.
+func (h *DocumentHandler) SetAnalysisRepo(r repositories.AIAnalysisResultRepository) {
+	h.analysisRepo = r
+}
+
 func NewDocumentHandler(
 	ingestionSvc *services.DocumentIngestionService,
 	docRepo repositories.DocumentRepository,
 	jobRepo repositories.ProcessingJobRepository,
+	meterSvc *metering.Service,
 	log *slog.Logger,
 ) *DocumentHandler {
 	return &DocumentHandler{
 		ingestionSvc: ingestionSvc,
 		docRepo:      docRepo,
 		jobRepo:      jobRepo,
+		meterSvc:     meterSvc,
 		log:          log,
 	}
 }
@@ -61,6 +75,13 @@ func (h *DocumentHandler) Upload(w http.ResponseWriter, r *http.Request) {
 	orgID, ok := orgFromRequest(r)
 	if !ok {
 		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing tenant identity", nil)
+		return
+	}
+
+	if allowed, _, err := h.meterSvc.CheckCap(ctx, orgID, "upload"); err != nil {
+		h.log.Error("failed to check upload cap", "error", err, "org_id", orgID)
+	} else if !allowed {
+		response.Error(w, http.StatusTooManyRequests, "PLAN_LIMIT", "You have reached the upload limit for your Free plan. Please upgrade to Pro for unlimited uploads.", nil)
 		return
 	}
 
@@ -120,6 +141,105 @@ func (h *DocumentHandler) GetDocument(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, http.StatusOK, resp, nil)
 }
 
+// readableDocs drops documents the requester may not read (ADR-010). Pages can
+// come back short — correctness over cosmetic pagination.
+//
+// Every listing route goes through here rather than repeating the filter: a
+// second copy is how one of them eventually forgets to filter at all.
+func (h *DocumentHandler) readableDocs(ctx context.Context, r *http.Request, orgID string, docs []*entities.Document) ([]*entities.Document, error) {
+	if h.spaces == nil || len(docs) == 0 {
+		return docs, nil
+	}
+	ids := make([]string, 0, len(docs))
+	for _, d := range docs {
+		ids = append(ids, d.ID)
+	}
+	readable, err := h.spaces.FilterReadable(ctx, orgID, userIDFromRequest(r), ids)
+	if err != nil {
+		return nil, err
+	}
+	visible := docs[:0]
+	for _, d := range docs {
+		if readable[d.ID] {
+			visible = append(visible, d)
+		}
+	}
+	return visible, nil
+}
+
+// CardResponse is one card on the personal home: the saved thing, as something
+// to look at rather than a row in a file table.
+type CardResponse struct {
+	ID           string    `json:"id"`
+	Title        string    `json:"title"`
+	Status       string    `json:"status"`
+	Summary      string    `json:"summary,omitempty"`
+	SourceURL    string    `json:"source_url,omitempty"`
+	ThumbnailURL string    `json:"thumbnail_url,omitempty"`
+	CreatedAt    time.Time `json:"created_at"`
+}
+
+// ListCards handles GET /api/v1/documents/cards.
+//
+// It is the documents list plus the one thing a card cannot be drawn without:
+// its summary. Summaries are fetched for the whole page in one query, because a
+// card list asking per card would issue a query per tile.
+func (h *DocumentHandler) ListCards(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	orgID, ok := orgFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing tenant identity", nil)
+		return
+	}
+
+	page := pagination.Parse(r)
+	docs, err := h.docRepo.ListByOrgPage(ctx, orgID, page.Limit, page.Offset)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to list cards", nil)
+		return
+	}
+
+	docs, err = h.readableDocs(ctx, r, orgID, docs)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to apply space visibility", nil)
+		return
+	}
+
+	summaries := map[string]string{}
+	if h.analysisRepo != nil && len(docs) > 0 {
+		ids := make([]string, 0, len(docs))
+		for _, d := range docs {
+			ids = append(ids, d.ID)
+		}
+		// A card without its summary is still a card; failing the page would
+		// be worse than showing it thin.
+		if found, serr := h.analysisRepo.SummariesForDocs(ctx, ids); serr == nil {
+			summaries = found
+		} else {
+			h.log.Warn("could not load card summaries", "error", serr)
+		}
+	}
+
+	cards := make([]CardResponse, 0, len(docs))
+	for _, d := range docs {
+		c := CardResponse{
+			ID:        d.ID,
+			Title:     d.Title,
+			Status:    d.Status,
+			Summary:   summaries[d.ID],
+			CreatedAt: d.CreatedAt,
+		}
+		if d.SourceURL != nil {
+			c.SourceURL = *d.SourceURL
+		}
+		if d.ThumbnailURL != nil {
+			c.ThumbnailURL = *d.ThumbnailURL
+		}
+		cards = append(cards, c)
+	}
+	response.JSON(w, http.StatusOK, cards, page.NewMeta(len(cards)))
+}
+
 // ListDocuments handles GET /api/v1/documents
 func (h *DocumentHandler) ListDocuments(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -136,25 +256,10 @@ func (h *DocumentHandler) ListDocuments(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	// ADR-010: drop documents the requester may not read. Pages can come back
-	// short — correctness over cosmetic pagination.
-	if h.spaces != nil && len(docs) > 0 {
-		ids := make([]string, 0, len(docs))
-		for _, d := range docs {
-			ids = append(ids, d.ID)
-		}
-		readable, serr := h.spaces.FilterReadable(ctx, orgID, userIDFromRequest(r), ids)
-		if serr != nil {
-			response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to apply space visibility", nil)
-			return
-		}
-		visible := docs[:0]
-		for _, d := range docs {
-			if readable[d.ID] {
-				visible = append(visible, d)
-			}
-		}
-		docs = visible
+	docs, err = h.readableDocs(ctx, r, orgID, docs)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to apply space visibility", nil)
+		return
 	}
 
 	results := make([]dto.DocumentResponse, 0, len(docs))

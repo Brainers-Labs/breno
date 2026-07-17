@@ -11,13 +11,50 @@ import (
 )
 
 type Config struct {
-	App   AppConfig
-	DB    DBConfig
-	Redis RedisConfig
-	Neo4j Neo4jConfig
-	AI    AIConfig
-	Log   LogConfig
-	Build BuildInfo
+	App        AppConfig
+	DB         DBConfig
+	Redis      RedisConfig
+	Neo4j      Neo4jConfig
+	AI         AIConfig
+	Transcribe TranscribeConfig
+	Log        LogConfig
+	Build      BuildInfo
+}
+
+type TranscribeConfig struct {
+	Provider  string // "dashscope" or "openai"
+	APIKey    string
+	APIBase   string
+	ModelName string
+}
+
+// resolveAIProvider picks the chat provider from whichever credential is
+// configured, returning its key, OpenAI-compatible base URL and model.
+//
+// Each provider's endpoint and model default alongside its key so that dropping
+// in a single API key is enough; an explicit *_API_BASE / *_MODEL_NAME still
+// overrides. Order is precedence, not preference.
+func resolveAIProvider() (key, base, model string) {
+	switch {
+	case os.Getenv("GEMINI_API_KEY") != "":
+		return os.Getenv("GEMINI_API_KEY"),
+			getEnv("GEMINI_API_BASE", "https://generativelanguage.googleapis.com/v1beta/openai"),
+			getEnv("GEMINI_MODEL_NAME", "gemini-flash-latest")
+
+	case os.Getenv("QWEN_API_KEY") != "":
+		return os.Getenv("QWEN_API_KEY"),
+			getEnv("QWEN_API_BASE", "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"),
+			getEnv("QWEN_MODEL_NAME", "qwen-plus")
+
+	case os.Getenv("GLM_API_KEY") != "":
+		return os.Getenv("GLM_API_KEY"),
+			getEnv("GLM_API_BASE", "https://open.bigmodel.cn/api/paas/v4"),
+			getEnv("GLM_MODEL_NAME", "glm-4")
+	}
+
+	// No key configured: keep the historical defaults so development boots.
+	return "", getEnv("QWEN_API_BASE", "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"),
+		getEnv("QWEN_MODEL_NAME", "qwen-plus")
 }
 
 type AppConfig struct {
@@ -101,16 +138,16 @@ func LoadConfig() (*Config, error) {
 	neo4jUser := getEnv("NEO4J_USER", "neo4j")
 	neo4jPassword := getEnv("NEO4J_PASSWORD", "company_brain_pass")
 
-	// 5. AI Configuration. Qwen (Alibaba DashScope) is the primary provider;
-	// GLM_* remain as a backward-compatible fallback so existing deployments
-	// keep working until they set QWEN_API_KEY.
-	aiAPIKey := getEnv("QWEN_API_KEY", os.Getenv("GLM_API_KEY"))
-	aiAPIBase := getEnv("QWEN_API_BASE", getEnv("GLM_API_BASE", "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"))
-	aiModelName := getEnv("QWEN_MODEL_NAME", getEnv("GLM_MODEL_NAME", "qwen-plus"))
+	// 5. AI Configuration. Every supported provider speaks the OpenAI chat
+	// protocol, so they differ only in endpoint, model and key. The first key
+	// present wins, and its endpoint/model defaults travel with it — setting
+	// one variable is enough to switch provider. GEMINI_* is checked first as
+	// the current default; QWEN_* and GLM_* stay for existing deployments.
+	aiAPIKey, aiAPIBase, aiModelName := resolveAIProvider()
 
 	// Fail fast on missing critical AI credential key in production
 	if aiAPIKey == "" && appEnv == "production" {
-		return nil, fmt.Errorf("missing required environment variable: QWEN_API_KEY (or GLM_API_KEY)")
+		return nil, fmt.Errorf("missing required environment variable: GEMINI_API_KEY (or QWEN_API_KEY / GLM_API_KEY)")
 	}
 
 	// TLS is mandatory outside development: refuse to boot a production
@@ -133,6 +170,12 @@ func LoadConfig() (*Config, error) {
 	gitCommit := getEnv("GIT_COMMIT", "unknown")
 	buildTime := getEnv("BUILD_TIME", time.Now().UTC().Format(time.RFC3339))
 	serviceName := getEnv("SERVICE_NAME", "company-brain-api")
+
+	// 5b. Transcribe Configuration
+	transcribeProvider := getEnv("TRANSCRIBE_PROVIDER", "dashscope")
+	transcribeAPIKey := getEnv("TRANSCRIBE_API_KEY", os.Getenv("QWEN_API_KEY"))
+	transcribeAPIBase := getEnv("TRANSCRIBE_API_BASE", "https://dashscope.aliyuncs.com/api/v1/services/audio/asr/transcription")
+	transcribeModelName := getEnv("TRANSCRIBE_MODEL_NAME", "paraformer-v1")
 
 	cfg := &Config{
 		App: AppConfig{
@@ -165,6 +208,12 @@ func LoadConfig() (*Config, error) {
 			APIKey:    aiAPIKey,
 			APIBase:   aiAPIBase,
 			ModelName: aiModelName,
+		},
+		Transcribe: TranscribeConfig{
+			Provider:  transcribeProvider,
+			APIKey:    transcribeAPIKey,
+			APIBase:   transcribeAPIBase,
+			ModelName: transcribeModelName,
 		},
 		Log: LogConfig{
 			Level:  logLevel,

@@ -25,28 +25,47 @@ import {
   ScrollText,
   Users,
   Workflow,
-  Zap
+  Zap,
+  Globe,
+  LayoutGrid
 } from "lucide-react";
 import { getStoredUser } from "@/lib/auth";
+import { useTheme } from "@/components/providers/theme-provider";
 
 export const Sidebar: React.FC = () => {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [isPersonal, setIsPersonal] = useState(false);
+  const { theme } = useTheme();
+
+  const logoSrc = theme === "dark" ? "/logo-dark.png" : "/logo-light.png";
 
   React.useEffect(() => {
     // startTransition: sync setState in a mount effect while page content is
     // still streaming makes React discard the server tree (see PR #6).
     const user = getStoredUser();
     React.startTransition(() => {
+      // Matched case-insensitively: the backend sends "Admin", so an exact
+      // lowercase comparison hides the admin nav from every real admin — the
+      // regression admin-nav-smoke exists to catch.
       setIsAdmin(!!user && /admin/i.test(user.role || ""));
+      // account_type is the edition signal the middleware and BFF agree on.
+      setIsPersonal(user?.account_type === "personal");
     });
   }, []);
 
   const navGroups: { title: string; items: { label: string; href: string; icon: typeof Activity }[] }[] = [
     {
       title: "Overview",
-      items: [{ label: "Dashboard", href: "/dashboard", icon: Activity }],
+      // A personal brain opens on what you saved; an organization opens on its
+      // ingestion dashboard. The dashboard stays reachable for both.
+      items: isPersonal
+        ? [
+            { label: "Cards", href: "/cards", icon: LayoutGrid },
+            { label: "Dashboard", href: "/dashboard", icon: Activity },
+          ]
+        : [{ label: "Dashboard", href: "/dashboard", icon: Activity }],
     },
     {
       title: "Knowledge",
@@ -54,6 +73,7 @@ export const Sidebar: React.FC = () => {
         { label: "Knowledge Map", href: "/graph", icon: Network },
         { label: "Timeline", href: "/timeline", icon: History },
         { label: "Documents", href: "/documents", icon: FileText },
+        { label: "Capture", href: "/capture", icon: Globe },
         { label: "Memory", href: "/memory", icon: Brain },
       ],
     },
@@ -63,11 +83,11 @@ export const Sidebar: React.FC = () => {
         { label: "AI Assistant", href: "/assistant", icon: MessageSquare },
         { label: "Agents", href: "/agents", icon: Bot },
         { label: "Workflows", href: "/workflows", icon: Workflow },
-        { label: "Trust", href: "/trust", icon: ShieldCheck },
+        ...(!isPersonal ? [{ label: "Trust", href: "/trust", icon: ShieldCheck }] : []),
       ],
     },
     // Admin-only screens (the backend enforces permissions regardless).
-    ...(isAdmin
+    ...(isAdmin && !isPersonal
       ? [
           {
             title: "Administration",
@@ -87,7 +107,7 @@ export const Sidebar: React.FC = () => {
       title: "Account",
       items: [
         { label: "Profile", href: "/profile", icon: User },
-        { label: "Settings", href: "/admin/settings", icon: Settings },
+        ...(!isPersonal ? [{ label: "Settings", href: "/admin/settings", icon: Settings }] : []),
       ],
     },
   ];
@@ -103,12 +123,12 @@ export const Sidebar: React.FC = () => {
       <div className="min-h-0 flex flex-col">
         {/* Logo lockup */}
         <div className={`flex items-center gap-3 mb-7 px-2 ${collapsed ? "justify-center" : "justify-center lg:justify-start"}`}>
-          <div className="h-9 w-9 flex-shrink-0 rounded-xl bg-brand-gradient flex items-center justify-center text-white shadow-primary-glow">
-            <Share2 size={18} />
+          <div className="h-9 w-9 flex-shrink-0 flex items-center justify-center">
+            <img src={logoSrc} alt="sirmX Logo" className="h-full w-auto object-contain animate-fade-in" />
           </div>
           {!collapsed && (
             <div className="hidden lg:block animate-fade-in select-none">
-              <h1 className="text-sm font-extrabold tracking-tight text-slate-900 dark:text-slate-100 leading-tight">Company Brain</h1>
+              <h1 className="text-sm font-extrabold tracking-tight text-slate-900 dark:text-slate-100 leading-tight">sirmX</h1>
               <span className="text-[10px] font-semibold text-accent uppercase tracking-widest block mt-0.5">
                 Knowledge OS
               </span>
