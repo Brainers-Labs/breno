@@ -51,6 +51,18 @@ const config: Config = {
           light: "#64748B",    // slate-500 muted text
           border: "#E2E8F0",   // slate-200 standard border
         },
+        // sirmX Ink & Paper ramp (SIRMX_BRAND.md). One pure-neutral ramp, no
+        // hue: ink on paper in light mode, paper on ink in dark. New surfaces
+        // are born monochrome, so they use these rather than the slate/indigo
+        // the pre-transition pages still carry.
+        "ink-1000": "#000000",
+        "ink-900": "#111111",
+        "ink-700": "#3D3D3D",
+        "ink-500": "#6F6F6F",
+        "ink-300": "#B5B5B5",
+        "ink-150": "#DEDEDE",
+        "ink-075": "#EFEFEF",
+        "paper-0": "#FFFFFF",
         // Landing page monochrome tokens
         space: "#05070a",
         ink: "#0b1020",

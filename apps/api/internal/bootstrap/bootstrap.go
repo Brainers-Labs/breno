@@ -289,6 +289,7 @@ func Run() {
 	// retrieval arms apply the space predicate; the pipeline stays org-wide.
 	spacesSvc := appSpaces.NewService(container.PG, log)
 	documentHandler.SetSpaces(spacesSvc)
+	documentHandler.SetAnalysisRepo(repos.AIAnalysisRepo)
 	spacesHandler := dochttp.NewSpacesHandler(spacesSvc)
 	
 	// Knowledge pruning (P8): daily sweep + on-demand admin endpoint.
@@ -727,6 +728,8 @@ func Run() {
 				r.Post("/capture", captureHandler.Capture)
 				r.Post("/capture/bulk", captureHandler.CaptureBulk)
 				r.Get("/", documentHandler.ListDocuments)
+				// Registered before /{id} so "cards" is not read as a document id.
+				r.Get("/cards", documentHandler.ListCards)
 				r.Get("/{id}", documentHandler.GetDocument)
 				r.Get("/{id}/status", documentHandler.GetDocumentStatus)
 				r.Get("/{id}/analysis", processingHandler.GetDocumentAnalysis)

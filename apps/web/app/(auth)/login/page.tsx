@@ -7,6 +7,7 @@ import { Building2, KeyRound, Mail, Share2, AlertCircle } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/auth-context';
+import { getStoredUser } from '@/lib/auth';
 
 interface SSOConfig {
   enabled: boolean;
@@ -62,7 +63,9 @@ export default function LoginPage() {
     const result = await login(email, password);
 
     if (result.success) {
-      const redirect = searchParams.get('redirect') || '/dashboard';
+      // A personal brain opens on its cards, an organization on its dashboard.
+      const home = getStoredUser()?.account_type === 'personal' ? '/cards' : '/dashboard';
+      const redirect = searchParams.get('redirect') || home;
       router.push(redirect);
     } else {
       setError(result.error || 'Authentication failed. Please verify credentials.');

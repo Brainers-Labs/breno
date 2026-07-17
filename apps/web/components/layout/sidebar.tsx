@@ -26,7 +26,8 @@ import {
   Users,
   Workflow,
   Zap,
-  Globe
+  Globe,
+  LayoutGrid
 } from "lucide-react";
 import { getStoredUser } from "@/lib/auth";
 import { useTheme } from "@/components/providers/theme-provider";
@@ -54,7 +55,14 @@ export const Sidebar: React.FC = () => {
   const navGroups: { title: string; items: { label: string; href: string; icon: typeof Activity }[] }[] = [
     {
       title: "Overview",
-      items: [{ label: "Dashboard", href: "/dashboard", icon: Activity }],
+      // A personal brain opens on what you saved; an organization opens on its
+      // ingestion dashboard. The dashboard stays reachable for both.
+      items: isPersonal
+        ? [
+            { label: "Cards", href: "/cards", icon: LayoutGrid },
+            { label: "Dashboard", href: "/dashboard", icon: Activity },
+          ]
+        : [{ label: "Dashboard", href: "/dashboard", icon: Activity }],
     },
     {
       title: "Knowledge",

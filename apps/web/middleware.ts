@@ -34,15 +34,19 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
+  const sirmxEdition = request.cookies.get("sirmx_edition")?.value;
+  // A personal brain opens on what you saved; an organization opens on its
+  // ingestion dashboard.
+  const home = sirmxEdition === "personal" ? "/cards" : "/dashboard";
+
   if (token && isAuthRoute) {
-    return NextResponse.redirect(new URL("/dashboard", request.url));
+    return NextResponse.redirect(new URL(home, request.url));
   }
 
   if (token && !isPublic) {
-    const sirmxEdition = request.cookies.get("sirmx_edition")?.value;
     const isPersonalGatedPath = pathname.startsWith("/governance") || pathname.startsWith("/admin") || pathname.startsWith("/trust");
     if (sirmxEdition === "personal" && isPersonalGatedPath) {
-      return NextResponse.redirect(new URL("/dashboard", request.url));
+      return NextResponse.redirect(new URL(home, request.url));
     }
   }
 

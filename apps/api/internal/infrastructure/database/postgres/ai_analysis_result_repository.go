@@ -61,6 +61,35 @@ func (r *AIAnalysisResultRepositoryImpl) Upsert(ctx context.Context, res *entiti
 	return nil
 }
 
+// SummariesForDocs fetches many documents' summaries at once. A card list
+// needs the summary for every card, and asking per card would issue a query per
+// tile.
+func (r *AIAnalysisResultRepositoryImpl) SummariesForDocs(ctx context.Context, docIDs []string) (map[string]string, error) {
+	out := make(map[string]string, len(docIDs))
+	if len(docIDs) == 0 {
+		return out, nil
+	}
+
+	rows, err := r.client.Pool.Query(ctx,
+		`SELECT DISTINCT ON (doc_id) doc_id, summary
+		 FROM ai_analysis_results
+		 WHERE doc_id = ANY($1)
+		 ORDER BY doc_id, created_at DESC`, docIDs)
+	if err != nil {
+		return nil, fmt.Errorf("failed to fetch summaries: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var docID, summary string
+		if err := rows.Scan(&docID, &summary); err != nil {
+			return nil, fmt.Errorf("failed to scan summary: %w", err)
+		}
+		out[docID] = summary
+	}
+	return out, rows.Err()
+}
+
 func (r *AIAnalysisResultRepositoryImpl) GetByDocument(ctx context.Context, docID string) (*entities.AIAnalysisResult, error) {
 	var res entities.AIAnalysisResult
 	err := r.client.Pool.QueryRow(ctx, aiAnalysisGetByDoc, docID).Scan(

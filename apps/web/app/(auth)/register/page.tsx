@@ -42,7 +42,8 @@ export default function RegisterPage() {
       const result = await register(name, email, password, accountType);
       if (result.success) {
         setSuccess('Account created successfully! Taking you to your workspace...');
-        router.push('/dashboard');
+        // Personal accounts land on Cards — the thing they came to build.
+        router.push(accountType === 'personal' ? '/cards' : '/dashboard');
       } else {
         setError(result.error || 'Registration failed. Please try again.');
       }
