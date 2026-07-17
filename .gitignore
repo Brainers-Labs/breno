@@ -133,3 +133,6 @@ keys.md
 
 # Competitor/reference screenshots — local design reference only, never committed
 sample/
+
+# Local-only compose overrides (host port clashes, dev tweaks) — never committed
+docker-compose.override.yml
