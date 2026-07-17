@@ -12,12 +12,12 @@ import (
 
 // Standard metric names.
 const (
-	MetricRAGQuery       = "rag_query"
-	MetricLLMTokens      = "llm_tokens"
-	MetricDocumentIngest = "document_ingest"
-	MetricAgentRun       = "agent_run"
-	MetricWorkflowRun    = "workflow_run"
-	MetricConnectorSync  = "connector_sync"
+	MetricRAGQuery           = "rag_query"
+	MetricLLMTokens          = "llm_tokens"
+	MetricDocumentIngest     = "document_ingest"
+	MetricAgentRun           = "agent_run"
+	MetricWorkflowRun        = "workflow_run"
+	MetricConnectorSync      = "connector_sync"
 	MetricMediaTranscription = "media_transcription_seconds"
 )
 
@@ -145,4 +145,3 @@ func (s *Service) CheckCap(ctx context.Context, orgID string, action string) (bo
 		return true, 999999, nil
 	}
 }
-

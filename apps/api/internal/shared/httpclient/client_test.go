@@ -20,8 +20,8 @@ func TestIsURLSafe(t *testing.T) {
 		{"http://172.16.5.5", false},
 		{"http://192.168.1.100", false},
 		{"http://cb-postgres:5432", false}, // non-standard port and private host resolution
-		{"ftp://google.com", false},         // unsupported scheme
-		{"https://google.com:8443", false},  // non-standard port
+		{"ftp://google.com", false},        // unsupported scheme
+		{"https://google.com:8443", false}, // non-standard port
 	}
 
 	for _, tc := range tests {

@@ -291,7 +291,7 @@ func Run() {
 	documentHandler.SetSpaces(spacesSvc)
 	documentHandler.SetAnalysisRepo(repos.AIAnalysisRepo)
 	spacesHandler := dochttp.NewSpacesHandler(spacesSvc)
-	
+
 	// Knowledge pruning (P8): daily sweep + on-demand admin endpoint.
 	hygieneSvc := appHygiene.NewService(container.PG, log)
 	hygieneSvc.StartScheduler(workerCtx, 24*time.Hour)
