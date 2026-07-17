@@ -45,11 +45,14 @@ export const Sidebar: React.FC = () => {
     // startTransition: sync setState in a mount effect while page content is
     // still streaming makes React discard the server tree (see PR #6).
     const user = getStoredUser();
-    if (user) {
-      setIsAdmin(user.role === "admin");
+    React.startTransition(() => {
+      // Matched case-insensitively: the backend sends "Admin", so an exact
+      // lowercase comparison hides the admin nav from every real admin — the
+      // regression admin-nav-smoke exists to catch.
+      setIsAdmin(!!user && /admin/i.test(user.role || ""));
       // account_type is the edition signal the middleware and BFF agree on.
-      setIsPersonal(user.account_type === "personal");
-    }
+      setIsPersonal(user?.account_type === "personal");
+    });
   }, []);
 
   const navGroups: { title: string; items: { label: string; href: string; icon: typeof Activity }[] }[] = [
