@@ -2,7 +2,6 @@ package services
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"net/url"
 	"os"
@@ -42,31 +41,58 @@ func TestIsPodcastLink(t *testing.T) {
 	}
 }
 
-// A Spotify link must be refused at queue time with the honest explanation, not
-// accepted and failed asynchronously.
-func TestQueueCaptureRefusesSpotifyUpFront(t *testing.T) {
+// Spotify links are captured, not refused: the episode is resolved through the
+// podcast's own feed rather than Spotify's API.
+func TestQueueCaptureAcceptsSpotify(t *testing.T) {
 	docRepo := &mockDocRepo{}
 	svc := NewCaptureService(docRepo, &mockEvRepo{}, &mockJobRepo{}, metering.NewService(nil), &mockTranscriber{},
 		slog.New(slog.NewTextHandler(os.Stdout, nil)))
 
 	_, _, err := svc.QueueCapture(context.Background(), "test-org", "https://open.spotify.com/episode/abc123", "detailed")
-	if err == nil {
-		t.Fatal("expected a Spotify link to be refused, got nil")
+	if err != nil {
+		t.Fatalf("a Spotify link should queue for resolution, got: %v", err)
 	}
-	if !errors.Is(err, ErrSpotifyUnsupported) {
-		t.Errorf("error = %v, want ErrSpotifyUnsupported", err)
-	}
-	if len(docRepo.docs) != 0 {
-		t.Errorf("a refused link created %d documents, want 0", len(docRepo.docs))
+	if len(docRepo.docs) != 1 {
+		t.Errorf("stored %d documents, want 1", len(docRepo.docs))
 	}
 }
 
-func TestSpotifyErrorNamesTheWayRound(t *testing.T) {
-	msg := ErrSpotifyUnsupported.Error()
+// When resolution genuinely fails, the message must name a route that works.
+func TestSpotifyUnresolvedNamesTheWayRound(t *testing.T) {
+	msg := ErrSpotifyUnresolved.Error()
 	for _, want := range []string{"Apple Podcasts", "RSS"} {
 		if !strings.Contains(msg, want) {
-			t.Errorf("the Spotify message should point at %q; got: %s", want, msg)
+			t.Errorf("the message should point at %q; got: %s", want, msg)
 		}
+	}
+}
+
+// Spotify's og:description names the show differently on episode and show
+// pages; both must yield the show, since it is what the directory is searched by.
+func TestSpotifyShowFromDescription(t *testing.T) {
+	tests := []struct{ desc, want string }{
+		{"The Daily · Episode", "The Daily"}, // episode page
+		{"Podcast · The New York Times · This is what the news should sound like", "The New York Times"}, // show page
+		{"Huberman Lab · Episode", "Huberman Lab"},
+		{"", ""},
+	}
+	for _, tc := range tests {
+		if got := spotifyShowFromDescription(tc.desc); got != tc.want {
+			t.Errorf("spotifyShowFromDescription(%q) = %q, want %q", tc.desc, got, tc.want)
+		}
+	}
+}
+
+// Titles differ in case and punctuation between Spotify and the directory for
+// the same episode, so matching normalises before comparing.
+func TestNormaliseTitle(t *testing.T) {
+	a := normaliseTitle("ICE Ramps Back Up, With Deadly Results")
+	b := normaliseTitle("ice ramps back up  with deadly results")
+	if a != b {
+		t.Errorf("titles should normalise equal: %q vs %q", a, b)
+	}
+	if normaliseTitle("What’s Epic About the ‘Odyssey’?") == "" {
+		t.Error("normalising must not empty a title of ordinary punctuation")
 	}
 }
 

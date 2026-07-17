@@ -145,7 +145,7 @@ func (s *CaptureService) QueueCaptureBulk(ctx context.Context, orgID string, url
 			}
 		case errors.Is(err, ErrUploadLimitReached):
 			r.Status, r.Code, r.Error = "rejected", "PLAN_LIMIT", err.Error()
-		case errors.Is(err, ErrSpotifyUnsupported), errors.Is(err, ErrTranscriptionUnavailable):
+		case errors.Is(err, ErrSpotifyUnresolved), errors.Is(err, ErrTranscriptionUnavailable):
 			r.Status, r.Code, r.Error = "rejected", "SOURCE_UNSUPPORTED", err.Error()
 		default:
 			r.Status, r.Code, r.Error = "rejected", "INVALID", err.Error()
@@ -169,9 +169,6 @@ func (s *CaptureService) QueueCapture(ctx context.Context, orgID string, targetU
 
 	// Refuse links we know we cannot capture before queueing them, so the user
 	// is told now rather than watching a job fail minutes later.
-	if strings.Contains(strings.ToLower(u.Hostname()), "open.spotify.com") {
-		return nil, nil, ErrSpotifyUnsupported
-	}
 	if s.transcriber == nil && (s.isAudioLink(u) || isPodcastLink(u)) {
 		return nil, nil, ErrTranscriptionUnavailable
 	}

@@ -130,3 +130,6 @@ tools/loadladder/rung*.json
 key.md
 keys.md
 *.key.md
+
+# Competitor/reference screenshots — local design reference only, never committed
+sample/

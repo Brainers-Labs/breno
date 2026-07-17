@@ -92,14 +92,15 @@ func TestQueueCaptureBulkReportsPlanLimitPerURL(t *testing.T) {
 	}
 }
 
-// Un-capturable links are rejected individually, not fatally.
+// Un-capturable links are rejected individually, not fatally — the rest of the
+// file still imports.
 func TestQueueCaptureBulkIsolatesBadURLs(t *testing.T) {
 	svc, _ := newBulkService(&spyMeter{capAllowed: true})
 
 	results, err := svc.QueueCaptureBulk(context.Background(), "org1", []string{
 		"https://en.wikipedia.org/wiki/Good",
-		"https://open.spotify.com/episode/abc",
-		"http://127.0.0.1/admin",
+		"http://127.0.0.1/admin",    // SSRF target
+		"http://192.168.1.1/router", // private range
 		"https://en.wikipedia.org/wiki/AlsoGood",
 	}, "concise")
 	if err != nil {
@@ -109,11 +110,25 @@ func TestQueueCaptureBulkIsolatesBadURLs(t *testing.T) {
 	if results[0].Status != "queued" || results[3].Status != "queued" {
 		t.Error("valid URLs must still queue alongside rejected ones")
 	}
-	if results[1].Code != "SOURCE_UNSUPPORTED" {
-		t.Errorf("spotify: code=%q status=%q", results[1].Code, results[1].Status)
+	for _, i := range []int{1, 2} {
+		if results[i].Status != "rejected" {
+			t.Errorf("%s must be rejected, got %q", results[i].URL, results[i].Status)
+		}
 	}
-	if results[2].Status != "rejected" {
-		t.Errorf("an SSRF target must be rejected, got %q", results[2].Status)
+}
+
+// A Spotify link is queued like any other podcast: it resolves through the
+// show's feed at processing time, not through Spotify's API.
+func TestQueueCaptureBulkAcceptsSpotify(t *testing.T) {
+	svc, _ := newBulkService(&spyMeter{capAllowed: true})
+
+	results, err := svc.QueueCaptureBulk(context.Background(), "org1",
+		[]string{"https://open.spotify.com/episode/abc123"}, "concise")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if results[0].Status != "queued" {
+		t.Errorf("spotify: status=%q code=%q err=%q", results[0].Status, results[0].Code, results[0].Error)
 	}
 }
 
