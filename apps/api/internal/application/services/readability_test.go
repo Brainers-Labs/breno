@@ -33,21 +33,40 @@ func TestExtractArticleStripsBoilerplate(t *testing.T) {
 	svc := newTestCaptureService()
 	u, _ := url.Parse("https://example.com/tech/go-concurrency")
 
-	text, title, viaReadability := svc.extractArticle([]byte(articleHTML), u)
+	a := svc.extractArticle([]byte(articleHTML), u)
 
-	if !viaReadability {
+	if !a.viaReadability {
 		t.Fatal("readability should have parsed a well-formed article page")
 	}
-	if !strings.Contains(text, "Goroutines are lightweight threads") {
-		t.Errorf("the article body was lost: %q", text)
+	if !strings.Contains(a.text, "Goroutines are lightweight threads") {
+		t.Errorf("the article body was lost: %q", a.text)
 	}
 	for _, boilerplate := range []string{"ADVERTISEMENT", "Subscribe now", "All rights reserved", "Privacy policy"} {
-		if strings.Contains(text, boilerplate) {
+		if strings.Contains(a.text, boilerplate) {
 			t.Errorf("boilerplate %q survived extraction — this is what the tag-strip used to ingest", boilerplate)
 		}
 	}
-	if !strings.Contains(title, "How Go Handles Concurrency") {
-		t.Errorf("title = %q, want the article headline", title)
+	if !strings.Contains(a.title, "How Go Handles Concurrency") {
+		t.Errorf("title = %q, want the article headline", a.title)
+	}
+}
+
+// The lead image is what carries a card visually, and a relative og:image must
+// come back absolute or it will not load from our origin.
+func TestExtractArticleResolvesLeadImage(t *testing.T) {
+	svc := newTestCaptureService()
+	u, _ := url.Parse("https://example.com/tech/go-concurrency")
+
+	withImage := strings.Replace(articleHTML,
+		"<head>", `<head><meta property="og:image" content="/media/hero.jpg">`, 1)
+
+	a := svc.extractArticle([]byte(withImage), u)
+
+	if a.image == "" {
+		t.Fatal("no lead image extracted")
+	}
+	if !strings.HasPrefix(a.image, "https://example.com/") {
+		t.Errorf("image = %q, want it resolved against the page origin", a.image)
 	}
 }
 
@@ -57,9 +76,9 @@ func TestExtractArticleHandlesLooseMarkup(t *testing.T) {
 	svc := newTestCaptureService()
 	u, _ := url.Parse("https://example.com/app")
 
-	text, _, _ := svc.extractArticle([]byte(`<html><body><div>shell content here</div></body></html>`), u)
-	if !strings.Contains(text, "shell content here") {
-		t.Errorf("loose markup lost its text: %q", text)
+	a := svc.extractArticle([]byte(`<html><body><div>shell content here</div></body></html>`), u)
+	if !strings.Contains(a.text, "shell content here") {
+		t.Errorf("loose markup lost its text: %q", a.text)
 	}
 }
 
@@ -70,13 +89,13 @@ func TestExtractArticleOnTextlessPage(t *testing.T) {
 	svc := newTestCaptureService()
 	u, _ := url.Parse("https://example.com/x")
 
-	text, _, viaReadability := svc.extractArticle([]byte(`<html><body><img src="a.png"></body></html>`), u)
+	a := svc.extractArticle([]byte(`<html><body><img src="a.png"></body></html>`), u)
 
-	if viaReadability {
+	if a.viaReadability {
 		t.Error("a textless page should not report a readability hit")
 	}
-	if strings.TrimSpace(text) != "" {
-		t.Errorf("expected no text from an image-only page, got %q", text)
+	if strings.TrimSpace(a.text) != "" {
+		t.Errorf("expected no text from an image-only page, got %q", a.text)
 	}
 }
 

@@ -25,39 +25,39 @@ const (
 
 	// Documents queries
 	DocInsert = `
-		INSERT INTO documents (id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at, source_url, capture_metadata)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+		INSERT INTO documents (id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at, source_url, capture_metadata, thumbnail_url)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 		RETURNING id, created_at, updated_at;
 	`
 	DocGetByID = `
-		SELECT id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at, deleted_at, source_url, capture_metadata
+		SELECT id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at, deleted_at, source_url, capture_metadata, thumbnail_url
 		FROM documents
 		WHERE id = $1 AND deleted_at IS NULL;
 	`
 	DocGetByIDForOrg = `
-		SELECT id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at, deleted_at, source_url, capture_metadata
+		SELECT id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at, deleted_at, source_url, capture_metadata, thumbnail_url
 		FROM documents
 		WHERE id = $1 AND org_id = $2 AND deleted_at IS NULL;
 	`
 	DocGetByHash = `
-		SELECT id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at, deleted_at, source_url, capture_metadata
+		SELECT id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at, deleted_at, source_url, capture_metadata, thumbnail_url
 		FROM documents
 		WHERE content_hash = $1 AND deleted_at IS NULL;
 	`
 	DocGetBySourceURL = `
-		SELECT id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at, deleted_at, source_url, capture_metadata
+		SELECT id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at, deleted_at, source_url, capture_metadata, thumbnail_url
 		FROM documents
 		WHERE source_url = $1 AND org_id = $2 AND deleted_at IS NULL
 		LIMIT 1;
 	`
 	DocListByOrg = `
-		SELECT id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at, deleted_at, source_url, capture_metadata
+		SELECT id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at, deleted_at, source_url, capture_metadata, thumbnail_url
 		FROM documents
 		WHERE org_id = $1 AND deleted_at IS NULL
 		ORDER BY created_at DESC;
 	`
 	DocListByOrgPage = `
-		SELECT id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at, deleted_at, source_url, capture_metadata
+		SELECT id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at, deleted_at, source_url, capture_metadata, thumbnail_url
 		FROM documents
 		WHERE org_id = $1 AND deleted_at IS NULL
 		ORDER BY created_at DESC
@@ -65,8 +65,8 @@ const (
 	`
 	DocUpdate = `
 		UPDATE documents
-		SET title = $1, storage_path = $2, status = $3, updated_at = $4, source_url = $5, capture_metadata = $6
-		WHERE id = $7 AND deleted_at IS NULL;
+		SET title = $1, storage_path = $2, status = $3, updated_at = $4, source_url = $5, capture_metadata = $6, thumbnail_url = $7
+		WHERE id = $8 AND deleted_at IS NULL;
 	`
 	DocDelete = `
 		UPDATE documents

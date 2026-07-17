@@ -269,6 +269,7 @@ func (s *CaptureService) ProcessCapture(ctx context.Context, doc *entities.Docum
 
 	var extractedText string
 	var extractedTitle string
+	var ogImage string
 	var mode string
 
 	host := strings.ToLower(u.Hostname())
@@ -297,7 +298,9 @@ func (s *CaptureService) ProcessCapture(ctx context.Context, doc *entities.Docum
 
 	default:
 		mode = "article"
-		extractedText, extractedTitle, err = s.fetchGeneralWebpage(ctx, targetURL)
+		var a article
+		a, err = s.fetchGeneralWebpage(ctx, targetURL)
+		extractedText, extractedTitle, ogImage = a.text, a.title, a.image
 	}
 
 	if err != nil {
@@ -322,6 +325,11 @@ func (s *CaptureService) ProcessCapture(ctx context.Context, doc *entities.Docum
 		// Readability recovered the article's real headline, which reads far
 		// better in a card list than the URL placeholder.
 		title = extractedTitle
+	}
+
+	// A missing thumbnail costs the card its picture, never the capture itself.
+	if thumb := s.thumbnailFor(ctx, mode, u, targetURL, ogImage); thumb != "" {
+		doc.ThumbnailURL = &thumb
 	}
 
 	doc.Title = title
@@ -352,6 +360,30 @@ func (s *CaptureService) ProcessCapture(ctx context.Context, doc *entities.Docum
 func (s *CaptureService) isAudioLink(u *url.URL) bool {
 	ext := strings.ToLower(filepath.Ext(u.Path))
 	return ext == ".mp3" || ext == ".wav" || ext == ".m4a" || ext == ".aac" || ext == ".ogg"
+}
+
+// getJSON fetches a JSON endpoint into out, through the SSRF-safe client and
+// the shared response cap.
+func (s *CaptureService) getJSON(ctx context.Context, apiURL string, out interface{}) error {
+	client := httpclient.SSRFSafeClient(15 * time.Second)
+	req, err := http.NewRequestWithContext(ctx, "GET", apiURL, nil)
+	if err != nil {
+		return err
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("returned HTTP %d", resp.StatusCode)
+	}
+	body, err := readCapped(resp.Body, maxPageBytes)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(body, out)
 }
 
 func (s *CaptureService) fetchWikipedia(ctx context.Context, u *url.URL) (string, error) {
@@ -586,44 +618,76 @@ func (s *CaptureService) transcribedSeconds(resp providers.TranscribeResponse, p
 // that a plain tag-strip would ingest as though it were the article. Pages that
 // are not articles (a search results page, an app shell) defeat it, so a
 // tag-strip remains as the fallback rather than failing the capture outright.
-func (s *CaptureService) fetchGeneralWebpage(ctx context.Context, targetURL string) (string, string, error) {
+func (s *CaptureService) fetchGeneralWebpage(ctx context.Context, targetURL string) (article, error) {
 	client := httpclient.SSRFSafeClient(15 * time.Second)
 	req, _ := http.NewRequestWithContext(ctx, "GET", targetURL, nil)
 	resp, err := client.Do(req)
 	if err != nil {
-		return "", "", err
+		return article{}, err
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return "", "", fmt.Errorf("fetch returned HTTP %d", resp.StatusCode)
+		return article{}, fmt.Errorf("fetch returned HTTP %d", resp.StatusCode)
 	}
 
 	bodyBytes, err := readCapped(resp.Body, maxPageBytes)
 	if err != nil {
-		return "", "", err
+		return article{}, err
 	}
 
 	parsed, err := url.Parse(targetURL)
 	if err != nil {
-		return "", "", fmt.Errorf("invalid URL: %w", err)
+		return article{}, fmt.Errorf("invalid URL: %w", err)
 	}
 
-	text, title, viaReadability := s.extractArticle(bodyBytes, parsed)
-	if !viaReadability {
+	a := s.extractArticle(bodyBytes, parsed)
+	if !a.viaReadability {
 		s.log.Info("readability found no article body, falling back to tag-strip", "url", targetURL)
 	}
-	return text, title, nil
+	return a, nil
 }
 
-// extractArticle pulls the readable body out of an HTML page, reporting whether
-// readability succeeded or the tag-strip fallback was used.
-func (s *CaptureService) extractArticle(body []byte, pageURL *url.URL) (text, title string, viaReadability bool) {
-	article, err := readability.FromReader(bytes.NewReader(body), pageURL)
-	if err == nil && strings.TrimSpace(article.TextContent) != "" {
-		return strings.TrimSpace(article.TextContent), strings.TrimSpace(article.Title), true
+// article is what one readability pass yields from a page.
+type article struct {
+	text  string
+	title string
+	// image is the page's lead image as an absolute URL.
+	image string
+	// viaReadability reports whether readability parsed a body, or the
+	// tag-strip fallback was used.
+	viaReadability bool
+}
+
+// extractArticle pulls the readable body, title and lead image out of an HTML
+// page in a single parse.
+func (s *CaptureService) extractArticle(body []byte, pageURL *url.URL) article {
+	parsed, err := readability.FromReader(bytes.NewReader(body), pageURL)
+	if err == nil && strings.TrimSpace(parsed.TextContent) != "" {
+		return article{
+			text:           strings.TrimSpace(parsed.TextContent),
+			title:          strings.TrimSpace(parsed.Title),
+			image:          absoluteURL(parsed.Image, pageURL),
+			viaReadability: true,
+		}
 	}
-	return s.stripHTMLTags(string(body)), "", false
+	return article{text: s.stripHTMLTags(string(body))}
+}
+
+// absoluteURL resolves a page-relative reference against its page.
+//
+// Readability hands back og:image exactly as authored, which is routinely a
+// site-relative path ("/media/hero.jpg"). Stored as-is it would resolve against
+// our own origin in the browser and render as a broken card image.
+func absoluteURL(ref string, base *url.URL) string {
+	if ref == "" || base == nil {
+		return ref
+	}
+	parsed, err := url.Parse(ref)
+	if err != nil {
+		return ""
+	}
+	return base.ResolveReference(parsed).String()
 }
 
 func (s *CaptureService) extractYouTubeID(u string) string {
