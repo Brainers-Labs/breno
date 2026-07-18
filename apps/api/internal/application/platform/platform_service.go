@@ -212,6 +212,12 @@ func (s *AuthService) Register(ctx context.Context, email, name, password, orgNa
 		return nil, fmt.Errorf("failed to create membership: %w", err)
 	}
 
+	// Their only org starts active, so the switcher highlights it and login
+	// resolves to it deterministically from the first session onward.
+	if _, err := tx.Exec(ctx, `UPDATE users SET active_org_id = $1 WHERE id = $2`, orgID, userID); err != nil {
+		return nil, fmt.Errorf("failed to set active org: %w", err)
+	}
+
 	// Grant the creator the Organization Owner RBAC role (migration 009/017).
 	// Without this, user_roles is empty and loadPermissions returns nothing,
 	// so every RequirePermission-gated route (providers, connectors, users,
@@ -239,11 +245,15 @@ func (s *AuthService) Login(ctx context.Context, email, password, device, browse
 	var userID, orgID uuid.UUID
 	var passwordHash, status, role string
 
+	// A user can belong to many orgs. Resolve the session to their chosen active
+	// org, falling back to the most recently joined — never an arbitrary row.
 	err := s.pg.Pool.QueryRow(ctx, `
 		SELECT u.id, u.password_hash, u.status, om.org_id, om.role
 		FROM users u
 		JOIN organization_members om ON om.user_id = u.id
-		WHERE u.email = $1 AND u.deleted_at IS NULL AND om.deleted_at IS NULL`, email).Scan(&userID, &passwordHash, &status, &orgID, &role)
+		WHERE u.email = $1 AND u.deleted_at IS NULL AND om.deleted_at IS NULL
+		ORDER BY (om.org_id = u.active_org_id) DESC, om.created_at DESC
+		LIMIT 1`, email).Scan(&userID, &passwordHash, &status, &orgID, &role)
 	if err != nil {
 		s.logAuthEvent(ctx, uuid.Nil, email, "Login Failure", ip, device)
 		return nil, errors.New("invalid credentials")
@@ -279,12 +289,16 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken, device, browser
 	var expiresAt time.Time
 	var revokedAt *time.Time
 
+	// Resolve to the user's active org (fall back to most recent), matching Login,
+	// so a refresh keeps the session on whatever org the user last switched to.
 	err := s.pg.Pool.QueryRow(ctx, `
 		SELECT s.id, s.user_id, s.expires_at, s.revoked_at, om.org_id, om.role, u.email
 		FROM sessions s
 		JOIN users u ON u.id = s.user_id
 		JOIN organization_members om ON om.user_id = u.id
-		WHERE s.refresh_token = $1 AND u.deleted_at IS NULL AND om.deleted_at IS NULL`,
+		WHERE s.refresh_token = $1 AND u.deleted_at IS NULL AND om.deleted_at IS NULL
+		ORDER BY (om.org_id = u.active_org_id) DESC, om.created_at DESC
+		LIMIT 1`,
 		refreshToken).Scan(&sessionID, &userID, &expiresAt, &revokedAt, &orgID, &role, &email)
 	if err != nil {
 		return nil, errors.New("invalid refresh token")

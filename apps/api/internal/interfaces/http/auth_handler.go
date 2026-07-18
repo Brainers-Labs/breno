@@ -9,6 +9,7 @@ import (
 	"company-brain/api/internal/application/platform"
 	"company-brain/api/internal/shared/response"
 	"company-brain/api/internal/shared/types"
+	"github.com/google/uuid"
 )
 
 type AuthHandler struct {
@@ -214,6 +215,94 @@ func (h *AuthHandler) Refresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	response.JSON(w, http.StatusOK, result, nil)
+}
+
+// ListOrganizations returns every organization the authenticated user belongs
+// to, with their per-org role and which is active — the data behind the org
+// switcher.
+func (h *AuthHandler) ListOrganizations(w http.ResponseWriter, r *http.Request) {
+	reqCtx := types.FromContext(r.Context())
+	if reqCtx == nil || reqCtx.Identity == nil {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "authenticated user required", nil)
+		return
+	}
+	orgs, err := h.authSvc.ListMyOrganizations(r.Context(), reqCtx.Identity.UserID)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "could not list organizations", nil)
+		return
+	}
+	response.JSON(w, http.StatusOK, map[string]interface{}{"organizations": orgs}, nil)
+}
+
+type CreateOrganizationRequest struct {
+	Name        string `json:"name"`
+	AccountType string `json:"account_type"`
+	Plan        string `json:"plan"`
+}
+
+// CreateOrganization spins up a new organization for the authenticated user and
+// switches them into it as Admin, returning a fresh session (new token +
+// edition). This is the personal→organization upgrade path.
+func (h *AuthHandler) CreateOrganization(w http.ResponseWriter, r *http.Request) {
+	reqCtx := types.FromContext(r.Context())
+	if reqCtx == nil || reqCtx.Identity == nil {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "authenticated user required", nil)
+		return
+	}
+	var req CreateOrganizationRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid organization payload", nil)
+		return
+	}
+	device := r.Header.Get("User-Agent")
+	ip := r.RemoteAddr
+	result, err := h.authSvc.CreateOrganizationForUser(r.Context(), reqCtx.Identity.UserID, req.Name, req.AccountType, req.Plan, device, "", "", ip, "United States")
+	if err != nil {
+		if errors.Is(err, platform.ErrOrgNameRequired) {
+			response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", err.Error(), nil)
+			return
+		}
+		response.Error(w, http.StatusInternalServerError, "ORG_CREATE_FAILED", "could not create organization", nil)
+		return
+	}
+	response.JSON(w, http.StatusCreated, result, nil)
+}
+
+type SwitchOrgRequest struct {
+	OrgID string `json:"org_id"`
+}
+
+// SwitchOrganization re-issues the session for another org the user belongs to.
+// A non-member target is a 403 — membership is verified server-side, not trusted
+// from the client.
+func (h *AuthHandler) SwitchOrganization(w http.ResponseWriter, r *http.Request) {
+	reqCtx := types.FromContext(r.Context())
+	if reqCtx == nil || reqCtx.Identity == nil {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "authenticated user required", nil)
+		return
+	}
+	var req SwitchOrgRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid payload", nil)
+		return
+	}
+	targetOrgID, err := uuid.Parse(strings.TrimSpace(req.OrgID))
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "a valid org_id is required", nil)
+		return
+	}
+	device := r.Header.Get("User-Agent")
+	ip := r.RemoteAddr
+	result, err := h.authSvc.SwitchOrganization(r.Context(), reqCtx.Identity.UserID, targetOrgID, device, "", "", ip, "United States")
+	if err != nil {
+		if errors.Is(err, platform.ErrNotAMember) {
+			response.Error(w, http.StatusForbidden, "FORBIDDEN", err.Error(), nil)
+			return
+		}
+		response.Error(w, http.StatusInternalServerError, "SWITCH_FAILED", "could not switch organization", nil)
+		return
+	}
 	response.JSON(w, http.StatusOK, result, nil)
 }
 

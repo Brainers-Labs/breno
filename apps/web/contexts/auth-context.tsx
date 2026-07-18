@@ -14,6 +14,11 @@ interface AuthContextType {
   // persist it, so surfaces reading `user` — sidebar, header, reload — reflect
   // the edit immediately instead of showing the stale login-time snapshot.
   updateUser: (patch: Partial<AuthUser>) => void;
+  // Switch the active organization (re-mints the session) or create a new one
+  // and switch into it. Both return the edition-appropriate home path so the
+  // caller can navigate there.
+  switchOrg: (orgId: string) => Promise<{ success: boolean; home?: string; error?: string }>;
+  createOrg: (name: string, accountType: string, plan?: string) => Promise<{ success: boolean; home?: string; error?: string }>;
   isAuthenticated: boolean;
 }
 
@@ -140,6 +145,58 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [applySession]);
 
+  // A switch/create returns a LoginResult (org_id/role/account_type/plan) but no
+  // user object, so we keep the existing profile's identity (id/email/name) and
+  // overlay the new org's role + edition. Returns the edition home path.
+  const applyOrgSession = useCallback((sessionData: any): string => {
+    const prev = getStoredUser();
+    const authUser: AuthUser = {
+      id: prev?.id || sessionData.user_id || '',
+      email: prev?.email || '',
+      name: prev?.name || prev?.email || '',
+      role: sessionData.role || prev?.role || 'Standard User',
+      account_type: sessionData.account_type || prev?.account_type || 'organization',
+      plan: sessionData.plan || prev?.plan || 'basic',
+    };
+    storeUser(authUser);
+    startTransition(() => setUser(authUser));
+    return authUser.account_type === 'personal' ? '/cards' : '/dashboard';
+  }, []);
+
+  const switchOrg = useCallback(async (orgId: string) => {
+    try {
+      const res = await fetch('/api/auth/switch-org', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ org_id: orgId }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success && data.data) {
+        return { success: true, home: applyOrgSession(data.data) };
+      }
+      return { success: false, error: data.error?.message || 'Could not switch organization' };
+    } catch {
+      return { success: false, error: 'Network error. Please try again.' };
+    }
+  }, [applyOrgSession]);
+
+  const createOrg = useCallback(async (name: string, accountType: string, plan?: string) => {
+    try {
+      const res = await fetch('/api/organizations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, account_type: accountType, plan }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success && data.data?.access_token) {
+        return { success: true, home: applyOrgSession(data.data) };
+      }
+      return { success: false, error: data.error?.message || 'Could not create organization' };
+    } catch {
+      return { success: false, error: 'Network error. Please try again.' };
+    }
+  }, [applyOrgSession]);
+
   const logout = useCallback(async () => {
     try {
       // The BFF clears the httpOnly session cookie server-side.
@@ -162,7 +219,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, updateUser, isAuthenticated: !!user }}>
+    <AuthContext.Provider value={{ user, loading, login, register, logout, updateUser, switchOrg, createOrg, isAuthenticated: !!user }}>
       {children}
     </AuthContext.Provider>
   );

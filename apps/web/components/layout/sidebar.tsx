@@ -31,6 +31,7 @@ import {
 } from "lucide-react";
 import { getStoredUser } from "@/lib/auth";
 import { useTheme } from "@/components/providers/theme-provider";
+import { OrgSwitcher } from "@/components/layout/org-switcher";
 
 export const Sidebar: React.FC = () => {
   const pathname = usePathname();
@@ -134,6 +135,11 @@ export const Sidebar: React.FC = () => {
               </span>
             </div>
           )}
+        </div>
+
+        {/* Organization switcher — lists every org the user belongs to. */}
+        <div className="mb-4">
+          <OrgSwitcher collapsed={collapsed} />
         </div>
 
         {/* Grouped navigation */}

@@ -645,6 +645,18 @@ func Run() {
 			r.Group(func(r chi.Router) {
 				r.Use(authMiddleware.Authenticate)
 				r.Post("/logout", authHandler.Logout)
+				// Switching orgs re-mints the session; any authenticated member may.
+				r.Post("/switch-org", authHandler.SwitchOrganization)
+			})
+		})
+
+		// Organizations the caller belongs to: list + create-and-switch-into.
+		// Any authenticated user (personal included — this is their upgrade path).
+		r.Group(func(r chi.Router) {
+			r.Use(authMiddleware.Authenticate)
+			r.Route("/organizations", func(r chi.Router) {
+				r.Get("/", authHandler.ListOrganizations)
+				r.Post("/", authHandler.CreateOrganization)
 			})
 		})
 
