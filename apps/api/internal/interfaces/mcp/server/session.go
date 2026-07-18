@@ -17,7 +17,12 @@ type Session struct {
 	UserID         uuid.UUID
 	WorkspaceID    uuid.UUID
 	Role           string
-	Metadata       map[string]interface{}
+	// Scopes limit what an EXTERNAL (token-authenticated) session may call.
+	// Empty means unrestricted — the internal, JWT-authenticated transports —
+	// while a scoped session is allow-listed to the real knowledge tools its
+	// token grants (see scopes.go). External clients never see the rest.
+	Scopes   []string
+	Metadata map[string]interface{}
 }
 
 func NewSession(orgID, userID uuid.UUID) *Session {
@@ -27,6 +32,13 @@ func NewSession(orgID, userID uuid.UUID) *Session {
 		UserID:         userID,
 		Metadata:       make(map[string]interface{}),
 	}
+}
+
+// NewScopedSession builds a session for an external token-authenticated caller.
+func NewScopedSession(orgID, userID uuid.UUID, scopes []string) *Session {
+	s := NewSession(orgID, userID)
+	s.Scopes = scopes
+	return s
 }
 
 func (s *Session) SetMetadata(key string, val interface{}) {

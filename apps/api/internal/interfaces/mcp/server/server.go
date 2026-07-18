@@ -43,6 +43,22 @@ func (s *Server) HandleMessage(ctx context.Context, msg *protocol.JSONRPCMessage
 		}
 	}
 
+	// External scoped sessions get real knowledge tools only. The prompt and
+	// resource surfaces are internal demos, so they are empty/denied outward
+	// rather than serving simulated data to an external AI.
+	if hasSession && session.scoped() {
+		switch msg.Method {
+		case "prompts/list":
+			resp, _ := protocol.NewResponse(msg.ID, map[string]interface{}{"prompts": []interface{}{}})
+			return resp
+		case "resources/list":
+			resp, _ := protocol.NewResponse(msg.ID, map[string]interface{}{"resources": []interface{}{}})
+			return resp
+		case "prompts/get", "resources/read":
+			return protocol.NewErrorResponse(msg.ID, protocol.InvalidRequest, "Not available to external tokens", nil)
+		}
+	}
+
 	switch msg.Method {
 	case "initialize":
 		var params protocol.InitializeParams
@@ -70,6 +86,17 @@ func (s *Server) HandleMessage(ctx context.Context, msg *protocol.JSONRPCMessage
 
 	case "tools/list":
 		tools := s.registry.ListTools()
+		// A scoped (external token) session only ever sees the tools its scopes
+		// unlock — advertising a tool it cannot call would just make clients fail.
+		if session != nil && session.scoped() {
+			allowed := tools[:0]
+			for _, t := range tools {
+				if session.AllowsTool(t.Name) {
+					allowed = append(allowed, t)
+				}
+			}
+			tools = allowed
+		}
 		result := map[string]interface{}{
 			"tools": tools,
 		}
@@ -83,6 +110,11 @@ func (s *Server) HandleMessage(ctx context.Context, msg *protocol.JSONRPCMessage
 		}
 		if err := json.Unmarshal(msg.Params, &params); err != nil {
 			return protocol.NewErrorResponse(msg.ID, protocol.InvalidParams, "Invalid tools/call parameters", nil)
+		}
+
+		// Scope gate: enforced on call, not just hidden from the list.
+		if session != nil && !session.AllowsTool(params.Name) {
+			return protocol.NewErrorResponse(msg.ID, protocol.InvalidRequest, "Tool not permitted by this token's scopes", nil)
 		}
 
 		res, err := s.registry.ExecuteTool(ctx, params.Name, params.Arguments)
