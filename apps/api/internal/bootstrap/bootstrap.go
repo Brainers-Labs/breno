@@ -385,6 +385,9 @@ func Run() {
 
 	authMiddleware := middleware.NewAuthMiddleware(jwtProvider, container.PG, container.Redis)
 	rateLimiter := middleware.NewRateLimiter(container.Redis, log)
+	// Audit the state-changing PE surfaces (org, invitations, sharing, MCP tokens,
+	// meetings), which mutate tenant state but previously left no trail.
+	auditMw := middleware.NewAuditMiddleware(auditSvc)
 	idempotency := middleware.NewIdempotency(container.Redis)
 
 	invitationSvc := platform.NewInvitationService(container.PG)
@@ -684,7 +687,7 @@ func Run() {
 				r.Use(authMiddleware.Authenticate)
 				r.Post("/logout", authHandler.Logout)
 				// Switching orgs re-mints the session; any authenticated member may.
-				r.Post("/switch-org", authHandler.SwitchOrganization)
+				r.With(auditMw.For("session")).Post("/switch-org", authHandler.SwitchOrganization)
 			})
 		})
 
@@ -692,6 +695,7 @@ func Run() {
 		// Any authenticated user (personal included — this is their upgrade path).
 		r.Group(func(r chi.Router) {
 			r.Use(authMiddleware.Authenticate)
+			r.Use(auditMw.For("organization"))
 			r.Route("/organizations", func(r chi.Router) {
 				r.Get("/", authHandler.ListOrganizations)
 				r.Post("/", authHandler.CreateOrganization)
@@ -713,6 +717,7 @@ func Run() {
 		// inherently cross-org), so these are not org-scoped by the session.
 		r.Group(func(r chi.Router) {
 			r.Use(authMiddleware.Authenticate)
+			r.Use(auditMw.For("invitation"))
 			r.Route("/invitations", func(r chi.Router) {
 				r.Get("/{token}", invitationHandler.PreviewInvitation)
 				r.Post("/{token}/accept", invitationHandler.AcceptInvitation)
@@ -724,6 +729,7 @@ func Run() {
 		// bundle back, or share documents into another org the caller belongs to.
 		r.Group(func(r chi.Router) {
 			r.Use(authMiddleware.Authenticate)
+			r.Use(auditMw.For("knowledge"))
 			r.Route("/knowledge", func(r chi.Router) {
 				r.Post("/export", portabilityHandler.Export)
 				r.Post("/import", portabilityHandler.Import)
@@ -735,6 +741,7 @@ func Run() {
 		// read, and tick off action items.
 		r.Group(func(r chi.Router) {
 			r.Use(authMiddleware.Authenticate)
+			r.Use(auditMw.For("meeting"))
 			r.Route("/meetings", func(r chi.Router) {
 				r.Get("/", meetingHandler.ListMeetings)
 				r.Post("/", meetingHandler.CreateMeeting)
@@ -777,16 +784,24 @@ func Run() {
 				mcpSSETransport.RegisterRoutes(r)
 				// External-access token management (session-authenticated: the
 				// owner mints/revokes tokens from the app, not with a token).
+				// Audited: minting/revoking external credentials is sensitive.
 				r.Get("/tokens", mcpTokenHandler.ListTokens)
-				r.Post("/tokens", mcpTokenHandler.CreateToken)
-				r.Delete("/tokens/{id}", mcpTokenHandler.RevokeToken)
+				r.With(auditMw.For("mcp_token")).Post("/tokens", mcpTokenHandler.CreateToken)
+				r.With(auditMw.For("mcp_token")).Delete("/tokens/{id}", mcpTokenHandler.RevokeToken)
 			})
 		})
 
 		// The external MCP endpoint authenticates with its own bearer tokens
 		// (sirmx_mcp_*), so it deliberately sits OUTSIDE the session middleware.
-		r.Post("/mcp/external", mcpExternalTransport.HandlePost)
-		r.Get("/mcp/external", mcpExternalTransport.HandleGet)
+		// It gets the IP-based limiter (the same one guarding login), NOT the
+		// identity-based Limit — there is no session identity here, so Limit would
+		// no-op. This is the unauthenticated-until-verified surface, so it must be
+		// throttled to deny a free channel for token guessing or abuse.
+		r.Group(func(r chi.Router) {
+			r.Use(rateLimiter.LimitAuth(120, time.Minute))
+			r.Post("/mcp/external", mcpExternalTransport.HandlePost)
+			r.Get("/mcp/external", mcpExternalTransport.HandleGet)
+		})
 
 		// Agent Runtime
 		r.Group(func(r chi.Router) {
