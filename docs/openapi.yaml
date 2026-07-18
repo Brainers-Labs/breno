@@ -19,6 +19,7 @@ tags:
   - name: organizations
   - name: invitations
   - name: knowledge
+  - name: meetings
   - name: scim
   - name: documents
   - name: processing
@@ -233,6 +234,35 @@ paths:
       responses:
         "200": { description: Per-document share results }
         "403": { description: Not a member of the destination org }
+
+  /meetings:
+    get:
+      tags: [meetings]
+      summary: List the org's meetings (summaries + open action-item counts)
+      responses:
+        "200": { description: Meeting summaries }
+    post:
+      tags: [meetings]
+      summary: Create meeting minutes from a transcript (JSON) or audio (multipart)
+      responses:
+        "201": { description: "Meeting with summary, decisions, and action items" }
+        "400": { description: Empty transcript }
+        "503": { description: Audio supplied but transcription is not configured }
+  /meetings/{id}:
+    get:
+      tags: [meetings]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Get a meeting with its action items and transcript
+      responses:
+        "200": { description: Meeting detail }
+        "404": { description: Not found }
+  /meetings/{id}/action-items/{itemID}:
+    patch:
+      tags: [meetings]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Toggle an action item open/done
+      responses:
+        "200": { description: Updated }
 
   /scim/v2/Users:
     get:

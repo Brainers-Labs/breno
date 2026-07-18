@@ -1,0 +1,280 @@
+// Package meetings implements PE Phase E: turning a meeting transcript (pasted,
+// uploaded, or produced by the transcription pipeline from audio) into minutes —
+// a summary, the decisions made, and action items with owners. The transcript is
+// also ingested as a normal document so the meeting becomes searchable knowledge.
+package meetings
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"company-brain/api/internal/ai/prompts"
+	aiProviders "company-brain/api/internal/ai/providers"
+	"company-brain/api/internal/infrastructure/database/postgres"
+	"github.com/google/uuid"
+)
+
+var (
+	// ErrEmptyTranscript: nothing to make minutes from.
+	ErrEmptyTranscript = errors.New("a non-empty transcript is required")
+	// ErrTranscriptionUnavailable: audio was supplied but no transcriber is wired.
+	ErrTranscriptionUnavailable = errors.New("audio transcription is not configured on this deployment")
+	// ErrMeetingNotFound: unknown meeting for this org.
+	ErrMeetingNotFound = errors.New("meeting not found")
+)
+
+// transcriber turns an audio file into text. providers.Transcriber satisfies it;
+// kept minimal + optional so meetings work from transcripts with no audio stack.
+type transcriber interface {
+	Transcribe(ctx context.Context, req aiProviders.TranscribeRequest) (aiProviders.TranscribeResponse, error)
+}
+
+// textIngestor re-ingests the transcript as a searchable document.
+type textIngestor interface {
+	IngestText(ctx context.Context, orgID, provider, filename, content string) error
+}
+
+type Service struct {
+	pg          *postgres.Client
+	provider    aiProviders.ModelProvider
+	transcriber transcriber
+	ingestor    textIngestor
+}
+
+func NewService(pg *postgres.Client, provider aiProviders.ModelProvider, ingestor textIngestor) *Service {
+	return &Service{pg: pg, provider: provider, ingestor: ingestor}
+}
+
+// SetTranscriber wires audio transcription (optional).
+func (s *Service) SetTranscriber(t transcriber) { s.transcriber = t }
+
+type ActionItem struct {
+	ID     string `json:"id"`
+	Text   string `json:"text"`
+	Owner  string `json:"owner,omitempty"`
+	Status string `json:"status"`
+}
+
+type Meeting struct {
+	ID          string       `json:"id"`
+	Title       string       `json:"title"`
+	Summary     string       `json:"summary"`
+	Decisions   []string     `json:"decisions"`
+	ActionItems []ActionItem `json:"action_items,omitempty"`
+	OpenItems   int          `json:"open_items"`
+	Transcript  string       `json:"transcript,omitempty"`
+	CreatedAt   time.Time    `json:"created_at"`
+}
+
+// minutes is the LLM's structured extraction.
+type minutes struct {
+	Summary     string   `json:"summary"`
+	Decisions   []string `json:"decisions"`
+	ActionItems []struct {
+		Text  string `json:"text"`
+		Owner string `json:"owner"`
+	} `json:"action_items"`
+}
+
+// CreateFromAudio transcribes an audio file, then builds minutes from the text.
+func (s *Service) CreateFromAudio(ctx context.Context, orgID, userID uuid.UUID, title, filePath string) (*Meeting, error) {
+	if s.transcriber == nil {
+		return nil, ErrTranscriptionUnavailable
+	}
+	resp, err := s.transcriber.Transcribe(ctx, aiProviders.TranscribeRequest{FilePath: filePath})
+	if err != nil {
+		return nil, fmt.Errorf("transcription failed: %w", err)
+	}
+	return s.CreateFromTranscript(ctx, orgID, userID, title, resp.Text)
+}
+
+// CreateFromTranscript is the core path: extract minutes and persist them.
+func (s *Service) CreateFromTranscript(ctx context.Context, orgID, userID uuid.UUID, title, transcript string) (*Meeting, error) {
+	transcript = strings.TrimSpace(transcript)
+	if transcript == "" {
+		return nil, ErrEmptyTranscript
+	}
+	if strings.TrimSpace(title) == "" {
+		title = "Meeting on " + time.Now().Format("Jan 2, 2006")
+	}
+
+	m, err := s.extract(ctx, title, transcript)
+	if err != nil {
+		// Extraction failed (no LLM key, etc.) — still save the meeting with the
+		// raw transcript so nothing is lost; minutes can be regenerated later.
+		m = &minutes{Summary: ""}
+	}
+
+	tx, err := s.pg.Pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+
+	decisionsJSON, _ := json.Marshal(m.Decisions)
+	if m.Decisions == nil {
+		decisionsJSON = []byte("[]")
+	}
+
+	var meetingID uuid.UUID
+	var createdAt time.Time
+	if err := tx.QueryRow(ctx, `
+		INSERT INTO meetings (org_id, title, transcript, summary, decisions, created_by)
+		VALUES ($1, $2, $3, $4, $5, $6)
+		RETURNING id, created_at`,
+		orgID, title, transcript, m.Summary, decisionsJSON, userID,
+	).Scan(&meetingID, &createdAt); err != nil {
+		return nil, fmt.Errorf("failed to save meeting: %w", err)
+	}
+
+	items := make([]ActionItem, 0, len(m.ActionItems))
+	for _, ai := range m.ActionItems {
+		text := strings.TrimSpace(ai.Text)
+		if text == "" {
+			continue
+		}
+		var itemID uuid.UUID
+		if err := tx.QueryRow(ctx, `
+			INSERT INTO meeting_action_items (meeting_id, org_id, text, owner)
+			VALUES ($1, $2, $3, $4) RETURNING id`,
+			meetingID, orgID, text, strings.TrimSpace(ai.Owner)).Scan(&itemID); err != nil {
+			return nil, err
+		}
+		items = append(items, ActionItem{ID: itemID.String(), Text: text, Owner: strings.TrimSpace(ai.Owner), Status: "open"})
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+
+	// Best-effort: ingest the transcript as a searchable document so the meeting
+	// joins the knowledge base. A failure here never fails the meeting itself.
+	if s.ingestor != nil {
+		_ = s.ingestor.IngestText(ctx, orgID.String(), "meeting", title+".md", transcript)
+	}
+
+	return &Meeting{
+		ID:          meetingID.String(),
+		Title:       title,
+		Summary:     m.Summary,
+		Decisions:   m.Decisions,
+		ActionItems: items,
+		CreatedAt:   createdAt,
+	}, nil
+}
+
+// extract runs the LLM minutes prompt and parses its JSON.
+func (s *Service) extract(ctx context.Context, title, transcript string) (*minutes, error) {
+	if s.provider == nil {
+		return nil, errors.New("no model provider configured")
+	}
+	p := prompts.BuildMinutesPrompt(title, transcript)
+	resp, err := s.provider.Generate(ctx, aiProviders.GenerateRequest{
+		SystemPrompt: p.System,
+		UserPrompt:   p.User,
+		MaxTokens:    2000,
+		Temperature:  0.2,
+		JSONMode:     true,
+	})
+	if err != nil {
+		return nil, err
+	}
+	var m minutes
+	if err := json.Unmarshal([]byte(stripJSONFences(resp.Content)), &m); err != nil {
+		return nil, fmt.Errorf("could not parse minutes JSON: %w", err)
+	}
+	return &m, nil
+}
+
+// stripJSONFences removes ```json ... ``` wrappers some models add despite the
+// JSON-mode request, so parsing doesn't fail on an otherwise-valid body.
+func stripJSONFences(s string) string {
+	s = strings.TrimSpace(s)
+	s = strings.TrimPrefix(s, "```json")
+	s = strings.TrimPrefix(s, "```")
+	s = strings.TrimSuffix(s, "```")
+	return strings.TrimSpace(s)
+}
+
+// ListMeetings returns the org's meetings (no transcript body).
+func (s *Service) ListMeetings(ctx context.Context, orgID uuid.UUID) ([]Meeting, error) {
+	rows, err := s.pg.Pool.Query(ctx, `
+		SELECT m.id, m.title, m.summary, m.decisions, m.created_at,
+		       COUNT(a.id) FILTER (WHERE a.status = 'open') AS open_items
+		FROM meetings m
+		LEFT JOIN meeting_action_items a ON a.meeting_id = m.id
+		WHERE m.org_id = $1
+		GROUP BY m.id
+		ORDER BY m.created_at DESC`, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]Meeting, 0)
+	for rows.Next() {
+		var m Meeting
+		var decisionsJSON []byte
+		if err := rows.Scan(&m.ID, &m.Title, &m.Summary, &decisionsJSON, &m.CreatedAt, &m.OpenItems); err != nil {
+			return nil, err
+		}
+		_ = json.Unmarshal(decisionsJSON, &m.Decisions)
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+// GetMeeting returns one meeting with its action items and transcript.
+func (s *Service) GetMeeting(ctx context.Context, orgID uuid.UUID, id uuid.UUID) (*Meeting, error) {
+	var m Meeting
+	var decisionsJSON []byte
+	err := s.pg.Pool.QueryRow(ctx, `
+		SELECT id, title, summary, decisions, transcript, created_at
+		FROM meetings WHERE id = $1 AND org_id = $2`, id, orgID).
+		Scan(&m.ID, &m.Title, &m.Summary, &decisionsJSON, &m.Transcript, &m.CreatedAt)
+	if err != nil {
+		return nil, ErrMeetingNotFound
+	}
+	_ = json.Unmarshal(decisionsJSON, &m.Decisions)
+
+	rows, err := s.pg.Pool.Query(ctx, `
+		SELECT id, text, owner, status FROM meeting_action_items
+		WHERE meeting_id = $1 ORDER BY created_at`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	m.ActionItems = make([]ActionItem, 0)
+	for rows.Next() {
+		var a ActionItem
+		var owner *string
+		if err := rows.Scan(&a.ID, &a.Text, &owner, &a.Status); err != nil {
+			return nil, err
+		}
+		if owner != nil {
+			a.Owner = *owner
+		}
+		m.ActionItems = append(m.ActionItems, a)
+	}
+	return &m, nil
+}
+
+// SetActionItemStatus toggles an action item open/done, org-scoped.
+func (s *Service) SetActionItemStatus(ctx context.Context, orgID, itemID uuid.UUID, status string) error {
+	if status != "open" && status != "done" {
+		return errors.New("status must be open or done")
+	}
+	ct, err := s.pg.Pool.Exec(ctx, `
+		UPDATE meeting_action_items SET status = $1
+		WHERE id = $2 AND org_id = $3`, status, itemID, orgID)
+	if err != nil {
+		return err
+	}
+	if ct.RowsAffected() == 0 {
+		return ErrMeetingNotFound
+	}
+	return nil
+}

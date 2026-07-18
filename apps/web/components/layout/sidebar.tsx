@@ -27,7 +27,8 @@ import {
   Workflow,
   Zap,
   Globe,
-  LayoutGrid
+  LayoutGrid,
+  ClipboardList
 } from "lucide-react";
 import { getStoredUser } from "@/lib/auth";
 import { useTheme } from "@/components/providers/theme-provider";
@@ -75,6 +76,7 @@ export const Sidebar: React.FC = () => {
         { label: "Timeline", href: "/timeline", icon: History },
         { label: "Documents", href: "/documents", icon: FileText },
         { label: "Capture", href: "/capture", icon: Globe },
+        { label: "Meetings", href: "/meetings", icon: ClipboardList },
         { label: "Memory", href: "/memory", icon: Brain },
         { label: "Portability", href: "/knowledge", icon: Share2 },
       ],

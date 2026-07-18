@@ -24,6 +24,7 @@ import (
 	"company-brain/api/internal/apidocs"
 	appGraph "company-brain/api/internal/application/graph"
 	appHygiene "company-brain/api/internal/application/hygiene"
+	meetingsApp "company-brain/api/internal/application/meetings"
 	"company-brain/api/internal/application/platform"
 	"company-brain/api/internal/application/portability"
 	"company-brain/api/internal/application/search"
@@ -277,6 +278,15 @@ func Run() {
 	)
 	aiPipeline.SetCaptureService(captureSvc)
 	captureHandler := dochttp.NewCaptureHandler(captureSvc)
+
+	// Meeting minutes (PE Phase E): transcript -> LLM minutes (summary, decisions,
+	// action items). Reuses the generation provider and the text ingestor; audio
+	// uploads reuse the same transcriber the capture pipeline uses (when wired).
+	meetingSvc := meetingsApp.NewService(container.PG, modelProvider, services.NewConnectorContentSink(ingestionSvc))
+	if transcriber != nil {
+		meetingSvc.SetTranscriber(transcriber)
+	}
+	meetingHandler := dochttp.NewMeetingHandler(meetingSvc)
 
 	// 12. Initialize HTTP Handlers
 	documentHandler := dochttp.NewDocumentHandler(
@@ -718,6 +728,18 @@ func Run() {
 				r.Post("/export", portabilityHandler.Export)
 				r.Post("/import", portabilityHandler.Import)
 				r.Post("/share", portabilityHandler.Share)
+			})
+		})
+
+		// Meeting minutes — create from a transcript or an audio upload, list,
+		// read, and tick off action items.
+		r.Group(func(r chi.Router) {
+			r.Use(authMiddleware.Authenticate)
+			r.Route("/meetings", func(r chi.Router) {
+				r.Get("/", meetingHandler.ListMeetings)
+				r.Post("/", meetingHandler.CreateMeeting)
+				r.Get("/{id}", meetingHandler.GetMeeting)
+				r.Patch("/{id}/action-items/{itemID}", meetingHandler.UpdateActionItem)
 			})
 		})
 
