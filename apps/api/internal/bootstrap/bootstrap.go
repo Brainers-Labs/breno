@@ -502,9 +502,23 @@ func Run() {
 	mcpTools.RegisterEventsTools(mcpReg)
 	mcpPrompts.RegisterPrompts(mcpReg)
 	mcpResources.RegisterResources(mcpReg)
+	// Real, org-scoped knowledge tools — the only tools the external endpoint's
+	// scope allow-list exposes (the registrations above are internal demos).
+	mcpTools.RegisterKnowledgeTools(mcpReg, mcpTools.KnowledgeDeps{
+		Docs:        repos.DocRepo,
+		Evidence:    repos.EvRepo,
+		Analysis:    repos.AIAnalysisRepo,
+		Answer:      answerSvc,
+		Portability: portabilitySvc,
+	})
 
 	mcpSrv := mcpServer.NewServer(mcpReg, log)
 	mcpSSETransport := mcpTransport.NewSSETransport(mcpSrv)
+	// External AI access (PE Phase D): long-lived scoped tokens + a stateless
+	// HTTP JSON-RPC endpoint outside the session-JWT middleware.
+	mcpTokenSvc := platform.NewMCPTokenService(container.PG)
+	mcpTokenHandler := dochttp.NewMCPTokenHandler(mcpTokenSvc)
+	mcpExternalTransport := mcpTransport.NewExternalTransport(mcpSrv, mcpTokenSvc)
 
 	// Initialize Plugin and Extension Subsystem
 	pluginMgr := manager.NewPluginManager(log)
@@ -739,8 +753,18 @@ func Run() {
 			r.Use(authMiddleware.Authenticate)
 			r.Route("/mcp", func(r chi.Router) {
 				mcpSSETransport.RegisterRoutes(r)
+				// External-access token management (session-authenticated: the
+				// owner mints/revokes tokens from the app, not with a token).
+				r.Get("/tokens", mcpTokenHandler.ListTokens)
+				r.Post("/tokens", mcpTokenHandler.CreateToken)
+				r.Delete("/tokens/{id}", mcpTokenHandler.RevokeToken)
 			})
 		})
+
+		// The external MCP endpoint authenticates with its own bearer tokens
+		// (sirmx_mcp_*), so it deliberately sits OUTSIDE the session middleware.
+		r.Post("/mcp/external", mcpExternalTransport.HandlePost)
+		r.Get("/mcp/external", mcpExternalTransport.HandleGet)
 
 		// Agent Runtime
 		r.Group(func(r chi.Router) {

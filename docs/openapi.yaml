@@ -193,6 +193,39 @@ paths:
       responses:
         "200": { description: Per-document import results }
         "400": { description: Empty or invalid bundle }
+  /mcp/tokens:
+    get:
+      tags: [mcp]
+      summary: List the caller's external MCP access tokens (redacted)
+      responses:
+        "200": { description: Token list without raw values }
+    post:
+      tags: [mcp]
+      summary: Create an external MCP access token (raw value returned once)
+      responses:
+        "201": { description: "Token created; response includes the raw token exactly once" }
+        "400": { description: Name and at least one valid scope required }
+  /mcp/tokens/{id}:
+    delete:
+      tags: [mcp]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Revoke an external MCP access token
+      responses:
+        "200": { description: Revoked }
+        "404": { description: Not found }
+  /mcp/external:
+    post:
+      tags: [mcp]
+      security: []
+      summary: External MCP endpoint (JSON-RPC over HTTP, Bearer sirmx_mcp token)
+      description: >-
+        Stateless MCP transport for external AI clients. Authenticates with a
+        long-lived scoped token, not the session JWT; scoped sessions only see
+        the real knowledge tools their scopes grant.
+      responses:
+        "200": { description: JSON-RPC response }
+        "401": { description: "Missing, invalid, revoked, or expired token" }
+
   /knowledge/share:
     post:
       tags: [knowledge]
