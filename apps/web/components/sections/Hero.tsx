@@ -217,18 +217,17 @@ export function Hero() {
       onMouseLeave={handleMouseLeave}
       className="relative overflow-hidden"
     >
-      <motion.div
-        className="absolute inset-0 bg-cover bg-center"
-        style={{
-          backgroundImage: "url(/hero.jpg)",
-          x: springBgX,
-          y: springBgY,
-        }}
-        initial={{ scale: 1.1 }}
-        animate={{ scale: 1 }}
-        transition={{ duration: 20, ease: "easeOut" }}
-      />
-      <div className="absolute inset-0 bg-gradient-to-b from-holo/92 via-holo/88 to-holo/92" />
+      {/* Arvix gradient backdrop (replaces the old hero.jpg photo) */}
+      <div className="absolute inset-0 bg-space" />
+      <motion.div aria-hidden className="absolute inset-0" style={{ x: springBgX, y: springBgY }}>
+        {/* primary brand glow */}
+        <div className="absolute left-1/2 top-[-12%] h-[72vh] w-[115vw] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,rgba(138,92,246,0.30),rgba(99,102,241,0.14),transparent)] blur-3xl" />
+        {/* offset electric-blue glow */}
+        <div className="absolute right-[-8%] top-[22%] h-[52vh] w-[52vw] rounded-full bg-[radial-gradient(closest-side,rgba(61,155,255,0.20),transparent)] blur-3xl" />
+      </motion.div>
+      {/* fine mesh grid, masked toward the top */}
+      <div className="absolute inset-0 opacity-[0.35] [mask-image:radial-gradient(80%_60%_at_50%_28%,#000,transparent)] bg-[linear-gradient(to_right,rgba(255,255,255,0.04)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.04)_1px,transparent_1px)] bg-[size:56px_56px]" />
+      <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-space" />
       <div className="relative mx-auto flex min-h-svh max-w-7xl flex-col lg:flex-row items-center justify-center lg:justify-between px-6 pb-12 pt-28 lg:px-10 gap-8">
         {/* Left column (Narrative) */}
         <motion.div style={{ y: textY }} className="relative z-10 max-w-2xl lg:pr-16 flex-1 w-full">
@@ -239,7 +238,7 @@ export function Hero() {
             className="inline-block border-b border-white/10 pb-2 mb-6"
           >
             <span className="text-[10px] font-bold uppercase tracking-[0.25em] text-[#a9c2ff]/90">
-              THE DIGITAL SECOND BRAIN FOR YOUR COMPANY
+              THE OPERATING SYSTEM FOR HUMAN INTELLIGENCE
             </span>
           </motion.div>
 
@@ -253,7 +252,7 @@ export function Hero() {
                 variants={lineVariants}
                 transition={{ duration: 1.1, delay: 1.85, ease: EASE }}
               >
-                Your Company&apos;s Memory.
+                Your second brain.
               </motion.span>
             </span>
             <span className="relative block overflow-hidden mt-1 sm:mt-2">
@@ -275,7 +274,7 @@ export function Hero() {
             transition={{ duration: 1.1, delay: 2.25, ease: EASE }}
             className="mt-8 max-w-sm text-[15px] leading-relaxed text-white/50"
           >
-            Arvix connects all your files, chats, and messages into one shared digital brain. It remembers everything, answers questions instantly, and helps your team work together.
+            Arvix captures everything you read, hear, and decide — for a single mind or an entire organization — then connects it into one living intelligence you can ask, reason with, and act on.
           </motion.p>
 
           {/* Magnetic CTAs */}

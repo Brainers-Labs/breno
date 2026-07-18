@@ -7,16 +7,12 @@ import { Reveal } from "../ui/Reveal";
 export function ClosingCTA() {
   return (
     <section id="cta" className="relative overflow-hidden py-32 sm:py-44">
-      {/* full-section background image */}
-      <div
-        className="absolute inset-0 bg-cover bg-center opacity-[0.12]"
-        style={{ backgroundImage: "url('/cta-bg.jpg')" }}
-      />
-
+      {/* Arvix gradient backdrop (replaces the old cta-bg.jpg photo) */}
+      <div className="absolute inset-0 bg-space" />
+      <div className="pointer-events-none absolute left-1/2 top-1/2 h-[560px] w-[900px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(closest-side,rgba(138,92,246,0.22),rgba(99,102,241,0.12),transparent)] blur-3xl" />
       {/* ambient page glow */}
       <div className="pointer-events-none absolute left-[-15%] top-1/2 h-[500px] w-[500px] -translate-y-1/2 rounded-full bg-violet/10 blur-[140px]" />
-
-      <div className="pointer-events-none absolute right-[-10%] top-1/2 h-[500px] w-[500px] -translate-y-1/2 rounded-full bg-accent/10 blur-[140px]" />
+      <div className="pointer-events-none absolute right-[-10%] top-1/2 h-[500px] w-[500px] -translate-y-1/2 rounded-full bg-neon/10 blur-[140px]" />
 
       <div className="mx-auto max-w-7xl px-6 lg:px-10">
         <motion.div
