@@ -2,7 +2,8 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
+import { Menu, X } from "lucide-react";
 import { Logo } from "./Logo";
 import { GradientButton } from "../primitives";
 import { ease } from "@/lib/landing/motion";
@@ -16,6 +17,7 @@ const LINKS = [
 
 export function NavbarV2() {
   const [scrolled, setScrolled] = useState(false);
+  const [open, setOpen] = useState(false);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12);
@@ -64,8 +66,49 @@ export function NavbarV2() {
           <GradientButton href="/register" className="!px-5 !py-2.5">
             Get started
           </GradientButton>
+          <button
+            type="button"
+            aria-label={open ? "Close menu" : "Open menu"}
+            onClick={() => setOpen((v) => !v)}
+            className="flex h-9 w-9 items-center justify-center rounded-lg text-av-fog md:hidden"
+          >
+            {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </button>
         </div>
       </div>
+
+      {/* Mobile menu */}
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.25, ease }}
+            className="mx-4 mt-2 rounded-2xl border border-white/[0.08] bg-av-canvas/90 p-4 backdrop-blur-xl md:hidden"
+          >
+            <nav className="flex flex-col">
+              {LINKS.map((l) => (
+                <Link
+                  key={l.href}
+                  href={l.href}
+                  onClick={() => setOpen(false)}
+                  className="rounded-lg px-3 py-3 text-sm font-medium text-av-mist transition-colors hover:bg-white/[0.04] hover:text-av-fog"
+                >
+                  {l.label}
+                </Link>
+              ))}
+              <Link
+                href="/login"
+                onClick={() => setOpen(false)}
+                className="rounded-lg px-3 py-3 text-sm font-medium text-av-mist transition-colors hover:bg-white/[0.04] hover:text-av-fog"
+              >
+                Sign in
+              </Link>
+            </nav>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </motion.header>
   );
 }
