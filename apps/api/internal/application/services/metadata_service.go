@@ -1,6 +1,8 @@
 package services
 
 import (
+	"strings"
+
 	"company-brain/api/internal/application/sources"
 	"company-brain/api/internal/infrastructure/extractor"
 )
@@ -34,6 +36,15 @@ func (s *MetadataService) Build(req *sources.AcquisitionRequest, storagePath, ha
 	title := req.Filename
 	if t, ok := extracted.Metadata["title"]; ok && t != "" {
 		title = t
+	} else {
+		// Fall back to the filename, but drop a plain-text extension so an
+		// imported/shared bundle document reads "Charter", not "Charter.md".
+		for _, ext := range []string{".md", ".markdown", ".txt"} {
+			if strings.HasSuffix(strings.ToLower(title), ext) {
+				title = title[:len(title)-len(ext)]
+				break
+			}
+		}
 	}
 
 	return DocumentMetadata{

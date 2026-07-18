@@ -25,6 +25,7 @@ import (
 	appGraph "company-brain/api/internal/application/graph"
 	appHygiene "company-brain/api/internal/application/hygiene"
 	"company-brain/api/internal/application/platform"
+	"company-brain/api/internal/application/portability"
 	"company-brain/api/internal/application/search"
 	"company-brain/api/internal/application/services"
 	appSpaces "company-brain/api/internal/application/spaces"
@@ -377,9 +378,19 @@ func Run() {
 	idempotency := middleware.NewIdempotency(container.Redis)
 
 	invitationSvc := platform.NewInvitationService(container.PG)
+	portabilitySvc := portability.NewService(
+		container.PG,
+		repos.DocRepo,
+		repos.EvRepo,
+		repos.AIEntityRepo,
+		repos.AIRelationRepo,
+		repos.AIAnalysisRepo,
+		services.NewConnectorContentSink(ingestionSvc),
+	)
 
 	authHandler := dochttp.NewAuthHandler(authSvc)
 	invitationHandler := dochttp.NewInvitationHandler(invitationSvc)
+	portabilityHandler := dochttp.NewPortabilityHandler(portabilitySvc)
 	adminHandler := dochttp.NewAdminHandler(userSvc, providerSvc, settingsSvc, auditSvc)
 	// Runtime AI credential manager: lets the Settings AI panel apply a key to
 	// the live generation + embedding providers (no restart) and validate keys.
@@ -682,6 +693,17 @@ func Run() {
 				r.Get("/{token}", invitationHandler.PreviewInvitation)
 				r.Post("/{token}/accept", invitationHandler.AcceptInvitation)
 				r.Post("/{token}/request", invitationHandler.RequestToJoin)
+			})
+		})
+
+		// Knowledge portability — export the org's knowledge to a bundle, import a
+		// bundle back, or share documents into another org the caller belongs to.
+		r.Group(func(r chi.Router) {
+			r.Use(authMiddleware.Authenticate)
+			r.Route("/knowledge", func(r chi.Router) {
+				r.Post("/export", portabilityHandler.Export)
+				r.Post("/import", portabilityHandler.Import)
+				r.Post("/share", portabilityHandler.Share)
 			})
 		})
 

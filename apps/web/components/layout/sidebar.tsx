@@ -76,6 +76,7 @@ export const Sidebar: React.FC = () => {
         { label: "Documents", href: "/documents", icon: FileText },
         { label: "Capture", href: "/capture", icon: Globe },
         { label: "Memory", href: "/memory", icon: Brain },
+        { label: "Portability", href: "/knowledge", icon: Share2 },
       ],
     },
     {
