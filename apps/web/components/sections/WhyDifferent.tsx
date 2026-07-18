@@ -87,7 +87,7 @@ export function WhyDifferent() {
         <SectionHeading
           eyebrow="Why we are different"
           title="Not just another chatbot."
-          subtitle="Built from the ground up as a complete shared memory and intelligence layer for your whole company."
+          subtitle="Built from the ground up as a complete memory and intelligence layer — for a single mind or an entire organization."
         />
 
         <div className="mt-16 w-full overflow-x-auto pb-4 -mx-6 px-6 md:mx-0 md:px-0 scrollbar-none">

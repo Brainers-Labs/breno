@@ -10,7 +10,7 @@ export function Solution() {
         <SectionHeading
           eyebrow="The Solution"
           title="Introducing Arvix."
-          subtitle="Instead of disconnected islands... everything connects into a single corporate intelligence layer."
+          subtitle="Instead of disconnected islands... everything connects into one living intelligence — for a single mind or a whole organization."
           align="right"
         />
 

@@ -37,7 +37,7 @@ const SOLUTION_STEPS = [
   {
     number: "05",
     title: "Safe and Private",
-    description: "Only people with the right permission can see private files. Your company's information stays safe and protected.",
+    description: "Only people with the right permission can see private files. Your information stays safe and protected — for you and your team.",
     icon: Shield,
   },
 ];
@@ -203,7 +203,7 @@ export function Problem() {
             transition={{ duration: 0.9, delay: 0.8, ease: EASE }}
             className="mt-5 max-w-lg text-balance text-base leading-relaxed text-black/50 sm:text-lg"
           >
-            Every app holds a different piece of the story. They don&apos;t talk to each other — making it hard for your team to find simple answers.
+            Every app holds a different piece of the story. They don&apos;t talk to each other — making it hard to find a simple answer — whether you work alone or with a whole team.
           </motion.p>
         </motion.div>
 

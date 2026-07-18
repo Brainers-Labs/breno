@@ -21,10 +21,8 @@ export const metadata: Metadata = {
   title: "Arvix — The Operating System for Human Intelligence",
   description: "Arvix is your second brain — an Intelligence OS that captures, connects, and activates knowledge for individuals, teams, and organizations.",
   icons: {
-    icon: [
-      { url: "/favicon-light.png", media: "(prefers-color-scheme: light)" },
-      { url: "/favicon-dark.png", media: "(prefers-color-scheme: dark)" },
-    ],
+    icon: "/favicon.png",
+    apple: "/apple-touch-icon.png",
   },
 };
 

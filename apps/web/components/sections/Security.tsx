@@ -29,13 +29,13 @@ const PILLARS = [
   {
     icon: Server,
     title: "Your own space",
-    body: "Your company's brain is completely private and separated from everyone else.",
+    body: "Your knowledge is completely private and isolated from everyone else — whether it's yours or your organization's.",
     color: "#18c964",
   },
   {
     icon: Fingerprint,
     title: "Secure sign-in",
-    body: "Log in securely using the system your company already uses.",
+    body: "Log in securely with SSO, or bring your own — the way you already sign in.",
     color: "#f5a524",
   },
   {

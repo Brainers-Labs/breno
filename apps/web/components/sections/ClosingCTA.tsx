@@ -92,19 +92,17 @@ export function ClosingCTA() {
 
             <Reveal delay={0.1}>
               <h2 className="mt-8 text-balance text-5xl font-semibold leading-[1.05] tracking-tight sm:text-6xl">
-                Turn your organization into
+                Give your knowledge
                 <br />
-                <span className="gradient-text"> an intelligent enterprise.</span>
+                <span className="gradient-text"> a mind of its own.</span>
               </h2>
             </Reveal>
 
             <Reveal delay={0.2}>
               <p className="mx-auto mt-8 max-w-3xl text-lg leading-relaxed text-text-secondary">
-                See Arvix working on your own
-                documents, policies, and knowledge.
-                A 30-minute demo is all it takes to
-                understand what your organization has
-                been missing.
+                Start free as an individual, scale to your whole
+                organization. See Arvix working on your own
+                knowledge — and discover what you've been missing.
               </p>
             </Reveal>
 

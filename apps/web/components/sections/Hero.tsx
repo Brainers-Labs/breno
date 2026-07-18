@@ -340,7 +340,7 @@ export function Hero() {
               icon={<BarChart3 size={16} />}
               tag="Modeled impact"
               value="-75%"
-              label="Avg. time searching, saving 2.3h per employee weekly."
+              label="Less time hunting for what you already know."
               className="absolute z-20 pointer-events-auto right-[5%] bottom-[19%] hidden sm:flex"
               delay={2.7}
               scrollTransform={card2Y}

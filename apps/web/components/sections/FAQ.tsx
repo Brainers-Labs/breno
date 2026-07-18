@@ -22,7 +22,7 @@ const FAQS = [
   {
     category: "general" as FAQCategory,
     q: "Does Arvix replace ChatGPT?",
-    a: "No. Arvix is an enterprise intelligence operating system — it connects to your organization's data and provides answers grounded in your documents, policies, and conversations. ChatGPT is a general-purpose chatbot. They serve different purposes, and Arvix can actually be used alongside LLMs like GPT.",
+    a: "No. Arvix is an Intelligence Operating System — a second brain for one person or a whole organization. It connects to your data and provides answers grounded in your documents, policies, and conversations. ChatGPT is a general-purpose chatbot. They serve different purposes, and Arvix can actually be used alongside LLMs like GPT.",
   },
   {
     category: "general" as FAQCategory,

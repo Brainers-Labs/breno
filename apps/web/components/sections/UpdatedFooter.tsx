@@ -62,8 +62,8 @@ export function UpdatedFooter() {
               <Logo size={34} wordmarkClassName="text-2xl" />
             </div>
             <p className="mt-4 max-w-xs text-sm leading-relaxed text-text-muted">
-              The AI operating system that turns everything your company knows
-              into answers your teams can trust.
+              The operating system for human intelligence — turning everything you and
+              your organization know into answers you can trust.
             </p>
           </div>
 
