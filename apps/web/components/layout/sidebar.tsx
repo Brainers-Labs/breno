@@ -31,6 +31,7 @@ import {
 } from "lucide-react";
 import { getStoredUser } from "@/lib/auth";
 import { useTheme } from "@/components/providers/theme-provider";
+import { OrgSwitcher } from "@/components/layout/org-switcher";
 
 export const Sidebar: React.FC = () => {
   const pathname = usePathname();
@@ -58,13 +59,13 @@ export const Sidebar: React.FC = () => {
   const navGroups: { title: string; items: { label: string; href: string; icon: typeof Activity }[] }[] = [
     {
       title: "Overview",
-      // A personal brain opens on what you saved; an organization opens on its
-      // ingestion dashboard. The dashboard stays reachable for both.
+      // A personal brain has no dashboard: the dashboard is an organization
+      // operations view (team activity, decision queue, ingestion hub) that is
+      // meaningless for a single mind. Cards — what you saved — is the personal
+      // home. Organizations open on the dashboard. The middleware enforces this
+      // too, so /dashboard is unreachable in a personal session.
       items: isPersonal
-        ? [
-            { label: "Cards", href: "/cards", icon: LayoutGrid },
-            { label: "Dashboard", href: "/dashboard", icon: Activity },
-          ]
+        ? [{ label: "Cards", href: "/cards", icon: LayoutGrid }]
         : [{ label: "Dashboard", href: "/dashboard", icon: Activity }],
     },
     {
@@ -134,6 +135,11 @@ export const Sidebar: React.FC = () => {
               </span>
             </div>
           )}
+        </div>
+
+        {/* Organization switcher — lists every org the user belongs to. */}
+        <div className="mb-4">
+          <OrgSwitcher collapsed={collapsed} />
         </div>
 
         {/* Grouped navigation */}

@@ -108,6 +108,28 @@ paths:
       responses:
         "200": { description: Logged out }
 
+  /auth/switch-org:
+    post:
+      tags: [auth]
+      summary: Switch the active organization
+      description: Re-issues the session for another organization the caller belongs to.
+      responses:
+        "200": { description: New session for the target org }
+        "403": { description: Caller is not a member of the target org }
+
+  /organizations:
+    get:
+      tags: [organizations]
+      summary: List the organizations the caller belongs to
+      responses:
+        "200": { description: Membership list with per-org role and active flag }
+    post:
+      tags: [organizations]
+      summary: Create a new organization and switch into it as Admin
+      responses:
+        "201": { description: New session for the created org }
+        "400": { description: Organization name is required }
+
   /scim/v2/Users:
     get:
       tags: [scim]
