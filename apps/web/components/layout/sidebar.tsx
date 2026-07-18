@@ -59,13 +59,13 @@ export const Sidebar: React.FC = () => {
   const navGroups: { title: string; items: { label: string; href: string; icon: typeof Activity }[] }[] = [
     {
       title: "Overview",
-      // A personal brain opens on what you saved; an organization opens on its
-      // ingestion dashboard. The dashboard stays reachable for both.
+      // A personal brain has no dashboard: the dashboard is an organization
+      // operations view (team activity, decision queue, ingestion hub) that is
+      // meaningless for a single mind. Cards — what you saved — is the personal
+      // home. Organizations open on the dashboard. The middleware enforces this
+      // too, so /dashboard is unreachable in a personal session.
       items: isPersonal
-        ? [
-            { label: "Cards", href: "/cards", icon: LayoutGrid },
-            { label: "Dashboard", href: "/dashboard", icon: Activity },
-          ]
+        ? [{ label: "Cards", href: "/cards", icon: LayoutGrid }]
         : [{ label: "Dashboard", href: "/dashboard", icon: Activity }],
     },
     {

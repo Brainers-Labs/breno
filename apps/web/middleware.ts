@@ -44,7 +44,15 @@ export function middleware(request: NextRequest) {
   }
 
   if (token && !isPublic) {
-    const isPersonalGatedPath = pathname.startsWith("/governance") || pathname.startsWith("/admin") || pathname.startsWith("/trust");
+    // A personal session has no dashboard — it is an organization operations
+    // surface. Bounce it (and the org-only admin/trust/governance areas) home to
+    // /cards, so a bookmark or typed URL can't reach a surface that doesn't apply.
+    const isPersonalGatedPath =
+      pathname === "/dashboard" ||
+      pathname.startsWith("/dashboard/") ||
+      pathname.startsWith("/governance") ||
+      pathname.startsWith("/admin") ||
+      pathname.startsWith("/trust");
     if (sirmxEdition === "personal" && isPersonalGatedPath) {
       return NextResponse.redirect(new URL(home, request.url));
     }
