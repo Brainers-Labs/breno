@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 
 const PUBLIC_ROUTES = [
   "/",
+  "/preview",
   "/login",
   "/register",
   "/forgot-password",

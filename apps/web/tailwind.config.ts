@@ -76,6 +76,24 @@ const config: Config = {
         neon: "#35d6ff",
         holo: "#050505",
         "holo-card": "#0d0d0d",
+        // Arvix brand system (from the official brand board; source of truth for
+        // the new landing). Additive namespace so nothing existing shifts.
+        "av-canvas": "#0A0A0F",
+        "av-surface": "#11131A",
+        "av-surface-2": "#1B1E29",
+        "av-line": "#22252F",
+        "av-white": "#FFFFFF",
+        "av-fog": "#F5F6FA",
+        "av-mist": "#A6ADBB",
+        "av-faint": "#6B7180",
+        "av-grad-1": "#8A5CF6",
+        "av-grad-2": "#6366F1",
+        "av-grad-3": "#3D9BFF",
+        "av-violet": "#A78BFA",
+        "av-pink": "#FF6BDB",
+        "av-cyan": "#22D3EE",
+        "av-emerald": "#34D399",
+        "av-amber": "#FBBF24",
       },
       fontFamily: {
         sans: ["var(--font-geist-sans)", "ui-sans-serif", "system-ui", "sans-serif"],
@@ -83,6 +101,9 @@ const config: Config = {
         display: ["var(--font-dm-sans)", "var(--font-geist-sans)", "ui-sans-serif", "system-ui", "sans-serif"],
         eightgon: ["Eightgon", "sans-serif"],
         "space-grotesk": ["var(--font-space-grotesk)", "sans-serif"],
+        // Arvix landing faces: Satoshi for display, Inter for body.
+        satoshi: ["var(--font-satoshi)", "ui-sans-serif", "system-ui", "sans-serif"],
+        "av-body": ["var(--font-inter)", "ui-sans-serif", "system-ui", "sans-serif"],
       },
       borderRadius: {
         lg: "20px",  // Large card components
@@ -124,6 +145,10 @@ const config: Config = {
       backgroundImage: {
         "brand-gradient": "linear-gradient(135deg, #2563EB 0%, #7C3AED 100%)",
         "brand-soft": "linear-gradient(135deg, #EFF6FF 0%, #F5F3FF 100%)",
+        // Arvix primary gradient (135°) — logomark, key CTAs, accent text.
+        "av-gradient": "linear-gradient(135deg, #8A5CF6 0%, #6366F1 50%, #3D9BFF 100%)",
+        // Ambient hero glow — a soft radial of the same hues, used sparingly.
+        "av-glow": "radial-gradient(60% 60% at 50% 40%, rgba(138,92,246,0.25) 0%, rgba(99,102,241,0.12) 40%, rgba(10,10,15,0) 75%)",
       },
       keyframes: {
         "fade-up": {

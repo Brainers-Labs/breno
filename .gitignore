@@ -136,3 +136,6 @@ sample/
 
 # Local-only compose overrides (host port clashes, dev tweaks) — never committed
 docker-compose.override.yml
+
+# Local-only brand/design assets in repo root (do not track)
+/color scheme.png
