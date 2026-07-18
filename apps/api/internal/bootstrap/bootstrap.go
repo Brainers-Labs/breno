@@ -376,7 +376,10 @@ func Run() {
 	rateLimiter := middleware.NewRateLimiter(container.Redis, log)
 	idempotency := middleware.NewIdempotency(container.Redis)
 
+	invitationSvc := platform.NewInvitationService(container.PG)
+
 	authHandler := dochttp.NewAuthHandler(authSvc)
+	invitationHandler := dochttp.NewInvitationHandler(invitationSvc)
 	adminHandler := dochttp.NewAdminHandler(userSvc, providerSvc, settingsSvc, auditSvc)
 	// Runtime AI credential manager: lets the Settings AI panel apply a key to
 	// the live generation + embedding providers (no restart) and validate keys.
@@ -657,6 +660,28 @@ func Run() {
 			r.Route("/organizations", func(r chi.Router) {
 				r.Get("/", authHandler.ListOrganizations)
 				r.Post("/", authHandler.CreateOrganization)
+				// Invitation management is org-admin only (users RBAC). List is
+				// read; create/approve/revoke are writes.
+				r.With(authMiddleware.RequirePermission("users", "read")).
+					Get("/invitations", invitationHandler.ListInvitations)
+				r.Group(func(r chi.Router) {
+					r.Use(authMiddleware.RequirePermission("users", "write"))
+					r.Post("/invitations", invitationHandler.CreateInvitation)
+					r.Post("/invitations/{id}/approve", invitationHandler.ApproveRequest)
+					r.Delete("/invitations/{id}", invitationHandler.RevokeInvitation)
+				})
+			})
+		})
+
+		// Invitation acceptance by token — any authenticated user. The token, not
+		// the session's org, identifies the target org (accepting/joining is
+		// inherently cross-org), so these are not org-scoped by the session.
+		r.Group(func(r chi.Router) {
+			r.Use(authMiddleware.Authenticate)
+			r.Route("/invitations", func(r chi.Router) {
+				r.Get("/{token}", invitationHandler.PreviewInvitation)
+				r.Post("/{token}/accept", invitationHandler.AcceptInvitation)
+				r.Post("/{token}/request", invitationHandler.RequestToJoin)
 			})
 		})
 

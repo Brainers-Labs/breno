@@ -16,6 +16,8 @@ security:
 tags:
   - name: health
   - name: auth
+  - name: organizations
+  - name: invitations
   - name: scim
   - name: documents
   - name: processing
@@ -129,6 +131,52 @@ paths:
       responses:
         "201": { description: New session for the created org }
         "400": { description: Organization name is required }
+
+  /organizations/invitations:
+    get:
+      tags: [organizations]
+      summary: List outstanding invitations and join requests (admin)
+      responses:
+        "200": { description: Pending invites + link-join requests for the org }
+    post:
+      tags: [organizations]
+      summary: Create an email or link invitation (admin)
+      responses:
+        "201": { description: Invitation created (link invites return a token) }
+        "409": { description: Address is already a member }
+  /organizations/invitations/{id}/approve:
+    post:
+      tags: [organizations]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Approve a link-invite join request into a membership (admin)
+      responses:
+        "200": { description: Approved }
+        "404": { description: No such pending request }
+
+  /invitations/{token}:
+    get:
+      tags: [invitations]
+      parameters: [{ name: token, in: path, required: true, schema: { type: string } }]
+      summary: Preview the org and role behind an invitation token
+      responses:
+        "200": { description: "Org name, role, type" }
+        "404": { description: "Unknown, expired, or resolved" }
+  /invitations/{token}/accept:
+    post:
+      tags: [invitations]
+      parameters: [{ name: token, in: path, required: true, schema: { type: string } }]
+      summary: Accept an email invitation as its addressee
+      responses:
+        "200": { description: Joined the organization }
+        "403": { description: Signed-in email does not match the invitation }
+  /invitations/{token}/request:
+    post:
+      tags: [invitations]
+      parameters: [{ name: token, in: path, required: true, schema: { type: string } }]
+      summary: Request to join via a link invitation (awaits admin approval)
+      responses:
+        "200": { description: Join requested }
+        "409": { description: Already a member }
 
   /scim/v2/Users:
     get:
