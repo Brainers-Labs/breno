@@ -64,16 +64,16 @@ const config: Config = {
         "ink-075": "#EFEFEF",
         "paper-0": "#FFFFFF",
         // Landing page monochrome tokens
-        space: "#05070a",
-        ink: "#0b1020",
-        violet: "#7c5cfc",
+        space: "#0A0A0F",
+        ink: "#11131A",
+        violet: "#8A5CF6",
         "text-primary": "#ffffff",
         "text-secondary": "#b8c2d1",
         "text-muted": "#7a8797",
         edge: "rgba(255, 255, 255, 0.08)",
         "edge-strong": "rgba(255, 255, 255, 0.14)",
-        electric: "#3d7bff",
-        neon: "#35d6ff",
+        electric: "#6366F1",
+        neon: "#3D9BFF",
         holo: "#050505",
         "holo-card": "#0d0d0d",
         // Arvix brand system (from the official brand board; source of truth for
@@ -98,7 +98,7 @@ const config: Config = {
       fontFamily: {
         sans: ["var(--font-geist-sans)", "ui-sans-serif", "system-ui", "sans-serif"],
         mono: ["var(--font-geist-mono)", "ui-monospace", "monospace"],
-        display: ["var(--font-dm-sans)", "var(--font-geist-sans)", "ui-sans-serif", "system-ui", "sans-serif"],
+        display: ["var(--font-satoshi)", "var(--font-dm-sans)", "ui-sans-serif", "system-ui", "sans-serif"],
         eightgon: ["Eightgon", "sans-serif"],
         "space-grotesk": ["var(--font-space-grotesk)", "sans-serif"],
         // Arvix landing faces: Satoshi for display, Inter for body.

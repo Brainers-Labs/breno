@@ -43,7 +43,7 @@ export function Integrations() {
       <SectionHeading
         eyebrow="Integrations"
         title="It already speaks to your tools."
-        subtitle="sirmX connects to the systems your teams live in — no migration, no new habits, nothing to move."
+        subtitle="Arvix connects to the systems your teams live in — no migration, no new habits, nothing to move."
       />
 
       <Reveal className="mt-16" y={40}>
@@ -67,7 +67,7 @@ export function Integrations() {
             <defs>
               <linearGradient id="int-line" x1="0" y1="0" x2="1" y2="1">
                 <stop stopColor="#3B82F6" stopOpacity="0.4" />
-                <stop offset="1" stopColor="#7C5CFC" stopOpacity="0.15" />
+                <stop offset="1" stopColor="#8A5CF6" stopOpacity="0.15" />
               </linearGradient>
             </defs>
           </svg>

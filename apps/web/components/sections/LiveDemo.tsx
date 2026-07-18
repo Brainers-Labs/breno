@@ -208,7 +208,7 @@ function BrowserChrome() {
 
         <div>
           <h3 className="font-semibold text-white">
-            sirmX
+            Arvix
           </h3>
           <p className="text-xs tracking-[0.25em] text-violet-400 uppercase">
             Knowledge OS

@@ -4,8 +4,8 @@ import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
 
-const BLUE = new THREE.Color("#3d7bff");
-const CYAN = new THREE.Color("#35d6ff");
+const BLUE = new THREE.Color("#6366F1");
+const CYAN = new THREE.Color("#3D9BFF");
 const VIOLET = new THREE.Color("#8b7cff");
 
 const SHELL_COUNT = 1600;

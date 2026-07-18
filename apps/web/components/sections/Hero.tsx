@@ -61,7 +61,7 @@ function StatCard({
         className="group relative w-[13.5rem] sm:w-60 p-[1px] overflow-hidden rounded-2xl transition-[box-shadow] duration-500 hover:shadow-[0_0_36px_rgba(61,123,255,0.25)]"
       >
         {/* Spinning Gradient Border Layer */}
-        <div className="absolute inset-[-150%] animate-[gradient-spin_6s_linear_infinite] bg-[conic-gradient(from_0deg,transparent_30%,#3d7bff_50%,transparent_70%,#35d6ff_90%,transparent_100%)] opacity-60 group-hover:opacity-100 transition-opacity duration-500" />
+        <div className="absolute inset-[-150%] animate-[gradient-spin_6s_linear_infinite] bg-[conic-gradient(from_0deg,transparent_30%,#6366F1_50%,transparent_70%,#3D9BFF_90%,transparent_100%)] opacity-60 group-hover:opacity-100 transition-opacity duration-500" />
 
         {/* Inner Card Frame */}
         <div className="relative z-10 w-full h-full rounded-[15px] bg-[#090b10]/95 p-4 sm:p-5 backdrop-blur-xl">
@@ -77,12 +77,12 @@ function StatCard({
 
           <div className="relative z-10">
             <div className="flex items-start justify-between">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/[0.05] text-white/90 transition-colors duration-500 group-hover:border-[#3d7bff]/40 group-hover:text-[#8fd0ff]">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/[0.05] text-white/90 transition-colors duration-500 group-hover:border-[#6366F1]/40 group-hover:text-[#8fd0ff]">
                 {icon}
               </span>
               <ArrowUpRight
                 size={16}
-                className="text-white/40 transition-all duration-500 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#35d6ff]"
+                className="text-white/40 transition-all duration-500 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#3D9BFF]"
               />
             </div>
             <p className="mt-4 text-[10px] font-semibold uppercase tracking-wider text-electric/80">
@@ -275,7 +275,7 @@ export function Hero() {
             transition={{ duration: 1.1, delay: 2.25, ease: EASE }}
             className="mt-8 max-w-sm text-[15px] leading-relaxed text-white/50"
           >
-            sirmX connects all your files, chats, and messages into one shared digital brain. It remembers everything, answers questions instantly, and helps your team work together.
+            Arvix connects all your files, chats, and messages into one shared digital brain. It remembers everything, answers questions instantly, and helps your team work together.
           </motion.p>
 
           {/* Magnetic CTAs */}

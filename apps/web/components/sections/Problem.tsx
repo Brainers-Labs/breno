@@ -13,7 +13,7 @@ const SOLUTION_STEPS = [
   {
     number: "01",
     title: "One Connected Brain",
-    description: "sirmX connects all your files, chats, and messages into one place. Nothing is lost. Everything connects like dots.",
+    description: "Arvix connects all your files, chats, and messages into one place. Nothing is lost. Everything connects like dots.",
     icon: GitMerge,
   },
   {

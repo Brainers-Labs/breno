@@ -1,8 +1,8 @@
 "use client";
 
+import { Logo } from "@/components/brand/Logo";
 import { useState } from "react";
 import { GitFork, Globe, Hash, MessageCircle, ArrowRight, Check } from "lucide-react";
-import Image from "next/image";
 import { motion } from "framer-motion";
 
 const COLUMNS = [
@@ -59,8 +59,7 @@ export function UpdatedFooter() {
         <div className="lg:col-span-2 flex flex-col justify-between gap-8">
           <div>
             <div className="flex items-center h-16">
-              <img src="/web-footer-light.png" alt="sirmX Logo" className="h-full w-auto object-contain dark:hidden" />
-              <img src="/web-footer-dark.png" alt="sirmX Logo" className="h-full w-auto object-contain hidden dark:block" />
+              <Logo size={34} wordmarkClassName="text-2xl" />
             </div>
             <p className="mt-4 max-w-xs text-sm leading-relaxed text-text-muted">
               The AI operating system that turns everything your company knows
@@ -81,7 +80,7 @@ export function UpdatedFooter() {
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@company.com"
                 disabled={status === "success"}
-                className="w-full rounded-xl border border-edge bg-white/[0.03] py-2.5 pl-4 pr-11 text-xs text-white placeholder-white/30 outline-none transition-all focus:border-[#3d7bff]/50 focus:bg-white/[0.06] focus:ring-1 focus:ring-[#3d7bff]/50"
+                className="w-full rounded-xl border border-edge bg-white/[0.03] py-2.5 pl-4 pr-11 text-xs text-white placeholder-white/30 outline-none transition-all focus:border-[#6366F1]/50 focus:bg-white/[0.06] focus:ring-1 focus:ring-[#6366F1]/50"
               />
               <button
                 type="submit"
@@ -147,7 +146,7 @@ export function UpdatedFooter() {
       {/* Footer copyright & System status */}
       <div className="border-t border-edge">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-6 lg:px-10 py-6 text-xs text-text-muted sm:flex-row">
-          <p>© {new Date().getFullYear()} sirmX Labs. All rights reserved.</p>
+          <p>© {new Date().getFullYear()} Arvix Labs. All rights reserved.</p>
           <div className="flex items-center gap-2 rounded-full border border-success/20 bg-success/[0.04] px-3 py-1 text-[11px] font-medium text-success/90">
             <span className="relative flex h-1.5 w-1.5">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-success opacity-75"></span>

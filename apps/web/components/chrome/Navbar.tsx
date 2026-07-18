@@ -1,11 +1,11 @@
 "use client";
 
+import { Logo } from "@/components/brand/Logo";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion, useScroll, useMotionValueEvent, AnimatePresence } from "framer-motion";
 import { Plus, Menu, X } from "lucide-react";
 import { useState, useRef, Fragment } from "react";
-import Image from "next/image";
 
 const LINKS = [
   { label: "Product", href: "#how-it-works" },
@@ -60,8 +60,7 @@ export function Navbar() {
           aria-label="Main Navigation"
         >
           <Link href="/" className="flex items-center h-8" data-cursor="hover">
-            <img src="/web-header-light.png" alt="sirmX Logo" className="h-full w-auto object-contain dark:hidden" />
-            <img src="/web-header-dark.png" alt="sirmX Logo" className="h-full w-auto object-contain hidden dark:block" />
+            <Logo size={28} />
           </Link>
 
           {/* Desktop Nav Actions */}
@@ -80,7 +79,7 @@ export function Navbar() {
                       data-cursor="hover"
                       onMouseEnter={() => setHoveredIdx(idx)}
                       className={`relative rounded-lg px-4 py-2 text-sm font-medium transition-colors duration-300 ${
-                        isActive ? "text-[#35d6ff]" : "text-white/80 hover:text-white"
+                        isActive ? "text-[#3D9BFF]" : "text-white/80 hover:text-white"
                       }`}
                     >
                       {/* Hover sliding pill */}
@@ -147,7 +146,7 @@ export function Navbar() {
                       transition={{ delay: idx * 0.05 }}
                       onClick={() => setMobileMenuOpen(false)}
                       className={`flex items-center justify-between rounded-xl px-4 py-3 text-base font-medium transition-colors hover:bg-white/[0.05] hover:text-white ${
-                        isActive ? "text-[#35d6ff]" : "text-white/80"
+                        isActive ? "text-[#3D9BFF]" : "text-white/80"
                       }`}
                     >
                       <span>{link.label}</span>

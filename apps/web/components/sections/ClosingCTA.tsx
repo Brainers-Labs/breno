@@ -90,7 +90,7 @@ export function ClosingCTA() {
           <div className="relative z-10 mx-auto max-w-4xl text-center">
             <Reveal>
               <span className="inline-flex rounded-full border border-white/10 bg-white/[0.03] px-4 py-2 text-[11px] uppercase tracking-[0.25em] text-text-muted">
-                Ready to see sirmX in action?
+                Ready to see Arvix in action?
               </span>
             </Reveal>
 
@@ -104,7 +104,7 @@ export function ClosingCTA() {
 
             <Reveal delay={0.2}>
               <p className="mx-auto mt-8 max-w-3xl text-lg leading-relaxed text-text-secondary">
-                See sirmX working on your own
+                See Arvix working on your own
                 documents, policies, and knowledge.
                 A 30-minute demo is all it takes to
                 understand what your organization has

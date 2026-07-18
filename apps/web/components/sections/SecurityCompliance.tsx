@@ -18,14 +18,14 @@ import { SectionHeading } from "../ui/SectionHeading";
 
 const ITEMS = [
   { icon: Lock, label: "End-to-end encryption", color: "#3B82F6" },
-  { icon: ScrollText, label: "Audit logs", color: "#7C5CFC" },
-  { icon: ShieldCheck, label: "RBAC", color: "#35D6FF" },
+  { icon: ScrollText, label: "Audit logs", color: "#8A5CF6" },
+  { icon: ShieldCheck, label: "RBAC", color: "#3D9BFF" },
   { icon: Fingerprint, label: "ABAC", color: "#18C964" },
   { icon: FileSpreadsheet, label: "Policy Engine", color: "#F5A524" },
   { icon: Globe, label: "Data residency", color: "#EC4899" },
   { icon: Siren, label: "PII detection", color: "#3B82F6" },
-  { icon: CheckCircle, label: "Trust scoring", color: "#7C5CFC" },
-  { icon: GitBranch, label: "Grounding audits", color: "#35D6FF" },
+  { icon: CheckCircle, label: "Trust scoring", color: "#8A5CF6" },
+  { icon: GitBranch, label: "Grounding audits", color: "#3D9BFF" },
   { icon: Landmark, label: "NDPA", color: "#18C964" },
   { icon: Heart, label: "GDPR", color: "#F5A524" },
   { icon: Building2, label: "HIPAA-ready architecture", color: "#EC4899" },

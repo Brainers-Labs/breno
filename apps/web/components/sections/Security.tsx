@@ -18,13 +18,13 @@ const PILLARS = [
     icon: KeyRound,
     title: "Access control",
     body: "People only get answers from files they have permission to open.",
-    color: "#7c5cfc",
+    color: "#8A5CF6",
   },
   {
     icon: ScrollText,
     title: "Complete audit trail",
     body: "Every question and answer is recorded so you can always see who asked what.",
-    color: "#35d6ff",
+    color: "#3D9BFF",
   },
   {
     icon: Server,
@@ -51,7 +51,7 @@ function VaultConsole() {
   const reduce = useReducedMotion();
 
   return (
-    <div className="glass-strong relative flex flex-col items-center justify-center rounded-3xl border border-edge bg-[#05070a]/80 p-8 shadow-[0_40px_100px_rgba(0,0,0,0.6)]">
+    <div className="glass-strong relative flex flex-col items-center justify-center rounded-3xl border border-edge bg-[#0A0A0F]/80 p-8 shadow-[0_40px_100px_rgba(0,0,0,0.6)]">
       <div className="hairline-gradient absolute inset-x-0 top-0" />
       
       {/* Console Header */}
@@ -209,7 +209,7 @@ export function Security() {
         <SectionHeading
           eyebrow="Security"
           title="Trusted with what matters most."
-          subtitle="Your knowledge is your most valuable asset. sirmX treats it that way — with bank-grade protection at every layer."
+          subtitle="Your knowledge is your most valuable asset. Arvix treats it that way — with bank-grade protection at every layer."
         />
 
         <div className="mt-20 grid items-center gap-12 lg:grid-cols-[1fr_1.8fr]">

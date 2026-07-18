@@ -34,7 +34,7 @@ const USE_CASES: UseCase[] = [
   {
     icon: Scale,
     label: "Legal",
-    color: "#7C5CFC",
+    color: "#8A5CF6",
     description: "Index case law, contracts, briefs, and firm knowledge — find precedents and clauses in seconds.",
     workflows: ["Contract analysis", "Case law research", "Due diligence", "Compliance review"],
   },
@@ -55,7 +55,7 @@ const USE_CASES: UseCase[] = [
   {
     icon: GraduationCap,
     label: "Education",
-    color: "#35D6FF",
+    color: "#3D9BFF",
     description: "Research papers, curriculum, student records, and institutional policies in one searchable brain.",
     workflows: ["Research discovery", "Curriculum planning", "Student support", "Accreditation compliance"],
   },
@@ -69,7 +69,7 @@ const USE_CASES: UseCase[] = [
   {
     icon: Building2,
     label: "Insurance",
-    color: "#7C5CFC",
+    color: "#8A5CF6",
     description: "Policies, claims data, actuarial models, and regulatory guidance unified for faster decisions.",
     workflows: ["Claims processing", "Policy underwriting", "Fraud detection", "Compliance monitoring"],
   },
@@ -93,7 +93,7 @@ export function UseCases() {
         <SectionHeading
           eyebrow="Use Cases"
           title="Built for every industry."
-          subtitle="sirmX adapts to how your organization works — with industry-specific workflows out of the box."
+          subtitle="Arvix adapts to how your organization works — with industry-specific workflows out of the box."
         />
 
         <Stagger className="mt-16 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" gap={0.08}>

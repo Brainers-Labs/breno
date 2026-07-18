@@ -1,6 +1,7 @@
 import "./globals.css";
 import type { Metadata } from "next";
 import { DM_Sans, Space_Grotesk } from "next/font/google";
+import { satoshi } from "@/lib/landing/fonts";
 import { UIProvider } from "../contexts/ui-context";
 import { ThemeProvider } from "../components/providers/theme-provider";
 import { AuthProvider } from "../contexts/auth-context";
@@ -17,8 +18,8 @@ const spaceGrotesk = Space_Grotesk({
 });
 
 export const metadata: Metadata = {
-  title: "sirmX — Organizational Intelligence",
-  description: "AI-native explainable organizational memory graph.",
+  title: "Arvix — The Operating System for Human Intelligence",
+  description: "Arvix is your second brain — an Intelligence OS that captures, connects, and activates knowledge for individuals, teams, and organizations.",
   icons: {
     icon: [
       { url: "/favicon-light.png", media: "(prefers-color-scheme: light)" },
@@ -34,7 +35,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className={`${dmSans.variable} ${spaceGrotesk.variable} bg-background dark:bg-space text-slate-800 dark:text-slate-200 antialiased`}>
+      <body className={`${dmSans.variable} ${spaceGrotesk.variable} ${satoshi.variable} bg-background dark:bg-space text-slate-800 dark:text-slate-200 antialiased`}>
         <ThemeProvider>
           <UIProvider>
             <AuthProvider>

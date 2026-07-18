@@ -18,20 +18,20 @@ import { Stagger, StaggerItem } from "../ui/Reveal";
 
 const FEATURES = [
   { icon: Code2, label: "REST APIs", color: "#3B82F6" },
-  { icon: BookOpen, label: "OpenAPI", color: "#7C5CFC" },
-  { icon: Cpu, label: "Go SDK", color: "#35D6FF" },
+  { icon: BookOpen, label: "OpenAPI", color: "#8A5CF6" },
+  { icon: Cpu, label: "Go SDK", color: "#3D9BFF" },
   { icon: FileType, label: "TypeScript SDK", color: "#18C964" },
   { icon: Puzzle, label: "MCP Server", color: "#F5A524" },
   { icon: Blocks, label: "Plugin Platform", color: "#EC4899" },
   { icon: Terminal, label: "CLI", color: "#3B82F6" },
-  { icon: Webhook, label: "Webhooks", color: "#7C5CFC" },
-  { icon: Radio, label: "SSE", color: "#35D6FF" },
+  { icon: Webhook, label: "Webhooks", color: "#8A5CF6" },
+  { icon: Radio, label: "SSE", color: "#3D9BFF" },
   { icon: Zap, label: "Event Streams", color: "#18C964" },
 ];
 
-const CODE_SNIPPET = `import { sirmX } from "@sirmXlabs/sdk";
+const CODE_SNIPPET = `import { Arvix } from "@Arvixlabs/sdk";
 
-const client = new sirmX({
+const client = new Arvix({
   apiKey: process.env.BRAINERS_API_KEY,
 });
 
@@ -57,7 +57,7 @@ export function DeveloperPlatform() {
         <SectionHeading
           eyebrow="Developer Platform"
           title="Everything developers need."
-          subtitle="APIs, SDKs, CLI, webhooks, and a plugin platform — build on sirmX your way."
+          subtitle="APIs, SDKs, CLI, webhooks, and a plugin platform — build on Arvix your way."
         />
 
         <div className="mt-16 grid gap-8 lg:grid-cols-[1fr_1.4fr]">

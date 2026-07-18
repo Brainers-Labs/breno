@@ -9,14 +9,14 @@ const EASE = [0.22, 1, 0.36, 1] as const;
 
 const LOOPS = [
   { icon: HardDrive, label: "Memory", color: "#3B82F6" },
-  { icon: Cog, label: "Reasoning", color: "#7C5CFC" },
-  { icon: Target, label: "Planning", color: "#35D6FF" },
+  { icon: Cog, label: "Reasoning", color: "#8A5CF6" },
+  { icon: Target, label: "Planning", color: "#3D9BFF" },
   { icon: CheckCircle, label: "Decision", color: "#18C964" },
   { icon: Eye, label: "Reflection", color: "#F5A524" },
   { icon: BookOpen, label: "Learning", color: "#EC4899" },
   { icon: Network, label: "Knowledge Graph", color: "#3B82F6" },
-  { icon: Zap, label: "Events", color: "#7C5CFC" },
-  { icon: ShieldCheck, label: "Trust", color: "#35D6FF" },
+  { icon: Zap, label: "Events", color: "#8A5CF6" },
+  { icon: ShieldCheck, label: "Trust", color: "#3D9BFF" },
   { icon: ScrollText, label: "Governance", color: "#18C964" },
 ];
 

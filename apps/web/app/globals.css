@@ -75,7 +75,7 @@
       radial-gradient(50rem 50rem at -10% 0%, rgba(37, 99, 235, 0.06), transparent 50%);
   }
   :is(.dark) .app-backdrop {
-    background-color: #05070a;
+    background-color: #0A0A0F;
     background-image:
       radial-gradient(60rem 60rem at 110% -10%, rgba(124, 58, 237, 0.16), transparent 55%),
       radial-gradient(50rem 50rem at -10% 0%, rgba(37, 99, 235, 0.14), transparent 50%);
@@ -91,7 +91,7 @@
 
   /* Brand gradient text for hero numerals and accents */
   .text-gradient {
-    @apply bg-brand-gradient bg-clip-text text-transparent;
+    @apply bg-av-gradient bg-clip-text text-transparent;
   }
 
   /* Section eyebrow label */
@@ -196,7 +196,7 @@
   }
 
   .electric-gradient {
-    background: linear-gradient(135deg, #7c5cfc, #3d7bff 52%, #35d6ff);
+    background: linear-gradient(135deg, #8A5CF6, #6366F1 50%, #3D9BFF);
   }
 
   .gradient-text {

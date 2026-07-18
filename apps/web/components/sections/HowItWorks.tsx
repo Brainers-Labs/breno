@@ -18,7 +18,7 @@ const STAGES = [
   {
     icon: Plug,
     title: "Connect your apps.",
-    body: "sirmX connects to your email, chat apps, and folders in one click. You don't need to move any files.",
+    body: "Arvix connects to your email, chat apps, and folders in one click. You don't need to move any files.",
   },
   {
     icon: FileOutput,
@@ -141,7 +141,7 @@ function ConnectVisual() {
         animate={{ boxShadow: ["0 0 20px rgba(59,130,246,0.2)", "0 0 40px rgba(59,130,246,0.4)", "0 0 20px rgba(59,130,246,0.2)"] }}
         transition={{ duration: 3, repeat: Infinity }}
       >
-        sirmX
+        Arvix
       </motion.div>
       <div className="absolute inset-0">
         {apps.map((app, i) => {
@@ -427,7 +427,7 @@ function TrustVisual() {
             initial={{ width: 0 }}
             animate={{ width: "94%" }}
             transition={{ duration: 1, delay: 0.3, ease: EASE }}
-            className="h-full rounded-full bg-gradient-to-r from-accent to-[#35d6ff] shadow-[0_0_12px_rgba(59,130,246,0.4)]"
+            className="h-full rounded-full bg-gradient-to-r from-accent to-[#3D9BFF] shadow-[0_0_12px_rgba(59,130,246,0.4)]"
           />
         </div>
       </div>
@@ -650,7 +650,7 @@ export function HowItWorks() {
       <div className="flex flex-col gap-5 text-left">
         <span className="glass inline-flex w-fit items-center gap-2 rounded-full border border-black/10 bg-black/[0.03] px-4 py-1.5 text-xs font-medium uppercase tracking-[0.18em] text-black/50">
           <span className="h-1.5 w-1.5 rounded-full bg-accent shadow-[0_0_10px_rgba(59,130,246,0.9)]" />
-          How sirmX works
+          How Arvix works
         </span>
         <h2 className="max-w-3xl text-balance text-3xl font-semibold leading-[1.08] tracking-tight text-black/95 sm:text-4xl lg:text-5xl">
           From scattered files to clear answers.
@@ -670,7 +670,7 @@ export function HowItWorks() {
             {/* Neon fill line */}
             <motion.div
               style={{ scaleY: lineScale }}
-              className="absolute left-[19px] top-0 h-full w-px origin-top bg-gradient-to-b from-accent via-violet to-[#35d6ff] shadow-[0_0_16px_rgba(59,130,246,0.6)]"
+              className="absolute left-[19px] top-0 h-full w-px origin-top bg-gradient-to-b from-accent via-violet to-[#3D9BFF] shadow-[0_0_16px_rgba(59,130,246,0.6)]"
             />
 
             {/* Energy pulse orb */}
@@ -705,7 +705,7 @@ export function HowItWorks() {
               className="absolute left-0 w-full"
             >
               <div className="relative overflow-hidden rounded-3xl p-[1px]">
-                <div className="absolute inset-0 animate-[border-spin_4s_linear_infinite] rounded-3xl bg-[conic-gradient(from_0deg,transparent_30%,#3d7bff_50%,transparent_70%,#60a5fa_90%,transparent_100%)]" />
+                <div className="absolute inset-0 animate-[border-spin_4s_linear_infinite] rounded-3xl bg-[conic-gradient(from_0deg,transparent_30%,#6366F1_50%,transparent_70%,#60a5fa_90%,transparent_100%)]" />
                 <div className="relative z-10 rounded-[calc(1.5rem-1px)] bg-white p-6">
                   <ProcessVisualization index={activeIndex} />
                 </div>

@@ -23,7 +23,7 @@ export default function DocsPage() {
               Developer Portal
             </p>
             <h1 className="mt-3 font-display text-4xl font-semibold tracking-tight text-white sm:text-6xl">
-              sirmX Docs
+              Arvix Docs
             </h1>
             <p className="mt-4 max-w-2xl text-base text-white/60">
               Integrate your company&apos;s intelligence into existing workflows, query knowledge graphs programmatically, and build autonomous agents.
@@ -67,7 +67,7 @@ export default function DocsPage() {
                   <card.icon size={18} />
                 </div>
                 <div className="mt-6">
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-[#7c5cfc]">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-[#8A5CF6]">
                     {card.tag}
                   </span>
                   <h3 className="mt-1 text-lg font-medium text-white">{card.title}</h3>

@@ -10,56 +10,56 @@ const ROWS = [
     chatbots: false,
     rag: false,
     agents: "partial",
-    sirmX: true,
+    Arvix: true,
   },
   {
     capability: "Logical Thinking",
     chatbots: false,
     rag: false,
     agents: true,
-    sirmX: true,
+    Arvix: true,
   },
   {
     capability: "Connecting the Dots",
     chatbots: false,
     rag: false,
     agents: "partial",
-    sirmX: true,
+    Arvix: true,
   },
   {
     capability: "Company Mirror",
     chatbots: false,
     rag: false,
     agents: false,
-    sirmX: true,
+    Arvix: true,
   },
   {
     capability: "Live Updates",
     chatbots: false,
     rag: false,
     agents: "partial",
-    sirmX: true,
+    Arvix: true,
   },
   {
     capability: "Fact Checking",
     chatbots: false,
     rag: "partial",
     agents: "partial",
-    sirmX: true,
+    Arvix: true,
   },
   {
     capability: "Safety & Permissions",
     chatbots: false,
     rag: false,
     agents: "partial",
-    sirmX: true,
+    Arvix: true,
   },
   {
     capability: "Automated Work",
     chatbots: false,
     rag: false,
     agents: "partial",
-    sirmX: true,
+    Arvix: true,
   },
 ];
 
@@ -67,7 +67,7 @@ const COLUMNS = [
   { key: "chatbots" as const, label: "Simple Chatbots" },
   { key: "rag" as const, label: "Search Apps" },
   { key: "agents" as const, label: "Smart Assistants" },
-  { key: "sirmX" as const, label: "Second Brain (sirmX)" },
+  { key: "Arvix" as const, label: "Second Brain (Arvix)" },
 ];
 
 function Cell({ value }: { value: boolean | "partial" }) {
@@ -101,7 +101,7 @@ export function WhyDifferent() {
                     <span
                       key={c.key}
                       className={`text-center text-xs font-medium uppercase tracking-[0.2em] ${
-                        c.key === "sirmX" ? "gradient-text" : "text-text-muted"
+                        c.key === "Arvix" ? "gradient-text" : "text-text-muted"
                       }`}
                     >
                       {c.label}
@@ -123,7 +123,7 @@ export function WhyDifferent() {
                       <div
                         key={c.key}
                         className={`flex items-center justify-center self-center rounded-xl py-2 ${
-                          c.key === "sirmX"
+                          c.key === "Arvix"
                             ? "border border-accent/25 bg-gradient-to-br from-accent/10 to-violet/8 shadow-[0_0_30px_rgba(59,130,246,0.06)]"
                             : ""
                         }`}
