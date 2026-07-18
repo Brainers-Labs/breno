@@ -18,6 +18,7 @@ tags:
   - name: auth
   - name: organizations
   - name: invitations
+  - name: knowledge
   - name: scim
   - name: documents
   - name: processing
@@ -177,6 +178,28 @@ paths:
       responses:
         "200": { description: Join requested }
         "409": { description: Already a member }
+
+  /knowledge/export:
+    post:
+      tags: [knowledge]
+      summary: Export org knowledge to a portable bundle (all docs or selected ids)
+      responses:
+        "200": { description: A knowledge bundle }
+        "404": { description: No documents to export }
+  /knowledge/import:
+    post:
+      tags: [knowledge]
+      summary: Import a bundle into the caller's current org
+      responses:
+        "200": { description: Per-document import results }
+        "400": { description: Empty or invalid bundle }
+  /knowledge/share:
+    post:
+      tags: [knowledge]
+      summary: Share selected documents into another org the caller belongs to
+      responses:
+        "200": { description: Per-document share results }
+        "403": { description: Not a member of the destination org }
 
   /scim/v2/Users:
     get:
