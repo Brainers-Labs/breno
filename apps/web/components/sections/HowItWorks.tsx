@@ -22,28 +22,28 @@ const STAGES = [
   },
   {
     icon: FileOutput,
-    title: "Read the information.",
-    body: "It reads and learns from every document, chat message, and rule, picking out the most important facts.",
+    title: "Extract what matters.",
+    body: "It parses every document, message, and rule, and pulls out the facts worth keeping — not just the text.",
   },
   {
     icon: Sparkles,
-    title: "Understand who and when.",
-    body: "It understands who wrote what, when decisions were made, and which rules apply to your work.",
+    title: "Attribute and timestamp.",
+    body: "It resolves who wrote what, when a decision was made, and which policy applies — context most tools throw away.",
   },
   {
     icon: Network,
-    title: "Connect the dots.",
-    body: "It draws invisible lines to connect files, people, and projects, creating a visual map of how everything relates.",
+    title: "Map the relationships.",
+    body: "It traces how files, people, and projects relate to each other, building a knowledge graph instead of a folder tree.",
   },
   {
     icon: Search,
-    title: "Get simple answers.",
-    body: "Just ask a question in plain English. The brain reads all your connected files and gives you a single, clear answer.",
+    title: "Reason across everything.",
+    body: "Ask in your own words. Arvix weighs what it knows across every source and responds with one considered answer — not a list of links.",
   },
   {
     icon: BadgeCheck,
     title: "Trust the source.",
-    body: "Every answer shows you exactly where it got the information from, including files, pages, and messages, so you know it is true.",
+    body: "Every answer cites exactly where it came from — the file, the page, the message — so you can verify it instead of taking it on faith.",
   },
 ];
 
@@ -653,10 +653,10 @@ export function HowItWorks() {
           How Arvix works
         </span>
         <h2 className="max-w-3xl text-balance text-3xl font-semibold leading-[1.08] tracking-tight text-black/95 sm:text-4xl lg:text-5xl">
-          From scattered files to clear answers.
+          It doesn&apos;t just search. It reasons.
         </h2>
           <p className="max-w-xl text-pretty text-sm leading-relaxed text-black/50 sm:text-base">
-          Six simple steps happen in the background. Your team only sees the final result: quick answers they can trust.
+          Six stages of reasoning run beneath the surface. What reaches you is a single, sourced conclusion.
           </p>
       </div>
 
