@@ -34,7 +34,7 @@ export function PlatformDemo() {
     <section id="demo" className="relative overflow-hidden py-28 sm:py-36">
       <div className="pointer-events-none absolute left-1/2 top-24 h-[420px] w-[820px] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,rgba(138,92,246,0.16),rgba(99,102,241,0.08),transparent)] blur-3xl" />
       <div className="mx-auto max-w-6xl px-6 lg:px-10">
-        <div className="mx-auto max-w-2xl text-center">
+        <div className="max-w-2xl text-left">
           <span className="inline-flex items-center gap-2 text-xs font-medium uppercase tracking-[0.2em] text-white/60">
             <span className="h-1.5 w-1.5 rounded-full bg-electric" /> See it in action
           </span>
@@ -42,13 +42,13 @@ export function PlatformDemo() {
             One platform.{" "}
             <span className="bg-gradient-to-r from-violet via-electric to-neon bg-clip-text text-transparent">Two ways to think.</span>
           </h2>
-          <p className="mx-auto mt-5 max-w-xl text-base leading-relaxed text-white/60">
+          <p className="mt-5 max-w-xl text-base leading-relaxed text-white/60">
             The same intelligence engine, whether it's one mind or an entire organization. This is the real product — not a mockup.
           </p>
         </div>
 
         {/* Edition tabs */}
-        <div className="mx-auto mt-10 flex w-fit items-center gap-1 rounded-full border border-white/10 bg-white/[0.03] p-1 backdrop-blur-sm">
+        <div className="mt-10 flex w-fit items-center gap-1 rounded-full border border-white/10 bg-white/[0.03] p-1 backdrop-blur-sm">
           {([["personal", "For individuals", User], ["org", "For organizations", Building2]] as const).map(([key, label, Icon]) => (
             <button
               key={key}
@@ -67,7 +67,7 @@ export function PlatformDemo() {
         </div>
 
         {/* Screen selectors */}
-        <div className="mt-8 flex flex-wrap items-center justify-center gap-2">
+        <div className="mt-8 flex flex-wrap items-center gap-2">
           {screens.map((s, i) => (
             <button
               key={s.key}
