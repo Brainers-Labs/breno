@@ -39,8 +39,8 @@ export function PlatformDemo() {
             <span className="h-1.5 w-1.5 rounded-full bg-electric" /> See it in action
           </span>
           <h2 className="mt-5 font-display text-[clamp(2rem,4.5vw,3.25rem)] font-semibold leading-[1.05] tracking-[-0.02em] text-white">
-            One platform.{" "}
-            <span className="bg-gradient-to-r from-violet via-electric to-neon bg-clip-text text-transparent">Two ways to think.</span>
+            One mind.{" "}
+            <span className="bg-gradient-to-r from-violet via-electric to-neon bg-clip-text text-transparent">Every scale.</span>
           </h2>
           <p className="mt-5 max-w-xl text-base leading-relaxed text-white/60">
             The same intelligence engine, whether it's one mind or an entire organization. This is the real product — not a mockup.
