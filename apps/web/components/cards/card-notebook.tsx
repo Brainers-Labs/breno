@@ -70,7 +70,7 @@ export function CardNotebook({ docId }: { docId: string }) {
     return (
       <div className="py-16 flex flex-col items-center gap-3 text-center text-ink-500">
         <Loader2 size={24} className="animate-spin" />
-        <p className="text-sm font-semibold text-ink-1000 dark:text-paper-0">Reading this card…</p>
+        <p className="text-sm font-semibold text-ink-1000 dark:text-paper-0">Reading this item…</p>
         <p className="text-xs max-w-xs">The AI pipeline is extracting a summary. This updates automatically.</p>
       </div>
     );
@@ -80,7 +80,7 @@ export function CardNotebook({ docId }: { docId: string }) {
     return (
       <div className="py-16 flex flex-col items-center gap-2 text-center">
         <p className="text-sm font-semibold text-error">Processing failed</p>
-        <p className="text-xs text-ink-500">This card could not be summarised.</p>
+        <p className="text-xs text-ink-500">This item could not be summarised.</p>
       </div>
     );
   }

@@ -248,8 +248,8 @@ export function CardQuiz({ docId }: { docId: string }) {
   if (state === 'no-content') {
     return (
       <div className="py-16 flex flex-col items-center gap-2 text-center text-ink-500">
-        <p className="text-sm font-semibold text-ink-1000 dark:text-paper-0">This card is still being read</p>
-        <p className="text-xs max-w-xs">A quiz generates from the card's summary — check back once processing finishes.</p>
+        <p className="text-sm font-semibold text-ink-1000 dark:text-paper-0">This item is still being read</p>
+        <p className="text-xs max-w-xs">A quiz generates from the item's summary — check back once processing finishes.</p>
       </div>
     );
   }
@@ -259,7 +259,7 @@ export function CardQuiz({ docId }: { docId: string }) {
       <div className="rounded-xl border border-ink-150 dark:border-ink-700 bg-paper-0 dark:bg-ink-900 py-16 flex flex-col items-center gap-3 text-center">
         <Sparkles size={22} className="text-violet" />
         <p className="text-sm font-semibold text-ink-1000 dark:text-paper-0">No quiz yet</p>
-        <p className="text-xs text-ink-500 max-w-xs">Generate multiple-choice questions from this card's summary.</p>
+        <p className="text-xs text-ink-500 max-w-xs">Generate multiple-choice questions from this item's summary.</p>
         <button
           onClick={() => generate(5)}
           disabled={generating}

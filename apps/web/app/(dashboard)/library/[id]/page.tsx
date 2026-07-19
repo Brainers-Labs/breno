@@ -130,10 +130,10 @@ export default function CardDetailPage() {
 
   if (state === 'loading') {
     return (
-      <DashboardLayout title="Card">
+      <DashboardLayout title="Library">
         <div className="py-24 flex flex-col items-center gap-3 text-ink-500">
           <Loader2 size={26} className="animate-spin" />
-          <p className="text-sm">Loading card…</p>
+          <p className="text-sm">Loading item…</p>
         </div>
       </DashboardLayout>
     );
@@ -141,10 +141,10 @@ export default function CardDetailPage() {
 
   if (state === 'error' || !doc) {
     return (
-      <DashboardLayout title="Card">
+      <DashboardLayout title="Library">
         <div className="py-24 flex flex-col items-center gap-2 text-center text-ink-500">
-          <p className="text-sm font-semibold text-ink-1000 dark:text-paper-0">Card not found</p>
-          <Link href="/cards" className="text-sm underline underline-offset-4">Back to Cards</Link>
+          <p className="text-sm font-semibold text-ink-1000 dark:text-paper-0">Item not found</p>
+          <Link href="/library" className="text-sm underline underline-offset-4">Back to Library</Link>
         </div>
       </DashboardLayout>
     );
@@ -153,12 +153,12 @@ export default function CardDetailPage() {
   const src = sourceLabel(doc.source_url);
 
   return (
-    <DashboardLayout title="Card">
+    <DashboardLayout title="Library">
       <div className={`mx-auto space-y-5 transition-all ${splitView ? 'max-w-6xl' : 'max-w-4xl'}`} style={{ fontSize: `${fontScale}%` }}>
         {/* Breadcrumb + header controls */}
         <div className="flex items-center justify-between gap-4">
           <nav className="flex items-center gap-1.5 text-xs text-ink-500 min-w-0">
-            <Link href="/cards" className="font-semibold hover:text-ink-1000 dark:hover:text-paper-0 transition">Home</Link>
+            <Link href="/library" className="font-semibold hover:text-ink-1000 dark:hover:text-paper-0 transition">Library</Link>
             <ChevronRight size={12} />
             <span className="truncate max-w-[40ch]" title={doc.title}>{doc.title}</span>
           </nav>

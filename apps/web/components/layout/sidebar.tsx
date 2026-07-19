@@ -67,7 +67,7 @@ export const Sidebar: React.FC = () => {
       // home. Organizations open on the dashboard. The middleware enforces this
       // too, so /dashboard is unreachable in a personal session.
       items: isPersonal
-        ? [{ label: "Cards", href: "/cards", icon: LayoutGrid }]
+        ? [{ label: "Library", href: "/library", icon: LayoutGrid }]
         : [{ label: "Dashboard", href: "/dashboard", icon: Activity }],
     },
     {

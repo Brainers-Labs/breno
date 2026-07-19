@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState, useEffect } from "react";
 import {
+  Building2,
   ChevronLeft,
   ChevronRight,
   Filter,
@@ -16,6 +17,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useAuth } from "@/contexts/auth-context";
+import { WorkspaceSwitcher } from "./workspace-switcher";
 
 export interface PersonalTopBarProps {
   railVisible: boolean;
@@ -30,8 +32,8 @@ export function PersonalTopBar({ railVisible, onToggleRail }: PersonalTopBarProp
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const onCards = pathname === "/cards";
-  const [query, setQuery] = useState(onCards ? searchParams.get("q") ?? "" : "");
+  const onLibrary = pathname === "/library";
+  const [query, setQuery] = useState(onLibrary ? searchParams.get("q") ?? "" : "");
 
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
@@ -41,11 +43,11 @@ export function PersonalTopBar({ railVisible, onToggleRail }: PersonalTopBarProp
     return () => document.removeEventListener("mousedown", onClick);
   }, []);
 
-  // Leaving Cards drops the query text rather than showing it stale on a page
-  // it does nothing on.
+  // Leaving the Library drops the query text rather than showing it stale on
+  // a page it does nothing on.
   useEffect(() => {
-    if (!onCards) setQuery("");
-  }, [onCards]);
+    if (!onLibrary) setQuery("");
+  }, [onLibrary]);
 
   useEffect(() => {
     const onShortcut = (e: KeyboardEvent) => {
@@ -60,15 +62,15 @@ export function PersonalTopBar({ railVisible, onToggleRail }: PersonalTopBarProp
 
   const handleSearchChange = (value: string) => {
     setQuery(value);
-    if (onCards) {
+    if (onLibrary) {
       const qs = value ? `?q=${encodeURIComponent(value)}` : "";
-      router.replace(`/cards${qs}`, { scroll: false });
+      router.replace(`/library${qs}`, { scroll: false });
     }
   };
 
   const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter" && !onCards) {
-      router.push(`/cards${query ? `?q=${encodeURIComponent(query)}` : ""}`);
+    if (e.key === "Enter" && !onLibrary) {
+      router.push(`/library${query ? `?q=${encodeURIComponent(query)}` : ""}`);
     }
   };
 
@@ -99,6 +101,8 @@ export function PersonalTopBar({ railVisible, onToggleRail }: PersonalTopBarProp
           <ChevronRight size={15} />
         </button>
       </div>
+
+      <WorkspaceSwitcher />
 
       <div className="flex items-center gap-2 h-9 px-3 rounded-lg bg-ink-075 dark:bg-ink-700/60 text-ink-500 text-sm min-w-0 w-48 md:w-72 focus-within:ring-1 focus-within:ring-ink-500 transition">
         <Search size={14} className="shrink-0" />
@@ -150,6 +154,16 @@ export function PersonalTopBar({ railVisible, onToggleRail }: PersonalTopBarProp
       </button>
 
       <button
+        onClick={() => window.dispatchEvent(new Event('open-create-org'))}
+        aria-label="Create organization"
+        title="Create organization"
+        className="flex items-center gap-1.5 h-9 px-3 rounded-lg border border-ink-150 dark:border-ink-700 text-ink-700 dark:text-ink-150 text-sm font-semibold hover:border-ink-500 transition"
+      >
+        <Building2 size={15} />
+        <span className="hidden lg:inline">Create organization</span>
+      </button>
+
+      <button
         onClick={() => window.dispatchEvent(new CustomEvent('open-add-content'))}
         className="flex items-center gap-1.5 h-9 px-4 rounded-lg bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 text-sm font-bold hover:opacity-90 transition"
       >
@@ -175,6 +189,12 @@ export function PersonalTopBar({ railVisible, onToggleRail }: PersonalTopBarProp
               className="block w-full text-left px-4 py-2 text-xs text-ink-700 dark:text-ink-150 hover:bg-ink-075 dark:hover:bg-ink-700 transition"
             >
               Profile & Settings
+            </button>
+            <button
+              onClick={() => { setMenuOpen(false); window.dispatchEvent(new Event('open-create-org')); }}
+              className="flex items-center gap-2 w-full px-4 py-2 text-xs text-ink-700 dark:text-ink-150 hover:bg-ink-075 dark:hover:bg-ink-700 transition"
+            >
+              <Building2 size={13} /> Create organization
             </button>
             <button
               onClick={() => { setMenuOpen(false); logout(); }}

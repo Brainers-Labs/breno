@@ -98,7 +98,7 @@ export function CardConnections({ docId }: { docId: string }) {
           <p className="text-sm font-semibold text-ink-1000 dark:text-paper-0">Connect your content</p>
         </div>
         <p className="text-xs text-ink-500 mt-1">
-          Entities extracted from this card. Generate more to pull in what they connect to elsewhere.
+          Entities extracted from this item. Generate more to pull in what they connect to elsewhere.
         </p>
         <button
           onClick={generateMore}
@@ -113,7 +113,7 @@ export function CardConnections({ docId }: { docId: string }) {
       {nodes.length === 0 ? (
         <div className="py-16 flex flex-col items-center gap-2 text-center text-ink-500">
           <p className="text-sm font-semibold text-ink-1000 dark:text-paper-0">No connections yet</p>
-          <p className="text-xs max-w-xs">Once this card finishes processing, entities it mentions will show up here.</p>
+          <p className="text-xs max-w-xs">Once this item finishes processing, entities it mentions will show up here.</p>
         </div>
       ) : (
         <div className="space-y-4">

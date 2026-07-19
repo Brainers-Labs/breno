@@ -9,6 +9,7 @@ import { PersonalTopBar } from "./personal-topbar";
 import { CommandPalette } from "../navigation/command-palette";
 import { AddContentModal } from "../cards/add-content-modal";
 import { SettingsModal } from "./settings-modal";
+import { CreateOrgModal } from "./create-org-modal";
 import { getStoredUser } from "@/lib/auth";
 
 export interface DashboardLayoutProps {
@@ -37,6 +38,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ title, childre
           org accounts don't get it, they use Capture as a full page. */}
       {isPersonal && <AddContentModal />}
       {isPersonal && <SettingsModal />}
+      {isPersonal && <CreateOrgModal />}
 
       {/* 1. Collapsible sidebar — personal accounts get the slim Recall-style
           rail instead of the grouped org sidebar (see docs/roadmap/ENHANCING_PERSONAL_EXPERIENCE.md). */}

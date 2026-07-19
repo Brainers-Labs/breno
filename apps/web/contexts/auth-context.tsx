@@ -24,6 +24,29 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+// Session-mutating requests must not overlap. The silent refresh ROTATES the
+// refresh token and re-sets the session cookies; if one is in flight while a
+// switch/create re-mints the session for another org, the stale refresh
+// response lands last and clobbers the new cookies (observed live: creating an
+// org sometimes bounced straight back to the personal home, or force-logged
+// out with "session expired" when two rotations raced). Serializing every
+// session-mutating call through one chain removes the race within a tab.
+let sessionOpChain: Promise<unknown> = Promise.resolve();
+function enqueueSessionOp<T>(op: () => Promise<T>): Promise<T> {
+  const run = sessionOpChain.then(op, op);
+  // Keep the chain alive regardless of individual op failures.
+  sessionOpChain = run.catch(() => undefined);
+  return run;
+}
+
+// Once a switch/create has re-minted the session, the caller always follows
+// with a full-page navigation. A refresh that slips in between rotates the
+// brand-new token, and the unload can orphan its response — the browser then
+// holds a token the backend just revoked, and the next page 401s straight to
+// "session expired". After a successful handoff, refreshes stand down; the
+// flag dies with the page.
+let sessionHandoffInProgress = false;
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
@@ -51,7 +74,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // middleware redirects to login instead of every call failing.
   useEffect(() => {
     if (!user) return;
-    const refresh = async () => {
+    const refresh = () => enqueueSessionOp(async () => {
+      if (sessionHandoffInProgress) return;
       try {
         const res = await fetch('/api/auth/refresh', { method: 'POST' });
         if (res.status === 401) {
@@ -68,7 +92,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } catch {
         // transient network failure — keep the session, retry next tick
       }
-    };
+    });
     refresh();
     const timer = setInterval(refresh, 10 * 60 * 1000);
     // Re-check when the tab regains focus: laptops sleep, meetings run long.
@@ -149,6 +173,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // user object, so we keep the existing profile's identity (id/email/name) and
   // overlay the new org's role + edition. Returns the edition home path.
   const applyOrgSession = useCallback((sessionData: any): string => {
+    sessionHandoffInProgress = true;
     const prev = getStoredUser();
     const authUser: AuthUser = {
       id: prev?.id || sessionData.user_id || '',
@@ -160,10 +185,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
     storeUser(authUser);
     startTransition(() => setUser(authUser));
-    return authUser.account_type === 'personal' ? '/cards' : '/dashboard';
+    return authUser.account_type === 'personal' ? '/library' : '/dashboard';
   }, []);
 
-  const switchOrg = useCallback(async (orgId: string) => {
+  const switchOrg = useCallback((orgId: string) => enqueueSessionOp(async () => {
     try {
       const res = await fetch('/api/auth/switch-org', {
         method: 'POST',
@@ -178,9 +203,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       return { success: false, error: 'Network error. Please try again.' };
     }
-  }, [applyOrgSession]);
+  }), [applyOrgSession]);
 
-  const createOrg = useCallback(async (name: string, accountType: string, plan?: string) => {
+  const createOrg = useCallback((name: string, accountType: string, plan?: string) => enqueueSessionOp(async () => {
     try {
       const res = await fetch('/api/organizations', {
         method: 'POST',
@@ -195,7 +220,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       return { success: false, error: 'Network error. Please try again.' };
     }
-  }, [applyOrgSession]);
+  }), [applyOrgSession]);
 
   const logout = useCallback(async () => {
     try {

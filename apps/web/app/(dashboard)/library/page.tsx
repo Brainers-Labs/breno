@@ -86,11 +86,11 @@ export default function CardsPage() {
   const groupEntries = Object.entries(groups);
 
   return (
-    <DashboardLayout title="Cards">
+    <DashboardLayout title="Library">
       <div className="max-w-6xl mx-auto space-y-8">
         <div className="flex items-end justify-between gap-4">
           <div>
-            <h2 className="text-2xl font-bold tracking-tight text-ink-1000 dark:text-paper-0">Cards</h2>
+            <h2 className="text-2xl font-bold tracking-tight text-ink-1000 dark:text-paper-0">Library</h2>
             <p className="text-sm text-ink-500 mt-1">Everything you have saved, newest first.</p>
           </div>
           <button
@@ -104,14 +104,14 @@ export default function CardsPage() {
         {state === 'loading' && (
           <div className="py-20 flex flex-col items-center gap-3 text-ink-500">
             <Loader2 size={28} className="animate-spin" />
-            <p className="text-sm">Loading your cards…</p>
+            <p className="text-sm">Loading your library…</p>
           </div>
         )}
 
         {state === 'error' && (
           <div className="py-20 flex flex-col items-center gap-3 text-ink-500">
             <FileWarning size={30} />
-            <p className="text-sm">Could not load your cards.</p>
+            <p className="text-sm">Could not load your library.</p>
             <button onClick={load} className="text-sm font-semibold underline underline-offset-4 text-ink-1000 dark:text-paper-0">
               Try again
             </button>
@@ -120,9 +120,9 @@ export default function CardsPage() {
 
         {state === 'ready' && cards.length === 0 && (
           <div className="py-24 flex flex-col items-center gap-3 text-center">
-            <p className="text-lg font-semibold text-ink-1000 dark:text-paper-0">Nothing saved yet</p>
+            <p className="text-lg font-semibold text-ink-1000 dark:text-paper-0">Your library is empty</p>
             <p className="text-sm text-ink-500 max-w-sm">
-              Save a link, a video, a podcast or a document and it becomes a card here — summarised, with its sources.
+              Save a link, a video, a podcast or a document and it joins your library — summarised, with its sources.
             </p>
             <button onClick={() => openAddContent()} className="mt-2 flex items-center gap-2 px-4 py-2 rounded-lg bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 text-sm font-semibold">
               <Plus size={16} /> Save your first thing
@@ -132,8 +132,8 @@ export default function CardsPage() {
 
         {state === 'ready' && cards.length > 0 && visibleCards.length === 0 && (
           <div className="py-24 flex flex-col items-center gap-3 text-center">
-            <p className="text-lg font-semibold text-ink-1000 dark:text-paper-0">No cards match &ldquo;{searchParams.get('q')}&rdquo;</p>
-            <p className="text-sm text-ink-500 max-w-sm">Try a different word, or check the title, summary and tags on your cards.</p>
+            <p className="text-lg font-semibold text-ink-1000 dark:text-paper-0">Nothing matches &ldquo;{searchParams.get('q')}&rdquo;</p>
+            <p className="text-sm text-ink-500 max-w-sm">Try a different word, or check the title, summary and tags on your items.</p>
           </div>
         )}
 
@@ -165,7 +165,7 @@ export default function CardsPage() {
                 return (
                   <Link
                     key={card.id}
-                    href={`/cards/${card.id}`}
+                    href={`/library/${card.id}`}
                     className="group flex flex-col rounded-xl border border-ink-150 dark:border-ink-700 bg-paper-0 dark:bg-ink-900 overflow-hidden hover:border-ink-500 dark:hover:border-ink-500 transition"
                   >
                     {card.thumbnail_url && (

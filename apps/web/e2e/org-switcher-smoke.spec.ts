@@ -57,7 +57,7 @@ test('the org switcher lists memberships and switches org + edition', async ({ p
   await page.getByRole('button', { name: /sign in/i }).click();
 
   // Personal edition opens on Cards.
-  await expect(page).toHaveURL(/\/cards/, { timeout: 15_000 });
+  await expect(page).toHaveURL(/\/library/, { timeout: 15_000 });
 
   // The switcher shows the active (personal) org.
   await expect(page.getByRole('button', { name: /Maya's Brain/i }).first()).toBeVisible();

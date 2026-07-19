@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
 
 // POST /api/organizations — create a new org and switch into it. The backend
 // returns a fresh session for the new org, so we re-set the session + edition
-// cookies just like login: the middleware home route (/cards vs /dashboard)
+// cookies just like login: the middleware home route (/library vs /dashboard)
 // must follow the org the caller just landed in.
 export async function POST(request: NextRequest) {
   try {

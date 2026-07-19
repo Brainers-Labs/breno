@@ -94,7 +94,7 @@ export function PlatformDemo() {
               <span className="h-3 w-3 rounded-full bg-white/15" />
               <span className="h-3 w-3 rounded-full bg-white/15" />
               <span className="ml-3 flex-1 truncate rounded-md bg-white/[0.04] px-3 py-1 text-[11px] text-white/40">
-                app.arvix.ai{edition === "personal" ? "/cards" : "/dashboard"}
+                app.arvix.ai{edition === "personal" ? "/library" : "/dashboard"}
               </span>
             </div>
             <AnimatePresence mode="wait">

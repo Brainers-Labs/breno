@@ -34,7 +34,7 @@ export function CardReader({ docId }: { docId: string }) {
     return (
       <div className="py-16 flex flex-col items-center gap-2 text-center text-ink-500">
         <p className="text-sm font-semibold text-ink-1000 dark:text-paper-0">No text extracted yet</p>
-        <p className="text-xs max-w-xs">This card's source is still being processed, or extraction hasn't started.</p>
+        <p className="text-xs max-w-xs">This item's source is still being processed, or extraction hasn't started.</p>
       </div>
     );
   }

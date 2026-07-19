@@ -38,7 +38,7 @@ export const CommandPalette: React.FC = () => {
 
   const suggestions = isPersonal
     ? [
-        { label: "Go to Cards", href: "/cards", icon: LayoutGrid },
+        { label: "Go to Library", href: "/library", icon: LayoutGrid },
         { label: "Add content", href: "/capture", icon: FileText },
         { label: "Explore Knowledge Map", href: "/graph", icon: Network },
         { label: "Ask AI Assistant", href: "/assistant", icon: Sparkles },

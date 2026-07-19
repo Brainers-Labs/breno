@@ -51,7 +51,7 @@ export function CardChat({ docId }: { docId: string }) {
         m.id === assistantId
           ? {
               ...m,
-              content: final?.answer || m.content || 'I could not find an answer to that in this card.',
+              content: final?.answer || m.content || 'I could not find an answer to that in this item.',
               streaming: false,
             }
           : m
@@ -71,7 +71,7 @@ export function CardChat({ docId }: { docId: string }) {
             </span>
             <div>
               <p className="text-sm font-semibold text-ink-1000 dark:text-paper-0">What would you like to know?</p>
-              <p className="text-xs text-ink-500 mt-1">Ask questions or run actions on this card.</p>
+              <p className="text-xs text-ink-500 mt-1">Ask questions or run actions on this item.</p>
             </div>
             <div className="flex flex-wrap justify-center gap-2">
               {STARTERS.map((s) => (

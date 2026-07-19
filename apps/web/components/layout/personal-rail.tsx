@@ -10,7 +10,7 @@ export interface PersonalRailProps {
 }
 
 const TOP_ITEMS = [
-  { label: "Cards", href: "/cards", icon: LayoutGrid },
+  { label: "Library", href: "/library", icon: LayoutGrid },
   { label: "AI Assistant", href: "/assistant", icon: Sparkles },
   { label: "Knowledge Map", href: "/graph", icon: Network },
 ];
@@ -31,7 +31,7 @@ export function PersonalRail({ visible }: PersonalRailProps) {
       }`}
     >
       <div className={`flex flex-col items-center gap-1 ${visible ? "" : "opacity-0"}`}>
-        <Link href="/cards" className="h-9 w-9 flex items-center justify-center mb-3" aria-label="Home">
+        <Link href="/library" className="h-9 w-9 flex items-center justify-center mb-3" aria-label="Home">
           <LogoMark size={26} />
         </Link>
 

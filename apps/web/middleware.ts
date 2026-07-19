@@ -40,7 +40,15 @@ export function middleware(request: NextRequest) {
   const sirmxEdition = request.cookies.get("sirmx_edition")?.value;
   // A personal brain opens on what you saved; an organization opens on its
   // ingestion dashboard.
-  const home = sirmxEdition === "personal" ? "/cards" : "/dashboard";
+  const home = sirmxEdition === "personal" ? "/library" : "/dashboard";
+
+  // The personal home was renamed /cards → /library; keep old bookmarks and
+  // shared links working.
+  if (pathname === "/cards" || pathname.startsWith("/cards/")) {
+    const renamed = request.nextUrl.clone();
+    renamed.pathname = pathname.replace(/^\/cards/, "/library");
+    return NextResponse.redirect(renamed, 308);
+  }
 
   if (token && isAuthRoute) {
     return NextResponse.redirect(new URL(home, request.url));
@@ -49,7 +57,7 @@ export function middleware(request: NextRequest) {
   if (token && !isPublic) {
     // A personal session has no dashboard — it is an organization operations
     // surface. Bounce it (and the org-only admin/trust/governance areas) home to
-    // /cards, so a bookmark or typed URL can't reach a surface that doesn't apply.
+    // /library, so a bookmark or typed URL can't reach a surface that doesn't apply.
     const isPersonalGatedPath =
       pathname === "/dashboard" ||
       pathname.startsWith("/dashboard/") ||
