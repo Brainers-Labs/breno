@@ -1,6 +1,7 @@
 "use client";
 
 import { Environment, Lightformer } from "@react-three/drei";
+import { Bloom, EffectComposer } from "@react-three/postprocessing";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
@@ -596,6 +597,16 @@ export default function KnowledgeSphere() {
       <directionalLight position={[-6, 2, -4]} intensity={2.2} color="#6366F1" />
       <directionalLight position={[5, -3, -4]} intensity={2.2} color="#3D9BFF" />
       <Graph quality={quality} />
+      {/* The reference's soft camera-bloom haze around every light source */}
+      <EffectComposer>
+        <Bloom
+          mipmapBlur
+          intensity={0.9}
+          radius={0.75}
+          luminanceThreshold={0.18}
+          luminanceSmoothing={0.3}
+        />
+      </EffectComposer>
       <Environment resolution={256}>
         <Lightformer intensity={4} position={[0, 5, 2]} scale={[10, 1.5, 1]} color="#ffffff" />
         <Lightformer intensity={5} position={[-5, 1, 3]} rotation={[0, Math.PI / 3, 0]} scale={[3, 6, 1]} color="#6366F1" />
