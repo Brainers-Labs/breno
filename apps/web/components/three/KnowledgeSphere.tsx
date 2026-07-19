@@ -4,14 +4,16 @@ import { Environment, Lightformer } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
-import NeuralCore from "./NeuralCore";
 import { SceneCanvas } from "./SceneCanvas";
 
 const BLUE = new THREE.Color("#6366F1"); // electric blue
 const CYAN = new THREE.Color("#3D9BFF"); // intelligence cyan
 const VIOLET = new THREE.Color("#8A5CF6"); // arvix violet
+const MAGENTA = new THREE.Color("#FF6BDB"); // occipital pink-purple
 
 const BRAIN_SCALE = 1.52;
+// Held ¾ profile — frontal lobe toward screen-left, slightly toward camera
+const BASE_YAW = Math.PI - 0.65;
 const ASSEMBLE_START = 0.5;
 const ASSEMBLE_DURATION = 1.9;
 const LINK_START = 2.3;
@@ -22,21 +24,6 @@ function easeInOutCubic(x: number) {
 
 function clamp01(x: number) {
   return Math.min(1, Math.max(0, x));
-}
-
-/** Evenly distributed points on a sphere (fibonacci lattice). */
-function fibonacciSphere(count: number, radius: number) {
-  const points: THREE.Vector3[] = [];
-  const golden = Math.PI * (3 - Math.sqrt(5));
-  for (let i = 0; i < count; i++) {
-    const y = 1 - (i / (count - 1)) * 2;
-    const r = Math.sqrt(1 - y * y);
-    const theta = golden * i;
-    points.push(
-      new THREE.Vector3(Math.cos(theta) * r, y, Math.sin(theta) * r).multiplyScalar(radius)
-    );
-  }
-  return points;
 }
 
 /** Deform a unit-sphere direction onto an anatomical cerebrum surface:
@@ -85,11 +72,16 @@ function cerebellumPoint(dir: THREE.Vector3): THREE.Vector3 {
   ).multiplyScalar(BRAIN_SCALE);
 }
 
-/** Violet at the top/back → cyan at the front/underside, matching the
- * holographic-brain reference gradient. */
+/** The reference's exact wash: electric blue at the frontal lobe, deepening
+ * through violet to magenta-purple at the occipital, with the underside
+ * fading toward dark. */
 function brainTint(p: THREE.Vector3): THREE.Color {
-  const f = clamp01(0.5 + (p.x * 0.32 - p.y * 0.42) / BRAIN_SCALE);
-  return VIOLET.clone().lerp(CYAN, f);
+  const f = clamp01((1.1 - p.x / BRAIN_SCALE) / 2.4);
+  const c =
+    f < 0.55
+      ? BLUE.clone().lerp(CYAN, 0.45).lerp(VIOLET, f / 0.55)
+      : VIOLET.clone().lerp(MAGENTA, ((f - 0.55) / 0.45) * 0.65);
+  return c.multiplyScalar(0.45 + 0.55 * clamp01((p.y / BRAIN_SCALE + 1.05) / 1.3));
 }
 
 /** Soft glow with a 4-point star cross — the node sparkle sprite. */
@@ -136,13 +128,79 @@ type GraphData = {
   edgeTints: THREE.Color[];
 };
 
-function buildGraph(count: number): GraphData {
-  // ~86% of nodes trace the cerebrum cortex, the rest form the cerebellum
-  const cerebCount = Math.round(count * 0.14);
-  const targets = [
-    ...fibonacciSphere(count - cerebCount, 1).map(brainSurfacePoint),
-    ...fibonacciSphere(cerebCount, 1).map(cerebellumPoint),
-  ];
+function buildGraph(quality: "high" | "low"): GraphData {
+  const targets: THREE.Vector3[] = [];
+  const edges: [number, number][] = [];
+
+  // ——— Cerebrum: gyri ribbons flowing front → crown → back ———
+  // The reference's lines aren't a random net: they're curved parallel
+  // bands tracing the convolutions, with nodes strung along them like
+  // beads. Each band arcs around the left↔right axis and snakes as it
+  // travels, so the lattice reads as folded cortex.
+  const bandsPerHemi = quality === "high" ? 8 : 6;
+  const steps = quality === "high" ? 24 : 16;
+  for (const s of [-1, 1]) {
+    const hemiPaths: number[][] = [];
+    for (let b = 0; b < bandsPerHemi; b++) {
+      const path: number[] = [];
+      const zBase = s * (0.14 + (0.78 * b) / (bandsPerHemi - 1));
+      const phi0 = -0.8 + (b % 3) * 0.06;
+      const phi1 = Math.PI + 0.68 - (b % 2) * 0.08;
+      for (let i = 0; i <= steps; i++) {
+        const phi = phi0 + ((phi1 - phi0) * i) / steps;
+        // gyri wiggle: each ribbon snakes as it flows over the crown
+        const wob =
+          0.055 * Math.sin(phi * 3.1 + b * 1.9 + s) +
+          0.03 * Math.sin(phi * 6.7 + b * 3.3);
+        const z = THREE.MathUtils.clamp(zBase + wob, -0.96, 0.96);
+        const rho = Math.sqrt(1 - z * z);
+        const idx = targets.length;
+        targets.push(
+          brainSurfacePoint(
+            new THREE.Vector3(Math.cos(phi) * rho, Math.sin(phi) * rho, z)
+          )
+        );
+        path.push(idx);
+        if (i > 0) edges.push([idx - 1, idx]);
+      }
+      hemiPaths.push(path);
+    }
+    // Occasional rungs between neighbouring ribbons knit the surface mesh
+    for (let b = 0; b + 1 < hemiPaths.length; b++) {
+      for (let i = 2; i < steps - 1; i += 4) {
+        edges.push([hemiPaths[b][i], hemiPaths[b + 1][i + (b % 2 ? 1 : -1)]]);
+      }
+    }
+  }
+
+  // ——— Cerebellum: tight horizontal folia striations under the back ———
+  const folia = quality === "high" ? 5 : 4;
+  const foliaSteps = quality === "high" ? 18 : 12;
+  const foliaPaths: number[][] = [];
+  for (let m = 0; m < folia; m++) {
+    const path: number[] = [];
+    const yBase = -0.7 + (1.4 * m) / (folia - 1);
+    for (let i = 0; i <= foliaSteps; i++) {
+      const phi = (Math.PI * 2 * i) / foliaSteps;
+      const wob = 0.08 * Math.sin(phi * 3 + m * 2.1);
+      const y = THREE.MathUtils.clamp(yBase + wob, -0.95, 0.95);
+      const rho = Math.sqrt(1 - y * y);
+      const idx = targets.length;
+      targets.push(
+        cerebellumPoint(new THREE.Vector3(Math.cos(phi) * rho, y, Math.sin(phi) * rho))
+      );
+      path.push(idx);
+      if (i > 0) edges.push([idx - 1, idx]);
+    }
+    foliaPaths.push(path);
+  }
+  for (let m = 0; m + 1 < foliaPaths.length; m++) {
+    for (let i = 1; i < foliaSteps; i += 5) {
+      edges.push([foliaPaths[m][i], foliaPaths[m + 1][i]]);
+    }
+  }
+
+  const count = targets.length;
   const scatters: THREE.Vector3[] = [];
   const delays: number[] = [];
   const sizes: number[] = [];
@@ -165,28 +223,12 @@ function buildGraph(count: number): GraphData {
         )
     );
     delays.push(Math.random() * 1.2);
-    // Smaller nodes — the brain reads through many fine points, not big orbs
-    sizes.push(0.028 + Math.random() * 0.03);
+    // Tiny beads along the ribbons, with a few brighter hero glints
+    sizes.push((0.014 + Math.random() * 0.017) * (Math.random() < 0.08 ? 1.9 : 1));
     sparklePhases.push(Math.random() * Math.PI * 2);
     sparkleSpeeds.push(0.6 + Math.random() * 0.8);
-    (Math.random() < 0.62 ? glass : metal).push(i);
-  }
-
-  const seen = new Set<string>();
-  const edges: [number, number][] = [];
-  for (let i = 0; i < count; i++) {
-    const dists = targets
-      .map((p, j) => ({ j, d: p.distanceToSquared(targets[i]) }))
-      .filter(({ j }) => j !== i)
-      .sort((a, b) => a.d - b.d);
-    for (let k = 0; k < 3; k++) {
-      const j = dists[k].j;
-      const key = i < j ? `${i}-${j}` : `${j}-${i}`;
-      if (!seen.has(key)) {
-        seen.add(key);
-        edges.push([i, j]);
-      }
-    }
+    // Mostly dark beads with scattered luminous ones, like the reference
+    (Math.random() < 0.4 ? glass : metal).push(i);
   }
 
   const tints = targets.map(brainTint);
@@ -209,9 +251,9 @@ function buildGraph(count: number): GraphData {
 }
 
 function Graph({ quality }: { quality: "high" | "low" }) {
-  const count = quality === "high" ? 300 : 150;
-  const pulseCount = quality === "high" ? 58 : 26;
-  const data = useMemo(() => buildGraph(count), [count]);
+  const pulseCount = quality === "high" ? 48 : 22;
+  const data = useMemo(() => buildGraph(quality), [quality]);
+  const count = data.targets.length;
 
   const tilt = useRef<THREE.Group>(null);
   const spin = useRef<THREE.Group>(null);
@@ -290,7 +332,10 @@ function Graph({ quality }: { quality: "high" | "low" }) {
       tilt.current.position.y = 2.4 * scroll;
     }
     if (spin.current) {
-      spin.current.rotation.y += delta * 0.12 * (1 + 2.6 * scroll);
+      // Not a turntable: the brain holds its ¾ profile and gently sways
+      // and breathes, so it reads as alive rather than rotating.
+      spin.current.rotation.y = BASE_YAW + 0.14 * Math.sin(t * 0.3) + 0.45 * scroll;
+      spin.current.rotation.x = 0.03 * Math.sin(t * 0.23);
       spin.current.scale.setScalar(1 + 0.024 * Math.sin(t * 1.2));
     }
     if (coreLight.current) {
@@ -377,7 +422,7 @@ function Graph({ quality }: { quality: "high" | "low" }) {
         .copy(data.edgeTints[j])
         .lerp(BLUE, 0.35 * shimmer)
         .lerp(CYAN, Math.min(1, hover * 1.2))
-        .multiplyScalar(energy * 1.9);
+        .multiplyScalar(energy * 2.4);
       lineColors[o] = tmpColor.r;
       lineColors[o + 1] = tmpColor.g;
       lineColors[o + 2] = tmpColor.b;
@@ -402,7 +447,7 @@ function Graph({ quality }: { quality: "high" | "low" }) {
           Math.max(0, Math.sin(t * data.sparkleSpeeds[i] + data.sparklePhases[i])),
           8
         ) * 1.3;
-      const glow = (0.16 + twinkle + influences[i] * 2.2) * clamp01((t - LINK_START) / 1);
+      const glow = (0.22 + twinkle + influences[i] * 2.2) * clamp01((t - LINK_START) / 1);
       const tint = data.tints[i];
       sparkleColors[o] = tint.r * glow;
       sparkleColors[o + 1] = tint.g * glow;
@@ -439,23 +484,25 @@ function Graph({ quality }: { quality: "high" | "low" }) {
     }
   });
 
-  const segments = quality === "high" ? 24 : 14;
+  const segments = quality === "high" ? 12 : 8;
 
   return (
     <group ref={tilt} rotation={[0.25, 0, 0.05]}>
       <group ref={spin}>
-        {/* Frosted glassmorphic nodes */}
+        {/* Luminous blue beads — self-lit like the reference's bright dots */}
         <instancedMesh ref={glassMesh} args={[undefined, undefined, data.glass.length]}>
           <sphereGeometry args={[1, segments, segments]} />
           <meshPhysicalMaterial
-            color="#cdd8f0"
-            roughness={0.38}
-            metalness={0.05}
+            color="#5b6cff"
+            emissive="#4d63ff"
+            emissiveIntensity={1.6}
+            roughness={0.3}
+            metalness={0.1}
             transparent
-            opacity={0.7}
-            clearcoat={0.9}
+            opacity={0.9}
+            clearcoat={0.7}
             clearcoatRoughness={0.3}
-            envMapIntensity={1.3}
+            envMapIntensity={0.9}
           />
         </instancedMesh>
 
@@ -497,7 +544,7 @@ function Graph({ quality }: { quality: "high" | "low" }) {
             transparent
             depthWrite={false}
             blending={THREE.AdditiveBlending}
-            size={0.26}
+            size={0.22}
             sizeAttenuation
             toneMapped={false}
           />
@@ -521,11 +568,8 @@ function Graph({ quality }: { quality: "high" | "low" }) {
           />
         </points>
 
-        {/* Inner connectome glowing inside the cortex shell — the lattice
-            itself is now the brain, and this is the mind firing within it */}
-        <group scale={0.55}>
-          <NeuralCore />
-        </group>
+        {/* Inner glow only — the reference brain is dark inside, lit by its
+            own cortex; the breathing point light shades the bead nodes */}
         <pointLight ref={coreLight} color="#6366F1" distance={7} decay={2} intensity={5} />
       </group>
     </group>
