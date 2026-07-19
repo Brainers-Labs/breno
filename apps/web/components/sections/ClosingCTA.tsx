@@ -2,7 +2,10 @@
 
 import { motion } from "framer-motion";
 import { ArrowRight } from "lucide-react";
+import dynamic from "next/dynamic";
 import { Reveal } from "../ui/Reveal";
+
+const EnergySwarm = dynamic(() => import("../three/EnergySwarm"), { ssr: false });
 
 export function ClosingCTA() {
   return (
@@ -34,6 +37,13 @@ export function ClosingCTA() {
             py-20
           "
         >
+          {/* Living energy vortex — "a mind of its own", literally */}
+          <div className="pointer-events-none absolute inset-0 opacity-90">
+            <EnergySwarm className="absolute inset-0" />
+          </div>
+          {/* darken the center so the copy stays perfectly readable */}
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(closest-side,rgba(3,6,13,0.45),rgba(3,6,13,0.1)_70%,transparent)]" />
+
           {/* left gradient — diagonal violet/orange */}
           <div
             className="pointer-events-none absolute bottom-4 left-4 h-[300px] w-[300px] opacity-30"
