@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strings"
 	"sync"
 	"time"
 )
@@ -43,12 +44,21 @@ func NewGLMEmbeddingProvider(apiKey, baseURL string) *GLMEmbeddingProvider {
 	}
 	// The request/response shapes are OpenAI-compatible, so this provider
 	// works against any compatible /embeddings endpoint; only the model
-	// name differs per vendor. Default to Qwen's text-embedding-v3
-	// (1024-dim, matching embeddingDimensions); QWEN_EMBEDDING_MODEL
-	// overrides for other endpoints.
-	model := os.Getenv("QWEN_EMBEDDING_MODEL")
+	// name differs per vendor, so the default has to follow the endpoint.
+	// Sending Qwen's text-embedding-v3 to Gemini's compat layer 404s and
+	// silently degrades every ask to lexical/graph retrieval (observed
+	// live). EMBEDDING_MODEL_NAME (or legacy QWEN_EMBEDDING_MODEL)
+	// overrides.
+	model := os.Getenv("EMBEDDING_MODEL_NAME")
 	if model == "" {
-		model = "text-embedding-v3"
+		model = os.Getenv("QWEN_EMBEDDING_MODEL")
+	}
+	if model == "" {
+		if strings.Contains(baseURL, "generativelanguage.googleapis.com") {
+			model = "gemini-embedding-001"
+		} else {
+			model = "text-embedding-v3"
+		}
 	}
 	return &GLMEmbeddingProvider{
 		apiKey:  apiKey,
@@ -61,6 +71,11 @@ func NewGLMEmbeddingProvider(apiKey, baseURL string) *GLMEmbeddingProvider {
 type embeddingRequest struct {
 	Model string `json:"model"`
 	Input string `json:"input"`
+	// Dimensions pins the output width to the vector(1024) schema for models
+	// whose native width differs (gemini-embedding-001 is 3072 by default).
+	// Omitted for models that are natively 1024 so the previously-working
+	// DashScope path sends exactly the request it always has.
+	Dimensions int `json:"dimensions,omitempty"`
 }
 
 type embeddingResponse struct {
@@ -80,6 +95,9 @@ func (p *GLMEmbeddingProvider) GenerateEmbedding(ctx context.Context, text strin
 	reqBody := embeddingRequest{
 		Model: p.model,
 		Input: text,
+	}
+	if p.model == "gemini-embedding-001" {
+		reqBody.Dimensions = embeddingDimensions
 	}
 	payload, err := json.Marshal(reqBody)
 	if err != nil {

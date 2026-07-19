@@ -174,8 +174,11 @@ func LoadConfig() (*Config, error) {
 	// 5b. Transcribe Configuration
 	transcribeProvider := getEnv("TRANSCRIBE_PROVIDER", "dashscope")
 	transcribeAPIKey := getEnv("TRANSCRIBE_API_KEY", os.Getenv("QWEN_API_KEY"))
-	transcribeAPIBase := getEnv("TRANSCRIBE_API_BASE", "https://dashscope.aliyuncs.com/api/v1/services/audio/asr/transcription")
-	transcribeModelName := getEnv("TRANSCRIBE_MODEL_NAME", "paraformer-v1")
+	// International host, matching the QWEN_API_BASE default: DashScope keys
+	// are region-bound, and pointing an intl key at the mainland host is a
+	// guaranteed InvalidApiKey.
+	transcribeAPIBase := getEnv("TRANSCRIBE_API_BASE", "https://dashscope-intl.aliyuncs.com/api/v1/services/audio/asr/transcription")
+	transcribeModelName := getEnv("TRANSCRIBE_MODEL_NAME", "paraformer-v2")
 
 	cfg := &Config{
 		App: AppConfig{

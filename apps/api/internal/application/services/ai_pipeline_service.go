@@ -132,6 +132,14 @@ func (s *AIPipelineService) ProcessJob(ctx context.Context, jobID string) error 
 			return fmt.Errorf("stage 1 — document requires capture, but captureSvc is nil")
 		}
 		if err := s.captureSvc.ProcessCapture(ctx, doc); err != nil {
+			// Terminal, like every later stage: leaving the job "queued" here
+			// made the worker retry a doomed capture (bad credentials, dead
+			// source) every tick forever, with no backoff — observed live as a
+			// day-long 401 loop. Re-capturing the URL re-queues it deliberately.
+			_ = s.jobRepo.UpdateStatus(ctx, jobID, "failed", err.Error())
+			doc.Status = "failed"
+			doc.UpdatedAt = time.Now()
+			_ = s.docRepo.Update(ctx, doc)
 			return fmt.Errorf("stage 1 — process capture: %w", err)
 		}
 	}
