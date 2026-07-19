@@ -132,6 +132,17 @@ type GraphData = {
 function buildGraph(quality: "high" | "low"): GraphData {
   const targets: THREE.Vector3[] = [];
   const edges: [number, number][] = [];
+  const seen = new Set<string>();
+  const addEdge = (a: number, b: number) => {
+    if (a === b) return;
+    const key = a < b ? `${a}-${b}` : `${b}-${a}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    edges.push([a, b]);
+  };
+  // Ribbon ends that must not be left dangling — stitched to their nearest
+  // neighbour at the end so the underside reads connected, not frayed.
+  const looseEnds: number[] = [];
 
   // ——— Cerebrum: gyri ribbons flowing front → crown → back ———
   // The reference's lines aren't a random net: they're curved parallel
@@ -162,17 +173,28 @@ function buildGraph(quality: "high" | "low"): GraphData {
           )
         );
         path.push(idx);
-        if (i > 0) edges.push([idx - 1, idx]);
+        if (i > 0) addEdge(idx - 1, idx);
       }
       hemiPaths.push(path);
+      looseEnds.push(path[0], path[path.length - 1]);
     }
     // Occasional rungs between neighbouring ribbons knit the surface mesh
     for (let b = 0; b + 1 < hemiPaths.length; b++) {
       for (let i = 2; i < steps - 1; i += 4) {
-        edges.push([hemiPaths[b][i], hemiPaths[b + 1][i + (b % 2 ? 1 : -1)]]);
+        addEdge(hemiPaths[b][i], hemiPaths[b + 1][i + (b % 2 ? 1 : -1)]);
       }
     }
+    // Seam the ribbon ends along the front and back edges so the arcs close
+    // into a shell instead of stopping mid-air at the base
+    for (let b = 0; b + 1 < hemiPaths.length; b++) {
+      const a = hemiPaths[b];
+      const c = hemiPaths[b + 1];
+      addEdge(a[0], c[0]);
+      addEdge(a[a.length - 1], c[c.length - 1]);
+    }
   }
+
+  const cerebrumCount = targets.length;
 
   // ——— Cerebellum: tight horizontal folia striations under the back ———
   const folia = quality === "high" ? 5 : 4;
@@ -191,14 +213,51 @@ function buildGraph(quality: "high" | "low"): GraphData {
         cerebellumPoint(new THREE.Vector3(Math.cos(phi) * rho, y, Math.sin(phi) * rho))
       );
       path.push(idx);
-      if (i > 0) edges.push([idx - 1, idx]);
+      if (i > 0) addEdge(idx - 1, idx);
     }
+    // Close each folia ring on itself
+    addEdge(path[path.length - 1], path[0]);
     foliaPaths.push(path);
   }
   for (let m = 0; m + 1 < foliaPaths.length; m++) {
     for (let i = 1; i < foliaSteps; i += 5) {
-      edges.push([foliaPaths[m][i], foliaPaths[m + 1][i]]);
+      addEdge(foliaPaths[m][i], foliaPaths[m + 1][i]);
     }
+  }
+  // Bridge the cerebellum into the occipital underside — it hangs off the
+  // cerebrum, not beside it
+  const topFolia = foliaPaths[foliaPaths.length - 1];
+  for (let i = 0; i < topFolia.length; i += 4) {
+    const p = targets[topFolia[i]];
+    let best = -1;
+    let bestD = Infinity;
+    for (let j = 0; j < cerebrumCount; j++) {
+      const d = p.distanceToSquared(targets[j]);
+      if (d < bestD) {
+        bestD = d;
+        best = j;
+      }
+    }
+    if (best >= 0) addEdge(topFolia[i], best);
+  }
+
+  // Stitch pass: every ribbon end links to its nearest node so nothing at
+  // the base of the brain is left visually disconnected
+  for (const e of looseEnds) {
+    const p = targets[e];
+    let best = -1;
+    let bestD = Infinity;
+    for (let j = 0; j < targets.length; j++) {
+      if (j === e) continue;
+      const key = e < j ? `${e}-${j}` : `${j}-${e}`;
+      if (seen.has(key)) continue;
+      const d = p.distanceToSquared(targets[j]);
+      if (d < bestD) {
+        bestD = d;
+        best = j;
+      }
+    }
+    if (best >= 0) addEdge(e, best);
   }
 
   const count = targets.length;
