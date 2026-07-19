@@ -40,6 +40,10 @@ func (s *ExplorerService) GetNodeEvidence(ctx context.Context, id string) ([]*gr
 	return s.repo.GetNodeEvidence(ctx, id)
 }
 
+func (s *ExplorerService) GetDocumentEntities(ctx context.Context, docID string) ([]*graph.Entity, error) {
+	return s.repo.GetDocumentEntities(ctx, docID)
+}
+
 func (s *ExplorerService) GetSubgraph(ctx context.Context, rootID string, depth int) ([]*graph.Entity, []*graph.Relationship, error) {
 	if depth <= 0 {
 		depth = 2

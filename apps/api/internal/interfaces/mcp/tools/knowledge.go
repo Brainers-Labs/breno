@@ -134,7 +134,7 @@ func RegisterKnowledgeTools(r *registry.ToolRegistry, deps KnowledgeDeps) {
 			if strings.TrimSpace(question) == "" {
 				return nil, fmt.Errorf("a question is required")
 			}
-			entry, candidates, err := deps.Answer.Ask(ctx, orgID.String(), question, "hybrid")
+			entry, candidates, err := deps.Answer.Ask(ctx, orgID.String(), question, "hybrid", "")
 			if err != nil {
 				return nil, err
 			}

@@ -48,7 +48,7 @@ func TestQueueCaptureAcceptsSpotify(t *testing.T) {
 	svc := NewCaptureService(docRepo, &mockEvRepo{}, &mockJobRepo{}, metering.NewService(nil), &mockTranscriber{},
 		slog.New(slog.NewTextHandler(os.Stdout, nil)))
 
-	_, _, err := svc.QueueCapture(context.Background(), "test-org", "https://open.spotify.com/episode/abc123", "detailed")
+	_, _, err := svc.QueueCapture(context.Background(), "test-org", "https://open.spotify.com/episode/abc123", "detailed", nil)
 	if err != nil {
 		t.Fatalf("a Spotify link should queue for resolution, got: %v", err)
 	}

@@ -109,5 +109,18 @@ func (r *HybridRetriever) Retrieve(ctx context.Context, sq *search.StructuredQue
 		result = append(result, c)
 	}
 
+	// A per-card chat (Personal Edition) scopes retrieval to one document —
+	// every arm above already ran org/space-scoped, so this is a plain
+	// post-filter rather than a fifth retrieval path.
+	if docID := sq.Filters["document_id"]; docID != "" {
+		scoped := result[:0]
+		for _, c := range result {
+			if c.DocumentID == docID {
+				scoped = append(scoped, c)
+			}
+		}
+		result = scoped
+	}
+
 	return result, nil
 }

@@ -18,8 +18,9 @@ func NewCaptureHandler(captureSvc *services.CaptureService) *CaptureHandler {
 }
 
 type CaptureRequest struct {
-	URL   string `json:"url"`
-	Depth string `json:"depth"` // "concise" | "detailed" | "full-notes"
+	URL   string   `json:"url"`
+	Depth string   `json:"depth"` // "concise" | "detailed" | "full-notes"
+	Tags  []string `json:"tags,omitempty"`
 }
 
 func (h *CaptureHandler) Capture(w http.ResponseWriter, r *http.Request) {
@@ -46,7 +47,7 @@ func (h *CaptureHandler) Capture(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	doc, job, err := h.captureSvc.QueueCapture(ctx, orgID, req.URL, req.Depth)
+	doc, job, err := h.captureSvc.QueueCapture(ctx, orgID, req.URL, req.Depth, req.Tags)
 	if err != nil {
 		switch {
 		case errors.Is(err, services.ErrUploadLimitReached):

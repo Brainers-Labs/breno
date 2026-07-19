@@ -25,6 +25,7 @@ import (
 	appGraph "company-brain/api/internal/application/graph"
 	appHygiene "company-brain/api/internal/application/hygiene"
 	meetingsApp "company-brain/api/internal/application/meetings"
+	quizApp "company-brain/api/internal/application/quiz"
 	"company-brain/api/internal/application/platform"
 	"company-brain/api/internal/application/portability"
 	"company-brain/api/internal/application/search"
@@ -288,6 +289,15 @@ func Run() {
 	}
 	meetingHandler := dochttp.NewMeetingHandler(meetingSvc)
 
+	// Quiz (PE Phase 5): generates multiple-choice questions from a card's own
+	// AI summary, reusing the same generation provider as everything else.
+	quizSvc := quizApp.NewService(container.PG, modelProvider)
+	frontendURL := os.Getenv("FRONTEND_URL")
+	if frontendURL == "" {
+		frontendURL = "http://localhost:3000"
+	}
+	quizHandler := dochttp.NewQuizHandler(quizSvc, frontendURL)
+
 	// 12. Initialize HTTP Handlers
 	documentHandler := dochttp.NewDocumentHandler(
 		ingestionSvc,
@@ -301,6 +311,7 @@ func Run() {
 	spacesSvc := appSpaces.NewService(container.PG, log)
 	documentHandler.SetSpaces(spacesSvc)
 	documentHandler.SetAnalysisRepo(repos.AIAnalysisRepo)
+	documentHandler.SetEvidenceRepo(repos.EvRepo)
 	spacesHandler := dochttp.NewSpacesHandler(spacesSvc)
 
 	// Knowledge pruning (P8): daily sweep + on-demand admin endpoint.
@@ -671,6 +682,14 @@ func Run() {
 			r.Method("GET", "/health/deep", healthHandler)
 		})
 
+		// Public quiz-taking ("Share Challenge") — no auth: the unguessable share
+		// token in migration 055 is the entire access control. Rate-limited like
+		// the pre-auth routes so a token can't be brute-forced or scraped.
+		r.Group(func(r chi.Router) {
+			r.Use(rateLimiter.LimitAuth(30, time.Minute))
+			r.Get("/quiz/shared/{token}", quizHandler.GetSharedQuiz)
+		})
+
 		// Auth endpoints — IP-limited pre-auth to block credential brute force
 		r.Route("/auth", func(r chi.Router) {
 			r.Group(func(r chi.Router) {
@@ -851,8 +870,15 @@ func Run() {
 				// Registered before /{id} so "cards" is not read as a document id.
 				r.Get("/cards", documentHandler.ListCards)
 				r.Get("/{id}", documentHandler.GetDocument)
+				r.Get("/{id}/text", documentHandler.GetText)
+				r.Patch("/{id}/tags", documentHandler.UpdateTags)
 				r.Get("/{id}/status", documentHandler.GetDocumentStatus)
 				r.Get("/{id}/analysis", processingHandler.GetDocumentAnalysis)
+				// Quiz (PE5): per-card multiple-choice questions.
+				r.Get("/{id}/quiz", quizHandler.GetQuiz)
+				r.Post("/{id}/quiz/generate", quizHandler.GenerateQuiz)
+				r.Post("/{id}/quiz/questions", quizHandler.CreateQuestion)
+				r.Post("/{id}/quiz/share", quizHandler.CreateShare)
 				r.Delete("/{id}", documentHandler.DeleteDocument)
 				// ADR-010: space assignment + per-object sharing
 				r.Put("/{id}/space", spacesHandler.AssignDocument)
@@ -895,6 +921,7 @@ func Run() {
 				r.Get("/node/{id}", graphHandler.GetNodeByID)
 				r.Get("/node/{id}/relationships", graphHandler.GetNodeRelationships)
 				r.Get("/node/{id}/evidence", graphHandler.GetNodeEvidence)
+				r.Get("/document/{id}/entities", graphHandler.GetDocumentEntities)
 				r.Post("/search", graphHandler.Search)
 				r.Get("/statistics", graphHandler.GetStatistics)
 				r.Get("/distribution", graphHandler.GetEntityDistribution)

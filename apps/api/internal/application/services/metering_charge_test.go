@@ -150,7 +150,7 @@ func TestQueueCaptureRefusesAudioWithoutTranscriber(t *testing.T) {
 		"https://example.com/episode.mp3",
 		"https://podcasts.apple.com/us/podcast/x/id123?i=456",
 	} {
-		_, _, err := svc.QueueCapture(context.Background(), "org1", u, "concise")
+		_, _, err := svc.QueueCapture(context.Background(), "org1", u, "concise", nil)
 		if !errors.Is(err, ErrTranscriptionUnavailable) {
 			t.Errorf("QueueCapture(%s) err = %v, want ErrTranscriptionUnavailable", u, err)
 		}

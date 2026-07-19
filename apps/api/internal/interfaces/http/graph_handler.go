@@ -311,6 +311,27 @@ func (h *GraphHandler) GetNodeEvidence(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, http.StatusOK, dtos, nil)
 }
 
+// GetDocumentEntities handles GET /api/v1/graph/document/{id}/entities — the
+// personal edition's Connections tab. A document root can't use GetSubgraph
+// (documents aren't :Entity nodes), so this is the direct reverse traversal.
+func (h *GraphHandler) GetDocumentEntities(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	id := chi.URLParam(r, "id")
+
+	nodes, err := h.explorerSvc.GetDocumentEntities(ctx, id)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+
+	var nodeDTOs []*dto.GraphNodeDTO
+	for _, n := range nodes {
+		nodeDTOs = append(nodeDTOs, h.mapNode(n))
+	}
+
+	response.JSON(w, http.StatusOK, nodeDTOs, nil)
+}
+
 func (h *GraphHandler) Search(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	var req dto.GraphSearchRequest

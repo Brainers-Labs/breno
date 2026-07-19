@@ -103,8 +103,8 @@ func NewAnswerService(
 	}
 }
 
-func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, mode string) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
-	return s.askPipeline(ctx, orgID, question, mode, nil)
+func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, mode string, documentID string) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
+	return s.askPipeline(ctx, orgID, question, mode, documentID, nil)
 }
 
 // AskStream runs the identical RAG pipeline but delivers generation text
@@ -113,11 +113,11 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 // and the returned history entry — the final answer with any hallucination
 // warning and the real confidence — is only available once the audit
 // completes. Streaming changes delivery, not trust.
-func (s *AnswerService) AskStream(ctx context.Context, orgID string, question string, mode string, onChunk func(text string)) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
-	return s.askPipeline(ctx, orgID, question, mode, onChunk)
+func (s *AnswerService) AskStream(ctx context.Context, orgID string, question string, mode string, documentID string, onChunk func(text string)) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
+	return s.askPipeline(ctx, orgID, question, mode, documentID, onChunk)
 }
 
-func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question string, mode string, onChunk func(text string)) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
+func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question string, mode string, documentID string, onChunk func(text string)) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
 	startTime := time.Now()
 	historyID := uuid.New().String()
 
@@ -148,6 +148,9 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 	}
 	if mode != "" {
 		sq.SearchMode = mode
+	}
+	if documentID != "" {
+		sq.Filters["document_id"] = documentID
 	}
 
 	auditWrite("reasoning_trace", historyID, s.trustEngine.RecordReasoningTrace(ctx, &domainTrust.ReasoningTrace{

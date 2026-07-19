@@ -428,6 +428,47 @@ func (r *Neo4jRepository) GetNodeEvidence(ctx context.Context, id string) ([]*gr
 	return res.([]*graph.Evidence), nil
 }
 
+// GetDocumentEntities is GetNodeEvidence run in reverse: given a document, the
+// entities it supports. Documents aren't :Entity nodes (see SyncDocument), so
+// GetSubgraph can't root on one directly — this is the personal edition's
+// Connections/Graph tabs' actual entry point into the graph.
+func (r *Neo4jRepository) GetDocumentEntities(ctx context.Context, docID string) ([]*graph.Entity, error) {
+	orgID, err := orgScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	session := r.client.Driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeRead})
+	defer session.Close(ctx)
+
+	cypherQuery := `
+		MATCH (d:Document {id: $id})<-[:SUPPORTED_BY]-(e:Entity)
+		WHERE d.org_id = $org_id
+		RETURN DISTINCT e
+	`
+
+	res, err := session.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
+		result, err := tx.Run(ctx, cypherQuery, map[string]interface{}{"id": docID, "org_id": orgID})
+		if err != nil {
+			return nil, err
+		}
+
+		var list []*graph.Entity
+		for result.Next(ctx) {
+			rawNode, _ := result.Record().Get("e")
+			domainNode, err := r.mapper.ToDomainEntity(rawNode.(neo4j.Node))
+			if err != nil {
+				return nil, err
+			}
+			list = append(list, domainNode)
+		}
+		return list, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.([]*graph.Entity), nil
+}
+
 func (r *Neo4jRepository) Search(ctx context.Context, query string, types []string, limit, offset int) ([]*graph.Entity, error) {
 	orgID, err := orgScope(ctx)
 	if err != nil {

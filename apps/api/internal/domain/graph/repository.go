@@ -16,6 +16,11 @@ type Repository interface {
 	GetNodeByID(ctx context.Context, id string) (*Entity, error)
 	GetNodeRelationships(ctx context.Context, id string) ([]*Relationship, error)
 	GetNodeEvidence(ctx context.Context, id string) ([]*Evidence, error)
+	// GetDocumentEntities returns the entities extracted from one document —
+	// the reverse traversal of GetNodeEvidence (entity -> its documents).
+	// Powers the personal edition's per-card Connections/Graph tabs, which are
+	// rooted on a document rather than an entity.
+	GetDocumentEntities(ctx context.Context, docID string) ([]*Entity, error)
 	Search(ctx context.Context, query string, types []string, limit, offset int) ([]*Entity, error)
 	GetStatistics(ctx context.Context) (*Statistics, error)
 	// GetKnowledgeFreshness returns the fraction (0..1) of the org's entities
