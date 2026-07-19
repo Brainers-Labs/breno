@@ -13,7 +13,12 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const question = searchParams.get('question') || '';
     const mode = searchParams.get('mode') || '';
-    const qs = new URLSearchParams({ question, ...(mode ? { mode } : {}) });
+    const documentId = searchParams.get('document_id') || '';
+    const qs = new URLSearchParams({
+      question,
+      ...(mode ? { mode } : {}),
+      ...(documentId ? { document_id: documentId } : {}),
+    });
 
     const upstream = await fetch(backendUrl(`/search/ask/stream?${qs.toString()}`), {
       headers: { ...authHeaders(request), Accept: 'text/event-stream' },

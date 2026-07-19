@@ -15,7 +15,9 @@ const PUBLIC_ROUTES = [
   "/privacy",
   "/product",
   "/security",
-  "/terms"
+  "/terms",
+  // Share Challenge — anyone with the link takes the quiz, no session needed.
+  "/quiz"
 ];
 
 export function middleware(request: NextRequest) {

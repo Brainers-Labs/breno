@@ -1,14 +1,26 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Search, Sparkles, Network, FileText, Keyboard, Command } from "lucide-react";
+import { Search, Sparkles, Network, FileText, Keyboard, Command, LayoutGrid, Download } from "lucide-react";
 import Link from "next/link";
+import { getStoredUser } from "@/lib/auth";
 
 export const CommandPalette: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [isPersonal, setIsPersonal] = useState(false);
 
   useEffect(() => {
+    React.startTransition(() => {
+      setIsPersonal(getStoredUser()?.account_type === "personal");
+    });
+  }, []);
+
+  useEffect(() => {
+    // Personal accounts bind Ctrl+K to the Add Content modal instead (see
+    // add-content-modal.tsx) — the generic go-to-page palette isn't useful
+    // when the whole nav is three items.
+    if (isPersonal) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
@@ -18,26 +30,33 @@ export const CommandPalette: React.FC = () => {
         setIsOpen(false);
       }
     };
-
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
+  }, [isPersonal]);
 
   if (!isOpen) return null;
 
-  const suggestions = [
-    { label: "Go to Dashboard", href: "/dashboard", icon: Command },
-    { label: "Explore Knowledge Map", href: "/graph", icon: Network },
-    { label: "Memory", href: "/memory", icon: Network },
-    { label: "Agents", href: "/agents", icon: Network },
-    { label: "Workflows & Approvals", href: "/workflows", icon: Network },
-    { label: "Trust & Contested Facts", href: "/trust", icon: Network },
-    { label: "Governance", href: "/governance", icon: Network },
-    { label: "Connectors", href: "/admin/connectors", icon: Network },
-    { label: "AI Providers", href: "/admin/providers", icon: Network },
-    { label: "Search Documents", href: "/documents", icon: FileText },
-    { label: "Ask AI Assistant", href: "/assistant", icon: Sparkles },
-  ];
+  const suggestions = isPersonal
+    ? [
+        { label: "Go to Cards", href: "/cards", icon: LayoutGrid },
+        { label: "Add content", href: "/capture", icon: FileText },
+        { label: "Explore Knowledge Map", href: "/graph", icon: Network },
+        { label: "Ask AI Assistant", href: "/assistant", icon: Sparkles },
+        { label: "Portability", href: "/knowledge", icon: Download },
+      ]
+    : [
+        { label: "Go to Dashboard", href: "/dashboard", icon: Command },
+        { label: "Explore Knowledge Map", href: "/graph", icon: Network },
+        { label: "Memory", href: "/memory", icon: Network },
+        { label: "Agents", href: "/agents", icon: Network },
+        { label: "Workflows & Approvals", href: "/workflows", icon: Network },
+        { label: "Trust & Contested Facts", href: "/trust", icon: Network },
+        { label: "Governance", href: "/governance", icon: Network },
+        { label: "Connectors", href: "/admin/connectors", icon: Network },
+        { label: "AI Providers", href: "/admin/providers", icon: Network },
+        { label: "Search Documents", href: "/documents", icon: FileText },
+        { label: "Ask AI Assistant", href: "/assistant", icon: Sparkles },
+      ];
 
   const filtered = suggestions.filter((item) =>
     item.label.toLowerCase().includes(query.toLowerCase())
