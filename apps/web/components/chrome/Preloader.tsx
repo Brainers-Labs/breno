@@ -34,11 +34,11 @@ export function Preloader() {
               filter: "brightness(1) blur(0px)"
             }}
             transition={{ duration: 1.4, ease: [0.25, 1, 0.5, 1] }}
-            className="rounded-2xl overflow-hidden border border-white/10 bg-[#05070a] p-1.5 shadow-[0_0_40px_rgba(61,123,255,0.25)]"
+            className="rounded-2xl overflow-hidden border border-white/10 bg-[#0A0A0F] p-1.5 shadow-[0_0_40px_rgba(61,123,255,0.25)]"
           >
             <Image
               src="/favicon.png"
-              alt="sirmX Labs Emblem"
+              alt="Arvix Labs Emblem"
               width={64}
               height={64}
               className="h-16 w-16 object-contain rounded-xl"
@@ -58,7 +58,7 @@ export function Preloader() {
             transition={{ delay: 0.3, duration: 0.6 }}
             className="text-xs font-medium uppercase tracking-[0.3em] text-text-muted"
           >
-            sirmX
+            Arvix
           </motion.p>
         </motion.div>
       )}
