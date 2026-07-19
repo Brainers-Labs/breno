@@ -13,6 +13,9 @@ export function Solution() {
           subtitle="Instead of disconnected islands... everything connects into one living intelligence — for a single mind or a whole organization."
           align="right"
         />
+        <p className="mt-3 text-right text-xs tracking-wide text-text-muted/70">
+          A product of Brainers Labs.
+        </p>
 
         <div className="mt-20">
           <IntelligenceCore />

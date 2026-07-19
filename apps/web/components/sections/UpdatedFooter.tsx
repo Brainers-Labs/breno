@@ -65,6 +65,9 @@ export function UpdatedFooter() {
               The operating system for human intelligence — turning everything you and
               your organization know into answers you can trust.
             </p>
+            <p className="mt-3 text-xs text-text-muted/60">
+              Arvix is a product of Brainers Labs.
+            </p>
           </div>
 
           {/* Newsletter Input Form */}
@@ -146,7 +149,7 @@ export function UpdatedFooter() {
       {/* Footer copyright & System status */}
       <div className="border-t border-edge">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-6 lg:px-10 py-6 text-xs text-text-muted sm:flex-row">
-          <p>© {new Date().getFullYear()} Arvix Labs. All rights reserved.</p>
+          <p>© {new Date().getFullYear()} Brainers Labs. All rights reserved.</p>
           <div className="flex items-center gap-2 rounded-full border border-success/20 bg-success/[0.04] px-3 py-1 text-[11px] font-medium text-success/90">
             <span className="relative flex h-1.5 w-1.5">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-success opacity-75"></span>
