@@ -10,7 +10,7 @@ import {
 } from "framer-motion";
 import { useRef, useState, useEffect } from "react";
 import { Layers, HelpCircle, ArrowRight, PenTool, Bug, Columns3, ChevronRight } from "lucide-react";
-import { BrainMark } from "../ui/BrainMark";
+import { LogoMark } from "../brand/Logo";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 type SpringValue = MotionValue<number>;
@@ -118,10 +118,13 @@ function ToolOrb({
   useAnimationFrame(() => {
     const mx = mouseX.get();
     const my = mouseY.get();
-    const tx = (mx / window.innerWidth - 0.5) * 14;
-    const ty = (my / window.innerHeight - 0.5) * 14;
-    x.set(tx);
-    y.set(ty);
+    // When the cursor is away (sentinel -1000) the parallax must rest at
+    // exactly 0, or every orb sits permanently offset from its stream.
+    const away = mx < -500 || my < -500;
+    const tx = away ? 0 : (mx / window.innerWidth - 0.5) * 14;
+    const ty = away ? 0 : (my / window.innerHeight - 0.5) * 14;
+    x.set(x.get() + (tx - x.get()) * 0.08);
+    y.set(y.get() + (ty - y.get()) * 0.08);
   });
 
   return (
@@ -225,21 +228,26 @@ function NeuralCore({
   useAnimationFrame(() => {
     const mx = mouseX.get();
     const my = mouseY.get();
+    const away = mx < -500 || my < -500;
     const cx = window.innerWidth / 2;
     const cy = window.innerHeight / 2;
-    x.set(((mx - cx) / cx) * 5);
-    y.set(((my - cy) / cy) * 5);
+    const tx = away ? 0 : ((mx - cx) / cx) * 5;
+    const ty = away ? 0 : ((my - cy) / cy) * 5;
+    x.set(x.get() + (tx - x.get()) * 0.08);
+    y.set(y.get() + (ty - y.get()) * 0.08);
   });
 
+  // Centering lives on a plain wrapper: framer's x/y parallax overwrites the
+  // element transform, which silently dropped Tailwind's -translate-x-1/2 and
+  // pushed the core half its size off the stream convergence point.
   return (
-    <motion.div
-      className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
-      style={{ x, y }}
-    >
+    <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
+    <motion.div className="relative" style={{ x, y }}>
       {[0, 1, 2].map((i) => (
         <motion.div
           key={i}
-          className="absolute left-1/2 top-1/2 h-[88px] w-[88px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-blue-500/10"
+          className="absolute left-1/2 top-1/2 h-[88px] w-[88px] rounded-full border border-blue-500/10"
+          style={{ x: "-50%", y: "-50%" }}
           animate={{
             scale: [1, 2.8 - i * 0.4],
             opacity: [0.4 - i * 0.1, 0],
@@ -268,10 +276,11 @@ function NeuralCore({
           }}
           transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
         >
-          <BrainMark size={28} />
+          <LogoMark size={38} />
         </motion.div>
       </div>
     </motion.div>
+    </div>
   );
 }
 
@@ -484,10 +493,8 @@ function MobileConnectivityVisual() {
               : "bg-white/10"
           }`}
         >
-          <div className="flex h-full w-full items-center justify-center rounded-full bg-[#0A0A0F] text-center">
-            <span className="font-space-grotesk text-xs font-bold text-white tracking-wider">
-              Syna<span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-[#3D9BFF] italic font-black ml-0.5">X</span>
-            </span>
+          <div className="flex h-full w-full items-center justify-center rounded-full bg-[#0A0A0F]">
+            <LogoMark size={32} />
           </div>
         </motion.div>
       </div>

@@ -133,10 +133,13 @@ function ToolOrb({
   useAnimationFrame(() => {
     const mx = mouseX.get();
     const my = mouseY.get();
-    const tx = (mx / window.innerWidth - 0.5) * 10;
-    const ty = (my / window.innerHeight - 0.5) * 10;
-    x.set(tx);
-    y.set(ty);
+    // Rest at exactly 0 when the cursor is away (sentinel -1000), otherwise
+    // every orb sits permanently offset from its stream line.
+    const away = mx < -500 || my < -500;
+    const tx = away ? 0 : (mx / window.innerWidth - 0.5) * 10;
+    const ty = away ? 0 : (my / window.innerHeight - 0.5) * 10;
+    x.set(x.get() + (tx - x.get()) * 0.08);
+    y.set(y.get() + (ty - y.get()) * 0.08);
   });
 
   return (
@@ -214,23 +217,26 @@ function NeuralCore({ label, mouseX, mouseY }: { label: string; mouseX: SpringVa
   useAnimationFrame(() => {
     const mx = mouseX.get();
     const my = mouseY.get();
+    const away = mx < -500 || my < -500;
     const cx = window.innerWidth / 2;
     const cy = window.innerHeight / 2;
-    const dx = (mx - cx) / cx;
-    const dy = (my - cy) / cy;
-    x.set(dx * 4);
-    y.set(dy * 4);
+    const tx = away ? 0 : ((mx - cx) / cx) * 4;
+    const ty = away ? 0 : ((my - cy) / cy) * 4;
+    x.set(x.get() + (tx - x.get()) * 0.08);
+    y.set(y.get() + (ty - y.get()) * 0.08);
   });
 
+  // Centering lives on a plain wrapper: framer's x/y parallax overwrites the
+  // element transform, which silently dropped Tailwind's -translate-x-1/2 and
+  // pushed the core half its size off the stream convergence point.
   return (
-    <motion.div
-      className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
-      style={{ x, y }}
-    >
+    <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
+    <motion.div className="relative" style={{ x, y }}>
       {[0, 1, 2, 3].map((i) => (
         <motion.div
           key={i}
-          className="absolute left-1/2 top-1/2 h-[60px] w-[60px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-red-500/15"
+          className="absolute left-1/2 top-1/2 h-[60px] w-[60px] rounded-full border border-red-500/15"
+          style={{ x: "-50%", y: "-50%" }}
           animate={{
             scale: [1, 3.5 - i * 0.4],
             opacity: [0.35 - i * 0.05, 0],
@@ -281,13 +287,15 @@ function NeuralCore({ label, mouseX, mouseY }: { label: string; mouseX: SpringVa
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0 }}
         transition={{ duration: 0.4, ease: EASE }}
-        className="absolute left-1/2 top-full mt-5 -translate-x-1/2"
+        className="absolute left-1/2 top-full mt-5"
+        style={{ x: "-50%" }}
       >
         <span className="whitespace-nowrap rounded-full border border-red-500/15 bg-red-500/[0.03] px-4 py-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-red-500/70">
           {label}
         </span>
       </motion.div>
     </motion.div>
+    </div>
   );
 }
 
