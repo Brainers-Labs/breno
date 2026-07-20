@@ -100,7 +100,7 @@ export function CardChat({ docId }: { docId: string }) {
                     : 'bg-ink-075 dark:bg-ink-700 text-ink-1000 dark:text-paper-0 rounded-bl-md'
                 }`}
               >
-                {msg.content || (msg.streaming ? <TypingDots /> : '')}
+                {msg.content.replace(/\s*\[Chunk ID:[^\]]*\]/g, '') || (msg.streaming ? <TypingDots /> : '')}
               </div>
               {msg.role === 'user' && (
                 <div className="h-7 w-7 shrink-0 rounded-full bg-ink-075 dark:bg-ink-700 text-ink-500 flex items-center justify-center">

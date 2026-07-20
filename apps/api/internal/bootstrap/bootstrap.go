@@ -261,6 +261,9 @@ func Run() {
 	// Usage metering (H5.4): the answer path records billable usage.
 	meterSvc := metering.NewService(container.PG.Pool)
 	answerSvc.SetMeter(meterSvc)
+	// Library catalog (PE): lets the assistant answer questions about the
+	// collection itself, not just its chunk contents.
+	answerSvc.SetCatalog(postgresSearch.NewPostgresCatalogProvider(container.PG))
 	ingestionSvc.SetMeter(meterSvc)
 	usageHandler := dochttp.NewUsageHandler(meterSvc)
 	complianceHandler := dochttp.NewComplianceHandler(compliance.NewService(container.PG.Pool))

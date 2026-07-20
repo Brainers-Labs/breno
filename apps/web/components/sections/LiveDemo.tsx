@@ -264,7 +264,7 @@ function Sidebar({
         active={screen === "ask"}
         icon={Brain}
       >
-        Ask Brain
+        Ask Arvix
       </SidebarItem>
     </div>
   );

@@ -88,7 +88,7 @@ export const AskBrainPanel: React.FC = () => {
             <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-accent-light text-accent dark:bg-accent/15 dark:text-violet-300">
               <Sparkles size={16} />
             </span>
-            Ask Brain
+            Ask Arvix
           </CardTitle>
           <CardDescription>Grounded answers from your knowledge graph.</CardDescription>
         </div>

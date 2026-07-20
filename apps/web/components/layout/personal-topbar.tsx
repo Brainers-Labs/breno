@@ -12,7 +12,6 @@ import {
   Network,
   PanelLeft,
   PenSquare,
-  Plus,
   Search,
   Sparkles,
 } from "lucide-react";
@@ -122,9 +121,9 @@ export function PersonalTopBar({ railVisible, onToggleRail }: PersonalTopBarProp
 
       <Link
         href="/assistant"
-        className="hidden md:flex items-center gap-1.5 h-9 px-3 rounded-lg text-ink-700 dark:text-ink-150 text-sm font-semibold hover:bg-ink-075 dark:hover:bg-ink-700 transition"
+        className="hidden md:flex items-center gap-1.5 h-9 px-3 rounded-lg text-ink-700 dark:text-ink-150 text-sm font-semibold whitespace-nowrap hover:bg-ink-075 dark:hover:bg-ink-700 transition"
       >
-        <Sparkles size={14} className="text-violet" /> Ask Chat
+        <Sparkles size={14} className="text-violet shrink-0" /> Ask Arvix
       </Link>
 
       <div className="flex-1" />
@@ -153,22 +152,16 @@ export function PersonalTopBar({ railVisible, onToggleRail }: PersonalTopBarProp
         <PenSquare size={15} />
       </button>
 
+      {/* The primary Add action lives on the rail and the Library page itself;
+          repeating it here crowded the header. Ctrl+K still opens the modal. */}
       <button
         onClick={() => window.dispatchEvent(new Event('open-create-org'))}
         aria-label="Create organization"
         title="Create organization"
-        className="flex items-center gap-1.5 h-9 px-3 rounded-lg border border-ink-150 dark:border-ink-700 text-ink-700 dark:text-ink-150 text-sm font-semibold hover:border-ink-500 transition"
+        className="flex shrink-0 items-center gap-1.5 h-9 px-3 rounded-lg border border-ink-150 dark:border-ink-700 text-ink-700 dark:text-ink-150 text-sm font-semibold whitespace-nowrap hover:border-ink-500 transition"
       >
-        <Building2 size={15} />
+        <Building2 size={15} className="shrink-0" />
         <span className="hidden lg:inline">Create organization</span>
-      </button>
-
-      <button
-        onClick={() => window.dispatchEvent(new CustomEvent('open-add-content'))}
-        className="flex items-center gap-1.5 h-9 px-4 rounded-lg bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 text-sm font-bold hover:opacity-90 transition"
-      >
-        <Plus size={15} /> Add
-        <kbd className="hidden lg:inline text-[10px] font-semibold px-1 py-0.5 rounded bg-paper-0/20 dark:bg-ink-1000/10">Ctrl+K</kbd>
       </button>
 
       <div className="relative" ref={menuRef}>

@@ -14,6 +14,13 @@ const EvidenceThreshold = 0.35
 // outranks it.
 const MemoryEvidenceScore = 0.55
 
+// CatalogEvidenceScore is the answerability granted by the library catalog
+// (PE): questions about the collection itself ("what have I saved?") have no
+// chunk to retrieve, and refusing them made the personal assistant useless
+// for its own library. Lowest of the three floors — real evidence and memory
+// both outrank a listing.
+const CatalogEvidenceScore = 0.45
+
 func MeetsEvidenceThreshold(bestScore float64, candidateCount int) bool {
 	return candidateCount > 0 && bestScore >= EvidenceThreshold
 }

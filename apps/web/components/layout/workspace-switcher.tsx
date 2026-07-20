@@ -46,6 +46,11 @@ export function WorkspaceSwitcher() {
 
   const active = orgs.find((o) => o.is_active) || orgs[0];
 
+  // The org-of-one's auto-generated name ("Jane's Organization") is an
+  // implementation detail the personal edition shouldn't surface — a personal
+  // workspace is just "Personal". Real organizations show their actual name.
+  const displayName = (o: Org) => (o.account_type === 'personal' ? 'Personal' : o.name);
+
   const handleSwitch = async (orgId: string) => {
     if (busy || (active && orgId === active.org_id)) {
       setOpen(false);
@@ -69,13 +74,13 @@ export function WorkspaceSwitcher() {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        title={active.name}
-        className="flex items-center gap-2 h-9 px-2.5 rounded-lg text-sm hover:bg-ink-075 dark:hover:bg-ink-700 transition"
+        title={displayName(active)}
+        className="flex items-center gap-2 h-9 px-2.5 rounded-lg text-sm whitespace-nowrap hover:bg-ink-075 dark:hover:bg-ink-700 transition"
       >
         <span className="h-6 w-6 shrink-0 rounded-md bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 flex items-center justify-center">
           {busy ? <Loader2 size={13} className="animate-spin" /> : <Building2 size={13} />}
         </span>
-        <span className="max-w-32 truncate font-semibold text-ink-1000 dark:text-paper-0">{active.name}</span>
+        <span className="max-w-32 truncate font-semibold text-ink-1000 dark:text-paper-0">{displayName(active)}</span>
         <ChevronsUpDown size={13} className="shrink-0 text-ink-500" />
       </button>
 
@@ -91,12 +96,12 @@ export function WorkspaceSwitcher() {
                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs hover:bg-ink-075 dark:hover:bg-ink-700 transition"
               >
                 <span className="h-6 w-6 shrink-0 rounded-md bg-ink-075 dark:bg-ink-700 text-ink-700 dark:text-ink-150 flex items-center justify-center text-[10px] font-bold">
-                  {o.name.slice(0, 1).toUpperCase()}
+                  {displayName(o).slice(0, 1).toUpperCase()}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold text-ink-1000 dark:text-paper-0">{o.name}</span>
+                  <span className="block truncate font-semibold text-ink-1000 dark:text-paper-0">{displayName(o)}</span>
                   <span className="block truncate text-[10px] text-ink-500">
-                    {o.account_type === 'personal' ? 'Personal' : o.role}
+                    {o.account_type === 'personal' ? 'Your library' : o.role}
                   </span>
                 </span>
                 {o.is_active && <Check size={13} className="shrink-0 text-ink-1000 dark:text-paper-0" />}
