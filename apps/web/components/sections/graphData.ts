@@ -109,7 +109,7 @@ export const TYPE_META: Record<
   { label: string; color: string; icon: React.ComponentType<{ size?: number; className?: string; style?: React.CSSProperties }> }
 > = {
   document: { label: "Document", color: "#3b82f6", icon: FileText },
-  policy: { label: "Policy", color: "#7c5cfc", icon: Shield },
+  policy: { label: "Policy", color: "#8A5CF6", icon: Shield },
   person: { label: "Owner", color: "#18c964", icon: User },
   system: { label: "System", color: "#f5a524", icon: Terminal },
 };

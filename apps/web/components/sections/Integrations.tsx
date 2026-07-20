@@ -43,7 +43,7 @@ export function Integrations() {
       <SectionHeading
         eyebrow="Integrations"
         title="It already speaks to your tools."
-        subtitle="sirmX connects to the systems your teams live in — no migration, no new habits, nothing to move."
+        subtitle="Arvix connects to the systems your teams live in — no migration, no new habits, nothing to move."
       />
 
       <Reveal className="mt-16" y={40}>
@@ -67,7 +67,7 @@ export function Integrations() {
             <defs>
               <linearGradient id="int-line" x1="0" y1="0" x2="1" y2="1">
                 <stop stopColor="#3B82F6" stopOpacity="0.4" />
-                <stop offset="1" stopColor="#7C5CFC" stopOpacity="0.15" />
+                <stop offset="1" stopColor="#8A5CF6" stopOpacity="0.15" />
               </linearGradient>
             </defs>
           </svg>
@@ -100,7 +100,7 @@ export function Integrations() {
             <div className="absolute left-1/2 top-1/2 h-40 w-40 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent/12 blur-3xl" />
             <motion.div
               className="glass-strong relative flex h-24 w-24 items-center justify-center rounded-3xl shadow-[0_0_50px_rgba(59,130,246,0.3)]"
-              animate={{ y: [0, -6, 0] }}
+              animate={{ scale: [1, 1.04, 1] }}
               transition={{ duration: 5, repeat: Infinity, ease: "easeInOut" }}
             >
               <BrainMark size={44} />
@@ -113,10 +113,10 @@ export function Integrations() {
             return (
               <motion.div
                 key={c.name}
-                className="group absolute -translate-x-1/2 -translate-y-1/2"
-                style={{ left: `${p.x}%`, top: `${p.y}%` }}
-                animate={{ y: [0, i % 2 ? 7 : -7, 0] }}
-                transition={{ duration: 4 + (i % 3), repeat: Infinity, ease: "easeInOut" }}
+                className="group absolute"
+                style={{ left: `${p.x}%`, top: `${p.y}%`, x: "-50%", y: "-50%" }}
+                animate={{ scale: [1, 1.05, 1] }}
+                transition={{ duration: 4 + (i % 3), repeat: Infinity, ease: "easeInOut", delay: i * 0.15 }}
               >
                 <motion.div
                   whileHover={{ scale: 1.18 }}

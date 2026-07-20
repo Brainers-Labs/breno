@@ -3,6 +3,9 @@ package dto
 type SearchAskRequest struct {
 	Question string `json:"question"`
 	Mode     string `json:"mode,omitempty"`
+	// DocumentID scopes retrieval to one saved item — the personal edition's
+	// per-card chat tab. Empty means org-wide, the existing behavior.
+	DocumentID string `json:"document_id,omitempty"`
 }
 
 type SearchAnswerData struct {

@@ -1,11 +1,11 @@
 "use client";
 
+import { Logo } from "@/components/brand/Logo";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion, useScroll, useMotionValueEvent, AnimatePresence } from "framer-motion";
 import { Plus, Menu, X } from "lucide-react";
 import { useState, useRef, Fragment } from "react";
-import Image from "next/image";
 
 const LINKS = [
   { label: "Product", href: "#how-it-works" },
@@ -49,10 +49,13 @@ export function Navbar() {
         animate={hidden && !mobileMenuOpen ? "hidden" : "visible"}
         transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
         initial={{ y: -80, opacity: 0 }}
-        className="fixed inset-x-0 top-0 z-[80] px-6 pt-4 lg:px-10"
+        className="fixed inset-x-0 top-0 z-[80] pt-4"
       >
+        {/* Alignment container — identical max-width + padding to the content
+            sections, so the logo lines up exactly with the copy below it. */}
+        <div className="mx-auto w-full max-w-7xl px-6 lg:px-10">
         <nav
-          className={`mx-auto flex w-full max-w-7xl items-center justify-between rounded-2xl py-2.5 transition-all duration-500 ${
+          className={`flex w-full items-center justify-between rounded-2xl py-2.5 transition-all duration-500 ${
             floating || mobileMenuOpen
               ? "border border-white/10 bg-holo/85 shadow-[0_8px_40px_rgba(0,0,0,0.45)] backdrop-blur-xl px-4 sm:px-5"
               : "border border-transparent px-0"
@@ -60,8 +63,7 @@ export function Navbar() {
           aria-label="Main Navigation"
         >
           <Link href="/" className="flex items-center h-8" data-cursor="hover">
-            <img src="/web-header-light.png" alt="sirmX Logo" className="h-full w-auto object-contain dark:hidden" />
-            <img src="/web-header-dark.png" alt="sirmX Logo" className="h-full w-auto object-contain hidden dark:block" />
+            <Logo size={28} />
           </Link>
 
           {/* Desktop Nav Actions */}
@@ -80,7 +82,7 @@ export function Navbar() {
                       data-cursor="hover"
                       onMouseEnter={() => setHoveredIdx(idx)}
                       className={`relative rounded-lg px-4 py-2 text-sm font-medium transition-colors duration-300 ${
-                        isActive ? "text-[#35d6ff]" : "text-white/80 hover:text-white"
+                        isActive ? "text-[#3D9BFF]" : "text-white/80 hover:text-white"
                       }`}
                     >
                       {/* Hover sliding pill */}
@@ -124,6 +126,7 @@ export function Navbar() {
             </button>
           </div>
         </nav>
+        </div>
 
         {/* Mobile Navigation Drawer */}
         <AnimatePresence>
@@ -147,7 +150,7 @@ export function Navbar() {
                       transition={{ delay: idx * 0.05 }}
                       onClick={() => setMobileMenuOpen(false)}
                       className={`flex items-center justify-between rounded-xl px-4 py-3 text-base font-medium transition-colors hover:bg-white/[0.05] hover:text-white ${
-                        isActive ? "text-[#35d6ff]" : "text-white/80"
+                        isActive ? "text-[#3D9BFF]" : "text-white/80"
                       }`}
                     >
                       <span>{link.label}</span>

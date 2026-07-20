@@ -1,140 +1,177 @@
-"use client";
+'use client';
 
-import React, { useState, useRef, useEffect } from "react";
-import { DashboardLayout } from "@/components/layout/dashboard-layout";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { EmptyState } from "@/components/ui/empty-state";
-import { MessageSquare, Send, Bot, User, Sparkles } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { useAsk } from "@/hooks/use-ask";
+import React, { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { ArrowUp, FileText, Plus, Sparkles } from 'lucide-react';
+import { DashboardLayout } from '@/components/layout/dashboard-layout';
+import { useAsk, AskEvidence } from '@/hooks/use-ask';
 
 interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
-  timestamp: Date;
+  streaming?: boolean;
+  evidence?: AskEvidence[];
 }
 
+// Distinct source documents cited in an answer, for the source chips.
+function sourceIds(evidence: AskEvidence[] | undefined): string[] {
+  if (!evidence?.length) return [];
+  return Array.from(new Set(evidence.map((e) => e.document_id).filter(Boolean)));
+}
+
+// The backend's citation discipline embeds [Chunk ID: <uuid>] markers in the
+// answer text. Provenance lives in the evidence array (the source chips), so
+// for display the raw UUIDs are just noise.
+function displayText(content: string): string {
+  return content.replace(/\s*\[Chunk ID:[^\]]*\]/g, '');
+}
+
+// The Ask Arvix page: one centered question, one pill, nothing else — the
+// whole surface is the conversation (see chat-page inspiration in the brief).
 export default function AssistantPage() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
-  const { ask, asking: loading } = useAsk();
-  const chatEndRef = useRef<HTMLDivElement>(null);
+  const { askStream, asking } = useAsk();
+  const endRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    endRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  const handleSend = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!input.trim() || loading) return;
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
 
-    const userMsg: ChatMessage = {
-      id: crypto.randomUUID(),
-      role: 'user',
-      content: input,
-      timestamp: new Date(),
-    };
-
-    setMessages(prev => [...prev, userMsg]);
+  const send = async (question: string) => {
+    const q = question.trim();
+    if (!q || asking) return;
     setInput('');
 
-    const result = await ask(input);
-    const assistantMsg: ChatMessage = {
-      id: crypto.randomUUID(),
-      role: 'assistant',
-      content: result?.answer ?? 'Sorry, I could not find an answer to your question.',
-      timestamp: new Date(),
-    };
-    setMessages(prev => [...prev, assistantMsg]);
+    const assistantId = crypto.randomUUID();
+    setMessages((prev) => [
+      ...prev,
+      { id: crypto.randomUUID(), role: 'user', content: q },
+      { id: assistantId, role: 'assistant', content: '', streaming: true },
+    ]);
+
+    const final = await askStream(q, undefined, (chunk) => {
+      setMessages((prev) =>
+        prev.map((m) => (m.id === assistantId ? { ...m, content: m.content + chunk } : m))
+      );
+    });
+
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.id === assistantId
+          ? {
+              ...m,
+              content: final?.answer || m.content || 'I could not find an answer to that in your library.',
+              evidence: final?.evidence,
+              streaming: false,
+            }
+          : m
+      )
+    );
   };
 
+  const empty = messages.length === 0;
+
+  const composer = (
+    <form
+      onSubmit={(e) => { e.preventDefault(); send(input); }}
+      className="w-full flex items-center gap-2 rounded-full bg-ink-075 dark:bg-ink-700/60 pl-2 pr-2 py-2 focus-within:ring-1 focus-within:ring-ink-500 transition"
+    >
+      <button
+        type="button"
+        onClick={() => window.dispatchEvent(new CustomEvent('open-add-content'))}
+        aria-label="Add content"
+        title="Add content"
+        className="h-9 w-9 shrink-0 flex items-center justify-center rounded-full text-ink-500 hover:bg-paper-0 dark:hover:bg-ink-900 transition"
+      >
+        <Plus size={18} />
+      </button>
+      <input
+        ref={inputRef}
+        type="text"
+        value={input}
+        onChange={(e) => setInput(e.target.value)}
+        placeholder="Ask Arvix"
+        disabled={asking}
+        className="flex-1 min-w-0 bg-transparent text-sm outline-none text-ink-1000 dark:text-paper-0 placeholder:text-ink-500"
+      />
+      <button
+        type="submit"
+        disabled={!input.trim() || asking}
+        aria-label="Send"
+        className="h-9 w-9 shrink-0 flex items-center justify-center rounded-full bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 disabled:opacity-30 hover:opacity-90 transition"
+      >
+        <ArrowUp size={16} />
+      </button>
+    </form>
+  );
+
   return (
-    <DashboardLayout title="AI Assistant">
-      <div className="space-y-8 select-none">
-        <div className="flex flex-col gap-2">
-          <h2 className="text-heading">AI Knowledge Assistant</h2>
-          <p className="text-body max-w-2xl">
-            Query sirmX in natural language to compile contextual dossiers, explain decision roots, and draft evidence-backed timelines.
-          </p>
-        </div>
-
-        <Card className="min-h-[600px] flex flex-col">
-          <CardHeader className="border-b border-slate-100 pb-4">
-            <CardTitle>Ask Brain Workspace</CardTitle>
-            <CardDescription>
-              Conversational dossier generation panel.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex-1 overflow-y-auto p-6 space-y-4 min-h-[400px]">
-            {messages.length === 0 && !loading && (
-              <div className="flex items-center justify-center h-full">
-                <EmptyState
-                  title="No Conversation History"
-                  description="Ask questions using the input below to trigger LLM RAG evaluations."
-                  icon={<MessageSquare size={36} className="text-slate-300" />}
-                />
-              </div>
-            )}
-
-            {messages.map((msg) => (
-              <div key={msg.id} className={`flex gap-3 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                {msg.role === 'assistant' && (
-                  <div className="h-8 w-8 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600 flex-shrink-0">
-                    <Bot size={16} />
-                  </div>
-                )}
-                <div className={`max-w-[70%] px-4 py-3 rounded-2xl text-sm ${
-                  msg.role === 'user'
-                    ? 'bg-indigo-600 text-white rounded-br-md'
-                    : 'bg-slate-100 text-slate-700 rounded-bl-md'
-                }`}>
-                  {msg.content}
-                </div>
-                {msg.role === 'user' && (
-                  <div className="h-8 w-8 rounded-full bg-slate-200 flex items-center justify-center text-slate-600 flex-shrink-0">
-                    <User size={16} />
-                  </div>
-                )}
-              </div>
-            ))}
-
-            {loading && (
-              <div className="flex gap-3 justify-start">
-                <div className="h-8 w-8 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600 flex-shrink-0">
-                  <Bot size={16} />
-                </div>
-                <div className="bg-slate-100 text-slate-700 px-4 py-3 rounded-2xl rounded-bl-md">
-                  <div className="flex gap-1">
-                    <div className="h-2 w-2 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-                    <div className="h-2 w-2 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-                    <div className="h-2 w-2 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
-                  </div>
-                </div>
-              </div>
-            )}
-
-            <div ref={chatEndRef} />
-          </CardContent>
-
-          <div className="p-6 bg-white border-t border-slate-100">
-            <form onSubmit={handleSend} className="flex gap-3">
-              <input
-                type="text"
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                placeholder="Ask the AI about people, decisions, or software architectures..."
-                className="flex-1 px-4 py-3 rounded-btn border border-neutral-border focus:outline-none focus:border-primary text-sm shadow-sm"
-                disabled={loading}
-              />
-              <Button type="submit" variant="primary" disabled={!input.trim() || loading} loading={loading}>
-                <Send size={14} />
-                Send
-              </Button>
-            </form>
+    <DashboardLayout title="Ask Arvix">
+      <div className="h-full flex flex-col max-w-2xl mx-auto">
+        {empty ? (
+          <div className="flex-1 flex flex-col items-center justify-center gap-8 -mt-10">
+            <h1 className="text-3xl sm:text-4xl font-medium text-ink-1000 dark:text-paper-0 text-center">
+              Where should we start?
+            </h1>
+            <div className="w-full max-w-xl">{composer}</div>
           </div>
-        </Card>
+        ) : (
+          <>
+            <div className="flex-1 overflow-y-auto custom-scrollbar py-4 space-y-6">
+              {messages.map((msg) =>
+                msg.role === 'user' ? (
+                  <div key={msg.id} className="flex justify-end">
+                    <div className="max-w-[85%] px-4 py-2.5 rounded-3xl rounded-br-lg bg-ink-075 dark:bg-ink-700 text-sm text-ink-1000 dark:text-paper-0">
+                      {msg.content}
+                    </div>
+                  </div>
+                ) : (
+                  <div key={msg.id} className="flex gap-3">
+                    <span className="mt-1 h-7 w-7 shrink-0 flex items-center justify-center rounded-full bg-violet/10 text-violet">
+                      <Sparkles size={14} />
+                    </span>
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <div className="text-sm leading-relaxed text-ink-1000 dark:text-paper-0 whitespace-pre-line">
+                        {displayText(msg.content) || (msg.streaming ? <TypingDots /> : '')}
+                      </div>
+                      {!msg.streaming && sourceIds(msg.evidence).length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {sourceIds(msg.evidence).slice(0, 4).map((id) => (
+                            <Link
+                              key={id}
+                              href={`/library/${id}`}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-ink-150 dark:border-ink-700 text-[10px] font-semibold text-ink-500 hover:border-ink-500 hover:text-ink-1000 dark:hover:text-paper-0 transition"
+                            >
+                              <FileText size={10} /> Source
+                            </Link>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )
+              )}
+              <div ref={endRef} />
+            </div>
+            <div className="pb-4 pt-2">{composer}</div>
+          </>
+        )}
       </div>
     </DashboardLayout>
   );
 }
+
+const TypingDots = () => (
+  <span className="flex gap-1 py-1.5" aria-label="Thinking">
+    {[0, 150, 300].map((delay) => (
+      <span key={delay} className="h-1.5 w-1.5 bg-ink-500 rounded-full animate-bounce" style={{ animationDelay: `${delay}ms` }} />
+    ))}
+  </span>
+);

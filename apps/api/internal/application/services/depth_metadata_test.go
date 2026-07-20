@@ -43,7 +43,7 @@ func TestQueueCapturePersistsDepthForThePipeline(t *testing.T) {
 	svc := NewCaptureService(docRepo, &mockEvRepo{}, &mockJobRepo{}, metering.NewService(nil), &mockTranscriber{},
 		slog.New(slog.NewTextHandler(os.Stdout, nil)))
 
-	doc, _, err := svc.QueueCapture(context.Background(), "test-org", "https://example.com/a", "full-notes")
+	doc, _, err := svc.QueueCapture(context.Background(), "test-org", "https://example.com/a", "full-notes", nil)
 	if err != nil {
 		t.Fatalf("queue failed: %v", err)
 	}

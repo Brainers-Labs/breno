@@ -46,6 +46,9 @@ func (m *mockGraphRepo) GetNodeRelationships(ctx context.Context, id string) ([]
 func (m *mockGraphRepo) GetNodeEvidence(ctx context.Context, id string) ([]*graph.Evidence, error) {
 	return nil, nil
 }
+func (m *mockGraphRepo) GetDocumentEntities(ctx context.Context, docID string) ([]*graph.Entity, error) {
+	return nil, nil
+}
 func (m *mockGraphRepo) Search(ctx context.Context, query string, types []string, limit, offset int) ([]*graph.Entity, error) {
 	return nil, nil
 }

@@ -64,7 +64,7 @@ export default function LoginPage() {
 
     if (result.success) {
       // A personal brain opens on its cards, an organization on its dashboard.
-      const home = getStoredUser()?.account_type === 'personal' ? '/cards' : '/dashboard';
+      const home = getStoredUser()?.account_type === 'personal' ? '/library' : '/dashboard';
       const redirect = searchParams.get('redirect') || home;
       router.push(redirect);
     } else {

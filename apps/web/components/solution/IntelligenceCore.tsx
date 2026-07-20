@@ -10,7 +10,7 @@ import {
 } from "framer-motion";
 import { useRef, useState, useEffect } from "react";
 import { Layers, HelpCircle, ArrowRight, PenTool, Bug, Columns3, ChevronRight } from "lucide-react";
-import { BrainMark } from "../ui/BrainMark";
+import { LogoMark } from "../brand/Logo";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 type SpringValue = MotionValue<number>;
@@ -118,10 +118,13 @@ function ToolOrb({
   useAnimationFrame(() => {
     const mx = mouseX.get();
     const my = mouseY.get();
-    const tx = (mx / window.innerWidth - 0.5) * 14;
-    const ty = (my / window.innerHeight - 0.5) * 14;
-    x.set(tx);
-    y.set(ty);
+    // When the cursor is away (sentinel -1000) the parallax must rest at
+    // exactly 0, or every orb sits permanently offset from its stream.
+    const away = mx < -500 || my < -500;
+    const tx = away ? 0 : (mx / window.innerWidth - 0.5) * 14;
+    const ty = away ? 0 : (my / window.innerHeight - 0.5) * 14;
+    x.set(x.get() + (tx - x.get()) * 0.08);
+    y.set(y.get() + (ty - y.get()) * 0.08);
   });
 
   return (
@@ -137,7 +140,7 @@ function ToolOrb({
     >
       <div className="group relative overflow-hidden rounded-xl p-[1px]">
         <div
-          className="absolute inset-[-150%] animate-[gradient-spin_5s_linear_infinite] bg-[conic-gradient(from_0deg,transparent_30%,#3d7bff_50%,transparent_70%,#60a5fa_90%,transparent_100%)] opacity-40"
+          className="absolute inset-[-150%] animate-[gradient-spin_5s_linear_infinite] bg-[conic-gradient(from_0deg,transparent_30%,#6366F1_50%,transparent_70%,#60a5fa_90%,transparent_100%)] opacity-40"
           style={active ? { opacity: 0.8, filter: "brightness(1.3)" } : undefined}
         />
         <div
@@ -225,21 +228,26 @@ function NeuralCore({
   useAnimationFrame(() => {
     const mx = mouseX.get();
     const my = mouseY.get();
+    const away = mx < -500 || my < -500;
     const cx = window.innerWidth / 2;
     const cy = window.innerHeight / 2;
-    x.set(((mx - cx) / cx) * 5);
-    y.set(((my - cy) / cy) * 5);
+    const tx = away ? 0 : ((mx - cx) / cx) * 5;
+    const ty = away ? 0 : ((my - cy) / cy) * 5;
+    x.set(x.get() + (tx - x.get()) * 0.08);
+    y.set(y.get() + (ty - y.get()) * 0.08);
   });
 
+  // Centering lives on a plain wrapper: framer's x/y parallax overwrites the
+  // element transform, which silently dropped Tailwind's -translate-x-1/2 and
+  // pushed the core half its size off the stream convergence point.
   return (
-    <motion.div
-      className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
-      style={{ x, y }}
-    >
+    <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
+    <motion.div className="relative" style={{ x, y }}>
       {[0, 1, 2].map((i) => (
         <motion.div
           key={i}
-          className="absolute left-1/2 top-1/2 h-[88px] w-[88px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-blue-500/10"
+          className="absolute left-1/2 top-1/2 h-[88px] w-[88px] rounded-full border border-blue-500/10"
+          style={{ x: "-50%", y: "-50%" }}
           animate={{
             scale: [1, 2.8 - i * 0.4],
             opacity: [0.4 - i * 0.1, 0],
@@ -254,7 +262,7 @@ function NeuralCore({
       ))}
 
       <div className="group relative h-[88px] w-[88px] overflow-hidden rounded-2xl p-[1px]">
-        <div className="absolute inset-[-150%] animate-[gradient-spin_4s_linear_infinite] bg-[conic-gradient(from_0deg,transparent_20%,#3d7bff_50%,transparent_70%,#60a5fa_90%,transparent_100%)] opacity-90" />
+        <div className="absolute inset-[-150%] animate-[gradient-spin_4s_linear_infinite] bg-[conic-gradient(from_0deg,transparent_20%,#6366F1_50%,transparent_70%,#60a5fa_90%,transparent_100%)] opacity-90" />
 
         <motion.div
           className="relative z-10 flex h-full w-full items-center justify-center rounded-[15px] bg-[#090b10]/95"
@@ -268,10 +276,11 @@ function NeuralCore({
           }}
           transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
         >
-          <BrainMark size={28} />
+          <LogoMark size={38} />
         </motion.div>
       </div>
     </motion.div>
+    </div>
   );
 }
 
@@ -378,7 +387,7 @@ function MobileConnectivityVisual() {
   return (
     <div
       ref={containerRef}
-      className="relative flex flex-col items-center gap-6 w-full py-8 px-4 rounded-2xl border border-white/[0.06] bg-[#05070a]/40 overflow-hidden lg:hidden"
+      className="relative flex flex-col items-center gap-6 w-full py-8 px-4 rounded-2xl border border-white/[0.06] bg-[#0A0A0F]/40 overflow-hidden lg:hidden"
     >
       <AmbientGrid />
 
@@ -404,7 +413,7 @@ function MobileConnectivityVisual() {
         ))}
       </div>
 
-      {/* Center animation arena with SVG lines and sirmX Core */}
+      {/* Center animation arena with SVG lines and Arvix Core */}
       <div className="relative w-full h-[180px] flex items-center justify-center z-10">
         <svg className="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 100 100" preserveAspectRatio="none">
           {topTools.map((tool, idx) => {
@@ -456,7 +465,7 @@ function MobileConnectivityVisual() {
           })}
         </svg>
 
-        {/* Central sirmX Core Node */}
+        {/* Central Arvix Core Node */}
         <motion.div
           animate={
             stage === "connected"
@@ -480,14 +489,12 @@ function MobileConnectivityVisual() {
           }
           className={`relative z-20 flex h-[76px] w-[76px] items-center justify-center rounded-full p-[1.5px] transition-all duration-700 ${
             stage === "connected"
-              ? "bg-gradient-to-r from-blue-500 via-[#35d6ff] to-[#7c5cfc]"
+              ? "bg-gradient-to-r from-blue-500 via-[#3D9BFF] to-[#8A5CF6]"
               : "bg-white/10"
           }`}
         >
-          <div className="flex h-full w-full items-center justify-center rounded-full bg-[#05070a] text-center">
-            <span className="font-space-grotesk text-xs font-bold text-white tracking-wider">
-              Syna<span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-[#35d6ff] italic font-black ml-0.5">X</span>
-            </span>
+          <div className="flex h-full w-full items-center justify-center rounded-full bg-[#0A0A0F]">
+            <LogoMark size={32} />
           </div>
         </motion.div>
       </div>
@@ -565,7 +572,7 @@ export default function IntelligenceCore() {
         <div>
           <h4 className="text-xs font-bold uppercase tracking-widest text-blue-400">The Resolution</h4>
           <p className="mt-1 text-sm font-medium leading-relaxed text-white/70">
-            sirmX targets structural information fragmentation at its core. It operates across tools, converting siloed records into an unified organizational intelligence model.
+            Arvix targets structural information fragmentation at its core. It operates across tools, converting siloed records into an unified organizational intelligence model.
           </p>
         </div>
         <div className="flex justify-start md:justify-end">
@@ -573,7 +580,7 @@ export default function IntelligenceCore() {
             href="/product"
             className="group relative inline-flex min-h-[2.625rem] items-center rounded-xl p-[1.25px] overflow-hidden transition-all duration-300 hover:scale-[1.03] hover:shadow-[0_0_36px_rgba(61,123,255,0.25)]"
           >
-            <div className="absolute inset-0 bg-gradient-to-r from-[#3d7bff] to-[#35d6ff] transition-opacity duration-300 opacity-80 group-hover:opacity-100" />
+            <div className="absolute inset-0 bg-gradient-to-r from-[#6366F1] to-[#3D9BFF] transition-opacity duration-300 opacity-80 group-hover:opacity-100" />
             <div className="relative z-10 flex min-h-[calc(2.625rem-2.5px)] items-center gap-2.5 rounded-[10.5px] bg-[#050505] px-4 text-[13px] font-medium text-white transition-colors duration-300 group-hover:bg-[#0d0d0d]/80">
               Explore Architecture Audits <ArrowRight size={14} className="text-white/60 transition-colors duration-300 group-hover:text-neon" />
             </div>

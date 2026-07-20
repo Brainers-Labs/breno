@@ -1,5 +1,6 @@
 "use client";
 
+import { LogoMark } from "@/components/brand/Logo";
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -66,7 +67,7 @@ export const Sidebar: React.FC = () => {
       // home. Organizations open on the dashboard. The middleware enforces this
       // too, so /dashboard is unreachable in a personal session.
       items: isPersonal
-        ? [{ label: "Cards", href: "/cards", icon: LayoutGrid }]
+        ? [{ label: "Library", href: "/library", icon: LayoutGrid }]
         : [{ label: "Dashboard", href: "/dashboard", icon: Activity }],
     },
     {
@@ -129,11 +130,11 @@ export const Sidebar: React.FC = () => {
         {/* Logo lockup */}
         <div className={`flex items-center gap-3 mb-7 px-2 ${collapsed ? "justify-center" : "justify-center lg:justify-start"}`}>
           <div className="h-9 w-9 flex-shrink-0 flex items-center justify-center">
-            <img src={logoSrc} alt="sirmX Logo" className="h-full w-auto object-contain animate-fade-in" />
+            <LogoMark size={30} className="animate-fade-in" />
           </div>
           {!collapsed && (
             <div className="hidden lg:block animate-fade-in select-none">
-              <h1 className="text-sm font-extrabold tracking-tight text-slate-900 dark:text-slate-100 leading-tight">sirmX</h1>
+              <h1 className="text-sm font-extrabold tracking-tight text-slate-900 dark:text-slate-100 leading-tight">Arvix</h1>
               <span className="text-[10px] font-semibold text-accent uppercase tracking-widest block mt-0.5">
                 Knowledge OS
               </span>

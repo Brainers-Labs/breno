@@ -18,6 +18,39 @@ import (
 	"github.com/google/uuid"
 )
 
+// sanitizeGeneration strips formatting debris some models wrap around an
+// answer: markdown code fences and leaked "thought"/"text" preamble lines
+// (observed live with gemini-flash through the OpenAI-compat endpoint —
+// answers arrived as "```text\nthought\n<the actual answer>").
+func sanitizeGeneration(content string) string {
+	s := strings.TrimSpace(content)
+	if strings.HasPrefix(s, "```") {
+		if nl := strings.Index(s, "\n"); nl != -1 {
+			s = s[nl+1:]
+		} else {
+			s = strings.TrimPrefix(s, "```")
+		}
+	}
+	s = strings.TrimSuffix(strings.TrimSpace(s), "```")
+	for {
+		trimmed := strings.TrimSpace(s)
+		nl := strings.Index(trimmed, "\n")
+		first := trimmed
+		if nl != -1 {
+			first = trimmed[:nl]
+		}
+		switch strings.ToLower(strings.TrimSpace(first)) {
+		case "thought", "thoughts", "text":
+			if nl == -1 {
+				return ""
+			}
+			s = trimmed[nl+1:]
+			continue
+		}
+		return trimmed
+	}
+}
+
 // jsonPayload marshals a trace payload; %v-formatted slices are not JSON
 // (["A" "B"] vs ["A","B"]) and silently fail the reasoning_trace insert on
 // every entity-bearing question — found by the P8 load ladder.
@@ -50,6 +83,19 @@ type Meter interface {
 	Record(ctx context.Context, orgID, metric string, quantity int64)
 }
 
+// CatalogProvider supplies a bounded listing of the org's saved items (titles
+// + one-line summaries) as a context section. It makes collection-level
+// questions ("what's in my library?", "do I have anything about X?")
+// answerable — chunk retrieval can't see the shape of the library, only its
+// contents. Narrow interface for the same reason as Meter.
+type CatalogProvider interface {
+	CatalogSection(ctx context.Context, orgID string) (section string, itemCount int)
+}
+
+// catalogBudgetTokens bounds the catalog's share of the context window,
+// alongside memoryBudgetTokens/graphBudgetTokens (context_orchestrator.go).
+const catalogBudgetTokens = 500
+
 type AnswerService struct {
 	analyzer     *QueryAnalyzer
 	retriever    *HybridRetriever
@@ -64,7 +110,11 @@ type AnswerService struct {
 	meter        Meter
 	orchestrator *ContextOrchestrator // optional — P3 context orchestration (flag-gated)
 	critic       *CriticService       // optional — P4.1 verifier loop (flag-gated)
+	catalog      CatalogProvider      // optional — PE library-catalog context
 }
+
+// SetCatalog wires the library-catalog context source.
+func (s *AnswerService) SetCatalog(c CatalogProvider) { s.catalog = c }
 
 // SetCritic wires the pre-delivery verifier loop (P4.1, critic_loop flag).
 func (s *AnswerService) SetCritic(c *CriticService) { s.critic = c }
@@ -103,8 +153,8 @@ func NewAnswerService(
 	}
 }
 
-func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, mode string) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
-	return s.askPipeline(ctx, orgID, question, mode, nil)
+func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, mode string, documentID string) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
+	return s.askPipeline(ctx, orgID, question, mode, documentID, nil)
 }
 
 // AskStream runs the identical RAG pipeline but delivers generation text
@@ -113,11 +163,11 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 // and the returned history entry — the final answer with any hallucination
 // warning and the real confidence — is only available once the audit
 // completes. Streaming changes delivery, not trust.
-func (s *AnswerService) AskStream(ctx context.Context, orgID string, question string, mode string, onChunk func(text string)) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
-	return s.askPipeline(ctx, orgID, question, mode, onChunk)
+func (s *AnswerService) AskStream(ctx context.Context, orgID string, question string, mode string, documentID string, onChunk func(text string)) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
+	return s.askPipeline(ctx, orgID, question, mode, documentID, onChunk)
 }
 
-func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question string, mode string, onChunk func(text string)) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
+func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question string, mode string, documentID string, onChunk func(text string)) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
 	startTime := time.Now()
 	historyID := uuid.New().String()
 
@@ -148,6 +198,9 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 	}
 	if mode != "" {
 		sq.SearchMode = mode
+	}
+	if documentID != "" {
+		sq.Filters["document_id"] = documentID
 	}
 
 	auditWrite("reasoning_trace", historyID, s.trustEngine.RecordReasoningTrace(ctx, &domainTrust.ReasoningTrace{
@@ -216,6 +269,14 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 		graphSection, graphCount = s.orchestrator.GraphSection(ctx, orgID, question)
 	}
 
+	// Library catalog (PE): only for org-wide asks — a chat scoped to one
+	// document doesn't need (or want) the whole library listed beside it.
+	catalogSection := ""
+	catalogCount := 0
+	if s.catalog != nil && documentID == "" {
+		catalogSection, catalogCount = s.catalog.CatalogSection(ctx, orgID)
+	}
+
 	// 4. Evidence-First retrieval threshold validation
 	var bestScore float64
 	for _, c := range ranked {
@@ -232,6 +293,14 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 		candidateCount++
 		if bestScore < MemoryEvidenceScore {
 			bestScore = MemoryEvidenceScore
+		}
+	}
+	// A non-empty library makes collection-level questions answerable even
+	// when no chunk matches — the catalog IS the evidence for those.
+	if catalogCount > 0 {
+		candidateCount++
+		if bestScore < CatalogEvidenceScore {
+			bestScore = CatalogEvidenceScore
 		}
 	}
 
@@ -275,12 +344,18 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 	if graphSection != "" {
 		evidenceBudget -= graphBudgetTokens
 	}
+	if catalogSection != "" {
+		evidenceBudget -= catalogBudgetTokens
+	}
 	contextText, includedChunks, err := s.contextBuild.BuildContext(buildCtx, orgID, ranked, evidenceBudget)
 	buildSpan.End()
 	metrics.ObserveRAGStage("context", time.Since(stageStart))
 	if err != nil {
 		metrics.CountRAGQuery("error")
 		return nil, nil, err
+	}
+	if catalogSection != "" {
+		contextText = catalogSection + "\n\n" + contextText
 	}
 	if graphSection != "" {
 		contextText = graphSection + "\n\n" + contextText
@@ -338,6 +413,7 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 		metrics.CountRAGQuery("error")
 		return nil, nil, err
 	}
+	aiResp.Content = sanitizeGeneration(aiResp.Content)
 	s.telemetry.RecordLatency(historyID, "reasoning", stageStart)
 	s.telemetry.RecordTokens(historyID, aiResp.PromptTokens, aiResp.OutputTokens)
 
@@ -398,7 +474,12 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 	// hallucination (observed in the first G3 A/B — pair confidence crashed
 	// 0.472→0.100 when memory fed the answer). The API's evidence array is
 	// unchanged; these synthetic candidates exist for the audit only.
-	auditChunks := includedChunks
+	// The synthetic sections go FIRST: the auditor's prompt only includes the
+	// first ~12 chunks, so a section appended after a full evidence list falls
+	// outside its window and every statement it fed scores as a hallucination
+	// (observed live: catalog-grounded answers shipped wearing a false
+	// warning banner).
+	var auditChunks []*search.RetrievalCandidate
 	if memorySection != "" {
 		auditChunks = append(auditChunks, &search.RetrievalCandidate{
 			ChunkID: "memory:" + historyID, DocumentID: "memory",
@@ -411,6 +492,13 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 			Text: graphSection, Method: "GRAPH", ConfidenceScore: 0.9, FinalScore: 0.9,
 		})
 	}
+	if catalogSection != "" {
+		auditChunks = append(auditChunks, &search.RetrievalCandidate{
+			ChunkID: "catalog:" + historyID, DocumentID: "catalog",
+			Text: catalogSection, Method: "CATALOG", ConfidenceScore: 0.9, FinalScore: 0.9,
+		})
+	}
+	auditChunks = append(auditChunks, includedChunks...)
 	tAudit := time.Now()
 	audit, errAudit := s.trustEngine.AuditGrounding(ctx, historyID, aiResp.Content, auditChunks)
 	if errAudit == nil {

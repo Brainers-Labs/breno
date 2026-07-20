@@ -53,6 +53,9 @@ func (m *mockDocRepo) ListByOrgPaginated(ctx context.Context, orgID string, curs
 func (m *mockDocRepo) Update(ctx context.Context, doc *entities.Document) error {
 	return nil
 }
+func (m *mockDocRepo) UpdateTags(ctx context.Context, id string, orgID string, tags []string) error {
+	return nil
+}
 func (m *mockDocRepo) Delete(ctx context.Context, id string) error {
 	return nil
 }
@@ -119,13 +122,13 @@ func TestCaptureService_QueueCapture(t *testing.T) {
 	svc := NewCaptureService(docRepo, evRepo, jobRepo, meterSvc, trans, log)
 
 	// Verify SSRF block on local address
-	_, _, err := svc.QueueCapture(context.Background(), "test-org", "http://127.0.0.1:8080/api", "detailed")
+	_, _, err := svc.QueueCapture(context.Background(), "test-org", "http://127.0.0.1:8080/api", "detailed", nil)
 	if err == nil {
 		t.Fatal("expected SSRF url error, but got nil")
 	}
 
 	// Verify valid external URL queuing
-	doc, job, err := svc.QueueCapture(context.Background(), "test-org", "https://wikipedia.org/wiki/Go_(programming_language)", "detailed")
+	doc, job, err := svc.QueueCapture(context.Background(), "test-org", "https://wikipedia.org/wiki/Go_(programming_language)", "detailed", nil)
 	if err != nil {
 		t.Fatalf("failed valid queue: %v", err)
 	}
@@ -148,12 +151,12 @@ func TestCaptureService_QueueCaptureDeduplicates(t *testing.T) {
 
 	const url = "https://wikipedia.org/wiki/Go_(programming_language)"
 
-	first, _, err := svc.QueueCapture(context.Background(), "test-org", url, "detailed")
+	first, _, err := svc.QueueCapture(context.Background(), "test-org", url, "detailed", nil)
 	if err != nil {
 		t.Fatalf("first capture failed: %v", err)
 	}
 
-	second, job, err := svc.QueueCapture(context.Background(), "test-org", url, "detailed")
+	second, job, err := svc.QueueCapture(context.Background(), "test-org", url, "detailed", nil)
 	if err != nil {
 		t.Fatalf("second capture failed: %v", err)
 	}
@@ -178,11 +181,11 @@ func TestCaptureService_QueueCaptureDedupIsOrgScoped(t *testing.T) {
 
 	const url = "https://wikipedia.org/wiki/Go_(programming_language)"
 
-	a, _, err := svc.QueueCapture(context.Background(), "org-a", url, "detailed")
+	a, _, err := svc.QueueCapture(context.Background(), "org-a", url, "detailed", nil)
 	if err != nil {
 		t.Fatalf("org-a capture failed: %v", err)
 	}
-	b, _, err := svc.QueueCapture(context.Background(), "org-b", url, "detailed")
+	b, _, err := svc.QueueCapture(context.Background(), "org-b", url, "detailed", nil)
 	if err != nil {
 		t.Fatalf("org-b capture failed: %v", err)
 	}

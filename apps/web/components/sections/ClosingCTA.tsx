@@ -2,21 +2,20 @@
 
 import { motion } from "framer-motion";
 import { ArrowRight } from "lucide-react";
+import dynamic from "next/dynamic";
 import { Reveal } from "../ui/Reveal";
+
+const EnergySwarm = dynamic(() => import("../three/EnergySwarm"), { ssr: false });
 
 export function ClosingCTA() {
   return (
     <section id="cta" className="relative overflow-hidden py-32 sm:py-44">
-      {/* full-section background image */}
-      <div
-        className="absolute inset-0 bg-cover bg-center opacity-[0.12]"
-        style={{ backgroundImage: "url('/cta-bg.jpg')" }}
-      />
-
+      {/* Arvix gradient backdrop (replaces the old cta-bg.jpg photo) */}
+      <div className="absolute inset-0 bg-space" />
+      <div className="pointer-events-none absolute left-1/2 top-1/2 h-[560px] w-[900px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(closest-side,rgba(138,92,246,0.22),rgba(99,102,241,0.12),transparent)] blur-3xl" />
       {/* ambient page glow */}
       <div className="pointer-events-none absolute left-[-15%] top-1/2 h-[500px] w-[500px] -translate-y-1/2 rounded-full bg-violet/10 blur-[140px]" />
-
-      <div className="pointer-events-none absolute right-[-10%] top-1/2 h-[500px] w-[500px] -translate-y-1/2 rounded-full bg-accent/10 blur-[140px]" />
+      <div className="pointer-events-none absolute right-[-10%] top-1/2 h-[500px] w-[500px] -translate-y-1/2 rounded-full bg-neon/10 blur-[140px]" />
 
       <div className="mx-auto max-w-7xl px-6 lg:px-10">
         <motion.div
@@ -38,6 +37,13 @@ export function ClosingCTA() {
             py-20
           "
         >
+          {/* Living energy vortex — "a mind of its own", literally */}
+          <div className="pointer-events-none absolute inset-0 opacity-90">
+            <EnergySwarm className="absolute inset-0" />
+          </div>
+          {/* darken the center so the copy stays perfectly readable */}
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(closest-side,rgba(3,6,13,0.45),rgba(3,6,13,0.1)_70%,transparent)]" />
+
           {/* left gradient — diagonal violet/orange */}
           <div
             className="pointer-events-none absolute bottom-4 left-4 h-[300px] w-[300px] opacity-30"
@@ -90,25 +96,23 @@ export function ClosingCTA() {
           <div className="relative z-10 mx-auto max-w-4xl text-center">
             <Reveal>
               <span className="inline-flex rounded-full border border-white/10 bg-white/[0.03] px-4 py-2 text-[11px] uppercase tracking-[0.25em] text-text-muted">
-                Ready to see sirmX in action?
+                Ready to see Arvix in action?
               </span>
             </Reveal>
 
             <Reveal delay={0.1}>
               <h2 className="mt-8 text-balance text-5xl font-semibold leading-[1.05] tracking-tight sm:text-6xl">
-                Turn your organization into
+                Give your knowledge
                 <br />
-                <span className="gradient-text"> an intelligent enterprise.</span>
+                <span className="gradient-text"> a mind of its own.</span>
               </h2>
             </Reveal>
 
             <Reveal delay={0.2}>
               <p className="mx-auto mt-8 max-w-3xl text-lg leading-relaxed text-text-secondary">
-                See sirmX working on your own
-                documents, policies, and knowledge.
-                A 30-minute demo is all it takes to
-                understand what your organization has
-                been missing.
+                Start free as an individual, scale to your whole
+                organization. See Arvix working on your own
+                knowledge — and discover what you've been missing.
               </p>
             </Reveal>
 

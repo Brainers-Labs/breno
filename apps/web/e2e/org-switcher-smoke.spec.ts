@@ -56,14 +56,15 @@ test('the org switcher lists memberships and switches org + edition', async ({ p
   await page.locator('input[type="password"]').fill('password123');
   await page.getByRole('button', { name: /sign in/i }).click();
 
-  // Personal edition opens on Cards.
-  await expect(page).toHaveURL(/\/cards/, { timeout: 15_000 });
+  // Personal edition opens on the Library.
+  await expect(page).toHaveURL(/\/library/, { timeout: 15_000 });
 
-  // The switcher shows the active (personal) org.
-  await expect(page.getByRole('button', { name: /Maya's Brain/i }).first()).toBeVisible();
+  // The switcher labels the active org-of-one "Personal" — its auto-generated
+  // backend name is an implementation detail the personal shell hides.
+  await expect(page.getByRole('button', { name: /Personal/i }).first()).toBeVisible();
 
-  // Open it and switch into the organization.
-  await page.getByRole('button', { name: /Maya's Brain/i }).first().click();
+  // Open it and switch into the organization (real orgs keep their names).
+  await page.getByRole('button', { name: /Personal/i }).first().click();
   await page.getByRole('button', { name: /Acme Inc/i }).first().click();
 
   // Switching lands on the organization edition home.

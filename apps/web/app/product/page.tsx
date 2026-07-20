@@ -18,13 +18,13 @@ export default function ProductPage() {
         {/* Core Product Intro Header */}
         <div className="relative mx-auto max-w-5xl px-6 pt-16 pb-8 text-center lg:px-8">
           <p className="text-sm font-semibold uppercase tracking-wider text-neon">
-            sirmX Platform
+            Arvix Platform
           </p>
           <h1 className="mt-3 font-display text-4xl font-semibold tracking-tight text-white sm:text-6xl">
             One Brain for Your Company
           </h1>
           <p className="mx-auto mt-4 max-w-2xl text-base text-white/50">
-            sirmX transforms disconnected company data into a unified, secure, and interactive knowledge framework that thinks with you.
+            Arvix transforms disconnected company data into a unified, secure, and interactive knowledge framework that thinks with you.
           </p>
         </div>
 

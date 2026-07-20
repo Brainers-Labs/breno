@@ -13,31 +13,31 @@ const SOLUTION_STEPS = [
   {
     number: "01",
     title: "One Connected Brain",
-    description: "sirmX connects all your files, chats, and messages into one place. Nothing is lost. Everything connects like dots.",
+    description: "Arvix draws every file, chat, and message into a single connected graph — nothing lost, nothing siloed.",
     icon: GitMerge,
   },
   {
     number: "02",
     title: "Memory That Never Leaves",
-    description: "Important details and decisions don't disappear when people leave the company. Everything is saved and stored forever.",
+    description: "Decisions and context outlive the people who made them. Once it's captured, it's retained — permanently.",
     icon: Database,
   },
   {
     number: "03",
     title: "Answers Instantly",
-    description: "Stop searching through ten different folders. Just ask your question in plain English and get a direct answer in seconds.",
+    description: "No more digging through ten folders. Ask a direct question and get a reasoned answer, grounded in your own knowledge.",
     icon: Search,
   },
   {
     number: "04",
     title: "Always Up to Date",
-    description: "Your shared brain updates automatically. When you change a file or send a message, the brain learns it immediately.",
+    description: "The graph updates itself. Change a file or send a message, and Arvix already knows.",
     icon: RefreshCw,
   },
   {
     number: "05",
     title: "Safe and Private",
-    description: "Only people with the right permission can see private files. Your company's information stays safe and protected.",
+    description: "Only people with the right permission can see private files. Your information stays safe and protected — for you and your team.",
     icon: Shield,
   },
 ];
@@ -203,7 +203,7 @@ export function Problem() {
             transition={{ duration: 0.9, delay: 0.8, ease: EASE }}
             className="mt-5 max-w-lg text-balance text-base leading-relaxed text-black/50 sm:text-lg"
           >
-            Every app holds a different piece of the story. They don&apos;t talk to each other — making it hard for your team to find simple answers.
+            Every app holds a different piece of the story. They don&apos;t talk to each other — so no single one can give you the full picture, whether you work alone or with a whole team.
           </motion.p>
         </motion.div>
 

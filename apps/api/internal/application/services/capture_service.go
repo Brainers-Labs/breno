@@ -135,7 +135,7 @@ func (s *CaptureService) QueueCaptureBulk(ctx context.Context, orgID string, url
 	for _, u := range urls {
 		r := BulkCaptureResult{URL: u}
 
-		doc, job, err := s.QueueCapture(ctx, orgID, u, depth)
+		doc, job, err := s.QueueCapture(ctx, orgID, u, depth, nil)
 		switch {
 		case err == nil:
 			r.Status = "queued"
@@ -157,7 +157,7 @@ func (s *CaptureService) QueueCaptureBulk(ctx context.Context, orgID string, url
 }
 
 // QueueCapture checks caps, deduplicates, and creates a queued document and processing job.
-func (s *CaptureService) QueueCapture(ctx context.Context, orgID string, targetURL string, depth string) (*entities.Document, *entities.ProcessingJob, error) {
+func (s *CaptureService) QueueCapture(ctx context.Context, orgID string, targetURL string, depth string, tags []string) (*entities.Document, *entities.ProcessingJob, error) {
 	// Validate URL safety first to prevent SSRF
 	u, err := url.Parse(targetURL)
 	if err != nil {
@@ -225,6 +225,7 @@ func (s *CaptureService) QueueCapture(ctx context.Context, orgID string, targetU
 		UpdatedAt:       now,
 		SourceURL:       &targetURL,
 		CaptureMetadata: &captureMeta,
+		Tags:            tags,
 	}
 
 	if err := s.docRepo.Create(ctx, doc); err != nil {

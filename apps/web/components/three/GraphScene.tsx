@@ -41,7 +41,7 @@ const NODE_LABELS: Array<[string, GraphNode["type"]]> = [
 
 const TYPE_COLOR: Record<GraphNode["type"], string> = {
   document: "#3b82f6",
-  policy: "#7c5cfc",
+  policy: "#8A5CF6",
   person: "#18c964",
   system: "#f5a524",
 };

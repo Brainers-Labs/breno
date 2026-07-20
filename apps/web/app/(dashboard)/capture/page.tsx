@@ -15,6 +15,7 @@ interface ParsedBookmark {
 
 export default function CapturePage() {
   const [urlInput, setUrlInput] = useState('');
+  const [tagsInput, setTagsInput] = useState('');
   const [depth, setDepth] = useState('detailed');
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -31,17 +32,20 @@ export default function CapturePage() {
     setLoading(true);
     setMessage(null);
 
+    const tags = tagsInput.split(',').map(t => t.trim()).filter(Boolean);
+
     try {
       const res = await fetch('/api/documents/capture', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: urlInput, depth }),
+        body: JSON.stringify({ url: urlInput, depth, tags }),
       });
 
       const data = await res.json();
       if (res.ok && data.status) {
         setMessage({ type: 'success', text: `Successfully queued capture! Document ID: ${data.document_id}` });
         setUrlInput('');
+        setTagsInput('');
       } else {
         const errMsg = data.error?.message || data.message || 'Failed to queue capture';
         setMessage({ type: 'error', text: errMsg });
@@ -208,6 +212,20 @@ export default function CapturePage() {
                     </label>
                   ))}
                 </div>
+              </div>
+
+              {/* Tags */}
+              <div className="flex flex-col gap-2">
+                <label className="text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Tags (optional)</label>
+                <input
+                  type="text"
+                  placeholder="health, sedentary lifestyle"
+                  value={tagsInput}
+                  onChange={(e) => setTagsInput(e.target.value)}
+                  className="w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-md px-4 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-neutral-900 dark:focus:ring-neutral-100 text-neutral-900 dark:text-neutral-100"
+                  disabled={loading}
+                />
+                <span className="text-xs text-neutral-400">Comma-separated. Shows up as chips on the card.</span>
               </div>
             </form>
           </CardContent>

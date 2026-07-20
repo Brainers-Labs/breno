@@ -54,7 +54,7 @@ function GrowthChart() {
       <defs>
         <linearGradient id="growth-stroke" x1="0" y1="0" x2="460" y2="0" gradientUnits="userSpaceOnUse">
           <stop stopColor="#3B82F6" />
-          <stop offset="1" stopColor="#7C5CFC" />
+          <stop offset="1" stopColor="#8A5CF6" />
         </linearGradient>
         <linearGradient id="growth-fill" x1="0" y1="0" x2="0" y2="160" gradientUnits="userSpaceOnUse">
           <stop stopColor="#3B82F6" stopOpacity="0.22" />
@@ -84,7 +84,7 @@ function GrowthChart() {
         cx="460"
         cy="12"
         r="4"
-        fill="#7C5CFC"
+        fill="#8A5CF6"
         initial={{ opacity: 0, scale: 0 }}
         animate={inView ? { opacity: 1, scale: 1 } : {}}
         transition={{ delay: 2, duration: 0.4 }}
@@ -127,7 +127,7 @@ export function Dashboard() {
       <SectionHeading
         eyebrow="Enterprise intelligence"
         title="Watch your organization get smarter."
-        subtitle="A single view of everything sirmX has learned — what's connected, what's growing, and what needs attention."
+        subtitle="A single view of everything Arvix has learned — what's connected, what's growing, and what needs attention."
       />
 
       <Reveal className="mt-16 [perspective:1600px]" y={48}>

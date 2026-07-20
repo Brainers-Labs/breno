@@ -22,5 +22,7 @@ type DocumentRepository interface {
 	// ListByOrgPaginated prepares cursor-based pagination stubs
 	ListByOrgPaginated(ctx context.Context, orgID string, cursor string, limit int) ([]*entities.Document, string, error)
 	Update(ctx context.Context, doc *entities.Document) error
+	// UpdateTags sets a document's tag list in isolation from its other fields.
+	UpdateTags(ctx context.Context, id string, orgID string, tags []string) error
 	Delete(ctx context.Context, id string) error
 }

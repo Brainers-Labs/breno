@@ -4,31 +4,31 @@ import { Check, X } from "lucide-react";
 import { SectionHeading } from "../ui/SectionHeading";
 import { Reveal, Stagger, StaggerItem } from "../ui/Reveal";
 
-const ROWS: Array<{ dimension: string; old: string; sirmX: string }> = [
+const ROWS: Array<{ dimension: string; old: string; Arvix: string }> = [
   {
     dimension: "Finding information",
     old: "Keyword search across one tool at a time",
-    sirmX: "One question across everything you know",
+    Arvix: "One question across everything you know",
   },
   {
     dimension: "Trusting the result",
     old: "A list of links — you verify manually",
-    sirmX: "Direct answers with cited sources and confidence",
+    Arvix: "Direct answers with cited sources and confidence",
   },
   {
     dimension: "Understanding context",
     old: "Files sit in folders, unrelated",
-    sirmX: "A knowledge graph links policies, people, and decisions",
+    Arvix: "A knowledge graph links policies, people, and decisions",
   },
   {
     dimension: "Staying current",
     old: "Stale copies and outdated wikis",
-    sirmX: "Continuously synced from live systems",
+    Arvix: "Continuously synced from live systems",
   },
   {
     dimension: "Protecting access",
     old: "Search often ignores permissions",
-    sirmX: "Answers respect who's allowed to see what",
+    Arvix: "Answers respect who's allowed to see what",
   },
 ];
 
@@ -36,8 +36,8 @@ export function Comparison() {
   return (
     <section className="relative mx-auto max-w-6xl px-6 py-32 sm:py-44">
       <SectionHeading
-        eyebrow="Why sirmX"
-        title="Search finds documents. sirmX finds answers."
+        eyebrow="Why Arvix"
+        title="Search finds documents. Arvix finds answers."
       />
 
       <Stagger className="mt-16 space-y-3">
@@ -49,7 +49,7 @@ export function Comparison() {
               Traditional enterprise search
             </p>
             <p className="gradient-text text-center text-xs font-semibold uppercase tracking-[0.2em]">
-              sirmX
+              Arvix
             </p>
           </div>
         </StaggerItem>
@@ -69,7 +69,7 @@ export function Comparison() {
                 data-cursor="hover"
               >
                 <Check size={15} className="mt-0.5 shrink-0 text-success" />
-                <p className="text-sm leading-relaxed text-text-secondary">{row.sirmX}</p>
+                <p className="text-sm leading-relaxed text-text-secondary">{row.Arvix}</p>
               </div>
             </div>
           </StaggerItem>

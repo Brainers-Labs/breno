@@ -1,4 +1,4 @@
-/** The sirmX logomark — a neural core in a rounded square. Pure SVG, no assets. */
+/** The Arvix logomark — a neural core in a rounded square. Pure SVG, no assets. */
 export function BrainMark({ size = 28 }: { size?: number }) {
   return (
     <svg

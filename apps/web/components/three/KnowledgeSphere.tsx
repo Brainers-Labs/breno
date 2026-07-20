@@ -8,8 +8,8 @@ import NeuralCore from "./NeuralCore";
 import { SceneCanvas } from "./SceneCanvas";
 
 const DEEP = new THREE.Color("#2b3a8c"); // deep indigo base
-const BLUE = new THREE.Color("#3d7bff"); // electric blue
-const CYAN = new THREE.Color("#35d6ff"); // intelligence cyan
+const BLUE = new THREE.Color("#6366F1"); // electric blue
+const CYAN = new THREE.Color("#3D9BFF"); // intelligence cyan
 const SPARKLE_TINT = new THREE.Color("#cfe4ff");
 
 const SPHERE_RADIUS = 1.75;
@@ -461,7 +461,7 @@ function Graph({ quality }: { quality: "high" | "low" }) {
         <group scale={0.8}>
           <NeuralCore />
         </group>
-        <pointLight ref={coreLight} color="#3d7bff" distance={7} decay={2} intensity={5} />
+        <pointLight ref={coreLight} color="#6366F1" distance={7} decay={2} intensity={5} />
       </group>
     </group>
   );
@@ -484,13 +484,13 @@ export default function KnowledgeSphere() {
       <ambientLight intensity={0.22} />
       {/* Minimalist studio: soft key + cool rim lights off the glass */}
       <directionalLight position={[4, 6, 6]} intensity={1.1} color="#dfe6ff" />
-      <directionalLight position={[-6, 2, -4]} intensity={2.2} color="#3d7bff" />
-      <directionalLight position={[5, -3, -4]} intensity={2.2} color="#35d6ff" />
+      <directionalLight position={[-6, 2, -4]} intensity={2.2} color="#6366F1" />
+      <directionalLight position={[5, -3, -4]} intensity={2.2} color="#3D9BFF" />
       <Graph quality={quality} />
       <Environment resolution={256}>
         <Lightformer intensity={4} position={[0, 5, 2]} scale={[10, 1.5, 1]} color="#ffffff" />
-        <Lightformer intensity={5} position={[-5, 1, 3]} rotation={[0, Math.PI / 3, 0]} scale={[3, 6, 1]} color="#3d7bff" />
-        <Lightformer intensity={4} position={[5, -0.5, 2]} rotation={[0, -Math.PI / 3, 0]} scale={[3, 6, 1]} color="#35d6ff" />
+        <Lightformer intensity={5} position={[-5, 1, 3]} rotation={[0, Math.PI / 3, 0]} scale={[3, 6, 1]} color="#6366F1" />
+        <Lightformer intensity={4} position={[5, -0.5, 2]} rotation={[0, -Math.PI / 3, 0]} scale={[3, 6, 1]} color="#3D9BFF" />
       </Environment>
     </SceneCanvas>
   );

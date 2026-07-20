@@ -97,7 +97,7 @@ func (h *SearchHandler) Ask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	entry, chunks, err := h.answerService.Ask(r.Context(), orgID, req.Question, req.Mode)
+	entry, chunks, err := h.answerService.Ask(r.Context(), orgID, req.Question, req.Mode, req.DocumentID)
 	if err != nil {
 		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
 		return
@@ -186,6 +186,7 @@ func (h *SearchHandler) AskStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	mode := r.URL.Query().Get("mode")
+	documentID := r.URL.Query().Get("document_id")
 
 	flusher, canFlush := w.(http.Flusher)
 	if !canFlush {
@@ -205,7 +206,7 @@ func (h *SearchHandler) AskStream(w http.ResponseWriter, r *http.Request) {
 		flusher.Flush()
 	}
 
-	entry, chunks, err := h.answerService.AskStream(r.Context(), orgID, question, mode, func(text string) {
+	entry, chunks, err := h.answerService.AskStream(r.Context(), orgID, question, mode, documentID, func(text string) {
 		writeEvent("chunk", map[string]string{"text": text})
 	})
 	if err != nil {

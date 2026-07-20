@@ -56,7 +56,7 @@ const SUBSYSTEMS: Subsystem[] = [
   {
     title: "Reasoning Engine",
     icon: Cog,
-    color: "#7C5CFC",
+    color: "#8A5CF6",
     items: [
       "Planning",
       "Reflection",
@@ -68,7 +68,7 @@ const SUBSYSTEMS: Subsystem[] = [
   {
     title: "Multi-Agent Runtime",
     icon: Bot,
-    color: "#35D6FF",
+    color: "#3D9BFF",
     items: [
       "Executive Agent",
       "Compliance Agent",

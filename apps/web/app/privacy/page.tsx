@@ -32,14 +32,14 @@ export default function PrivacyPage() {
             <section className="space-y-3">
               <h2 className="text-lg font-semibold text-white">1. Introduction</h2>
               <p>
-                sirmX Labs (“we,” “us,” or “our”) is committed to protecting the privacy of our clients and users. This Privacy Policy explains how we collect, use, disclose, and safeguard your information when you use sirmX, our website, and associated applications.
+                Arvix Labs (“we,” “us,” or “our”) is committed to protecting the privacy of our clients and users. This Privacy Policy explains how we collect, use, disclose, and safeguard your information when you use Arvix, our website, and associated applications.
               </p>
             </section>
 
             <section className="space-y-3">
               <h2 className="text-lg font-semibold text-white">2. Data We Process</h2>
               <p>
-                As an enterprise AI operating system, sirmX processes internal company data (including documents, emails, chat history, and policies) solely on behalf of our enterprise customers. We act as a Data Processor under applicable regulations (such as GDPR and HIPAA), and our processing is strictly governed by our Customer Data Processing Agreement (DPA).
+                As an enterprise AI operating system, Arvix processes internal company data (including documents, emails, chat history, and policies) solely on behalf of our enterprise customers. We act as a Data Processor under applicable regulations (such as GDPR and HIPAA), and our processing is strictly governed by our Customer Data Processing Agreement (DPA).
               </p>
             </section>
 
@@ -61,8 +61,8 @@ export default function PrivacyPage() {
               <h2 className="text-lg font-semibold text-white">5. Contact Us</h2>
               <p>
                 If you have questions about this Privacy Policy, please contact us at{" "}
-                <a href="mailto:privacy@sirmXlabs.com" className="text-neon hover:underline">
-                  privacy@sirmXlabs.com
+                <a href="mailto:privacy@Arvixlabs.com" className="text-neon hover:underline">
+                  privacy@Arvixlabs.com
                 </a>.
               </p>
             </section>

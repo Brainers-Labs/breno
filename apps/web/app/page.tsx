@@ -6,7 +6,7 @@ import { SmoothScroll } from "@/components/chrome/SmoothScroll";
 import { Hero } from "@/components/sections/Hero";
 import { Problem } from "@/components/sections/Problem";
 import { Solution } from "@/components/sections/Solution";
-import { LiveDemo } from "@/components/sections/LiveDemo";
+import { PlatformDemo } from "@/components/sections/PlatformDemo";
 import { Integrations } from "@/components/sections/Integrations";
 import { HowItWorks } from "@/components/sections/HowItWorks";
 import { WhyDifferent } from "@/components/sections/WhyDifferent";
@@ -29,7 +29,7 @@ export default function Home() {
           <Hero />
           <Problem />
           <Solution />
-          <LiveDemo />
+          <PlatformDemo />
           <Integrations />
           <HowItWorks />
           <WhyDifferent />

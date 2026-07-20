@@ -5,7 +5,7 @@ import { useMemo, useRef } from "react";
 import * as THREE from "three";
 
 /**
- * The sirmX core: a digital intelligence core — not a human brain.
+ * The Arvix core: a digital intelligence core — not a human brain.
  * Layers, inside out:
  *  1. an energy heart whose surface breathes with flowing light,
  *  2. a chrome-blue neural lattice (wireframe icosahedron) counter-rotating,
@@ -157,7 +157,7 @@ export function BrainCore({ scale = 1, orbiters = true, pointerFollow = true }: 
       </mesh>
       <mesh ref={ringB} rotation={[Math.PI / 1.9, -0.5, 0.4]}>
         <torusGeometry args={[2.85, 0.01, 8, 128]} />
-        <meshBasicMaterial color="#7c5cfc" transparent opacity={0.35} blending={THREE.AdditiveBlending} depthWrite={false} />
+        <meshBasicMaterial color="#8A5CF6" transparent opacity={0.35} blending={THREE.AdditiveBlending} depthWrite={false} />
       </mesh>
 
       {orbiters && (
@@ -169,7 +169,7 @@ export function BrainCore({ scale = 1, orbiters = true, pointerFollow = true }: 
               return (
                 <mesh key={i} position={[Math.cos(angle) * 2.4, 0, Math.sin(angle) * 2.4]}>
                   <sphereGeometry args={[0.045, 12, 12]} />
-                  <meshBasicMaterial color={i % 2 ? "#7c5cfc" : "#60a5fa"} />
+                  <meshBasicMaterial color={i % 2 ? "#8A5CF6" : "#60a5fa"} />
                 </mesh>
               );
             })}

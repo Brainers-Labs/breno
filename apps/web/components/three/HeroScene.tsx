@@ -23,8 +23,8 @@ export default function HeroScene() {
       className="absolute inset-0"
       camera={{ position: [0, 0, 9], fov: 45 }}
     >
-      <color attach="background" args={["#05070a"]} />
-      <fog attach="fog" args={["#05070a", 10, 26]} />
+      <color attach="background" args={["#0A0A0F"]} />
+      <fog attach="fog" args={["#0A0A0F", 10, 26]} />
       <NeuralField count={nodeCount} />
       {/* On small screens the core recedes into the fog so it never fights the headline. */}
       <group position={quality === "high" ? [0, 0.4, 0] : [0, 0.9, -5]}>

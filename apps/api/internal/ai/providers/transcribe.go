@@ -8,6 +8,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"time"
@@ -49,6 +50,15 @@ func NewTranscriber(cfg config.TranscribeConfig) (Transcriber, error) {
 // DashScopeTranscriber implements Transcriber for Alibaba DashScope.
 type DashScopeTranscriber struct {
 	cfg config.TranscribeConfig
+}
+
+// dashScopeOrigin reduces the configured submission URL to its scheme+host,
+// falling back to the international origin on a malformed base.
+func dashScopeOrigin(apiBase string) string {
+	if u, err := url.Parse(apiBase); err == nil && u.Scheme != "" && u.Host != "" {
+		return u.Scheme + "://" + u.Host
+	}
+	return "https://dashscope-intl.aliyuncs.com"
 }
 
 func (t *DashScopeTranscriber) Transcribe(ctx context.Context, req TranscribeRequest) (TranscribeResponse, error) {
@@ -100,8 +110,10 @@ func (t *DashScopeTranscriber) Transcribe(ctx context.Context, req TranscribeReq
 		return TranscribeResponse{}, fmt.Errorf("no task ID returned by DashScope")
 	}
 
-	// Poll DashScope task status
-	pollURL := fmt.Sprintf("https://dashscope.aliyuncs.com/api/v1/tasks/%s", taskID)
+	// Poll on the same host the task was submitted to. DashScope keys are
+	// region-bound (intl vs mainland), so a hardcoded mainland poll host 401s
+	// for every international account even after a successful submission.
+	pollURL := fmt.Sprintf("%s/api/v1/tasks/%s", dashScopeOrigin(t.cfg.APIBase), taskID)
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
 

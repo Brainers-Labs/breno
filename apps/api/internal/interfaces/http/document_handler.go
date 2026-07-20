@@ -2,9 +2,11 @@ package http
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"company-brain/api/internal/application/dto"
@@ -26,6 +28,7 @@ type DocumentHandler struct {
 	docRepo      repositories.DocumentRepository
 	jobRepo      repositories.ProcessingJobRepository
 	analysisRepo repositories.AIAnalysisResultRepository // optional — card summaries
+	evidenceRepo repositories.EvidenceRepository         // optional — the Reader tab's full text
 	spaces       *spaces.Service                         // optional — ADR-010 space visibility on reads
 	meterSvc     *metering.Service
 	log          *slog.Logger
@@ -38,6 +41,11 @@ func (h *DocumentHandler) SetSpaces(s *spaces.Service) { h.spaces = s }
 // render, just without their brief.
 func (h *DocumentHandler) SetAnalysisRepo(r repositories.AIAnalysisResultRepository) {
 	h.analysisRepo = r
+}
+
+// SetEvidenceRepo supplies the extracted text the Reader tab renders.
+func (h *DocumentHandler) SetEvidenceRepo(r repositories.EvidenceRepository) {
+	h.evidenceRepo = r
 }
 
 func NewDocumentHandler(
@@ -137,8 +145,86 @@ func (h *DocumentHandler) GetDocument(w http.ResponseWriter, r *http.Request) {
 		ContentHash: doc.ContentHash,
 		CreatedAt:   doc.CreatedAt,
 		UpdatedAt:   doc.UpdatedAt,
+		Tags:        doc.Tags,
+	}
+	if doc.SourceURL != nil {
+		resp.SourceURL = *doc.SourceURL
+	}
+	if doc.ThumbnailURL != nil {
+		resp.ThumbnailURL = *doc.ThumbnailURL
 	}
 	response.JSON(w, http.StatusOK, resp, nil)
+}
+
+// GetText handles GET /api/v1/documents/{id}/text — the Reader tab's full
+// extracted text, as opposed to the Notebook tab's AI-written summary.
+func (h *DocumentHandler) GetText(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	id := chi.URLParam(r, "id")
+
+	orgID, ok := orgFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing tenant identity", nil)
+		return
+	}
+
+	// Confirms org ownership before any evidence is read — evidence rows
+	// aren't themselves org-scoped, the document they belong to is.
+	if _, err := h.docRepo.GetByIDForOrg(ctx, id, orgID); err != nil {
+		response.Error(w, http.StatusNotFound, "NOT_FOUND", "document not found", nil)
+		return
+	}
+
+	if h.evidenceRepo == nil {
+		response.JSON(w, http.StatusOK, map[string]interface{}{"document_id": id, "text": ""}, nil)
+		return
+	}
+
+	evidence, err := h.evidenceRepo.ListByDocument(ctx, id)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to load document text", nil)
+		return
+	}
+
+	var sb strings.Builder
+	for i, e := range evidence {
+		if i > 0 {
+			sb.WriteString("\n\n")
+		}
+		sb.WriteString(e.ExtractedText)
+	}
+
+	response.JSON(w, http.StatusOK, map[string]interface{}{"document_id": id, "text": sb.String()}, nil)
+}
+
+// UpdateTags handles PATCH /api/v1/documents/{id}/tags.
+func (h *DocumentHandler) UpdateTags(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	id := chi.URLParam(r, "id")
+
+	orgID, ok := orgFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing tenant identity", nil)
+		return
+	}
+
+	var req struct {
+		Tags []string `json:"tags"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_BODY", "unable to parse request JSON", nil)
+		return
+	}
+
+	if err := h.docRepo.UpdateTags(ctx, id, orgID, req.Tags); err != nil {
+		response.Error(w, http.StatusNotFound, "NOT_FOUND", "document not found", nil)
+		return
+	}
+
+	if req.Tags == nil {
+		req.Tags = []string{}
+	}
+	response.JSON(w, http.StatusOK, map[string]interface{}{"id": id, "tags": req.Tags}, nil)
 }
 
 // readableDocs drops documents the requester may not read (ADR-010). Pages can
@@ -177,6 +263,7 @@ type CardResponse struct {
 	SourceURL    string    `json:"source_url,omitempty"`
 	ThumbnailURL string    `json:"thumbnail_url,omitempty"`
 	CreatedAt    time.Time `json:"created_at"`
+	Tags         []string  `json:"tags"`
 }
 
 // ListCards handles GET /api/v1/documents/cards.
@@ -222,12 +309,17 @@ func (h *DocumentHandler) ListCards(w http.ResponseWriter, r *http.Request) {
 
 	cards := make([]CardResponse, 0, len(docs))
 	for _, d := range docs {
+		tags := d.Tags
+		if tags == nil {
+			tags = []string{}
+		}
 		c := CardResponse{
 			ID:        d.ID,
 			Title:     d.Title,
 			Status:    d.Status,
 			Summary:   summaries[d.ID],
 			CreatedAt: d.CreatedAt,
+			Tags:      tags,
 		}
 		if d.SourceURL != nil {
 			c.SourceURL = *d.SourceURL
