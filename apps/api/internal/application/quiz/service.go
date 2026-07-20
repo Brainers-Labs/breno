@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	aiProviders "company-brain/api/internal/ai/providers"
 	"company-brain/api/internal/ai/prompts"
+	aiProviders "company-brain/api/internal/ai/providers"
 	"company-brain/api/internal/infrastructure/database/postgres"
 	"github.com/google/uuid"
 )

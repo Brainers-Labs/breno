@@ -28,8 +28,8 @@ type DocumentHandler struct {
 	docRepo      repositories.DocumentRepository
 	jobRepo      repositories.ProcessingJobRepository
 	analysisRepo repositories.AIAnalysisResultRepository // optional — card summaries
-	evidenceRepo repositories.EvidenceRepository          // optional — the Reader tab's full text
-	spaces       *spaces.Service                          // optional — ADR-010 space visibility on reads
+	evidenceRepo repositories.EvidenceRepository         // optional — the Reader tab's full text
+	spaces       *spaces.Service                         // optional — ADR-010 space visibility on reads
 	meterSvc     *metering.Service
 	log          *slog.Logger
 }
