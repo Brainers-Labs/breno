@@ -233,6 +233,17 @@ func (h *ConnectorHandler) UpdateConnector(w http.ResponseWriter, r *http.Reques
 
 func (h *ConnectorHandler) DeleteConnector(w http.ResponseWriter, r *http.Request) {
 	connectorID := chi.URLParam(r, "id")
+	orgID, ok := orgIDFromRequest(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthenticated request")
+		return
+	}
+	// DeleteConnector itself isn't org-scoped (bare connector_id in the SQL) —
+	// confirm ownership first, same as UpdateConnector above.
+	if _, err := h.repo.GetConnector(r.Context(), orgID, connectorID); err != nil {
+		writeError(w, http.StatusNotFound, "connector not found")
+		return
+	}
 	if err := h.repo.DeleteConnector(r.Context(), connectorID); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -262,6 +273,15 @@ func (h *ConnectorHandler) TriggerSync(w http.ResponseWriter, r *http.Request) {
 
 func (h *ConnectorHandler) Disconnect(w http.ResponseWriter, r *http.Request) {
 	connectorID := chi.URLParam(r, "id")
+	orgID, ok := orgIDFromRequest(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthenticated request")
+		return
+	}
+	if _, err := h.repo.GetConnector(r.Context(), orgID, connectorID); err != nil {
+		writeError(w, http.StatusNotFound, "connector not found")
+		return
+	}
 	if err := h.repo.DeleteCredential(r.Context(), connectorID); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -274,6 +294,15 @@ func (h *ConnectorHandler) Disconnect(w http.ResponseWriter, r *http.Request) {
 
 func (h *ConnectorHandler) GetLogs(w http.ResponseWriter, r *http.Request) {
 	connectorID := chi.URLParam(r, "id")
+	orgID, ok := orgIDFromRequest(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthenticated request")
+		return
+	}
+	if _, err := h.repo.GetConnector(r.Context(), orgID, connectorID); err != nil {
+		writeError(w, http.StatusNotFound, "connector not found")
+		return
+	}
 	logs, err := h.repo.ListSyncLogs(r.Context(), connectorID, 100)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
@@ -286,6 +315,15 @@ func (h *ConnectorHandler) GetLogs(w http.ResponseWriter, r *http.Request) {
 
 func (h *ConnectorHandler) GetHealth(w http.ResponseWriter, r *http.Request) {
 	connectorID := chi.URLParam(r, "id")
+	orgID, ok := orgIDFromRequest(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthenticated request")
+		return
+	}
+	if _, err := h.repo.GetConnector(r.Context(), orgID, connectorID); err != nil {
+		writeError(w, http.StatusNotFound, "connector not found")
+		return
+	}
 	health, err := h.repo.GetHealth(r.Context(), connectorID)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "health record not found")
@@ -298,6 +336,15 @@ func (h *ConnectorHandler) GetHealth(w http.ResponseWriter, r *http.Request) {
 
 func (h *ConnectorHandler) GetMetrics(w http.ResponseWriter, r *http.Request) {
 	connectorID := chi.URLParam(r, "id")
+	orgID, ok := orgIDFromRequest(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthenticated request")
+		return
+	}
+	if _, err := h.repo.GetConnector(r.Context(), orgID, connectorID); err != nil {
+		writeError(w, http.StatusNotFound, "connector not found")
+		return
+	}
 	metrics, err := h.repo.GetMetrics(r.Context(), connectorID)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "metrics not found")
@@ -310,6 +357,15 @@ func (h *ConnectorHandler) GetMetrics(w http.ResponseWriter, r *http.Request) {
 
 func (h *ConnectorHandler) GetJobs(w http.ResponseWriter, r *http.Request) {
 	connectorID := chi.URLParam(r, "id")
+	orgID, ok := orgIDFromRequest(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthenticated request")
+		return
+	}
+	if _, err := h.repo.GetConnector(r.Context(), orgID, connectorID); err != nil {
+		writeError(w, http.StatusNotFound, "connector not found")
+		return
+	}
 	jobs, err := h.repo.ListSyncJobs(r.Context(), connectorID, 20)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
