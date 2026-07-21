@@ -80,7 +80,8 @@ func TestCatalogHonesty_ImplementedProvidersMatchExpectedSet(t *testing.T) {
 	want := map[string]bool{
 		"slack": true, "github": true, "google_drive": true,
 		"notion": true, "jira": true, "confluence": true,
-		"gitlab": true, "linear": true,
+		"gitlab": true, "linear": true, "dropbox": true,
+		"asana": true, "clickup": true, "hubspot": true, "zendesk": true,
 	}
 	if len(implemented) != len(want) {
 		t.Fatalf("expected exactly %d implemented providers, got %d: %v", len(want), len(implemented), implemented)

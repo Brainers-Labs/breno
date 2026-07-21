@@ -1,7 +1,14 @@
 package providers
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"time"
 
 	"company-brain/api/internal/connector/domain"
 )
@@ -64,12 +71,23 @@ func (p *OneDriveProvider) SyncDocuments(ctx context.Context, cp *domain.SyncChe
 // ---- Dropbox ----
 
 // DropboxProvider syncs Dropbox files and paper documents.
+//
+// Configuration keys:
+//   - "folder_path": Dropbox path to sync, e.g. "/Team Docs" (optional,
+//     defaults to the whole account root "")
+//
+// Credential payload (ConnectorCredential.EncryptedPayload, JSON):
+//   - {"token": "<OAuth access token>", "refresh_token": "<optional>"}
 type DropboxProvider struct {
 	baseProvider
-	token string
+	token      string
+	folderPath string
+	client     *http.Client
 }
 
-func NewDropboxProvider() *DropboxProvider { return &DropboxProvider{} }
+func NewDropboxProvider() *DropboxProvider {
+	return &DropboxProvider{client: &http.Client{Timeout: 60 * time.Second}}
+}
 
 func (p *DropboxProvider) Manifest() domain.ConnectorManifest {
 	return domain.ConnectorManifest{
@@ -85,6 +103,7 @@ func (p *DropboxProvider) Manifest() domain.ConnectorManifest {
 		SupportedObjects: []string{"documents"},
 		RateLimits:       domain.RateLimitConfig{RequestsPerMin: 150, BurstSize: 20},
 		Capabilities:     p.Capabilities(),
+		Implemented:      true,
 	}
 }
 
@@ -98,19 +117,207 @@ func (p *DropboxProvider) Capabilities() domain.ConnectorCapabilities {
 }
 
 func (p *DropboxProvider) Initialize(ctx context.Context, cfg *domain.ConnectorConfiguration) error {
+	if cfg != nil && cfg.Config != nil {
+		if fp, ok := cfg.Config["folder_path"].(string); ok {
+			p.folderPath = fp
+		}
+	}
 	return nil
 }
 
 func (p *DropboxProvider) Authenticate(ctx context.Context, cred *domain.ConnectorCredential) error {
-	return NotImplementedError("dropbox")
+	if cred == nil || len(cred.EncryptedPayload) == 0 {
+		return fmt.Errorf("dropbox: no credential configured")
+	}
+	var payload struct {
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(cred.EncryptedPayload, &payload); err != nil {
+		return fmt.Errorf("dropbox: invalid credential payload: %w", err)
+	}
+	if payload.Token == "" {
+		return fmt.Errorf("dropbox: credential payload has no token")
+	}
+	p.token = payload.Token
+	return nil
 }
 
 func (p *DropboxProvider) Validate(ctx context.Context) error {
-	return NotImplementedError("dropbox")
+	if p.token == "" {
+		return fmt.Errorf("dropbox: no token configured")
+	}
+	var account struct {
+		AccountID string `json:"account_id"`
+	}
+	if err := p.rpc(ctx, "https://api.dropboxapi.com/2/users/get_current_account", nil, &account); err != nil {
+		return fmt.Errorf("dropbox: token validation failed: %w", err)
+	}
+	return nil
 }
 
+type dropboxEntry struct {
+	Tag            string `json:".tag"`
+	Name           string `json:"name"`
+	PathLower      string `json:"path_lower"`
+	ID             string `json:"id"`
+	Size           int64  `json:"size"`
+	ServerModified string `json:"server_modified"`
+}
+
+// textLikeExtensions is intentionally small: Dropbox stores mostly opaque
+// binary files (PDFs, Office docs, images), and downloading+"reading" those
+// as text would just inject binary noise into the knowledge base. Matches
+// the same "skip what we can't turn into real text" policy as Google Drive.
+var textLikeExtensions = []string{".txt", ".md", ".markdown", ".csv", ".json", ".yaml", ".yml", ".log"}
+
+func isTextLikeName(name string) bool {
+	lower := strings.ToLower(name)
+	for _, ext := range textLikeExtensions {
+		if strings.HasSuffix(lower, ext) {
+			return true
+		}
+	}
+	return false
+}
+
+// SyncDocuments lists files under folderPath (recursively) and downloads
+// text-like ones modified since the checkpoint. Dropbox's list_folder API
+// has no server-side "modified since" filter, so filtering happens
+// client-side against each entry's server_modified timestamp.
 func (p *DropboxProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
-	return nil, NotImplementedError("dropbox")
+	var checkpointTime time.Time
+	if cp.CheckpointValue != "" {
+		checkpointTime, _ = time.Parse(time.RFC3339, cp.CheckpointValue)
+	}
+
+	var entries []dropboxEntry
+	var result struct {
+		Entries []dropboxEntry `json:"entries"`
+		Cursor  string         `json:"cursor"`
+		HasMore bool           `json:"has_more"`
+	}
+	if err := p.rpc(ctx, "https://api.dropboxapi.com/2/files/list_folder",
+		map[string]interface{}{"path": p.folderPath, "recursive": true}, &result); err != nil {
+		return nil, fmt.Errorf("dropbox: list_folder: %w", err)
+	}
+	entries = append(entries, result.Entries...)
+	for result.HasMore {
+		if err := p.rpc(ctx, "https://api.dropboxapi.com/2/files/list_folder/continue",
+			map[string]interface{}{"cursor": result.Cursor}, &result); err != nil {
+			return nil, fmt.Errorf("dropbox: list_folder/continue: %w", err)
+		}
+		entries = append(entries, result.Entries...)
+	}
+
+	newest := checkpointTime
+	var docs []*domain.CanonicalDocument
+	var skipped int
+	for _, e := range entries {
+		if e.Tag != "file" {
+			continue
+		}
+		modified, _ := time.Parse(time.RFC3339, e.ServerModified)
+		if !checkpointTime.IsZero() && !modified.After(checkpointTime) {
+			continue
+		}
+		if modified.After(newest) {
+			newest = modified
+		}
+		if !isTextLikeName(e.Name) {
+			skipped++
+			continue
+		}
+		content, err := p.download(ctx, e.PathLower)
+		if err != nil {
+			skipped++
+			continue
+		}
+		docs = append(docs, &domain.CanonicalDocument{
+			ExternalID:  "dropbox-" + e.ID,
+			Title:       e.Name,
+			Content:     string(content),
+			ContentType: "text/plain",
+			Size:        e.Size,
+			SourceURL:   "https://www.dropbox.com/home" + e.PathLower,
+			Tags:        []string{"dropbox"},
+			Metadata:    map[string]string{"path": e.PathLower},
+			UpdatedAt:   modified,
+		})
+	}
+
+	newCheckpoint := cp.CheckpointValue
+	if !newest.IsZero() {
+		newCheckpoint = newest.UTC().Format(time.RFC3339)
+	}
+	return &domain.SyncResult{
+		ObjectType:    "documents",
+		Documents:     docs,
+		NewCheckpoint: newCheckpoint,
+		ItemsTotal:    len(docs),
+		ItemsSkipped:  skipped,
+	}, nil
+}
+
+func (p *DropboxProvider) rpc(ctx context.Context, endpoint string, body interface{}, out interface{}) error {
+	reqBody, err := json.Marshal(body)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(reqBody))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+p.token)
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := p.client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	respBody, err := io.ReadAll(io.LimitReader(resp.Body, 10<<20))
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode == http.StatusTooManyRequests {
+		return fmt.Errorf("dropbox: rate limited (retry-after %s)", resp.Header.Get("Retry-After"))
+	}
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		return fmt.Errorf("dropbox: %s returned %d: %.200s", endpoint, resp.StatusCode, string(respBody))
+	}
+	return json.Unmarshal(respBody, out)
+}
+
+// download fetches raw file content via Dropbox's content-endpoint —
+// distinct from the JSON RPC API, args go in a header, the body is the raw
+// file bytes.
+func (p *DropboxProvider) download(ctx context.Context, path string) ([]byte, error) {
+	argJSON, err := json.Marshal(map[string]string{"path": path})
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://content.dropboxapi.com/2/files/download", nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+p.token)
+	req.Header.Set("Dropbox-API-Arg", string(argJSON))
+
+	resp, err := p.client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 5<<20)) // 5 MB cap for text files
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		return nil, fmt.Errorf("dropbox: download %s returned %d: %.200s", path, resp.StatusCode, string(body))
+	}
+	return body, nil
 }
 
 // ---- Gmail ----

@@ -66,24 +66,8 @@ func NewSalesforceProvider() domain.ConnectorProvider {
 	return newPlaceholder("salesforce", "Salesforce", "Sync Salesforce accounts, opportunities, and cases.")
 }
 
-func NewHubSpotProvider() domain.ConnectorProvider {
-	return newPlaceholder("hubspot", "HubSpot", "Sync HubSpot contacts, deals, and support tickets.")
-}
-
-func NewZendeskProvider() domain.ConnectorProvider {
-	return newPlaceholder("zendesk", "Zendesk", "Sync Zendesk support tickets and knowledge base articles.")
-}
-
 func NewSharePointProvider() domain.ConnectorProvider {
 	return newPlaceholder("sharepoint", "SharePoint", "Sync SharePoint document libraries and lists.")
-}
-
-func NewAsanaProvider() domain.ConnectorProvider {
-	return newPlaceholder("asana", "Asana", "Sync Asana tasks, projects, and portfolios.")
-}
-
-func NewClickUpProvider() domain.ConnectorProvider {
-	return newPlaceholder("clickup", "ClickUp", "Sync ClickUp tasks, docs, and sprints.")
 }
 
 // NotImplementedError is returned by stub providers on any attempt to
