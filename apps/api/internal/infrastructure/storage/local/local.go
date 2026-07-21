@@ -6,8 +6,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
-	"time"
 
 	"company-brain/api/internal/infrastructure/storage"
 	"github.com/google/uuid"
@@ -86,15 +84,5 @@ func (s *LocalStorage) Stat(ctx context.Context, relPath string) (int64, error) 
 }
 
 func (s *LocalStorage) GeneratePath(filename string) string {
-	now := time.Now()
-	dir := fmt.Sprintf("%04d/%02d/%02d", now.Year(), now.Month(), now.Day())
-
-	// Secure uuid name while preserving original file extension
-	id := uuid.New().String()
-	ext := filepath.Ext(filename)
-	if ext == "" {
-		ext = ".bin"
-	}
-
-	return filepath.Join(dir, fmt.Sprintf("%s%s", id, strings.ToLower(ext)))
+	return storage.GenerateDatedPath(filename, uuid.New().String())
 }

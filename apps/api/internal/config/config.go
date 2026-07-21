@@ -62,6 +62,20 @@ type AppConfig struct {
 	Port        string
 	Debug       bool
 	StoragePath string
+	Storage     StorageConfig
+}
+
+// StorageConfig picks the file-storage backend. Driver "local" (default)
+// keeps everything on disk under AppConfig.StoragePath; "s3" targets any
+// S3-compatible object store — real AWS S3, Cloudflare R2 (set Endpoint to
+// the account's R2 endpoint, Region "auto"), or a local MinIO for dev.
+type StorageConfig struct {
+	Driver            string // "local" or "s3"
+	S3Endpoint        string
+	S3Bucket          string
+	S3Region          string
+	S3AccessKeyID     string
+	S3SecretAccessKey string
 }
 
 type DBConfig struct {
@@ -116,6 +130,12 @@ func LoadConfig() (*Config, error) {
 	appDebugStr := getEnv("APP_DEBUG", "true")
 	appDebug, _ := strconv.ParseBool(appDebugStr)
 	appStoragePath := getEnv("STORAGE_PATH", "./storage")
+	storageDriver := getEnv("STORAGE_DRIVER", "local")
+	s3Endpoint := getEnv("S3_ENDPOINT", "")
+	s3Bucket := getEnv("S3_BUCKET", "")
+	s3Region := getEnv("S3_REGION", "")
+	s3AccessKeyID := getEnv("S3_ACCESS_KEY_ID", "")
+	s3SecretAccessKey := getEnv("S3_SECRET_ACCESS_KEY", "")
 
 	// 2. Database Configuration
 	dbHost := getEnv("DB_HOST", "localhost")
@@ -186,6 +206,14 @@ func LoadConfig() (*Config, error) {
 			Port:        appPort,
 			Debug:       appDebug,
 			StoragePath: appStoragePath,
+			Storage: StorageConfig{
+				Driver:            storageDriver,
+				S3Endpoint:        s3Endpoint,
+				S3Bucket:          s3Bucket,
+				S3Region:          s3Region,
+				S3AccessKeyID:     s3AccessKeyID,
+				S3SecretAccessKey: s3SecretAccessKey,
+			},
 		},
 		DB: DBConfig{
 			Host:       dbHost,

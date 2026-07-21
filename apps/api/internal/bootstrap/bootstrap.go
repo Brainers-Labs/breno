@@ -48,7 +48,9 @@ import (
 	"company-brain/api/internal/infrastructure/extractor"
 	infraGraph "company-brain/api/internal/infrastructure/graph"
 	postgresSearch "company-brain/api/internal/infrastructure/search"
+	"company-brain/api/internal/infrastructure/storage"
 	"company-brain/api/internal/infrastructure/storage/local"
+	"company-brain/api/internal/infrastructure/storage/s3"
 	decisionApp "company-brain/api/internal/intelligence/decision"
 	memoryApp "company-brain/api/internal/intelligence/memory/application"
 	memoryInfra "company-brain/api/internal/intelligence/memory/infrastructure"
@@ -123,12 +125,29 @@ func Run() {
 	extractorRegistry.Register(extractor.NewDocxExtractor())
 	extractorRegistry.Register(extractor.NewPdfExtractor())
 
-	// 5. Initialize Local Storage Provider
-	storagePath := cfg.App.StoragePath
-	if storagePath == "" {
-		storagePath = "./storage"
+	// 5. Initialize Storage Provider — "local" (default) keeps files on disk;
+	// "s3" targets any S3-compatible store (AWS S3, Cloudflare R2, MinIO).
+	var storageSvc storage.Storage
+	if cfg.App.Storage.Driver == "s3" {
+		var err error
+		storageSvc, err = s3.NewS3Storage(context.Background(), s3.Config{
+			Endpoint:        cfg.App.Storage.S3Endpoint,
+			Bucket:          cfg.App.Storage.S3Bucket,
+			Region:          cfg.App.Storage.S3Region,
+			AccessKeyID:     cfg.App.Storage.S3AccessKeyID,
+			SecretAccessKey: cfg.App.Storage.S3SecretAccessKey,
+		})
+		if err != nil {
+			log.Error("Critical: failed to initialize S3 storage", slog.Any("error", err))
+			os.Exit(1)
+		}
+	} else {
+		storagePath := cfg.App.StoragePath
+		if storagePath == "" {
+			storagePath = "./storage"
+		}
+		storageSvc = local.NewLocalStorage(storagePath)
 	}
-	storageSvc := local.NewLocalStorage(storagePath)
 
 	// 6. Initialize Security Scanner (No-Op for MVP)
 	scanner := security.NewNoOpScanner()

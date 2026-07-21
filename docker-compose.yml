@@ -8,6 +8,7 @@ services:
     image: pgvector/pgvector:pg17
     container_name: cb-postgres
     restart: always
+    mem_limit: 512m
     environment:
       POSTGRES_USER: ${DB_USER:-postgres}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
@@ -30,10 +31,15 @@ services:
     image: neo4j:5.26-community
     container_name: cb-neo4j
     restart: always
+    mem_limit: 1024m
     environment:
       NEO4J_AUTH: ${NEO4J_USER:-neo4j}/${NEO4J_PASSWORD:-company_brain_pass}
       # Load APOC plugins for advanced query capabilities
       NEO4J_PLUGINS: '["apoc"]'
+      # Restrain JVM Heap & PageCache to fit within 8GB RAM host budget
+      NEO4J_dbms_memory_heap_initial__size: 512m
+      NEO4J_dbms_memory_heap_max__size: 512m
+      NEO4J_dbms_memory_pagecache_size: 256m
     ports:
       - "7474:7474" # HTTP Browser Console
       - "7687:7687" # Bolt Driver Port
@@ -53,6 +59,7 @@ services:
     image: redis:7-alpine
     container_name: cb-redis
     restart: always
+    mem_limit: 256m
     ports:
       - "${REDIS_PORT:-6379}:6379"
     volumes:
@@ -65,6 +72,49 @@ services:
       timeout: 5s
       retries: 5
 
+  # 3b. MinIO — S3-compatible object store for local dev/testing of the S3
+  # storage driver (STORAGE_DRIVER=s3). Production points S3_ENDPOINT at the
+  # real Cloudflare R2 endpoint instead; this container never runs there.
+  minio:
+    image: minio/minio:RELEASE.2025-04-08T15-41-24Z
+    container_name: cb-minio
+    restart: always
+    mem_limit: 256m
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:-cb_minio_admin}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:-cb_minio_password}
+    ports:
+      - "9000:9000" # S3 API
+      - "9001:9001" # Web console
+    volumes:
+      - minio_data:/data
+    networks:
+      - cb-network
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # Creates the app bucket on boot — MinIO doesn't auto-create buckets, and
+  # the S3 driver expects S3_BUCKET to already exist (matching real R2/S3
+  # behavior, where bucket creation is a separate, deliberate step).
+  minio-init:
+    image: minio/mc:RELEASE.2025-04-08T15-39-49Z
+    container_name: cb-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      sh -c "
+      mc alias set local http://minio:9000 ${S3_ACCESS_KEY_ID:-cb_minio_admin} ${S3_SECRET_ACCESS_KEY:-cb_minio_password} &&
+      mc mb -p local/${S3_BUCKET:-company-brain-dev} &&
+      exit 0
+      "
+    networks:
+      - cb-network
+
   # 4. Go Backend Gateway & Modular Monolith
   backend:
     build:
@@ -72,12 +122,14 @@ services:
       dockerfile: infra/docker/backend/Dockerfile
     container_name: cb-backend
     restart: always
+    mem_limit: 768m
     env_file:
       - .env
     environment:
       - DB_HOST=postgres
       - REDIS_HOST=redis
       - NEO4J_URI=bolt://neo4j:7687
+      - GOMEMLIMIT=512MiB
     ports:
       - "${APP_PORT:-8080}:8080"
     volumes:
@@ -104,6 +156,7 @@ services:
       dockerfile: infra/docker/frontend/Dockerfile
     container_name: cb-frontend
     restart: always
+    mem_limit: 2560m
     env_file:
       - .env
     environment:
@@ -112,6 +165,7 @@ services:
       # is the frontend container itself). No browser code reads this var —
       # the browser talks only to the same-origin BFF at /api/*.
       NEXT_PUBLIC_API_URL: "http://cb-backend:8080"
+      NODE_OPTIONS: "--max-old-space-size=2048"
     ports:
       - "3000:3000"
     volumes:
@@ -153,6 +207,8 @@ volumes:
   neo4j_data:
     driver: local
   redis_data:
+    driver: local
+  minio_data:
     driver: local
 
 networks:
