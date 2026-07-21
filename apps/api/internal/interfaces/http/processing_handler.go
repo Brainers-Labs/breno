@@ -19,6 +19,7 @@ import (
 // are served through these endpoints.
 type ProcessingHandler struct {
 	pipeline     *services.AIPipelineService
+	docRepo      repositories.DocumentRepository
 	jobRepo      repositories.ProcessingJobRepository
 	entityRepo   repositories.AIEntityRepository
 	relationRepo repositories.AIRelationshipRepository
@@ -28,6 +29,7 @@ type ProcessingHandler struct {
 
 func NewProcessingHandler(
 	pipeline *services.AIPipelineService,
+	docRepo repositories.DocumentRepository,
 	jobRepo repositories.ProcessingJobRepository,
 	entityRepo repositories.AIEntityRepository,
 	relationRepo repositories.AIRelationshipRepository,
@@ -36,6 +38,7 @@ func NewProcessingHandler(
 ) *ProcessingHandler {
 	return &ProcessingHandler{
 		pipeline:     pipeline,
+		docRepo:      docRepo,
 		jobRepo:      jobRepo,
 		entityRepo:   entityRepo,
 		relationRepo: relationRepo,
@@ -50,8 +53,22 @@ func (h *ProcessingHandler) TriggerProcessing(w http.ResponseWriter, r *http.Req
 	ctx := r.Context()
 	docID := chi.URLParam(r, "documentId")
 
+	orgID, ok := orgFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing tenant identity", nil)
+		return
+	}
+
 	job, err := h.jobRepo.GetByDocumentID(ctx, docID)
 	if err != nil {
+		response.Error(w, http.StatusNotFound, "NOT_FOUND", "no processing job found for document", nil)
+		return
+	}
+	// The repository call above isn't org-scoped by itself — this job row
+	// carries its own OrgID, so a mismatch here means the document belongs
+	// to another tenant. 404, not 403: existence is not leaked (matches
+	// DocumentHandler.GetDocument's convention).
+	if job.OrgID != orgID {
 		response.Error(w, http.StatusNotFound, "NOT_FOUND", "no processing job found for document", nil)
 		return
 	}
@@ -97,8 +114,18 @@ func (h *ProcessingHandler) GetProcessingStatus(w http.ResponseWriter, r *http.R
 	ctx := r.Context()
 	jobID := chi.URLParam(r, "jobId")
 
+	orgID, ok := orgFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing tenant identity", nil)
+		return
+	}
+
 	job, err := h.jobRepo.GetByJobID(ctx, jobID)
 	if err != nil {
+		response.Error(w, http.StatusNotFound, "NOT_FOUND", "job not found", nil)
+		return
+	}
+	if job.OrgID != orgID {
 		response.Error(w, http.StatusNotFound, "NOT_FOUND", "job not found", nil)
 		return
 	}
@@ -116,6 +143,19 @@ func (h *ProcessingHandler) GetProcessingStatus(w http.ResponseWriter, r *http.R
 func (h *ProcessingHandler) GetDocumentAnalysis(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	docID := chi.URLParam(r, "id")
+
+	orgID, ok := orgFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing tenant identity", nil)
+		return
+	}
+	// analysisRepo/jobRepo below aren't org-scoped by themselves — confirm
+	// the document belongs to the caller's org first. 404 either way:
+	// existence is not leaked.
+	if _, err := h.docRepo.GetByIDForOrg(ctx, docID, orgID); err != nil {
+		response.Error(w, http.StatusNotFound, "NOT_FOUND", "no analysis found for document", nil)
+		return
+	}
 
 	// Check analysis result
 	analysis, err := h.analysisRepo.GetByDocument(ctx, docID)

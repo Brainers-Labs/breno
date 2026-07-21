@@ -324,6 +324,7 @@ func Run() {
 	hygieneHandler := dochttp.NewHygieneHandler(hygieneSvc)
 	processingHandler := dochttp.NewProcessingHandler(
 		aiPipeline,
+		repos.DocRepo,
 		repos.JobRepo,
 		repos.AIEntityRepo,
 		repos.AIRelationRepo,
