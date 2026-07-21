@@ -1,15 +1,23 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { ChevronDown, Loader2, Volume2, VolumeX } from 'lucide-react';
 import { splitBrief, bodyLines } from '@/lib/card-brief';
+import { NoteEditor } from '@/components/cards/note-editor';
+import { CardReader } from '@/components/cards/card-reader';
 
 interface AnalysisData {
   status: string;
   summary: string;
 }
 
-export function CardNotebook({ docId }: { docId: string }) {
+// The Notebook tab is a compound view: the AI-written summary (collapsible,
+// with a "Listen" affordance) sits above the item's full content — the block
+// editor for editable notes, or the read-only extracted text otherwise. This
+// used to be two separate tabs ("Notebook" and "Reader"), which was
+// confusing next to each other; merging them is also what makes "Copy" a
+// single, unambiguous action instead of two similarly-named ones.
+export function CardNotebook({ docId, contentEditable }: { docId: string; contentEditable: boolean }) {
   const [data, setData] = useState<AnalysisData | null>(null);
   const [loading, setLoading] = useState(true);
   const [collapsed, setCollapsed] = useState(false);
@@ -57,70 +65,79 @@ export function CardNotebook({ docId }: { docId: string }) {
     setSpeaking(true);
   };
 
+  // The AI summary card has its own loading/processing/failed states, but
+  // the item's actual content (below) doesn't depend on the summary pipeline
+  // finishing — an editable note is writable immediately, and a captured
+  // article's extracted text is readable as soon as extraction (not
+  // summarisation) completes. Blocking the whole tab on the summary was the
+  // old two-tab split's behavior; the merged tab shouldn't inherit it.
+  let summaryCard: React.ReactNode;
   if (loading) {
-    return (
-      <div className="py-16 flex flex-col items-center gap-3 text-ink-500">
-        <Loader2 size={24} className="animate-spin" />
+    summaryCard = (
+      <div className="py-10 flex flex-col items-center gap-3 text-ink-500">
+        <Loader2 size={22} className="animate-spin" />
         <p className="text-sm">Loading notebook…</p>
       </div>
     );
-  }
-
-  if (!data || data.status === 'queued' || data.status === 'processing') {
-    return (
-      <div className="py-16 flex flex-col items-center gap-3 text-center text-ink-500">
-        <Loader2 size={24} className="animate-spin" />
+  } else if (!data || data.status === 'queued' || data.status === 'processing') {
+    summaryCard = (
+      <div className="py-10 flex flex-col items-center gap-3 text-center text-ink-500">
+        <Loader2 size={22} className="animate-spin" />
         <p className="text-sm font-semibold text-ink-1000 dark:text-paper-0">Reading this item…</p>
         <p className="text-xs max-w-xs">The AI pipeline is extracting a summary. This updates automatically.</p>
       </div>
     );
-  }
-
-  if (data.status === 'failed') {
-    return (
-      <div className="py-16 flex flex-col items-center gap-2 text-center">
+  } else if (data.status === 'failed') {
+    summaryCard = (
+      <div className="py-10 flex flex-col items-center gap-2 text-center">
         <p className="text-sm font-semibold text-error">Processing failed</p>
         <p className="text-xs text-ink-500">This item could not be summarised.</p>
       </div>
     );
+  } else {
+    const { headline, body } = splitBrief(data.summary);
+    const lines = bodyLines(body);
+    summaryCard = (
+      <div className="rounded-xl border border-ink-150 dark:border-ink-700 bg-paper-0 dark:bg-ink-900 overflow-hidden">
+        <button
+          onClick={() => setCollapsed((v) => !v)}
+          className="w-full flex items-center justify-between gap-3 px-4 py-3 border-b border-ink-075 dark:border-ink-700 text-left"
+        >
+          <span className="flex items-center gap-2 text-xs font-semibold text-ink-500">
+            <ChevronDown size={14} className={`transition-transform ${collapsed ? '-rotate-90' : ''}`} />
+            Concise summary
+          </span>
+          <span
+            role="button"
+            onClick={(e) => { e.stopPropagation(); toggleListen(headline, lines); }}
+            className="flex items-center gap-1.5 text-xs font-semibold text-ink-700 dark:text-ink-150 hover:text-ink-1000 dark:hover:text-paper-0 transition"
+          >
+            {speaking ? <VolumeX size={13} /> : <Volume2 size={13} />} {speaking ? 'Stop' : 'Listen'}
+          </span>
+        </button>
+
+        {!collapsed && (
+          <div className="p-5 space-y-3">
+            {headline && <h3 className="text-lg font-bold text-ink-1000 dark:text-paper-0">{headline}</h3>}
+            {lines.length > 0 ? (
+              <ul className="space-y-2">
+                {lines.map((l, i) => (
+                  <li key={i} className="text-sm leading-relaxed text-ink-700 dark:text-ink-150">{l}</li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-ink-500">No summary yet.</p>
+            )}
+          </div>
+        )}
+      </div>
+    );
   }
 
-  const { headline, body } = splitBrief(data.summary);
-  const lines = bodyLines(body);
-
   return (
-    <div className="rounded-xl border border-ink-150 dark:border-ink-700 bg-paper-0 dark:bg-ink-900 overflow-hidden">
-      <button
-        onClick={() => setCollapsed((v) => !v)}
-        className="w-full flex items-center justify-between gap-3 px-4 py-3 border-b border-ink-075 dark:border-ink-700 text-left"
-      >
-        <span className="flex items-center gap-2 text-xs font-semibold text-ink-500">
-          <ChevronDown size={14} className={`transition-transform ${collapsed ? '-rotate-90' : ''}`} />
-          Concise summary
-        </span>
-        <span
-          role="button"
-          onClick={(e) => { e.stopPropagation(); toggleListen(headline, lines); }}
-          className="flex items-center gap-1.5 text-xs font-semibold text-ink-700 dark:text-ink-150 hover:text-ink-1000 dark:hover:text-paper-0 transition"
-        >
-          {speaking ? <VolumeX size={13} /> : <Volume2 size={13} />} {speaking ? 'Stop' : 'Listen'}
-        </span>
-      </button>
-
-      {!collapsed && (
-        <div className="p-5 space-y-3">
-          {headline && <h3 className="text-lg font-bold text-ink-1000 dark:text-paper-0">{headline}</h3>}
-          {lines.length > 0 ? (
-            <ul className="space-y-2">
-              {lines.map((l, i) => (
-                <li key={i} className="text-sm leading-relaxed text-ink-700 dark:text-ink-150">{l}</li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-ink-500">No summary yet.</p>
-          )}
-        </div>
-      )}
+    <div className="space-y-4">
+      {summaryCard}
+      {contentEditable ? <NoteEditor docId={docId} /> : <CardReader docId={docId} />}
     </div>
   );
 }

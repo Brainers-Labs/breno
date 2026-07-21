@@ -18,8 +18,6 @@ import {
 } from 'lucide-react';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
 import { CardNotebook } from '@/components/cards/card-notebook';
-import { CardReader } from '@/components/cards/card-reader';
-import { NoteEditor } from '@/components/cards/note-editor';
 import { CardChat } from '@/components/cards/card-chat';
 import { CardConnections } from '@/components/cards/card-connections';
 import { CardQuiz } from '@/components/cards/card-quiz';
@@ -45,12 +43,11 @@ interface DocumentDetail {
   content_editable?: boolean;
 }
 
-type Tab = 'notebook' | 'chat' | 'reader' | 'quiz' | 'connections' | 'graph';
+type Tab = 'notebook' | 'chat' | 'quiz' | 'connections' | 'graph';
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'notebook', label: 'Notebook' },
   { id: 'chat', label: 'Chat' },
-  { id: 'reader', label: 'Reader' },
   { id: 'quiz', label: 'Quiz' },
   { id: 'connections', label: 'Connections' },
   { id: 'graph', label: 'Graph' },
@@ -187,7 +184,7 @@ export default function CardDetailPage() {
                     <span className="text-xs font-semibold text-ink-1000 dark:text-paper-0 w-10 text-center">{fontScale}%</span>
                     <button onClick={() => setFontScale(s => FONT_SCALES[Math.min(FONT_SCALES.length - 1, FONT_SCALES.indexOf(s) + 1)])} className="h-6 w-6 flex items-center justify-center rounded bg-ink-075 dark:bg-ink-700 text-ink-700 dark:text-ink-150">+</button>
                   </div>
-                  <p className="text-[11px] text-ink-500 mt-1.5">Adjust text size in Reader, Notebook, Chat & Graph.</p>
+                  <p className="text-[11px] text-ink-500 mt-1.5">Adjust text size in Notebook, Chat & Graph.</p>
                 </div>
               )}
             </div>
@@ -272,9 +269,8 @@ export default function CardDetailPage() {
         {/* Tab content — Split mode docks a live Chat panel alongside whatever tab is open */}
         <div className={splitView ? 'grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-5 items-start' : ''}>
           <div>
-            {tab === 'notebook' && <CardNotebook docId={docId} />}
+            {tab === 'notebook' && <CardNotebook docId={docId} contentEditable={!!doc.content_editable} />}
             {tab === 'chat' && <CardChat docId={docId} />}
-            {tab === 'reader' && (doc.content_editable ? <NoteEditor docId={docId} /> : <CardReader docId={docId} />)}
             {tab === 'quiz' && <CardQuiz docId={docId} />}
             {tab === 'connections' && <CardConnections docId={docId} />}
             {tab === 'graph' && <CardGraph docId={docId} docTitle={doc.title} />}

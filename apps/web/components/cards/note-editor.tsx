@@ -3,10 +3,29 @@
 import { useEffect, useRef, useState } from 'react';
 import { useCreateBlockNote } from '@blocknote/react';
 import { BlockNoteView } from '@blocknote/mantine';
-import type { PartialBlock } from '@blocknote/core';
+import type { BlockNoteEditor, PartialBlock } from '@blocknote/core';
 import '@blocknote/mantine/style.css';
-import { Loader2 } from 'lucide-react';
+import { Check, Copy, Heading1, Heading2, List, ListOrdered, ListTodo, Loader2 } from 'lucide-react';
 import { useTheme } from '@/components/providers/theme-provider';
+
+// Quick-insert buttons for the common blocks — BlockNote's own formatting
+// lives behind the "/" slash-command menu or a selection toolbar, neither of
+// which is discoverable at a glance. These insert directly at the cursor so
+// headings/lists/checklists don't require knowing the slash commands exist.
+const QUICK_BLOCKS: { label: string; icon: typeof Heading1; block: PartialBlock }[] = [
+  { label: 'Heading 1', icon: Heading1, block: { type: 'heading', props: { level: 1 }, content: '' } as PartialBlock },
+  { label: 'Heading 2', icon: Heading2, block: { type: 'heading', props: { level: 2 }, content: '' } as PartialBlock },
+  { label: 'Bulleted list', icon: List, block: { type: 'bulletListItem', content: '' } as PartialBlock },
+  { label: 'Numbered list', icon: ListOrdered, block: { type: 'numberedListItem', content: '' } as PartialBlock },
+  { label: 'Checklist', icon: ListTodo, block: { type: 'checkListItem', content: '' } as PartialBlock },
+];
+
+function insertQuickBlock(editor: BlockNoteEditor, block: PartialBlock) {
+  const cursor = editor.getTextCursorPosition();
+  const [inserted] = editor.insertBlocks([block], cursor.block, 'after');
+  editor.setTextCursorPosition(inserted.id, 'end');
+  editor.focus();
+}
 
 // Ink/paper tokens (tailwind.config.ts) mapped to BlockNote's own theme
 // shape, so the editor reads as part of the app rather than a bolted-on
@@ -46,11 +65,11 @@ export const darkTheme = {
 
 const AUTOSAVE_DELAY_MS = 1500;
 
-// NoteEditor is the block-based note surface — the Reader tab's editable
-// counterpart for markdown/text-sourced documents (contentEditable on the
-// backend). It loads any previously-saved block JSON, falling back to
-// parsing the plain-text extraction into blocks the very first time a
-// legacy note is opened, then autosaves both forms on every change.
+// NoteEditor is the Notebook tab's editable content surface for
+// markdown/text-sourced documents (contentEditable on the backend). It loads
+// any previously-saved block JSON, falling back to parsing the plain-text
+// extraction into blocks the very first time a legacy note is opened, then
+// autosaves both forms on every change.
 export function NoteEditor({ docId }: { docId: string }) {
   const [state, setState] = useState<'loading' | 'error' | 'ready'>('loading');
   const [initialBlocks, setInitialBlocks] = useState<PartialBlock[] | undefined>(undefined);
@@ -152,10 +171,39 @@ function NoteEditorReady({
     };
   }, [editor, docId]);
 
+  const [copied, setCopied] = useState(false);
+  const copy = () => {
+    navigator.clipboard.writeText(editor.blocksToMarkdownLossy(editor.document)).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    });
+  };
+
   return (
     <div className="rounded-xl border border-ink-150 dark:border-ink-700 bg-paper-0 dark:bg-ink-900 overflow-hidden">
-      <div className="flex items-center justify-end px-4 py-2 border-b border-ink-075 dark:border-ink-700 text-[11px] font-semibold text-ink-500 h-8">
-        {status === 'saving' ? 'Saving…' : status === 'saved' ? 'Saved' : ''}
+      <div className="flex items-center justify-between px-4 py-2 border-b border-ink-075 dark:border-ink-700 h-8">
+        <span className="text-[11px] font-semibold text-ink-500">
+          {status === 'saving' ? 'Saving…' : status === 'saved' ? 'Saved' : ''}
+        </span>
+        <button
+          onClick={copy}
+          className="flex items-center gap-1.5 text-xs font-semibold text-ink-700 dark:text-ink-150 hover:text-ink-1000 dark:hover:text-paper-0 transition"
+        >
+          {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? 'Copied' : 'Copy'}
+        </button>
+      </div>
+      <div className="flex items-center gap-0.5 px-2 py-1.5 border-b border-ink-075 dark:border-ink-700">
+        {QUICK_BLOCKS.map(({ label, icon: Icon, block }) => (
+          <button
+            key={label}
+            onClick={() => insertQuickBlock(editor, block)}
+            title={label}
+            aria-label={label}
+            className="h-7 w-7 flex items-center justify-center rounded-md text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 hover:text-ink-1000 dark:hover:text-paper-0 transition"
+          >
+            <Icon size={14} />
+          </button>
+        ))}
       </div>
       <div className="p-2">
         <BlockNoteView editor={editor} theme={theme === 'dark' ? darkTheme : lightTheme} />
