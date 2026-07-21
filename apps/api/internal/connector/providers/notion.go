@@ -1,18 +1,35 @@
 package providers
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"time"
 
 	"company-brain/api/internal/connector/domain"
 )
 
 // NotionProvider integrates with Notion's API to sync pages and databases.
+//
+// Credential payload (ConnectorCredential.EncryptedPayload, JSON):
+//   - {"token": "<internal integration token or OAuth access token>"}
 type NotionProvider struct {
 	baseProvider
-	token string
+	token   string
+	apiBase string
+	client  *http.Client
 }
 
-func NewNotionProvider() *NotionProvider { return &NotionProvider{} }
+func NewNotionProvider() *NotionProvider {
+	return &NotionProvider{
+		apiBase: "https://api.notion.com/v1",
+		client:  &http.Client{Timeout: 30 * time.Second},
+	}
+}
 
 func (p *NotionProvider) Manifest() domain.ConnectorManifest {
 	return domain.ConnectorManifest{
@@ -28,6 +45,7 @@ func (p *NotionProvider) Manifest() domain.ConnectorManifest {
 		SupportedObjects: []string{"documents", "attachments"},
 		RateLimits:       domain.RateLimitConfig{RequestsPerMin: 180, BurstSize: 10},
 		Capabilities:     p.Capabilities(),
+		Implemented:      true,
 	}
 }
 
@@ -45,14 +63,282 @@ func (p *NotionProvider) Initialize(ctx context.Context, cfg *domain.ConnectorCo
 	return nil
 }
 
+// Authenticate reads the token from the credential payload: {"token": "..."}.
+// Notion accepts both internal-integration tokens (secret_...) and OAuth
+// access tokens (ntn_...) the same way — a plain Bearer header.
 func (p *NotionProvider) Authenticate(ctx context.Context, cred *domain.ConnectorCredential) error {
-	return NotImplementedError("notion")
+	if cred == nil || len(cred.EncryptedPayload) == 0 {
+		return fmt.Errorf("notion: no credential configured")
+	}
+	var payload struct {
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(cred.EncryptedPayload, &payload); err != nil {
+		return fmt.Errorf("notion: invalid credential payload: %w", err)
+	}
+	if payload.Token == "" {
+		return fmt.Errorf("notion: credential payload has no token")
+	}
+	p.token = payload.Token
+	return nil
 }
 
 func (p *NotionProvider) Validate(ctx context.Context) error {
-	return NotImplementedError("notion")
+	if p.token == "" {
+		return fmt.Errorf("notion: no token configured")
+	}
+	var me struct {
+		ID string `json:"id"`
+	}
+	if err := p.get(ctx, "/users/me", &me); err != nil {
+		return fmt.Errorf("notion: token validation failed: %w", err)
+	}
+	return nil
 }
 
+type notionSearchResult struct {
+	Results    []notionPage `json:"results"`
+	HasMore    bool         `json:"has_more"`
+	NextCursor *string      `json:"next_cursor"`
+}
+
+type notionPage struct {
+	ID             string                     `json:"id"`
+	URL            string                     `json:"url"`
+	CreatedTime    time.Time                  `json:"created_time"`
+	LastEditedTime time.Time                  `json:"last_edited_time"`
+	Object         string                     `json:"object"` // "page" or "database"
+	Properties     map[string]notionProperty  `json:"properties"`
+	Parent         map[string]interface{}     `json:"parent"`
+	CreatedBy      map[string]json.RawMessage `json:"created_by"`
+}
+
+type notionProperty struct {
+	Type  string `json:"type"`
+	Title []struct {
+		PlainText string `json:"plain_text"`
+	} `json:"title"`
+}
+
+func (pg notionPage) title() string {
+	for _, prop := range pg.Properties {
+		if prop.Type == "title" && len(prop.Title) > 0 {
+			var b strings.Builder
+			for _, t := range prop.Title {
+				b.WriteString(t.PlainText)
+			}
+			if b.Len() > 0 {
+				return b.String()
+			}
+		}
+	}
+	return "Untitled"
+}
+
+// SyncDocuments searches every page the integration has been shared with,
+// newest-edited first, stopping once it reaches a page already seen in a
+// prior sync (last_edited_time <= checkpoint). Each page's block children
+// are flattened into plain text.
 func (p *NotionProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
-	return nil, NotImplementedError("notion")
+	var checkpointTime time.Time
+	if cp.CheckpointValue != "" {
+		checkpointTime, _ = time.Parse(time.RFC3339, cp.CheckpointValue)
+	}
+
+	var docs []*domain.CanonicalDocument
+	newest := checkpointTime
+	cursor := ""
+	const maxPages = 5 // 5 * 100 = 500 pages per sync run
+
+	for page := 0; page < maxPages; page++ {
+		reqBody := map[string]interface{}{
+			"filter":    map[string]string{"value": "page", "property": "object"},
+			"sort":      map[string]string{"direction": "descending", "timestamp": "last_edited_time"},
+			"page_size": 100,
+		}
+		if cursor != "" {
+			reqBody["start_cursor"] = cursor
+		}
+
+		var result notionSearchResult
+		if err := p.post(ctx, "/search", reqBody, &result); err != nil {
+			return nil, fmt.Errorf("notion: search: %w", err)
+		}
+
+		reachedCheckpoint := false
+		for _, pg := range result.Results {
+			if pg.Object != "page" {
+				continue
+			}
+			if !checkpointTime.IsZero() && !pg.LastEditedTime.After(checkpointTime) {
+				reachedCheckpoint = true
+				break
+			}
+			if pg.LastEditedTime.After(newest) {
+				newest = pg.LastEditedTime
+			}
+
+			content, err := p.pageContent(ctx, pg.ID)
+			if err != nil {
+				content = "" // don't fail the whole sync over one unreadable page
+			}
+			docs = append(docs, &domain.CanonicalDocument{
+				ExternalID:  "notion-" + pg.ID,
+				Title:       pg.title(),
+				Content:     content,
+				ContentType: "text/plain",
+				Size:        int64(len(content)),
+				SourceURL:   pg.URL,
+				Tags:        []string{"notion"},
+				Metadata:    map[string]string{"notion_page_id": pg.ID},
+				CreatedAt:   pg.CreatedTime,
+				UpdatedAt:   pg.LastEditedTime,
+			})
+		}
+
+		if reachedCheckpoint || !result.HasMore || result.NextCursor == nil {
+			break
+		}
+		cursor = *result.NextCursor
+	}
+
+	newCheckpoint := cp.CheckpointValue
+	if !newest.IsZero() {
+		newCheckpoint = newest.UTC().Format(time.RFC3339)
+	}
+	return &domain.SyncResult{
+		ObjectType:    "documents",
+		Documents:     docs,
+		NewCheckpoint: newCheckpoint,
+		ItemsTotal:    len(docs),
+	}, nil
+}
+
+// pageContent flattens a page's top-level block children into plain text.
+// Nested children (e.g. a paragraph's own sub-blocks) are one level deep —
+// enough for the vast majority of real-world Notion pages without an
+// unbounded recursive fetch per page.
+func (p *NotionProvider) pageContent(ctx context.Context, pageID string) (string, error) {
+	var result struct {
+		Results []notionBlock `json:"results"`
+		HasMore bool          `json:"has_more"`
+	}
+	if err := p.get(ctx, "/blocks/"+pageID+"/children?page_size=100", &result); err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	for _, blk := range result.Results {
+		if text := blk.text(); text != "" {
+			b.WriteString(text)
+			b.WriteString("\n")
+		}
+	}
+	return b.String(), nil
+}
+
+type notionBlock struct {
+	Type string `json:"type"`
+	// Each of these mirrors the shape Notion returns for that block type —
+	// only the rich_text array is needed to extract plain text.
+	Paragraph        *notionRichTextBlock `json:"paragraph,omitempty"`
+	Heading1         *notionRichTextBlock `json:"heading_1,omitempty"`
+	Heading2         *notionRichTextBlock `json:"heading_2,omitempty"`
+	Heading3         *notionRichTextBlock `json:"heading_3,omitempty"`
+	BulletedListItem *notionRichTextBlock `json:"bulleted_list_item,omitempty"`
+	NumberedListItem *notionRichTextBlock `json:"numbered_list_item,omitempty"`
+	ToDo             *notionRichTextBlock `json:"to_do,omitempty"`
+	Quote            *notionRichTextBlock `json:"quote,omitempty"`
+	Code             *notionRichTextBlock `json:"code,omitempty"`
+}
+
+type notionRichTextBlock struct {
+	RichText []struct {
+		PlainText string `json:"plain_text"`
+	} `json:"rich_text"`
+}
+
+func (blk notionBlock) text() string {
+	var rt *notionRichTextBlock
+	switch blk.Type {
+	case "paragraph":
+		rt = blk.Paragraph
+	case "heading_1":
+		rt = blk.Heading1
+	case "heading_2":
+		rt = blk.Heading2
+	case "heading_3":
+		rt = blk.Heading3
+	case "bulleted_list_item":
+		rt = blk.BulletedListItem
+	case "numbered_list_item":
+		rt = blk.NumberedListItem
+	case "to_do":
+		rt = blk.ToDo
+	case "quote":
+		rt = blk.Quote
+	case "code":
+		rt = blk.Code
+	default:
+		return ""
+	}
+	if rt == nil {
+		return ""
+	}
+	var b strings.Builder
+	for _, t := range rt.RichText {
+		b.WriteString(t.PlainText)
+	}
+	return b.String()
+}
+
+// ─── HTTP helpers ─────────────────────────────────────────────────────────────
+
+func (p *NotionProvider) get(ctx context.Context, path string, out interface{}) error {
+	return p.do(ctx, http.MethodGet, path, nil, out)
+}
+
+func (p *NotionProvider) post(ctx context.Context, path string, body interface{}, out interface{}) error {
+	return p.do(ctx, http.MethodPost, path, body, out)
+}
+
+func (p *NotionProvider) do(ctx context.Context, method, path string, body interface{}, out interface{}) error {
+	var bodyReader io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			return err
+		}
+		bodyReader = bytes.NewReader(b)
+	}
+
+	req, err := http.NewRequestWithContext(ctx, method, p.apiBase+path, bodyReader)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+p.token)
+	req.Header.Set("Notion-Version", "2022-06-28")
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+
+	resp, err := p.client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	respBody, err := io.ReadAll(io.LimitReader(resp.Body, 10<<20))
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode == http.StatusTooManyRequests {
+		return fmt.Errorf("notion: rate limited (retry-after %s)", resp.Header.Get("Retry-After"))
+	}
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		return fmt.Errorf("notion: %s returned %d: %.200s", path, resp.StatusCode, string(respBody))
+	}
+	if out == nil {
+		return nil
+	}
+	return json.Unmarshal(respBody, out)
 }

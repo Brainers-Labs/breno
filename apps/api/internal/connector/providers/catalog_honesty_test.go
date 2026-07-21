@@ -61,11 +61,15 @@ func TestCatalogHonesty_UnimplementedProvidersNeverAuthenticateSuccessfully(t *t
 
 // A real, Implemented provider is expected to actually attempt a live call
 // (and fail without real credentials, which is correct — a nil error would
-// mean it isn't really checking anything). This just confirms the three
-// currently-real providers are exactly Slack, GitHub, and Google Drive, so a
-// silent change to that set gets caught here rather than discovered later
-// via a support ticket or a product conversation based on stale assumptions.
-func TestCatalogHonesty_ExactlyThreeProvidersAreImplemented(t *testing.T) {
+// mean it isn't really checking anything). This confirms the currently-real
+// provider set matches exactly what's expected, so a silent change to that
+// set gets caught here rather than discovered later via a support ticket or
+// a product conversation based on stale assumptions.
+//
+// Gmail is deliberately excluded and stays unimplemented: Google's mandatory
+// restricted-scope security review is an external process outside our
+// control (see docs/operations/API_CREDENTIALS.md).
+func TestCatalogHonesty_ImplementedProvidersMatchExpectedSet(t *testing.T) {
 	var implemented []string
 	for _, p := range allProviders() {
 		m := p.Manifest()
@@ -73,7 +77,11 @@ func TestCatalogHonesty_ExactlyThreeProvidersAreImplemented(t *testing.T) {
 			implemented = append(implemented, m.ProviderName)
 		}
 	}
-	want := map[string]bool{"slack": true, "github": true, "google_drive": true}
+	want := map[string]bool{
+		"slack": true, "github": true, "google_drive": true,
+		"notion": true, "jira": true, "confluence": true,
+		"gitlab": true, "linear": true,
+	}
 	if len(implemented) != len(want) {
 		t.Fatalf("expected exactly %d implemented providers, got %d: %v", len(want), len(implemented), implemented)
 	}

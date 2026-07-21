@@ -2,18 +2,38 @@ package providers
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"time"
 
 	"company-brain/api/internal/connector/domain"
 )
 
 // ConfluenceProvider syncs Confluence spaces, pages, and blog posts.
+//
+// Configuration keys:
+//   - "base_url": "https://your-domain.atlassian.net" (required)
+//
+// Credential payload (ConnectorCredential.EncryptedPayload, JSON):
+//   - {"email": "you@company.com", "token": "<API token>"} — same Atlassian
+//     Cloud Basic-auth scheme as Jira.
 type ConfluenceProvider struct {
 	baseProvider
+	email   string
 	token   string
 	baseURL string
+	client  *http.Client
 }
 
-func NewConfluenceProvider() *ConfluenceProvider { return &ConfluenceProvider{} }
+func NewConfluenceProvider() *ConfluenceProvider {
+	return &ConfluenceProvider{client: &http.Client{Timeout: 30 * time.Second}}
+}
 
 func (p *ConfluenceProvider) Manifest() domain.ConnectorManifest {
 	return domain.ConnectorManifest{
@@ -29,6 +49,7 @@ func (p *ConfluenceProvider) Manifest() domain.ConnectorManifest {
 		SupportedObjects: []string{"documents"},
 		RateLimits:       domain.RateLimitConfig{RequestsPerMin: 60, BurstSize: 10},
 		Capabilities:     p.Capabilities(),
+		Implemented:      true,
 	}
 }
 
@@ -43,22 +64,194 @@ func (p *ConfluenceProvider) Capabilities() domain.ConnectorCapabilities {
 }
 
 func (p *ConfluenceProvider) Initialize(ctx context.Context, cfg *domain.ConnectorConfiguration) error {
-	if u, ok := cfg.Config["base_url"].(string); ok {
-		p.baseURL = u
+	if cfg == nil || cfg.Config == nil {
+		return fmt.Errorf("confluence: missing configuration")
 	}
+	u, _ := cfg.Config["base_url"].(string)
+	if u == "" {
+		return fmt.Errorf(`confluence: config "base_url" is required`)
+	}
+	p.baseURL = u
 	return nil
 }
 
 func (p *ConfluenceProvider) Authenticate(ctx context.Context, cred *domain.ConnectorCredential) error {
-	return NotImplementedError("confluence")
+	if cred == nil || len(cred.EncryptedPayload) == 0 {
+		return fmt.Errorf("confluence: no credential configured")
+	}
+	var payload struct {
+		Email string `json:"email"`
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(cred.EncryptedPayload, &payload); err != nil {
+		return fmt.Errorf("confluence: invalid credential payload: %w", err)
+	}
+	if payload.Email == "" || payload.Token == "" {
+		return fmt.Errorf("confluence: credential payload requires both email and token")
+	}
+	p.email = payload.Email
+	p.token = payload.Token
+	return nil
 }
 
 func (p *ConfluenceProvider) Validate(ctx context.Context) error {
-	return NotImplementedError("confluence")
+	if p.token == "" {
+		return fmt.Errorf("confluence: no token configured")
+	}
+	var spaces struct {
+		Results []struct{ ID string } `json:"results"`
+	}
+	if err := p.get(ctx, "/wiki/api/v2/spaces?limit=1", &spaces); err != nil {
+		return fmt.Errorf("confluence: token validation failed: %w", err)
+	}
+	return nil
 }
 
+type confluencePagesResult struct {
+	Results []confluencePage `json:"results"`
+	Links   struct {
+		Next string `json:"next"`
+	} `json:"_links"`
+}
+
+type confluencePage struct {
+	ID      string `json:"id"`
+	Title   string `json:"title"`
+	SpaceID string `json:"spaceId"`
+	Status  string `json:"status"`
+	Body    struct {
+		Storage struct {
+			Value string `json:"value"`
+		} `json:"storage"`
+	} `json:"body"`
+	Version struct {
+		Number    int       `json:"number"`
+		CreatedAt time.Time `json:"createdAt"`
+	} `json:"version"`
+	CreatedAt time.Time `json:"createdAt"`
+	Links     struct {
+		WebUI string `json:"webui"`
+	} `json:"_links"`
+}
+
+var htmlTagPattern = regexp.MustCompile(`<[^>]*>`)
+
+// storageToPlainText strips a Confluence storage-format (XHTML) body down
+// to plain text. A full XHTML parse isn't worth it here — the ingestion
+// pipeline re-derives structure from plain text for every other connector
+// too, so this only needs to preserve reading order and word boundaries.
+func storageToPlainText(storage string) string {
+	text := htmlTagPattern.ReplaceAllString(storage, " ")
+	text = strings.ReplaceAll(text, "&nbsp;", " ")
+	text = strings.ReplaceAll(text, "&amp;", "&")
+	text = strings.ReplaceAll(text, "&lt;", "<")
+	text = strings.ReplaceAll(text, "&gt;", ">")
+	return strings.Join(strings.Fields(text), " ")
+}
+
+// SyncDocuments pulls pages updated since the checkpoint (an RFC3339
+// timestamp), across every space the credential can see.
 func (p *ConfluenceProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
-	return nil, NotImplementedError("confluence")
+	var checkpointTime time.Time
+	if cp.CheckpointValue != "" {
+		checkpointTime, _ = time.Parse(time.RFC3339, cp.CheckpointValue)
+	}
+
+	q := url.Values{
+		"limit":       {"50"},
+		"body-format": {"storage"},
+		"sort":        {"-modified-date"},
+	}
+	path := "/wiki/api/v2/pages?" + q.Encode()
+
+	var docs []*domain.CanonicalDocument
+	newest := checkpointTime
+	const maxPages = 5 // 5 * 50 = 250 pages per sync run
+
+	for i := 0; i < maxPages && path != ""; i++ {
+		var result confluencePagesResult
+		if err := p.get(ctx, path, &result); err != nil {
+			return nil, fmt.Errorf("confluence: fetch pages: %w", err)
+		}
+
+		reachedCheckpoint := false
+		for _, pg := range result.Results {
+			modified := pg.Version.CreatedAt
+			if !checkpointTime.IsZero() && !modified.After(checkpointTime) {
+				reachedCheckpoint = true
+				break
+			}
+			if modified.After(newest) {
+				newest = modified
+			}
+			content := storageToPlainText(pg.Body.Storage.Value)
+			docs = append(docs, &domain.CanonicalDocument{
+				ExternalID:  "confluence-" + pg.ID,
+				Title:       pg.Title,
+				Content:     content,
+				ContentType: "text/plain",
+				Size:        int64(len(content)),
+				SourceURL:   p.baseURL + pg.Links.WebUI,
+				Tags:        []string{"confluence"},
+				Metadata:    map[string]string{"space_id": pg.SpaceID, "page_id": pg.ID},
+				CreatedAt:   pg.CreatedAt,
+				UpdatedAt:   modified,
+			})
+		}
+
+		if reachedCheckpoint {
+			break
+		}
+		if result.Links.Next == "" {
+			break
+		}
+		path = result.Links.Next
+	}
+
+	newCheckpoint := cp.CheckpointValue
+	if !newest.IsZero() {
+		newCheckpoint = newest.UTC().Format(time.RFC3339)
+	}
+	return &domain.SyncResult{
+		ObjectType:    "documents",
+		Documents:     docs,
+		NewCheckpoint: newCheckpoint,
+		ItemsTotal:    len(docs),
+	}, nil
+}
+
+// ─── HTTP helpers ─────────────────────────────────────────────────────────────
+
+func (p *ConfluenceProvider) get(ctx context.Context, path string, out interface{}) error {
+	full := path
+	if !strings.HasPrefix(path, "http") {
+		full = p.baseURL + path
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, full, nil)
+	if err != nil {
+		return err
+	}
+	basic := base64.StdEncoding.EncodeToString([]byte(p.email + ":" + p.token))
+	req.Header.Set("Authorization", "Basic "+basic)
+	req.Header.Set("Accept", "application/json")
+
+	resp, err := p.client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 10<<20))
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode == http.StatusTooManyRequests {
+		return fmt.Errorf("confluence: rate limited (retry-after %s)", resp.Header.Get("Retry-After"))
+	}
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		return fmt.Errorf("confluence: %s returned %d: %.200s", path, resp.StatusCode, string(body))
+	}
+	return json.Unmarshal(body, out)
 }
 
 // ---- Microsoft Teams ----
