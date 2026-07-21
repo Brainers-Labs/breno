@@ -885,6 +885,7 @@ func Run() {
 			// Documents — ingestion + CRUD
 			r.Route("/documents", func(r chi.Router) {
 				r.Post("/upload", documentHandler.Upload)
+				r.Post("/upload/bulk", documentHandler.UploadBulk)
 				r.Post("/capture", captureHandler.Capture)
 				r.Post("/capture/bulk", captureHandler.CaptureBulk)
 				r.Get("/", documentHandler.ListDocuments)

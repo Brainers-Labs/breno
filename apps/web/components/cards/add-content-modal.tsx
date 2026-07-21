@@ -206,32 +206,59 @@ export function AddContentModal() {
     await submitFile(new File([blob], `${title}.md`, { type: 'text/markdown' }));
   };
 
-  const submitBulk = async (file: File) => {
+  // Bulk import routes by what was picked: a browser-bookmarks HTML file
+  // becomes a batch of URL captures; markdown files (or a zip of them — an
+  // Obsidian/Notion export) upload as documents directly.
+  const submitBulk = async (files: FileList) => {
     setSubmitting(true);
     setMessage(null);
     try {
-      const text = await file.text();
-      const matches = [...text.matchAll(/<A\s+[^>]*HREF="([^"]+)"[^>]*>/gi)];
-      const urls = matches.map(m => m[1]);
-      if (urls.length === 0) {
-        setMessage({ type: 'error', text: 'No links found in that file.' });
+      const list = Array.from(files);
+      const html = list.find(f => /\.html?$/i.test(f.name));
+      if (html) {
+        const text = await html.text();
+        const matches = [...text.matchAll(/<A\s+[^>]*HREF="([^"]+)"[^>]*>/gi)];
+        const urls = matches.map(m => m[1]);
+        if (urls.length === 0) {
+          setMessage({ type: 'error', text: 'No links found in that file.' });
+          return;
+        }
+        const res = await fetch('/api/documents/capture/bulk', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ urls, depth }),
+        });
+        const data = await res.json();
+        if (res.ok) {
+          notifyCardsChanged();
+          setMessage({ type: 'success', text: `Queued ${data.data?.queued ?? urls.length} link(s).` });
+          setTimeout(close, 1200);
+        } else {
+          setMessage({ type: 'error', text: data.error?.message || 'Bulk import failed.' });
+        }
         return;
       }
-      const res = await fetch('/api/documents/capture/bulk', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ urls, depth }),
-      });
+
+      const form = new FormData();
+      for (const f of list) form.append('files', f);
+      const res = await fetch('/api/documents/upload/bulk', { method: 'POST', body: form });
       const data = await res.json();
-      if (res.ok) {
+      if (res.ok && (data.data?.queued ?? 0) > 0) {
         notifyCardsChanged();
-        setMessage({ type: 'success', text: `Queued ${data.data?.queued ?? urls.length} link(s).` });
+        const rejected = data.data?.rejected ?? 0;
+        setMessage({
+          type: 'success',
+          text: rejected > 0
+            ? `Imported ${data.data.queued} note(s) — ${rejected} skipped.`
+            : `Imported ${data.data.queued} note(s).`,
+        });
         setTimeout(close, 1200);
       } else {
-        setMessage({ type: 'error', text: data.error?.message || 'Bulk import failed.' });
+        const firstError = data.data?.results?.find((r: { error?: string }) => r.error)?.error;
+        setMessage({ type: 'error', text: firstError || data.error?.message || 'Bulk import failed.' });
       }
     } catch {
-      setMessage({ type: 'error', text: 'Could not read that file.' });
+      setMessage({ type: 'error', text: 'Could not read those files.' });
     } finally {
       setSubmitting(false);
     }
@@ -362,9 +389,10 @@ export function AddContentModal() {
         <input
           ref={bulkInputRef}
           type="file"
-          accept=".html,.htm"
+          accept=".html,.htm,.md,.markdown,.txt,.zip"
+          multiple
           className="hidden"
-          onChange={(e) => { const f = e.target.files?.[0]; if (f) submitBulk(f); }}
+          onChange={(e) => { const fs = e.target.files; if (fs && fs.length > 0) submitBulk(fs); e.target.value = ''; }}
         />
 
         <div className="mt-4 flex items-center justify-between gap-3 border-t border-ink-075 dark:border-ink-700 px-6 py-3.5">
