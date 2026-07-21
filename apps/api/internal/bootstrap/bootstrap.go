@@ -73,6 +73,7 @@ import (
 	"company-brain/api/internal/metering"
 	"company-brain/api/internal/middleware"
 	"company-brain/api/internal/observability/metrics"
+	"company-brain/api/internal/observability/sentryhook"
 	"company-brain/api/internal/observability/tracing"
 	"company-brain/api/internal/plugin/manager"
 	"company-brain/api/internal/security"
@@ -96,6 +97,15 @@ func Run() {
 	logger.InitLogger(cfg.Log.Level, cfg.Log.Format)
 	log := logger.Log()
 	log.Info("Starting Company Brain API Monolith...", slog.String("env", cfg.App.Env))
+
+	// 2b. Initialize Sentry error tracking (no-op without SENTRY_DSN, mirroring
+	// the frontend's env-gated setup).
+	sentryFlush, err := sentryhook.Init(cfg.Log.SentryDSN, cfg.App.Env, cfg.Build.Version)
+	if err != nil {
+		log.Warn("Sentry initialization failed; continuing without error tracking", slog.Any("error", err))
+	} else {
+		defer sentryFlush()
+	}
 
 	// 3. Initialize Dependency Injection Container
 	container, err := NewContainer(cfg)

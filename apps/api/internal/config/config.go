@@ -110,6 +110,9 @@ type AIConfig struct {
 type LogConfig struct {
 	Level  string
 	Format string // "json" or "text"
+	// SentryDSN mirrors the frontend's env-gated Sentry setup: empty
+	// disables it, sentry-go's own no-op behavior for an unset DSN.
+	SentryDSN string
 }
 
 type BuildInfo struct {
@@ -184,6 +187,7 @@ func LoadConfig() (*Config, error) {
 	// 6. Log Configuration
 	logLevel := getEnv("LOG_LEVEL", "info")
 	logFormat := getEnv("LOG_FORMAT", "json") // defaults to "json" (text can be configured for dev)
+	sentryDSN := getEnv("SENTRY_DSN", "")
 
 	// 7. Build Details
 	buildVersion := getEnv("BUILD_VERSION", "1.0.0")
@@ -247,8 +251,9 @@ func LoadConfig() (*Config, error) {
 			ModelName: transcribeModelName,
 		},
 		Log: LogConfig{
-			Level:  logLevel,
-			Format: logFormat,
+			Level:     logLevel,
+			Format:    logFormat,
+			SentryDSN: sentryDSN,
 		},
 		Build: BuildInfo{
 			Version:   buildVersion,

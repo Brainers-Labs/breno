@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"company-brain/api/internal/logger"
+	"company-brain/api/internal/observability/sentryhook"
 	"company-brain/api/internal/shared/response"
 	"company-brain/api/internal/shared/types"
 )
@@ -97,6 +98,7 @@ func Recovery(next http.Handler) http.Handler {
 					slog.Any("error", err),
 					slog.String("stack", string(debug.Stack())),
 				)
+				sentryhook.RecoverAndReport(err)
 				response.Error(w, http.StatusInternalServerError, "PANIC_RECOVERY_ERROR", "An unexpected panic crash was intercepted on the server.", nil)
 			}
 		}()

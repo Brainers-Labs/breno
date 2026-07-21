@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"os"
 	"sync"
+
+	"company-brain/api/internal/observability/sentryhook"
 )
 
 var (
@@ -12,7 +14,9 @@ var (
 	log  *slog.Logger
 )
 
-// InitLogger sets up a standardized structured logger using slog
+// InitLogger sets up a standardized structured logger using slog. Every
+// Error-level record is also forwarded to Sentry (sentryhook.ErrorHandler) —
+// a no-op wrapper when SENTRY_DSN is unset, so this is safe unconditionally.
 func InitLogger(levelStr, formatStr string) {
 	once.Do(func() {
 		var level slog.Level
@@ -42,7 +46,7 @@ func InitLogger(levelStr, formatStr string) {
 			})
 		}
 
-		log = slog.New(handler)
+		log = slog.New(sentryhook.NewErrorHandler(handler))
 		slog.SetDefault(log)
 	})
 }
