@@ -33,6 +33,12 @@ type SearchHistoryEntry struct {
 	Feedback             string    `json:"feedback"`
 	TokensUsed           int       `json:"tokens_used"`
 	CreatedAt            time.Time `json:"created_at"`
+	// InsufficientEvidence is true only for the deterministic evidence-first
+	// refusal (organizational-knowledge questions with too little/no
+	// grounding) — set exactly where that refusal happens, never inferred
+	// from the answer text, so the frontend can reliably offer a one-click
+	// "search the web instead?" follow-up without string-matching.
+	InsufficientEvidence bool `json:"insufficient_evidence,omitempty"`
 }
 
 type StructuredQuery struct {

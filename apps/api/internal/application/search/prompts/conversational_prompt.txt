@@ -1,0 +1,4 @@
+The user said:
+{question}
+
+This is small talk, a general question, or a question about Arvix itself — not a question about their saved knowledge. Reply naturally and warmly, in a sentence or two. No citations, no context needed. If they're asking for something that needs live/real-time data you don't have (today's weather, current news, a stock price), say so plainly and offer to search the web for it.

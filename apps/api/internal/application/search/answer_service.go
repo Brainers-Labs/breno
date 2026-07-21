@@ -409,7 +409,14 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 
 	// Evidence-first: refuse rather than risk an ungrounded answer when the
 	// best candidate is too weak (guard shared with the eval harness, H3.2).
+	// Small-talk/platform questions are exempt — there is no organizational
+	// claim to fabricate, so they get a warm conversational reply instead of
+	// the canned refusal (the "personal assistant, not a wall" behavior).
 	if !MeetsEvidenceThreshold(bestScore, candidateCount) {
+		if useKnowledge && !useWeb && isConversational(question) {
+			return s.conversationalReply(ctx, orgID, question, historyID, sq.SearchMode, startTime, onChunk)
+		}
+
 		entry := &search.SearchHistoryEntry{
 			ID:                   historyID,
 			OrgID:                orgID,
@@ -427,6 +434,7 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 			RetrievedEntities:    []string{},
 			Feedback:             "",
 			TokensUsed:           0,
+			InsufficientEvidence: true,
 		}
 		auditWrite("search_history", historyID, s.repo.SaveHistory(ctx, entry))
 		metrics.CountRAGQuery("insufficient")
@@ -729,4 +737,83 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 	}
 
 	return entry, includedChunks, nil
+}
+
+// conversationalReply answers small-talk/platform questions directly — no
+// retrieval, no context, no citation requirement, and critically no
+// grounding audit: that audit checks generated claims against retrieved
+// chunks, which is meaningless (and would wrongly fail) for a reply that was
+// never grounded in the first place. Confidence is fixed at a plain "this
+// isn't a knowledge-base answer" 0.5 rather than 0.0, so the frontend's
+// insufficient-evidence nudge (which only fires on the InsufficientEvidence
+// flag, never on confidence alone) doesn't mistake a successful chat reply
+// for a refusal.
+func (s *AnswerService) conversationalReply(
+	ctx context.Context,
+	orgID, question, historyID, searchMode string,
+	startTime time.Time,
+	onChunk func(text string),
+) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
+	systemPrompt := s.promptBuild.BuildSystemPrompt()
+	userPrompt := s.promptBuild.BuildConversationalPrompt(question)
+
+	aiReq := providers.GenerateRequest{
+		SystemPrompt: systemPrompt,
+		UserPrompt:   userPrompt,
+		MaxTokens:    256,
+		Temperature:  0.6, // warmer than the grounded path's 0.2 — this is chat, not fact-recall
+	}
+
+	var aiResp providers.GenerateResponse
+	var err error
+	if onChunk == nil {
+		aiResp, err = s.aiProvider.Generate(ctx, aiReq)
+	} else {
+		var stream <-chan providers.StreamChunk
+		stream, err = providers.GenerateStreamOrFallback(ctx, s.aiProvider, aiReq)
+		if err == nil {
+			for chunk := range stream {
+				if chunk.Done {
+					err = chunk.Err
+					aiResp = chunk.Response
+					break
+				}
+				if chunk.Text != "" {
+					onChunk(chunk.Text)
+				}
+			}
+		}
+	}
+	if err != nil {
+		metrics.CountRAGQuery("error")
+		return nil, nil, err
+	}
+	answerContent := sanitizeGeneration(aiResp.Content)
+
+	entry := &search.SearchHistoryEntry{
+		ID:                  historyID,
+		OrgID:               orgID,
+		Question:            question,
+		Answer:              answerContent,
+		Confidence:          0.5,
+		SearchMode:          searchMode,
+		PromptVersion:       s.promptBuild.Version(),
+		ModelVersion:        s.aiProvider.Name(),
+		RetrievalVersion:    "v1.0",
+		ProcessingTimeMs:    int(time.Since(startTime).Milliseconds()),
+		RetrievedChunkCount: 0,
+		RetrievedDocs:       []string{},
+		RetrievedEntities:   []string{},
+		TokensUsed:          aiResp.TotalTokens,
+	}
+	auditWrite("search_history", historyID, s.repo.SaveHistory(ctx, entry))
+	metrics.CountRAGQuery("conversational")
+	if s.meter != nil {
+		s.meter.Record(ctx, orgID, "rag_query", 1)
+		if aiResp.TotalTokens > 0 {
+			s.meter.Record(ctx, orgID, "llm_tokens", int64(aiResp.TotalTokens))
+		}
+	}
+	s.telemetry.CommitTrace(ctx, historyID, 0.0)
+	return entry, nil, nil
 }

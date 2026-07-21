@@ -20,6 +20,9 @@ export interface AskAnswer {
   evidence: AskEvidence[];
   history_id: string;
   suggestions?: string[];
+  // True only when the deterministic evidence-first refusal fired on a "my
+  // brain" (knowledge-only) ask — never inferred from the answer text.
+  insufficient_evidence?: boolean;
 }
 
 export function useAsk<T = AskAnswer>() {

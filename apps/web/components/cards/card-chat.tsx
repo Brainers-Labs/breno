@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Sparkles, Send, User, Bot } from 'lucide-react';
+import { Sparkles, Send, User, Bot, Globe } from 'lucide-react';
 import { useAsk, AskAnswer } from '@/hooks/use-ask';
 import { SourceToggle, AskSources } from '@/components/cards/source-toggle';
 
@@ -10,6 +10,8 @@ interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
   streaming?: boolean;
+  question?: string;
+  insufficientEvidence?: boolean;
 }
 
 const STARTERS = ['Concise summary', 'Detailed summary'];
@@ -25,22 +27,23 @@ export function CardChat({ docId }: { docId: string }) {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  const send = async (question: string) => {
+  const send = async (question: string, sourcesOverride?: AskSources) => {
     const q = question.trim();
     if (!q || asking) return;
     setInput('');
 
+    const effectiveSources = sourcesOverride ?? sources;
     const assistantId = crypto.randomUUID();
     setMessages((prev) => [
       ...prev,
       { id: crypto.randomUUID(), role: 'user', content: q },
-      { id: assistantId, role: 'assistant', content: '', streaming: true },
+      { id: assistantId, role: 'assistant', content: '', streaming: true, question: q },
     ]);
 
     const final = await askStream(
       q,
       undefined,
-      sources === 'knowledge' ? undefined : sources,
+      effectiveSources === 'knowledge' ? undefined : effectiveSources,
       (chunk) => {
         setMessages((prev) =>
           prev.map((m) => (m.id === assistantId ? { ...m, content: m.content + chunk } : m))
@@ -55,12 +58,15 @@ export function CardChat({ docId }: { docId: string }) {
           ? {
               ...m,
               content: final?.answer || m.content || 'I could not find an answer to that in this item.',
+              insufficientEvidence: effectiveSources === 'knowledge' && !!final?.insufficient_evidence,
               streaming: false,
             }
           : m
       )
     );
   };
+
+  const searchWebInstead = (question: string) => send(question, 'web');
 
   const empty = messages.length === 0;
 
@@ -99,14 +105,24 @@ export function CardChat({ docId }: { docId: string }) {
                   <Bot size={14} />
                 </div>
               )}
-              <div
-                className={`max-w-[80%] px-3.5 py-2.5 rounded-2xl text-sm leading-relaxed ${
-                  msg.role === 'user'
-                    ? 'bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 rounded-br-md'
-                    : 'bg-ink-075 dark:bg-ink-700 text-ink-1000 dark:text-paper-0 rounded-bl-md'
-                }`}
-              >
-                {msg.content.replace(/\s*\[Chunk ID:[^\]]*\]/g, '') || (msg.streaming ? <TypingDots /> : '')}
+              <div className="flex flex-col gap-1.5 max-w-[80%]">
+                <div
+                  className={`px-3.5 py-2.5 rounded-2xl text-sm leading-relaxed ${
+                    msg.role === 'user'
+                      ? 'bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 rounded-br-md'
+                      : 'bg-ink-075 dark:bg-ink-700 text-ink-1000 dark:text-paper-0 rounded-bl-md'
+                  }`}
+                >
+                  {msg.content.replace(/\s*\[Chunk ID:[^\]]*\]/g, '') || (msg.streaming ? <TypingDots /> : '')}
+                </div>
+                {!msg.streaming && msg.insufficientEvidence && msg.question && (
+                  <button
+                    onClick={() => searchWebInstead(msg.question!)}
+                    className="self-start inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-ink-150 dark:border-ink-700 text-[11px] font-semibold text-ink-700 dark:text-ink-150 hover:border-ink-500 transition"
+                  >
+                    <Globe size={11} /> Search the web instead?
+                  </button>
+                )}
               </div>
               {msg.role === 'user' && (
                 <div className="h-7 w-7 shrink-0 rounded-full bg-ink-075 dark:bg-ink-700 text-ink-500 flex items-center justify-center">

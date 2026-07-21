@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowUp, FileText, Plus, Sparkles } from 'lucide-react';
+import { ArrowUp, FileText, Globe, Plus, Sparkles } from 'lucide-react';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
 import { useAsk, AskEvidence } from '@/hooks/use-ask';
 import { SourceToggle, AskSources } from '@/components/cards/source-toggle';
@@ -13,6 +13,8 @@ interface ChatMessage {
   content: string;
   streaming?: boolean;
   evidence?: AskEvidence[];
+  question?: string; // the question this reply answered — lets the web-search nudge re-ask it
+  insufficientEvidence?: boolean;
 }
 
 // Distinct source documents cited in an answer, for the source chips.
@@ -46,19 +48,20 @@ export default function AssistantPage() {
     inputRef.current?.focus();
   }, []);
 
-  const send = async (question: string) => {
+  const send = async (question: string, sourcesOverride?: AskSources) => {
     const q = question.trim();
     if (!q || asking) return;
     setInput('');
 
+    const effectiveSources = sourcesOverride ?? sources;
     const assistantId = crypto.randomUUID();
     setMessages((prev) => [
       ...prev,
       { id: crypto.randomUUID(), role: 'user', content: q },
-      { id: assistantId, role: 'assistant', content: '', streaming: true },
+      { id: assistantId, role: 'assistant', content: '', streaming: true, question: q },
     ]);
 
-    const final = await askStream(q, undefined, sources === 'knowledge' ? undefined : sources, (chunk) => {
+    const final = await askStream(q, undefined, effectiveSources === 'knowledge' ? undefined : effectiveSources, (chunk) => {
       setMessages((prev) =>
         prev.map((m) => (m.id === assistantId ? { ...m, content: m.content + chunk } : m))
       );
@@ -71,12 +74,17 @@ export default function AssistantPage() {
               ...m,
               content: final?.answer || m.content || 'I could not find an answer to that in your library.',
               evidence: final?.evidence,
+              insufficientEvidence: effectiveSources === 'knowledge' && !!final?.insufficient_evidence,
               streaming: false,
             }
           : m
       )
     );
   };
+
+  // Re-asks the same question against the live web, from the insufficient-
+  // evidence nudge — doesn't change the persistent toggle, just this one ask.
+  const searchWebInstead = (question: string) => send(question, 'web');
 
   const empty = messages.length === 0;
 
@@ -160,6 +168,14 @@ export default function AssistantPage() {
                             </Link>
                           ))}
                         </div>
+                      )}
+                      {!msg.streaming && msg.insufficientEvidence && msg.question && (
+                        <button
+                          onClick={() => searchWebInstead(msg.question!)}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-ink-150 dark:border-ink-700 text-[11px] font-semibold text-ink-700 dark:text-ink-150 hover:border-ink-500 transition"
+                        >
+                          <Globe size={11} /> Search the web instead?
+                        </button>
                       )}
                     </div>
                   </div>

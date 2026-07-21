@@ -23,6 +23,11 @@ type SearchAnswerData struct {
 	Evidence         []*CandidateDTO `json:"evidence"`
 	HistoryID        string          `json:"history_id"`
 	Suggestions      []string        `json:"suggestions"`
+	// InsufficientEvidence is true only when the deterministic evidence-first
+	// refusal fired on a "my brain" (knowledge-only) ask — the frontend uses
+	// this, not string-matching the answer, to offer a one-click "search the
+	// web instead?" follow-up.
+	InsufficientEvidence bool `json:"insufficient_evidence,omitempty"`
 }
 
 type CandidateDTO struct {

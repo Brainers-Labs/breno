@@ -19,6 +19,9 @@ var answerPromptTemplate string
 //go:embed prompts/followup_prompt.txt
 var followupPromptTemplate string
 
+//go:embed prompts/conversational_prompt.txt
+var conversationalPromptTemplate string
+
 type PromptBuilder struct {
 	version string
 }
@@ -34,7 +37,7 @@ func NewPromptBuilder() *PromptBuilder {
 // hardcoded "v1.0".
 func computePromptVersion() string {
 	h := sha256.New()
-	for _, t := range []string{systemPromptTemplate, citationPromptTemplate, answerPromptTemplate, followupPromptTemplate} {
+	for _, t := range []string{systemPromptTemplate, citationPromptTemplate, answerPromptTemplate, followupPromptTemplate, conversationalPromptTemplate} {
 		h.Write([]byte(t))
 		h.Write([]byte{0}) // separator
 	}
@@ -56,4 +59,11 @@ func (b *PromptBuilder) BuildAnswerPrompt(question, contextText string) string {
 
 func (b *PromptBuilder) BuildFollowupPrompt(contextText string) string {
 	return strings.ReplaceAll(followupPromptTemplate, "{context}", contextText)
+}
+
+// BuildConversationalPrompt is the small-talk/platform-question counterpart
+// to BuildAnswerPrompt — no context section, no citation requirement, since
+// nothing here is a claim about the user's own data.
+func (b *PromptBuilder) BuildConversationalPrompt(question string) string {
+	return strings.ReplaceAll(conversationalPromptTemplate, "{question}", question)
 }

@@ -143,16 +143,17 @@ func buildAnswerData(entry *domain.SearchHistoryEntry, chunks []*domain.Retrieva
 	}
 
 	return &dto.SearchAnswerData{
-		Answer:           entry.Answer,
-		Confidence:       entry.Confidence,
-		SearchMode:       entry.SearchMode,
-		PromptVersion:    entry.PromptVersion,
-		ModelVersion:     entry.ModelVersion,
-		RetrievalVersion: entry.RetrievalVersion,
-		ProcessingTimeMs: entry.ProcessingTimeMs,
-		Evidence:         evidenceDTOs,
-		HistoryID:        entry.ID,
-		Suggestions:      suggestions,
+		Answer:               entry.Answer,
+		Confidence:           entry.Confidence,
+		SearchMode:           entry.SearchMode,
+		PromptVersion:        entry.PromptVersion,
+		ModelVersion:         entry.ModelVersion,
+		RetrievalVersion:     entry.RetrievalVersion,
+		ProcessingTimeMs:     entry.ProcessingTimeMs,
+		InsufficientEvidence: entry.InsufficientEvidence,
+		Evidence:             evidenceDTOs,
+		HistoryID:            entry.ID,
+		Suggestions:          suggestions,
 	}
 }
 
