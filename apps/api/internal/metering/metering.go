@@ -47,6 +47,9 @@ type Rollup struct {
 // Report aggregates usage for an org since `since`. Powers the usage export
 // API and, downstream, billing.
 func (s *Service) Report(ctx context.Context, orgID string, since time.Time) ([]Rollup, error) {
+	if s.pool == nil {
+		return []Rollup{}, nil
+	}
 	rows, err := s.pool.Query(ctx,
 		`SELECT metric, COALESCE(SUM(quantity),0) AS total
 		 FROM usage_events

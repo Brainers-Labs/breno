@@ -73,6 +73,13 @@ func (h *ComplianceHandler) scope(w http.ResponseWriter, r *http.Request) (uuid.
 		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing tenant identity", nil)
 		return uuid.Nil, uuid.Nil, false
 	}
+	// GDPR export/erasure is admin-only (see type doc) — the service layer
+	// only re-validates that the target belongs to the caller's org, not
+	// that the caller is allowed to act on another member's data.
+	if !isOrgAdmin(r) {
+		response.Error(w, http.StatusForbidden, "FORBIDDEN", "org admin role required", nil)
+		return uuid.Nil, uuid.Nil, false
+	}
 	orgID, _ := uuid.Parse(orgStr)
 	userID, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
