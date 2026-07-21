@@ -256,11 +256,22 @@ func (p *ConfluenceProvider) get(ctx context.Context, path string, out interface
 
 // ---- Microsoft Teams ----
 
-// TeamsProvider integrates Microsoft Teams channels, messages, and attachments.
+// TeamsProvider integrates Microsoft Teams channel messages via the
+// Microsoft Graph delta query API — the only mechanism Graph offers for
+// incremental message sync (there's no server-side "since" filter on the
+// plain messages endpoint).
+//
+// Configuration keys:
+//   - "team_id": the Microsoft 365 group / Team to sync (required)
+//   - "channel_id": the channel within that team to sync (required)
+//
+// Credential payload: {"token": "...", "refresh_token": "..."} — written by
+// the OAuth callback (internal/connector/interfaces.ConnectorHandler.Callback).
 type TeamsProvider struct {
 	baseProvider
-	token  string
-	tenant string
+	teamID    string
+	channelID string
+	graph     *msGraphClient
 }
 
 func NewTeamsProvider() *TeamsProvider { return &TeamsProvider{} }
@@ -279,6 +290,7 @@ func (p *TeamsProvider) Manifest() domain.ConnectorManifest {
 		SupportedObjects: []string{"messages", "channels", "attachments"},
 		RateLimits:       domain.RateLimitConfig{RequestsPerMin: 60, BurstSize: 10},
 		Capabilities:     p.Capabilities(),
+		Implemented:      true,
 	}
 }
 
@@ -295,29 +307,141 @@ func (p *TeamsProvider) Capabilities() domain.ConnectorCapabilities {
 }
 
 func (p *TeamsProvider) Initialize(ctx context.Context, cfg *domain.ConnectorConfiguration) error {
-	if t, ok := cfg.Config["tenant_id"].(string); ok {
-		p.tenant = t
+	if cfg == nil || cfg.Config == nil {
+		return fmt.Errorf("microsoft_teams: missing configuration")
 	}
+	teamID, _ := cfg.Config["team_id"].(string)
+	channelID, _ := cfg.Config["channel_id"].(string)
+	if teamID == "" || channelID == "" {
+		return fmt.Errorf("microsoft_teams: config requires both team_id and channel_id")
+	}
+	p.teamID = teamID
+	p.channelID = channelID
 	return nil
 }
 
 func (p *TeamsProvider) Authenticate(ctx context.Context, cred *domain.ConnectorCredential) error {
-	return NotImplementedError("teams")
+	payload, err := parseMSOAuthCredential(cred, "microsoft_teams")
+	if err != nil {
+		return err
+	}
+	p.graph = newMSGraphClient(payload.Token)
+	return nil
 }
 
 func (p *TeamsProvider) Validate(ctx context.Context) error {
-	return NotImplementedError("teams")
+	if p.graph == nil {
+		return fmt.Errorf("microsoft_teams: no token configured")
+	}
+	var me struct{ ID string }
+	return p.graph.get(ctx, "/me", &me)
+}
+
+func (p *TeamsProvider) RefreshCredentials(ctx context.Context, cred *domain.ConnectorCredential) (*domain.ConnectorCredential, error) {
+	return refreshMSCredential(ctx, cred)
 }
 
 func (p *TeamsProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
-	return nil, NotImplementedError("teams")
+	return nil, NotImplementedError("microsoft_teams documents (use SyncMessages/SyncChannels instead)")
 }
 
+type teamsChannelMessage struct {
+	ID   string `json:"id"`
+	From struct {
+		User *struct {
+			ID          string `json:"id"`
+			DisplayName string `json:"displayName"`
+		} `json:"user"`
+	} `json:"from"`
+	Body struct {
+		Content     string `json:"content"`
+		ContentType string `json:"contentType"`
+	} `json:"body"`
+	CreatedDateTime      time.Time `json:"createdDateTime"`
+	LastModifiedDateTime time.Time `json:"lastModifiedDateTime"`
+	DeletedDateTime      *string   `json:"deletedDateTime"`
+}
+
+// SyncMessages uses the delta query: the checkpoint is an opaque Graph
+// deltaLink (not a timestamp) — the first sync passes no checkpoint and
+// gets every message plus a deltaLink to resume from next time.
 func (p *TeamsProvider) SyncMessages(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
-	// Production: GET /teams/{id}/channels/{id}/messages with $filter=lastModifiedDateTime
-	return &domain.SyncResult{ObjectType: "messages", NewCheckpoint: cp.CheckpointValue, ItemsTotal: 0}, nil
+	path := cp.CheckpointValue
+	if path == "" {
+		path = fmt.Sprintf("/teams/%s/channels/%s/messages/delta", p.teamID, p.channelID)
+	}
+
+	var messages []*domain.CanonicalMessage
+	nextLink := path
+	deltaLink := cp.CheckpointValue
+	const maxPages = 5
+
+	for page := 0; page < maxPages && nextLink != ""; page++ {
+		var result struct {
+			Value    []teamsChannelMessage `json:"value"`
+			NextLink string                `json:"@odata.nextLink"`
+			Delta    string                `json:"@odata.deltaLink"`
+		}
+		if err := p.graph.get(ctx, nextLink, &result); err != nil {
+			return nil, fmt.Errorf("microsoft_teams: fetch messages: %w", err)
+		}
+
+		for _, m := range result.Value {
+			if m.DeletedDateTime != nil {
+				continue
+			}
+			authorID, authorName := "", ""
+			if m.From.User != nil {
+				authorID, authorName = m.From.User.ID, m.From.User.DisplayName
+			}
+			messages = append(messages, &domain.CanonicalMessage{
+				ExternalID: "teams-" + m.ID,
+				ChannelID:  p.channelID,
+				AuthorID:   authorID,
+				AuthorName: authorName,
+				Content:    stripHTMLTags(m.Body.Content),
+				Metadata:   map[string]string{"team_id": p.teamID},
+				Timestamp:  m.LastModifiedDateTime,
+			})
+		}
+
+		if result.Delta != "" {
+			deltaLink = result.Delta
+		}
+		nextLink = result.NextLink
+	}
+
+	return &domain.SyncResult{
+		ObjectType:    "messages",
+		Messages:      messages,
+		NewCheckpoint: deltaLink,
+		ItemsTotal:    len(messages),
+	}, nil
 }
 
+func stripHTMLTags(s string) string {
+	return storageToPlainText(s) // same "good enough" HTML stripper as Confluence
+}
+
+type teamsChannel struct {
+	ID          string `json:"id"`
+	DisplayName string `json:"displayName"`
+	Description string `json:"description"`
+}
+
+// SyncChannels discovers the channels within the configured team — a
+// metadata/health signal (matching SlackProvider's SyncChannels), not
+// ingested content; channel messages are what SyncMessages pulls.
 func (p *TeamsProvider) SyncChannels(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
-	return &domain.SyncResult{ObjectType: "channels", NewCheckpoint: cp.CheckpointValue, ItemsTotal: 0}, nil
+	var result struct {
+		Value []teamsChannel `json:"value"`
+	}
+	if err := p.graph.get(ctx, fmt.Sprintf("/teams/%s/channels", p.teamID), &result); err != nil {
+		return nil, fmt.Errorf("microsoft_teams: fetch channels: %w", err)
+	}
+	return &domain.SyncResult{
+		ObjectType:    "channels",
+		NewCheckpoint: cp.CheckpointValue,
+		ItemsTotal:    len(result.Value),
+	}, nil
 }

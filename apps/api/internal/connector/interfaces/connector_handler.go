@@ -646,6 +646,13 @@ func (h *ConnectorHandler) Callback(w http.ResponseWriter, r *http.Request) {
 	if token.RefreshToken != "" {
 		payload["refresh_token"] = token.RefreshToken
 	}
+	// Salesforce's token response carries a per-org instance_url that every
+	// subsequent API call must target instead of the shared login host —
+	// harmless to check for on every provider since only Salesforce ever
+	// sets it.
+	if instanceURL, ok := token.Extra("instance_url").(string); ok && instanceURL != "" {
+		payload["instance_url"] = instanceURL
+	}
 	payloadBytes, _ := json.Marshal(payload)
 
 	// Reuse an existing connector for this org+provider rather than creating

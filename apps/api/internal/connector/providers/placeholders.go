@@ -61,15 +61,6 @@ func (p *placeholderProvider) SyncDocuments(ctx context.Context, cp *domain.Sync
 	return nil, NotImplementedError(p.providerName)
 }
 
-// Future connector placeholders — register with the registry on startup.
-func NewSalesforceProvider() domain.ConnectorProvider {
-	return newPlaceholder("salesforce", "Salesforce", "Sync Salesforce accounts, opportunities, and cases.")
-}
-
-func NewSharePointProvider() domain.ConnectorProvider {
-	return newPlaceholder("sharepoint", "SharePoint", "Sync SharePoint document libraries and lists.")
-}
-
 // NotImplementedError is returned by stub providers on any attempt to
 // authenticate, validate, or sync: a stub must never look connectable
 // (catalog-honesty rule — a connected stub would silently ingest nothing

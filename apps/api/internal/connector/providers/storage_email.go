@@ -13,11 +13,15 @@ import (
 	"company-brain/api/internal/connector/domain"
 )
 
-// OneDriveProvider syncs OneDrive files and SharePoint document libraries.
+// OneDriveProvider syncs a user's OneDrive files via Microsoft Graph's
+// delta query — the checkpoint is an opaque Graph deltaLink, not a
+// timestamp, the same pattern as TeamsProvider.SyncMessages.
+//
+// Credential payload: {"token": "...", "refresh_token": "..."} — written by
+// the OAuth callback (internal/connector/interfaces.ConnectorHandler.Callback).
 type OneDriveProvider struct {
 	baseProvider
-	token  string
-	tenant string
+	graph *msGraphClient
 }
 
 func NewOneDriveProvider() *OneDriveProvider { return &OneDriveProvider{} }
@@ -36,6 +40,7 @@ func (p *OneDriveProvider) Manifest() domain.ConnectorManifest {
 		SupportedObjects: []string{"documents", "attachments"},
 		RateLimits:       domain.RateLimitConfig{RequestsPerMin: 60, BurstSize: 10},
 		Capabilities:     p.Capabilities(),
+		Implemented:      true,
 	}
 }
 
@@ -50,22 +55,106 @@ func (p *OneDriveProvider) Capabilities() domain.ConnectorCapabilities {
 }
 
 func (p *OneDriveProvider) Initialize(ctx context.Context, cfg *domain.ConnectorConfiguration) error {
-	if t, ok := cfg.Config["tenant_id"].(string); ok {
-		p.tenant = t
-	}
 	return nil
 }
 
 func (p *OneDriveProvider) Authenticate(ctx context.Context, cred *domain.ConnectorCredential) error {
-	return NotImplementedError("onedrive")
+	payload, err := parseMSOAuthCredential(cred, "onedrive")
+	if err != nil {
+		return err
+	}
+	p.graph = newMSGraphClient(payload.Token)
+	return nil
 }
 
 func (p *OneDriveProvider) Validate(ctx context.Context) error {
-	return NotImplementedError("onedrive")
+	if p.graph == nil {
+		return fmt.Errorf("onedrive: no token configured")
+	}
+	var me struct{ ID string }
+	return p.graph.get(ctx, "/me/drive", &me)
 }
 
+func (p *OneDriveProvider) RefreshCredentials(ctx context.Context, cred *domain.ConnectorCredential) (*domain.ConnectorCredential, error) {
+	return refreshMSCredential(ctx, cred)
+}
+
+type driveItem struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	File *struct {
+		MimeType string `json:"mimeType"`
+	} `json:"file"`
+	Size                     int64     `json:"size"`
+	WebURL                   string    `json:"webUrl"`
+	LastModifiedDateTime     time.Time `json:"lastModifiedDateTime"`
+	Deleted                  *struct{} `json:"deleted,omitempty"`
+	AdditionalDownloadURLKey string    `json:"@microsoft.graph.downloadUrl"`
+}
+
+// SyncDocuments walks the drive's delta feed and downloads text-like files
+// (same skip-binary policy as Dropbox/Google Drive — a delta feed reports
+// every file type, but only text-extractable ones become documents).
 func (p *OneDriveProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
-	return nil, NotImplementedError("onedrive")
+	path := cp.CheckpointValue
+	if path == "" {
+		path = "/me/drive/root/delta"
+	}
+
+	var docs []*domain.CanonicalDocument
+	var skipped int
+	nextLink := path
+	deltaLink := cp.CheckpointValue
+	const maxPages = 5
+
+	for page := 0; page < maxPages && nextLink != ""; page++ {
+		var result struct {
+			Value    []driveItem `json:"value"`
+			NextLink string      `json:"@odata.nextLink"`
+			Delta    string      `json:"@odata.deltaLink"`
+		}
+		if err := p.graph.get(ctx, nextLink, &result); err != nil {
+			return nil, fmt.Errorf("onedrive: delta query: %w", err)
+		}
+
+		for _, item := range result.Value {
+			if item.Deleted != nil || item.File == nil {
+				continue // folders and deleted items carry no text content
+			}
+			if !isTextLikeName(item.Name) || item.AdditionalDownloadURLKey == "" {
+				skipped++
+				continue
+			}
+			content, err := p.graph.download(ctx, item.AdditionalDownloadURLKey, 5<<20)
+			if err != nil {
+				skipped++
+				continue
+			}
+			docs = append(docs, &domain.CanonicalDocument{
+				ExternalID:  "onedrive-" + item.ID,
+				Title:       item.Name,
+				Content:     string(content),
+				ContentType: "text/plain",
+				Size:        item.Size,
+				SourceURL:   item.WebURL,
+				Tags:        []string{"onedrive"},
+				UpdatedAt:   item.LastModifiedDateTime,
+			})
+		}
+
+		if result.Delta != "" {
+			deltaLink = result.Delta
+		}
+		nextLink = result.NextLink
+	}
+
+	return &domain.SyncResult{
+		ObjectType:    "documents",
+		Documents:     docs,
+		NewCheckpoint: deltaLink,
+		ItemsTotal:    len(docs),
+		ItemsSkipped:  skipped,
+	}, nil
 }
 
 // ---- Dropbox ----
@@ -380,10 +469,15 @@ func (p *GmailProvider) SyncMessages(ctx context.Context, cp *domain.SyncCheckpo
 
 // ---- Outlook ----
 
-// OutlookProvider syncs Outlook emails and calendar items.
+// OutlookProvider syncs a user's Outlook inbox via Microsoft Graph's delta
+// query — checkpoint semantics match OneDriveProvider/TeamsProvider (an
+// opaque Graph deltaLink, not a timestamp).
+//
+// Credential payload: {"token": "...", "refresh_token": "..."} — written by
+// the OAuth callback (internal/connector/interfaces.ConnectorHandler.Callback).
 type OutlookProvider struct {
 	baseProvider
-	token string
+	graph *msGraphClient
 }
 
 func NewOutlookProvider() *OutlookProvider { return &OutlookProvider{} }
@@ -402,6 +496,7 @@ func (p *OutlookProvider) Manifest() domain.ConnectorManifest {
 		SupportedObjects: []string{"messages"},
 		RateLimits:       domain.RateLimitConfig{RequestsPerMin: 60, BurstSize: 10},
 		Capabilities:     p.Capabilities(),
+		Implemented:      true,
 	}
 }
 
@@ -419,18 +514,101 @@ func (p *OutlookProvider) Initialize(ctx context.Context, cfg *domain.ConnectorC
 }
 
 func (p *OutlookProvider) Authenticate(ctx context.Context, cred *domain.ConnectorCredential) error {
-	return NotImplementedError("outlook")
+	payload, err := parseMSOAuthCredential(cred, "outlook")
+	if err != nil {
+		return err
+	}
+	p.graph = newMSGraphClient(payload.Token)
+	return nil
 }
 
 func (p *OutlookProvider) Validate(ctx context.Context) error {
-	return NotImplementedError("outlook")
+	if p.graph == nil {
+		return fmt.Errorf("outlook: no token configured")
+	}
+	var me struct{ ID string }
+	return p.graph.get(ctx, "/me", &me)
+}
+
+func (p *OutlookProvider) RefreshCredentials(ctx context.Context, cred *domain.ConnectorCredential) (*domain.ConnectorCredential, error) {
+	return refreshMSCredential(ctx, cred)
 }
 
 func (p *OutlookProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
-	return nil, NotImplementedError("outlook")
+	return nil, NotImplementedError("outlook documents (use SyncMessages instead)")
 }
 
+type outlookMessage struct {
+	ID      string `json:"id"`
+	Subject string `json:"subject"`
+	From    *struct {
+		EmailAddress struct {
+			Address string `json:"address"`
+			Name    string `json:"name"`
+		} `json:"emailAddress"`
+	} `json:"from"`
+	BodyPreview      string                   `json:"bodyPreview"`
+	Body             struct{ Content string } `json:"body"`
+	ReceivedDateTime time.Time                `json:"receivedDateTime"`
+	Removed          *struct{}                `json:"@removed,omitempty"`
+}
+
+// SyncMessages walks the inbox's delta feed. The first sync (no checkpoint)
+// gets every message in the folder plus a deltaLink to resume from.
 func (p *OutlookProvider) SyncMessages(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
-	// Production: GET /me/mailFolders/inbox/messages?$filter=receivedDateTime ge checkpoint
-	return &domain.SyncResult{ObjectType: "messages", NewCheckpoint: cp.CheckpointValue, ItemsTotal: 0}, nil
+	path := cp.CheckpointValue
+	if path == "" {
+		path = "/me/mailFolders/inbox/messages/delta"
+	}
+
+	var messages []*domain.CanonicalMessage
+	nextLink := path
+	deltaLink := cp.CheckpointValue
+	const maxPages = 5
+
+	for page := 0; page < maxPages && nextLink != ""; page++ {
+		var result struct {
+			Value    []outlookMessage `json:"value"`
+			NextLink string           `json:"@odata.nextLink"`
+			Delta    string           `json:"@odata.deltaLink"`
+		}
+		if err := p.graph.get(ctx, nextLink, &result); err != nil {
+			return nil, fmt.Errorf("outlook: delta query: %w", err)
+		}
+
+		for _, m := range result.Value {
+			if m.Removed != nil {
+				continue
+			}
+			authorID, authorName := "", ""
+			if m.From != nil {
+				authorID, authorName = m.From.EmailAddress.Address, m.From.EmailAddress.Name
+			}
+			content := stripHTMLTags(m.Body.Content)
+			if content == "" {
+				content = m.BodyPreview
+			}
+			messages = append(messages, &domain.CanonicalMessage{
+				ExternalID: "outlook-" + m.ID,
+				ChannelID:  "inbox",
+				AuthorID:   authorID,
+				AuthorName: authorName,
+				Content:    content,
+				Metadata:   map[string]string{"subject": m.Subject},
+				Timestamp:  m.ReceivedDateTime,
+			})
+		}
+
+		if result.Delta != "" {
+			deltaLink = result.Delta
+		}
+		nextLink = result.NextLink
+	}
+
+	return &domain.SyncResult{
+		ObjectType:    "messages",
+		Messages:      messages,
+		NewCheckpoint: deltaLink,
+		ItemsTotal:    len(messages),
+	}, nil
 }
