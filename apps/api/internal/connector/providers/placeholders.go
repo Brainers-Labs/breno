@@ -41,14 +41,24 @@ func (p *placeholderProvider) Initialize(ctx context.Context, cfg *domain.Connec
 	return nil
 }
 
+// Authenticate/Validate/SyncDocuments return NotImplementedError rather than
+// nil/fake success — matching the pattern every other stub provider in this
+// package uses (notion.go, jira.go, gitlab_linear.go, storage_email.go,
+// confluence_teams.go). validateCredential's Manifest().Implemented check
+// already gates these from ever reaching Connected, but that's one guard;
+// a stub whose own methods claim success is a silent landmine for any
+// future code path that calls a provider directly without checking
+// Implemented first (catalog-honesty rule).
 func (p *placeholderProvider) Authenticate(ctx context.Context, cred *domain.ConnectorCredential) error {
-	return nil
+	return NotImplementedError(p.providerName)
 }
 
-func (p *placeholderProvider) Validate(ctx context.Context) error { return nil }
+func (p *placeholderProvider) Validate(ctx context.Context) error {
+	return NotImplementedError(p.providerName)
+}
 
 func (p *placeholderProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
-	return &domain.SyncResult{ObjectType: "documents", NewCheckpoint: cp.CheckpointValue}, nil
+	return nil, NotImplementedError(p.providerName)
 }
 
 // Future connector placeholders — register with the registry on startup.
