@@ -3,13 +3,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
+  AlertTriangle,
   ClipboardCheck,
+  Download,
   HelpCircle,
   Loader2,
   Mail,
   Moon,
   Plug,
   Save,
+  ShieldCheck,
   Sliders,
   Sun,
   User,
@@ -19,7 +22,7 @@ import {
 import { useAuth } from '@/contexts/auth-context';
 import { useTheme } from '@/components/providers/theme-provider';
 
-type Pane = 'account' | 'appearance' | 'preferences' | 'tts' | 'quiz' | 'api';
+type Pane = 'account' | 'appearance' | 'preferences' | 'tts' | 'quiz' | 'api' | 'privacy';
 
 const NAV: { id: Pane; label: string; icon: typeof User }[] = [
   { id: 'account', label: 'Account', icon: User },
@@ -28,6 +31,7 @@ const NAV: { id: Pane; label: string; icon: typeof User }[] = [
   { id: 'tts', label: 'Text to Speech', icon: Volume2 },
   { id: 'quiz', label: 'Quiz', icon: ClipboardCheck },
   { id: 'api', label: 'API & MCP', icon: Plug },
+  { id: 'privacy', label: 'Data & Privacy', icon: ShieldCheck },
 ];
 
 const DEPTH_KEY = 'arvix-default-depth';
@@ -218,6 +222,117 @@ function APIPane() {
   );
 }
 
+function PrivacyPane() {
+  const { user, logout } = useAuth();
+  const [exporting, setExporting] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [confirmText, setConfirmText] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState('');
+
+  const downloadData = async () => {
+    if (!user?.id) return;
+    setExporting(true);
+    setError('');
+    try {
+      const res = await fetch(`/api/compliance/export/${user.id}`);
+      const data = await res.json();
+      if (!data.success) throw new Error(data.error?.message || 'Export failed');
+      const blob = new Blob([JSON.stringify(data.data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `arvix-my-data-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setError('Could not export your data. Try again in a moment.');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const deleteAccount = async () => {
+    if (!user?.id) return;
+    setDeleting(true);
+    setError('');
+    try {
+      const res = await fetch(`/api/compliance/erase/${user.id}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (!data.success) throw new Error(data.error?.message || 'Deletion failed');
+      logout();
+    } catch {
+      setError('Could not delete your account. Try again in a moment.');
+      setDeleting(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <label className="text-[10px] font-bold uppercase tracking-wider text-ink-500">Download my data</label>
+        <p className="mt-1 text-xs text-ink-500">
+          A copy of everything tied to your account — profile, sessions, login history, and notifications — as a JSON file.
+        </p>
+        <button
+          onClick={downloadData}
+          disabled={exporting}
+          className="mt-2.5 flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-ink-150 dark:border-ink-700 text-xs font-bold text-ink-700 dark:text-ink-150 hover:border-ink-500 disabled:opacity-40 transition"
+        >
+          {exporting ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
+          {exporting ? 'Preparing…' : 'Download my data'}
+        </button>
+      </div>
+
+      <div className="pt-4 border-t border-ink-075 dark:border-ink-700">
+        <label className="text-[10px] font-bold uppercase tracking-wider text-error">Delete my account</label>
+        <p className="mt-1 text-xs text-ink-500">
+          Permanently erases your profile and sessions. This can&rsquo;t be undone.
+        </p>
+
+        {!confirmOpen ? (
+          <button
+            onClick={() => setConfirmOpen(true)}
+            className="mt-2.5 flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-error text-xs font-bold text-error hover:bg-error/10 transition"
+          >
+            <AlertTriangle size={13} /> Delete my account
+          </button>
+        ) : (
+          <div className="mt-2.5 rounded-lg border border-error/40 bg-error/5 p-3.5 space-y-2.5">
+            <p className="text-xs text-ink-700 dark:text-ink-150">
+              Type <span className="font-bold">DELETE</span> to confirm. This is permanent.
+            </p>
+            <input
+              value={confirmText}
+              onChange={(e) => setConfirmText(e.target.value)}
+              placeholder="DELETE"
+              className="w-full px-3 py-2 rounded-lg border border-ink-150 dark:border-ink-700 bg-transparent text-sm outline-none text-ink-1000 dark:text-paper-0 focus:border-error"
+            />
+            <div className="flex items-center gap-2">
+              <button
+                onClick={deleteAccount}
+                disabled={confirmText !== 'DELETE' || deleting}
+                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-error text-white text-xs font-bold disabled:opacity-40 transition"
+              >
+                {deleting ? <Loader2 size={13} className="animate-spin" /> : <AlertTriangle size={13} />}
+                {deleting ? 'Deleting…' : 'Permanently delete'}
+              </button>
+              <button
+                onClick={() => { setConfirmOpen(false); setConfirmText(''); }}
+                className="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 transition"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {error && <p className="text-xs text-error">{error}</p>}
+    </div>
+  );
+}
+
 export function SettingsModal() {
   const [open, setOpen] = useState(false);
   const [pane, setPane] = useState<Pane>('account');
@@ -242,6 +357,7 @@ export function SettingsModal() {
       case 'tts': return <TTSPane />;
       case 'quiz': return <QuizPane />;
       case 'api': return <APIPane />;
+      case 'privacy': return <PrivacyPane />;
     }
   }, [pane]);
 
