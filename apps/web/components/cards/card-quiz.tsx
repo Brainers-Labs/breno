@@ -12,6 +12,7 @@ interface Question {
   difficulty: string;
   status: string;
   source: string;
+  due_at?: string;
 }
 interface Quiz {
   id: string;
@@ -19,6 +20,14 @@ interface Quiz {
 }
 
 const DIFFICULTY_LABEL: Record<string, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
+
+// nextDueLabel renders a scheduled question's next review as "In N d" —
+// the schedule at a glance, without a full date.
+function nextDueLabel(dueAt?: string): string {
+  if (!dueAt) return 'Scheduled';
+  const days = Math.max(1, Math.round((new Date(dueAt).getTime() - Date.now()) / 86_400_000));
+  return `In ${days} d`;
+}
 
 function CreateQuestionModal({ docId, onClose, onCreated }: { docId: string; onClose: () => void; onCreated: (q: Quiz) => void }) {
   const [question, setQuestion] = useState('');
@@ -274,7 +283,21 @@ export function CardQuiz({ docId }: { docId: string }) {
   if (!quiz) return null;
 
   if (running) {
-    return <QuizRunner questions={quiz.questions} onDone={() => setRunning(false)} />;
+    return (
+      <QuizRunner
+        questions={quiz.questions}
+        onDone={() => { setRunning(false); load(); }}
+        onAnswer={(questionId, correct) => {
+          // Fire-and-forget: every answer feeds the spaced-repetition
+          // schedule; a lost request just means one uncounted review.
+          void fetch(`/api/quiz/questions/${questionId}/review`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ correct }),
+          });
+        }}
+      />
+    );
   }
 
   return (
@@ -333,9 +356,11 @@ export function CardQuiz({ docId }: { docId: string }) {
                 </td>
                 <td className="px-4 py-2.5">
                   <span className={`px-2 py-0.5 rounded-md text-[11px] font-semibold ${
-                    q.status === 'due' ? 'bg-success/10 text-success' : 'bg-ink-075 dark:bg-ink-700 text-ink-500'
+                    q.status === 'due' ? 'bg-success/10 text-success'
+                    : q.status === 'scheduled' ? 'bg-violet/10 text-violet'
+                    : 'bg-ink-075 dark:bg-ink-700 text-ink-500'
                   }`}>
-                    {q.status === 'due' ? 'Due' : 'New'}
+                    {q.status === 'due' ? 'Due' : q.status === 'scheduled' ? nextDueLabel(q.due_at) : 'New'}
                   </span>
                 </td>
               </tr>

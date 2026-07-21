@@ -9,7 +9,15 @@ export interface RunnerQuestion {
   correct_index: number;
 }
 
-export function QuizRunner({ questions, onDone }: { questions: RunnerQuestion[]; onDone: () => void }) {
+// onAnswer, when provided, receives each answered question — the signed-in
+// quiz surfaces use it to record the answer into the spaced-repetition
+// schedule. The public shared-quiz page passes nothing: an anonymous
+// challenge run must not touch the owner's review state.
+export function QuizRunner({ questions, onDone, onAnswer }: {
+  questions: RunnerQuestion[];
+  onDone: () => void;
+  onAnswer?: (questionId: string, correct: boolean) => void;
+}) {
   const [index, setIndex] = useState(0);
   const [picked, setPicked] = useState<number | null>(null);
   const [score, setScore] = useState(0);
@@ -18,7 +26,9 @@ export function QuizRunner({ questions, onDone }: { questions: RunnerQuestion[];
   const q = questions[index];
 
   const next = () => {
-    if (picked === q.correct_index) setScore(s => s + 1);
+    const correct = picked === q.correct_index;
+    if (correct) setScore(s => s + 1);
+    onAnswer?.(q.id, correct);
     if (index + 1 < questions.length) {
       setIndex(i => i + 1);
       setPicked(null);

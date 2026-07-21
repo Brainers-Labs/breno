@@ -392,6 +392,37 @@ paths:
       responses:
         "200": { description: Analysis }
 
+  /quiz/due:
+    get:
+      tags: [quiz]
+      summary: Questions due for spaced-repetition review, across the whole library
+      responses:
+        "200": { description: Due questions with their source documents }
+  /quiz/questions/{question_id}/review:
+    post:
+      tags: [quiz]
+      parameters:
+        [
+          {
+            name: question_id,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          },
+        ]
+      summary: Record one answered question against its SM-2 review schedule
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: { correct: { type: boolean } }
+              required: [correct]
+      responses:
+        "200": { description: "Updated schedule: repetitions, interval and next due date" }
+        "404": { description: Question not found in the caller's organization }
+
   /processing/run/{documentId}:
     post:
       tags: [processing]

@@ -909,6 +909,12 @@ func Run() {
 				r.Delete("/{id}/shares/{share_id}", spacesHandler.RevokeShare)
 			})
 
+			// Spaced repetition — question-scoped, cross-document (056)
+			r.Route("/quiz", func(r chi.Router) {
+				r.Get("/due", quizHandler.ListDue)
+				r.Post("/questions/{question_id}/review", quizHandler.RecordReview)
+			})
+
 			// Knowledge pruning (P8) — admin-triggered pass for the org
 			r.Route("/hygiene", func(r chi.Router) {
 				r.Post("/run", hygieneHandler.Run)

@@ -40,16 +40,18 @@ func NewService(pg *postgres.Client, provider aiProviders.ModelProvider) *Servic
 }
 
 type Question struct {
-	ID                string    `json:"id"`
-	Type              string    `json:"type"`
-	Question          string    `json:"question"`
-	Options           []string  `json:"options"`
-	CorrectIndex      int       `json:"correct_index"`
-	Difficulty        string    `json:"difficulty"`
-	ScheduleForReview bool      `json:"schedule_for_review"`
-	Status            string    `json:"status"`
-	Source            string    `json:"source"`
-	CreatedAt         time.Time `json:"created_at"`
+	ID                string     `json:"id"`
+	Type              string     `json:"type"`
+	Question          string     `json:"question"`
+	Options           []string   `json:"options"`
+	CorrectIndex      int        `json:"correct_index"`
+	Difficulty        string     `json:"difficulty"`
+	ScheduleForReview bool       `json:"schedule_for_review"`
+	Status            string     `json:"status"`
+	Source            string     `json:"source"`
+	Repetitions       int        `json:"repetitions"`
+	DueAt             *time.Time `json:"due_at,omitempty"`
+	CreatedAt         time.Time  `json:"created_at"`
 }
 
 type Quiz struct {
@@ -204,27 +206,33 @@ func (s *Service) GetQuiz(ctx context.Context, orgID, docID uuid.UUID) (*Quiz, e
 
 func (s *Service) listQuestions(ctx context.Context, quizID string) ([]Question, error) {
 	rows, err := s.pg.Pool.Query(ctx, `
-		SELECT id, question_type, question, options, correct_index, difficulty, schedule_for_review, source, created_at
+		SELECT id, question_type, question, options, correct_index, difficulty, schedule_for_review, source, repetitions, due_at, created_at
 		FROM quiz_questions WHERE quiz_id = $1 ORDER BY created_at`, quizID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
+	now := time.Now()
 	out := make([]Question, 0)
 	for rows.Next() {
 		var q Question
 		var optionsJSON []byte
-		if err := rows.Scan(&q.ID, &q.Type, &q.Question, &optionsJSON, &q.CorrectIndex, &q.Difficulty, &q.ScheduleForReview, &q.Source, &q.CreatedAt); err != nil {
+		if err := rows.Scan(&q.ID, &q.Type, &q.Question, &optionsJSON, &q.CorrectIndex, &q.Difficulty, &q.ScheduleForReview, &q.Source, &q.Repetitions, &q.DueAt, &q.CreatedAt); err != nil {
 			return nil, err
 		}
 		_ = json.Unmarshal(optionsJSON, &q.Options)
-		// No spaced-repetition scheduler yet (PE5 follow-up) — "Due" simply
-		// reflects the flag a person set, not a computed review date.
-		if q.ScheduleForReview {
-			q.Status = "due"
-		} else {
+		// Status is computed from real SM-2 scheduling state (056): a
+		// question enters the rotation when it's first answered (or was
+		// flagged at creation), is "due" once its review date arrives, and
+		// "scheduled" while it waits.
+		switch {
+		case q.DueAt == nil:
 			q.Status = "new"
+		case !q.DueAt.After(now):
+			q.Status = "due"
+		default:
+			q.Status = "scheduled"
 		}
 		out = append(out, q)
 	}
@@ -271,10 +279,17 @@ func (s *Service) CreateQuestion(ctx context.Context, orgID, docID uuid.UUID, in
 	}
 
 	optionsJSON, _ := json.Marshal(in.Options)
+	// "Schedule for review" at creation enrolls the question in the SM-2
+	// rotation immediately (due now) rather than waiting for a first answer.
+	var dueAt *time.Time
+	if in.ScheduleForReview {
+		now := time.Now()
+		dueAt = &now
+	}
 	if _, err := s.pg.Pool.Exec(ctx, `
-		INSERT INTO quiz_questions (quiz_id, org_id, question, options, correct_index, difficulty, schedule_for_review, source)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, 'manual')`,
-		quizID, orgID, strings.TrimSpace(in.Question), optionsJSON, in.CorrectIndex, difficulty, in.ScheduleForReview,
+		INSERT INTO quiz_questions (quiz_id, org_id, question, options, correct_index, difficulty, schedule_for_review, due_at, source)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'manual')`,
+		quizID, orgID, strings.TrimSpace(in.Question), optionsJSON, in.CorrectIndex, difficulty, in.ScheduleForReview, dueAt,
 	); err != nil {
 		return nil, fmt.Errorf("could not save question: %w", err)
 	}

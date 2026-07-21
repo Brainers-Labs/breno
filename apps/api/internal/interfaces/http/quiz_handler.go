@@ -138,6 +138,59 @@ func (h *QuizHandler) CreateShare(w http.ResponseWriter, r *http.Request) {
 	}, nil)
 }
 
+type recordReviewRequest struct {
+	Correct bool `json:"correct"`
+}
+
+// RecordReview handles POST /api/v1/quiz/questions/{question_id}/review —
+// one answered question from a quiz run, applied to its SM-2 schedule.
+// Question-scoped rather than document-scoped because the review page runs
+// due questions from many documents in one session.
+func (h *QuizHandler) RecordReview(w http.ResponseWriter, r *http.Request) {
+	id := identity(r)
+	if id == nil {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "authenticated user required", nil)
+		return
+	}
+	questionID, err := uuid.Parse(chi.URLParam(r, "question_id"))
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid question id", nil)
+		return
+	}
+	var req recordReviewRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid review payload", nil)
+		return
+	}
+
+	result, err := h.svc.RecordReview(r.Context(), id.OrganizationID, questionID, req.Correct)
+	if err != nil {
+		if errors.Is(err, quiz.ErrQuestionNotFound) {
+			response.Error(w, http.StatusNotFound, "NOT_FOUND", err.Error(), nil)
+			return
+		}
+		h.writeQuizError(w, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, result, nil)
+}
+
+// ListDue handles GET /api/v1/quiz/due — the org's due questions across the
+// whole library, for the review page.
+func (h *QuizHandler) ListDue(w http.ResponseWriter, r *http.Request) {
+	id := identity(r)
+	if id == nil {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "authenticated user required", nil)
+		return
+	}
+	due, err := h.svc.ListDue(r.Context(), id.OrganizationID, 50)
+	if err != nil {
+		h.writeQuizError(w, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, map[string]interface{}{"questions": due, "count": len(due)}, nil)
+}
+
 // GetSharedQuiz handles GET /api/v1/quiz/shared/{token} — public, no auth,
 // no org scoping. The token is the entire access control (see migration 055).
 func (h *QuizHandler) GetSharedQuiz(w http.ResponseWriter, r *http.Request) {
