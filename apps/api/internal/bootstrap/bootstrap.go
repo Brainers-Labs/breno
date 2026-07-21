@@ -75,6 +75,7 @@ import (
 	"company-brain/api/internal/plugin/manager"
 	"company-brain/api/internal/security"
 	"company-brain/api/internal/trust"
+	"company-brain/api/internal/websearch/tavily"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -266,6 +267,12 @@ func Run() {
 	// Library catalog (PE): lets the assistant answer questions about the
 	// collection itself, not just its chunk contents.
 	answerSvc.SetCatalog(postgresSearch.NewPostgresCatalogProvider(container.PG))
+	// Web-augmented chat (Phase 2): optional, like the Anthropic fallback
+	// above — enabled only when a key is present, silently absent otherwise.
+	if tavilyKey := os.Getenv("TAVILY_API_KEY"); tavilyKey != "" {
+		answerSvc.SetWebSearch(tavily.New(tavily.Config{APIKey: tavilyKey, BaseURL: os.Getenv("TAVILY_API_BASE")}))
+		log.Info("web-augmented chat enabled (Tavily)")
+	}
 	ingestionSvc.SetMeter(meterSvc)
 	usageHandler := dochttp.NewUsageHandler(meterSvc)
 	complianceHandler := dochttp.NewComplianceHandler(compliance.NewService(container.PG.Pool))

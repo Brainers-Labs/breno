@@ -472,6 +472,10 @@ paths:
         - name: mode
           in: query
           schema: { type: string }
+        - name: sources
+          in: query
+          description: "knowledge (default), web, or both"
+          schema: { type: string, enum: [knowledge, web, both] }
       responses:
         "200":
           description: text/event-stream of chunk events then a done event
@@ -762,6 +766,11 @@ components:
       properties:
         question: { type: string }
         mode: { type: string }
+        sources:
+          type: string
+          enum: [knowledge, web, both]
+          description: "Retrieval legs to use: knowledge (default), web, or both"
+        document_id: { type: string }
     AnswerData:
       type: object
       properties:

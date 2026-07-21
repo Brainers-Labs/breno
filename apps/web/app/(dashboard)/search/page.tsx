@@ -98,7 +98,7 @@ export default function SearchPage() {
       // Streamed when the org's streaming_answers flag is on; otherwise the
       // hook falls back to the blocking POST transparently.
       setStreamingText('');
-      const result = await askStream(query, searchMode, t => setStreamingText(prev => prev + t));
+      const result = await askStream(query, searchMode, undefined, t => setStreamingText(prev => prev + t));
       if (result) {
         setAnswer(result);
         setSuggestions(result.suggestions || []);

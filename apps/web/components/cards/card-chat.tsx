@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Sparkles, Send, User, Bot } from 'lucide-react';
 import { useAsk, AskAnswer } from '@/hooks/use-ask';
+import { SourceToggle, AskSources } from '@/components/cards/source-toggle';
 
 interface ChatMessage {
   id: string;
@@ -16,6 +17,7 @@ const STARTERS = ['Concise summary', 'Detailed summary'];
 export function CardChat({ docId }: { docId: string }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
+  const [sources, setSources] = useState<AskSources>('knowledge');
   const { askStream, asking } = useAsk<AskAnswer>();
   const endRef = useRef<HTMLDivElement>(null);
 
@@ -38,6 +40,7 @@ export function CardChat({ docId }: { docId: string }) {
     const final = await askStream(
       q,
       undefined,
+      sources === 'knowledge' ? undefined : sources,
       (chunk) => {
         setMessages((prev) =>
           prev.map((m) => (m.id === assistantId ? { ...m, content: m.content + chunk } : m))
@@ -63,6 +66,9 @@ export function CardChat({ docId }: { docId: string }) {
 
   return (
     <div className="rounded-xl border border-ink-150 dark:border-ink-700 bg-paper-0 dark:bg-ink-900 flex flex-col h-[60vh] min-h-[420px]">
+      <div className="flex items-center justify-end px-4 pt-3">
+        <SourceToggle value={sources} onChange={setSources} />
+      </div>
       <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-5 space-y-4">
         {empty ? (
           <div className="h-full flex flex-col items-center justify-center gap-4 text-center">

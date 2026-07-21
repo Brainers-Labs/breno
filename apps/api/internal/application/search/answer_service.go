@@ -15,6 +15,7 @@ import (
 	"company-brain/api/internal/observability/tracing"
 	"company-brain/api/internal/shared/types"
 	appTrust "company-brain/api/internal/trust"
+	"company-brain/api/internal/websearch"
 	"github.com/google/uuid"
 )
 
@@ -96,6 +97,23 @@ type CatalogProvider interface {
 // alongside memoryBudgetTokens/graphBudgetTokens (context_orchestrator.go).
 const catalogBudgetTokens = 500
 
+// WebSearchProvider supplies live public-web results for a question.
+// Optional — a nil provider makes the "web"/"both" retrieval-source modes
+// degrade to knowledge-only, the same nil-safe shape as CatalogProvider and
+// the context orchestrator.
+type WebSearchProvider interface {
+	Search(ctx context.Context, query string) ([]websearch.Result, error)
+}
+
+// webBudgetTokens bounds the web section's share of the context window,
+// alongside memoryBudgetTokens/graphBudgetTokens/catalogBudgetTokens.
+const webBudgetTokens = 700
+
+// webResultMaxResults / webSnippetMaxLength bound the web section to a
+// handful of trimmed snippets, not full pages, keeping it inside its budget.
+const webResultMaxResults = 5
+const webSnippetMaxLength = 400
+
 type AnswerService struct {
 	analyzer     *QueryAnalyzer
 	retriever    *HybridRetriever
@@ -111,10 +129,16 @@ type AnswerService struct {
 	orchestrator *ContextOrchestrator // optional — P3 context orchestration (flag-gated)
 	critic       *CriticService       // optional — P4.1 verifier loop (flag-gated)
 	catalog      CatalogProvider      // optional — PE library-catalog context
+	webSearch    WebSearchProvider    // optional — Phase 2 web-augmented retrieval
 }
 
 // SetCatalog wires the library-catalog context source.
 func (s *AnswerService) SetCatalog(c CatalogProvider) { s.catalog = c }
+
+// SetWebSearch wires the optional web-search retrieval leg (Phase 2). Nil by
+// default — the "web"/"both" source modes degrade to knowledge-only until a
+// provider (e.g. tavily.Client) is configured.
+func (s *AnswerService) SetWebSearch(p WebSearchProvider) { s.webSearch = p }
 
 // SetCritic wires the pre-delivery verifier loop (P4.1, critic_loop flag).
 func (s *AnswerService) SetCritic(c *CriticService) { s.critic = c }
@@ -153,8 +177,12 @@ func NewAnswerService(
 	}
 }
 
-func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, mode string, documentID string) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
-	return s.askPipeline(ctx, orgID, question, mode, documentID, nil)
+// sources selects which retrieval legs run: "" / "knowledge" (default) is the
+// existing document-grounded behavior; "web" answers from live web search
+// only; "both" combines them. Unrecognized values fall back to "knowledge" —
+// permissive, like the existing mode parameter.
+func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, mode string, sources string, documentID string) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
+	return s.askPipeline(ctx, orgID, question, mode, sources, documentID, nil)
 }
 
 // AskStream runs the identical RAG pipeline but delivers generation text
@@ -163,11 +191,51 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 // and the returned history entry — the final answer with any hallucination
 // warning and the real confidence — is only available once the audit
 // completes. Streaming changes delivery, not trust.
-func (s *AnswerService) AskStream(ctx context.Context, orgID string, question string, mode string, documentID string, onChunk func(text string)) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
-	return s.askPipeline(ctx, orgID, question, mode, documentID, onChunk)
+func (s *AnswerService) AskStream(ctx context.Context, orgID string, question string, mode string, sources string, documentID string, onChunk func(text string)) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
+	return s.askPipeline(ctx, orgID, question, mode, sources, documentID, onChunk)
 }
 
-func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question string, mode string, documentID string, onChunk func(text string)) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
+// webSearchSection runs the optional web-search provider and formats a
+// bounded context section from its results. Errors degrade to no section —
+// the same non-fatal shape as every other optional context source (catalog,
+// memory, graph): a flaky search API must never sink the whole answer.
+func (s *AnswerService) webSearchSection(ctx context.Context, question string) (string, int) {
+	if s.webSearch == nil {
+		return "", 0
+	}
+	results, err := s.webSearch.Search(ctx, question)
+	if err != nil {
+		slog.Default().Warn("web search degraded", slog.Any("error", err))
+		return "", 0
+	}
+	if len(results) > webResultMaxResults {
+		results = results[:webResultMaxResults]
+	}
+	if len(results) == 0 {
+		return "", 0
+	}
+
+	var b strings.Builder
+	for i, r := range results {
+		snippet := strings.TrimSpace(r.Snippet)
+		if len(snippet) > webSnippetMaxLength {
+			snippet = snippet[:webSnippetMaxLength] + "…"
+		}
+		fmt.Fprintf(&b, "%d. %s — %s (%s)\n", i+1, r.Title, snippet, r.URL)
+	}
+
+	section := fmt.Sprintf(
+		"WEB SEARCH RESULTS — live results from the public web, not organizational knowledge. Attribute any claim drawn from these to its source and note that it comes from the web, not this library.\n%s",
+		b.String())
+	return section, len(results)
+}
+
+func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question string, mode string, sources string, documentID string, onChunk func(text string)) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
+	// "web" alone skips document-grounded retrieval entirely (no catalog,
+	// memory, graph, or chunk search) — an explicit ask for live-web-only
+	// answers must not get org knowledge mixed back in.
+	useWeb := sources == "web" || sources == "both"
+	useKnowledge := sources != "web"
 	startTime := time.Now()
 	historyID := uuid.New().String()
 
@@ -213,46 +281,52 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 	}))
 
 	// 2. Retrieve candidates
-	stageStart = time.Now()
-	retrieveCtx, retrieveSpan := tracing.Start(ctx, "rag.retrieve")
-	candidates, err := s.retriever.Retrieve(retrieveCtx, sq)
-	retrieveSpan.End()
-	metrics.ObserveRAGStage("retrieve", time.Since(stageStart))
-	if err != nil {
-		metrics.CountRAGQuery("error")
-		return nil, nil, err
-	}
-	s.telemetry.RecordLatency(historyID, "retrieval", stageStart)
+	var candidates []*search.RetrievalCandidate
+	if useKnowledge {
+		stageStart = time.Now()
+		retrieveCtx, retrieveSpan := tracing.Start(ctx, "rag.retrieve")
+		candidates, err = s.retriever.Retrieve(retrieveCtx, sq)
+		retrieveSpan.End()
+		metrics.ObserveRAGStage("retrieve", time.Since(stageStart))
+		if err != nil {
+			metrics.CountRAGQuery("error")
+			return nil, nil, err
+		}
+		s.telemetry.RecordLatency(historyID, "retrieval", stageStart)
 
-	auditWrite("reasoning_trace", historyID, s.trustEngine.RecordReasoningTrace(ctx, &domainTrust.ReasoningTrace{
-		HistoryID:        historyID,
-		StepName:         "Hybrid Retrieval",
-		StepDescription:  fmt.Sprintf("Retrieved %d candidates from semantic, keyword, and graph indexes", len(candidates)),
-		InputPayload:     jsonPayload(map[string]interface{}{"entities": sq.Entities}),
-		OutputPayload:    fmt.Sprintf(`{"candidate_count": %d}`, len(candidates)),
-		ConfidenceBounds: 0.90,
-	}))
+		auditWrite("reasoning_trace", historyID, s.trustEngine.RecordReasoningTrace(ctx, &domainTrust.ReasoningTrace{
+			HistoryID:        historyID,
+			StepName:         "Hybrid Retrieval",
+			StepDescription:  fmt.Sprintf("Retrieved %d candidates from semantic, keyword, and graph indexes", len(candidates)),
+			InputPayload:     jsonPayload(map[string]interface{}{"entities": sq.Entities}),
+			OutputPayload:    fmt.Sprintf(`{"candidate_count": %d}`, len(candidates)),
+			ConfidenceBounds: 0.90,
+		}))
+	}
 
 	// 3. Rank candidates
-	stageStart = time.Now()
-	rankCtx, rankSpan := tracing.Start(ctx, "rag.rank")
-	ranked, err := s.ranker.Rank(rankCtx, orgID, candidates)
-	rankSpan.End()
-	metrics.ObserveRAGStage("rank", time.Since(stageStart))
-	if err != nil {
-		metrics.CountRAGQuery("error")
-		return nil, nil, err
-	}
-	s.telemetry.RecordLatency(historyID, "graph", stageStart)
+	var ranked []*search.RetrievalCandidate
+	if useKnowledge {
+		stageStart = time.Now()
+		rankCtx, rankSpan := tracing.Start(ctx, "rag.rank")
+		ranked, err = s.ranker.Rank(rankCtx, orgID, candidates)
+		rankSpan.End()
+		metrics.ObserveRAGStage("rank", time.Since(stageStart))
+		if err != nil {
+			metrics.CountRAGQuery("error")
+			return nil, nil, err
+		}
+		s.telemetry.RecordLatency(historyID, "graph", stageStart)
 
-	auditWrite("reasoning_trace", historyID, s.trustEngine.RecordReasoningTrace(ctx, &domainTrust.ReasoningTrace{
-		HistoryID:        historyID,
-		StepName:         "Ranking Candidates",
-		StepDescription:  fmt.Sprintf("Ranked and filtered candidates to top %d", len(ranked)),
-		InputPayload:     `{}`,
-		OutputPayload:    fmt.Sprintf(`{"ranked_count": %d}`, len(ranked)),
-		ConfidenceBounds: 0.85,
-	}))
+		auditWrite("reasoning_trace", historyID, s.trustEngine.RecordReasoningTrace(ctx, &domainTrust.ReasoningTrace{
+			HistoryID:        historyID,
+			StepName:         "Ranking Candidates",
+			StepDescription:  fmt.Sprintf("Ranked and filtered candidates to top %d", len(ranked)),
+			InputPayload:     `{}`,
+			OutputPayload:    fmt.Sprintf(`{"ranked_count": %d}`, len(ranked)),
+			ConfidenceBounds: 0.85,
+		}))
+	}
 
 	// 3.5. Orchestrated context sources (P3.1). Assembled BEFORE the
 	// evidence threshold: organizational memory is provenance-carrying
@@ -264,17 +338,37 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 	memoryCount := 0
 	graphSection := ""
 	graphCount := 0
-	if s.orchestrator.Enabled(ctx, orgID) {
-		memorySection, memoryCount = s.orchestrator.MemorySection(ctx, orgID, question)
-		graphSection, graphCount = s.orchestrator.GraphSection(ctx, orgID, question)
-	}
-
-	// Library catalog (PE): only for org-wide asks — a chat scoped to one
-	// document doesn't need (or want) the whole library listed beside it.
 	catalogSection := ""
 	catalogCount := 0
-	if s.catalog != nil && documentID == "" {
-		catalogSection, catalogCount = s.catalog.CatalogSection(ctx, orgID)
+	if useKnowledge {
+		if s.orchestrator.Enabled(ctx, orgID) {
+			memorySection, memoryCount = s.orchestrator.MemorySection(ctx, orgID, question)
+			graphSection, graphCount = s.orchestrator.GraphSection(ctx, orgID, question)
+		}
+
+		// Library catalog (PE): only for org-wide asks — a chat scoped to one
+		// document doesn't need (or want) the whole library listed beside it.
+		if s.catalog != nil && documentID == "" {
+			catalogSection, catalogCount = s.catalog.CatalogSection(ctx, orgID)
+		}
+	}
+
+	// Live web search (Phase 2): independent of useKnowledge — "web" and
+	// "both" both want it, "knowledge" (default) never calls it.
+	webSection := ""
+	webCount := 0
+	if useWeb {
+		webSection, webCount = s.webSearchSection(ctx, question)
+		if webSection != "" {
+			auditWrite("reasoning_trace", historyID, s.trustEngine.RecordReasoningTrace(ctx, &domainTrust.ReasoningTrace{
+				HistoryID:        historyID,
+				StepName:         "Web Search",
+				StepDescription:  fmt.Sprintf("Retrieved %d results from the public web", webCount),
+				InputPayload:     fmt.Sprintf(`{"question": %q}`, question),
+				OutputPayload:    fmt.Sprintf(`{"results": %d}`, webCount),
+				ConfidenceBounds: 0.70,
+			}))
+		}
 	}
 
 	// 4. Evidence-First retrieval threshold validation
@@ -301,6 +395,15 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 		candidateCount++
 		if bestScore < CatalogEvidenceScore {
 			bestScore = CatalogEvidenceScore
+		}
+	}
+	// Web results count as external, lower-trust evidence — enough to answer
+	// a "web"/"both" ask that has no document match at all, but never
+	// outranking real organizational evidence or memory.
+	if webCount > 0 {
+		candidateCount++
+		if bestScore < WebEvidenceScore {
+			bestScore = WebEvidenceScore
 		}
 	}
 
@@ -347,12 +450,18 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 	if catalogSection != "" {
 		evidenceBudget -= catalogBudgetTokens
 	}
+	if webSection != "" {
+		evidenceBudget -= webBudgetTokens
+	}
 	contextText, includedChunks, err := s.contextBuild.BuildContext(buildCtx, orgID, ranked, evidenceBudget)
 	buildSpan.End()
 	metrics.ObserveRAGStage("context", time.Since(stageStart))
 	if err != nil {
 		metrics.CountRAGQuery("error")
 		return nil, nil, err
+	}
+	if webSection != "" {
+		contextText = webSection + "\n\n" + contextText
 	}
 	if catalogSection != "" {
 		contextText = catalogSection + "\n\n" + contextText
@@ -496,6 +605,12 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 		auditChunks = append(auditChunks, &search.RetrievalCandidate{
 			ChunkID: "catalog:" + historyID, DocumentID: "catalog",
 			Text: catalogSection, Method: "CATALOG", ConfidenceScore: 0.9, FinalScore: 0.9,
+		})
+	}
+	if webSection != "" {
+		auditChunks = append(auditChunks, &search.RetrievalCandidate{
+			ChunkID: "web:" + historyID, DocumentID: "web",
+			Text: webSection, Method: "WEB", ConfidenceScore: 0.6, FinalScore: 0.6,
 		})
 	}
 	auditChunks = append(auditChunks, includedChunks...)

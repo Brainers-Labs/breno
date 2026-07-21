@@ -3,6 +3,10 @@ package dto
 type SearchAskRequest struct {
 	Question string `json:"question"`
 	Mode     string `json:"mode,omitempty"`
+	// Sources selects the retrieval legs: "" / "knowledge" (default) is
+	// document-grounded only; "web" is live web search only; "both" combines
+	// them. Unrecognized values fall back to "knowledge".
+	Sources string `json:"sources,omitempty"`
 	// DocumentID scopes retrieval to one saved item — the personal edition's
 	// per-card chat tab. Empty means org-wide, the existing behavior.
 	DocumentID string `json:"document_id,omitempty"`

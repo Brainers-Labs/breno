@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ArrowUp, FileText, Plus, Sparkles } from 'lucide-react';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
 import { useAsk, AskEvidence } from '@/hooks/use-ask';
+import { SourceToggle, AskSources } from '@/components/cards/source-toggle';
 
 interface ChatMessage {
   id: string;
@@ -32,6 +33,7 @@ function displayText(content: string): string {
 export default function AssistantPage() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
+  const [sources, setSources] = useState<AskSources>('knowledge');
   const { askStream, asking } = useAsk();
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -56,7 +58,7 @@ export default function AssistantPage() {
       { id: assistantId, role: 'assistant', content: '', streaming: true },
     ]);
 
-    const final = await askStream(q, undefined, (chunk) => {
+    const final = await askStream(q, undefined, sources === 'knowledge' ? undefined : sources, (chunk) => {
       setMessages((prev) =>
         prev.map((m) => (m.id === assistantId ? { ...m, content: m.content + chunk } : m))
       );
@@ -79,37 +81,42 @@ export default function AssistantPage() {
   const empty = messages.length === 0;
 
   const composer = (
-    <form
-      onSubmit={(e) => { e.preventDefault(); send(input); }}
-      className="w-full flex items-center gap-2 rounded-full bg-ink-075 dark:bg-ink-700/60 pl-2 pr-2 py-2 focus-within:ring-1 focus-within:ring-ink-500 transition"
-    >
-      <button
-        type="button"
-        onClick={() => window.dispatchEvent(new CustomEvent('open-add-content'))}
-        aria-label="Add content"
-        title="Add content"
-        className="h-9 w-9 shrink-0 flex items-center justify-center rounded-full text-ink-500 hover:bg-paper-0 dark:hover:bg-ink-900 transition"
+    <div className="w-full space-y-2">
+      <div className="flex justify-center">
+        <SourceToggle value={sources} onChange={setSources} />
+      </div>
+      <form
+        onSubmit={(e) => { e.preventDefault(); send(input); }}
+        className="w-full flex items-center gap-2 rounded-full bg-ink-075 dark:bg-ink-700/60 pl-2 pr-2 py-2 focus-within:ring-1 focus-within:ring-ink-500 transition"
       >
-        <Plus size={18} />
-      </button>
-      <input
-        ref={inputRef}
-        type="text"
-        value={input}
-        onChange={(e) => setInput(e.target.value)}
-        placeholder="Ask Arvix"
-        disabled={asking}
-        className="flex-1 min-w-0 bg-transparent text-sm outline-none text-ink-1000 dark:text-paper-0 placeholder:text-ink-500"
-      />
-      <button
-        type="submit"
-        disabled={!input.trim() || asking}
-        aria-label="Send"
-        className="h-9 w-9 shrink-0 flex items-center justify-center rounded-full bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 disabled:opacity-30 hover:opacity-90 transition"
-      >
-        <ArrowUp size={16} />
-      </button>
-    </form>
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new CustomEvent('open-add-content'))}
+          aria-label="Add content"
+          title="Add content"
+          className="h-9 w-9 shrink-0 flex items-center justify-center rounded-full text-ink-500 hover:bg-paper-0 dark:hover:bg-ink-900 transition"
+        >
+          <Plus size={18} />
+        </button>
+        <input
+          ref={inputRef}
+          type="text"
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          placeholder="Ask Arvix"
+          disabled={asking}
+          className="flex-1 min-w-0 bg-transparent text-sm outline-none text-ink-1000 dark:text-paper-0 placeholder:text-ink-500"
+        />
+        <button
+          type="submit"
+          disabled={!input.trim() || asking}
+          aria-label="Send"
+          className="h-9 w-9 shrink-0 flex items-center justify-center rounded-full bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 disabled:opacity-30 hover:opacity-90 transition"
+        >
+          <ArrowUp size={16} />
+        </button>
+      </form>
+    </div>
   );
 
   return (

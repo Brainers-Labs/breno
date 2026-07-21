@@ -21,6 +21,12 @@ const MemoryEvidenceScore = 0.55
 // both outrank a listing.
 const CatalogEvidenceScore = 0.45
 
+// WebEvidenceScore is the answerability granted by live web search results
+// (Phase 2): enough to answer a "web"/"both" ask with no document match at
+// all, but external and unverified relative to the org's own knowledge —
+// lowest of the four floors.
+const WebEvidenceScore = 0.40
+
 func MeetsEvidenceThreshold(bestScore float64, candidateCount int) bool {
 	return candidateCount > 0 && bestScore >= EvidenceThreshold
 }

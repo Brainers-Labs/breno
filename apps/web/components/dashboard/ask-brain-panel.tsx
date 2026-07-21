@@ -53,7 +53,7 @@ export const AskBrainPanel: React.FC = () => {
       { id: assistantId, role: 'assistant', content: '', streaming: true },
     ]);
 
-    const final = await askStream(q, undefined, (chunk) => {
+    const final = await askStream(q, undefined, undefined, (chunk) => {
       setMessages((prev) =>
         prev.map((m) => (m.id === assistantId ? { ...m, content: m.content + chunk } : m))
       );

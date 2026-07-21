@@ -13,10 +13,12 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const question = searchParams.get('question') || '';
     const mode = searchParams.get('mode') || '';
+    const sources = searchParams.get('sources') || '';
     const documentId = searchParams.get('document_id') || '';
     const qs = new URLSearchParams({
       question,
       ...(mode ? { mode } : {}),
+      ...(sources ? { sources } : {}),
       ...(documentId ? { document_id: documentId } : {}),
     });
 
