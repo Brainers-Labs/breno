@@ -306,17 +306,27 @@ func (p *TeamsProvider) Capabilities() domain.ConnectorCapabilities {
 	}
 }
 
+// Initialize deliberately does not require team_id/channel_id: a connector
+// created through the OAuth flow reaches Connected with a valid token but
+// no config yet (see GitHubProvider.Initialize for the same reasoning).
+// SyncMessages/SyncChannels enforce it once a sync is actually attempted.
 func (p *TeamsProvider) Initialize(ctx context.Context, cfg *domain.ConnectorConfiguration) error {
 	if cfg == nil || cfg.Config == nil {
-		return fmt.Errorf("microsoft_teams: missing configuration")
+		return nil
 	}
-	teamID, _ := cfg.Config["team_id"].(string)
-	channelID, _ := cfg.Config["channel_id"].(string)
-	if teamID == "" || channelID == "" {
-		return fmt.Errorf("microsoft_teams: config requires both team_id and channel_id")
+	if teamID, ok := cfg.Config["team_id"].(string); ok {
+		p.teamID = teamID
 	}
-	p.teamID = teamID
-	p.channelID = channelID
+	if channelID, ok := cfg.Config["channel_id"].(string); ok {
+		p.channelID = channelID
+	}
+	return nil
+}
+
+func (p *TeamsProvider) requireTeamAndChannel() error {
+	if p.teamID == "" || p.channelID == "" {
+		return fmt.Errorf(`microsoft_teams: no team/channel configured yet — set them via PUT /connectors/{id}/config with {"config":{"team_id":"...","channel_id":"..."}}`)
+	}
 	return nil
 }
 
@@ -366,6 +376,9 @@ type teamsChannelMessage struct {
 // deltaLink (not a timestamp) — the first sync passes no checkpoint and
 // gets every message plus a deltaLink to resume from next time.
 func (p *TeamsProvider) SyncMessages(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
+	if err := p.requireTeamAndChannel(); err != nil {
+		return nil, err
+	}
 	path := cp.CheckpointValue
 	if path == "" {
 		path = fmt.Sprintf("/teams/%s/channels/%s/messages/delta", p.teamID, p.channelID)
@@ -433,6 +446,9 @@ type teamsChannel struct {
 // metadata/health signal (matching SlackProvider's SyncChannels), not
 // ingested content; channel messages are what SyncMessages pulls.
 func (p *TeamsProvider) SyncChannels(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
+	if p.teamID == "" {
+		return nil, fmt.Errorf(`microsoft_teams: no team configured yet — set one via PUT /connectors/{id}/config with {"config":{"team_id":"..."}}`)
+	}
 	var result struct {
 		Value []teamsChannel `json:"value"`
 	}

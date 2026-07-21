@@ -558,6 +558,75 @@ func (h *ConnectorHandler) SaveCredential(w http.ResponseWriter, r *http.Request
 	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "message": "credentials saved successfully"})
 }
 
+// ─── GET/PUT /api/v1/connectors/{id}/config ──────────────────────────────────
+//
+// Needed specifically for connectors created through the OAuth flow
+// (github, microsoft_teams, sharepoint): Authorize/Callback has no form to
+// collect object-scoping settings (which repository, which team+channel,
+// which site) mid-redirect, so those connectors land Connected with no
+// config yet, and this is how the product's follow-up "finish setup" step
+// supplies it — same repo methods CreateConnector already uses inline.
+
+func (h *ConnectorHandler) GetConfiguration(w http.ResponseWriter, r *http.Request) {
+	connectorID := chi.URLParam(r, "id")
+	orgID, ok := orgIDFromRequest(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthenticated request")
+		return
+	}
+	if _, err := h.repo.GetConnector(r.Context(), orgID, connectorID); err != nil {
+		writeError(w, http.StatusNotFound, "connector not found")
+		return
+	}
+	cfg, err := h.repo.GetConfiguration(r.Context(), connectorID)
+	if err != nil || cfg == nil {
+		writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "data": map[string]interface{}{}})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "data": cfg.Config})
+}
+
+func (h *ConnectorHandler) SaveConfiguration(w http.ResponseWriter, r *http.Request) {
+	connectorID := chi.URLParam(r, "id")
+	orgID, ok := orgIDFromRequest(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthenticated request")
+		return
+	}
+	connector, err := h.repo.GetConnector(r.Context(), orgID, connectorID)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "connector not found")
+		return
+	}
+
+	var req struct {
+		Config map[string]interface{} `json:"config"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || len(req.Config) == 0 {
+		writeError(w, http.StatusBadRequest, "a non-empty config object is required")
+		return
+	}
+
+	now := time.Now()
+	cfg := &domain.ConnectorConfiguration{ConnectorID: connectorID, Config: req.Config, CreatedAt: now, UpdatedAt: now}
+
+	// Prove the new config actually works against the live provider before
+	// keeping it — same standard as saving a credential.
+	cred, _ := h.repo.GetCredential(r.Context(), connectorID)
+	if cred != nil {
+		if verr := h.validateCredential(r.Context(), connector.ProviderName, cred, cfg); verr != nil {
+			writeError(w, http.StatusUnprocessableEntity, "configuration rejected: "+verr.Error())
+			return
+		}
+	}
+
+	if err := h.repo.SaveConfiguration(r.Context(), cfg); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "message": "configuration saved successfully"})
+}
+
 // ─── OAuth: "Connect via <Provider>" ──────────────────────────────────────────
 
 // redirectToApp sends the browser back to the connectors settings page in

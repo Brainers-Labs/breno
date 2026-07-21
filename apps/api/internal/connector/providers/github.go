@@ -66,9 +66,15 @@ func (p *GitHubProvider) Capabilities() domain.ConnectorCapabilities {
 	}
 }
 
+// Initialize deliberately does not require "repository" to be set: a
+// connector created through the OAuth flow (Authorize/Callback) reaches
+// Connected with a valid token but no config yet — GitHub's redirect-based
+// consent screen has no form to collect which repository mid-flow. The
+// requirement is enforced instead in SyncDocuments/SyncIssues, once a sync
+// is actually attempted, with an error that says what to do about it.
 func (p *GitHubProvider) Initialize(ctx context.Context, cfg *domain.ConnectorConfiguration) error {
 	if cfg == nil || cfg.Config == nil {
-		return fmt.Errorf("github: missing configuration")
+		return nil
 	}
 	if r, ok := cfg.Config["repository"].(string); ok && r != "" {
 		parts := strings.SplitN(r, "/", 2)
@@ -81,8 +87,12 @@ func (p *GitHubProvider) Initialize(ctx context.Context, cfg *domain.ConnectorCo
 	if o, ok := cfg.Config["organization"].(string); ok && o != "" && p.owner == "" {
 		p.owner = o
 	}
+	return nil
+}
+
+func (p *GitHubProvider) requireRepository() error {
 	if p.owner == "" || p.repo == "" {
-		return fmt.Errorf(`github: config "repository" must be "owner/name"`)
+		return fmt.Errorf(`github: no repository configured yet — set one via PUT /connectors/{id}/config with {"config":{"repository":"owner/name"}}`)
 	}
 	return nil
 }
@@ -122,6 +132,9 @@ func (p *GitHubProvider) Validate(ctx context.Context) error {
 // documents. Checkpoint: the repo's pushed_at timestamp — unchanged repos are
 // skipped entirely.
 func (p *GitHubProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
+	if err := p.requireRepository(); err != nil {
+		return nil, err
+	}
 	var repoMeta struct {
 		FullName    string    `json:"full_name"`
 		Description string    `json:"description"`
@@ -205,6 +218,9 @@ func (p *GitHubProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheck
 // SyncIssues pulls issues updated since the checkpoint (RFC3339). Pull
 // requests appear on the issues API too and are filtered out.
 func (p *GitHubProvider) SyncIssues(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
+	if err := p.requireRepository(); err != nil {
+		return nil, err
+	}
 	q := url.Values{"state": {"all"}, "per_page": {"50"}, "sort": {"updated"}, "direction": {"desc"}}
 	if cp.CheckpointValue != "" {
 		q.Set("since", cp.CheckpointValue)

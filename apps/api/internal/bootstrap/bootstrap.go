@@ -37,6 +37,7 @@ import (
 	connApp "company-brain/api/internal/connector/application"
 	connInfra "company-brain/api/internal/connector/infrastructure"
 	connIface "company-brain/api/internal/connector/interfaces"
+	connOAuth "company-brain/api/internal/connector/oauth"
 	"company-brain/api/internal/connector/providers"
 	connSched "company-brain/api/internal/connector/scheduler"
 	connWebhooks "company-brain/api/internal/connector/webhooks"
@@ -484,6 +485,21 @@ func Run() {
 	connectorScheduler.SetLeader(leaderElector) // leader-only sync dispatch (H2.6)
 	webhookCtl := connWebhooks.NewWebhookController(connectorRegistry, connectorRepo, connectorBus, log)
 	connectorHandler := connIface.NewConnectorHandler(connectorRepo, connectorEngine, connectorRegistry, webhookCtl, log)
+
+	// "Login with X" OAuth for connectors that support it (GitHub, Slack,
+	// the Microsoft family, Salesforce). apiBaseURL must match this
+	// deployment's public origin — it's baked into every provider's
+	// callback URL and must exactly match what's registered in that
+	// provider's own OAuth app settings.
+	apiBaseURL := os.Getenv("API_BASE_URL")
+	if apiBaseURL == "" {
+		apiBaseURL = "http://localhost:8080"
+	}
+	if oauthStateSigner, err := connOAuth.NewStateSigner(os.Getenv("JWT_SECRET")); err != nil {
+		log.Warn("connector OAuth disabled: could not create state signer", "error", err)
+	} else {
+		connectorHandler.SetOAuth(connOAuth.NewRegistry(apiBaseURL), oauthStateSigner, frontendURL)
+	}
 
 	// Initialize Intelligence Memory Subsystem
 	memoryRepo := memoryInfra.NewPostgresMemoryRepository(container.PG.Pool)
@@ -1058,11 +1074,23 @@ func Run() {
 				r.Post("/{id}/disconnect", connectorHandler.Disconnect)
 				r.Post("/{id}/test", connectorHandler.TestConnection)
 				r.Post("/{id}/credentials", connectorHandler.SaveCredential)
+				r.Get("/{id}/config", connectorHandler.GetConfiguration)
+				r.Put("/{id}/config", connectorHandler.SaveConfiguration)
 				r.Get("/{id}/logs", connectorHandler.GetLogs)
 				r.Get("/{id}/health", connectorHandler.GetHealth)
 				r.Get("/{id}/metrics", connectorHandler.GetMetrics)
 				r.Get("/{id}/jobs", connectorHandler.GetJobs)
+				r.Get("/oauth/{provider}/authorize", connectorHandler.Authorize)
 			})
+		})
+
+		// OAuth callback — the provider redirects the browser here after
+		// consent, carrying no session of ours, only the signed state token
+		// minted by Authorize above; identity is recovered from that state,
+		// not from auth middleware.
+		r.Group(func(r chi.Router) {
+			r.Use(rateLimiter.LimitAuth(120, time.Minute))
+			r.Get("/connectors/oauth/{provider}/callback", connectorHandler.Callback)
 		})
 
 		// Webhooks — unauthenticated but signature-verified and IP-limited

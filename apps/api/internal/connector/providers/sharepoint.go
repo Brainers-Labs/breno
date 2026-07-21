@@ -54,15 +54,17 @@ func (p *SharePointProvider) Capabilities() domain.ConnectorCapabilities {
 	}
 }
 
+// Initialize deliberately does not require site_id: a connector created
+// through the OAuth flow reaches Connected with a valid token but no config
+// yet (see GitHubProvider.Initialize for the same reasoning). SyncDocuments
+// enforces it once a sync is actually attempted.
 func (p *SharePointProvider) Initialize(ctx context.Context, cfg *domain.ConnectorConfiguration) error {
 	if cfg == nil || cfg.Config == nil {
-		return fmt.Errorf("sharepoint: missing configuration")
+		return nil
 	}
-	siteID, _ := cfg.Config["site_id"].(string)
-	if siteID == "" {
-		return fmt.Errorf(`sharepoint: config "site_id" is required`)
+	if siteID, ok := cfg.Config["site_id"].(string); ok {
+		p.siteID = siteID
 	}
-	p.siteID = siteID
 	return nil
 }
 
@@ -75,12 +77,15 @@ func (p *SharePointProvider) Authenticate(ctx context.Context, cred *domain.Conn
 	return nil
 }
 
+// Validate only proves the token itself is good — it deliberately does not
+// depend on site_id (which may not be set yet right after an OAuth
+// connect), matching Teams/OneDrive/Outlook's Validate.
 func (p *SharePointProvider) Validate(ctx context.Context) error {
 	if p.graph == nil {
 		return fmt.Errorf("sharepoint: no token configured")
 	}
-	var site struct{ ID string }
-	return p.graph.get(ctx, "/sites/"+p.siteID, &site)
+	var me struct{ ID string }
+	return p.graph.get(ctx, "/me", &me)
 }
 
 func (p *SharePointProvider) RefreshCredentials(ctx context.Context, cred *domain.ConnectorCredential) (*domain.ConnectorCredential, error) {
@@ -91,6 +96,9 @@ func (p *SharePointProvider) RefreshCredentials(ctx context.Context, cred *domai
 // identical logic to OneDriveProvider.SyncDocuments, scoped to
 // /sites/{id}/drive instead of /me/drive.
 func (p *SharePointProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
+	if p.siteID == "" {
+		return nil, fmt.Errorf(`sharepoint: no site configured yet — set one via PUT /connectors/{id}/config with {"config":{"site_id":"..."}}`)
+	}
 	path := cp.CheckpointValue
 	if path == "" {
 		path = "/sites/" + p.siteID + "/drive/root/delta"
