@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { DashboardLayout } from '@/components/layout/dashboard-layout'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -33,6 +33,118 @@ interface Connector {
   enabled: boolean
   created_at: string
   updated_at: string
+}
+
+// ─── Per-provider connect forms ──────────────────────────────────────────────
+//
+// The backend has no generic "credential schema" endpoint — this mirrors
+// exactly what each provider's Authenticate/Initialize actually reads
+// (apps/api/internal/connector/providers/*.go), since that's the ground
+// truth for what a real connection needs.
+
+interface FieldSpec {
+  key: string
+  label: string
+  type?: 'text' | 'password'
+  placeholder?: string
+  help?: string
+}
+
+interface ProviderConnectSpec {
+  kind: 'oauth' | 'token' | 'service_account'
+  // token/service_account: fields that build the credential payload
+  credentialFields?: FieldSpec[]
+  // fields required before the connector can ever sync (blocks creation for
+  // token-kind providers; for oauth-kind, collected in a follow-up step
+  // since the OAuth redirect has no form of its own)
+  configFields?: FieldSpec[]
+  optionalConfigFields?: FieldSpec[]
+}
+
+const PROVIDER_CONNECT: Record<string, ProviderConnectSpec> = {
+  github: { kind: 'oauth', configFields: [{ key: 'repository', label: 'Repository', placeholder: 'my-org/my-repo' }] },
+  slack: { kind: 'oauth' },
+  microsoft_teams: {
+    kind: 'oauth',
+    configFields: [
+      { key: 'team_id', label: 'Team ID' },
+      { key: 'channel_id', label: 'Channel ID' },
+    ],
+  },
+  onedrive: { kind: 'oauth' },
+  outlook: { kind: 'oauth' },
+  sharepoint: {
+    kind: 'oauth',
+    configFields: [{ key: 'site_id', label: 'Site ID', placeholder: 'contoso.sharepoint.com,guid,guid' }],
+  },
+  salesforce: { kind: 'oauth' },
+
+  google_drive: {
+    kind: 'service_account',
+    credentialFields: [{ key: '__raw_json__', label: 'Service Account JSON Key', type: 'password', help: 'Paste the full contents of the JSON key file downloaded from Google Cloud Console.' }],
+    optionalConfigFields: [{ key: 'folder_id', label: 'Folder ID (optional, defaults to entire shared drive)' }],
+  },
+  notion: {
+    kind: 'token',
+    credentialFields: [{ key: 'token', label: 'Internal Integration Token', type: 'password', help: 'Notion → Settings → Connections → Develop or manage integrations.' }],
+  },
+  jira: {
+    kind: 'token',
+    credentialFields: [
+      { key: 'email', label: 'Account Email' },
+      { key: 'token', label: 'API Token', type: 'password', help: 'id.atlassian.com → Security → API tokens.' },
+    ],
+    configFields: [{ key: 'base_url', label: 'Site URL', placeholder: 'https://your-domain.atlassian.net' }],
+  },
+  confluence: {
+    kind: 'token',
+    credentialFields: [
+      { key: 'email', label: 'Account Email' },
+      { key: 'token', label: 'API Token', type: 'password', help: 'Same Atlassian API token as Jira.' },
+    ],
+    configFields: [{ key: 'base_url', label: 'Site URL', placeholder: 'https://your-domain.atlassian.net' }],
+  },
+  gitlab: {
+    kind: 'token',
+    credentialFields: [{ key: 'token', label: 'Personal Access Token', type: 'password' }],
+    configFields: [{ key: 'project', label: 'Project', placeholder: 'namespace/project' }],
+    optionalConfigFields: [{ key: 'base_url', label: 'Self-managed GitLab URL (optional)', placeholder: 'https://gitlab.example.com' }],
+  },
+  linear: {
+    kind: 'token',
+    credentialFields: [{ key: 'api_key', label: 'API Key', type: 'password', help: 'Linear → Settings → API → Personal API keys.' }],
+  },
+  asana: {
+    kind: 'token',
+    credentialFields: [{ key: 'token', label: 'Personal Access Token', type: 'password' }],
+    configFields: [{ key: 'project_gid', label: 'Project GID' }],
+  },
+  clickup: {
+    kind: 'token',
+    credentialFields: [{ key: 'token', label: 'API Token', type: 'password' }],
+    configFields: [{ key: 'list_id', label: 'List ID' }],
+  },
+  hubspot: {
+    kind: 'token',
+    credentialFields: [{ key: 'token', label: 'Private App Access Token', type: 'password' }],
+  },
+  zendesk: {
+    kind: 'token',
+    credentialFields: [
+      { key: 'email', label: 'Account Email' },
+      { key: 'token', label: 'API Token', type: 'password' },
+    ],
+    configFields: [{ key: 'subdomain', label: 'Subdomain', placeholder: 'acme (for acme.zendesk.com)' }],
+  },
+  dropbox: {
+    kind: 'token',
+    credentialFields: [{ key: 'token', label: 'Access Token', type: 'password', help: 'Generate one for your app in the Dropbox App Console.' }],
+    optionalConfigFields: [{ key: 'folder_path', label: 'Folder path (optional, defaults to entire account)', placeholder: '/Team Docs' }],
+  },
+}
+
+function connectSpecFor(providerName: string): ProviderConnectSpec {
+  return PROVIDER_CONNECT[providerName] || { kind: 'token', credentialFields: [{ key: 'token', label: 'Access Token', type: 'password' }] }
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -91,6 +203,7 @@ function ConnectorCard({
   onSync,
   onDisconnect,
   onDelete,
+  onReconnect,
   isLoading,
 }: {
   connector: Connector
@@ -98,8 +211,10 @@ function ConnectorCard({
   onSync: (id: string) => void
   onDisconnect: (id: string) => void
   onDelete: (id: string) => void
+  onReconnect: (connector: Connector) => void
   isLoading: boolean
 }) {
+  const needsReconnect = ['Disconnected', 'Error', 'Expired'].includes(connector.state)
   return (
     <div className="connector-card group relative rounded-2xl border border-slate-200 dark:border-white/10 bg-white/90 dark:bg-white/[0.03] hover:border-slate-300 dark:hover:border-white/20 backdrop-blur-md transition-all duration-300 overflow-hidden">
       {/* Shimmer gradient on hover */}
@@ -145,14 +260,24 @@ function ConnectorCard({
 
         {/* Actions */}
         <div className="flex items-center gap-2 pt-3 border-t border-slate-200 dark:border-white/5">
-          <button
-            id={`sync-btn-${connector.id}`}
-            onClick={() => onSync(connector.id)}
-            disabled={isLoading || connector.state === 'Syncing' || !connector.enabled}
-            className="flex-1 px-3 py-1.5 rounded-lg text-xs font-medium bg-violet-600/15 hover:bg-violet-600/30 text-violet-600 dark:text-violet-300 border border-violet-500/30 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            {connector.state === 'Syncing' ? '⟳ Syncing...' : '▶ Sync Now'}
-          </button>
+          {needsReconnect ? (
+            <button
+              id={`reconnect-btn-${connector.id}`}
+              onClick={() => onReconnect(connector)}
+              className="flex-1 px-3 py-1.5 rounded-lg text-xs font-medium bg-blue-600/15 hover:bg-blue-600/30 text-blue-600 dark:text-blue-300 border border-blue-500/30 transition-all"
+            >
+              ⚡ Reconnect
+            </button>
+          ) : (
+            <button
+              id={`sync-btn-${connector.id}`}
+              onClick={() => onSync(connector.id)}
+              disabled={isLoading || connector.state === 'Syncing' || !connector.enabled}
+              className="flex-1 px-3 py-1.5 rounded-lg text-xs font-medium bg-violet-600/15 hover:bg-violet-600/30 text-violet-600 dark:text-violet-300 border border-violet-500/30 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              {connector.state === 'Syncing' ? '⟳ Syncing...' : '▶ Sync Now'}
+            </button>
+          )}
           <button
             id={`disconnect-btn-${connector.id}`}
             onClick={() => onDisconnect(connector.id)}
@@ -202,10 +327,12 @@ function CatalogModal({
   manifests,
   onClose,
   onAdd,
+  onConnectOAuth,
 }: {
   manifests: ConnectorManifest[]
   onClose: () => void
   onAdd: (providerName: string, displayName: string) => void
+  onConnectOAuth: (providerName: string) => void
 }) {
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={onClose}>
@@ -221,52 +348,76 @@ function CatalogModal({
           <button onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white transition-colors">✕</button>
         </div>
         <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {manifests.map((m) => (
-            <div key={m.provider_name}
-              className={`flex items-center gap-4 p-4 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.03] transition-all group ${m.implemented ? 'hover:bg-slate-50 dark:hover:bg-white/[0.07] hover:border-violet-500/30 cursor-pointer' : 'opacity-60 cursor-not-allowed'}`}
-              onClick={() => m.implemented && onAdd(m.provider_name, m.display_name)}
-            >
-              <ProviderIcon logoUrl={m.logo_url} name={m.display_name} />
-              <div className="flex-1 min-w-0">
-                <p className="font-semibold text-sm text-slate-800 dark:text-white">{m.display_name}</p>
-                <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">{m.description}</p>
-                <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">v{m.version}</p>
+          {manifests.map((m) => {
+            const spec = connectSpecFor(m.provider_name)
+            return (
+              <div key={m.provider_name}
+                className={`flex items-center gap-4 p-4 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.03] transition-all group ${m.implemented ? 'hover:bg-slate-50 dark:hover:bg-white/[0.07] hover:border-violet-500/30 cursor-pointer' : 'opacity-60 cursor-not-allowed'}`}
+                onClick={() => {
+                  if (!m.implemented) return
+                  if (spec.kind === 'oauth') onConnectOAuth(m.provider_name)
+                  else onAdd(m.provider_name, m.display_name)
+                }}
+              >
+                <ProviderIcon logoUrl={m.logo_url} name={m.display_name} />
+                <div className="flex-1 min-w-0">
+                  <p className="font-semibold text-sm text-slate-800 dark:text-white">{m.display_name}</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">{m.description}</p>
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">v{m.version}</p>
+                </div>
+                {m.implemented ? (
+                  <span className="shrink-0 text-violet-500 dark:text-violet-400 opacity-0 group-hover:opacity-100 transition-opacity text-sm">
+                    {spec.kind === 'oauth' ? 'Connect →' : '+ Add'}
+                  </span>
+                ) : (
+                  <span className="shrink-0 text-[10px] uppercase tracking-wide font-semibold text-slate-400 dark:text-slate-500 border border-slate-300 dark:border-slate-600 rounded-full px-2 py-0.5">Coming soon</span>
+                )}
               </div>
-              {m.implemented ? (
-                <span className="text-violet-500 dark:text-violet-400 opacity-0 group-hover:opacity-100 transition-opacity text-sm">+ Add</span>
-              ) : (
-                <span className="shrink-0 text-[10px] uppercase tracking-wide font-semibold text-slate-400 dark:text-slate-500 border border-slate-300 dark:border-slate-600 rounded-full px-2 py-0.5">Coming soon</span>
-              )}
-            </div>
-          ))}
+            )
+          })}
         </div>
       </div>
     </div>
   )
 }
 
-// ─── Add Connector Modal ──────────────────────────────────────────────────────
+// ─── Add Connector Modal (token / service-account providers) ────────────────
 
 function AddConnectorModal({
+  providerName,
   displayName,
   onClose,
   onConfirm,
+  submitting,
+  errorMessage,
 }: {
+  providerName: string
   displayName: string
   onClose: () => void
-  onConfirm: (name: string, policy: string) => void
+  onConfirm: (fields: { name: string; policy: string; credential: Record<string, string>; config: Record<string, string> }) => void
+  submitting: boolean
+  errorMessage: string | null
 }) {
+  const spec = connectSpecFor(providerName)
   const [name, setName] = useState(`My ${displayName}`)
   const [policy, setPolicy] = useState('EveryHour')
+  const [credential, setCredential] = useState<Record<string, string>>({})
+  const [config, setConfig] = useState<Record<string, string>>({})
+
+  const allRequiredFilled =
+    (spec.credentialFields || []).every((f) => (credential[f.key] || '').trim() !== '') &&
+    (spec.configFields || []).every((f) => (config[f.key] || '').trim() !== '')
 
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={onClose}>
       <div
-        className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-6"
+        className="w-full max-w-md max-h-[85vh] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-6"
         onClick={(e) => e.stopPropagation()}
       >
         <h3 className="text-lg font-bold text-slate-800 dark:text-white mb-1">Connect {displayName}</h3>
-        <p className="text-sm text-slate-500 dark:text-slate-400 mb-5">Configure your new connector</p>
+        <p className="text-sm text-slate-500 dark:text-slate-400 mb-5">
+          {spec.kind === 'service_account' ? 'Paste your service account credentials' : 'Enter your credentials to connect'}
+        </p>
 
         <div className="space-y-4">
           <div>
@@ -279,6 +430,33 @@ function AddConnectorModal({
               className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-white/10 rounded-xl px-4 py-2.5 text-sm text-slate-800 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-violet-500/50 focus:ring-1 focus:ring-violet-500/20 transition-all"
             />
           </div>
+
+          {(spec.credentialFields || []).map((f) => (
+            <FormField
+              key={f.key}
+              field={f}
+              value={credential[f.key] || ''}
+              onChange={(v) => setCredential((prev) => ({ ...prev, [f.key]: v }))}
+            />
+          ))}
+
+          {(spec.configFields || []).map((f) => (
+            <FormField
+              key={f.key}
+              field={f}
+              value={config[f.key] || ''}
+              onChange={(v) => setConfig((prev) => ({ ...prev, [f.key]: v }))}
+            />
+          ))}
+          {(spec.optionalConfigFields || []).map((f) => (
+            <FormField
+              key={f.key}
+              field={f}
+              value={config[f.key] || ''}
+              onChange={(v) => setConfig((prev) => ({ ...prev, [f.key]: v }))}
+            />
+          ))}
+
           <div>
             <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1.5 font-medium">Sync Policy</label>
             <select
@@ -298,6 +476,12 @@ function AddConnectorModal({
           </div>
         </div>
 
+        {errorMessage && (
+          <p className="mt-4 text-xs text-red-600 dark:text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">
+            {errorMessage}
+          </p>
+        )}
+
         <div className="flex gap-3 mt-6">
           <button onClick={onClose}
             className="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white text-sm transition-all">
@@ -305,9 +489,95 @@ function AddConnectorModal({
           </button>
           <button
             id="confirm-add-connector-btn"
-            onClick={() => onConfirm(name, policy)}
-            className="flex-1 px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium transition-all">
-            Add Connector
+            disabled={!name.trim() || !allRequiredFilled || submitting}
+            onClick={() => onConfirm({ name, policy, credential, config })}
+            className="flex-1 px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-medium transition-all">
+            {submitting ? 'Connecting…' : 'Connect'}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function FormField({ field, value, onChange }: { field: FieldSpec; value: string; onChange: (v: string) => void }) {
+  if (field.key === '__raw_json__') {
+    return (
+      <div>
+        <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1.5 font-medium">{field.label}</label>
+        <textarea
+          rows={6}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={'{\n  "type": "service_account",\n  "client_email": "...",\n  "private_key": "..."\n}'}
+          className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-white/10 rounded-xl px-4 py-2.5 text-xs font-mono text-slate-800 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-violet-500/50 focus:ring-1 focus:ring-violet-500/20 transition-all"
+        />
+        {field.help && <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">{field.help}</p>}
+      </div>
+    )
+  }
+  return (
+    <div>
+      <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1.5 font-medium">{field.label}</label>
+      <input
+        type={field.type || 'text'}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={field.placeholder}
+        className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-white/10 rounded-xl px-4 py-2.5 text-sm text-slate-800 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-violet-500/50 focus:ring-1 focus:ring-violet-500/20 transition-all"
+      />
+      {field.help && <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">{field.help}</p>}
+    </div>
+  )
+}
+
+// ─── Finish Setup Modal (post-OAuth required config) ─────────────────────────
+
+function FinishSetupModal({
+  connector,
+  fields,
+  onClose,
+  onConfirm,
+  submitting,
+  errorMessage,
+}: {
+  connector: Connector
+  fields: FieldSpec[]
+  onClose: () => void
+  onConfirm: (config: Record<string, string>) => void
+  submitting: boolean
+  errorMessage: string | null
+}) {
+  const [config, setConfig] = useState<Record<string, string>>({})
+  const allFilled = fields.every((f) => (config[f.key] || '').trim() !== '')
+
+  return (
+    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+      <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-6">
+        <h3 className="text-lg font-bold text-slate-800 dark:text-white mb-1">Finish setting up {connector.name}</h3>
+        <p className="text-sm text-slate-500 dark:text-slate-400 mb-5">
+          Connected — one more thing before it can sync.
+        </p>
+        <div className="space-y-4">
+          {fields.map((f) => (
+            <FormField key={f.key} field={f} value={config[f.key] || ''} onChange={(v) => setConfig((prev) => ({ ...prev, [f.key]: v }))} />
+          ))}
+        </div>
+        {errorMessage && (
+          <p className="mt-4 text-xs text-red-600 dark:text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">
+            {errorMessage}
+          </p>
+        )}
+        <div className="flex gap-3 mt-6">
+          <button onClick={onClose}
+            className="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white text-sm transition-all">
+            Later
+          </button>
+          <button
+            disabled={!allFilled || submitting}
+            onClick={() => onConfirm(config)}
+            className="flex-1 px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-medium transition-all">
+            {submitting ? 'Saving…' : 'Save'}
           </button>
         </div>
       </div>
@@ -335,20 +605,28 @@ export default function ConnectorsPage() {
   const [syncingId, setSyncingId] = useState<string | null>(null)
   const [showCatalog, setShowCatalog] = useState(false)
   const [addTarget, setAddTarget] = useState<{ providerName: string; displayName: string } | null>(null)
+  const [reconnectTarget, setReconnectTarget] = useState<Connector | null>(null)
+  const [finishSetup, setFinishSetup] = useState<{ connector: Connector; fields: FieldSpec[] } | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+  const [formError, setFormError] = useState<string | null>(null)
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null)
+  const oauthParamsHandled = useRef(false)
 
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
     setToast({ message, type })
     setTimeout(() => setToast(null), 3500)
   }
 
-  const fetchConnectors = useCallback(async () => {
+  const fetchConnectors = useCallback(async (): Promise<Connector[]> => {
     try {
       const res = await fetch('/api/connectors')
       const data = await res.json()
-      setConnectors(data.data || [])
+      const list: Connector[] = data.data || []
+      setConnectors(list)
+      return list
     } catch {
       showToast('Failed to load connectors', 'error')
+      return []
     } finally {
       setLoading(false)
     }
@@ -368,6 +646,34 @@ export default function ConnectorsPage() {
     fetchConnectors()
     fetchCatalog()
   }, [fetchConnectors, fetchCatalog])
+
+  // Handle the redirect back from a completed (or failed) OAuth flow —
+  // Callback on the Go API lands the browser here with ?oauth_success=<provider>
+  // or ?oauth_error=<reason>.
+  useEffect(() => {
+    if (oauthParamsHandled.current) return
+    const params = new URLSearchParams(window.location.search)
+    const success = params.get('oauth_success')
+    const error = params.get('oauth_error')
+    if (!success && !error) return
+    oauthParamsHandled.current = true
+
+    if (error) {
+      showToast(`Connection failed: ${error.replace(/\+/g, ' ')}`, 'error')
+    } else if (success) {
+      const spec = connectSpecFor(success)
+      showToast(`${success.replace(/_/g, ' ')} connected`)
+      if (spec.configFields && spec.configFields.length > 0) {
+        fetchConnectors().then((list) => {
+          const justConnected = list
+            .filter((c) => c.provider_name === success)
+            .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())[0]
+          if (justConnected) setFinishSetup({ connector: justConnected, fields: spec.configFields! })
+        })
+      }
+    }
+    window.history.replaceState({}, '', window.location.pathname)
+  }, [fetchConnectors])
 
   const handleSync = async (id: string) => {
     setSyncingId(id)
@@ -422,30 +728,138 @@ export default function ConnectorsPage() {
     }
   }
 
-  const handleAddConnector = async (name: string, policy: string) => {
+  const handleConnectOAuth = (providerName: string) => {
+    setShowCatalog(false)
+    // A real page navigation, not fetch — this ends on the provider's own
+    // consent screen and comes back via a server-side redirect.
+    window.location.assign(`/api/connectors/oauth/${providerName}/authorize`)
+  }
+
+  const handleReconnect = (connector: Connector) => {
+    const spec = connectSpecFor(connector.provider_name)
+    if (spec.kind === 'oauth') {
+      handleConnectOAuth(connector.provider_name)
+    } else {
+      setReconnectTarget(connector)
+    }
+  }
+
+  // Only ever called for token/service_account providers — OAuth ones go
+  // straight through handleConnectOAuth and never reach a credential form.
+  // Returns the credential as a plain object; each call site below
+  // serializes it differently because the two backend endpoints disagree
+  // on the wire shape: CreateConnector's embedded `credential.payload` is
+  // Go's json.RawMessage (wants a nested JSON *object*), while the
+  // standalone POST /credentials endpoint's `payload` is a plain Go string
+  // field (wants the JSON-encoded *string* of that same object).
+  const buildCredentialPayload = (providerName: string, credential: Record<string, string>): { authType: string; credentialObject: Record<string, unknown> } | { error: string } => {
+    const spec = connectSpecFor(providerName)
+    if (spec.kind === 'service_account') {
+      try {
+        return { authType: 'service_account', credentialObject: JSON.parse(credential.__raw_json__ || '{}') }
+      } catch {
+        return { error: 'That does not look like valid JSON — paste the full contents of the key file.' }
+      }
+    }
+    const authType = providerName === 'linear' ? 'api_key' : 'pat'
+    return { authType, credentialObject: credential }
+  }
+
+  const handleAddConnector = async (fields: { name: string; policy: string; credential: Record<string, string>; config: Record<string, string> }) => {
     if (!addTarget) return
+    const built = buildCredentialPayload(addTarget.providerName, fields.credential)
+    if ('error' in built) {
+      setFormError(built.error)
+      return
+    }
+    setSubmitting(true)
+    setFormError(null)
     try {
       const res = await fetch('/api/connectors', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          name,
+          name: fields.name,
           provider_name: addTarget.providerName,
-          sync_policy: policy,
+          sync_policy: fields.policy,
+          config: Object.keys(fields.config).length > 0 ? fields.config : undefined,
+          credential: { auth_type: built.authType, payload: built.credentialObject },
         }),
       })
       const data = await res.json()
       if (data.success) {
         setConnectors(prev => [data.data, ...prev])
-        showToast(`${name} connector added`)
+        showToast(`${fields.name} connected`)
+        setAddTarget(null)
       } else {
-        showToast(data.error || 'Failed to add connector', 'error')
+        setFormError(data.error?.message || data.error || 'Failed to connect — check your credentials')
       }
     } catch {
-      showToast('Failed to add connector', 'error')
+      setFormError('Failed to connect — network error')
     } finally {
-      setAddTarget(null)
-      setShowCatalog(false)
+      setSubmitting(false)
+    }
+  }
+
+  const handleReconnectSubmit = async (fields: { name: string; policy: string; credential: Record<string, string>; config: Record<string, string> }) => {
+    if (!reconnectTarget) return
+    const built = buildCredentialPayload(reconnectTarget.provider_name, fields.credential)
+    if ('error' in built) {
+      setFormError(built.error)
+      return
+    }
+    setSubmitting(true)
+    setFormError(null)
+    try {
+      if (Object.keys(fields.config).length > 0) {
+        await fetch(`/api/connectors/${reconnectTarget.id}/config`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ config: fields.config }),
+        })
+      }
+      const res = await fetch(`/api/connectors/${reconnectTarget.id}/credentials`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ auth_type: built.authType, payload: JSON.stringify(built.credentialObject) }),
+      })
+      const data = await res.json()
+      if (data.success) {
+        showToast(`${reconnectTarget.name} reconnected`)
+        setReconnectTarget(null)
+        fetchConnectors()
+      } else {
+        setFormError(data.error?.message || data.error || 'Failed to reconnect — check your credentials')
+      }
+    } catch {
+      setFormError('Failed to reconnect — network error')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const handleFinishSetup = async (config: Record<string, string>) => {
+    if (!finishSetup) return
+    setSubmitting(true)
+    setFormError(null)
+    try {
+      const res = await fetch(`/api/connectors/${finishSetup.connector.id}/config`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ config }),
+      })
+      const data = await res.json()
+      if (data.success) {
+        showToast('Setup complete')
+        setFinishSetup(null)
+        fetchConnectors()
+      } else {
+        setFormError(data.error?.message || data.error || 'Failed to save — check the values')
+      }
+    } catch {
+      setFormError('Failed to save — network error')
+    } finally {
+      setSubmitting(false)
     }
   }
 
@@ -523,6 +937,7 @@ export default function ConnectorsPage() {
                 onSync={handleSync}
                 onDisconnect={handleDisconnect}
                 onDelete={handleDelete}
+                onReconnect={handleReconnect}
                 isLoading={syncingId === c.id}
               />
             ))}
@@ -537,15 +952,40 @@ export default function ConnectorsPage() {
           onClose={() => setShowCatalog(false)}
           onAdd={(providerName, displayName) => {
             setShowCatalog(false)
+            setFormError(null)
             setAddTarget({ providerName, displayName })
           }}
+          onConnectOAuth={handleConnectOAuth}
         />
       )}
       {addTarget && (
         <AddConnectorModal
+          providerName={addTarget.providerName}
           displayName={addTarget.displayName}
           onClose={() => setAddTarget(null)}
           onConfirm={handleAddConnector}
+          submitting={submitting}
+          errorMessage={formError}
+        />
+      )}
+      {reconnectTarget && (
+        <AddConnectorModal
+          providerName={reconnectTarget.provider_name}
+          displayName={reconnectTarget.name}
+          onClose={() => setReconnectTarget(null)}
+          onConfirm={handleReconnectSubmit}
+          submitting={submitting}
+          errorMessage={formError}
+        />
+      )}
+      {finishSetup && (
+        <FinishSetupModal
+          connector={finishSetup.connector}
+          fields={finishSetup.fields}
+          onClose={() => setFinishSetup(null)}
+          onConfirm={handleFinishSetup}
+          submitting={submitting}
+          errorMessage={formError}
         />
       )}
 
