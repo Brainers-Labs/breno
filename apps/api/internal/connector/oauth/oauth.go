@@ -25,6 +25,21 @@ const (
 	Salesforce = "salesforce"
 )
 
+// ConfigKeyForConnector maps a connector's own provider_name (what the
+// database and the connector registry key on) to the OAuth config key that
+// actually has a client id/secret/redirect_uri — the two only coincide for
+// GitHub/Slack/Salesforce. Teams, OneDrive, Outlook, and SharePoint are four
+// distinct connectors sharing one Entra app registration, so they all
+// resolve to the same "microsoft" config.
+func ConfigKeyForConnector(connectorProviderName string) string {
+	switch connectorProviderName {
+	case "microsoft_teams", "onedrive", "outlook", "sharepoint":
+		return Microsoft
+	default:
+		return connectorProviderName
+	}
+}
+
 // Registry resolves a provider key to its oauth2.Config, built lazily from
 // environment variables so a deployment with no OAuth apps registered yet
 // still boots cleanly (every config is simply unavailable).

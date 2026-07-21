@@ -571,6 +571,14 @@ func (h *ConnectorHandler) redirectToApp(w http.ResponseWriter, r *http.Request,
 // starts the login flow by redirecting to the provider's own consent
 // screen. The caller never sees or handles a token; that only ever touches
 // this server, in Callback below.
+//
+// {provider} here is the connector's own provider_name (e.g. "onedrive"),
+// not necessarily the OAuth app config key — Teams/OneDrive/Outlook/
+// SharePoint are four connectors sharing one Entra app ("microsoft"), so
+// connOAuth.ConfigKeyForConnector maps between the two. Which specific
+// connector was requested rides in the signed state, since the callback
+// URL is fixed by whatever's registered with the provider and can only
+// ever carry the shared config key back.
 func (h *ConnectorHandler) Authorize(w http.ResponseWriter, r *http.Request) {
 	if h.oauth == nil || h.stateSigner == nil {
 		writeError(w, http.StatusServiceUnavailable, "OAuth is not configured on this deployment")
@@ -582,13 +590,13 @@ func (h *ConnectorHandler) Authorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	providerKey := chi.URLParam(r, "provider")
-	cfg, ok := h.oauth.Config(providerKey)
+	cfg, ok := h.oauth.Config(connOAuth.ConfigKeyForConnector(providerKey))
 	if !ok {
 		writeError(w, http.StatusServiceUnavailable, "OAuth is not configured for provider: "+providerKey)
 		return
 	}
 
-	state, err := h.stateSigner.Sign(reqCtx.Identity.OrganizationID, reqCtx.Identity.UserID)
+	state, err := h.stateSigner.Sign(reqCtx.Identity.OrganizationID, reqCtx.Identity.UserID, providerKey)
 	if err != nil {
 		h.log.Error("failed to sign oauth state", "provider", providerKey, "error", err)
 		writeError(w, http.StatusInternalServerError, "failed to start authorization")
@@ -603,8 +611,14 @@ func (h *ConnectorHandler) Authorize(w http.ResponseWriter, r *http.Request) {
 // approves. Exchanges it for a real token server-side, proves that token
 // against the live provider via the same validateCredential path manual
 // entry uses, and only then creates/updates the connector as Connected.
+//
+// {provider} here is whatever's baked into the redirect_uri registered with
+// the external provider — for Teams/OneDrive/Outlook/SharePoint that's
+// always the shared "microsoft" key, never the specific connector. The
+// specific connector name travels in the signed state instead (see
+// Authorize above) and is what everything downstream actually uses.
 func (h *ConnectorHandler) Callback(w http.ResponseWriter, r *http.Request) {
-	providerKey := chi.URLParam(r, "provider")
+	urlProviderKey := chi.URLParam(r, "provider")
 
 	if h.oauth == nil || h.stateSigner == nil {
 		h.redirectToApp(w, r, "oauth_error=not_configured")
@@ -616,14 +630,14 @@ func (h *ConnectorHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	orgID, _, err := h.stateSigner.Verify(r.URL.Query().Get("state"))
+	orgID, _, providerKey, err := h.stateSigner.Verify(r.URL.Query().Get("state"))
 	if err != nil {
-		h.log.Warn("oauth callback: invalid state", "provider", providerKey, "error", err)
+		h.log.Warn("oauth callback: invalid state", "provider", urlProviderKey, "error", err)
 		h.redirectToApp(w, r, "oauth_error=invalid_state")
 		return
 	}
 
-	cfg, ok := h.oauth.Config(providerKey)
+	cfg, ok := h.oauth.Config(urlProviderKey)
 	if !ok {
 		h.redirectToApp(w, r, "oauth_error=not_configured")
 		return

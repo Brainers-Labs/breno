@@ -158,7 +158,7 @@ func TestConnectorHandler_Callback_SuccessfulExchangeCreatesConnectedConnector(t
 	h.SetOAuth(oauthRegistry, signer, "https://app.example.com")
 
 	orgID := uuid.New()
-	state, err := signer.Sign(orgID, uuid.New())
+	state, err := signer.Sign(orgID, uuid.New(), "faketest")
 	if err != nil {
 		t.Fatalf("failed to sign test state: %v", err)
 	}

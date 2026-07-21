@@ -17,17 +17,17 @@ func TestStateSigner_SignAndVerifyRoundTrip(t *testing.T) {
 	}
 	orgID, userID := uuid.New(), uuid.New()
 
-	token, err := s.Sign(orgID, userID)
+	token, err := s.Sign(orgID, userID, "onedrive")
 	if err != nil {
 		t.Fatalf("unexpected error signing: %v", err)
 	}
 
-	gotOrg, gotUser, err := s.Verify(token)
+	gotOrg, gotUser, gotProvider, err := s.Verify(token)
 	if err != nil {
 		t.Fatalf("unexpected error verifying: %v", err)
 	}
-	if gotOrg != orgID || gotUser != userID {
-		t.Errorf("got org=%s user=%s, want org=%s user=%s", gotOrg, gotUser, orgID, userID)
+	if gotOrg != orgID || gotUser != userID || gotProvider != "onedrive" {
+		t.Errorf("got org=%s user=%s provider=%s, want org=%s user=%s provider=onedrive", gotOrg, gotUser, gotProvider, orgID, userID)
 	}
 }
 
@@ -39,7 +39,7 @@ func TestNewStateSigner_RejectsShortSecret(t *testing.T) {
 
 func TestStateSigner_Verify_RejectsGarbage(t *testing.T) {
 	s, _ := NewStateSigner(testSecret)
-	if _, _, err := s.Verify("not-a-real-token"); err == nil {
+	if _, _, _, err := s.Verify("not-a-real-token"); err == nil {
 		t.Error("expected an error verifying a garbage state string")
 	}
 }
@@ -48,8 +48,8 @@ func TestStateSigner_Verify_RejectsWrongSecret(t *testing.T) {
 	signer1, _ := NewStateSigner(testSecret)
 	signer2, _ := NewStateSigner("a-different-test-secret-at-least-32-chars")
 
-	token, _ := signer1.Sign(uuid.New(), uuid.New())
-	if _, _, err := signer2.Verify(token); err == nil {
+	token, _ := signer1.Sign(uuid.New(), uuid.New(), "github")
+	if _, _, _, err := signer2.Verify(token); err == nil {
 		t.Error("expected verification to fail against a different signing secret")
 	}
 }
@@ -73,7 +73,7 @@ func TestStateSigner_Verify_RejectsExpiredState(t *testing.T) {
 		t.Fatalf("failed to craft test token: %v", err)
 	}
 
-	if _, _, err := s.Verify(signed); err == nil {
+	if _, _, _, err := s.Verify(signed); err == nil {
 		t.Error("expected verification to fail for an expired state token")
 	}
 }
@@ -94,7 +94,7 @@ func TestStateSigner_Verify_RejectsWrongPurpose(t *testing.T) {
 	signed, _ := token.SignedString([]byte(testSecret))
 
 	s, _ := NewStateSigner(testSecret)
-	if _, _, err := s.Verify(signed); err == nil {
+	if _, _, _, err := s.Verify(signed); err == nil {
 		t.Error("expected verification to reject a token with the wrong purpose claim")
 	}
 }
