@@ -78,9 +78,13 @@ func (n *Normalizer) CommitToSource(orgID string, commit *domain.CanonicalCommit
 		commit.Message, commit.AuthorName, commit.AuthorEmail,
 		commit.Branch, commit.Repository,
 	)
+	shortSHA := commit.SHA
+	if len(shortSHA) > 8 {
+		shortSHA = shortSHA[:8]
+	}
 	return &sources.AcquisitionRequest{
 		OrgID:       orgID,
-		Filename:    fmt.Sprintf("commit_%s.txt", commit.SHA[:8]),
+		Filename:    fmt.Sprintf("commit_%s.txt", shortSHA),
 		ContentType: "text/plain",
 		Size:        int64(len(content)),
 		Source:      providerName,
