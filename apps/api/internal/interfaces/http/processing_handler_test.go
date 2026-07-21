@@ -51,7 +51,10 @@ func (f *fakeDocRepoForProcessing) Update(context.Context, *entities.Document) e
 func (f *fakeDocRepoForProcessing) UpdateTags(context.Context, string, string, []string) error {
 	return nil
 }
-func (f *fakeDocRepoForProcessing) Delete(context.Context, string) error { return nil }
+func (f *fakeDocRepoForProcessing) Delete(_ context.Context, id string) error {
+	delete(f.docs, id)
+	return nil
+}
 
 type fakeJobRepoForProcessing struct {
 	byDoc map[string]*entities.ProcessingJob // docID -> job
