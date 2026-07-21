@@ -1,0 +1,13 @@
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - rules/brainers_alerts.yml
+
+scrape_configs:
+  - job_name: "brainers-api"
+    metrics_path: /api/v1/metrics
+    static_configs:
+      - targets: ["backend:8080"]

@@ -179,7 +179,51 @@ services:
       - backend
 
   # ----------------------------------------------------------------------------
-  # 6. Admin Debugging Tools (Disabled by default, enabled via --profile debug)
+  # 6. Local Monitoring Stack — the existing infra/monitoring/ Prometheus
+  # rules + Grafana dashboard are k8s-production-targeted and were never
+  # actually run anywhere. These give the same config a local home so metrics
+  # (apps/api/internal/observability/metrics) and the existing alert rules
+  # are visible in dev. Alert *delivery* (Slack/email) is still out of scope —
+  # no channel decided yet.
+  # ----------------------------------------------------------------------------
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: cb-prometheus
+    restart: always
+    mem_limit: 256m
+    volumes:
+      - ./infra/monitoring/prometheus/prometheus.dev.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infra/monitoring/prometheus/rules:/etc/prometheus/rules:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "9090:9090"
+    networks:
+      - cb-network
+    depends_on:
+      - backend
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: cb-grafana
+    restart: always
+    mem_limit: 256m
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: "Admin"
+    volumes:
+      - ./infra/monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards/data:ro
+      - ./infra/monitoring/grafana/provisioning:/etc/grafana/provisioning/dashboards:ro
+      - ./infra/monitoring/grafana/datasources:/etc/grafana/provisioning/datasources:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "3001:3000"
+    networks:
+      - cb-network
+    depends_on:
+      - prometheus
+
+  # ----------------------------------------------------------------------------
+  # 7. Admin Debugging Tools (Disabled by default, enabled via --profile debug)
   # ----------------------------------------------------------------------------
   adminer:
     image: adminer:4
@@ -209,6 +253,10 @@ volumes:
   redis_data:
     driver: local
   minio_data:
+    driver: local
+  prometheus_data:
+    driver: local
+  grafana_data:
     driver: local
 
 networks:
