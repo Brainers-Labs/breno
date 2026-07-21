@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"math"
@@ -145,6 +146,14 @@ func (e *SyncEngine) runSync(
 
 	caps := provider.Capabilities()
 
+	// OAuth access tokens (Microsoft Graph, Salesforce) commonly expire
+	// within the hour — long before this connector's next scheduled sync.
+	// A single refresh-and-retry per run handles that without burning the
+	// exponential-backoff budget on a request that cannot succeed until the
+	// token is refreshed, and without hammering the token endpoint if
+	// multiple object-type syncs hit the same expired credential.
+	refreshedThisRun := false
+
 	objectTypes := e.resolveObjectTypes(caps)
 	for _, objType := range objectTypes {
 		// GetCheckpoint returns a NON-nil zero-value struct alongside its
@@ -157,6 +166,21 @@ func (e *SyncEngine) runSync(
 		}
 
 		result, err := e.syncObjectWithRetry(ctx, job, provider, objType, cp)
+		if err != nil && errors.Is(err, domain.ErrCredentialExpired) && !refreshedThisRun {
+			refreshedThisRun = true
+			if refreshedCred, rerr := provider.RefreshCredentials(ctx, cred); rerr == nil && refreshedCred != nil {
+				cred = refreshedCred
+				if serr := e.repo.SaveCredential(ctx, cred); serr != nil {
+					e.log.Warn("refreshed credential could not be persisted — will need to re-refresh next run",
+						"connector_id", connector.ID, "error", serr)
+				}
+				if aerr := provider.Authenticate(ctx, cred); aerr == nil {
+					result, err = e.syncObjectWithRetry(ctx, job, provider, objType, cp)
+				}
+			} else {
+				e.log.Warn("credential refresh failed", "connector_id", connector.ID, "error", rerr)
+			}
+		}
 		if err != nil {
 			e.appendLog(ctx, job.ID, connector.ID, "error", fmt.Sprintf("[%s] sync failed: %v", objType, err))
 			job.ItemsFailed++
@@ -327,6 +351,12 @@ func (e *SyncEngine) syncObjectWithRetry(
 		result, err := e.dispatchObjectSync(ctx, provider, objectType, checkpoint)
 		if err == nil {
 			return result, nil
+		}
+		if errors.Is(err, domain.ErrCredentialExpired) {
+			// Not retryable by backoff — nothing changes about the request
+			// until the credential is refreshed. Return immediately so the
+			// caller's refresh-and-retry-once path in runSync can act on it.
+			return nil, err
 		}
 		lastErr = err
 		e.log.Warn("sync attempt failed, retrying",

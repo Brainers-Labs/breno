@@ -7,10 +7,12 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"time"
 
 	"company-brain/api/internal/connector/application"
 	"company-brain/api/internal/connector/domain"
+	connOAuth "company-brain/api/internal/connector/oauth"
 	"company-brain/api/internal/connector/webhooks"
 	"company-brain/api/internal/shared/types"
 	"github.com/go-chi/chi/v5"
@@ -24,6 +26,16 @@ type ConnectorHandler struct {
 	registry   *application.ConnectorRegistry
 	webhookCtl *webhooks.WebhookController
 	log        *slog.Logger
+
+	// oauth is optional — nil until SetOAuth is called (e.g. no OAuth apps
+	// configured in this deployment yet). Manual token/key entry keeps
+	// working independently of it.
+	oauth       *connOAuth.Registry
+	stateSigner *connOAuth.StateSigner
+	// webAppURL is where the browser gets redirected after an OAuth
+	// callback completes (success or failure) — the connectors settings
+	// page in the product, not an API response.
+	webAppURL string
 }
 
 // NewConnectorHandler constructs the connector HTTP handler.
@@ -41,6 +53,16 @@ func NewConnectorHandler(
 		webhookCtl: webhookCtl,
 		log:        log,
 	}
+}
+
+// SetOAuth wires the "Connect via <Provider>" login flow. Called from
+// bootstrap once the state signer (needs JWT_SECRET) and OAuth registry
+// (needs the deployment's public origin) exist; left unset in a deployment
+// with no client id/secret configured for any provider.
+func (h *ConnectorHandler) SetOAuth(registry *connOAuth.Registry, signer *connOAuth.StateSigner, webAppURL string) {
+	h.oauth = registry
+	h.stateSigner = signer
+	h.webAppURL = webAppURL
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -534,4 +556,150 @@ func (h *ConnectorHandler) SaveCredential(w http.ResponseWriter, r *http.Request
 	_ = h.repo.UpdateConnectorState(r.Context(), connectorID, domain.StateConnected)
 
 	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "message": "credentials saved successfully"})
+}
+
+// ─── OAuth: "Connect via <Provider>" ──────────────────────────────────────────
+
+// redirectToApp sends the browser back to the connectors settings page in
+// the product (not a JSON response — this whole flow is a browser
+// navigation, started by a link click and ending with a page load).
+func (h *ConnectorHandler) redirectToApp(w http.ResponseWriter, r *http.Request, query string) {
+	http.Redirect(w, r, h.webAppURL+"/admin/connectors?"+query, http.StatusFound)
+}
+
+// Authorize handles GET /api/v1/connectors/oauth/{provider}/authorize —
+// starts the login flow by redirecting to the provider's own consent
+// screen. The caller never sees or handles a token; that only ever touches
+// this server, in Callback below.
+func (h *ConnectorHandler) Authorize(w http.ResponseWriter, r *http.Request) {
+	if h.oauth == nil || h.stateSigner == nil {
+		writeError(w, http.StatusServiceUnavailable, "OAuth is not configured on this deployment")
+		return
+	}
+	reqCtx := types.FromContext(r.Context())
+	if reqCtx == nil || reqCtx.Identity == nil {
+		writeError(w, http.StatusUnauthorized, "unauthenticated request")
+		return
+	}
+	providerKey := chi.URLParam(r, "provider")
+	cfg, ok := h.oauth.Config(providerKey)
+	if !ok {
+		writeError(w, http.StatusServiceUnavailable, "OAuth is not configured for provider: "+providerKey)
+		return
+	}
+
+	state, err := h.stateSigner.Sign(reqCtx.Identity.OrganizationID, reqCtx.Identity.UserID)
+	if err != nil {
+		h.log.Error("failed to sign oauth state", "provider", providerKey, "error", err)
+		writeError(w, http.StatusInternalServerError, "failed to start authorization")
+		return
+	}
+
+	http.Redirect(w, r, cfg.AuthCodeURL(state), http.StatusFound)
+}
+
+// Callback handles GET /api/v1/connectors/oauth/{provider}/callback — the
+// provider redirects the browser here with a one-time code after the user
+// approves. Exchanges it for a real token server-side, proves that token
+// against the live provider via the same validateCredential path manual
+// entry uses, and only then creates/updates the connector as Connected.
+func (h *ConnectorHandler) Callback(w http.ResponseWriter, r *http.Request) {
+	providerKey := chi.URLParam(r, "provider")
+
+	if h.oauth == nil || h.stateSigner == nil {
+		h.redirectToApp(w, r, "oauth_error=not_configured")
+		return
+	}
+	if errParam := r.URL.Query().Get("error"); errParam != "" {
+		// The user declined consent, or the provider itself errored.
+		h.redirectToApp(w, r, "oauth_error="+url.QueryEscape(errParam))
+		return
+	}
+
+	orgID, _, err := h.stateSigner.Verify(r.URL.Query().Get("state"))
+	if err != nil {
+		h.log.Warn("oauth callback: invalid state", "provider", providerKey, "error", err)
+		h.redirectToApp(w, r, "oauth_error=invalid_state")
+		return
+	}
+
+	cfg, ok := h.oauth.Config(providerKey)
+	if !ok {
+		h.redirectToApp(w, r, "oauth_error=not_configured")
+		return
+	}
+
+	token, err := cfg.Exchange(r.Context(), r.URL.Query().Get("code"))
+	if err != nil {
+		h.log.Warn("oauth callback: code exchange failed", "provider", providerKey, "error", err)
+		h.redirectToApp(w, r, "oauth_error=exchange_failed")
+		return
+	}
+
+	provider, err := h.registry.Resolve(providerKey)
+	if err != nil {
+		h.redirectToApp(w, r, "oauth_error=unknown_provider")
+		return
+	}
+
+	payload := map[string]string{"token": token.AccessToken}
+	if token.RefreshToken != "" {
+		payload["refresh_token"] = token.RefreshToken
+	}
+	payloadBytes, _ := json.Marshal(payload)
+
+	// Reuse an existing connector for this org+provider rather than creating
+	// a duplicate row every time someone re-authorizes (e.g. to refresh
+	// scopes, or after manually disconnecting).
+	orgIDStr := orgID.String()
+	existing, _ := h.repo.ListConnectors(r.Context(), orgIDStr)
+	var connector *domain.Connector
+	for _, c := range existing {
+		if c.ProviderName == providerKey {
+			connector = c
+			break
+		}
+	}
+	now := time.Now()
+	if connector == nil {
+		connector = &domain.Connector{
+			ID:           uuid.NewString(),
+			OrgID:        orgIDStr,
+			Name:         provider.Manifest().DisplayName,
+			ProviderName: providerKey,
+			State:        domain.StateDisconnected,
+			SyncPolicy:   domain.SyncPolicyEveryHour,
+			Enabled:      true,
+			CreatedAt:    now,
+			UpdatedAt:    now,
+		}
+		if err := h.repo.CreateConnector(r.Context(), connector); err != nil {
+			h.log.Error("oauth callback: failed to create connector", "provider", providerKey, "error", err)
+			h.redirectToApp(w, r, "oauth_error=save_failed")
+			return
+		}
+	}
+
+	cred := &domain.ConnectorCredential{
+		ConnectorID:      connector.ID,
+		OrgID:            orgIDStr,
+		AuthType:         "oauth",
+		EncryptedPayload: payloadBytes,
+		CreatedAt:        now,
+		UpdatedAt:        now,
+	}
+	cfgRow, _ := h.repo.GetConfiguration(r.Context(), connector.ID)
+	if verr := h.validateCredential(r.Context(), providerKey, cred, cfgRow); verr != nil {
+		h.log.Warn("oauth callback: credential rejected by provider", "provider", providerKey, "error", verr)
+		h.redirectToApp(w, r, "oauth_error="+url.QueryEscape("credential rejected: "+verr.Error()))
+		return
+	}
+	if err := h.repo.SaveCredential(r.Context(), cred); err != nil {
+		h.log.Error("oauth callback: failed to save credential", "provider", providerKey, "error", err)
+		h.redirectToApp(w, r, "oauth_error=save_failed")
+		return
+	}
+	_ = h.repo.UpdateConnectorState(r.Context(), connector.ID, domain.StateConnected)
+
+	h.redirectToApp(w, r, "oauth_success="+providerKey)
 }

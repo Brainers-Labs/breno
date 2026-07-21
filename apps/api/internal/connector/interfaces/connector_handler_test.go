@@ -31,9 +31,10 @@ func withURLParam(r *http.Request, key, value string) *http.Request {
 // doesn't exercise return zero values rather than panicking, matching the
 // interfaces/http package's existing fake-repository convention.
 type fakeConnectorRepo struct {
-	connectors  map[string]*domain.Connector // id -> connector
-	deleted     map[string]bool
-	credDeleted map[string]bool
+	connectors       map[string]*domain.Connector // id -> connector
+	deleted          map[string]bool
+	credDeleted      map[string]bool
+	savedCredentials []*domain.ConnectorCredential
 }
 
 func newFakeConnectorRepo() *fakeConnectorRepo {
@@ -79,7 +80,8 @@ func (f *fakeConnectorRepo) DeleteConnector(_ context.Context, connectorID strin
 	delete(f.connectors, connectorID)
 	return nil
 }
-func (f *fakeConnectorRepo) SaveCredential(context.Context, *domain.ConnectorCredential) error {
+func (f *fakeConnectorRepo) SaveCredential(_ context.Context, c *domain.ConnectorCredential) error {
+	f.savedCredentials = append(f.savedCredentials, c)
 	return nil
 }
 func (f *fakeConnectorRepo) GetCredential(context.Context, string) (*domain.ConnectorCredential, error) {
