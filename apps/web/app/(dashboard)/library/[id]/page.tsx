@@ -19,6 +19,7 @@ import {
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
 import { CardNotebook } from '@/components/cards/card-notebook';
 import { CardReader } from '@/components/cards/card-reader';
+import { NoteEditor } from '@/components/cards/note-editor';
 import { CardChat } from '@/components/cards/card-chat';
 import { CardConnections } from '@/components/cards/card-connections';
 import { CardQuiz } from '@/components/cards/card-quiz';
@@ -41,6 +42,7 @@ interface DocumentDetail {
   thumbnail_url?: string;
   tags: string[];
   created_at: string;
+  content_editable?: boolean;
 }
 
 type Tab = 'notebook' | 'chat' | 'reader' | 'quiz' | 'connections' | 'graph';
@@ -272,7 +274,7 @@ export default function CardDetailPage() {
           <div>
             {tab === 'notebook' && <CardNotebook docId={docId} />}
             {tab === 'chat' && <CardChat docId={docId} />}
-            {tab === 'reader' && <CardReader docId={docId} />}
+            {tab === 'reader' && (doc.content_editable ? <NoteEditor docId={docId} /> : <CardReader docId={docId} />)}
             {tab === 'quiz' && <CardQuiz docId={docId} />}
             {tab === 'connections' && <CardConnections docId={docId} />}
             {tab === 'graph' && <CardGraph docId={docId} docTitle={doc.title} />}

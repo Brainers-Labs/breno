@@ -43,6 +43,11 @@ type DocumentResponse struct {
 	Tags         []string  `json:"tags"`
 	SourceURL    string    `json:"source_url,omitempty"`
 	ThumbnailURL string    `json:"thumbnail_url,omitempty"`
+	// ContentEditable is true for plain markdown/text-sourced documents —
+	// the ones the block editor can open (see contentEditable in the
+	// document handler). Read-only captures/uploads (PDF, DOCX, URL) don't
+	// show an editable Reader tab.
+	ContentEditable bool `json:"content_editable"`
 }
 
 // DeleteResponse confirms soft-delete operations

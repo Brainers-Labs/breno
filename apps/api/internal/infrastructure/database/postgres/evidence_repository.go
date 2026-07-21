@@ -80,3 +80,28 @@ func (r *EvidenceRepositoryImpl) Delete(ctx context.Context, id string) error {
 	}
 	return nil
 }
+
+func (r *EvidenceRepositoryImpl) GetContentByDocument(ctx context.Context, docID string) (string, *string, error) {
+	var extractedText string
+	var contentJSON *string
+	err := r.client.Pool.QueryRow(ctx, sql.EvidenceGetContentByDoc, docID).Scan(&extractedText, &contentJSON)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", nil, appErrors.ErrNotFound
+		}
+		return "", nil, fmt.Errorf("query evidence content failed: %w", err)
+	}
+	return extractedText, contentJSON, nil
+}
+
+func (r *EvidenceRepositoryImpl) UpdateContent(ctx context.Context, docID string, extractedText string, contentJSON string) error {
+	var id string
+	err := r.client.Pool.QueryRow(ctx, sql.EvidenceUpdateContent, docID, extractedText, contentJSON).Scan(&id)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return appErrors.ErrNotFound
+		}
+		return fmt.Errorf("failed to update evidence content: %w", err)
+	}
+	return nil
+}

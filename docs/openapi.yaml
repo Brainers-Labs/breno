@@ -391,6 +391,37 @@ paths:
       summary: AI analysis for a document
       responses:
         "200": { description: Analysis }
+  /documents/{id}/content:
+    get:
+      tags: [documents]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Block editor content (notes only, 403 for read-only documents)"
+      responses:
+        "200":
+          description: Saved block JSON and plain-text fallback
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DocumentContent" }
+        "403": { description: This document's content is not editable }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [documents]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Save block editor content (notes only, 403 for read-only documents)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [plain_text]
+              properties:
+                plain_text: { type: string }
+                content_json: {}
+      responses:
+        "200": { description: Saved }
+        "403": { description: This document's content is not editable }
+        "404": { $ref: "#/components/responses/NotFound" }
 
   /quiz/due:
     get:
@@ -760,6 +791,15 @@ components:
         content_hash: { type: string }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
+        content_editable:
+          type: boolean
+          description: "True for plain markdown/text-sourced documents the block editor can open"
+    DocumentContent:
+      type: object
+      properties:
+        document_id: { type: string, format: uuid }
+        plain_text: { type: string }
+        content_json: {}
     AskRequest:
       type: object
       required: [question]

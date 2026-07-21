@@ -900,6 +900,9 @@ func Run() {
 				r.Get("/cards", documentHandler.ListCards)
 				r.Get("/{id}", documentHandler.GetDocument)
 				r.Get("/{id}/text", documentHandler.GetText)
+				// Block editor (Phase 2): load/save for note-like documents only.
+				r.Get("/{id}/content", documentHandler.GetContent)
+				r.Patch("/{id}/content", documentHandler.UpdateContent)
 				r.Patch("/{id}/tags", documentHandler.UpdateTags)
 				r.Get("/{id}/status", documentHandler.GetDocumentStatus)
 				r.Get("/{id}/analysis", processingHandler.GetDocumentAnalysis)

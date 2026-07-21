@@ -3,9 +3,11 @@ package http
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -16,12 +18,30 @@ import (
 	"company-brain/api/internal/domain/entities"
 	"company-brain/api/internal/domain/repositories"
 	"company-brain/api/internal/metering"
+	appErrors "company-brain/api/internal/shared/errors"
 	"company-brain/api/internal/shared/pagination"
 	"company-brain/api/internal/shared/response"
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 )
 
 const maxUploadMemory = 10 << 20 // 10 MB
+
+// noteExtensions are the storage-path extensions eligible for the block
+// editor: manually created notes, individually uploaded .md/.txt files, and
+// bulk-imported files all land here.
+var noteExtensions = map[string]bool{".md": true, ".markdown": true, ".txt": true}
+
+// contentEditable reports whether a document's content can be edited with
+// the block editor. Scoped to plain markdown/text-sourced documents only —
+// PDFs, DOCX, and URL captures stay read-only, since editing someone else's
+// captured content would silently diverge from its source.
+func contentEditable(doc *entities.Document) bool {
+	if doc.SourceURL != nil && *doc.SourceURL != "" {
+		return false
+	}
+	return noteExtensions[strings.ToLower(filepath.Ext(doc.StoragePath))]
+}
 
 type DocumentHandler struct {
 	ingestionSvc *services.DocumentIngestionService
@@ -138,14 +158,15 @@ func (h *DocumentHandler) GetDocument(w http.ResponseWriter, r *http.Request) {
 	}
 
 	resp := dto.DocumentResponse{
-		ID:          doc.ID,
-		OrgID:       doc.OrgID,
-		Title:       doc.Title,
-		Status:      doc.Status,
-		ContentHash: doc.ContentHash,
-		CreatedAt:   doc.CreatedAt,
-		UpdatedAt:   doc.UpdatedAt,
-		Tags:        doc.Tags,
+		ID:              doc.ID,
+		OrgID:           doc.OrgID,
+		Title:           doc.Title,
+		Status:          doc.Status,
+		ContentHash:     doc.ContentHash,
+		CreatedAt:       doc.CreatedAt,
+		UpdatedAt:       doc.UpdatedAt,
+		Tags:            doc.Tags,
+		ContentEditable: contentEditable(doc),
 	}
 	if doc.SourceURL != nil {
 		resp.SourceURL = *doc.SourceURL
@@ -195,6 +216,123 @@ func (h *DocumentHandler) GetText(w http.ResponseWriter, r *http.Request) {
 	}
 
 	response.JSON(w, http.StatusOK, map[string]interface{}{"document_id": id, "text": sb.String()}, nil)
+}
+
+// GetContent handles GET /api/v1/documents/{id}/content — the block
+// editor's load path. Distinct from GetText: this returns the saved block
+// JSON (when present) alongside the plain-text fallback so the editor can
+// parse markdown into blocks the first time a note is opened. 403s for
+// documents the block editor doesn't apply to (see contentEditable).
+func (h *DocumentHandler) GetContent(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	id := chi.URLParam(r, "id")
+
+	orgID, ok := orgFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing tenant identity", nil)
+		return
+	}
+
+	doc, err := h.docRepo.GetByIDForOrg(ctx, id, orgID)
+	if err != nil {
+		response.Error(w, http.StatusNotFound, "NOT_FOUND", "document not found", nil)
+		return
+	}
+	if !contentEditable(doc) {
+		response.Error(w, http.StatusForbidden, "NOT_EDITABLE", "this item's content is not editable", nil)
+		return
+	}
+
+	if h.evidenceRepo == nil {
+		response.JSON(w, http.StatusOK, map[string]interface{}{"document_id": id, "plain_text": "", "content_json": nil}, nil)
+		return
+	}
+
+	plainText, contentJSON, err := h.evidenceRepo.GetContentByDocument(ctx, id)
+	if err != nil {
+		if errors.Is(err, appErrors.ErrNotFound) {
+			response.JSON(w, http.StatusOK, map[string]interface{}{"document_id": id, "plain_text": "", "content_json": nil}, nil)
+			return
+		}
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to load document content", nil)
+		return
+	}
+
+	var rawJSON json.RawMessage
+	if contentJSON != nil {
+		rawJSON = json.RawMessage(*contentJSON)
+	}
+	response.JSON(w, http.StatusOK, map[string]interface{}{
+		"document_id":  id,
+		"plain_text":   plainText,
+		"content_json": rawJSON,
+	}, nil)
+}
+
+// UpdateContent handles PATCH /api/v1/documents/{id}/content — the block
+// editor's save path. Saving re-queues AI processing so embeddings, tags,
+// and the summary catch up to the edit; the pipeline reruns against the
+// same evidence row and is safe to repeat (entities/relations are cleared
+// and rebuilt per document, embeddings upsert by chunk index) — skipped
+// entirely for a blank note so clearing content doesn't queue a doomed run.
+func (h *DocumentHandler) UpdateContent(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	id := chi.URLParam(r, "id")
+
+	orgID, ok := orgFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing tenant identity", nil)
+		return
+	}
+
+	doc, err := h.docRepo.GetByIDForOrg(ctx, id, orgID)
+	if err != nil {
+		response.Error(w, http.StatusNotFound, "NOT_FOUND", "document not found", nil)
+		return
+	}
+	if !contentEditable(doc) {
+		response.Error(w, http.StatusForbidden, "NOT_EDITABLE", "this item's content is not editable", nil)
+		return
+	}
+
+	var req struct {
+		PlainText   string          `json:"plain_text"`
+		ContentJSON json.RawMessage `json:"content_json"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_BODY", "unable to parse request JSON", nil)
+		return
+	}
+	if h.evidenceRepo == nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "content storage unavailable", nil)
+		return
+	}
+
+	contentJSON := "null"
+	if len(req.ContentJSON) > 0 {
+		contentJSON = string(req.ContentJSON)
+	}
+	if err := h.evidenceRepo.UpdateContent(ctx, id, req.PlainText, contentJSON); err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to save content", nil)
+		return
+	}
+
+	if strings.TrimSpace(req.PlainText) != "" && h.jobRepo != nil {
+		now := time.Now()
+		job := &entities.ProcessingJob{
+			ID:        uuid.New().String(),
+			DocID:     id,
+			OrgID:     orgID,
+			Status:    "queued",
+			CreatedAt: now,
+			UpdatedAt: now,
+		}
+		if err := h.jobRepo.Create(ctx, job); err != nil {
+			h.log.Warn("failed to queue reprocessing after content edit", "doc_id", id, "error", err)
+		}
+	}
+
+	response.JSON(w, http.StatusOK, map[string]interface{}{"id": id, "updated_at": time.Now()}, nil)
 }
 
 // UpdateTags handles PATCH /api/v1/documents/{id}/tags.

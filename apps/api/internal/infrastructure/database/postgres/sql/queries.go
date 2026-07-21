@@ -101,6 +101,28 @@ const (
 		SET deleted_at = $1
 		WHERE id = $2 AND deleted_at IS NULL;
 	`
+	// EvidenceGetContentByDoc / EvidenceUpdateContent target the oldest
+	// evidence row for a document — the block editor's note content. Notes
+	// have exactly one evidence row in practice; "oldest" is a deliberate,
+	// stable choice if that ever isn't true.
+	EvidenceGetContentByDoc = `
+		SELECT extracted_text, content_json
+		FROM evidence
+		WHERE doc_id = $1 AND deleted_at IS NULL
+		ORDER BY created_at ASC
+		LIMIT 1;
+	`
+	EvidenceUpdateContent = `
+		UPDATE evidence
+		SET extracted_text = $2, content_json = $3::jsonb, updated_at = now()
+		WHERE id = (
+			SELECT id FROM evidence
+			WHERE doc_id = $1 AND deleted_at IS NULL
+			ORDER BY created_at ASC
+			LIMIT 1
+		)
+		RETURNING id;
+	`
 
 	// System Configuration queries
 	ConfigSet = `

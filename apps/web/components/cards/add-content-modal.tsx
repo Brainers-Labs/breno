@@ -16,6 +16,12 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { useCreateBlockNote } from '@blocknote/react';
+import { BlockNoteView } from '@blocknote/mantine';
+import type { BlockNoteEditor } from '@blocknote/core';
+import '@blocknote/mantine/style.css';
+import { useTheme } from '@/components/providers/theme-provider';
+import { lightTheme, darkTheme } from '@/components/cards/note-editor';
 
 type ContentType = 'youtube' | 'podcast' | 'wikipedia' | 'pdf' | 'article' | null;
 type Mode = 'url' | 'note' | 'bulk';
@@ -78,7 +84,7 @@ export function AddContentModal() {
   const [depthMenuOpen, setDepthMenuOpen] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [noteTitle, setNoteTitle] = useState('');
-  const [noteBody, setNoteBody] = useState('');
+  const [noteHasContent, setNoteHasContent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -86,13 +92,16 @@ export function AddContentModal() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const bulkInputRef = useRef<HTMLInputElement>(null);
   const depthMenuRef = useRef<HTMLDivElement>(null);
+  const noteEditorRef = useRef<BlockNoteEditor | null>(null);
 
   const reset = () => {
     setMode('url');
     setUrl('');
     setDepth(defaultDepth());
     setNoteTitle('');
-    setNoteBody('');
+    setNoteHasContent(false);
+    // NoteComposer unmounts with the modal (JSX-conditional on mode/open), so
+    // the next note starts from a fresh editor — nothing to clear here.
     setMessage(null);
   };
 
@@ -200,8 +209,10 @@ export function AddContentModal() {
   };
 
   const submitNote = async () => {
+    const editor = noteEditorRef.current;
+    const noteBody = editor ? editor.blocksToMarkdownLossy(editor.document).trim() : '';
     const title = noteTitle.trim() || 'Untitled note';
-    if (!noteBody.trim() && !noteTitle.trim()) return;
+    if (!noteBody && !noteTitle.trim()) return;
     const blob = new Blob([`# ${title}\n\n${noteBody}`], { type: 'text/markdown' });
     await submitFile(new File([blob], `${title}.md`, { type: 'text/markdown' }));
   };
@@ -368,12 +379,9 @@ export function AddContentModal() {
               placeholder="Note title"
               className="w-full bg-transparent text-base font-semibold outline-none text-ink-1000 dark:text-paper-0 placeholder:text-ink-500 border-b border-ink-150 dark:border-ink-700 pb-2"
             />
-            <textarea
-              value={noteBody}
-              onChange={(e) => setNoteBody(e.target.value)}
-              placeholder="Start writing…"
-              rows={8}
-              className="w-full bg-transparent text-sm outline-none text-ink-1000 dark:text-paper-0 placeholder:text-ink-500 resize-none"
+            <NoteComposer
+              onReady={(editor) => { noteEditorRef.current = editor; }}
+              onContentChange={setNoteHasContent}
             />
           </div>
         )}
@@ -445,7 +453,7 @@ export function AddContentModal() {
             </div>
             <button
               onClick={handleCreate}
-              disabled={submitting || (mode === 'url' ? !url.trim() : !noteBody.trim() && !noteTitle.trim())}
+              disabled={submitting || (mode === 'url' ? !url.trim() : !noteHasContent && !noteTitle.trim())}
               className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 text-sm font-bold disabled:opacity-40 hover:opacity-90 transition"
             >
               {submitting ? <Loader2 size={14} className="animate-spin" /> : <Link2 size={14} />} Create
@@ -456,4 +464,34 @@ export function AddContentModal() {
     </div>
   );
 }
+// NoteComposer hosts the block editor for a NEW note. It has no docId yet —
+// there's nothing to autosave to — so it just hands the live editor instance
+// up to the parent via onReady, which reads its content at submit time and
+// funnels it through the existing markdown-blob upload path.
+function NoteComposer({
+  onReady,
+  onContentChange,
+}: {
+  onReady: (editor: BlockNoteEditor) => void;
+  onContentChange: (hasContent: boolean) => void;
+}) {
+  const { theme } = useTheme();
+  const editor = useCreateBlockNote();
+
+  useEffect(() => {
+    onReady(editor);
+    const unsubscribe = editor.onChange(() => {
+      onContentChange(editor.blocksToMarkdownLossy(editor.document).trim().length > 0);
+    });
+    return unsubscribe;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editor]);
+
+  return (
+    <div className="min-h-[180px] text-sm">
+      <BlockNoteView editor={editor} theme={theme === 'dark' ? darkTheme : lightTheme} />
+    </div>
+  );
+}
+
 export default AddContentModal;

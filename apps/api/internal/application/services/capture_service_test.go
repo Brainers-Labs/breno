@@ -70,6 +70,12 @@ func (m *mockEvRepo) ListByDocument(ctx context.Context, docID string) ([]*entit
 	return nil, nil
 }
 func (m *mockEvRepo) Delete(ctx context.Context, id string) error { return nil }
+func (m *mockEvRepo) GetContentByDocument(ctx context.Context, docID string) (string, *string, error) {
+	return "", nil, nil
+}
+func (m *mockEvRepo) UpdateContent(ctx context.Context, docID string, extractedText string, contentJSON string) error {
+	return nil
+}
 
 type mockJobRepo struct {
 	jobs []*entities.ProcessingJob
