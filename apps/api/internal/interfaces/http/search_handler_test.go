@@ -1,0 +1,159 @@
+package http
+
+import (
+	"bytes"
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"company-brain/api/internal/application/search"
+	domain "company-brain/api/internal/domain/search"
+	"company-brain/api/internal/metering"
+	"github.com/google/uuid"
+)
+
+func newTestSearchHandler() *SearchHandler {
+	return NewSearchHandler(nil, nil, search.NewQueryAnalyzer(), nil, metering.NewService(nil))
+}
+
+type fakeFlagsAlwaysOn struct{}
+
+func (fakeFlagsAlwaysOn) IsEnabled(ctx context.Context, orgID, flagKey string) bool { return true }
+
+func TestSearchHandler_Ask_InvalidJSONBody(t *testing.T) {
+	h := newTestSearchHandler()
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/search/ask", bytes.NewBufferString("{not json"))
+	rec := httptest.NewRecorder()
+
+	h.Ask(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("expected 400 for malformed JSON, got %d", rec.Code)
+	}
+}
+
+func TestSearchHandler_Ask_RequiresIdentity(t *testing.T) {
+	h := newTestSearchHandler()
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/search/ask", bytes.NewBufferString(`{"question":"hi"}`))
+	rec := httptest.NewRecorder()
+
+	h.Ask(rec, req)
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("expected 401 without identity, got %d", rec.Code)
+	}
+}
+
+func TestSearchHandler_AskStream_RequiresIdentity(t *testing.T) {
+	h := newTestSearchHandler()
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/search/ask/stream?question=hi", nil)
+	rec := httptest.NewRecorder()
+
+	h.AskStream(rec, req)
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("expected 401 without identity, got %d", rec.Code)
+	}
+}
+
+func TestSearchHandler_AskStream_FeatureDisabledWithoutFlags(t *testing.T) {
+	h := newTestSearchHandler() // flags unset -> IsEnabled treated as false
+	req := withIdentity(httptest.NewRequest(http.MethodGet, "/api/v1/search/ask/stream?question=hi", nil), uuid.New())
+	rec := httptest.NewRecorder()
+
+	h.AskStream(rec, req)
+
+	if rec.Code != http.StatusForbidden {
+		t.Errorf("expected 403 when the streaming_answers flag isn't wired/enabled, got %d", rec.Code)
+	}
+}
+
+func TestSearchHandler_AskStream_MissingQuestion(t *testing.T) {
+	h := newTestSearchHandler()
+	h.SetFlags(fakeFlagsAlwaysOn{})
+	req := withIdentity(httptest.NewRequest(http.MethodGet, "/api/v1/search/ask/stream", nil), uuid.New())
+	rec := httptest.NewRecorder()
+
+	h.AskStream(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("expected 400 for a missing question, got %d", rec.Code)
+	}
+}
+
+func TestSearchHandler_Query_InvalidJSONBody(t *testing.T) {
+	h := newTestSearchHandler()
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/search/query", bytes.NewBufferString("{not json"))
+	rec := httptest.NewRecorder()
+
+	h.Query(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("expected 400 for malformed JSON, got %d", rec.Code)
+	}
+}
+
+func TestSearchHandler_Query_RequiresIdentity(t *testing.T) {
+	h := newTestSearchHandler()
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/search/query", bytes.NewBufferString(`{"query":"hi"}`))
+	rec := httptest.NewRecorder()
+
+	h.Query(rec, req)
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("expected 401 without identity, got %d", rec.Code)
+	}
+}
+
+func TestSearchHandler_Feedback_InvalidJSONBody(t *testing.T) {
+	h := newTestSearchHandler()
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/search/feedback", bytes.NewBufferString("{not json"))
+	rec := httptest.NewRecorder()
+
+	h.Feedback(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("expected 400 for malformed JSON, got %d", rec.Code)
+	}
+}
+
+func TestSearchHandler_Feedback_RequiresIdentity(t *testing.T) {
+	h := newTestSearchHandler()
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/search/feedback", bytes.NewBufferString(`{}`))
+	rec := httptest.NewRecorder()
+
+	h.Feedback(rec, req)
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("expected 401 without identity, got %d", rec.Code)
+	}
+}
+
+func TestSearchHandler_History_RequiresIdentity(t *testing.T) {
+	h := newTestSearchHandler()
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/search/history", nil)
+	rec := httptest.NewRecorder()
+
+	h.History(rec, req)
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("expected 401 without identity, got %d", rec.Code)
+	}
+}
+
+func TestBuildAnswerData_SuggestionsUseTopRetrievedEntityWhenPresent(t *testing.T) {
+	entry := &domain.SearchHistoryEntry{Answer: "x", RetrievedEntities: []string{"Acme Corp"}}
+	data := buildAnswerData(entry, nil)
+	if len(data.Suggestions) == 0 || data.Suggestions[0] != "Who owns Acme Corp?" {
+		t.Errorf("expected entity-aware suggestions, got %v", data.Suggestions)
+	}
+}
+
+func TestBuildAnswerData_SuggestionsFallBackWithoutEntities(t *testing.T) {
+	entry := &domain.SearchHistoryEntry{Answer: "x"}
+	data := buildAnswerData(entry, nil)
+	if len(data.Suggestions) == 0 || data.Suggestions[0] == "" {
+		t.Error("expected non-empty fallback suggestions")
+	}
+}
