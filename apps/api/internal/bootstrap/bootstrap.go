@@ -76,6 +76,7 @@ import (
 	"company-brain/api/internal/trust"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Run boots up the API gateway server
@@ -640,14 +641,14 @@ func Run() {
 		defer ticker.Stop()
 
 		// Run immediately on boot to seed the postgres cache
-		_ = twinSvc.CacheGDSRun(context.Background(), uuid.MustParse("00000000-0000-0000-0000-000000000001"))
+		cacheGDSForAllOrgs(context.Background(), container.PG.Pool, twinSvc, log)
 
 		for {
 			select {
 			case <-workerCtx.Done():
 				return
 			case <-ticker.C:
-				_ = twinSvc.CacheGDSRun(context.Background(), uuid.MustParse("00000000-0000-0000-0000-000000000001"))
+				cacheGDSForAllOrgs(context.Background(), container.PG.Pool, twinSvc, log)
 			}
 		}
 	}()
@@ -1111,6 +1112,41 @@ func Run() {
 		log.Error("Server shutdown error", slog.Any("error", err))
 	} else {
 		log.Info("All active connections complete. Server stopped cleanly.")
+	}
+}
+
+// cacheGDSForAllOrgs runs the nightly graph-algorithms cache warm for every
+// organization, not just one hardcoded ID — the previous version only ever
+// warmed org 00000000-0000-0000-0000-000000000001, leaving every other org's
+// /graph/gds/metrics permanently cold. Sequential and low-frequency (daily),
+// so no concurrency limiting is needed even as the org count grows.
+func cacheGDSForAllOrgs(ctx context.Context, pool *pgxpool.Pool, twinSvc *appGraph.TwinService, log *slog.Logger) {
+	rows, err := pool.Query(ctx, `SELECT id FROM organizations`)
+	if err != nil {
+		log.Error("GDS cache: failed to list organizations", slog.Any("error", err))
+		return
+	}
+	defer rows.Close()
+
+	var orgIDs []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			log.Error("GDS cache: failed to scan organization id", slog.Any("error", err))
+			continue
+		}
+		orgIDs = append(orgIDs, id)
+	}
+
+	for _, id := range orgIDs {
+		orgUUID, err := uuid.Parse(id)
+		if err != nil {
+			log.Error("GDS cache: invalid organization id", slog.String("org_id", id), slog.Any("error", err))
+			continue
+		}
+		if err := twinSvc.CacheGDSRun(ctx, orgUUID); err != nil {
+			log.Warn("GDS cache: run failed for organization", slog.String("org_id", id), slog.Any("error", err))
+		}
 	}
 }
 

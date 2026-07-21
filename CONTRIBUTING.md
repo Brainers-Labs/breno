@@ -40,3 +40,20 @@ Before submitting a branch merge, ensure:
 4.  Docker Compose containers spin up and database handshakes run.
 5.  Unit tests exist and maintain a minimum code coverage of **70%**.
 6.  The localized user flow smoke test passes.
+
+### A note on running the Go test suite locally
+
+`go test ./...` **silently skips** the four most safety-critical tests in the
+suite — tenant isolation (RLS), GDPR export/erasure, and outbox exactly-once
+delivery — unless `TEST_PG_DSN` is set to a real Postgres connection string.
+A skip is not a failure, so a bare local run reports a clean "ok" even though
+those tests never executed. Before trusting a local run of anything touching
+tenancy, compliance, or event delivery, run it with the DSN set:
+
+```bash
+TEST_PG_DSN=postgres://postgres:postgres@localhost:5432/company_brain_test go test ./...
+```
+
+CI always sets this (see `.github/workflows/ci.yml`), so nothing ships
+unverified — but a local "all green" without the DSN is a weaker claim than
+it looks like.
