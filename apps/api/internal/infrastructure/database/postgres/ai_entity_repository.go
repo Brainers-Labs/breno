@@ -24,7 +24,13 @@ const (
 		       confidence_score, source_text, chunk_id, metadata::text, created_at
 		FROM ai_entities WHERE job_id = $1 ORDER BY created_at ASC;
 	`
-	aiEntityDeleteByDoc = `DELETE FROM ai_entities WHERE doc_id = $1;`
+	aiEntityDeleteByDoc   = `DELETE FROM ai_entities WHERE doc_id = $1;`
+	aiEntityCountsForDocs = `
+		SELECT doc_id, COUNT(*)
+		FROM ai_entities
+		WHERE doc_id = ANY($1)
+		GROUP BY doc_id;
+	`
 )
 
 type AIEntityRepositoryImpl struct {
@@ -67,6 +73,29 @@ func (r *AIEntityRepositoryImpl) ListByJob(ctx context.Context, jobID string) ([
 func (r *AIEntityRepositoryImpl) DeleteByDocument(ctx context.Context, docID string) error {
 	_, err := r.client.Pool.Exec(ctx, aiEntityDeleteByDoc, docID)
 	return err
+}
+
+func (r *AIEntityRepositoryImpl) CountsForDocs(ctx context.Context, docIDs []string) (map[string]int, error) {
+	out := make(map[string]int, len(docIDs))
+	if len(docIDs) == 0 {
+		return out, nil
+	}
+
+	rows, err := r.client.Pool.Query(ctx, aiEntityCountsForDocs, docIDs)
+	if err != nil {
+		return nil, fmt.Errorf("failed to fetch entity counts: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var docID string
+		var count int
+		if err := rows.Scan(&docID, &count); err != nil {
+			return nil, fmt.Errorf("failed to scan entity count: %w", err)
+		}
+		out[docID] = count
+	}
+	return out, rows.Err()
 }
 
 func scanEntities(rows interface {

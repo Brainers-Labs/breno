@@ -16,4 +16,9 @@ type EvidenceRepository interface {
 	// UpdateContent overwrites the oldest evidence row's extracted text and
 	// block JSON for a document — the block editor's save path.
 	UpdateContent(ctx context.Context, docID string, extractedText string, contentJSON string) error
+	// WordCountsForDocs returns docID → word count for the given documents,
+	// read from the extraction-time metadata JSON — batched the same way
+	// SummariesForDocs is, so a card list asking per card would issue a
+	// query per tile.
+	WordCountsForDocs(ctx context.Context, docIDs []string) (map[string]int, error)
 }

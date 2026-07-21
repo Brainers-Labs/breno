@@ -66,6 +66,9 @@ func (f *fakeEvidenceRepoForContent) UpdateContent(_ context.Context, docID, pla
 	f.saved.docID, f.saved.plainText, f.saved.contentJSON = docID, plainText, contentJSON
 	return nil
 }
+func (f *fakeEvidenceRepoForContent) WordCountsForDocs(context.Context, []string) (map[string]int, error) {
+	return map[string]int{}, nil
+}
 
 func TestDocumentHandler_GetContent_RejectsNonEditableDocument(t *testing.T) {
 	orgID := uuid.New()

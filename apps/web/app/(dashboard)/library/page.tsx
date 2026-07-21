@@ -1,10 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
-import { Loader2, Plus, FileWarning, Globe, Link2, PenLine, BookOpen, FileText } from 'lucide-react';
+import { Loader2, Plus, FileWarning, Globe, Link2, PenLine, BookOpen, FileText, LayoutGrid, List, ArrowUpDown, Clock } from 'lucide-react';
 import { splitBrief, bodyLines, sourceLabel } from '@/lib/card-brief';
 
 interface Card {
@@ -15,7 +15,32 @@ interface Card {
   source_url?: string;
   thumbnail_url?: string;
   created_at: string;
+  updated_at?: string;
+  word_count?: number;
+  connection_count?: number;
   tags?: string[];
+}
+
+type ViewMode = 'grid' | 'list';
+type SortKey = 'created' | 'updated' | 'connections' | 'title';
+
+const VIEW_KEY = 'arvix-library-view';
+const SORT_KEY = 'arvix-library-sort';
+
+const SORT_OPTIONS: { value: SortKey; label: string }[] = [
+  { value: 'created', label: 'Date created' },
+  { value: 'updated', label: 'Last updated' },
+  { value: 'connections', label: 'Most connected' },
+  { value: 'title', label: 'Title A–Z' },
+];
+
+// A rough, honest estimate — real reading speed varies, but ~200wpm is the
+// standard rule of thumb — rather than pretending to more precision than a
+// word count can give.
+function readTime(words?: number): string {
+  if (!words || words <= 0) return '';
+  const minutes = Math.max(1, Math.round(words / 200));
+  return `${minutes} min read`;
 }
 
 // The first tile of the most-recent group — one click into each quick-add
@@ -46,8 +71,32 @@ function dayLabel(iso: string): string {
 export default function CardsPage() {
   const [cards, setCards] = useState<Card[]>([]);
   const [state, setState] = useState<'loading' | 'error' | 'ready'>('loading');
+  const [view, setView] = useState<ViewMode>('grid');
+  const [sortKey, setSortKey] = useState<SortKey>('created');
+  const [sortMenuOpen, setSortMenuOpen] = useState(false);
+  const sortMenuRef = useRef<HTMLDivElement>(null);
   const searchParams = useSearchParams();
   const query = (searchParams.get('q') ?? '').trim().toLowerCase();
+
+  useEffect(() => {
+    const storedView = localStorage.getItem(VIEW_KEY);
+    if (storedView === 'grid' || storedView === 'list') setView(storedView);
+    const storedSort = localStorage.getItem(SORT_KEY);
+    if (storedSort === 'created' || storedSort === 'updated' || storedSort === 'connections' || storedSort === 'title') {
+      setSortKey(storedSort);
+    }
+  }, []);
+
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      if (sortMenuRef.current && !sortMenuRef.current.contains(e.target as Node)) setSortMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onClick);
+    return () => document.removeEventListener('mousedown', onClick);
+  }, []);
+
+  const updateView = (v: ViewMode) => { setView(v); localStorage.setItem(VIEW_KEY, v); };
+  const updateSort = (s: SortKey) => { setSortKey(s); localStorage.setItem(SORT_KEY, s); setSortMenuOpen(false); };
 
   const load = useCallback(() => {
     fetch('/api/documents/cards?limit=60')
@@ -76,13 +125,31 @@ export default function CardsPage() {
       })
     : cards;
 
-  // Cards are grouped by the day they were saved, so a growing brain reads as
-  // a timeline rather than an undifferentiated wall.
-  const groups = visibleCards.reduce<Record<string, Card[]>>((acc, c) => {
-    const k = dayLabel(c.created_at);
-    (acc[k] ||= []).push(c);
-    return acc;
-  }, {});
+  const sortedCards = [...visibleCards].sort((a, b) => {
+    switch (sortKey) {
+      case 'updated':
+        return new Date(b.updated_at ?? b.created_at).getTime() - new Date(a.updated_at ?? a.created_at).getTime();
+      case 'connections':
+        return (b.connection_count ?? 0) - (a.connection_count ?? 0);
+      case 'title':
+        return a.title.localeCompare(b.title);
+      case 'created':
+      default:
+        return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+    }
+  });
+
+  // Day-grouping is the default "newest first" timeline reading; any other
+  // sort axis is a deliberate reordering, so it gets a flat list instead —
+  // grouping by day would fight a sort the user just asked for.
+  const groupByDay = sortKey === 'created' && !query;
+  const groups = groupByDay
+    ? sortedCards.reduce<Record<string, Card[]>>((acc, c) => {
+        const k = dayLabel(c.created_at);
+        (acc[k] ||= []).push(c);
+        return acc;
+      }, {})
+    : { '': sortedCards };
   const groupEntries = Object.entries(groups);
 
   return (
@@ -93,12 +160,55 @@ export default function CardsPage() {
             <h2 className="text-2xl font-bold tracking-tight text-ink-1000 dark:text-paper-0">Library</h2>
             <p className="text-sm text-ink-500 mt-1">Everything you have saved, newest first.</p>
           </div>
-          <button
-            onClick={() => openAddContent()}
-            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 text-sm font-semibold hover:opacity-90 transition"
-          >
-            <Plus size={16} /> Add
-          </button>
+          <div className="flex items-center gap-2">
+            <div className="relative" ref={sortMenuRef}>
+              <button
+                onClick={() => setSortMenuOpen(v => !v)}
+                className="flex items-center gap-1.5 h-9 px-3 rounded-lg border border-ink-150 dark:border-ink-700 text-xs font-semibold text-ink-700 dark:text-ink-150 hover:border-ink-500 transition"
+              >
+                <ArrowUpDown size={13} /> {SORT_OPTIONS.find(o => o.value === sortKey)?.label}
+              </button>
+              {sortMenuOpen && (
+                <div className="absolute right-0 top-10 w-44 bg-paper-0 dark:bg-ink-900 border border-ink-150 dark:border-ink-700 rounded-xl shadow-lg py-1.5 z-modal">
+                  {SORT_OPTIONS.map(opt => (
+                    <button
+                      key={opt.value}
+                      onClick={() => updateSort(opt.value)}
+                      className={`block w-full text-left px-3.5 py-2 text-xs font-semibold transition ${
+                        sortKey === opt.value ? 'text-ink-1000 dark:text-paper-0' : 'text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="flex items-center rounded-lg border border-ink-150 dark:border-ink-700 overflow-hidden">
+              <button
+                onClick={() => updateView('grid')}
+                aria-label="Grid view"
+                aria-pressed={view === 'grid'}
+                className={`h-9 w-9 flex items-center justify-center transition ${view === 'grid' ? 'bg-ink-075 dark:bg-ink-700 text-ink-1000 dark:text-paper-0' : 'text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700'}`}
+              >
+                <LayoutGrid size={14} />
+              </button>
+              <button
+                onClick={() => updateView('list')}
+                aria-label="List view"
+                aria-pressed={view === 'list'}
+                className={`h-9 w-9 flex items-center justify-center border-l border-ink-150 dark:border-ink-700 transition ${view === 'list' ? 'bg-ink-075 dark:bg-ink-700 text-ink-1000 dark:text-paper-0' : 'text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700'}`}
+              >
+                <List size={14} />
+              </button>
+            </div>
+            <button
+              onClick={() => openAddContent()}
+              className="flex items-center gap-2 px-4 py-2 rounded-lg bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 text-sm font-semibold hover:opacity-90 transition"
+            >
+              <Plus size={16} /> Add
+            </button>
+          </div>
         </div>
 
         {state === 'loading' && (
@@ -138,10 +248,10 @@ export default function CardsPage() {
         )}
 
         {state === 'ready' && groupEntries.map(([day, items], groupIdx) => (
-          <section key={day} className="space-y-4">
-            <h3 className="text-xs font-bold uppercase tracking-widest text-ink-500">{day}</h3>
-            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-              {groupIdx === 0 && !query && (
+          <section key={day || 'all'} className="space-y-4">
+            {groupByDay && <h3 className="text-xs font-bold uppercase tracking-widest text-ink-500">{day}</h3>}
+            <div className={view === 'grid' ? 'grid gap-5 sm:grid-cols-2 lg:grid-cols-3' : 'flex flex-col gap-3'}>
+              {groupIdx === 0 && !query && view === 'grid' && (
                 <div className="grid grid-cols-2 rounded-xl border border-ink-150 dark:border-ink-700 overflow-hidden">
                   {QUICK_ADD.map(({ label, type, icon: Icon }) => (
                     <button
@@ -162,6 +272,41 @@ export default function CardsPage() {
                 const lines = bodyLines(body);
                 const src = sourceLabel(card.source_url);
                 const title = headline || card.title;
+                const minutes = readTime(card.word_count);
+
+                if (view === 'list') {
+                  return (
+                    <Link
+                      key={card.id}
+                      href={`/library/${card.id}`}
+                      className="group flex items-center gap-4 rounded-xl border border-ink-150 dark:border-ink-700 bg-paper-0 dark:bg-ink-900 px-4 py-3 hover:border-ink-500 dark:hover:border-ink-500 transition"
+                    >
+                      {card.thumbnail_url && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={card.thumbnail_url}
+                          alt=""
+                          loading="lazy"
+                          className="h-12 w-16 rounded-lg object-cover bg-ink-075 dark:bg-ink-700 shrink-0"
+                          onError={e => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
+                        />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <p title={title} className="font-semibold leading-snug text-ink-1000 dark:text-paper-0 truncate">
+                          {title}
+                        </p>
+                        <p className="text-xs text-ink-500 truncate">
+                          {lines[0] ?? (card.status === 'completed' ? 'No summary yet.' : 'Still being read…')}
+                        </p>
+                      </div>
+                      <div className="hidden sm:flex items-center gap-3 shrink-0 text-[11px] font-semibold text-ink-500">
+                        {src && <span className="inline-flex items-center gap-1"><Globe size={11} /> {src}</span>}
+                        {minutes && <span className="inline-flex items-center gap-1"><Clock size={11} /> {minutes}</span>}
+                      </div>
+                    </Link>
+                  );
+                }
+
                 return (
                   <Link
                     key={card.id}
@@ -201,9 +346,10 @@ export default function CardsPage() {
                         </p>
                       )}
 
-                      {src && (
-                        <span className="mt-1 inline-flex items-center gap-1.5 text-[10px] font-bold tracking-wider text-ink-500">
-                          <Globe size={11} /> {src}
+                      {(src || minutes) && (
+                        <span className="mt-1 flex items-center gap-3 text-[10px] font-bold tracking-wider text-ink-500">
+                          {src && <span className="inline-flex items-center gap-1.5"><Globe size={11} /> {src}</span>}
+                          {minutes && <span className="inline-flex items-center gap-1.5"><Clock size={11} /> {minutes}</span>}
                         </span>
                       )}
 

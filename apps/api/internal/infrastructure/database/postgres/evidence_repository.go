@@ -105,3 +105,26 @@ func (r *EvidenceRepositoryImpl) UpdateContent(ctx context.Context, docID string
 	}
 	return nil
 }
+
+func (r *EvidenceRepositoryImpl) WordCountsForDocs(ctx context.Context, docIDs []string) (map[string]int, error) {
+	out := make(map[string]int, len(docIDs))
+	if len(docIDs) == 0 {
+		return out, nil
+	}
+
+	rows, err := r.client.Pool.Query(ctx, sql.EvidenceWordCountsForDocs, docIDs)
+	if err != nil {
+		return nil, fmt.Errorf("failed to fetch word counts: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var docID string
+		var words int
+		if err := rows.Scan(&docID, &words); err != nil {
+			return nil, fmt.Errorf("failed to scan word count: %w", err)
+		}
+		out[docID] = words
+	}
+	return out, rows.Err()
+}

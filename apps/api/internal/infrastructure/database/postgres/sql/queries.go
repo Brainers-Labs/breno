@@ -123,6 +123,12 @@ const (
 		)
 		RETURNING id;
 	`
+	EvidenceWordCountsForDocs = `
+		SELECT DISTINCT ON (doc_id) doc_id, COALESCE((metadata->>'words')::int, 0)
+		FROM evidence
+		WHERE doc_id = ANY($1) AND deleted_at IS NULL
+		ORDER BY doc_id, created_at ASC;
+	`
 
 	// System Configuration queries
 	ConfigSet = `

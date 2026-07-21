@@ -76,6 +76,9 @@ func (m *mockEvRepo) GetContentByDocument(ctx context.Context, docID string) (st
 func (m *mockEvRepo) UpdateContent(ctx context.Context, docID string, extractedText string, contentJSON string) error {
 	return nil
 }
+func (m *mockEvRepo) WordCountsForDocs(ctx context.Context, docIDs []string) (map[string]int, error) {
+	return map[string]int{}, nil
+}
 
 type mockJobRepo struct {
 	jobs []*entities.ProcessingJob

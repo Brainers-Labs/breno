@@ -114,6 +114,9 @@ func (fakeEntityRepoForProcessing) ListByJob(context.Context, string) ([]*entiti
 	return nil, nil
 }
 func (fakeEntityRepoForProcessing) DeleteByDocument(context.Context, string) error { return nil }
+func (fakeEntityRepoForProcessing) CountsForDocs(context.Context, []string) (map[string]int, error) {
+	return map[string]int{}, nil
+}
 
 type fakeRelationRepoForProcessing struct{}
 

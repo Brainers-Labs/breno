@@ -49,6 +49,7 @@ type DocumentHandler struct {
 	jobRepo      repositories.ProcessingJobRepository
 	analysisRepo repositories.AIAnalysisResultRepository // optional — card summaries
 	evidenceRepo repositories.EvidenceRepository         // optional — the Reader tab's full text
+	entityRepo   repositories.AIEntityRepository         // optional — the Library card list's connection-count sort
 	spaces       *spaces.Service                         // optional — ADR-010 space visibility on reads
 	meterSvc     *metering.Service
 	log          *slog.Logger
@@ -61,6 +62,13 @@ func (h *DocumentHandler) SetSpaces(s *spaces.Service) { h.spaces = s }
 // render, just without their brief.
 func (h *DocumentHandler) SetAnalysisRepo(r repositories.AIAnalysisResultRepository) {
 	h.analysisRepo = r
+}
+
+// SetEntityRepo supplies each card's extracted-entity count for the Library
+// list's connection-count sort. Without it cards still render, just without
+// that sort axis (word_count/updated_at/title sorting is unaffected).
+func (h *DocumentHandler) SetEntityRepo(r repositories.AIEntityRepository) {
+	h.entityRepo = r
 }
 
 // SetEvidenceRepo supplies the extracted text the Reader tab renders.
@@ -394,14 +402,17 @@ func (h *DocumentHandler) readableDocs(ctx context.Context, r *http.Request, org
 // CardResponse is one card on the personal home: the saved thing, as something
 // to look at rather than a row in a file table.
 type CardResponse struct {
-	ID           string    `json:"id"`
-	Title        string    `json:"title"`
-	Status       string    `json:"status"`
-	Summary      string    `json:"summary,omitempty"`
-	SourceURL    string    `json:"source_url,omitempty"`
-	ThumbnailURL string    `json:"thumbnail_url,omitempty"`
-	CreatedAt    time.Time `json:"created_at"`
-	Tags         []string  `json:"tags"`
+	ID              string    `json:"id"`
+	Title           string    `json:"title"`
+	Status          string    `json:"status"`
+	Summary         string    `json:"summary,omitempty"`
+	SourceURL       string    `json:"source_url,omitempty"`
+	ThumbnailURL    string    `json:"thumbnail_url,omitempty"`
+	CreatedAt       time.Time `json:"created_at"`
+	UpdatedAt       time.Time `json:"updated_at"`
+	WordCount       int       `json:"word_count,omitempty"`
+	ConnectionCount int       `json:"connection_count,omitempty"`
+	Tags            []string  `json:"tags"`
 }
 
 // ListCards handles GET /api/v1/documents/cards.
@@ -445,6 +456,34 @@ func (h *DocumentHandler) ListCards(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	wordCounts := map[string]int{}
+	if h.evidenceRepo != nil && len(docs) > 0 {
+		ids := make([]string, 0, len(docs))
+		for _, d := range docs {
+			ids = append(ids, d.ID)
+		}
+		// A card without a read-time estimate is still a card — same
+		// degrade-gracefully shape as the summary lookup above.
+		if found, werr := h.evidenceRepo.WordCountsForDocs(ctx, ids); werr == nil {
+			wordCounts = found
+		} else {
+			h.log.Warn("could not load card word counts", "error", werr)
+		}
+	}
+
+	connectionCounts := map[string]int{}
+	if h.entityRepo != nil && len(docs) > 0 {
+		ids := make([]string, 0, len(docs))
+		for _, d := range docs {
+			ids = append(ids, d.ID)
+		}
+		if found, cerr := h.entityRepo.CountsForDocs(ctx, ids); cerr == nil {
+			connectionCounts = found
+		} else {
+			h.log.Warn("could not load card connection counts", "error", cerr)
+		}
+	}
+
 	cards := make([]CardResponse, 0, len(docs))
 	for _, d := range docs {
 		tags := d.Tags
@@ -452,12 +491,15 @@ func (h *DocumentHandler) ListCards(w http.ResponseWriter, r *http.Request) {
 			tags = []string{}
 		}
 		c := CardResponse{
-			ID:        d.ID,
-			Title:     d.Title,
-			Status:    d.Status,
-			Summary:   summaries[d.ID],
-			CreatedAt: d.CreatedAt,
-			Tags:      tags,
+			ID:              d.ID,
+			Title:           d.Title,
+			Status:          d.Status,
+			Summary:         summaries[d.ID],
+			CreatedAt:       d.CreatedAt,
+			UpdatedAt:       d.UpdatedAt,
+			WordCount:       wordCounts[d.ID],
+			ConnectionCount: connectionCounts[d.ID],
+			Tags:            tags,
 		}
 		if d.SourceURL != nil {
 			c.SourceURL = *d.SourceURL

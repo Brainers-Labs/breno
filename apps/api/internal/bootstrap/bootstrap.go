@@ -353,6 +353,7 @@ func Run() {
 	documentHandler.SetSpaces(spacesSvc)
 	documentHandler.SetAnalysisRepo(repos.AIAnalysisRepo)
 	documentHandler.SetEvidenceRepo(repos.EvRepo)
+	documentHandler.SetEntityRepo(repos.AIEntityRepo)
 	spacesHandler := dochttp.NewSpacesHandler(spacesSvc)
 
 	// Knowledge pruning (P8): daily sweep + on-demand admin endpoint.
