@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Search, Sparkles, Network, FileText, Keyboard, Command, LayoutGrid, Download } from "lucide-react";
+import { Search, Sparkles, Network, FileText, Keyboard, Command, LayoutGrid, Download, Video, Bot } from "lucide-react";
 import Link from "next/link";
 import { getStoredUser } from "@/lib/auth";
 
@@ -40,6 +40,8 @@ export const CommandPalette: React.FC = () => {
     ? [
         { label: "Go to Library", href: "/library", icon: LayoutGrid },
         { label: "Add content", href: "/capture", icon: FileText },
+        { label: "Meetings", href: "/meetings", icon: Video },
+        { label: "Agents", href: "/agents", icon: Bot },
         { label: "Explore Knowledge Map", href: "/graph", icon: Network },
         { label: "Ask AI Assistant", href: "/assistant", icon: Sparkles },
         { label: "Portability", href: "/knowledge", icon: Download },

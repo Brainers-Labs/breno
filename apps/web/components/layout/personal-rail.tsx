@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LogoMark } from "@/components/brand/Logo";
-import { BookOpenCheck, Download, LayoutGrid, Network, Plus, Settings, Sparkles, User } from "lucide-react";
+import { Bot, BookOpenCheck, Download, LayoutGrid, Network, Plus, Settings, Sparkles, User, Video } from "lucide-react";
 
 export interface PersonalRailProps {
   visible: boolean;
@@ -12,6 +12,8 @@ export interface PersonalRailProps {
 const TOP_ITEMS = [
   { label: "Library", href: "/library", icon: LayoutGrid },
   { label: "AI Assistant", href: "/assistant", icon: Sparkles },
+  { label: "Meetings", href: "/meetings", icon: Video },
+  { label: "Agents", href: "/agents", icon: Bot },
   { label: "Knowledge Map", href: "/graph", icon: Network },
   { label: "Review", href: "/review", icon: BookOpenCheck },
 ];
