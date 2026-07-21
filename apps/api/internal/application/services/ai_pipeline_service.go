@@ -314,6 +314,14 @@ func (s *AIPipelineService) runPipeline(ctx context.Context, job *entities.Proce
 	// ── STAGE 14: Persist analysis result summary ─────────────────────────────
 	overallConfidence := confidence.Aggregate(chunkScores)
 	combinedSummary := s.briefFromSummaries(ctx, doc.Title, summaries, depth)
+
+	// ── STAGE 14b: Auto-tag ──────────────────────────────────────────────────
+	// One cheap call per document off the brief just computed. Only fills a
+	// blank slate: a user who tagged at capture time curated their library
+	// deliberately, and the machine does not edit their filing system.
+	// Non-fatal like every presentation stage — extraction that succeeded is
+	// never thrown away over a tagging blip.
+	s.autoTagDocument(ctx, job.OrgID, docID, doc.Tags, doc.Title, combinedSummary, normalized)
 	rawOutputJSON, _ := json.Marshal(map[string]interface{}{
 		"entity_count":       len(allEntities),
 		"relationship_count": len(allRelationships),
