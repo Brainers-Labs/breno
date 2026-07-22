@@ -10,6 +10,7 @@ import { CommandPalette } from "../navigation/command-palette";
 import { AddContentModal } from "../cards/add-content-modal";
 import { SettingsModal } from "./settings-modal";
 import { CreateOrgModal } from "./create-org-modal";
+import { OnboardingTour } from "./onboarding-tour";
 import { getStoredUser } from "@/lib/auth";
 
 export interface DashboardLayoutProps {
@@ -41,6 +42,11 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ title, childre
     <div className="flex h-screen w-screen overflow-hidden bg-background dark:bg-space text-slate-800 dark:text-slate-200 font-sans">
       {/* Global ⌘K / Ctrl+K search palette stub */}
       <CommandPalette />
+
+      {/* Post-registration feature tour — both editions, content differs by
+          account_type. Gates itself on user.onboarding_completed, so this is
+          safe to always mount. */}
+      <OnboardingTour />
 
       {/* Personal-edition Add Content modal — mirrors the rail/topbar swap:
           org accounts don't get it, they use Capture as a full page. */}

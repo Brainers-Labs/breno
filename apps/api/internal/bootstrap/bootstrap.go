@@ -919,6 +919,7 @@ func Run() {
 			r.Use(authMiddleware.Authenticate)
 			r.Get("/me", adminHandler.GetMe)
 			r.Put("/me", adminHandler.UpdateMe)
+			r.Post("/me/onboarding-complete", adminHandler.CompleteOnboarding)
 		})
 
 		// Memory Engine

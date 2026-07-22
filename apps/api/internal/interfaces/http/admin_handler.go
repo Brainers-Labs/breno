@@ -89,6 +89,21 @@ func (h *AdminHandler) UpdateMe(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, http.StatusOK, user, nil)
 }
 
+// CompleteOnboarding marks the caller's own post-registration tour as seen.
+// Available to any authenticated user, same as GetMe/UpdateMe.
+func (h *AdminHandler) CompleteOnboarding(w http.ResponseWriter, r *http.Request) {
+	reqCtx := types.FromContext(r.Context())
+	if reqCtx == nil || reqCtx.Identity == nil {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Unauthenticated request context", nil)
+		return
+	}
+	if err := h.userSvc.CompleteOnboarding(r.Context(), reqCtx.Identity.UserID); err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "could not update onboarding status", nil)
+		return
+	}
+	response.JSON(w, http.StatusOK, map[string]bool{"onboarding_completed": true}, nil)
+}
+
 func (h *AdminHandler) ListUsers(w http.ResponseWriter, r *http.Request) {
 	reqCtx := types.FromContext(r.Context())
 	if reqCtx == nil || reqCtx.Identity == nil {

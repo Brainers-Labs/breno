@@ -81,14 +81,29 @@ func (s *AuthService) issueSession(ctx context.Context, userID, orgID uuid.UUID,
 	accountType, plan := s.orgEdition(ctx, orgID)
 
 	return &LoginResult{
-		AccessToken:  accessToken,
-		RefreshToken: refreshToken,
-		UserID:       userID,
-		OrgID:        orgID,
-		Role:         role,
-		AccountType:  accountType,
-		Plan:         plan,
+		AccessToken:         accessToken,
+		RefreshToken:        refreshToken,
+		UserID:              userID,
+		OrgID:               orgID,
+		Role:                role,
+		AccountType:         accountType,
+		Plan:                plan,
+		OnboardingCompleted: s.onboardingCompleted(ctx, userID),
 	}, nil
+}
+
+// onboardingCompleted reports whether this user has ever finished the
+// post-registration feature tour. A read failure defaults to "completed"
+// (fail open, same direction as every other permissive default in this
+// service) so a transient DB hiccup can never re-trap an existing user in
+// the tour on every login.
+func (s *AuthService) onboardingCompleted(ctx context.Context, userID uuid.UUID) bool {
+	var completed bool
+	if err := s.pg.Pool.QueryRow(ctx,
+		`SELECT onboarding_completed_at IS NOT NULL FROM users WHERE id = $1`, userID).Scan(&completed); err != nil {
+		return true
+	}
+	return completed
 }
 
 // orgEdition reads an org's edition and plan.
@@ -151,6 +166,10 @@ type LoginResult struct {
 	Role         string    `json:"role"`
 	AccountType  string    `json:"account_type"`
 	Plan         string    `json:"plan"`
+	// OnboardingCompleted gates the post-registration feature tour — false
+	// (including for a brand-new registration, where the column is unset)
+	// means the frontend should show it.
+	OnboardingCompleted bool `json:"onboarding_completed"`
 }
 
 // ErrEmailTaken is returned by Register when the email already exists.
@@ -344,13 +363,14 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken, device, browser
 	accountType, plan := s.orgEdition(ctx, orgID)
 
 	return &LoginResult{
-		AccessToken:  accessToken,
-		RefreshToken: newRefreshToken,
-		UserID:       userID,
-		OrgID:        orgID,
-		Role:         role,
-		AccountType:  accountType,
-		Plan:         plan,
+		AccessToken:         accessToken,
+		RefreshToken:        newRefreshToken,
+		UserID:              userID,
+		OrgID:               orgID,
+		Role:                role,
+		AccountType:         accountType,
+		Plan:                plan,
+		OnboardingCompleted: s.onboardingCompleted(ctx, userID),
 	}, nil
 }
 
@@ -475,15 +495,16 @@ func NewUserService(pg *postgres.Client, hasher *security.PasswordHasher) *UserS
 }
 
 type UserDTO struct {
-	ID          uuid.UUID  `json:"id"`
-	Email       string     `json:"email"`
-	Name        string     `json:"name"`
-	Role        string     `json:"role"`
-	Status      string     `json:"status"`
-	LastLogin   *time.Time `json:"last_login,omitempty"`
-	LoginCount  int        `json:"login_count"`
-	AccountType string     `json:"account_type"`
-	Plan        string     `json:"plan"`
+	ID                  uuid.UUID  `json:"id"`
+	Email               string     `json:"email"`
+	Name                string     `json:"name"`
+	Role                string     `json:"role"`
+	Status              string     `json:"status"`
+	LastLogin           *time.Time `json:"last_login,omitempty"`
+	LoginCount          int        `json:"login_count"`
+	AccountType         string     `json:"account_type"`
+	Plan                string     `json:"plan"`
+	OnboardingCompleted bool       `json:"onboarding_completed"`
 }
 
 func (s *UserService) InviteUser(ctx context.Context, email, name, role string, orgID uuid.UUID, actorID uuid.UUID) (*UserDTO, error) {
@@ -578,16 +599,26 @@ func (s *UserService) DeleteUser(ctx context.Context, userID, orgID uuid.UUID, a
 func (s *UserService) GetUser(ctx context.Context, userID, orgID uuid.UUID) (*UserDTO, error) {
 	var u UserDTO
 	err := s.pg.Pool.QueryRow(ctx, `
-		SELECT u.id, u.email, u.name, om.role, u.status, u.last_login, u.login_count, o.account_type, o.plan
+		SELECT u.id, u.email, u.name, om.role, u.status, u.last_login, u.login_count, o.account_type, o.plan,
+		       u.onboarding_completed_at IS NOT NULL
 		FROM users u
 		JOIN organization_members om ON om.user_id = u.id
 		JOIN organizations o ON o.id = om.org_id
 		WHERE u.id = $1 AND om.org_id = $2 AND u.deleted_at IS NULL AND om.deleted_at IS NULL`,
-		userID, orgID).Scan(&u.ID, &u.Email, &u.Name, &u.Role, &u.Status, &u.LastLogin, &u.LoginCount, &u.AccountType, &u.Plan)
+		userID, orgID).Scan(&u.ID, &u.Email, &u.Name, &u.Role, &u.Status, &u.LastLogin, &u.LoginCount, &u.AccountType, &u.Plan, &u.OnboardingCompleted)
 	if err != nil {
 		return nil, err
 	}
 	return &u, nil
+}
+
+// CompleteOnboarding marks the post-registration feature tour as seen, so it
+// never shows again for this user (any device, any session) once dismissed
+// or finished.
+func (s *UserService) CompleteOnboarding(ctx context.Context, userID uuid.UUID) error {
+	_, err := s.pg.Pool.Exec(ctx,
+		`UPDATE users SET onboarding_completed_at = NOW() WHERE id = $1 AND onboarding_completed_at IS NULL`, userID)
+	return err
 }
 
 // UpdateProfile lets a user edit their own display name. Scoped to (user, org)

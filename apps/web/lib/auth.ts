@@ -14,6 +14,8 @@ export interface AuthUser {
   role: string;
   account_type?: string;
   plan?: string;
+  // Gates the post-registration feature tour — undefined/false shows it.
+  onboarding_completed?: boolean;
 }
 
 export function getStoredUser(): AuthUser | null {
