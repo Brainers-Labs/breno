@@ -16,6 +16,9 @@ export interface AuthUser {
   plan?: string;
   // Gates the post-registration feature tour — undefined/false shows it.
   onboarding_completed?: boolean;
+  // Gates the separate library-item (card detail page) tour — independent
+  // of onboarding_completed.
+  card_tour_completed?: boolean;
 }
 
 export function getStoredUser(): AuthUser | null {

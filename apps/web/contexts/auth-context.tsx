@@ -118,6 +118,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       account_type: sessionData.user?.account_type || sessionData.account_type || 'organization',
       plan: sessionData.user?.plan || sessionData.plan || 'basic',
       onboarding_completed: sessionData.user?.onboarding_completed ?? sessionData.onboarding_completed ?? false,
+      card_tour_completed: sessionData.user?.card_tour_completed ?? sessionData.card_tour_completed ?? false,
     };
     storeUser(authUser);
     startTransition(() => setUser(authUser));
@@ -184,6 +185,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       account_type: sessionData.account_type || prev?.account_type || 'organization',
       plan: sessionData.plan || prev?.plan || 'basic',
       onboarding_completed: sessionData.onboarding_completed ?? prev?.onboarding_completed ?? false,
+      card_tour_completed: sessionData.card_tour_completed ?? prev?.card_tour_completed ?? false,
     };
     storeUser(authUser);
     startTransition(() => setUser(authUser));

@@ -104,6 +104,21 @@ func (h *AdminHandler) CompleteOnboarding(w http.ResponseWriter, r *http.Request
 	response.JSON(w, http.StatusOK, map[string]bool{"onboarding_completed": true}, nil)
 }
 
+// CompleteCardTour marks the caller's own library-item (card detail page)
+// tour as seen — independent of CompleteOnboarding.
+func (h *AdminHandler) CompleteCardTour(w http.ResponseWriter, r *http.Request) {
+	reqCtx := types.FromContext(r.Context())
+	if reqCtx == nil || reqCtx.Identity == nil {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Unauthenticated request context", nil)
+		return
+	}
+	if err := h.userSvc.CompleteCardTour(r.Context(), reqCtx.Identity.UserID); err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "could not update card tour status", nil)
+		return
+	}
+	response.JSON(w, http.StatusOK, map[string]bool{"card_tour_completed": true}, nil)
+}
+
 func (h *AdminHandler) ListUsers(w http.ResponseWriter, r *http.Request) {
 	reqCtx := types.FromContext(r.Context())
 	if reqCtx == nil || reqCtx.Identity == nil {

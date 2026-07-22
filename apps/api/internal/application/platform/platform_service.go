@@ -79,6 +79,7 @@ func (s *AuthService) issueSession(ctx context.Context, userID, orgID uuid.UUID,
 	_, _ = s.pg.Pool.Exec(ctx, "UPDATE users SET last_login = NOW(), login_count = login_count + 1 WHERE id = $1", userID)
 
 	accountType, plan := s.orgEdition(ctx, orgID)
+	onboardingCompleted, cardTourCompleted := s.tourFlags(ctx, userID)
 
 	return &LoginResult{
 		AccessToken:         accessToken,
@@ -88,22 +89,24 @@ func (s *AuthService) issueSession(ctx context.Context, userID, orgID uuid.UUID,
 		Role:                role,
 		AccountType:         accountType,
 		Plan:                plan,
-		OnboardingCompleted: s.onboardingCompleted(ctx, userID),
+		OnboardingCompleted: onboardingCompleted,
+		CardTourCompleted:   cardTourCompleted,
 	}, nil
 }
 
-// onboardingCompleted reports whether this user has ever finished the
-// post-registration feature tour. A read failure defaults to "completed"
-// (fail open, same direction as every other permissive default in this
-// service) so a transient DB hiccup can never re-trap an existing user in
-// the tour on every login.
-func (s *AuthService) onboardingCompleted(ctx context.Context, userID uuid.UUID) bool {
-	var completed bool
+// tourFlags reports whether this user has ever finished each of the two
+// independent onboarding tours (the post-registration dashboard tour, and
+// the separate library-item/card detail tour). A read failure defaults both
+// to "completed" (fail open, same direction as every other permissive
+// default in this service) so a transient DB hiccup can never re-trap an
+// existing user in either tour on every login.
+func (s *AuthService) tourFlags(ctx context.Context, userID uuid.UUID) (onboarding bool, cardTour bool) {
 	if err := s.pg.Pool.QueryRow(ctx,
-		`SELECT onboarding_completed_at IS NOT NULL FROM users WHERE id = $1`, userID).Scan(&completed); err != nil {
-		return true
+		`SELECT onboarding_completed_at IS NOT NULL, card_tour_completed_at IS NOT NULL FROM users WHERE id = $1`,
+		userID).Scan(&onboarding, &cardTour); err != nil {
+		return true, true
 	}
-	return completed
+	return onboarding, cardTour
 }
 
 // orgEdition reads an org's edition and plan.
@@ -170,6 +173,10 @@ type LoginResult struct {
 	// (including for a brand-new registration, where the column is unset)
 	// means the frontend should show it.
 	OnboardingCompleted bool `json:"onboarding_completed"`
+	// CardTourCompleted gates the separate library-item (card detail page)
+	// tour — independent of OnboardingCompleted, so finishing one never
+	// skips the other.
+	CardTourCompleted bool `json:"card_tour_completed"`
 }
 
 // ErrEmailTaken is returned by Register when the email already exists.
@@ -361,6 +368,7 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken, device, browser
 	// refresh would blank the client's sirmx_edition cookie and disable the
 	// edition gate.
 	accountType, plan := s.orgEdition(ctx, orgID)
+	onboardingCompleted, cardTourCompleted := s.tourFlags(ctx, userID)
 
 	return &LoginResult{
 		AccessToken:         accessToken,
@@ -370,7 +378,8 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken, device, browser
 		Role:                role,
 		AccountType:         accountType,
 		Plan:                plan,
-		OnboardingCompleted: s.onboardingCompleted(ctx, userID),
+		OnboardingCompleted: onboardingCompleted,
+		CardTourCompleted:   cardTourCompleted,
 	}, nil
 }
 
@@ -505,6 +514,7 @@ type UserDTO struct {
 	AccountType         string     `json:"account_type"`
 	Plan                string     `json:"plan"`
 	OnboardingCompleted bool       `json:"onboarding_completed"`
+	CardTourCompleted   bool       `json:"card_tour_completed"`
 }
 
 func (s *UserService) InviteUser(ctx context.Context, email, name, role string, orgID uuid.UUID, actorID uuid.UUID) (*UserDTO, error) {
@@ -600,12 +610,12 @@ func (s *UserService) GetUser(ctx context.Context, userID, orgID uuid.UUID) (*Us
 	var u UserDTO
 	err := s.pg.Pool.QueryRow(ctx, `
 		SELECT u.id, u.email, u.name, om.role, u.status, u.last_login, u.login_count, o.account_type, o.plan,
-		       u.onboarding_completed_at IS NOT NULL
+		       u.onboarding_completed_at IS NOT NULL, u.card_tour_completed_at IS NOT NULL
 		FROM users u
 		JOIN organization_members om ON om.user_id = u.id
 		JOIN organizations o ON o.id = om.org_id
 		WHERE u.id = $1 AND om.org_id = $2 AND u.deleted_at IS NULL AND om.deleted_at IS NULL`,
-		userID, orgID).Scan(&u.ID, &u.Email, &u.Name, &u.Role, &u.Status, &u.LastLogin, &u.LoginCount, &u.AccountType, &u.Plan, &u.OnboardingCompleted)
+		userID, orgID).Scan(&u.ID, &u.Email, &u.Name, &u.Role, &u.Status, &u.LastLogin, &u.LoginCount, &u.AccountType, &u.Plan, &u.OnboardingCompleted, &u.CardTourCompleted)
 	if err != nil {
 		return nil, err
 	}
@@ -618,6 +628,15 @@ func (s *UserService) GetUser(ctx context.Context, userID, orgID uuid.UUID) (*Us
 func (s *UserService) CompleteOnboarding(ctx context.Context, userID uuid.UUID) error {
 	_, err := s.pg.Pool.Exec(ctx,
 		`UPDATE users SET onboarding_completed_at = NOW() WHERE id = $1 AND onboarding_completed_at IS NULL`, userID)
+	return err
+}
+
+// CompleteCardTour marks the separate library-item (card detail page) tour
+// as seen — independent of CompleteOnboarding, so finishing one never marks
+// the other done.
+func (s *UserService) CompleteCardTour(ctx context.Context, userID uuid.UUID) error {
+	_, err := s.pg.Pool.Exec(ctx,
+		`UPDATE users SET card_tour_completed_at = NOW() WHERE id = $1 AND card_tour_completed_at IS NULL`, userID)
 	return err
 }
 

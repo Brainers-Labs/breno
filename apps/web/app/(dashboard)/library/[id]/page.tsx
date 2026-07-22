@@ -22,6 +22,7 @@ import { CardNotebook } from '@/components/cards/card-notebook';
 import { CardChat } from '@/components/cards/card-chat';
 import { CardConnections } from '@/components/cards/card-connections';
 import { CardQuiz } from '@/components/cards/card-quiz';
+import { CardTour } from '@/components/cards/card-tour';
 import { sourceLabel } from '@/lib/card-brief';
 
 const CardGraph = dynamic(() => import('@/components/cards/card-graph'), {
@@ -169,6 +170,7 @@ export default function CardDetailPage() {
 
   return (
     <DashboardLayout title="Library">
+      <CardTour />
       <div className={`mx-auto space-y-5 transition-all ${splitView ? 'max-w-6xl' : 'max-w-4xl'}`} style={{ fontSize: `${fontScale}%` }}>
         {/* Breadcrumb + header controls */}
         <div className="flex items-center justify-between gap-4">
@@ -188,6 +190,7 @@ export default function CardDetailPage() {
               <button
                 onClick={() => setFontMenuOpen(v => !v)}
                 aria-label="Font size"
+                data-tour="card-font-size"
                 className="h-8 w-8 flex items-center justify-center rounded-full text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 transition"
               >
                 <Type size={15} />
@@ -208,6 +211,7 @@ export default function CardDetailPage() {
               <button
                 onClick={() => setSplitView(v => !v)}
                 aria-pressed={splitView}
+                data-tour="card-split-view"
                 className={`flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold transition ${
                   splitView
                     ? 'bg-ink-075 dark:bg-ink-700 text-ink-1000 dark:text-paper-0'
@@ -220,12 +224,14 @@ export default function CardDetailPage() {
             <button
               onClick={shareItem}
               title="Create a public link — no login required to view"
+              data-tour="card-share"
               className="flex items-center gap-1.5 h-9 px-3.5 rounded-lg border border-ink-150 dark:border-ink-700 text-ink-700 dark:text-ink-150 text-sm font-semibold hover:border-ink-500 transition"
             >
               <Share2 size={14} /> Share
             </button>
             <button
               onClick={copyLink}
+              data-tour="card-copy-link"
               className="flex items-center gap-1.5 h-9 px-3.5 rounded-lg bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 text-sm font-semibold hover:opacity-90 transition"
             >
               {copied ? <Check size={14} /> : <Link2 size={14} />} {copied ? 'Copied' : 'Copy link'}
@@ -252,7 +258,7 @@ export default function CardDetailPage() {
                 <Globe size={12} /> {src}
               </span>
             )}
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5" data-tour="card-tags">
               {doc.tags.map(t => (
                 <span key={t} className="group inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-ink-150 dark:border-ink-700 text-[11px] font-semibold text-ink-700 dark:text-ink-150">
                   {t}
@@ -280,6 +286,7 @@ export default function CardDetailPage() {
             <button
               key={id}
               onClick={() => { setTab(id); if (id === 'chat') setSplitView(false); }}
+              data-tour={`card-tab-${id}`}
               className={`relative px-3 py-2.5 text-sm font-semibold whitespace-nowrap transition ${
                 tab === id ? 'text-ink-1000 dark:text-paper-0' : 'text-ink-500 hover:text-ink-700 dark:hover:text-ink-150'
               }`}

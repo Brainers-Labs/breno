@@ -920,6 +920,7 @@ func Run() {
 			r.Get("/me", adminHandler.GetMe)
 			r.Put("/me", adminHandler.UpdateMe)
 			r.Post("/me/onboarding-complete", adminHandler.CompleteOnboarding)
+			r.Post("/me/card-tour-complete", adminHandler.CompleteCardTour)
 		})
 
 		// Memory Engine
