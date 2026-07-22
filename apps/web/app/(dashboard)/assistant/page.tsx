@@ -6,6 +6,7 @@ import { ArrowUp, FileText, Globe, Plus, Sparkles } from 'lucide-react';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
 import { useAsk, AskEvidence } from '@/hooks/use-ask';
 import { SourceToggle, AskSources } from '@/components/cards/source-toggle';
+import { CitedAnswer } from '@/components/ui/cited-answer';
 
 interface ChatMessage {
   id: string;
@@ -21,13 +22,6 @@ interface ChatMessage {
 function sourceIds(evidence: AskEvidence[] | undefined): string[] {
   if (!evidence?.length) return [];
   return Array.from(new Set(evidence.map((e) => e.document_id).filter(Boolean)));
-}
-
-// The backend's citation discipline embeds [Chunk ID: <uuid>] markers in the
-// answer text. Provenance lives in the evidence array (the source chips), so
-// for display the raw UUIDs are just noise.
-function displayText(content: string): string {
-  return content.replace(/\s*\[Chunk ID:[^\]]*\]/g, '');
 }
 
 // The Ask Arvix page: one centered question, one pill, nothing else — the
@@ -154,7 +148,11 @@ export default function AssistantPage() {
                     </span>
                     <div className="min-w-0 flex-1 space-y-2">
                       <div className="text-sm leading-relaxed text-ink-1000 dark:text-paper-0 whitespace-pre-line">
-                        {displayText(msg.content) || (msg.streaming ? <TypingDots /> : '')}
+                        {msg.content ? (
+                          <CitedAnswer content={msg.content} evidence={msg.evidence} />
+                        ) : msg.streaming ? (
+                          <TypingDots />
+                        ) : null}
                       </div>
                       {!msg.streaming && sourceIds(msg.evidence).length > 0 && (
                         <div className="flex flex-wrap gap-1.5">

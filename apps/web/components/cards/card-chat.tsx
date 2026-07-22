@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Sparkles, Send, User, Bot, Globe } from 'lucide-react';
-import { useAsk, AskAnswer } from '@/hooks/use-ask';
+import { useAsk, AskAnswer, AskEvidence } from '@/hooks/use-ask';
 import { SourceToggle, AskSources } from '@/components/cards/source-toggle';
+import { CitedAnswer } from '@/components/ui/cited-answer';
 
 interface ChatMessage {
   id: string;
@@ -12,6 +13,7 @@ interface ChatMessage {
   streaming?: boolean;
   question?: string;
   insufficientEvidence?: boolean;
+  evidence?: AskEvidence[];
 }
 
 const STARTERS = ['Concise summary', 'Detailed summary'];
@@ -58,6 +60,7 @@ export function CardChat({ docId }: { docId: string }) {
           ? {
               ...m,
               content: final?.answer || m.content || 'I could not find an answer to that in this item.',
+              evidence: final?.evidence,
               insufficientEvidence: effectiveSources === 'knowledge' && !!final?.insufficient_evidence,
               streaming: false,
             }
@@ -113,7 +116,11 @@ export function CardChat({ docId }: { docId: string }) {
                       : 'bg-ink-075 dark:bg-ink-700 text-ink-1000 dark:text-paper-0 rounded-bl-md'
                   }`}
                 >
-                  {msg.content.replace(/\s*\[Chunk ID:[^\]]*\]/g, '') || (msg.streaming ? <TypingDots /> : '')}
+                  {msg.content ? (
+                    <CitedAnswer content={msg.content} evidence={msg.evidence} />
+                  ) : msg.streaming ? (
+                    <TypingDots />
+                  ) : null}
                 </div>
                 {!msg.streaming && msg.insufficientEvidence && msg.question && (
                   <button

@@ -10,8 +10,11 @@ import { useCallback, useState } from 'react';
 export interface AskEvidence {
   chunk_id: string;
   document_id: string;
-  source_text?: string;
+  // The backend's CandidateDTO always serializes this field as `text`
+  // (apps/api/internal/application/dto/search.go) — never `source_text`.
+  text?: string;
   confidence_score?: number;
+  final_score?: number;
 }
 
 export interface AskAnswer {

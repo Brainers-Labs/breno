@@ -1,12 +1,15 @@
 import React, { useState } from "react";
 
 export interface TooltipProps {
-  content: string;
+  content: React.ReactNode;
   children: React.ReactNode;
   position?: "top" | "bottom" | "left" | "right";
+  // Multi-line content (e.g. a quoted source snippet) needs to wrap within a
+  // bounded width instead of the default single-line nowrap pill.
+  wrap?: boolean;
 }
 
-export const Tooltip: React.FC<TooltipProps> = ({ content, children, position = "top" }) => {
+export const Tooltip: React.FC<TooltipProps> = ({ content, children, position = "top", wrap = false }) => {
   const [visible, setVisible] = useState(false);
 
   const positionClasses = {
@@ -28,7 +31,9 @@ export const Tooltip: React.FC<TooltipProps> = ({ content, children, position = 
       {visible && (
         <div
           role="tooltip"
-          className={`absolute ${positionClasses[position]} z-toast px-2 py-1 rounded bg-slate-900 text-white text-[10px] font-semibold whitespace-nowrap shadow-md pointer-events-none select-none transition-opacity duration-150`}
+          className={`absolute ${positionClasses[position]} z-toast px-2.5 py-1.5 rounded-lg bg-slate-900 text-white text-[10px] font-semibold shadow-md pointer-events-none select-none transition-opacity duration-150 ${
+            wrap ? "max-w-[280px] whitespace-normal text-left leading-relaxed" : "whitespace-nowrap"
+          }`}
         >
           {content}
         </div>

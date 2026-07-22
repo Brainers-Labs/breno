@@ -8,6 +8,7 @@ import {
   Layers, Clock, FileText, Share2, Gauge, AlertCircle, CheckCircle2
 } from 'lucide-react';
 import { useAsk } from '@/hooks/use-ask';
+import { CitedAnswer } from '@/components/ui/cited-answer';
 
 interface Candidate {
   chunk_id: string;
@@ -275,7 +276,7 @@ export default function SearchPage() {
                     </div>
 
                     <div className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed font-sans whitespace-pre-wrap">
-                      {answer.answer}
+                      <CitedAnswer content={answer.answer} evidence={answer.evidence} />
                     </div>
 
                     {/* Feedback row */}

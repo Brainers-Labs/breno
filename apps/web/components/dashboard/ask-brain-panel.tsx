@@ -7,6 +7,7 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/com
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { useAsk, AskEvidence } from '@/hooks/use-ask';
+import { CitedAnswer } from '@/components/ui/cited-answer';
 
 interface ChatMessage {
   id: string;
@@ -142,7 +143,11 @@ export const AskBrainPanel: React.FC = () => {
                         : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-bl-md'
                     }`}
                   >
-                    {msg.content || (msg.streaming ? <TypingDots /> : '')}
+                    {msg.content ? (
+                      <CitedAnswer content={msg.content} evidence={msg.evidence} />
+                    ) : msg.streaming ? (
+                      <TypingDots />
+                    ) : null}
                     {msg.streaming && msg.content ? <span className="inline-block w-1.5 h-4 ml-0.5 align-middle bg-slate-400 animate-pulse" /> : null}
                   </div>
                   {msg.role === 'assistant' && sourceIds(msg.evidence).length > 0 && (
