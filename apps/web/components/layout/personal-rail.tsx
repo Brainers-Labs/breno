@@ -33,16 +33,16 @@ interface Conversation {
 }
 
 const TOP_ITEMS = [
-  { label: "Library", href: "/library", icon: LayoutGrid },
-  { label: "AI Assistant", href: "/assistant", icon: Sparkles },
-  { label: "Meetings", href: "/meetings", icon: Video },
-  { label: "Agents", href: "/agents", icon: Bot },
-  { label: "Knowledge Map", href: "/graph", icon: Network },
-  { label: "Review", href: "/review", icon: BookOpenCheck },
+  { label: "Library", href: "/library", icon: LayoutGrid, tour: "library" },
+  { label: "AI Assistant", href: "/assistant", icon: Sparkles, tour: "assistant" },
+  { label: "Meetings", href: "/meetings", icon: Video, tour: "meetings" },
+  { label: "Agents", href: "/agents", icon: Bot, tour: "agents" },
+  { label: "Knowledge Map", href: "/graph", icon: Network, tour: "graph" },
+  { label: "Review", href: "/review", icon: BookOpenCheck, tour: "review" },
 ];
 
 const BOTTOM_ITEMS = [
-  { label: "Portability", href: "/knowledge", icon: Download },
+  { label: "Portability", href: "/knowledge", icon: Download, tour: "portability" },
 ];
 
 const EXPANDED_KEY = "arvix-rail-expanded";
@@ -129,6 +129,7 @@ export function PersonalRail({ visible }: PersonalRailProps) {
           onClick={() => window.dispatchEvent(new CustomEvent("open-add-content"))}
           aria-label="Add content"
           title="Add content"
+          data-tour="add-content"
           className={`flex items-center gap-2 h-9 rounded-full bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 hover:opacity-90 transition mb-3 shrink-0 ${
             expanded ? "px-3.5 justify-start" : "w-9 justify-center"
           }`}
@@ -147,6 +148,7 @@ export function PersonalRail({ visible }: PersonalRailProps) {
                 href={item.href}
                 title={item.label}
                 aria-label={item.label}
+                data-tour={item.tour}
                 className={`flex items-center gap-3 h-10 rounded-lg transition shrink-0 ${expanded ? "px-3" : "w-10 justify-center"} ${
                   isActive
                     ? "bg-ink-075 dark:bg-ink-700 text-ink-1000 dark:text-paper-0"
@@ -222,6 +224,7 @@ export function PersonalRail({ visible }: PersonalRailProps) {
               href={item.href}
               title={item.label}
               aria-label={item.label}
+              data-tour={item.tour}
               className={`flex items-center gap-3 h-10 rounded-lg transition shrink-0 ${expanded ? "px-3" : "w-10 justify-center"} ${
                 isActive
                   ? "bg-ink-075 dark:bg-ink-700 text-ink-1000 dark:text-paper-0"
@@ -237,6 +240,7 @@ export function PersonalRail({ visible }: PersonalRailProps) {
           onClick={() => window.dispatchEvent(new Event("open-settings"))}
           title="Settings"
           aria-label="Settings"
+          data-tour="settings"
           className={`flex items-center gap-3 h-10 rounded-lg text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 hover:text-ink-1000 dark:hover:text-paper-0 transition shrink-0 ${
             expanded ? "px-3" : "w-10 justify-center"
           }`}

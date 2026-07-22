@@ -11,6 +11,8 @@ import {
   MessageSquare,
   Network,
   Plug,
+  Plus,
+  Settings as SettingsIcon,
   Sparkles,
   Users,
   Video,
@@ -18,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/auth-context';
+import { computePlacement, type Placement } from '@/lib/coachmark';
 
 interface Step {
   icon: ComponentType<{ size?: number; className?: string }>;
@@ -28,6 +31,11 @@ interface Step {
   target?: string;
 }
 
+// Every target below is a data-tour attribute, not an href selector — a
+// duplicate href (the rail's logo also links to /library) previously made
+// the wrong element highlight. Order follows each item's real top-to-bottom
+// DOM position (rail: logo, add-content, Library…Review, Portability,
+// Settings, Profile; topbar: notification bell) instead of jumping around.
 const PERSONAL_STEPS: Step[] = [
   {
     icon: Sparkles,
@@ -35,45 +43,57 @@ const PERSONAL_STEPS: Step[] = [
     body: "Arvix is your second brain — it captures, connects, and recalls what you save, and answers with real citations instead of guesses. This is a quick tour of what's here.",
   },
   {
+    icon: Plus,
+    title: 'Add content',
+    body: 'Save a link, video, podcast, PDF, or write a note — this is the one place to start, from anywhere in the app.',
+    target: '[data-tour="add-content"]',
+  },
+  {
     icon: LayoutGrid,
     title: 'Library',
-    body: 'Save articles, videos, podcasts, PDFs, or your own notes. Each one is automatically summarized, made searchable, and chat-ready within moments.',
-    target: 'a[href="/library"]',
+    body: 'Everything you save lands here, automatically summarized, made searchable, and chat-ready within moments.',
+    target: '[data-tour="library"]',
   },
   {
     icon: MessageSquare,
     title: 'Ask Arvix',
     body: 'Chat with your knowledge, cited back to the source — or search the live web when your library doesn’t have the answer. Past conversations are saved in the expandable sidebar.',
-    target: 'a[href="/assistant"]',
-  },
-  {
-    icon: Network,
-    title: 'Knowledge Map',
-    body: 'See how everything you’ve saved connects — people, topics, and documents linked automatically as your library grows.',
-    target: 'a[href="/graph"]',
-  },
-  {
-    icon: Bot,
-    title: 'Agent Runtime',
-    body: 'Hand off real work: write a downloadable report, quiz yourself, or set a reminder. Give any agent a one-line goal here and watch it run.',
-    target: 'a[href="/agents"]',
+    target: '[data-tour="assistant"]',
   },
   {
     icon: Video,
     title: 'Meetings',
     body: 'Turn a transcript or a recording into a summary, decisions, and action items with owners.',
-    target: 'a[href="/meetings"]',
+    target: '[data-tour="meetings"]',
+  },
+  {
+    icon: Bot,
+    title: 'Agent Runtime',
+    body: 'Hand off real work: write a downloadable report, quiz yourself, or set a reminder. Give any agent a one-line goal here and watch it run.',
+    target: '[data-tour="agents"]',
+  },
+  {
+    icon: Network,
+    title: 'Knowledge Map',
+    body: 'See how everything you’ve saved connects — people, topics, and documents linked automatically as your library grows.',
+    target: '[data-tour="graph"]',
   },
   {
     icon: BookOpenCheck,
     title: 'Review',
     body: 'Spaced-repetition quizzes on what you’ve saved, so it actually sticks instead of just sitting in the library.',
-    target: 'a[href="/review"]',
+    target: '[data-tour="review"]',
+  },
+  {
+    icon: SettingsIcon,
+    title: 'Settings',
+    body: 'WhatsApp capture, text-to-speech, and your data — download or delete it anytime — all live here.',
+    target: '[data-tour="settings"]',
   },
   {
     icon: Bell,
     title: 'Notifications',
-    body: 'Reminders and alerts land here, with a full history behind it. Settings (bottom of the rail) covers WhatsApp capture, text-to-speech, and your data.',
+    body: 'Reminders and alerts land here, with a full history page behind it.',
     target: '[data-tour="notifications"]',
   },
 ];
@@ -85,89 +105,54 @@ const ORG_STEPS: Step[] = [
     body: "Arvix is your organization's second brain — it captures, connects, and recalls what your team saves, and answers with real citations instead of guesses. This is a quick tour of what's here.",
   },
   {
+    icon: Network,
+    title: 'Knowledge Map',
+    body: 'A live graph of how your organization’s people, documents, and topics connect — built automatically as the library grows.',
+    target: '[data-tour="graph"]',
+  },
+  {
     icon: LayoutGrid,
-    title: 'Documents & Library',
+    title: 'Documents',
     body: 'Your team’s knowledge base — documents, notes, and captures, automatically summarized and made searchable across the organization.',
-    target: 'a[href="/documents"]',
+    target: '[data-tour="documents"]',
   },
   {
     icon: MessageSquare,
     title: 'Ask Arvix',
     body: 'Chat grounded strictly in your organization’s saved knowledge, every claim cited back to its source — or opt into a live web search when it doesn’t have the answer.',
-    target: 'a[href="/assistant"]',
-  },
-  {
-    icon: Network,
-    title: 'Knowledge Map',
-    body: 'A live graph of how your organization’s people, documents, and topics connect — built automatically as the library grows.',
-    target: 'a[href="/graph"]',
+    target: '[data-tour="assistant"]',
   },
   {
     icon: Bot,
     title: 'Agent Runtime',
     body: 'Hand off real work to registered agents: grounded search, cross-document summaries, policy checks, integration advice, and downloadable reports.',
-    target: 'a[href="/agents"]',
-  },
-  {
-    icon: Plug,
-    title: 'Connectors',
-    body: 'Bring in Slack, Notion, GitHub, Google Drive, Jira, and more, so what your team already uses becomes part of the knowledge base.',
-    target: 'a[href="/admin/connectors"]',
+    target: '[data-tour="agents"]',
   },
   {
     icon: Users,
     title: 'Admin',
     body: 'Manage members and roles, audit activity, watch usage, and configure providers — permission-gated to the roles that need it.',
-    target: 'a[href="/admin/users"]',
+    target: '[data-tour="admin-users"]',
+  },
+  {
+    icon: Plug,
+    title: 'Connectors',
+    body: 'Bring in Slack, Notion, GitHub, Google Drive, Jira, and more, so what your team already uses becomes part of the knowledge base.',
+    target: '[data-tour="connectors"]',
+  },
+  {
+    icon: SettingsIcon,
+    title: 'Settings',
+    body: 'Organization profile, members & access, and SSO configuration all live here.',
+    target: '[data-tour="settings"]',
+  },
+  {
+    icon: Bell,
+    title: 'Notifications',
+    body: 'Reminders and alerts land here, with a full history page behind it.',
+    target: '[data-tour="notifications"]',
   },
 ];
-
-// Assumed upper bounds for the card's own size, used only to keep it inside
-// the viewport — the card's real width/height is set by its content (w-fit,
-// capped by max-w below), so a short step renders visibly smaller than a
-// long one instead of every step sharing one fixed box.
-const CARD_MAX_WIDTH = 320;
-const CARD_MAX_HEIGHT = 260;
-const GAP = 16;
-const MARGIN = 16;
-
-interface Placement {
-  top: number;
-  left: number;
-  highlight?: { top: number; left: number; width: number; height: number };
-}
-
-function computePlacement(target: Element | null): Placement {
-  if (!target) {
-    return { top: window.innerHeight / 2, left: window.innerWidth / 2 };
-  }
-  const rect = target.getBoundingClientRect();
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-
-  const spaceRight = vw - rect.right;
-  let top: number;
-  let left: number;
-  if (spaceRight >= CARD_MAX_WIDTH + GAP + MARGIN) {
-    // Room to the right (the common case — rail items on the left edge):
-    // vertically centered against the target.
-    left = rect.right + GAP;
-    top = rect.top + rect.height / 2 - CARD_MAX_HEIGHT / 2;
-  } else {
-    // Not enough room to the right (e.g. the topbar bell, near the right
-    // edge): drop below instead, right-aligned to the target.
-    left = rect.right - CARD_MAX_WIDTH;
-    top = rect.bottom + GAP;
-  }
-  left = Math.min(Math.max(left, MARGIN), vw - CARD_MAX_WIDTH - MARGIN);
-  top = Math.min(Math.max(top, MARGIN), vh - CARD_MAX_HEIGHT - MARGIN);
-
-  return {
-    top,
-    left,
-    highlight: { top: rect.top - 6, left: rect.left - 6, width: rect.width + 12, height: rect.height + 12 },
-  };
-}
 
 export function OnboardingTour() {
   const { user, updateUser } = useAuth();

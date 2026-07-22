@@ -58,7 +58,7 @@ export const Sidebar: React.FC = () => {
     });
   }, []);
 
-  const navGroups: { title: string; items: { label: string; href: string; icon: typeof Activity }[] }[] = [
+  const navGroups: { title: string; items: { label: string; href: string; icon: typeof Activity; tour?: string }[] }[] = [
     {
       title: "Overview",
       // A personal brain has no dashboard: the dashboard is an organization
@@ -73,9 +73,9 @@ export const Sidebar: React.FC = () => {
     {
       title: "Knowledge",
       items: [
-        { label: "Knowledge Map", href: "/graph", icon: Network },
+        { label: "Knowledge Map", href: "/graph", icon: Network, tour: "graph" },
         { label: "Timeline", href: "/timeline", icon: History },
-        { label: "Documents", href: "/documents", icon: FileText },
+        { label: "Documents", href: "/documents", icon: FileText, tour: "documents" },
         { label: "Capture", href: "/capture", icon: Globe },
         { label: "Meetings", href: "/meetings", icon: ClipboardList },
         { label: "Memory", href: "/memory", icon: Brain },
@@ -85,8 +85,8 @@ export const Sidebar: React.FC = () => {
     {
       title: "Intelligence",
       items: [
-        { label: "AI Assistant", href: "/assistant", icon: MessageSquare },
-        { label: "Agents", href: "/agents", icon: Bot },
+        { label: "AI Assistant", href: "/assistant", icon: MessageSquare, tour: "assistant" },
+        { label: "Agents", href: "/agents", icon: Bot, tour: "agents" },
         { label: "Workflows", href: "/workflows", icon: Workflow },
         { label: "AI Access", href: "/ai-access", icon: Plug },
         ...(!isPersonal ? [{ label: "Trust", href: "/trust", icon: ShieldCheck }] : []),
@@ -101,9 +101,9 @@ export const Sidebar: React.FC = () => {
               { label: "Governance", href: "/governance", icon: Landmark },
               { label: "Usage", href: "/admin/usage", icon: BarChart3 },
               { label: "Events", href: "/admin/events", icon: Zap },
-              { label: "Users", href: "/admin/users", icon: Users },
+              { label: "Users", href: "/admin/users", icon: Users, tour: "admin-users" },
               { label: "Providers", href: "/admin/providers", icon: Cpu },
-              { label: "Connectors", href: "/admin/connectors", icon: Plug },
+              { label: "Connectors", href: "/admin/connectors", icon: Plug, tour: "connectors" },
               { label: "Audit", href: "/admin/audit", icon: ScrollText },
             ],
           },
@@ -113,7 +113,7 @@ export const Sidebar: React.FC = () => {
       title: "Account",
       items: [
         { label: "Profile", href: "/profile", icon: User },
-        ...(!isPersonal ? [{ label: "Settings", href: "/admin/settings", icon: Settings }] : []),
+        ...(!isPersonal ? [{ label: "Settings", href: "/admin/settings", icon: Settings, tour: "settings" }] : []),
       ],
     },
   ];
@@ -162,6 +162,7 @@ export const Sidebar: React.FC = () => {
                     key={item.href}
                     href={item.href}
                     title={collapsed ? item.label : undefined}
+                    data-tour={item.tour}
                     className={`group relative flex items-center gap-3 px-3 py-2 rounded-md text-xs font-bold transition-all duration-150 select-none ${
                       isActive
                         ? "bg-primary-light dark:bg-blue-500/15 text-primary dark:text-blue-300"
