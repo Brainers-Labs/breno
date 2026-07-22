@@ -20,13 +20,15 @@ import (
 // more times than the sequence has entries), letting a test exercise the
 // research loop's multiple turns deterministically.
 type fakeProvider struct {
-	content   string
-	responses []string
-	calls     int
-	err       error
+	content     string
+	responses   []string
+	calls       int
+	err         error
+	lastRequest providers.GenerateRequest
 }
 
-func (f *fakeProvider) Generate(_ context.Context, _ providers.GenerateRequest) (providers.GenerateResponse, error) {
+func (f *fakeProvider) Generate(_ context.Context, req providers.GenerateRequest) (providers.GenerateResponse, error) {
+	f.lastRequest = req
 	if f.err != nil {
 		return providers.GenerateResponse{}, f.err
 	}

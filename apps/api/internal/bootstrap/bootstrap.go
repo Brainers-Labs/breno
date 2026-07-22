@@ -650,11 +650,17 @@ func Run() {
 	knowledgeTool := agentTools.NewKnowledgeSearch(container.PG)
 	graphTool := agentTools.NewGraphSearch(container.PG)
 	docsTool := agentTools.NewListDocuments(container.PG)
+	// connectorStatusTool grounds ConnectorAgent in the real connector
+	// catalog (connectorRegistry) and this org's actual connection state
+	// (connectorRepo) — both already wired above for the real Connectors
+	// page — instead of letting it invent advice for something that was
+	// never a real, connectable integration (e.g. "connect WhatsApp").
+	connectorStatusTool := agentTools.NewConnectorStatus(connectorRepo, connectorRegistry)
 	agentRegistry.Register(agentAgents.NewExecutiveAgent(agentModelResolver))
 	agentRegistry.Register(agentAgents.NewDocumentAgent(agentModelResolver, docsTool))
 	agentRegistry.Register(agentAgents.NewSearchAgent(agentModelResolver, knowledgeTool, graphTool))
 	agentRegistry.Register(agentAgents.NewComplianceAgent(agentModelResolver))
-	agentRegistry.Register(agentAgents.NewConnectorAgent(agentModelResolver))
+	agentRegistry.Register(agentAgents.NewConnectorAgent(agentModelResolver, connectorStatusTool))
 	// ReportAgent is the first agent that produces a real file rather than
 	// just text: same grounding retrievers as SearchAgent, but the drafted,
 	// evidence-gated report is rendered as a downloadable .docx (docgen) and
