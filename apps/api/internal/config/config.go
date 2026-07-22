@@ -20,6 +20,7 @@ type Config struct {
 	Log        LogConfig
 	Build      BuildInfo
 	Zoom       ZoomConfig
+	WhatsApp   WhatsAppConfig
 }
 
 type TranscribeConfig struct {
@@ -133,6 +134,22 @@ type ZoomConfig struct {
 	MeetingOrgID  string
 }
 
+// WhatsAppConfig wires the WhatsApp Business Cloud API webhook (PE Phase G):
+// links go through the same capture pipeline as any pasted URL, voice notes
+// through the existing transcription provider, plain text as a note. Built
+// ahead of Meta Business verification per the founder's instruction — inert
+// (GET verify handshake refuses, POST responds 503) until every one of these
+// is set, same unset-credential contract as Zoom/Storage/Sentry.
+type WhatsAppConfig struct {
+	VerifyToken   string
+	AccessToken   string
+	PhoneNumberID string
+	AppSecret     string
+	// DisplayNumber is the human-readable number Settings tells a user to
+	// text — PhoneNumberID is an opaque Graph API id, not dialable.
+	DisplayNumber string
+}
+
 type BuildInfo struct {
 	Version   string
 	GitCommit string
@@ -229,6 +246,13 @@ func LoadConfig() (*Config, error) {
 	zoomWebhookSecret := getEnv("ZOOM_WEBHOOK_SECRET", "")
 	zoomMeetingOrgID := getEnv("ZOOM_MEETING_ORG_ID", "")
 
+	// 9. WhatsApp Cloud API webhook (unset -> inert).
+	whatsappVerifyToken := getEnv("WHATSAPP_VERIFY_TOKEN", "")
+	whatsappAccessToken := getEnv("WHATSAPP_ACCESS_TOKEN", "")
+	whatsappPhoneNumberID := getEnv("WHATSAPP_PHONE_NUMBER_ID", "")
+	whatsappAppSecret := getEnv("WHATSAPP_APP_SECRET", "")
+	whatsappDisplayNumber := getEnv("WHATSAPP_DISPLAY_NUMBER", "")
+
 	cfg := &Config{
 		App: AppConfig{
 			Env:         appEnv,
@@ -292,6 +316,13 @@ func LoadConfig() (*Config, error) {
 			ClientSecret:  zoomClientSecret,
 			WebhookSecret: zoomWebhookSecret,
 			MeetingOrgID:  zoomMeetingOrgID,
+		},
+		WhatsApp: WhatsAppConfig{
+			VerifyToken:   whatsappVerifyToken,
+			AccessToken:   whatsappAccessToken,
+			PhoneNumberID: whatsappPhoneNumberID,
+			AppSecret:     whatsappAppSecret,
+			DisplayNumber: whatsappDisplayNumber,
 		},
 	}
 

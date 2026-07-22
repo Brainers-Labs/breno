@@ -20,6 +20,7 @@ tags:
   - name: invitations
   - name: knowledge
   - name: meetings
+  - name: whatsapp
   - name: scim
   - name: documents
   - name: processing
@@ -263,6 +264,19 @@ paths:
       summary: Toggle an action item open/done
       responses:
         "200": { description: Updated }
+
+  /whatsapp/link:
+    post:
+      tags: [whatsapp]
+      summary: Request a code to text to the bot number, proving ownership of a phone number before it can capture into this org
+      responses:
+        "200": { description: "Code, expiry, and the number to text it to" }
+        "400": { description: Missing or invalid phone number }
+    get:
+      tags: [whatsapp]
+      summary: Get the org's current WhatsApp link (if any) and whether it's verified
+      responses:
+        "200": { description: Link status }
 
   /scim/v2/Users:
     get:

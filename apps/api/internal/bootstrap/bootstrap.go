@@ -31,6 +31,7 @@ import (
 	"company-brain/api/internal/application/search"
 	"company-brain/api/internal/application/services"
 	appSpaces "company-brain/api/internal/application/spaces"
+	whatsappApp "company-brain/api/internal/application/whatsapp"
 	"company-brain/api/internal/cluster"
 	"company-brain/api/internal/compliance"
 	"company-brain/api/internal/config"
@@ -331,6 +332,20 @@ func Run() {
 	meetingSvc.SetDocTagger(repos.DocRepo)
 	meetingHandler := dochttp.NewMeetingHandler(meetingSvc)
 	zoomWebhookHandler := dochttp.NewZoomWebhookHandler(cfg.Zoom, meetingSvc)
+
+	// WhatsApp capture (PE Phase G): links through the same capture pipeline
+	// as a pasted URL, voice notes through the same transcriber as everything
+	// else, plain text as a note — built ahead of Meta Business verification,
+	// inert until cfg.WhatsApp is fully set.
+	whatsappSvc := whatsappApp.NewService(container.PG, captureSvc, services.NewConnectorContentSink(ingestionSvc), repos.DocRepo)
+	if transcriber != nil {
+		whatsappSvc.SetTranscriber(transcriber)
+	}
+	if cfg.WhatsApp.AccessToken != "" && cfg.WhatsApp.PhoneNumberID != "" {
+		whatsappSvc.SetClient(whatsappApp.NewClient(cfg.WhatsApp.PhoneNumberID, cfg.WhatsApp.AccessToken))
+	}
+	whatsappLinkHandler := dochttp.NewWhatsAppLinkHandler(cfg.WhatsApp, whatsappSvc)
+	whatsappWebhookHandler := dochttp.NewWhatsAppWebhookHandler(cfg.WhatsApp, whatsappSvc)
 
 	// Quiz (PE Phase 5): generates multiple-choice questions from a card's own
 	// AI summary, reusing the same generation provider as everything else.
@@ -831,6 +846,16 @@ func Run() {
 			})
 		})
 
+		// WhatsApp account linking (PE Phase G) — authenticated: request a
+		// code, check whether the org's number is verified yet.
+		r.Group(func(r chi.Router) {
+			r.Use(authMiddleware.Authenticate)
+			r.Route("/whatsapp", func(r chi.Router) {
+				r.Post("/link", whatsappLinkHandler.RequestLink)
+				r.Get("/link", whatsappLinkHandler.Status)
+			})
+		})
+
 		// SCIM 2.0 provisioning — authenticated, admin-only, org-scoped.
 		r.Group(func(r chi.Router) {
 			r.Use(authMiddleware.Authenticate)
@@ -1155,6 +1180,11 @@ func Run() {
 			// the URL is stable once the founder configures it in the Zoom
 			// Marketplace app; inert (503) until ZOOM_* env vars are set.
 			r.Post("/integrations/zoom/webhook", zoomWebhookHandler.Webhook)
+			// WhatsApp Cloud API (PE Phase G): GET is Meta's one-time verify
+			// handshake, POST is every inbound message after. Same
+			// registered-but-inert contract as Zoom above.
+			r.Get("/integrations/whatsapp/webhook", whatsappWebhookHandler.Verify)
+			r.Post("/integrations/whatsapp/webhook", whatsappWebhookHandler.Webhook)
 		})
 	})
 

@@ -4,11 +4,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   AlertTriangle,
+  CheckCircle2,
   ClipboardCheck,
+  Copy,
   Download,
   HelpCircle,
   Loader2,
   Mail,
+  MessageCircle,
   Moon,
   Plug,
   Save,
@@ -22,7 +25,7 @@ import {
 import { useAuth } from '@/contexts/auth-context';
 import { useTheme } from '@/components/providers/theme-provider';
 
-type Pane = 'account' | 'appearance' | 'preferences' | 'tts' | 'quiz' | 'api' | 'privacy';
+type Pane = 'account' | 'appearance' | 'preferences' | 'tts' | 'quiz' | 'api' | 'whatsapp' | 'privacy';
 
 const NAV: { id: Pane; label: string; icon: typeof User }[] = [
   { id: 'account', label: 'Account', icon: User },
@@ -31,6 +34,7 @@ const NAV: { id: Pane; label: string; icon: typeof User }[] = [
   { id: 'tts', label: 'Text to Speech', icon: Volume2 },
   { id: 'quiz', label: 'Quiz', icon: ClipboardCheck },
   { id: 'api', label: 'API & MCP', icon: Plug },
+  { id: 'whatsapp', label: 'WhatsApp', icon: MessageCircle },
   { id: 'privacy', label: 'Data & Privacy', icon: ShieldCheck },
 ];
 
@@ -222,6 +226,110 @@ function APIPane() {
   );
 }
 
+// WhatsAppPane — request a short code, then text it to the platform's
+// WhatsApp number to prove ownership of that phone number before anything
+// sent to it (links, notes, voice notes) is captured into this account.
+function WhatsAppPane() {
+  const [phone, setPhone] = useState('');
+  const [status, setStatus] = useState<{ phone_number: string; verified: boolean; display_number: string } | null>(null);
+  const [code, setCode] = useState<{ code: string; expires_at: string; display_number: string } | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    fetch('/api/whatsapp/link')
+      .then((r) => r.json())
+      .then((d) => d.data && setStatus(d.data))
+      .catch(() => {});
+  }, []);
+
+  const requestCode = async () => {
+    setError('');
+    if (!phone.trim()) {
+      setError('Enter the phone number you want to link.');
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await fetch('/api/whatsapp/link', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone_number: phone.trim() }),
+      });
+      const data = await res.json();
+      if (!data.success) throw new Error(data.error?.message || 'Could not request a code');
+      setCode(data.data);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not request a code.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const copyCode = () => {
+    if (!code) return;
+    navigator.clipboard.writeText(code.code);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <label className="text-[10px] font-bold uppercase tracking-wider text-ink-500">Link your WhatsApp</label>
+        <p className="mt-1 text-xs text-ink-500">
+          Text a link, voice note, or thought to your linked number and it&rsquo;s saved straight to your library.
+        </p>
+      </div>
+
+      {status?.verified ? (
+        <div className="flex items-center gap-2 p-3 rounded-lg border border-success/30 bg-success/5 text-sm text-ink-700 dark:text-ink-150">
+          <CheckCircle2 size={15} className="text-success shrink-0" />
+          <span>Linked to <span className="font-semibold">{status.phone_number}</span></span>
+        </div>
+      ) : (
+        <>
+          <div>
+            <label className="text-[10px] font-bold uppercase tracking-wider text-ink-500">Your phone number</label>
+            <input
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="+1 555 123 4567"
+              className="mt-1.5 w-full px-3 py-2 rounded-lg border border-ink-150 dark:border-ink-700 bg-transparent text-sm outline-none text-ink-1000 dark:text-paper-0 focus:border-ink-500"
+            />
+          </div>
+          <button
+            onClick={requestCode}
+            disabled={loading}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 text-xs font-bold disabled:opacity-40 transition"
+          >
+            {loading ? <Loader2 size={13} className="animate-spin" /> : <MessageCircle size={13} />}
+            {loading ? 'Requesting…' : 'Get a code'}
+          </button>
+
+          {code && (
+            <div className="p-3.5 rounded-lg border border-ink-150 dark:border-ink-700 space-y-2">
+              <p className="text-xs text-ink-500">
+                Text this code to {code.display_number || "the platform's WhatsApp number"} from {phone.trim() || 'your phone'}:
+              </p>
+              <div className="flex items-center gap-2">
+                <span className="text-lg font-bold tracking-widest text-ink-1000 dark:text-paper-0">{code.code}</span>
+                <button onClick={copyCode} className="p-1.5 rounded-md hover:bg-ink-075 dark:hover:bg-ink-700 transition text-ink-500">
+                  {copied ? <CheckCircle2 size={14} className="text-success" /> : <Copy size={14} />}
+                </button>
+              </div>
+              <p className="text-[11px] text-ink-500">Expires {new Date(code.expires_at).toLocaleTimeString()}.</p>
+            </div>
+          )}
+        </>
+      )}
+
+      {error && <p className="text-xs text-error">{error}</p>}
+    </div>
+  );
+}
+
 function PrivacyPane() {
   const { user, logout } = useAuth();
   const [exporting, setExporting] = useState(false);
@@ -357,6 +465,7 @@ export function SettingsModal() {
       case 'tts': return <TTSPane />;
       case 'quiz': return <QuizPane />;
       case 'api': return <APIPane />;
+      case 'whatsapp': return <WhatsAppPane />;
       case 'privacy': return <PrivacyPane />;
     }
   }, [pane]);
