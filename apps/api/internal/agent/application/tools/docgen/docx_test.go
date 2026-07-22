@@ -25,8 +25,14 @@ func TestGenerateReportDocx_ProducesValidZipWithWellFormedParts(t *testing.T) {
 	want := map[string]bool{
 		"[Content_Types].xml":          false,
 		"_rels/.rels":                  false,
-		"word/document.xml":           false,
+		"word/document.xml":            false,
 		"word/_rels/document.xml.rels": false,
+		"word/styles.xml":              false,
+		"word/numbering.xml":           false,
+		"word/header1.xml":             false,
+		"word/footer1.xml":             false,
+		"docProps/core.xml":            false,
+		"docProps/app.xml":             false,
 	}
 	for _, f := range zr.File {
 		if _, ok := want[f.Name]; ok {
@@ -95,5 +101,108 @@ func TestGenerateReportDocx_EmptySectionsStillProducesValidDoc(t *testing.T) {
 	}
 	if _, err := zip.NewReader(bytes.NewReader(data), int64(len(data))); err != nil {
 		t.Fatalf("not a valid zip: %v", err)
+	}
+}
+
+func extractPart(t *testing.T, data []byte, name string) string {
+	t.Helper()
+	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatalf("zip: %v", err)
+	}
+	for _, f := range zr.File {
+		if f.Name != name {
+			continue
+		}
+		rc, err := f.Open()
+		if err != nil {
+			t.Fatalf("open %s: %v", name, err)
+		}
+		defer rc.Close()
+		buf := new(bytes.Buffer)
+		if _, err := buf.ReadFrom(rc); err != nil {
+			t.Fatalf("read %s: %v", name, err)
+		}
+		return buf.String()
+	}
+	t.Fatalf("part %s not found in zip", name)
+	return ""
+}
+
+func TestGenerateReportDocx_ListsRenderAsRealListsNotFlatText(t *testing.T) {
+	data, err := GenerateReportDocx("List Report", []Section{
+		{Heading: "Bullets", Body: "- First point\n- Second point\n- Third point"},
+		{Heading: "Steps", Body: "1. Do this\n2. Then this\n3. Finally this"},
+	})
+	if err != nil {
+		t.Fatalf("GenerateReportDocx: %v", err)
+	}
+	doc := extractPart(t, data, "word/document.xml")
+
+	if strings.Count(doc, `w:numId w:val="1"`) != 3 {
+		t.Errorf("expected 3 bullet items (numId 1), got document:\n%s", doc)
+	}
+	if strings.Count(doc, `w:numId w:val="2"`) != 3 {
+		t.Errorf("expected 3 numbered items (numId 2), got document:\n%s", doc)
+	}
+	if strings.Contains(doc, "- First point") || strings.Contains(doc, "1. Do this") {
+		t.Error("list markers leaked into rendered text instead of becoming real list formatting")
+	}
+}
+
+func TestGenerateReportDocx_MarkdownTableRendersAsRealTable(t *testing.T) {
+	data, err := GenerateReportDocx("Table Report", []Section{
+		{Heading: "Findings", Body: "| Metric | Value |\n|---|---|\n| Documents | 12 |\n| Entities | 34 |"},
+	})
+	if err != nil {
+		t.Fatalf("GenerateReportDocx: %v", err)
+	}
+	doc := extractPart(t, data, "word/document.xml")
+
+	if !strings.Contains(doc, "<w:tbl>") {
+		t.Fatalf("expected a real <w:tbl>, got document:\n%s", doc)
+	}
+	if strings.Count(doc, "<w:tr>") != 3 { // header + 2 data rows
+		t.Errorf("expected 3 table rows, got document:\n%s", doc)
+	}
+	for _, want := range []string{"Metric", "Value", "Documents", "12", "Entities", "34"} {
+		if !strings.Contains(doc, want) {
+			t.Errorf("expected table cell text %q in document.xml", want)
+		}
+	}
+	if strings.Contains(doc, "|---|") {
+		t.Error("the markdown separator row leaked into the rendered table")
+	}
+}
+
+func TestGenerateReportDocx_MetadataAndBrandingWired(t *testing.T) {
+	data, err := GenerateReportDocx("Metadata Check", []Section{{Heading: "H", Body: "Body."}})
+	if err != nil {
+		t.Fatalf("GenerateReportDocx: %v", err)
+	}
+
+	core := extractPart(t, data, "docProps/core.xml")
+	if !strings.Contains(core, "<dc:title>Metadata Check</dc:title>") {
+		t.Errorf("expected document title in core.xml metadata, got:\n%s", core)
+	}
+	if !strings.Contains(core, "<dc:creator>Arvix</dc:creator>") {
+		t.Errorf("expected Arvix as creator in core.xml metadata, got:\n%s", core)
+	}
+
+	app := extractPart(t, data, "docProps/app.xml")
+	if !strings.Contains(app, "Arvix") || !strings.Contains(app, "Brainers Labs") {
+		t.Errorf("expected Arvix/Brainers Labs branding in app.xml, got:\n%s", app)
+	}
+
+	rels := extractPart(t, data, "word/_rels/document.xml.rels")
+	for _, target := range []string{"header1.xml", "footer1.xml", "styles.xml", "numbering.xml"} {
+		if !strings.Contains(rels, target) {
+			t.Errorf("expected document.xml.rels to reference %s, got:\n%s", target, rels)
+		}
+	}
+
+	doc := extractPart(t, data, "word/document.xml")
+	if !strings.Contains(doc, `w:headerReference`) || !strings.Contains(doc, `w:footerReference`) {
+		t.Errorf("expected document.xml sectPr to reference header/footer, got:\n%s", doc)
 	}
 }
