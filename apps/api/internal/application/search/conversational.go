@@ -26,7 +26,10 @@ var conversationalPhrases = []string{
 	"how do i navigate", "how do i get started", "help me get started",
 }
 
-var greetingRe = regexp.MustCompile(`^(hi|hey|hello|yo|sup)[\s!.,]*$`)
+// Greetings are often addressed to the assistant by name ("Hello Arvix",
+// "Hey Arvix!") or a generic address term ("hi there") — the greeting word
+// must anchor the start, but an optional address word may follow it.
+var greetingRe = regexp.MustCompile(`^(hi|hey|hello|yo|sup)[\s!.,]*(arvix|there|everyone|team)?[\s!.,]*$`)
 
 // isConversational reports whether a question is casual/small-talk or a
 // platform-meta question rather than a request grounded in the user's saved
