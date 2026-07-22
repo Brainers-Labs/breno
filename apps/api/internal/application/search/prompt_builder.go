@@ -61,9 +61,18 @@ func (b *PromptBuilder) BuildFollowupPrompt(contextText string) string {
 	return strings.ReplaceAll(followupPromptTemplate, "{context}", contextText)
 }
 
-// BuildConversationalPrompt is the small-talk/platform-question counterpart
-// to BuildAnswerPrompt — no context section, no citation requirement, since
-// nothing here is a claim about the user's own data.
-func (b *PromptBuilder) BuildConversationalPrompt(question string) string {
-	return strings.ReplaceAll(conversationalPromptTemplate, "{question}", question)
+// BuildConversationalPrompt is the fallback counterpart to BuildAnswerPrompt
+// for every question that reaches it without groundable evidence — small
+// talk, platform questions, and genuine questions that came up empty alike.
+// No context section, no citation requirement. attemptedWeb tells the model
+// whether a live web search was already tried and still came back empty, so
+// it doesn't suggest a web search that just failed.
+func (b *PromptBuilder) BuildConversationalPrompt(question string, attemptedWeb bool) string {
+	webNote := ""
+	if attemptedWeb {
+		webNote = ", and a live web search for it just now didn't return anything useful either"
+	}
+	res := strings.ReplaceAll(conversationalPromptTemplate, "{question}", question)
+	res = strings.ReplaceAll(res, "{web_note}", webNote)
+	return res
 }
