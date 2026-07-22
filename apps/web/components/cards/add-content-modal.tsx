@@ -174,7 +174,11 @@ export function AddContentModal() {
         body: JSON.stringify({ url: url.trim(), depth }),
       });
       const data = await res.json();
-      if (res.ok && data.status) {
+      // The backend wraps a successful response as {success, data: {status, ...}}
+      // — checking the top-level `data.status` (always undefined) instead of
+      // `data.data.status` made every successful capture look like a failure
+      // here, even though the backend had already queued it.
+      if (res.ok && data.data?.status) {
         notifyCardsChanged();
         close();
       } else {

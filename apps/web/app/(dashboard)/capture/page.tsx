@@ -42,8 +42,12 @@ export default function CapturePage() {
       });
 
       const data = await res.json();
-      if (res.ok && data.status) {
-        setMessage({ type: 'success', text: `Successfully queued capture! Document ID: ${data.document_id}` });
+      // The backend wraps a successful response as {success, data: {status,
+      // document_id, ...}} — checking the top-level `data.status` (always
+      // undefined) instead of `data.data.status` made every successful
+      // capture look like a failure here, even though it had already queued.
+      if (res.ok && data.data?.status) {
+        setMessage({ type: 'success', text: `Successfully queued capture! Document ID: ${data.data.document_id}` });
         setUrlInput('');
         setTagsInput('');
       } else {
