@@ -198,7 +198,7 @@ func TestOrchestrator_BackpressureWhenSaturated(t *testing.T) {
 	// succeed, only that saturation produces ErrOrchestratorBusy.)
 	accepted, shed := 0, 0
 	for i := 0; i < 50; i++ {
-		if _, err := orch.SubmitTask(context.Background(), uuid.New(), "BlockingAgent", "g", json.RawMessage(`{}`)); err == ErrOrchestratorBusy {
+		if _, err := orch.SubmitTask(context.Background(), uuid.New(), nil, "BlockingAgent", "g", json.RawMessage(`{}`)); err == ErrOrchestratorBusy {
 			shed++
 		} else if err == nil {
 			accepted++
@@ -228,7 +228,7 @@ func TestOrchestratorTaskExecution(t *testing.T) {
 	orch := NewOrchestrator(repo, registry, memEngine)
 
 	orgID := uuid.New()
-	task, err := orch.SubmitTask(context.Background(), orgID, "TestAgent", "test goal", json.RawMessage(`{}`))
+	task, err := orch.SubmitTask(context.Background(), orgID, nil, "TestAgent", "test goal", json.RawMessage(`{}`))
 	if err != nil {
 		t.Fatalf("failed to submit task: %v", err)
 	}

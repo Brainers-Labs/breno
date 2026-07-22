@@ -22,8 +22,8 @@ func NewPostgresAgentRepository(db *pgxpool.Pool) *PostgresAgentRepository {
 func (r *PostgresAgentRepository) SaveTask(ctx context.Context, t *domain.Task) error {
 	_, err := r.db.Exec(ctx, `
 		INSERT INTO agent_tasks (
-			id, org_id, agent_name, goal, inputs, outputs, error_msg, status, duration_ms, cost, created_at, updated_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+			id, org_id, user_id, agent_name, goal, inputs, outputs, error_msg, status, duration_ms, cost, created_at, updated_at
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 		ON CONFLICT (id) DO UPDATE SET
 			outputs = EXCLUDED.outputs,
 			error_msg = EXCLUDED.error_msg,
@@ -31,7 +31,7 @@ func (r *PostgresAgentRepository) SaveTask(ctx context.Context, t *domain.Task) 
 			duration_ms = EXCLUDED.duration_ms,
 			cost = EXCLUDED.cost,
 			updated_at = NOW()`,
-		t.ID, t.OrgID, t.AgentName, t.Goal, t.Inputs, t.Outputs, t.ErrorMsg, t.Status, t.DurationMS, t.Cost, t.CreatedAt, t.UpdatedAt,
+		t.ID, t.OrgID, t.UserID, t.AgentName, t.Goal, t.Inputs, t.Outputs, t.ErrorMsg, t.Status, t.DurationMS, t.Cost, t.CreatedAt, t.UpdatedAt,
 	)
 	if err != nil {
 		return fmt.Errorf("failed to save agent task: %w", err)
@@ -41,13 +41,13 @@ func (r *PostgresAgentRepository) SaveTask(ctx context.Context, t *domain.Task) 
 
 func (r *PostgresAgentRepository) GetTask(ctx context.Context, orgID uuid.UUID, id uuid.UUID) (*domain.Task, error) {
 	row := r.db.QueryRow(ctx, `
-		SELECT id, org_id, agent_name, goal, inputs, outputs, error_msg, status, duration_ms, cost, created_at, updated_at
+		SELECT id, org_id, user_id, agent_name, goal, inputs, outputs, error_msg, status, duration_ms, cost, created_at, updated_at
 		FROM agent_tasks
 		WHERE org_id = $1 AND id = $2`, orgID, id)
 
 	var t domain.Task
 	err := row.Scan(
-		&t.ID, &t.OrgID, &t.AgentName, &t.Goal, &t.Inputs, &t.Outputs, &t.ErrorMsg, &t.Status, &t.DurationMS, &t.Cost, &t.CreatedAt, &t.UpdatedAt,
+		&t.ID, &t.OrgID, &t.UserID, &t.AgentName, &t.Goal, &t.Inputs, &t.Outputs, &t.ErrorMsg, &t.Status, &t.DurationMS, &t.Cost, &t.CreatedAt, &t.UpdatedAt,
 	)
 	if err != nil {
 		return nil, err
@@ -61,12 +61,12 @@ func (r *PostgresAgentRepository) ListTasks(ctx context.Context, orgID uuid.UUID
 
 	if agentName != "" {
 		rows, err = r.db.Query(ctx, `
-			SELECT id, org_id, agent_name, goal, inputs, outputs, error_msg, status, duration_ms, cost, created_at, updated_at
+			SELECT id, org_id, user_id, agent_name, goal, inputs, outputs, error_msg, status, duration_ms, cost, created_at, updated_at
 			FROM agent_tasks
 			WHERE org_id = $1 AND agent_name = $2`, orgID, agentName)
 	} else {
 		rows, err = r.db.Query(ctx, `
-			SELECT id, org_id, agent_name, goal, inputs, outputs, error_msg, status, duration_ms, cost, created_at, updated_at
+			SELECT id, org_id, user_id, agent_name, goal, inputs, outputs, error_msg, status, duration_ms, cost, created_at, updated_at
 			FROM agent_tasks
 			WHERE org_id = $1`, orgID)
 	}
@@ -80,7 +80,7 @@ func (r *PostgresAgentRepository) ListTasks(ctx context.Context, orgID uuid.UUID
 	for rows.Next() {
 		var t domain.Task
 		errScan := rows.Scan(
-			&t.ID, &t.OrgID, &t.AgentName, &t.Goal, &t.Inputs, &t.Outputs, &t.ErrorMsg, &t.Status, &t.DurationMS, &t.Cost, &t.CreatedAt, &t.UpdatedAt,
+			&t.ID, &t.OrgID, &t.UserID, &t.AgentName, &t.Goal, &t.Inputs, &t.Outputs, &t.ErrorMsg, &t.Status, &t.DurationMS, &t.Cost, &t.CreatedAt, &t.UpdatedAt,
 		)
 		if errScan != nil {
 			return nil, errScan

@@ -101,7 +101,7 @@ func (o *Orchestrator) worker() {
 	}
 }
 
-func (o *Orchestrator) SubmitTask(ctx context.Context, orgID uuid.UUID, agentName string, goal string, inputs json.RawMessage) (*domain.Task, error) {
+func (o *Orchestrator) SubmitTask(ctx context.Context, orgID uuid.UUID, userID *uuid.UUID, agentName string, goal string, inputs json.RawMessage) (*domain.Task, error) {
 	agent, err := o.registry.Get(agentName)
 	if err != nil {
 		return nil, err
@@ -111,6 +111,7 @@ func (o *Orchestrator) SubmitTask(ctx context.Context, orgID uuid.UUID, agentNam
 	t := &domain.Task{
 		ID:        uuid.New(),
 		OrgID:     orgID,
+		UserID:    userID,
 		AgentName: agentName,
 		Goal:      goal,
 		Inputs:    inputs,

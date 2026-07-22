@@ -27,8 +27,13 @@ func (s TaskStatus) MarshalJSON() ([]byte, error) {
 }
 
 type Task struct {
-	ID         uuid.UUID       `json:"id"`
-	OrgID      uuid.UUID       `json:"org_id"`
+	ID    uuid.UUID `json:"id"`
+	OrgID uuid.UUID `json:"org_id"`
+	// UserID is the submitting user, when known — nil for workflow-driven
+	// tasks and any task submitted before this field existed. NotificationAgent
+	// needs it to know who "notify me" refers to in a multi-member org;
+	// most agents ignore it entirely.
+	UserID     *uuid.UUID      `json:"user_id,omitempty"`
 	AgentName  string          `json:"agent_name"`
 	Goal       string          `json:"goal"`
 	Inputs     json.RawMessage `json:"inputs"`

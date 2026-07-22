@@ -61,10 +61,11 @@ func NewAgentHandler(
 // user personal brain. Org accounts still see every registered agent,
 // unfiltered, exactly as before this filtering existed.
 var personalAgentNames = map[string]bool{
-	"SearchAgent":   true,
-	"DocumentAgent": true,
-	"ReportAgent":   true,
-	"QuizAgent":     true,
+	"SearchAgent":       true,
+	"DocumentAgent":     true,
+	"ReportAgent":       true,
+	"QuizAgent":         true,
+	"NotificationAgent": true,
 }
 
 func (h *AgentHandler) RegisterRoutes(r chi.Router) {
@@ -146,6 +147,16 @@ func (h *AgentHandler) SubmitTask(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// getIdentity discards everything but OrganizationID (shared by every
+	// other handler here); NotificationAgent specifically needs to know
+	// which user submitted the task (who "notify me" refers to), so read it
+	// directly from context rather than widening getIdentity's signature
+	// for the ~20 call sites that don't need it.
+	var userID *uuid.UUID
+	if reqCtx := types.FromContext(r.Context()); reqCtx != nil && reqCtx.Identity != nil {
+		id := reqCtx.Identity.UserID
+		userID = &id
+	}
 
 	var req struct {
 		AgentName string          `json:"agent_name"`
@@ -162,7 +173,7 @@ func (h *AgentHandler) SubmitTask(w http.ResponseWriter, r *http.Request) {
 		req.Inputs = json.RawMessage("{}")
 	}
 
-	t, err := h.orchestrator.SubmitTask(r.Context(), orgID, req.AgentName, req.Goal, req.Inputs)
+	t, err := h.orchestrator.SubmitTask(r.Context(), orgID, userID, req.AgentName, req.Goal, req.Inputs)
 	if err != nil {
 		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
 		return

@@ -25,6 +25,7 @@ import (
 	appGraph "company-brain/api/internal/application/graph"
 	appHygiene "company-brain/api/internal/application/hygiene"
 	meetingsApp "company-brain/api/internal/application/meetings"
+	notificationsApp "company-brain/api/internal/application/notifications"
 	"company-brain/api/internal/application/platform"
 	"company-brain/api/internal/application/portability"
 	quizApp "company-brain/api/internal/application/quiz"
@@ -346,6 +347,20 @@ func Run() {
 	}
 	whatsappLinkHandler := dochttp.NewWhatsAppLinkHandler(cfg.WhatsApp, whatsappSvc)
 	whatsappWebhookHandler := dochttp.NewWhatsAppWebhookHandler(cfg.WhatsApp, whatsappSvc)
+
+	// Scheduled notifications: NotificationAgent creates the "not yet due"
+	// half (a row in scheduled_notifications); this scheduler is the "fire it
+	// when the time is due" half, delivering into the previously-dormant
+	// notifications inbox table (migration 008) every 30s, plus WhatsApp
+	// best-effort when the org has one linked. Available to both personal and
+	// organization accounts — a reminder isn't an organization concept the
+	// way connecting external tools or org policy is.
+	notificationsSvc := notificationsApp.NewService(container.PG)
+	notificationsSvc.SetWhatsAppSender(whatsappApp.NewNotificationSender(whatsappSvc))
+	notificationsScheduler := notificationsApp.NewScheduler(notificationsSvc, log)
+	notificationsScheduler.Start()
+	defer notificationsScheduler.Stop()
+	notificationHandler := dochttp.NewNotificationHandler(notificationsSvc)
 
 	// Quiz (PE Phase 5): generates multiple-choice questions from a card's own
 	// AI summary, reusing the same generation provider as everything else.
@@ -671,6 +686,10 @@ func Run() {
 	// as SearchAgent, for "quiz me on X right now" rather than the scheduled
 	// review queue. One of the four agents personal accounts see.
 	agentRegistry.Register(agentAgents.NewQuizAgent(agentModelResolver, knowledgeTool, graphTool))
+	// NotificationAgent: "remind me about X on <date/time>" — schedules a
+	// row notificationsScheduler fires later; available to both account
+	// types (see agent_handler.go's personalAgentNames).
+	agentRegistry.Register(agentAgents.NewNotificationAgent(agentModelResolver, notificationsSvc))
 	// P5.1: the flagship digest workflow's named roles — real agents, real
 	// data (Researcher reads the live knowledge base; Writer/Critic use the
 	// LLM; Publisher feeds the digest back into the ingestion pipeline;
@@ -869,6 +888,18 @@ func Run() {
 			r.Route("/whatsapp", func(r chi.Router) {
 				r.Post("/link", whatsappLinkHandler.RequestLink)
 				r.Get("/link", whatsappLinkHandler.Status)
+			})
+		})
+
+		// In-app notifications inbox — available to every account type, org
+		// and personal alike (scoped to the requesting user, not anything
+		// organization-specific).
+		r.Group(func(r chi.Router) {
+			r.Use(authMiddleware.Authenticate)
+			r.Route("/notifications", func(r chi.Router) {
+				r.Get("/", notificationHandler.List)
+				r.Post("/{id}/read", notificationHandler.MarkRead)
+				r.Post("/read-all", notificationHandler.MarkAllRead)
 			})
 		})
 

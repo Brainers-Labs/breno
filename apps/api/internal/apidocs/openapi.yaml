@@ -35,6 +35,7 @@ tags:
   - name: mcp
   - name: connectors
   - name: admin
+  - name: notifications
 
 paths:
   /health/live:
@@ -277,6 +278,26 @@ paths:
       summary: Get the org's current WhatsApp link (if any) and whether it's verified
       responses:
         "200": { description: Link status }
+
+  /notifications:
+    get:
+      tags: [notifications]
+      summary: List the caller's notifications (most recent first) plus their unread count
+      responses:
+        "200": { description: Notifications and unread count }
+  /notifications/{id}/read:
+    post:
+      tags: [notifications]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Mark one of the caller's own notifications read
+      responses:
+        "200": { description: Marked read }
+  /notifications/read-all:
+    post:
+      tags: [notifications]
+      summary: Mark all of the caller's notifications read
+      responses:
+        "200": { description: Marked read }
 
   /scim/v2/Users:
     get:
