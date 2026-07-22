@@ -71,6 +71,7 @@ var personalAgentNames = map[string]bool{
 func (h *AgentHandler) RegisterRoutes(r chi.Router) {
 	r.Get("/", h.ListAgents)
 	r.Post("/tasks", h.SubmitTask)
+	r.Get("/tasks", h.ListTasks)
 	r.Get("/tasks/{id}", h.GetTask)
 	r.Get("/tasks/{id}/download", h.DownloadTaskFile)
 
@@ -180,6 +181,27 @@ func (h *AgentHandler) SubmitTask(w http.ResponseWriter, r *http.Request) {
 	}
 
 	response.JSON(w, http.StatusOK, t, nil)
+}
+
+// ListTasks handles GET /agents/tasks — the org's task history, most recent
+// first, so the Agents page survives a refresh instead of losing every
+// submitted task back to an empty in-memory list. Optional ?agent_name=
+// filters to one agent, matching the repository's existing filter.
+func (h *AgentHandler) ListTasks(w http.ResponseWriter, r *http.Request) {
+	orgID, ok := h.getIdentity(w, r)
+	if !ok {
+		return
+	}
+
+	tasks, err := h.orchestrator.ListTasks(r.Context(), orgID, r.URL.Query().Get("agent_name"))
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "LIST_FAILED", "could not list tasks", nil)
+		return
+	}
+	if tasks == nil {
+		tasks = []*domain.Task{}
+	}
+	response.JSON(w, http.StatusOK, tasks, nil)
 }
 
 func (h *AgentHandler) GetTask(w http.ResponseWriter, r *http.Request) {

@@ -63,12 +63,14 @@ func (r *PostgresAgentRepository) ListTasks(ctx context.Context, orgID uuid.UUID
 		rows, err = r.db.Query(ctx, `
 			SELECT id, org_id, user_id, agent_name, goal, inputs, outputs, error_msg, status, duration_ms, cost, created_at, updated_at
 			FROM agent_tasks
-			WHERE org_id = $1 AND agent_name = $2`, orgID, agentName)
+			WHERE org_id = $1 AND agent_name = $2
+			ORDER BY created_at DESC LIMIT 100`, orgID, agentName)
 	} else {
 		rows, err = r.db.Query(ctx, `
 			SELECT id, org_id, user_id, agent_name, goal, inputs, outputs, error_msg, status, duration_ms, cost, created_at, updated_at
 			FROM agent_tasks
-			WHERE org_id = $1`, orgID)
+			WHERE org_id = $1
+			ORDER BY created_at DESC LIMIT 100`, orgID)
 	}
 
 	if err != nil {

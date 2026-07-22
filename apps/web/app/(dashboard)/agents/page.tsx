@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
-import { Bot, Download, Loader2, Play, XCircle } from 'lucide-react';
+import { Bot, Clock, Download, Loader2, Play, XCircle } from 'lucide-react';
 
 interface AgentInfo {
   name: string;
@@ -55,6 +55,19 @@ export default function AgentsPage() {
   const [task, setTask] = useState<AgentTask | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
+  // Task history — without this, a page refresh lost every submitted task
+  // back to an empty in-memory list even though they were persisted server-side.
+  const [history, setHistory] = useState<AgentTask[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(true);
+
+  const loadHistory = useCallback(() => {
+    fetch('/api/agents/tasks')
+      .then(r => r.json())
+      .then(d => setHistory(Array.isArray(d.data) ? d.data : []))
+      .catch(() => {})
+      .finally(() => setHistoryLoading(false));
+  }, []);
+
   useEffect(() => {
     fetch('/api/agents')
       .then(r => r.json())
@@ -64,7 +77,8 @@ export default function AgentsPage() {
       })
       .catch(() => setError('Failed to reach the agent service.'))
       .finally(() => setLoading(false));
-  }, []);
+    loadHistory();
+  }, [loadHistory]);
 
   const stopPolling = useCallback(() => {
     if (pollRef.current) {
@@ -83,6 +97,7 @@ export default function AgentsPage() {
         .then(d => {
           if (!d.data) return;
           setTask(d.data);
+          setHistory(prev => prev.map(t => (t.id === d.data.id ? d.data : t)));
           if (TERMINAL_STATUSES.includes(d.data.status)) stopPolling();
         })
         .catch(() => {});
@@ -105,10 +120,33 @@ export default function AgentsPage() {
           return;
         }
         setTask(d.data);
+        setHistory(prev => [d.data, ...prev]);
         pollTask(d.data.id);
       })
       .catch(() => setError('Failed to submit the task.'))
       .finally(() => setSubmitting(false));
+  };
+
+  // Selecting a past task loads it into the detail panel above; if it's still
+  // running (a refresh landing mid-task), polling resumes rather than leaving
+  // a stale "running" badge that never updates.
+  const selectHistoryTask = (t: AgentTask) => {
+    setTask(t);
+    if (TERMINAL_STATUSES.includes(t.status)) {
+      stopPolling();
+    } else {
+      pollTask(t.id);
+    }
+  };
+
+  const timeAgo = (iso: string) => {
+    const seconds = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
+    if (seconds < 60) return 'just now';
+    const minutes = Math.floor(seconds / 60);
+    if (minutes < 60) return `${minutes}m ago`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours}h ago`;
+    return `${Math.floor(hours / 24)}d ago`;
   };
 
   return (
@@ -222,6 +260,38 @@ export default function AgentsPage() {
             )}
           </div>
         )}
+
+        {/* Task history — survives a refresh, unlike the single in-memory task above */}
+        <div className="space-y-2">
+          <h3 className="font-bold text-slate-800 dark:text-slate-200 text-sm flex items-center gap-2">
+            <Clock size={16} className="text-indigo-400" /> Recent tasks
+          </h3>
+          {historyLoading ? (
+            <div className="h-16 rounded-2xl bg-slate-200 dark:bg-slate-800/60 animate-pulse" />
+          ) : history.length === 0 ? (
+            <p className="text-xs text-slate-500 py-4">No tasks submitted yet.</p>
+          ) : (
+            <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden bg-white/90 dark:bg-slate-900/40">
+              {history.map(t => (
+                <button
+                  key={t.id}
+                  onClick={() => selectHistoryTask(t)}
+                  className={`w-full text-left px-4 py-3 flex items-center gap-3 transition hover:bg-slate-50 dark:hover:bg-slate-800/40 ${
+                    task?.id === t.id ? 'bg-indigo-500/5' : ''
+                  }`}
+                >
+                  <span className={`shrink-0 text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${statusStyles[t.status] || statusStyles.pending}`}>
+                    {['pending', 'running'].includes(t.status) && <Loader2 size={9} className="animate-spin inline mr-1" />}
+                    {t.status}
+                  </span>
+                  <span className="text-xs font-mono text-indigo-400 shrink-0">{t.agent_name}</span>
+                  <span className="text-xs text-slate-600 dark:text-slate-400 truncate flex-1">{t.goal}</span>
+                  <span className="text-[10px] text-slate-400 dark:text-slate-500 shrink-0">{timeAgo(t.created_at)}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
 
       </div>
     </DashboardLayout>
