@@ -211,8 +211,15 @@ services:
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: "Admin"
     volumes:
+      # Mounting the whole provisioning/ directory onto
+      # /etc/grafana/provisioning/dashboards (read-only) and then trying to
+      # mount another host dir onto .../dashboards/data underneath it failed:
+      # Docker can't mkdir a new mountpoint inside an already read-only bind
+      # mount. Mounting just the one YAML file avoids the parent directory
+      # being its own read-only bind mount, so the sibling "data" mount below
+      # can create its mountpoint normally.
+      - ./infra/monitoring/grafana/provisioning/dashboards.yml:/etc/grafana/provisioning/dashboards/dashboards.yml:ro
       - ./infra/monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards/data:ro
-      - ./infra/monitoring/grafana/provisioning:/etc/grafana/provisioning/dashboards:ro
       - ./infra/monitoring/grafana/datasources:/etc/grafana/provisioning/datasources:ro
       - grafana_data:/var/lib/grafana
     ports:
