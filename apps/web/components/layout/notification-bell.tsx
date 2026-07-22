@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState, useCallback } from 'react';
+import Link from 'next/link';
 import { Bell } from 'lucide-react';
 
 interface Notification {
@@ -135,6 +136,13 @@ export function NotificationBell() {
               ))
             )}
           </div>
+          <Link
+            href="/notifications"
+            onClick={() => setOpen(false)}
+            className="block px-4 py-2.5 text-center text-[11px] font-semibold text-indigo-500 hover:text-indigo-400 border-t border-slate-100 dark:border-slate-800 transition"
+          >
+            View all
+          </Link>
         </div>
       )}
     </div>

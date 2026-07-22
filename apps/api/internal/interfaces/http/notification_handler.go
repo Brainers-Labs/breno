@@ -2,6 +2,7 @@ package http
 
 import (
 	"net/http"
+	"strconv"
 
 	"company-brain/api/internal/application/notifications"
 	"company-brain/api/internal/shared/response"
@@ -31,9 +32,10 @@ func (h *NotificationHandler) userFromRequest(r *http.Request) (uuid.UUID, bool)
 }
 
 // List returns the caller's notifications (most recent first) plus their
-// unread count, for a topbar bell — available to every account type, org
-// and personal alike, since it's scoped to the requesting user, not to
-// anything organization-specific.
+// unread count — available to every account type, org and personal alike,
+// since it's scoped to the requesting user, not to anything
+// organization-specific. Defaults to the topbar bell's 50; a dedicated
+// history page asks for the full ?limit=100 ListForUser allows.
 func (h *NotificationHandler) List(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.userFromRequest(r)
 	if !ok {
@@ -41,7 +43,14 @@ func (h *NotificationHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	list, err := h.svc.ListForUser(r.Context(), userID, 50)
+	limit := 50
+	if q := r.URL.Query().Get("limit"); q != "" {
+		if n, err := strconv.Atoi(q); err == nil && n > 0 {
+			limit = n
+		}
+	}
+
+	list, err := h.svc.ListForUser(r.Context(), userID, limit)
 	if err != nil {
 		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
 		return
