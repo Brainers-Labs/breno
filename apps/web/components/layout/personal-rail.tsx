@@ -110,8 +110,8 @@ export function PersonalRail({ visible }: PersonalRailProps) {
     >
       <div className={`flex flex-col gap-1 px-3 ${visible ? "" : "opacity-0"} ${expanded ? "items-stretch" : "items-center"}`}>
         <div className={`flex items-center mb-3 ${expanded ? "justify-between" : "justify-center"}`}>
-          <Link href="/library" className="h-9 w-9 flex items-center justify-center shrink-0" aria-label="Home">
-            <LogoMark size={26} />
+          <Link href="/library" className="h-8 w-8 flex items-center justify-center shrink-0" aria-label="Home">
+            <LogoMark size={20} />
           </Link>
           {expanded && (
             <button
@@ -129,11 +129,11 @@ export function PersonalRail({ visible }: PersonalRailProps) {
           onClick={() => window.dispatchEvent(new CustomEvent("open-add-content"))}
           aria-label="Add content"
           title="Add content"
-          className={`flex items-center gap-2 h-10 rounded-full bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 hover:opacity-90 transition mb-3 shrink-0 ${
-            expanded ? "px-4 justify-start" : "w-10 justify-center"
+          className={`flex items-center gap-2 h-9 rounded-full bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 hover:opacity-90 transition mb-3 shrink-0 ${
+            expanded ? "px-3.5 justify-start" : "w-9 justify-center"
           }`}
         >
-          <Plus size={18} className="shrink-0" />
+          <Plus size={16} className="shrink-0" />
           {expanded && <span className="text-sm font-semibold">Add content</span>}
         </button>
 
