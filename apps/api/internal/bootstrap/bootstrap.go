@@ -1098,6 +1098,8 @@ func Run() {
 				r.Post("/query", searchHandler.Query)
 				r.Post("/feedback", searchHandler.Feedback)
 				r.Get("/history", searchHandler.History)
+				r.Get("/conversations", searchHandler.ListConversations)
+				r.Get("/conversations/{id}", searchHandler.GetConversation)
 				r.Get("/suggestions", searchHandler.Suggestions)
 			})
 

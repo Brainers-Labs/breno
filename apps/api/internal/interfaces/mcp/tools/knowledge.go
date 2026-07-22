@@ -134,7 +134,10 @@ func RegisterKnowledgeTools(r *registry.ToolRegistry, deps KnowledgeDeps) {
 			if strings.TrimSpace(question) == "" {
 				return nil, fmt.Errorf("a question is required")
 			}
-			entry, candidates, err := deps.Answer.Ask(ctx, orgID.String(), question, "hybrid", "", "")
+			// MCP-originated asks have no browser chat session to group into a
+			// conversation, so both are left empty — they simply won't appear
+			// in the chat-history sidebar, which is correct: there is no thread.
+			entry, candidates, err := deps.Answer.Ask(ctx, orgID.String(), question, "hybrid", "", "", "", "")
 			if err != nil {
 				return nil, err
 			}

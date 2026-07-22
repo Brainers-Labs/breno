@@ -16,8 +16,16 @@ type RetrievalCandidate struct {
 }
 
 type SearchHistoryEntry struct {
-	ID                   string    `json:"id"`
-	OrgID                string    `json:"org_id"`
+	ID    string `json:"id"`
+	OrgID string `json:"org_id"`
+	// UserID and ConversationID are both nullable (empty string when unset) —
+	// added in 062 alongside org_id (018), which itself started nullable.
+	// UserID scopes the chat-history sidebar to its own author rather than
+	// leaking every member's questions across a multi-user org; ConversationID
+	// groups a back-and-forth into one thread instead of a flat per-question
+	// log.
+	UserID               string    `json:"user_id,omitempty"`
+	ConversationID       string    `json:"conversation_id,omitempty"`
 	Question             string    `json:"question"`
 	Answer               string    `json:"answer"`
 	Confidence           float64   `json:"confidence"`
@@ -39,6 +47,17 @@ type SearchHistoryEntry struct {
 	// from the answer text, so the frontend can reliably offer a one-click
 	// "search the web instead?" follow-up without string-matching.
 	InsufficientEvidence bool `json:"insufficient_evidence,omitempty"`
+}
+
+// Conversation is one thread's summary for a chat-history sidebar — derived
+// from search_history's own rows (grouped by conversation_id) rather than a
+// separate table, since every field it needs (a title, how many turns, when
+// it was last active) already lives there.
+type Conversation struct {
+	ID           string    `json:"id"`
+	Title        string    `json:"title"`
+	MessageCount int       `json:"message_count"`
+	LastActivity time.Time `json:"last_activity"`
 }
 
 type StructuredQuery struct {

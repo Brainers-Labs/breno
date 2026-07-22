@@ -1,12 +1,20 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowUp, FileText, Globe, Plus, Sparkles } from 'lucide-react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { ArrowUp, FileText, Globe, Plus, SquarePen, Sparkles } from 'lucide-react';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
 import { useAsk, AskEvidence } from '@/hooks/use-ask';
 import { SourceToggle, AskSources } from '@/components/cards/source-toggle';
 import { CitedAnswer } from '@/components/ui/cited-answer';
+
+interface HistoryEntry {
+  id: string;
+  question: string;
+  answer: string;
+  insufficient_evidence?: boolean;
+}
 
 interface ChatMessage {
   id: string;
@@ -27,12 +35,48 @@ function sourceIds(evidence: AskEvidence[] | undefined): string[] {
 // The Ask Arvix page: one centered question, one pill, nothing else — the
 // whole surface is the conversation (see chat-page inspiration in the brief).
 export default function AssistantPage() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const urlConversationId = searchParams.get('conversation');
+
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [sources, setSources] = useState<AskSources>('knowledge');
+  const [conversationId, setConversationId] = useState(() => urlConversationId || crypto.randomUUID());
+  const [loadingConversation, setLoadingConversation] = useState(!!urlConversationId);
   const { askStream, asking } = useAsk();
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  // A conversation link from the sidebar (?conversation=<id>) hydrates the
+  // full thread from history — evidence detail isn't persisted per chunk, so
+  // past answers render as plain cited text without live tooltip snippets.
+  useEffect(() => {
+    if (!urlConversationId) return;
+    setConversationId(urlConversationId);
+    setLoadingConversation(true);
+    fetch(`/api/search/conversations/${urlConversationId}`)
+      .then(r => r.json())
+      .then(d => {
+        const entries: HistoryEntry[] = Array.isArray(d.data) ? d.data : [];
+        const hydrated: ChatMessage[] = entries.flatMap((e) => [
+          { id: `${e.id}-q`, role: 'user' as const, content: e.question },
+          { id: `${e.id}-a`, role: 'assistant' as const, content: e.answer, question: e.question, insufficientEvidence: e.insufficient_evidence },
+        ]);
+        setMessages(hydrated);
+      })
+      .catch(() => {})
+      .finally(() => setLoadingConversation(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [urlConversationId]);
+
+  const newChat = useCallback(() => {
+    setConversationId(crypto.randomUUID());
+    setMessages([]);
+    setInput('');
+    router.replace('/assistant');
+    setTimeout(() => inputRef.current?.focus(), 30);
+  }, [router]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -59,7 +103,7 @@ export default function AssistantPage() {
       setMessages((prev) =>
         prev.map((m) => (m.id === assistantId ? { ...m, content: m.content + chunk } : m))
       );
-    });
+    }, undefined, conversationId);
 
     setMessages((prev) =>
       prev.map((m) =>
@@ -80,7 +124,7 @@ export default function AssistantPage() {
   // evidence nudge — doesn't change the persistent toggle, just this one ask.
   const searchWebInstead = (question: string) => send(question, 'web');
 
-  const empty = messages.length === 0;
+  const empty = messages.length === 0 && !loadingConversation;
 
   const composer = (
     <div className="w-full space-y-2">
@@ -133,6 +177,14 @@ export default function AssistantPage() {
           </div>
         ) : (
           <>
+            <div className="flex justify-end pt-3">
+              <button
+                onClick={newChat}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 hover:text-ink-1000 dark:hover:text-paper-0 transition"
+              >
+                <SquarePen size={13} /> New chat
+              </button>
+            </div>
             <div className="flex-1 overflow-y-auto custom-scrollbar py-4 space-y-6">
               {messages.map((msg) =>
                 msg.role === 'user' ? (

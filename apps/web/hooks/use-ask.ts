@@ -32,7 +32,7 @@ export function useAsk<T = AskAnswer>() {
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const ask = useCallback(async (question: string, mode?: string, sources?: string, documentId?: string): Promise<T | null> => {
+  const ask = useCallback(async (question: string, mode?: string, sources?: string, documentId?: string, conversationId?: string): Promise<T | null> => {
     setAsking(true);
     setError(null);
     try {
@@ -44,6 +44,7 @@ export function useAsk<T = AskAnswer>() {
           ...(mode ? { mode } : {}),
           ...(sources ? { sources } : {}),
           ...(documentId ? { document_id: documentId } : {}),
+          ...(conversationId ? { conversation_id: conversationId } : {}),
         }),
       });
       const data = await res.json();
@@ -71,6 +72,7 @@ export function useAsk<T = AskAnswer>() {
     sources: string | undefined,
     onChunk: (text: string) => void,
     documentId?: string,
+    conversationId?: string,
   ): Promise<T | null> => {
     setAsking(true);
     setError(null);
@@ -80,11 +82,12 @@ export function useAsk<T = AskAnswer>() {
         ...(mode ? { mode } : {}),
         ...(sources ? { sources } : {}),
         ...(documentId ? { document_id: documentId } : {}),
+        ...(conversationId ? { conversation_id: conversationId } : {}),
       });
       const res = await fetch(`/api/search/ask/stream?${qs.toString()}`);
       if (!res.ok || !res.body || !(res.headers.get('content-type') || '').includes('text/event-stream')) {
         setAsking(false);
-        return ask(question, mode, sources, documentId);
+        return ask(question, mode, sources, documentId, conversationId);
       }
 
       const reader = res.body.getReader();
@@ -125,10 +128,10 @@ export function useAsk<T = AskAnswer>() {
       // Stream ended without a done event (or reported an error): recover
       // with the blocking path.
       setAsking(false);
-      return ask(question, mode, sources, documentId);
+      return ask(question, mode, sources, documentId, conversationId);
     } catch {
       setAsking(false);
-      return ask(question, mode, sources, documentId);
+      return ask(question, mode, sources, documentId, conversationId);
     } finally {
       setAsking(false);
     }

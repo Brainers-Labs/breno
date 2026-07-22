@@ -13,6 +13,7 @@ import (
 	"company-brain/api/internal/metering"
 	"company-brain/api/internal/shared/response"
 	"company-brain/api/internal/shared/types"
+	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 )
 
@@ -97,7 +98,9 @@ func (h *SearchHandler) Ask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	entry, chunks, err := h.answerService.Ask(r.Context(), orgID, req.Question, req.Mode, req.Sources, req.DocumentID)
+	_, userID := mustParseOrg(orgID, r)
+
+	entry, chunks, err := h.answerService.Ask(r.Context(), orgID, req.Question, req.Mode, req.Sources, req.DocumentID, userID.String(), req.ConversationID)
 	if err != nil {
 		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
 		return
@@ -189,6 +192,8 @@ func (h *SearchHandler) AskStream(w http.ResponseWriter, r *http.Request) {
 	mode := r.URL.Query().Get("mode")
 	sources := r.URL.Query().Get("sources")
 	documentID := r.URL.Query().Get("document_id")
+	conversationID := r.URL.Query().Get("conversation_id")
+	_, userID := mustParseOrg(orgID, r)
 
 	flusher, canFlush := w.(http.Flusher)
 	if !canFlush {
@@ -210,7 +215,7 @@ func (h *SearchHandler) AskStream(w http.ResponseWriter, r *http.Request) {
 
 	entry, chunks, err := h.answerService.AskStream(r.Context(), orgID, question, mode, sources, documentID, func(text string) {
 		writeEvent("chunk", map[string]string{"text": text})
-	})
+	}, userID.String(), conversationID)
 	if err != nil {
 		writeEvent("error", map[string]string{"message": err.Error()})
 		return
@@ -325,6 +330,56 @@ func (h *SearchHandler) History(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	response.JSON(w, http.StatusOK, entries, nil)
+}
+
+// ListConversations handles GET /search/conversations — the chat-history
+// sidebar's list, scoped to the caller's own threads (never another org
+// member's, even within the same org).
+func (h *SearchHandler) ListConversations(w http.ResponseWriter, r *http.Request) {
+	orgID, ok := orgFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing tenant identity", nil)
+		return
+	}
+	_, userID := mustParseOrg(orgID, r)
+
+	limit := 50
+	if v, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && v > 0 {
+		limit = v
+	}
+
+	list, err := h.repo.ListConversations(r.Context(), orgID, userID.String(), limit)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+	if list == nil {
+		list = []*domain.Conversation{}
+	}
+	response.JSON(w, http.StatusOK, list, nil)
+}
+
+// GetConversation handles GET /search/conversations/{id} — one thread's full
+// turn-by-turn history, so the assistant page can hydrate a past conversation
+// exactly as it was asked.
+func (h *SearchHandler) GetConversation(w http.ResponseWriter, r *http.Request) {
+	orgID, ok := orgFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing tenant identity", nil)
+		return
+	}
+	_, userID := mustParseOrg(orgID, r)
+	conversationID := chi.URLParam(r, "id")
+
+	entries, err := h.repo.GetConversation(r.Context(), orgID, userID.String(), conversationID)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+	if entries == nil {
+		entries = []*domain.SearchHistoryEntry{}
+	}
 	response.JSON(w, http.StatusOK, entries, nil)
 }
 

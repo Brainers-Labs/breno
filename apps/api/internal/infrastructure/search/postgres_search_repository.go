@@ -82,15 +82,15 @@ func (r *PostgresSearchRepository) SaveHistory(ctx context.Context, entry *searc
 	}
 	query := `
 		INSERT INTO search_history (
-			id, org_id, question, answer, confidence, search_mode, prompt_version, model_version,
+			id, org_id, user_id, conversation_id, question, answer, confidence, search_mode, prompt_version, model_version,
 			retrieval_version, processing_time_ms, retrieved_chunk_count, retrieved_entity_count,
 			retrieved_docs, retrieved_entities, feedback, tokens_used
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+		VALUES ($1, $2, NULLIF($3, '')::uuid, NULLIF($4, '')::uuid, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
 		RETURNING id, created_at
 	`
 	err := r.client.Pool.QueryRow(ctx, query,
-		entry.ID, entry.OrgID, entry.Question, entry.Answer, entry.Confidence, entry.SearchMode, entry.PromptVersion,
+		entry.ID, entry.OrgID, entry.UserID, entry.ConversationID, entry.Question, entry.Answer, entry.Confidence, entry.SearchMode, entry.PromptVersion,
 		entry.ModelVersion, entry.RetrievalVersion, entry.ProcessingTimeMs, entry.RetrievedChunkCount,
 		entry.RetrievedEntityCount, entry.RetrievedDocs, entry.RetrievedEntities, entry.Feedback, entry.TokensUsed,
 	).Scan(&entry.ID, &entry.CreatedAt)
@@ -132,6 +132,69 @@ func (r *PostgresSearchRepository) GetHistory(ctx context.Context, orgID string,
 		entries = append(entries, entry)
 	}
 	return entries, nil
+}
+
+// ListConversations groups search_history rows by conversation_id — its
+// title is the thread's first question, its activity time the latest row.
+// Rows with no conversation_id (asked before 062, or a one-off Ask outside
+// the assistant page) never group into a thread, which is the right default:
+// there's nothing to name them or resume them as.
+func (r *PostgresSearchRepository) ListConversations(ctx context.Context, orgID, userID string, limit int) ([]*search.Conversation, error) {
+	rows, err := r.client.Pool.Query(ctx, `
+		SELECT conversation_id,
+		       (ARRAY_AGG(question ORDER BY created_at ASC))[1] AS title,
+		       COUNT(*) AS message_count,
+		       MAX(created_at) AS last_activity
+		FROM search_history
+		WHERE org_id = $1 AND user_id = $2 AND conversation_id IS NOT NULL
+		GROUP BY conversation_id
+		ORDER BY last_activity DESC
+		LIMIT $3`, orgID, userID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []*search.Conversation
+	for rows.Next() {
+		c := &search.Conversation{}
+		if err := rows.Scan(&c.ID, &c.Title, &c.MessageCount, &c.LastActivity); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// GetConversation returns one thread's full history, scoped to both org and
+// the requesting user so a guessed conversation_id from another user (even
+// in the same org) resolves to nothing rather than leaking their chat.
+func (r *PostgresSearchRepository) GetConversation(ctx context.Context, orgID, userID, conversationID string) ([]*search.SearchHistoryEntry, error) {
+	rows, err := r.client.Pool.Query(ctx, `
+		SELECT id, question, answer, confidence, search_mode, prompt_version, model_version,
+		       retrieval_version, processing_time_ms, retrieved_chunk_count, retrieved_entity_count,
+		       retrieved_docs, retrieved_entities, COALESCE(feedback, ''), tokens_used, created_at
+		FROM search_history
+		WHERE org_id = $1 AND user_id = $2 AND conversation_id = $3
+		ORDER BY created_at ASC`, orgID, userID, conversationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var entries []*search.SearchHistoryEntry
+	for rows.Next() {
+		entry := &search.SearchHistoryEntry{ConversationID: conversationID}
+		if err := rows.Scan(
+			&entry.ID, &entry.Question, &entry.Answer, &entry.Confidence, &entry.SearchMode, &entry.PromptVersion,
+			&entry.ModelVersion, &entry.RetrievalVersion, &entry.ProcessingTimeMs, &entry.RetrievedChunkCount,
+			&entry.RetrievedEntityCount, &entry.RetrievedDocs, &entry.RetrievedEntities, &entry.Feedback, &entry.TokensUsed, &entry.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		entries = append(entries, entry)
+	}
+	return entries, rows.Err()
 }
 
 func (r *PostgresSearchRepository) UpdateFeedback(ctx context.Context, orgID string, historyID string, feedback string) error {

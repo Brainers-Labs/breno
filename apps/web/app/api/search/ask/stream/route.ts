@@ -15,11 +15,13 @@ export async function GET(request: NextRequest) {
     const mode = searchParams.get('mode') || '';
     const sources = searchParams.get('sources') || '';
     const documentId = searchParams.get('document_id') || '';
+    const conversationId = searchParams.get('conversation_id') || '';
     const qs = new URLSearchParams({
       question,
       ...(mode ? { mode } : {}),
       ...(sources ? { sources } : {}),
       ...(documentId ? { document_id: documentId } : {}),
+      ...(conversationId ? { conversation_id: conversationId } : {}),
     });
 
     const upstream = await fetch(backendUrl(`/search/ask/stream?${qs.toString()}`), {

@@ -10,6 +10,11 @@ type SearchAskRequest struct {
 	// DocumentID scopes retrieval to one saved item — the personal edition's
 	// per-card chat tab. Empty means org-wide, the existing behavior.
 	DocumentID string `json:"document_id,omitempty"`
+	// ConversationID groups this turn with prior ones into one thread for the
+	// chat-history sidebar. The frontend mints a fresh one per "New chat" and
+	// resends it on every subsequent turn; empty means this ask doesn't belong
+	// to any thread (won't appear in the sidebar, same as an MCP-originated ask).
+	ConversationID string `json:"conversation_id,omitempty"`
 }
 
 type SearchAnswerData struct {

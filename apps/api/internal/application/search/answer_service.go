@@ -181,8 +181,8 @@ func NewAnswerService(
 // existing document-grounded behavior; "web" answers from live web search
 // only; "both" combines them. Unrecognized values fall back to "knowledge" —
 // permissive, like the existing mode parameter.
-func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, mode string, sources string, documentID string) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
-	return s.askPipeline(ctx, orgID, question, mode, sources, documentID, nil)
+func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, mode string, sources string, documentID string, userID string, conversationID string) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
+	return s.askPipeline(ctx, orgID, question, mode, sources, documentID, nil, userID, conversationID)
 }
 
 // AskStream runs the identical RAG pipeline but delivers generation text
@@ -191,8 +191,8 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 // and the returned history entry — the final answer with any hallucination
 // warning and the real confidence — is only available once the audit
 // completes. Streaming changes delivery, not trust.
-func (s *AnswerService) AskStream(ctx context.Context, orgID string, question string, mode string, sources string, documentID string, onChunk func(text string)) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
-	return s.askPipeline(ctx, orgID, question, mode, sources, documentID, onChunk)
+func (s *AnswerService) AskStream(ctx context.Context, orgID string, question string, mode string, sources string, documentID string, onChunk func(text string), userID string, conversationID string) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
+	return s.askPipeline(ctx, orgID, question, mode, sources, documentID, onChunk, userID, conversationID)
 }
 
 // webSearchSection runs the optional web-search provider and formats a
@@ -230,7 +230,7 @@ func (s *AnswerService) webSearchSection(ctx context.Context, question string) (
 	return section, len(results)
 }
 
-func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question string, mode string, sources string, documentID string, onChunk func(text string)) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
+func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question string, mode string, sources string, documentID string, onChunk func(text string), userID string, conversationID string) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
 	// "web" alone skips document-grounded retrieval entirely (no catalog,
 	// memory, graph, or chunk search) — an explicit ask for live-web-only
 	// answers must not get org knowledge mixed back in.
@@ -416,7 +416,7 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 	// records (see conversationalReply and its prompt for the exact framing,
 	// including the "say so if uncertain" and "don't invent live data" rules).
 	if !MeetsEvidenceThreshold(bestScore, candidateCount) {
-		return s.conversationalReply(ctx, orgID, question, historyID, sq.SearchMode, startTime, onChunk, useWeb)
+		return s.conversationalReply(ctx, orgID, question, historyID, sq.SearchMode, startTime, onChunk, useWeb, userID, conversationID)
 	}
 
 	// 5. Build Context under one explicit token budget (P3.1). When the
@@ -668,6 +668,8 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 	entry := &search.SearchHistoryEntry{
 		ID:                   historyID,
 		OrgID:                orgID,
+		UserID:               userID,
+		ConversationID:       conversationID,
 		Question:             question,
 		Answer:               answerContent,
 		Confidence:           overallConfidence,
@@ -737,6 +739,7 @@ func (s *AnswerService) conversationalReply(
 	startTime time.Time,
 	onChunk func(text string),
 	attemptedWeb bool,
+	userID, conversationID string,
 ) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
 	genuineQuestion := !isConversational(question)
 	systemPrompt := s.promptBuild.BuildSystemPrompt()
@@ -778,6 +781,8 @@ func (s *AnswerService) conversationalReply(
 	entry := &search.SearchHistoryEntry{
 		ID:                   historyID,
 		OrgID:                orgID,
+		UserID:               userID,
+		ConversationID:       conversationID,
 		Question:             question,
 		Answer:               answerContent,
 		Confidence:           0.5,

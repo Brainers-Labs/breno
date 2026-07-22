@@ -2,11 +2,34 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
 import { LogoMark } from "@/components/brand/Logo";
-import { Bot, BookOpenCheck, Download, LayoutGrid, Network, Plus, Settings, Sparkles, User, Video } from "lucide-react";
+import {
+  Bot,
+  BookOpenCheck,
+  ChevronsLeft,
+  ChevronsRight,
+  Download,
+  LayoutGrid,
+  MessageSquare,
+  Network,
+  Plus,
+  Settings,
+  SquarePen,
+  Sparkles,
+  User,
+  Video,
+} from "lucide-react";
 
 export interface PersonalRailProps {
   visible: boolean;
+}
+
+interface Conversation {
+  id: string;
+  title: string;
+  message_count: number;
+  last_activity: string;
 }
 
 const TOP_ITEMS = [
@@ -22,32 +45,99 @@ const BOTTOM_ITEMS = [
   { label: "Portability", href: "/knowledge", icon: Download },
 ];
 
-// The personal edition rail is always icon-only — unlike the grouped
-// org Sidebar, there is no labeled/expanded state to fall back to.
+const EXPANDED_KEY = "arvix-rail-expanded";
+
+function timeAgo(iso: string): string {
+  const seconds = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
+  if (seconds < 60) return "now";
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h`;
+  return `${Math.floor(hours / 24)}d`;
+}
+
+// Collapsed (icon-only, the historical default) and expanded (labeled, with
+// a chat-history list) are a separate axis from `visible` — visible controls
+// whether the rail shows at all, expanded controls how wide/detailed it is
+// once shown. Persisted so a user's preference survives a reload.
 export function PersonalRail({ visible }: PersonalRailProps) {
   const pathname = usePathname();
+  const [expanded, setExpanded] = useState(false);
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+
+  useEffect(() => {
+    setExpanded(localStorage.getItem(EXPANDED_KEY) === "1");
+  }, []);
+
+  const toggleExpanded = useCallback(() => {
+    setExpanded((prev) => {
+      const next = !prev;
+      localStorage.setItem(EXPANDED_KEY, next ? "1" : "0");
+      return next;
+    });
+  }, []);
+
+  const loadConversations = useCallback(() => {
+    fetch("/api/search/conversations?limit=30")
+      .then((r) => r.json())
+      .then((d) => setConversations(Array.isArray(d.data) ? d.data : []))
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!expanded) return;
+    loadConversations();
+  }, [expanded, loadConversations]);
+
+  // A message just sent on the Assistant page changes the active
+  // conversation's recency/title — refresh the list next time it's visible
+  // rather than polling continuously for a rarely-changing sidebar.
+  useEffect(() => {
+    if (!expanded) return;
+    const onFocus = () => loadConversations();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [expanded, loadConversations]);
+
+  const activeConversationId = pathname === "/assistant" ? new URLSearchParams(typeof window !== "undefined" ? window.location.search : "").get("conversation") : null;
 
   return (
     <aside
-      className={`h-screen border-r border-ink-150 dark:border-ink-700 bg-paper-0 dark:bg-ink-900 flex flex-col items-center justify-between py-4 z-sidebar transition-all duration-200 overflow-hidden ${
-        visible ? "w-16" : "w-0 border-r-0 py-0"
+      className={`h-screen border-r border-ink-150 dark:border-ink-700 bg-paper-0 dark:bg-ink-900 flex flex-col z-sidebar transition-all duration-200 overflow-hidden ${
+        !visible ? "w-0 border-r-0 py-0" : expanded ? "w-64 py-4" : "w-16 py-4"
       }`}
     >
-      <div className={`flex flex-col items-center gap-1 ${visible ? "" : "opacity-0"}`}>
-        <Link href="/library" className="h-9 w-9 flex items-center justify-center mb-3" aria-label="Home">
-          <LogoMark size={26} />
-        </Link>
+      <div className={`flex flex-col gap-1 px-3 ${visible ? "" : "opacity-0"} ${expanded ? "items-stretch" : "items-center"}`}>
+        <div className={`flex items-center mb-3 ${expanded ? "justify-between" : "justify-center"}`}>
+          <Link href="/library" className="h-9 w-9 flex items-center justify-center shrink-0" aria-label="Home">
+            <LogoMark size={26} />
+          </Link>
+          {expanded && (
+            <button
+              onClick={toggleExpanded}
+              aria-label="Collapse sidebar"
+              title="Collapse sidebar"
+              className="h-8 w-8 flex items-center justify-center rounded-lg text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 transition"
+            >
+              <ChevronsLeft size={16} />
+            </button>
+          )}
+        </div>
 
         <button
-          onClick={() => window.dispatchEvent(new CustomEvent('open-add-content'))}
+          onClick={() => window.dispatchEvent(new CustomEvent("open-add-content"))}
           aria-label="Add content"
           title="Add content"
-          className="h-10 w-10 flex items-center justify-center rounded-full bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 hover:opacity-90 transition mb-3"
+          className={`flex items-center gap-2 h-10 rounded-full bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 hover:opacity-90 transition mb-3 shrink-0 ${
+            expanded ? "px-4 justify-start" : "w-10 justify-center"
+          }`}
         >
-          <Plus size={18} />
+          <Plus size={18} className="shrink-0" />
+          {expanded && <span className="text-sm font-semibold">Add content</span>}
         </button>
 
-        <nav className="flex flex-col items-center gap-1">
+        <nav className={`flex flex-col gap-1 ${expanded ? "items-stretch" : "items-center"}`}>
           {TOP_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = pathname === item.href || pathname.startsWith(item.href + "/");
@@ -57,20 +147,72 @@ export function PersonalRail({ visible }: PersonalRailProps) {
                 href={item.href}
                 title={item.label}
                 aria-label={item.label}
-                className={`h-10 w-10 flex items-center justify-center rounded-lg transition ${
+                className={`flex items-center gap-3 h-10 rounded-lg transition shrink-0 ${expanded ? "px-3" : "w-10 justify-center"} ${
                   isActive
                     ? "bg-ink-075 dark:bg-ink-700 text-ink-1000 dark:text-paper-0"
                     : "text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 hover:text-ink-1000 dark:hover:text-paper-0"
                 }`}
               >
-                <Icon size={18} />
+                <Icon size={18} className="shrink-0" />
+                {expanded && <span className="text-sm font-medium truncate">{item.label}</span>}
               </Link>
             );
           })}
         </nav>
       </div>
 
-      <div className={`flex flex-col items-center gap-1 ${visible ? "" : "opacity-0"}`}>
+      {/* Chat history — only meaningful once there's room to show titles;
+          collapsed mode stays exactly the icon rail it always was. */}
+      {expanded && visible && (
+        <div className="flex-1 min-h-0 flex flex-col mt-4 px-3">
+          <div className="flex items-center justify-between px-1 mb-1.5 shrink-0">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-ink-500">Chats</span>
+            <Link
+              href="/assistant"
+              aria-label="New chat"
+              title="New chat"
+              className="h-6 w-6 flex items-center justify-center rounded-md text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 hover:text-ink-1000 dark:hover:text-paper-0 transition"
+            >
+              <SquarePen size={13} />
+            </Link>
+          </div>
+          <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar space-y-0.5 pb-2">
+            {conversations.length === 0 ? (
+              <p className="px-2 py-3 text-xs text-ink-500">No chats yet.</p>
+            ) : (
+              conversations.map((c) => (
+                <Link
+                  key={c.id}
+                  href={`/assistant?conversation=${c.id}`}
+                  className={`flex items-start gap-2 px-2 py-2 rounded-lg transition ${
+                    activeConversationId === c.id
+                      ? "bg-ink-075 dark:bg-ink-700 text-ink-1000 dark:text-paper-0"
+                      : "text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 hover:text-ink-1000 dark:hover:text-paper-0"
+                  }`}
+                >
+                  <MessageSquare size={13} className="shrink-0 mt-0.5" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-medium truncate leading-snug">{c.title}</p>
+                    <p className="text-[10px] text-ink-500">{timeAgo(c.last_activity)} ago</p>
+                  </div>
+                </Link>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      <div className={`flex flex-col gap-1 px-3 mt-auto pt-3 ${visible ? "" : "opacity-0"} ${expanded ? "items-stretch" : "items-center"}`}>
+        {!expanded && (
+          <button
+            onClick={toggleExpanded}
+            aria-label="Expand sidebar"
+            title="Expand sidebar"
+            className="h-10 w-10 flex items-center justify-center rounded-lg text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 hover:text-ink-1000 dark:hover:text-paper-0 transition shrink-0"
+          >
+            <ChevronsRight size={16} />
+          </button>
+        )}
         {BOTTOM_ITEMS.map((item) => {
           const Icon = item.icon;
           const isActive = pathname === item.href;
@@ -80,31 +222,40 @@ export function PersonalRail({ visible }: PersonalRailProps) {
               href={item.href}
               title={item.label}
               aria-label={item.label}
-              className={`h-10 w-10 flex items-center justify-center rounded-lg transition ${
+              className={`flex items-center gap-3 h-10 rounded-lg transition shrink-0 ${expanded ? "px-3" : "w-10 justify-center"} ${
                 isActive
                   ? "bg-ink-075 dark:bg-ink-700 text-ink-1000 dark:text-paper-0"
                   : "text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 hover:text-ink-1000 dark:hover:text-paper-0"
               }`}
             >
-              <Icon size={18} />
+              <Icon size={18} className="shrink-0" />
+              {expanded && <span className="text-sm font-medium truncate">{item.label}</span>}
             </Link>
           );
         })}
         <button
-          onClick={() => window.dispatchEvent(new Event('open-settings'))}
+          onClick={() => window.dispatchEvent(new Event("open-settings"))}
           title="Settings"
           aria-label="Settings"
-          className="h-10 w-10 flex items-center justify-center rounded-lg text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 hover:text-ink-1000 dark:hover:text-paper-0 transition"
+          className={`flex items-center gap-3 h-10 rounded-lg text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 hover:text-ink-1000 dark:hover:text-paper-0 transition shrink-0 ${
+            expanded ? "px-3" : "w-10 justify-center"
+          }`}
         >
-          <Settings size={18} />
+          <Settings size={18} className="shrink-0" />
+          {expanded && <span className="text-sm font-medium">Settings</span>}
         </button>
         <Link
           href="/profile"
           title="Profile"
           aria-label="Profile"
-          className="h-9 w-9 flex items-center justify-center rounded-full bg-ink-075 dark:bg-ink-700 text-ink-500 mt-2"
+          className={`flex items-center gap-3 h-10 rounded-lg text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 hover:text-ink-1000 dark:hover:text-paper-0 transition mt-1 shrink-0 ${
+            expanded ? "px-3" : "w-10 justify-center"
+          }`}
         >
-          <User size={16} />
+          <span className="h-6 w-6 flex items-center justify-center rounded-full bg-ink-075 dark:bg-ink-700 shrink-0">
+            <User size={13} />
+          </span>
+          {expanded && <span className="text-sm font-medium">Profile</span>}
         </Link>
       </div>
     </aside>
