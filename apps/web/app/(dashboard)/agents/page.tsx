@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
-import { Bot, Loader2, Play, XCircle } from 'lucide-react';
+import { Bot, Download, Loader2, Play, XCircle } from 'lucide-react';
 
 interface AgentInfo {
   name: string;
@@ -10,7 +10,16 @@ interface AgentInfo {
 }
 
 interface AgentTrace { model?: string; total_tokens?: number; finish?: string }
-interface AgentOutputs { result?: string; trace?: AgentTrace; [k: string]: unknown }
+interface AgentOutputs {
+  result?: string;
+  trace?: AgentTrace;
+  // Present when the task generated a real file (e.g. ReportAgent's .docx) —
+  // storage_path is intentionally not part of this type: it's an internal
+  // detail the download route resolves server-side, never read by the client.
+  file_name?: string;
+  file_type?: string;
+  [k: string]: unknown;
+}
 interface AgentTask {
   id: string;
   agent_name: string;
@@ -192,6 +201,14 @@ export default function AgentsPage() {
 
             {task.error_msg && (
               <p className="text-xs text-rose-600 dark:text-rose-400 flex items-start gap-1.5"><XCircle size={12} className="mt-0.5 flex-shrink-0" /> <span className="break-all">{task.error_msg}</span></p>
+            )}
+            {task.status === 'succeeded' && task.outputs?.file_name && (
+              <a
+                href={`/api/agents/tasks/${task.id}/download`}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-bold text-white transition w-fit"
+              >
+                <Download size={12} /> Download {task.outputs.file_name}
+              </a>
             )}
             {task.status === 'succeeded' && task.outputs?.result && (
               <div className="text-xs text-slate-700 dark:text-slate-300 whitespace-pre-wrap p-3 bg-slate-50 dark:bg-slate-950/60 rounded-xl border border-slate-200 dark:border-slate-800 max-h-72 overflow-y-auto leading-relaxed">

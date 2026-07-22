@@ -32,7 +32,7 @@ func newTestHandler(t *testing.T) (*AgentHandler, *fakeRepo) {
 	planning := planningApp.NewPlanningEngine(repo)
 	decision := decisionApp.NewDecisionEngine(repo)
 
-	h := NewAgentHandler(orch, workflow, reasoning, planning, decision, nil)
+	h := NewAgentHandler(orch, workflow, reasoning, planning, decision, nil, nil)
 	return h, repo
 }
 

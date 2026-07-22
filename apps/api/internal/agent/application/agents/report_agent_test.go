@@ -1,0 +1,165 @@
+package agents
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"testing"
+
+	"company-brain/api/internal/agent/domain"
+	"company-brain/api/internal/ai/providers"
+	"github.com/google/uuid"
+)
+
+// fakeProvider returns a fixed response regardless of prompt, optionally
+// wrapped in a ```json fence to exercise stripJSONFence.
+type fakeProvider struct {
+	content string
+	err     error
+}
+
+func (f *fakeProvider) Generate(_ context.Context, _ providers.GenerateRequest) (providers.GenerateResponse, error) {
+	if f.err != nil {
+		return providers.GenerateResponse{}, f.err
+	}
+	return providers.GenerateResponse{Content: f.content, ModelUsed: "fake-model", TotalTokens: 42, FinishReason: "stop"}, nil
+}
+func (f *fakeProvider) Health(_ context.Context) error { return nil }
+func (f *fakeProvider) Name() string                   { return "fake-model" }
+
+// fakeResolver always resolves to the same fakeProvider, ignoring org/agent.
+type fakeResolver struct{ provider providers.ModelProvider }
+
+func (r *fakeResolver) For(_ context.Context, _ uuid.UUID, _ string) providers.ModelProvider {
+	return r.provider
+}
+
+// fakeRetriever returns fixed evidence text, or nothing if empty is set.
+type fakeRetriever struct {
+	name string
+	text string
+}
+
+func (r *fakeRetriever) Name() string { return r.name }
+func (r *fakeRetriever) Gather(_ context.Context, _ uuid.UUID, _ string, _ int) (string, error) {
+	return r.text, nil
+}
+
+// fakeStorage is an in-memory Storage sufficient for ReportAgent's single
+// Save call — the other methods exist only to satisfy the interface.
+type fakeStorage struct {
+	saved map[string][]byte
+}
+
+func newFakeStorage() *fakeStorage { return &fakeStorage{saved: map[string][]byte{}} }
+
+func (s *fakeStorage) Save(_ context.Context, path string, data io.Reader) (int64, error) {
+	b, err := io.ReadAll(data)
+	if err != nil {
+		return 0, err
+	}
+	s.saved[path] = b
+	return int64(len(b)), nil
+}
+func (s *fakeStorage) Get(_ context.Context, path string) (io.ReadCloser, error) {
+	return io.NopCloser(bytes.NewReader(s.saved[path])), nil
+}
+func (s *fakeStorage) Delete(_ context.Context, path string) error { delete(s.saved, path); return nil }
+func (s *fakeStorage) Exists(_ context.Context, path string) (bool, error) {
+	_, ok := s.saved[path]
+	return ok, nil
+}
+func (s *fakeStorage) Stat(_ context.Context, path string) (int64, error) {
+	return int64(len(s.saved[path])), nil
+}
+func (s *fakeStorage) GeneratePath(filename string) string { return filename }
+
+func TestReportAgent_GroundedGoal_ProducesDownloadableDocx(t *testing.T) {
+	provider := &fakeProvider{content: `{"title": "Cyndra Overview", "sections": [{"heading": "Summary", "body": "Cyndra is a messaging product."}]}`}
+	store := newFakeStorage()
+	agent := NewReportAgent(&fakeResolver{provider: provider}, store, &fakeRetriever{name: "knowledge_search", text: "1. Cyndra is a messaging product.\n"})
+
+	task := &domain.Task{ID: uuid.New(), OrgID: uuid.New(), Goal: "compile a detailed report about Cyndra"}
+	result, err := agent.Execute(context.Background(), task)
+	if err != nil {
+		t.Fatalf("Execute returned error: %v", err)
+	}
+	if result.Status != domain.StatusSucceeded {
+		t.Fatalf("expected StatusSucceeded, got %s (err_msg=%s)", result.Status, result.ErrorMsg)
+	}
+
+	var out struct {
+		FileName    string `json:"file_name"`
+		FileType    string `json:"file_type"`
+		StoragePath string `json:"storage_path"`
+	}
+	if err := json.Unmarshal(result.Outputs, &out); err != nil {
+		t.Fatalf("unmarshal outputs: %v", err)
+	}
+	if out.FileType != "docx" {
+		t.Errorf("expected file_type docx, got %q", out.FileType)
+	}
+	if out.FileName == "" || out.StoragePath == "" {
+		t.Fatalf("expected non-empty file_name/storage_path, got %+v", out)
+	}
+
+	saved, ok := store.saved[out.StoragePath]
+	if !ok {
+		t.Fatalf("expected a file saved at %s", out.StoragePath)
+	}
+	// Confirm what got saved is a real, valid zip (a .docx), not raw text.
+	if _, err := zip.NewReader(bytes.NewReader(saved), int64(len(saved))); err != nil {
+		t.Fatalf("saved file is not a valid docx/zip: %v", err)
+	}
+}
+
+func TestReportAgent_StripsJSONFence(t *testing.T) {
+	fenced := "```json\n{\"title\": \"T\", \"sections\": []}\n```"
+	if got := stripJSONFence(fenced); got != `{"title": "T", "sections": []}` {
+		t.Errorf("stripJSONFence did not fully unwrap fenced JSON, got: %q", got)
+	}
+}
+
+func TestReportAgent_NoEvidence_StillProducesAValidReport(t *testing.T) {
+	provider := &fakeProvider{content: `{"title": "No Data Found", "sections": [{"heading": "Note", "body": "Nothing relevant was found in the saved knowledge."}]}`}
+	store := newFakeStorage()
+	// No retrievers at all: evidence.Len() == 0 path.
+	agent := NewReportAgent(&fakeResolver{provider: provider}, store)
+
+	task := &domain.Task{ID: uuid.New(), OrgID: uuid.New(), Goal: "report on something nobody saved"}
+	result, err := agent.Execute(context.Background(), task)
+	if err != nil || result.Status != domain.StatusSucceeded {
+		t.Fatalf("expected success even with no evidence, got status=%v err=%v msg=%s", result.Status, err, result.ErrorMsg)
+	}
+}
+
+func TestReportAgent_MalformedModelOutput_FailsCleanly(t *testing.T) {
+	provider := &fakeProvider{content: "not json at all"}
+	agent := NewReportAgent(&fakeResolver{provider: provider}, newFakeStorage())
+
+	task := &domain.Task{ID: uuid.New(), OrgID: uuid.New(), Goal: "anything"}
+	result, err := agent.Execute(context.Background(), task)
+	if err != nil {
+		t.Fatalf("Execute should convert bad model output into a Failed result, not a Go error: %v", err)
+	}
+	if result.Status != domain.StatusFailed {
+		t.Fatalf("expected StatusFailed for malformed model output, got %s", result.Status)
+	}
+}
+
+func TestSanitizeFilename(t *testing.T) {
+	cases := map[string]string{
+		"Cyndra Overview":          "Cyndra-Overview",
+		"Q3/Q4 Report: 2026":       "Q3Q4-Report-2026",
+		"":                         "report",
+		"   ":                      "report",
+		"../../etc/passwd":         "etcpasswd",
+	}
+	for in, want := range cases {
+		if got := sanitizeFilename(in); got != want {
+			t.Errorf("sanitizeFilename(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

@@ -2,6 +2,8 @@ package http
 
 import (
 	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
 	"time"
 
@@ -11,6 +13,7 @@ import (
 	planningApp "company-brain/api/internal/intelligence/planning"
 	reasoningApp "company-brain/api/internal/intelligence/reasoning"
 	reflectionApp "company-brain/api/internal/intelligence/reflection"
+	"company-brain/api/internal/infrastructure/storage"
 	"company-brain/api/internal/shared/response"
 	"company-brain/api/internal/shared/types"
 	"github.com/go-chi/chi/v5"
@@ -24,6 +27,7 @@ type AgentHandler struct {
 	planning     *planningApp.PlanningEngine
 	decision     *decisionApp.DecisionEngine
 	reflection   *reflectionApp.ReflectionEngine
+	storage      storage.Storage
 }
 
 func NewAgentHandler(
@@ -33,6 +37,7 @@ func NewAgentHandler(
 	planning *planningApp.PlanningEngine,
 	decision *decisionApp.DecisionEngine,
 	reflection *reflectionApp.ReflectionEngine,
+	store storage.Storage,
 ) *AgentHandler {
 	return &AgentHandler{
 		orchestrator: orch,
@@ -41,6 +46,7 @@ func NewAgentHandler(
 		planning:     planning,
 		decision:     decision,
 		reflection:   reflection,
+		storage:      store,
 	}
 }
 
@@ -48,6 +54,7 @@ func (h *AgentHandler) RegisterRoutes(r chi.Router) {
 	r.Get("/", h.ListAgents)
 	r.Post("/tasks", h.SubmitTask)
 	r.Get("/tasks/{id}", h.GetTask)
+	r.Get("/tasks/{id}/download", h.DownloadTaskFile)
 
 	r.Route("/workflows", func(r chi.Router) {
 		r.Post("/", h.CreateWorkflow)
@@ -150,6 +157,67 @@ func (h *AgentHandler) GetTask(w http.ResponseWriter, r *http.Request) {
 	}
 
 	response.JSON(w, http.StatusOK, t, nil)
+}
+
+// downloadableFileTypes maps a task output's file_type to its MIME type. Only
+// types an agent actually generates are listed — anything else falls back to
+// a generic octet-stream rather than guessing.
+var downloadableFileTypes = map[string]string{
+	"docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+}
+
+// DownloadTaskFile streams the file a task generated (e.g. ReportAgent's
+// .docx), re-checking org ownership via the same org-scoped GetTask every
+// other task read uses — the storage path in the task's outputs grants
+// nothing on its own without also passing this check.
+func (h *AgentHandler) DownloadTaskFile(w http.ResponseWriter, r *http.Request) {
+	orgID, ok := h.getIdentity(w, r)
+	if !ok {
+		return
+	}
+
+	idStr := chi.URLParam(r, "id")
+	id, err := uuid.Parse(idStr)
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid task ID format", nil)
+		return
+	}
+
+	t, err := h.orchestrator.GetTask(r.Context(), orgID, id)
+	if err != nil {
+		response.Error(w, http.StatusNotFound, "NOT_FOUND", "task not found", nil)
+		return
+	}
+	if t.Status != domain.StatusSucceeded {
+		response.Error(w, http.StatusConflict, "NOT_READY", "this task has no completed file to download", nil)
+		return
+	}
+
+	var out struct {
+		StoragePath string `json:"storage_path"`
+		FileName    string `json:"file_name"`
+		FileType    string `json:"file_type"`
+	}
+	if jsonErr := json.Unmarshal(t.Outputs, &out); jsonErr != nil || out.StoragePath == "" || out.FileName == "" {
+		response.Error(w, http.StatusNotFound, "NO_FILE", "this task did not produce a downloadable file", nil)
+		return
+	}
+
+	rc, err := h.storage.Get(r.Context(), out.StoragePath)
+	if err != nil {
+		response.Error(w, http.StatusNotFound, "NOT_FOUND", "stored file not found", nil)
+		return
+	}
+	defer rc.Close()
+
+	contentType := downloadableFileTypes[out.FileType]
+	if contentType == "" {
+		contentType = "application/octet-stream"
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", out.FileName))
+	w.WriteHeader(http.StatusOK)
+	_, _ = io.Copy(w, rc)
 }
 
 func (h *AgentHandler) ListRuns(w http.ResponseWriter, r *http.Request) {

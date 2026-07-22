@@ -655,6 +655,11 @@ func Run() {
 	agentRegistry.Register(agentAgents.NewSearchAgent(agentModelResolver, knowledgeTool, graphTool))
 	agentRegistry.Register(agentAgents.NewComplianceAgent(agentModelResolver))
 	agentRegistry.Register(agentAgents.NewConnectorAgent(agentModelResolver))
+	// ReportAgent is the first agent that produces a real file rather than
+	// just text: same grounding retrievers as SearchAgent, but the drafted,
+	// evidence-gated report is rendered as a downloadable .docx (docgen) and
+	// persisted through the same Storage driver (local/S3) as everything else.
+	agentRegistry.Register(agentAgents.NewReportAgent(agentModelResolver, storageSvc, knowledgeTool, graphTool))
 	// P5.1: the flagship digest workflow's named roles — real agents, real
 	// data (Researcher reads the live knowledge base; Writer/Critic use the
 	// LLM; Publisher feeds the digest back into the ingestion pipeline;
@@ -700,7 +705,7 @@ func Run() {
 	agentOrch := agentApp.NewOrchestrator(agentRepo, agentRegistry, memoryEngine)
 	agentOrch.SetMeter(meterSvc)
 	defer agentOrch.Stop() // drain the bounded worker pool on shutdown
-	agentHandler := agentHttp.NewAgentHandler(agentOrch, workflowEngine, reasoningEngine, planningEngine, decisionEngine, reflectionEngine)
+	agentHandler := agentHttp.NewAgentHandler(agentOrch, workflowEngine, reasoningEngine, planningEngine, decisionEngine, reflectionEngine, storageSvc)
 
 	// Start connector polling scheduler
 	connectorScheduler.Start(workerCtx)
