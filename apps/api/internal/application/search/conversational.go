@@ -24,6 +24,8 @@ var conversationalPhrases = []string{
 	"why should i subscribe", "why subscribe", "what's the benefit", "what are the benefits",
 	"how do i use", "how does this work", "what can you do", "what do you do",
 	"how do i navigate", "how do i get started", "help me get started",
+	"your capabilities", "what are you capable of", "what can arvix do", "what features",
+	"search the web", "browse the web", "search the internet", "access the internet",
 }
 
 // Greetings are often addressed to the assistant by name ("Hello Arvix",
@@ -31,15 +33,27 @@ var conversationalPhrases = []string{
 // must anchor the start, but an optional address word may follow it.
 var greetingRe = regexp.MustCompile(`^(hi|hey|hello|yo|sup)[\s!.,]*(arvix|there|everyone|team)?[\s!.,]*$`)
 
-// isConversational reports whether a question is casual/small-talk or a
-// platform-meta question rather than a request grounded in the user's saved
-// knowledge.
+// capabilityQuestionRe catches questions addressed directly to the assistant
+// about what it can do ("can you search the web", "do you have access to
+// Slack", "are you able to..."). This only ever runs after the evidence-first
+// threshold has already failed to find grounded evidence (see answer_service.go),
+// so treating a broad range of these as conversational never hides a real,
+// evidence-backed answer — it only swaps a blunt "insufficient information"
+// refusal for a helpful answer about what Arvix can do. Per direction: Arvix
+// should answer every question about its own capabilities, and reserve the
+// strict citation-or-refuse behavior for actual claims about the user's saved
+// organizational knowledge.
+var capabilityQuestionRe = regexp.MustCompile(`^(can|could|do|does|are|is|will|would)\s+(you|arvix)\b`)
+
+// isConversational reports whether a question is casual/small-talk, a
+// platform-meta question, or a question about Arvix's own capabilities,
+// rather than a request grounded in the user's saved knowledge.
 func isConversational(question string) bool {
 	q := strings.ToLower(strings.TrimSpace(question))
 	if q == "" {
 		return false
 	}
-	if greetingRe.MatchString(q) {
+	if greetingRe.MatchString(q) || capabilityQuestionRe.MatchString(q) {
 		return true
 	}
 	for _, phrase := range conversationalPhrases {
