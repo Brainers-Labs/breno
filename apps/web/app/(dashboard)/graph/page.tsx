@@ -21,6 +21,7 @@ import { TimeTravelBar } from '@/components/graph/time-travel-bar';
 import { ReviewQueue } from '@/components/graph/review-queue';
 import StatsPanel from '@/components/graph/stats-panel';
 import { Search, Filter, ShieldAlert } from 'lucide-react';
+import { getStoredUser } from '@/lib/auth';
 
 // The full ADR-009 ontology (closed set + CUSTOM).
 const ENTITY_TYPES = [
@@ -86,13 +87,31 @@ function GraphToolbar() {
 }
 
 function ExplorerContent() {
+  // Tri-state, not boolean: while unconfirmed, use the personal copy rather
+  // than defaulting to the org-only "your organization's collective
+  // intelligence" framing, which reads wrong for a single-user brain (see
+  // dashboard-layout.tsx for the same never-default-to-org reasoning).
+  const [isPersonal, setIsPersonal] = React.useState<boolean | null>(null);
+
+  React.useEffect(() => {
+    React.startTransition(() => {
+      setIsPersonal(getStoredUser()?.account_type === 'personal');
+    });
+  }, []);
+
+  const showOrgCopy = isPersonal === false;
+
   return (
     <div className="space-y-6">
       {/* Page Title & Summary */}
       <div className="flex flex-col gap-2">
-        <h2 className="text-2xl font-bold text-slate-800 dark:text-slate-200">Intelligence Explorer</h2>
+        <h2 className="text-2xl font-bold text-slate-800 dark:text-slate-200">
+          {showOrgCopy ? 'Intelligence Explorer' : 'Knowledge Map'}
+        </h2>
         <p className="text-sm text-slate-500 max-w-3xl leading-relaxed">
-          Navigate your organization's collective intelligence projection. Drill down into entities, trace multi-hop connections, and audit supporting verification links back to original files.
+          {showOrgCopy
+            ? "Navigate your organization's collective intelligence projection. Drill down into entities, trace multi-hop connections, and audit supporting verification links back to original files."
+            : "Navigate everything you've saved, connected. Drill down into entities, trace multi-hop connections, and audit supporting verification links back to your library."}
         </p>
       </div>
 
