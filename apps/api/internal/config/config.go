@@ -19,6 +19,7 @@ type Config struct {
 	Transcribe TranscribeConfig
 	Log        LogConfig
 	Build      BuildInfo
+	Zoom       ZoomConfig
 }
 
 type TranscribeConfig struct {
@@ -115,6 +116,23 @@ type LogConfig struct {
 	SentryDSN string
 }
 
+// ZoomConfig wires the Zoom Cloud Recording webhook: a completed cloud
+// recording is downloaded and fed into the same meeting-minutes pipeline as
+// an uploaded audio file. Inert (routes registered but no-op) until all four
+// are set — same unset-key-degrades-quietly contract as Storage/Sentry.
+//
+// MeetingOrgID is a deliberate single-tenant simplification: a Server-to-
+// Server OAuth app is registered against one Zoom account, so this pass maps
+// that one account's recordings to one configured org rather than building a
+// full per-org Zoom account-linking flow (out of scope for this pass).
+type ZoomConfig struct {
+	AccountID     string
+	ClientID      string
+	ClientSecret  string
+	WebhookSecret string
+	MeetingOrgID  string
+}
+
 type BuildInfo struct {
 	Version   string
 	GitCommit string
@@ -204,6 +222,13 @@ func LoadConfig() (*Config, error) {
 	transcribeAPIBase := getEnv("TRANSCRIBE_API_BASE", "https://dashscope-intl.aliyuncs.com/api/v1/services/audio/asr/transcription")
 	transcribeModelName := getEnv("TRANSCRIBE_MODEL_NAME", "paraformer-v2")
 
+	// 8. Zoom Cloud Recording webhook (unset -> inert).
+	zoomAccountID := getEnv("ZOOM_ACCOUNT_ID", "")
+	zoomClientID := getEnv("ZOOM_CLIENT_ID", "")
+	zoomClientSecret := getEnv("ZOOM_CLIENT_SECRET", "")
+	zoomWebhookSecret := getEnv("ZOOM_WEBHOOK_SECRET", "")
+	zoomMeetingOrgID := getEnv("ZOOM_MEETING_ORG_ID", "")
+
 	cfg := &Config{
 		App: AppConfig{
 			Env:         appEnv,
@@ -260,6 +285,13 @@ func LoadConfig() (*Config, error) {
 			GitCommit: gitCommit,
 			BuildTime: buildTime,
 			Service:   serviceName,
+		},
+		Zoom: ZoomConfig{
+			AccountID:     zoomAccountID,
+			ClientID:      zoomClientID,
+			ClientSecret:  zoomClientSecret,
+			WebhookSecret: zoomWebhookSecret,
+			MeetingOrgID:  zoomMeetingOrgID,
 		},
 	}
 

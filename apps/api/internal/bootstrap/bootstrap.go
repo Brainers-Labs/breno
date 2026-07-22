@@ -330,6 +330,7 @@ func Run() {
 	}
 	meetingSvc.SetDocTagger(repos.DocRepo)
 	meetingHandler := dochttp.NewMeetingHandler(meetingSvc)
+	zoomWebhookHandler := dochttp.NewZoomWebhookHandler(cfg.Zoom, meetingSvc)
 
 	// Quiz (PE Phase 5): generates multiple-choice questions from a card's own
 	// AI summary, reusing the same generation provider as everything else.
@@ -1150,6 +1151,10 @@ func Run() {
 		r.Group(func(r chi.Router) {
 			r.Use(rateLimiter.LimitAuth(120, time.Minute))
 			r.Post("/webhooks/{provider}", connectorHandler.HandleWebhook)
+			// Zoom Cloud Recording (PE Phase F): registered unconditionally so
+			// the URL is stable once the founder configures it in the Zoom
+			// Marketplace app; inert (503) until ZOOM_* env vars are set.
+			r.Post("/integrations/zoom/webhook", zoomWebhookHandler.Webhook)
 		})
 	})
 
