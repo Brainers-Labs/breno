@@ -205,10 +205,11 @@ function TTSPane() {
 
 function QuizPane() {
   return (
-    <div className="rounded-lg border border-ink-075 dark:border-ink-700 p-4">
-      <p className="text-sm font-semibold text-ink-1000 dark:text-paper-0">Ask Arvix to remind you</p>
-      <p className="mt-1 text-xs text-ink-500">
-        Say something like &ldquo;remind me to review my due cards tomorrow at 6pm&rdquo; in chat and it&rsquo;ll ping the
+    <div className="rounded-lg border border-ink-075 dark:border-ink-700 p-4 space-y-2">
+      <p className="text-sm font-semibold text-ink-1000 dark:text-paper-0">Set a reminder</p>
+      <p className="text-xs text-ink-500">
+        On the <Link href="/agents" className="font-semibold underline underline-offset-2">Agents page</Link>, give
+        NotificationAgent a goal like &ldquo;remind me to review my due cards tomorrow at 6pm&rdquo; and it&rsquo;ll ping the
         bell icon when it&rsquo;s time. Automatic streak and challenge-completion notifications are still planned for a
         future release — for now, questions you mark &ldquo;Schedule for review&rdquo; are flagged Due on the quiz table.
       </p>
