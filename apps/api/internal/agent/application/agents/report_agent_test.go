@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"strings"
 	"testing"
 
 	"company-brain/api/internal/agent/domain"
@@ -135,6 +136,61 @@ func TestReportAgent_NoEvidence_StillProducesAValidReport(t *testing.T) {
 	}
 }
 
+func TestReportAgent_RespectsRequestedFormat(t *testing.T) {
+	cases := []struct {
+		goal       string
+		wantFormat string
+		magic      []byte // expected leading bytes of the saved file
+	}{
+		{"compile a report about Cyndra as a PDF", "pdf", []byte("%PDF-")},
+		{"write this up in Excel", "xlsx", []byte("PK")}, // xlsx is zip-based, like docx
+		{"write this up as a spreadsheet", "xlsx", []byte("PK")},
+		{"just write a normal report", "docx", []byte("PK")},
+	}
+	for _, c := range cases {
+		t.Run(c.wantFormat+"/"+c.goal, func(t *testing.T) {
+			provider := &fakeProvider{content: `{"title": "T", "sections": [{"heading": "H", "body": "Body."}]}`}
+			store := newFakeStorage()
+			agent := NewReportAgent(&fakeResolver{provider: provider}, store, &fakeRetriever{name: "knowledge_search", text: "evidence\n"})
+
+			task := &domain.Task{ID: uuid.New(), OrgID: uuid.New(), Goal: c.goal}
+			result, err := agent.Execute(context.Background(), task)
+			if err != nil || result.Status != domain.StatusSucceeded {
+				t.Fatalf("expected success, got status=%v err=%v msg=%s", result.Status, err, result.ErrorMsg)
+			}
+
+			var out struct {
+				FileName    string `json:"file_name"`
+				FileType    string `json:"file_type"`
+				StoragePath string `json:"storage_path"`
+			}
+			if err := json.Unmarshal(result.Outputs, &out); err != nil {
+				t.Fatalf("unmarshal outputs: %v", err)
+			}
+			if out.FileType != c.wantFormat {
+				t.Errorf("goal %q: expected file_type %q, got %q", c.goal, c.wantFormat, out.FileType)
+			}
+			if !strings.HasSuffix(out.FileName, "."+c.wantFormat) {
+				t.Errorf("goal %q: expected filename ending in .%s, got %q", c.goal, c.wantFormat, out.FileName)
+			}
+			saved, ok := store.saved[out.StoragePath]
+			if !ok {
+				t.Fatalf("expected a file saved at %s", out.StoragePath)
+			}
+			if !bytes.HasPrefix(saved, c.magic) {
+				t.Errorf("goal %q: saved file doesn't start with expected magic bytes %q, got %q", c.goal, c.magic, saved[:minInt(10, len(saved))])
+			}
+		})
+	}
+}
+
+func minInt(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}
+
 func TestReportAgent_MalformedModelOutput_FailsCleanly(t *testing.T) {
 	provider := &fakeProvider{content: "not json at all"}
 	agent := NewReportAgent(&fakeResolver{provider: provider}, newFakeStorage())
@@ -149,13 +205,29 @@ func TestReportAgent_MalformedModelOutput_FailsCleanly(t *testing.T) {
 	}
 }
 
+func TestDetectRequestedFormat(t *testing.T) {
+	cases := map[string]string{
+		"compile a report about Cyndra":      "docx",
+		"give me this as a PDF":              "pdf",
+		"export it as pdf please":            "pdf",
+		"put this in Excel":                  "xlsx",
+		"write this to an xlsx file":         "xlsx",
+		"make a spreadsheet of the findings": "xlsx",
+	}
+	for goal, want := range cases {
+		if got := detectRequestedFormat(goal); got != want {
+			t.Errorf("detectRequestedFormat(%q) = %q, want %q", goal, got, want)
+		}
+	}
+}
+
 func TestSanitizeFilename(t *testing.T) {
 	cases := map[string]string{
-		"Cyndra Overview":          "Cyndra-Overview",
-		"Q3/Q4 Report: 2026":       "Q3Q4-Report-2026",
-		"":                         "report",
-		"   ":                      "report",
-		"../../etc/passwd":         "etcpasswd",
+		"Cyndra Overview":    "Cyndra-Overview",
+		"Q3/Q4 Report: 2026": "Q3Q4-Report-2026",
+		"":                   "report",
+		"   ":                "report",
+		"../../etc/passwd":   "etcpasswd",
 	}
 	for in, want := range cases {
 		if got := sanitizeFilename(in); got != want {

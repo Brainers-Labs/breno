@@ -164,6 +164,8 @@ func (h *AgentHandler) GetTask(w http.ResponseWriter, r *http.Request) {
 // a generic octet-stream rather than guessing.
 var downloadableFileTypes = map[string]string{
 	"docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+	"pdf":  "application/pdf",
+	"xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 }
 
 // DownloadTaskFile streams the file a task generated (e.g. ReportAgent's

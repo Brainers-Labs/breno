@@ -108,14 +108,24 @@ func (a *ReportAgent) Execute(ctx context.Context, task *domain.Task) (*domain.T
 	for i, s := range draft.Sections {
 		docSections[i] = docgen.Section{Heading: s.Heading, Body: s.Body}
 	}
-	docxBytes, err := docgen.GenerateReportDocx(draft.Title, docSections)
+
+	format := detectRequestedFormat(task.Goal)
+	var fileBytes []byte
+	switch format {
+	case "pdf":
+		fileBytes, err = docgen.GenerateReportPDF(draft.Title, docSections)
+	case "xlsx":
+		fileBytes, err = docgen.GenerateReportXLSX(draft.Title, docSections)
+	default:
+		fileBytes, err = docgen.GenerateReportDocx(draft.Title, docSections)
+	}
 	if err != nil {
-		return &domain.TaskResult{Status: domain.StatusFailed, ErrorMsg: "docx generation failed: " + err.Error(), DurationMS: genResult.DurationMS}, nil
+		return &domain.TaskResult{Status: domain.StatusFailed, ErrorMsg: format + " generation failed: " + err.Error(), DurationMS: genResult.DurationMS}, nil
 	}
 
-	filename := sanitizeFilename(draft.Title) + ".docx"
+	filename := sanitizeFilename(draft.Title) + "." + format
 	storagePath := storage.GenerateDatedPath(filename, uuid.New().String())
-	if _, err := a.storage.Save(ctx, storagePath, bytes.NewReader(docxBytes)); err != nil {
+	if _, err := a.storage.Save(ctx, storagePath, bytes.NewReader(fileBytes)); err != nil {
 		return &domain.TaskResult{Status: domain.StatusFailed, ErrorMsg: "failed to save generated file: " + err.Error(), DurationMS: genResult.DurationMS}, nil
 	}
 
@@ -127,7 +137,7 @@ func (a *ReportAgent) Execute(ctx context.Context, task *domain.Task) (*domain.T
 		"result":       fmt.Sprintf("Generated report %q with %d section(s).", draft.Title, len(draft.Sections)),
 		"file_name":    filename,
 		"storage_path": storagePath,
-		"file_type":    "docx",
+		"file_type":    format,
 		"trace":        genOut.Trace,
 	})
 
@@ -148,6 +158,23 @@ func stripJSONFence(s string) string {
 	s = strings.TrimPrefix(s, "```")
 	s = strings.TrimSuffix(s, "```")
 	return strings.TrimSpace(s)
+}
+
+// detectRequestedFormat reads the file format straight out of the goal's own
+// wording ("...as a PDF", "...in Excel") — the goal is already the only
+// input the Agents page collects, so this is the natural place for a format
+// preference to live rather than adding a second form field. Defaults to
+// .docx, the most general-purpose format, when nothing is mentioned.
+func detectRequestedFormat(goal string) string {
+	g := strings.ToLower(goal)
+	switch {
+	case strings.Contains(g, "pdf"):
+		return "pdf"
+	case strings.Contains(g, "excel"), strings.Contains(g, "xlsx"), strings.Contains(g, "spreadsheet"):
+		return "xlsx"
+	default:
+		return "docx"
+	}
 }
 
 var unsafeFilenameChars = regexp.MustCompile(`[^a-zA-Z0-9 _-]+`)
