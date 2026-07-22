@@ -23,6 +23,14 @@ func NewConnectorContentSink(ingestion *DocumentIngestionService) *ConnectorCont
 }
 
 func (s *ConnectorContentSink) IngestText(ctx context.Context, orgID, provider, filename, content string) error {
+	_, err := s.IngestTextWithID(ctx, orgID, provider, filename, content)
+	return err
+}
+
+// IngestTextWithID is IngestText plus the resulting document's id, for callers
+// (meetings) that need to act on the specific document just created — e.g.
+// tagging it — rather than only knowing the ingest succeeded.
+func (s *ConnectorContentSink) IngestTextWithID(ctx context.Context, orgID, provider, filename, content string) (string, error) {
 	// Engage the owning tenant: connector syncs run in background goroutines
 	// with no request identity, and under RLS the ingestion writes would
 	// otherwise be invisible to the org that owns the connector.
@@ -36,8 +44,9 @@ func (s *ConnectorContentSink) IngestText(ctx context.Context, orgID, provider, 
 		Content:  content,
 		Source:   provider,
 	}
-	if _, err := s.ingestion.Ingest(ctx, src); err != nil {
-		return fmt.Errorf("connector ingest %q: %w", filename, err)
+	resp, err := s.ingestion.Ingest(ctx, src)
+	if err != nil {
+		return "", fmt.Errorf("connector ingest %q: %w", filename, err)
 	}
-	return nil
+	return resp.ID, nil
 }

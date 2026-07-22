@@ -24,7 +24,7 @@ func (f *fakeProvider) Name() string                   { return "fake" }
 // nopIngestor swallows the best-effort transcript ingestion.
 type nopIngestor struct{}
 
-func (nopIngestor) IngestText(_ context.Context, _, _, _, _ string) error { return nil }
+func (nopIngestor) IngestTextWithID(_ context.Context, _, _, _, _ string) (string, error) { return "", nil }
 
 // TestMeetings_Lifecycle exercises PE Phase E against a live DB: a transcript
 // becomes minutes (summary + decisions + owned action items), items toggle, an

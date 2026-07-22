@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
-import { FileText, Mic, Loader2, CheckCircle2, Circle, AlertCircle, ClipboardList, Gavel, ListChecks } from 'lucide-react';
+import { FileText, Mic, Loader2, CheckCircle2, Circle, AlertCircle, ClipboardList, Gavel, ListChecks, Square, Radio } from 'lucide-react';
 
 interface ActionItem {
   id: string;
@@ -24,12 +24,67 @@ interface Meeting {
 export default function MeetingsPage() {
   const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [selected, setSelected] = useState<Meeting | null>(null);
-  const [mode, setMode] = useState<'transcript' | 'audio'>('transcript');
+  const [mode, setMode] = useState<'transcript' | 'audio' | 'record'>('transcript');
   const [title, setTitle] = useState('');
   const [transcript, setTranscript] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+
+  // Record mode — captures the room's mic directly, so a physical meeting
+  // needs no separate recorder app before it can become minutes.
+  const [recording, setRecording] = useState(false);
+  const [recordedBlob, setRecordedBlob] = useState<Blob | null>(null);
+  const [recordSeconds, setRecordSeconds] = useState(0);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<BlobPart[]>([]);
+  const streamRef = useRef<MediaStream | null>(null);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+    };
+  }, []);
+
+  const startRecording = async () => {
+    setErr('');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+      const mimeType = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : '';
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      chunksRef.current = [];
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) chunksRef.current.push(e.data);
+      };
+      recorder.onstop = () => {
+        setRecordedBlob(new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' }));
+        streamRef.current?.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
+      };
+      mediaRecorderRef.current = recorder;
+      setRecordedBlob(null);
+      setRecordSeconds(0);
+      recorder.start();
+      setRecording(true);
+      timerRef.current = setInterval(() => setRecordSeconds((s) => s + 1), 1000);
+    } catch {
+      setErr('Microphone access was denied or is unavailable.');
+    }
+  };
+
+  const stopRecording = () => {
+    mediaRecorderRef.current?.stop();
+    setRecording(false);
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+  };
+
+  const formatSeconds = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
   const loadList = () =>
     fetch('/api/meetings')
@@ -57,12 +112,21 @@ export default function MeetingsPage() {
       setErr('Choose an audio file.');
       return;
     }
+    if (mode === 'record' && !recordedBlob) {
+      setErr('Record something first.');
+      return;
+    }
     setBusy(true);
     try {
       let res: Response;
       if (mode === 'audio' && file) {
         const form = new FormData();
         form.append('file', file);
+        form.append('title', title);
+        res = await fetch('/api/meetings', { method: 'POST', body: form });
+      } else if (mode === 'record' && recordedBlob) {
+        const form = new FormData();
+        form.append('file', recordedBlob, 'recording.webm');
         form.append('title', title);
         res = await fetch('/api/meetings', { method: 'POST', body: form });
       } else {
@@ -78,6 +142,8 @@ export default function MeetingsPage() {
         setTitle('');
         setTranscript('');
         setFile(null);
+        setRecordedBlob(null);
+        setRecordSeconds(0);
         loadList();
       } else {
         setErr(d.error?.message || 'Could not create the meeting.');
@@ -124,7 +190,7 @@ export default function MeetingsPage() {
           {/* Create + list */}
           <div className="lg:col-span-2 space-y-6">
             <div className={`${card} space-y-4`}>
-              <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 dark:bg-slate-950 rounded-xl">
+              <div className="grid grid-cols-3 gap-2 p-1 bg-slate-100 dark:bg-slate-950 rounded-xl">
                 <button
                   type="button"
                   onClick={() => setMode('transcript')}
@@ -138,6 +204,13 @@ export default function MeetingsPage() {
                   className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-bold transition ${mode === 'audio' ? 'bg-white dark:bg-slate-800 text-indigo-500 shadow' : 'text-slate-500'}`}
                 >
                   <Mic size={13} /> Audio
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMode('record')}
+                  className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-bold transition ${mode === 'record' ? 'bg-white dark:bg-slate-800 text-indigo-500 shadow' : 'text-slate-500'}`}
+                >
+                  <Radio size={13} /> Record
                 </button>
               </div>
 
@@ -157,7 +230,7 @@ export default function MeetingsPage() {
                     rows={8}
                     className={`${input} resize-y font-mono leading-relaxed`}
                   />
-                ) : (
+                ) : mode === 'audio' ? (
                   <div>
                     <input
                       type="file"
@@ -167,10 +240,36 @@ export default function MeetingsPage() {
                     />
                     <p className="text-[10px] text-slate-400 mt-1">Audio is transcribed, then summarized. Requires transcription to be configured.</p>
                   </div>
+                ) : (
+                  <div className="flex flex-col items-center gap-3 py-4">
+                    {recording ? (
+                      <button
+                        type="button"
+                        onClick={stopRecording}
+                        className="flex items-center gap-2 px-5 py-3 rounded-full bg-rose-500 text-white font-bold text-sm animate-pulse"
+                      >
+                        <Square size={14} /> Stop &middot; {formatSeconds(recordSeconds)}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={startRecording}
+                        className="flex items-center gap-2 px-5 py-3 rounded-full border-2 border-indigo-500 text-indigo-500 font-bold text-sm hover:bg-indigo-500/10 transition"
+                      >
+                        <Mic size={14} /> {recordedBlob ? 'Record again' : 'Start recording'}
+                      </button>
+                    )}
+                    {recordedBlob && !recording && (
+                      <audio controls src={URL.createObjectURL(recordedBlob)} className="w-full h-9" />
+                    )}
+                    <p className="text-[10px] text-slate-400 text-center">
+                      Records straight from this device&rsquo;s microphone — for a physical, in-room meeting. Requires transcription to be configured.
+                    </p>
+                  </div>
                 )}
                 <button
                   type="submit"
-                  disabled={busy}
+                  disabled={busy || recording}
                   className="w-full py-2.5 bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 font-bold text-xs uppercase tracking-wider rounded-xl transition disabled:opacity-50 flex items-center justify-center gap-2"
                 >
                   {busy ? <Loader2 size={14} className="animate-spin" /> : <ClipboardList size={14} />}

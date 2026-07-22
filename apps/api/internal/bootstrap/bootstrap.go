@@ -328,6 +328,7 @@ func Run() {
 	if transcriber != nil {
 		meetingSvc.SetTranscriber(transcriber)
 	}
+	meetingSvc.SetDocTagger(repos.DocRepo)
 	meetingHandler := dochttp.NewMeetingHandler(meetingSvc)
 
 	// Quiz (PE Phase 5): generates multiple-choice questions from a card's own

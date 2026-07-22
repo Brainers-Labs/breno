@@ -33,9 +33,16 @@ type transcriber interface {
 	Transcribe(ctx context.Context, req aiProviders.TranscribeRequest) (aiProviders.TranscribeResponse, error)
 }
 
-// textIngestor re-ingests the transcript as a searchable document.
+// textIngestor re-ingests the transcript as a searchable document, returning
+// its new document id so the caller can act on that specific document.
 type textIngestor interface {
-	IngestText(ctx context.Context, orgID, provider, filename, content string) error
+	IngestTextWithID(ctx context.Context, orgID, provider, filename, content string) (docID string, err error)
+}
+
+// docTagger sets a document's tags — used to mark ingested transcripts as
+// `meeting` so they're filterable in Library, without a new metadata column.
+type docTagger interface {
+	UpdateTags(ctx context.Context, id string, orgID string, tags []string) error
 }
 
 type Service struct {
@@ -43,6 +50,7 @@ type Service struct {
 	provider    aiProviders.ModelProvider
 	transcriber transcriber
 	ingestor    textIngestor
+	tagger      docTagger
 }
 
 func NewService(pg *postgres.Client, provider aiProviders.ModelProvider, ingestor textIngestor) *Service {
@@ -51,6 +59,9 @@ func NewService(pg *postgres.Client, provider aiProviders.ModelProvider, ingesto
 
 // SetTranscriber wires audio transcription (optional).
 func (s *Service) SetTranscriber(t transcriber) { s.transcriber = t }
+
+// SetDocTagger wires the `meeting` auto-tag onto ingested transcripts (optional).
+func (s *Service) SetDocTagger(t docTagger) { s.tagger = t }
 
 type ActionItem struct {
 	ID     string `json:"id"`
@@ -152,9 +163,12 @@ func (s *Service) CreateFromTranscript(ctx context.Context, orgID, userID uuid.U
 	}
 
 	// Best-effort: ingest the transcript as a searchable document so the meeting
-	// joins the knowledge base. A failure here never fails the meeting itself.
+	// joins the knowledge base, tagged `meeting` so it's filterable in Library.
+	// A failure here never fails the meeting itself.
 	if s.ingestor != nil {
-		_ = s.ingestor.IngestText(ctx, orgID.String(), "meeting", title+".md", transcript)
+		if docID, err := s.ingestor.IngestTextWithID(ctx, orgID.String(), "meeting", title+".md", transcript); err == nil && docID != "" && s.tagger != nil {
+			_ = s.tagger.UpdateTags(ctx, docID, orgID.String(), []string{"meeting"})
+		}
 	}
 
 	return &Meeting{
