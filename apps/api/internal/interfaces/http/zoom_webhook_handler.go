@@ -41,6 +41,26 @@ func (h *ZoomWebhookHandler) configured() bool {
 		h.cfg.WebhookSecret != "" && h.cfg.MeetingOrgID != ""
 }
 
+// Status handles GET /api/v1/meetings/zoom-status — lets the Meetings page
+// show whether Zoom Cloud Recording sync is live, without exposing any
+// credential value. MeetingOrgID is a single hardcoded org (see config.go),
+// so this also reports whether recordings route to the CALLER's org
+// specifically, not merely whether Zoom is configured for someone.
+func (h *ZoomWebhookHandler) Status(w http.ResponseWriter, r *http.Request) {
+	linkedToThisOrg := false
+	if h.configured() {
+		if orgID, err := uuid.Parse(h.cfg.MeetingOrgID); err == nil {
+			if id := identity(r); id != nil {
+				linkedToThisOrg = orgID == id.OrganizationID
+			}
+		}
+	}
+	response.JSON(w, http.StatusOK, map[string]bool{
+		"configured":         h.configured(),
+		"linked_to_this_org": linkedToThisOrg,
+	}, nil)
+}
+
 // Webhook handles every Zoom webhook delivery on one endpoint, matching
 // Zoom's own dispatch model (one URL, an "event" field selects the payload
 // shape).

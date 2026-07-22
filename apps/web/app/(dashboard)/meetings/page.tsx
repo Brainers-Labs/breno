@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
-import { FileText, Mic, Loader2, CheckCircle2, Circle, AlertCircle, ClipboardList, Gavel, ListChecks, Square, Radio } from 'lucide-react';
+import { FileText, Mic, Loader2, CheckCircle2, Circle, AlertCircle, ClipboardList, Gavel, ListChecks, Square, Radio, Video } from 'lucide-react';
 
 interface ActionItem {
   id: string;
@@ -30,6 +30,18 @@ export default function MeetingsPage() {
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+
+  // Zoom Cloud Recording sync is a single-tenant, founder-configured
+  // integration (one ZOOM_MEETING_ORG_ID for the whole deployment) — not a
+  // per-user "connect your account" flow, so this is a status readout, not
+  // a settings toggle.
+  const [zoomStatus, setZoomStatus] = useState<{ configured: boolean; linked_to_this_org: boolean } | null>(null);
+  useEffect(() => {
+    fetch('/api/meetings/zoom-status')
+      .then((r) => r.json())
+      .then((d) => d.data && setZoomStatus(d.data))
+      .catch(() => {});
+  }, []);
 
   // Record mode — captures the room's mic directly, so a physical meeting
   // needs no separate recorder app before it can become minutes.
@@ -184,6 +196,11 @@ export default function MeetingsPage() {
           <p className="text-sm text-slate-500 max-w-2xl mt-1">
             Turn a transcript or a recording into a summary, the decisions made, and action items with owners.
           </p>
+          {zoomStatus?.linked_to_this_org && (
+            <div className="mt-3 inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+              <Video size={13} /> Zoom Cloud Recordings sync automatically for this workspace
+            </div>
+          )}
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-5 gap-8">

@@ -876,6 +876,7 @@ func Run() {
 			r.Route("/meetings", func(r chi.Router) {
 				r.Get("/", meetingHandler.ListMeetings)
 				r.Post("/", meetingHandler.CreateMeeting)
+				r.Get("/zoom-status", zoomWebhookHandler.Status)
 				r.Get("/{id}", meetingHandler.GetMeeting)
 				r.Patch("/{id}/action-items/{itemID}", meetingHandler.UpdateActionItem)
 			})
