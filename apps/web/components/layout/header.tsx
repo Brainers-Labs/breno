@@ -4,6 +4,7 @@ import React, { useState, useRef, useEffect } from "react";
 import { Database, Network, Server, User, LogOut, Settings, ChevronDown, Sun, Moon } from "lucide-react";
 import { useAuth } from "@/contexts/auth-context";
 import { useTheme } from "@/components/providers/theme-provider";
+import { NotificationBell } from "./notification-bell";
 import Link from "next/link";
 
 export interface HeaderProps {
@@ -54,6 +55,8 @@ export const Header: React.FC<HeaderProps> = ({ title }) => {
             <span className="text-success uppercase">Online</span>
           </div>
         </div>
+
+        <NotificationBell />
 
         {/* Theme toggle */}
         <button

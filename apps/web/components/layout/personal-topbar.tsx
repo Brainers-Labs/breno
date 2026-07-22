@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/contexts/auth-context";
 import { WorkspaceSwitcher } from "./workspace-switcher";
+import { NotificationBell } from "./notification-bell";
 
 export interface PersonalTopBarProps {
   railVisible: boolean;
@@ -163,6 +164,8 @@ export function PersonalTopBar({ railVisible, onToggleRail }: PersonalTopBarProp
         <Building2 size={15} className="shrink-0" />
         <span className="hidden lg:inline">Create organization</span>
       </button>
+
+      <NotificationBell />
 
       <div className="relative" ref={menuRef}>
         <button
