@@ -2,6 +2,8 @@ package postgres
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"time"
@@ -195,4 +197,46 @@ func (r *DocumentRepositoryImpl) Delete(ctx context.Context, id string) error {
 		return appErrors.ErrNotFound
 	}
 	return nil
+}
+
+// CreateShare mints (or returns the existing) public share token for a
+// document — mirrors the quiz package's CreateShare exactly.
+func (r *DocumentRepositoryImpl) CreateShare(ctx context.Context, docID string) (string, error) {
+	var existing string
+	if err := r.client.Pool.QueryRow(ctx, sql.DocShareExisting, docID).Scan(&existing); err == nil {
+		return existing, nil
+	}
+
+	token, err := randomShareToken()
+	if err != nil {
+		return "", err
+	}
+	if _, err := r.client.Pool.Exec(ctx, sql.DocShareInsert, token, docID); err != nil {
+		return "", fmt.Errorf("could not create share link: %w", err)
+	}
+	return token, nil
+}
+
+// GetByShareToken resolves a public share token — no org scoping, this is
+// the unauthenticated "Share" read path (same tradeoff as GetSharedQuiz).
+func (r *DocumentRepositoryImpl) GetByShareToken(ctx context.Context, token string) (*entities.Document, error) {
+	var doc entities.Document
+	err := r.client.Pool.QueryRow(ctx, sql.DocGetByShareToken, token).Scan(
+		&doc.ID, &doc.OrgID, &doc.SourceID, &doc.Title, &doc.ContentHash, &doc.StoragePath, &doc.Status, &doc.CreatedAt, &doc.UpdatedAt, &doc.DeletedAt, &doc.SourceURL, &doc.CaptureMetadata, &doc.ThumbnailURL, &doc.Tags,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, appErrors.ErrNotFound
+		}
+		return nil, fmt.Errorf("query shared document failed: %w", err)
+	}
+	return &doc, nil
+}
+
+func randomShareToken() (string, error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
 }

@@ -13,6 +13,7 @@ import {
   Link2,
   Loader2,
   MoreHorizontal,
+  Share2,
   Type,
   X,
 } from 'lucide-react';
@@ -68,6 +69,7 @@ export default function CardDetailPage() {
   const [tagInput, setTagInput] = useState('');
   const [addingTag, setAddingTag] = useState(false);
   const [splitView, setSplitView] = useState(false);
+  const [shareMsg, setShareMsg] = useState('');
   const fontMenuRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(() => {
@@ -96,6 +98,20 @@ export default function CardDetailPage() {
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
     });
+  };
+
+  // "Share" mints a public, no-login link (item 8) — distinct from "Copy
+  // link", which just copies this authenticated page's own URL.
+  const shareItem = async () => {
+    setShareMsg('');
+    const res = await fetch(`/api/documents/${docId}/share`, { method: 'POST' });
+    const data = await res.json();
+    if (data.success && data.data?.url) {
+      await navigator.clipboard.writeText(data.data.url).then(() => setShareMsg('Link copied to clipboard'));
+    } else {
+      setShareMsg(data.error?.message || 'Could not create a share link.');
+    }
+    setTimeout(() => setShareMsg(''), 3000);
   };
 
   const addTag = async () => {
@@ -202,6 +218,13 @@ export default function CardDetailPage() {
               </button>
             )}
             <button
+              onClick={shareItem}
+              title="Create a public link — no login required to view"
+              className="flex items-center gap-1.5 h-9 px-3.5 rounded-lg border border-ink-150 dark:border-ink-700 text-ink-700 dark:text-ink-150 text-sm font-semibold hover:border-ink-500 transition"
+            >
+              <Share2 size={14} /> Share
+            </button>
+            <button
               onClick={copyLink}
               className="flex items-center gap-1.5 h-9 px-3.5 rounded-lg bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 text-sm font-semibold hover:opacity-90 transition"
             >
@@ -209,6 +232,7 @@ export default function CardDetailPage() {
             </button>
           </div>
         </div>
+        {shareMsg && <p className="text-xs font-medium text-ink-500 text-right -mt-3">{shareMsg}</p>}
 
         {/* Card header */}
         <div className="flex gap-4 items-start">

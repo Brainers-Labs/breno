@@ -354,6 +354,7 @@ func Run() {
 	documentHandler.SetAnalysisRepo(repos.AIAnalysisRepo)
 	documentHandler.SetEvidenceRepo(repos.EvRepo)
 	documentHandler.SetEntityRepo(repos.AIEntityRepo)
+	documentHandler.SetPublicBaseURL(frontendURL)
 	spacesHandler := dochttp.NewSpacesHandler(spacesSvc)
 
 	// Knowledge pruning (P8): daily sweep + on-demand admin endpoint.
@@ -746,6 +747,7 @@ func Run() {
 		r.Group(func(r chi.Router) {
 			r.Use(rateLimiter.LimitAuth(30, time.Minute))
 			r.Get("/quiz/shared/{token}", quizHandler.GetSharedQuiz)
+			r.Get("/documents/shared/{token}", documentHandler.GetSharedDocument)
 		})
 
 		// Auth endpoints — IP-limited pre-auth to block credential brute force
@@ -941,6 +943,8 @@ func Run() {
 				r.Post("/{id}/quiz/generate", quizHandler.GenerateQuiz)
 				r.Post("/{id}/quiz/questions", quizHandler.CreateQuestion)
 				r.Post("/{id}/quiz/share", quizHandler.CreateShare)
+				// Library share link (item 8): "Share" on any item, no login to view.
+				r.Post("/{id}/share", documentHandler.CreateShare)
 				r.Delete("/{id}", documentHandler.DeleteDocument)
 				// ADR-010: space assignment + per-object sharing
 				r.Put("/{id}/space", spacesHandler.AssignDocument)

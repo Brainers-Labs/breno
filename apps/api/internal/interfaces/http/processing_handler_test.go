@@ -55,6 +55,12 @@ func (f *fakeDocRepoForProcessing) Delete(_ context.Context, id string) error {
 	delete(f.docs, id)
 	return nil
 }
+func (f *fakeDocRepoForProcessing) CreateShare(context.Context, string) (string, error) {
+	return "", nil
+}
+func (f *fakeDocRepoForProcessing) GetByShareToken(context.Context, string) (*entities.Document, error) {
+	return nil, nil
+}
 
 type fakeJobRepoForProcessing struct {
 	byDoc map[string]*entities.ProcessingJob // docID -> job

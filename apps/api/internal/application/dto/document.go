@@ -50,6 +50,16 @@ type DocumentResponse struct {
 	ContentEditable bool `json:"content_editable"`
 }
 
+// SharedDocumentResponse is the public, no-auth payload for a shared library
+// item (item 8) — deliberately narrower than DocumentResponse: no org_id,
+// no internal storage/content-hash fields, just enough for a read-only page.
+type SharedDocumentResponse struct {
+	Title     string    `json:"title"`
+	Tags      []string  `json:"tags"`
+	CreatedAt time.Time `json:"created_at"`
+	Text      string    `json:"text"`
+}
+
 // DeleteResponse confirms soft-delete operations
 type DeleteResponse struct {
 	Message string `json:"message"`

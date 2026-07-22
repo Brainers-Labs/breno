@@ -44,6 +44,13 @@ const (
 		FROM documents
 		WHERE content_hash = $1 AND deleted_at IS NULL;
 	`
+	DocGetByShareToken = `
+		SELECT d.id, d.org_id, d.source_id, d.title, d.content_hash, d.storage_path, d.status, d.created_at, d.updated_at, d.deleted_at, d.source_url, d.capture_metadata, d.thumbnail_url, d.tags
+		FROM document_shares s JOIN documents d ON d.id = s.doc_id
+		WHERE s.token = $1 AND d.deleted_at IS NULL;
+	`
+	DocShareExisting  = `SELECT token FROM document_shares WHERE doc_id = $1 ORDER BY created_at LIMIT 1;`
+	DocShareInsert    = `INSERT INTO document_shares (token, doc_id) VALUES ($1, $2);`
 	DocGetBySourceURL = `
 		SELECT id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at, deleted_at, source_url, capture_metadata, thumbnail_url, tags
 		FROM documents

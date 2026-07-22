@@ -17,7 +17,9 @@ const PUBLIC_ROUTES = [
   "/security",
   "/terms",
   // Share Challenge — anyone with the link takes the quiz, no session needed.
-  "/quiz"
+  "/quiz",
+  // Library item share links (item 8) — same no-session-needed shape.
+  "/library/shared"
 ];
 
 export function middleware(request: NextRequest) {

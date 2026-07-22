@@ -53,7 +53,13 @@ type DocumentHandler struct {
 	spaces       *spaces.Service                         // optional — ADR-010 space visibility on reads
 	meterSvc     *metering.Service
 	log          *slog.Logger
+	// publicBaseURL prefixes a share token into a full URL — same pattern as
+	// QuizHandler's, empty is fine (the frontend already knows its own origin).
+	publicBaseURL string
 }
+
+// SetPublicBaseURL supplies the frontend origin for building share URLs.
+func (h *DocumentHandler) SetPublicBaseURL(url string) { h.publicBaseURL = url }
 
 // SetSpaces enables ADR-010 space-visibility enforcement on document reads.
 func (h *DocumentHandler) SetSpaces(s *spaces.Service) { h.spaces = s }
@@ -572,6 +578,67 @@ func (h *DocumentHandler) DeleteDocument(w http.ResponseWriter, r *http.Request)
 	}
 
 	response.JSON(w, http.StatusOK, dto.DeleteResponse{Message: "Document deleted successfully"}, nil)
+}
+
+// CreateShare handles POST /api/v1/documents/{id}/share — mints (or returns
+// the existing) public share link for a library item, mirroring the quiz
+// package's "Share Challenge" pattern exactly.
+func (h *DocumentHandler) CreateShare(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	id := chi.URLParam(r, "id")
+
+	orgID, ok := orgFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing tenant identity", nil)
+		return
+	}
+	if _, err := h.docRepo.GetByIDForOrg(ctx, id, orgID); err != nil {
+		response.Error(w, http.StatusNotFound, "NOT_FOUND", "document not found", nil)
+		return
+	}
+
+	token, err := h.docRepo.CreateShare(ctx, id)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "could not create share link", nil)
+		return
+	}
+	response.JSON(w, http.StatusOK, map[string]string{
+		"token": token,
+		"url":   h.publicBaseURL + "/library/shared/" + token,
+	}, nil)
+}
+
+// GetSharedDocument handles GET /api/v1/documents/shared/{token} — public,
+// no-auth read of a shared library item. The token is the entire access
+// control (no org scoping on this read), same documented tradeoff as the
+// quiz package's GetSharedQuiz.
+func (h *DocumentHandler) GetSharedDocument(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	token := chi.URLParam(r, "token")
+
+	doc, err := h.docRepo.GetByShareToken(ctx, token)
+	if err != nil {
+		response.Error(w, http.StatusNotFound, "NOT_FOUND", "shared item not found", nil)
+		return
+	}
+
+	text := ""
+	if h.evidenceRepo != nil {
+		if extractedText, _, cerr := h.evidenceRepo.GetContentByDocument(ctx, doc.ID); cerr == nil {
+			text = extractedText
+		}
+	}
+
+	tags := doc.Tags
+	if tags == nil {
+		tags = []string{}
+	}
+	response.JSON(w, http.StatusOK, dto.SharedDocumentResponse{
+		Title:     doc.Title,
+		Tags:      tags,
+		CreatedAt: doc.CreatedAt,
+		Text:      text,
+	}, nil)
 }
 
 // GetDocumentStatus handles GET /api/v1/documents/{id}/status

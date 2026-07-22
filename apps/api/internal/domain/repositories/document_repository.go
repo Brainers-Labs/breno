@@ -25,4 +25,11 @@ type DocumentRepository interface {
 	// UpdateTags sets a document's tag list in isolation from its other fields.
 	UpdateTags(ctx context.Context, id string, orgID string, tags []string) error
 	Delete(ctx context.Context, id string) error
+	// CreateShare mints (or returns the existing) public share token for a
+	// document — mirrors the quiz package's CreateShare/GetSharedQuiz.
+	CreateShare(ctx context.Context, docID string) (token string, err error)
+	// GetByShareToken resolves a public share token with no org scoping —
+	// the token itself is the entire access control, same tradeoff as
+	// quiz_shares.
+	GetByShareToken(ctx context.Context, token string) (*entities.Document, error)
 }
