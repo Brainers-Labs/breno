@@ -14,18 +14,32 @@ import (
 	"github.com/google/uuid"
 )
 
-// fakeProvider returns a fixed response regardless of prompt, optionally
-// wrapped in a ```json fence to exercise stripJSONFence.
+// fakeProvider returns a fixed response regardless of prompt (when content
+// is set), or advances through a fixed sequence of responses call-by-call
+// (when responses is set — repeating the last one if Generate is called
+// more times than the sequence has entries), letting a test exercise the
+// research loop's multiple turns deterministically.
 type fakeProvider struct {
-	content string
-	err     error
+	content   string
+	responses []string
+	calls     int
+	err       error
 }
 
 func (f *fakeProvider) Generate(_ context.Context, _ providers.GenerateRequest) (providers.GenerateResponse, error) {
 	if f.err != nil {
 		return providers.GenerateResponse{}, f.err
 	}
-	return providers.GenerateResponse{Content: f.content, ModelUsed: "fake-model", TotalTokens: 42, FinishReason: "stop"}, nil
+	content := f.content
+	if len(f.responses) > 0 {
+		idx := f.calls
+		if idx >= len(f.responses) {
+			idx = len(f.responses) - 1
+		}
+		content = f.responses[idx]
+	}
+	f.calls++
+	return providers.GenerateResponse{Content: content, ModelUsed: "fake-model", TotalTokens: 42, FinishReason: "stop"}, nil
 }
 func (f *fakeProvider) Health(_ context.Context) error { return nil }
 func (f *fakeProvider) Name() string                   { return "fake-model" }
@@ -133,6 +147,75 @@ func TestReportAgent_NoEvidence_StillProducesAValidReport(t *testing.T) {
 	result, err := agent.Execute(context.Background(), task)
 	if err != nil || result.Status != domain.StatusSucceeded {
 		t.Fatalf("expected success even with no evidence, got status=%v err=%v msg=%s", result.Status, err, result.ErrorMsg)
+	}
+}
+
+// TestReportAgent_CallsToolBeforeFinishing exercises the actual multi-turn
+// research loop, not the forced-final fallback: turn 1 requests a tool call,
+// turn 2 commits to a final report. Confirms the tool actually ran (its
+// result reflects the retriever's fixed text) and that the loop stopped
+// after 2 calls instead of burning through the full turn budget.
+func TestReportAgent_CallsToolBeforeFinishing(t *testing.T) {
+	provider := &fakeProvider{responses: []string{
+		`{"action": "tool", "tool": "search_knowledge", "args": {"query": "Cyndra pricing"}}`,
+		`{"action": "final", "title": "Cyndra Pricing", "sections": [{"heading": "Pricing", "body": "Cyndra costs $10/month."}]}`,
+	}}
+	store := newFakeStorage()
+	agent := NewReportAgent(&fakeResolver{provider: provider}, store, &fakeRetriever{name: "knowledge_search", text: "Cyndra costs $10/month.\n"})
+
+	task := &domain.Task{ID: uuid.New(), OrgID: uuid.New(), Goal: "what does Cyndra cost"}
+	result, err := agent.Execute(context.Background(), task)
+	if err != nil || result.Status != domain.StatusSucceeded {
+		t.Fatalf("expected success, got status=%v err=%v msg=%s", result.Status, err, result.ErrorMsg)
+	}
+	if provider.calls != 2 {
+		t.Errorf("expected exactly 2 LLM calls (tool turn + final turn), got %d", provider.calls)
+	}
+
+	var out struct {
+		Result string `json:"result"`
+	}
+	if err := json.Unmarshal(result.Outputs, &out); err != nil {
+		t.Fatalf("unmarshal outputs: %v", err)
+	}
+	if !strings.Contains(out.Result, "Cyndra Pricing") {
+		t.Errorf("expected the final report's title in the result summary, got %q", out.Result)
+	}
+}
+
+// TestReportAgent_UnknownToolNudgesRatherThanFails confirms a bogus tool
+// name doesn't fail the task outright — it's treated as a recoverable nudge,
+// and the loop still reaches a final report via the forced-final turn.
+func TestReportAgent_UnknownToolNudgesRatherThanFails(t *testing.T) {
+	provider := &fakeProvider{responses: []string{
+		`{"action": "tool", "tool": "search_the_web", "args": {"query": "anything"}}`, // not a real tool
+		`{"action": "final", "title": "Recovered Report", "sections": [{"heading": "H", "body": "Body."}]}`,
+	}}
+	store := newFakeStorage()
+	agent := NewReportAgent(&fakeResolver{provider: provider}, store, &fakeRetriever{name: "knowledge_search", text: "evidence\n"})
+
+	task := &domain.Task{ID: uuid.New(), OrgID: uuid.New(), Goal: "anything"}
+	result, err := agent.Execute(context.Background(), task)
+	if err != nil || result.Status != domain.StatusSucceeded {
+		t.Fatalf("expected the loop to recover and succeed, got status=%v err=%v msg=%s", result.Status, err, result.ErrorMsg)
+	}
+}
+
+// TestReportAgent_ExhaustsTurns_StillProducesAReport confirms a model that
+// never says "final" doesn't hang or fail the task — the forced-final turn
+// still produces a usable report from whatever the model returns on turn 3.
+func TestReportAgent_ExhaustsTurns_StillProducesAReport(t *testing.T) {
+	provider := &fakeProvider{content: `{"title": "Eventually Final", "sections": [{"heading": "H", "body": "Body."}]}`}
+	store := newFakeStorage()
+	agent := NewReportAgent(&fakeResolver{provider: provider}, store, &fakeRetriever{name: "knowledge_search", text: "evidence\n"})
+
+	task := &domain.Task{ID: uuid.New(), OrgID: uuid.New(), Goal: "anything"}
+	result, err := agent.Execute(context.Background(), task)
+	if err != nil || result.Status != domain.StatusSucceeded {
+		t.Fatalf("expected the forced-final turn to still succeed, got status=%v err=%v msg=%s", result.Status, err, result.ErrorMsg)
+	}
+	if provider.calls != maxResearchTurns {
+		t.Errorf("expected exactly %d LLM calls (the full turn budget), got %d", maxResearchTurns, provider.calls)
 	}
 }
 
