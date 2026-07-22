@@ -666,6 +666,11 @@ func Run() {
 	// evidence-gated report is rendered as a downloadable .docx (docgen) and
 	// persisted through the same Storage driver (local/S3) as everything else.
 	agentRegistry.Register(agentAgents.NewReportAgent(agentModelResolver, storageSvc, knowledgeTool, graphTool))
+	// QuizAgent is the Agent Runtime counterpart to the Review/spaced-
+	// repetition feature — same evidence-gated retrieve-then-generate shape
+	// as SearchAgent, for "quiz me on X right now" rather than the scheduled
+	// review queue. One of the four agents personal accounts see.
+	agentRegistry.Register(agentAgents.NewQuizAgent(agentModelResolver, knowledgeTool, graphTool))
 	// P5.1: the flagship digest workflow's named roles — real agents, real
 	// data (Researcher reads the live knowledge base; Writer/Critic use the
 	// LLM; Publisher feeds the digest back into the ingestion pipeline;
@@ -711,7 +716,7 @@ func Run() {
 	agentOrch := agentApp.NewOrchestrator(agentRepo, agentRegistry, memoryEngine)
 	agentOrch.SetMeter(meterSvc)
 	defer agentOrch.Stop() // drain the bounded worker pool on shutdown
-	agentHandler := agentHttp.NewAgentHandler(agentOrch, workflowEngine, reasoningEngine, planningEngine, decisionEngine, reflectionEngine, storageSvc)
+	agentHandler := agentHttp.NewAgentHandler(agentOrch, workflowEngine, reasoningEngine, planningEngine, decisionEngine, reflectionEngine, storageSvc, agentHttp.NewPostgresOrgAccountTypeReader(container.PG))
 
 	// Start connector polling scheduler
 	connectorScheduler.Start(workerCtx)

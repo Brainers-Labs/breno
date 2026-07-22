@@ -9,11 +9,11 @@ import (
 
 	"company-brain/api/internal/agent/application"
 	"company-brain/api/internal/agent/domain"
+	"company-brain/api/internal/infrastructure/storage"
 	decisionApp "company-brain/api/internal/intelligence/decision"
 	planningApp "company-brain/api/internal/intelligence/planning"
 	reasoningApp "company-brain/api/internal/intelligence/reasoning"
 	reflectionApp "company-brain/api/internal/intelligence/reflection"
-	"company-brain/api/internal/infrastructure/storage"
 	"company-brain/api/internal/shared/response"
 	"company-brain/api/internal/shared/types"
 	"github.com/go-chi/chi/v5"
@@ -28,6 +28,7 @@ type AgentHandler struct {
 	decision     *decisionApp.DecisionEngine
 	reflection   *reflectionApp.ReflectionEngine
 	storage      storage.Storage
+	accountType  OrgAccountTypeReader
 }
 
 func NewAgentHandler(
@@ -38,6 +39,7 @@ func NewAgentHandler(
 	decision *decisionApp.DecisionEngine,
 	reflection *reflectionApp.ReflectionEngine,
 	store storage.Storage,
+	accountType OrgAccountTypeReader,
 ) *AgentHandler {
 	return &AgentHandler{
 		orchestrator: orch,
@@ -47,7 +49,22 @@ func NewAgentHandler(
 		decision:     decision,
 		reflection:   reflection,
 		storage:      store,
+		accountType:  accountType,
 	}
+}
+
+// personalAgentNames is the curated Agent Runtime catalog shown to personal
+// accounts. Connecting external tools (ConnectorAgent), organizational
+// policy checks (ComplianceAgent), and the multi-step workflow/weekly-org-
+// digest internals (ExecutiveAgent, Digest*) are all organization concepts —
+// there's no "org" to connect a tool to or a team to digest for in a single-
+// user personal brain. Org accounts still see every registered agent,
+// unfiltered, exactly as before this filtering existed.
+var personalAgentNames = map[string]bool{
+	"SearchAgent":   true,
+	"DocumentAgent": true,
+	"ReportAgent":   true,
+	"QuizAgent":     true,
 }
 
 func (h *AgentHandler) RegisterRoutes(r chi.Router) {
@@ -89,11 +106,28 @@ func (h *AgentHandler) getIdentity(w http.ResponseWriter, r *http.Request) (uuid
 }
 
 func (h *AgentHandler) ListAgents(w http.ResponseWriter, r *http.Request) {
-	if _, ok := h.getIdentity(w, r); !ok {
+	orgID, ok := h.getIdentity(w, r)
+	if !ok {
 		return
 	}
 
 	agents := h.orchestrator.GetRegistry().List()
+
+	// Fails open to the full, unfiltered list on any lookup error or an
+	// account_type other than "personal" — this is the exact behavior every
+	// account had before this filtering existed, so a lookup hiccup can only
+	// ever show more agents than intended, never break the page.
+	if h.accountType != nil {
+		if at, err := h.accountType.AccountType(r.Context(), orgID); err == nil && at == "personal" {
+			var filtered []domain.Agent
+			for _, a := range agents {
+				if personalAgentNames[a.Name()] {
+					filtered = append(filtered, a)
+				}
+			}
+			agents = filtered
+		}
+	}
 
 	type agentResp struct {
 		Name string `json:"name"`
