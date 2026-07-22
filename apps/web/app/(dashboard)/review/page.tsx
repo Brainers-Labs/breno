@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
-import { BookOpenCheck, Loader2, Play } from 'lucide-react';
+import { BookOpenCheck, Loader2, Play, TrendingDown } from 'lucide-react';
 import { QuizRunner } from '@/components/cards/quiz-runner';
 
 interface DueQuestion {
@@ -14,7 +14,13 @@ interface DueQuestion {
   difficulty: string;
   doc_id: string;
   doc_title: string;
+  ease_factor: number;
 }
+
+// SM-2 starts every question at 2.5; a wrong answer drops it. Below this,
+// a document's due questions are trending toward "struggling with this",
+// not just "due for review" — the "weak topics" personalization signal.
+const WEAK_EASE_THRESHOLD = 2.0;
 
 // Review — the spaced-repetition session. Pulls every question due today
 // across the whole library and runs them through the same quiz runner a
@@ -47,13 +53,17 @@ export default function ReviewPage() {
   };
 
   // The documents represented in today's session, for the "what am I
-  // reviewing" list — deduplicated, in due order.
-  const docs = questions.reduce<{ id: string; title: string; count: number }[]>((acc, q) => {
-    const existing = acc.find(d => d.id === q.doc_id);
-    if (existing) existing.count++;
-    else acc.push({ id: q.doc_id, title: q.doc_title, count: 1 });
-    return acc;
-  }, []);
+  // reviewing" list — deduplicated, weakest (lowest average ease factor)
+  // first, so struggling topics surface ahead of merely-due ones.
+  const docs = questions
+    .reduce<{ id: string; title: string; count: number; totalEase: number }[]>((acc, q) => {
+      const existing = acc.find(d => d.id === q.doc_id);
+      if (existing) { existing.count++; existing.totalEase += q.ease_factor; }
+      else acc.push({ id: q.doc_id, title: q.doc_title, count: 1, totalEase: q.ease_factor });
+      return acc;
+    }, [])
+    .map(d => ({ ...d, avgEase: d.totalEase / d.count }))
+    .sort((a, b) => a.avgEase - b.avgEase);
 
   return (
     <DashboardLayout title="Review">
@@ -107,7 +117,14 @@ export default function ReviewPage() {
                   href={`/library/${d.id}`}
                   className="flex items-center justify-between px-4 py-2.5 border-b border-ink-075 dark:border-ink-700 last:border-0 hover:bg-ink-075/50 dark:hover:bg-ink-700/50 transition"
                 >
-                  <span className="text-sm text-ink-1000 dark:text-paper-0 truncate">{d.title}</span>
+                  <span className="flex items-center gap-2 min-w-0">
+                    <span className="text-sm text-ink-1000 dark:text-paper-0 truncate">{d.title}</span>
+                    {d.avgEase < WEAK_EASE_THRESHOLD && (
+                      <span title="You've been getting these wrong more often" className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-error/10 text-error text-[10px] font-bold shrink-0">
+                        <TrendingDown size={10} /> Weak
+                      </span>
+                    )}
+                  </span>
                   <span className="text-xs text-ink-500 shrink-0 ml-3">{d.count} due</span>
                 </Link>
               ))}
@@ -117,9 +134,18 @@ export default function ReviewPage() {
 
         {state === 'running' && (
           <QuizRunner
-            questions={questions}
+            questions={[...questions].sort((a, b) => a.ease_factor - b.ease_factor)}
             onAnswer={recordAnswer}
             onDone={() => { setState('done'); }}
+            coach={async (questionId, chosenIndex, correct) => {
+              const res = await fetch(`/api/quiz/questions/${questionId}/coach`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ chosen_index: chosenIndex, correct }),
+              });
+              const data = await res.json();
+              return data.data?.feedback || '';
+            }}
           />
         )}
 

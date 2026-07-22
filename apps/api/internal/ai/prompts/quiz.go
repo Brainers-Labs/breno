@@ -1,6 +1,9 @@
 package prompts
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // quizSystemPrompt frames the model as a quiz writer producing strict JSON.
 // Questions must be answerable from the given content alone — a quiz that
@@ -46,6 +49,43 @@ func BuildQuizPrompt(title, content, existing string, count int) Prompt {
 	return Prompt{
 		System:  quizSystemPrompt,
 		User:    fmt.Sprintf(quizTaskPrompt, title, content, existing, count),
+		Version: Version,
+	}
+}
+
+// quizCoachSystemPrompt frames the model as a supportive tutor giving
+// feedback on one answered question — a personal-learning-assistant layer
+// on top of the plain correct/incorrect grading the SM-2 scheduler uses.
+// Deliberately plain text, not JSON: this is ephemeral per-answer feedback
+// shown once, never stored or parsed structurally.
+const quizCoachSystemPrompt = `You are a supportive learning coach reviewing one answered quiz question. In 2-3 short sentences: briefly explain why the correct answer is right, and — if the learner didn't choose it — add one concrete tip for remembering it next time. Warm and encouraging, never condescending. No preamble, just the feedback.`
+
+const quizCoachTaskPrompt = `Question: %s
+Options: %s
+Correct answer: %s
+Learner's answer: %s
+Result: %s`
+
+// BuildQuizCoachPrompt builds the per-answer coaching prompt. correct is
+// whether the learner's choice matched correctIndex — passed explicitly
+// rather than recomputed, so the coaching copy always agrees with whatever
+// the deterministic SM-2 grading already decided.
+func BuildQuizCoachPrompt(question string, options []string, correctIndex, chosenIndex int, correct bool) Prompt {
+	correctAnswer := "(unknown)"
+	if correctIndex >= 0 && correctIndex < len(options) {
+		correctAnswer = options[correctIndex]
+	}
+	chosenAnswer := "(no answer)"
+	if chosenIndex >= 0 && chosenIndex < len(options) {
+		chosenAnswer = options[chosenIndex]
+	}
+	result := "correct"
+	if !correct {
+		result = "incorrect"
+	}
+	return Prompt{
+		System:  quizCoachSystemPrompt,
+		User:    fmt.Sprintf(quizCoachTaskPrompt, question, strings.Join(options, " | "), correctAnswer, chosenAnswer, result),
 		Version: Version,
 	}
 }

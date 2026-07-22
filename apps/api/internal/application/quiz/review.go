@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"time"
 
+	"company-brain/api/internal/ai/prompts"
+	aiProviders "company-brain/api/internal/ai/providers"
 	"github.com/google/uuid"
 )
 
@@ -61,12 +63,54 @@ func (s *Service) RecordReview(ctx context.Context, orgID, questionID uuid.UUID,
 	}, nil
 }
 
+// Coach returns a short, warm explanation of an answered question — the
+// personal-learning-assistant layer on top of SM-2's plain correct/incorrect
+// grading (review.go's RecordReview), which stays deterministic and
+// unchanged. This is a second, independent call; a failure here never
+// blocks recording the review itself.
+func (s *Service) Coach(ctx context.Context, orgID, questionID uuid.UUID, chosenIndex int, correct bool) (string, error) {
+	if s.provider == nil {
+		return "", errors.New("no model provider configured")
+	}
+
+	var question string
+	var optionsJSON []byte
+	var correctIndex int
+	err := s.pg.Pool.QueryRow(ctx, `
+		SELECT question, options, correct_index
+		FROM quiz_questions WHERE id = $1 AND org_id = $2`,
+		questionID, orgID,
+	).Scan(&question, &optionsJSON, &correctIndex)
+	if err != nil {
+		return "", ErrQuestionNotFound
+	}
+	var options []string
+	_ = json.Unmarshal(optionsJSON, &options)
+
+	p := prompts.BuildQuizCoachPrompt(question, options, correctIndex, chosenIndex, correct)
+	resp, err := s.provider.Generate(ctx, aiProviders.GenerateRequest{
+		SystemPrompt: p.System,
+		UserPrompt:   p.User,
+		MaxTokens:    150,
+		Temperature:  0.5,
+	})
+	if err != nil {
+		return "", fmt.Errorf("coaching feedback failed: %w", err)
+	}
+	return resp.Content, nil
+}
+
 // DueQuestion is one review-rotation entry, carrying its document so the
 // review page can group by card and link back to it.
 type DueQuestion struct {
 	Question
 	DocID    string `json:"doc_id"`
 	DocTitle string `json:"doc_title"`
+	// EaseFactor is the SM-2 state's own difficulty signal (starts at 2.5,
+	// drops when answers are wrong) — the "weak topics" personalization
+	// surface (session PE follow-up item 7) reads this per-document,
+	// without a new analytics subsystem.
+	EaseFactor float64 `json:"ease_factor"`
 }
 
 // ListDue returns the org's due questions across the whole library, most
@@ -79,7 +123,7 @@ func (s *Service) ListDue(ctx context.Context, orgID uuid.UUID, limit int) ([]Du
 	rows, err := s.pg.Pool.Query(ctx, `
 		SELECT qq.id, qq.question_type, qq.question, qq.options, qq.correct_index,
 		       qq.difficulty, qq.source, qq.created_at, qq.due_at,
-		       q.doc_id, d.title
+		       q.doc_id, d.title, qq.ease_factor
 		FROM quiz_questions qq
 		JOIN quizzes q ON q.id = qq.quiz_id
 		JOIN documents d ON d.id = q.doc_id AND d.deleted_at IS NULL
@@ -97,7 +141,7 @@ func (s *Service) ListDue(ctx context.Context, orgID uuid.UUID, limit int) ([]Du
 		var optionsJSON []byte
 		var dueAt time.Time
 		if err := rows.Scan(&dq.ID, &dq.Type, &dq.Question.Question, &optionsJSON, &dq.CorrectIndex,
-			&dq.Difficulty, &dq.Source, &dq.CreatedAt, &dueAt, &dq.DocID, &dq.DocTitle); err != nil {
+			&dq.Difficulty, &dq.Source, &dq.CreatedAt, &dueAt, &dq.DocID, &dq.DocTitle, &dq.EaseFactor); err != nil {
 			return nil, err
 		}
 		_ = json.Unmarshal(optionsJSON, &dq.Options)

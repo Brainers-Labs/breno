@@ -953,6 +953,7 @@ func Run() {
 			r.Route("/quiz", func(r chi.Router) {
 				r.Get("/due", quizHandler.ListDue)
 				r.Post("/questions/{question_id}/review", quizHandler.RecordReview)
+				r.Post("/questions/{question_id}/coach", quizHandler.Coach)
 			})
 
 			// Knowledge pruning (P8) — admin-triggered pass for the org

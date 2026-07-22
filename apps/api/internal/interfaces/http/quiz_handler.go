@@ -142,6 +142,11 @@ type recordReviewRequest struct {
 	Correct bool `json:"correct"`
 }
 
+type coachRequest struct {
+	ChosenIndex int  `json:"chosen_index"`
+	Correct     bool `json:"correct"`
+}
+
 // RecordReview handles POST /api/v1/quiz/questions/{question_id}/review —
 // one answered question from a quiz run, applied to its SM-2 schedule.
 // Question-scoped rather than document-scoped because the review page runs
@@ -173,6 +178,40 @@ func (h *QuizHandler) RecordReview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.JSON(w, http.StatusOK, result, nil)
+}
+
+// Coach handles POST /api/v1/quiz/questions/{question_id}/coach — a short
+// LLM explanation of the answered question, independent of and additional
+// to RecordReview's deterministic SM-2 grading. A failure here is reported
+// as a normal error (the frontend already recorded the review separately;
+// missing coaching commentary isn't a data-loss risk).
+func (h *QuizHandler) Coach(w http.ResponseWriter, r *http.Request) {
+	id := identity(r)
+	if id == nil {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "authenticated user required", nil)
+		return
+	}
+	questionID, err := uuid.Parse(chi.URLParam(r, "question_id"))
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid question id", nil)
+		return
+	}
+	var req coachRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid coach payload", nil)
+		return
+	}
+
+	feedback, err := h.svc.Coach(r.Context(), id.OrganizationID, questionID, req.ChosenIndex, req.Correct)
+	if err != nil {
+		if errors.Is(err, quiz.ErrQuestionNotFound) {
+			response.Error(w, http.StatusNotFound, "NOT_FOUND", err.Error(), nil)
+			return
+		}
+		h.writeQuizError(w, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, map[string]string{"feedback": feedback}, nil)
 }
 
 // ListDue handles GET /api/v1/quiz/due — the org's due questions across the

@@ -296,6 +296,15 @@ export function CardQuiz({ docId }: { docId: string }) {
             body: JSON.stringify({ correct }),
           });
         }}
+        coach={async (questionId, chosenIndex, correct) => {
+          const res = await fetch(`/api/quiz/questions/${questionId}/coach`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ chosen_index: chosenIndex, correct }),
+          });
+          const data = await res.json();
+          return data.data?.feedback || '';
+        }}
       />
     );
   }
