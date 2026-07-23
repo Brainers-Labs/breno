@@ -20,6 +20,8 @@ import (
 	"company-brain/api/internal/ai/llmrouter"
 	aiProviders "company-brain/api/internal/ai/providers"
 	"company-brain/api/internal/ai/providers/anthropic"
+	geminiProvider "company-brain/api/internal/ai/providers/gemini"
+	openaiProvider "company-brain/api/internal/ai/providers/openai"
 	"company-brain/api/internal/ai/providers/qwen"
 	"company-brain/api/internal/apidocs"
 	appGraph "company-brain/api/internal/application/graph"
@@ -186,11 +188,28 @@ func Run() {
 		BaseURL: cfg.AI.APIBase,
 		Model:   cfg.AI.ModelName,
 	})
-	var modelProvider aiProviders.ModelProvider = primaryLLM
+	// Additional providers (PE audit item 8: "Model selection") register the
+	// same way Claude always has — present only when their key is set,
+	// inert otherwise, same env-gated pattern as every other optional
+	// integration in this codebase (Zoom, WhatsApp, Sentry).
+	var fallbackLLMs []aiProviders.ModelProvider
 	if anthropicKey := os.Getenv("ANTHROPIC_API_KEY"); anthropicKey != "" {
-		claude := anthropic.New(anthropic.Config{APIKey: anthropicKey, Model: os.Getenv("ANTHROPIC_MODEL")})
-		modelProvider = aiProviders.NewRoutingProvider(log, primaryLLM, claude)
-		log.Info("AI generation routing enabled", slog.String("primary", primaryLLM.Name()), slog.String("fallback", claude.Name()))
+		fallbackLLMs = append(fallbackLLMs, anthropic.New(anthropic.Config{APIKey: anthropicKey, Model: os.Getenv("ANTHROPIC_MODEL")}))
+	}
+	if openaiKey := os.Getenv("OPENAI_API_KEY"); openaiKey != "" {
+		fallbackLLMs = append(fallbackLLMs, openaiProvider.New(openaiProvider.Config{APIKey: openaiKey, Model: os.Getenv("OPENAI_MODEL")}))
+	}
+	if geminiKey := os.Getenv("GEMINI_API_KEY"); geminiKey != "" {
+		fallbackLLMs = append(fallbackLLMs, geminiProvider.New(geminiProvider.Config{APIKey: geminiKey, Model: os.Getenv("GEMINI_MODEL")}))
+	}
+	var modelProvider aiProviders.ModelProvider = primaryLLM
+	if len(fallbackLLMs) > 0 {
+		modelProvider = aiProviders.NewRoutingProvider(log, primaryLLM, fallbackLLMs...)
+		names := make([]string, len(fallbackLLMs))
+		for i, f := range fallbackLLMs {
+			names[i] = f.Name()
+		}
+		log.Info("AI generation routing enabled", slog.String("primary", primaryLLM.Name()), slog.Any("fallbacks", names))
 	}
 
 	// 9. Initialize Document Chunker
@@ -511,6 +530,10 @@ func Run() {
 	// cache on registry changes.
 	agentModelResolver := llmrouter.NewResolver(container.PG, credCipher, modelProvider)
 	adminHandler.SetAIManager(&aiCredentialManager{gen: primaryLLM, emb: glmEmbedder, resolver: agentModelResolver})
+	// PE audit item 8 ("Model selection"): chat now respects an org's chosen
+	// default provider the same way Agent Runtime agents already do, reusing
+	// this same resolver rather than a second one.
+	answerSvc.SetResolver(agentModelResolver)
 	scimHandler := dochttp.NewSCIMHandler(userSvc)
 
 	// 12c. Initialize Connector Framework

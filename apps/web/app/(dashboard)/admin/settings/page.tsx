@@ -225,7 +225,7 @@ export default function AdminSettingsPage() {
               <Card className="space-y-5">
                 <SectionHead icon={<Sparkles size={18} className="text-indigo-500" />} title="AI & Knowledge Base" sub="Provider credentials and retrieval tuning. Powers the assistant, ingestion, and graph extraction." />
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <Field label="Provider"><Select value={ai.provider || 'qwen'} onChange={v => setAI({ ...ai, provider: v })} options={[['qwen', 'Qwen (DashScope)'], ['glm', 'GLM (Zhipu)'], ['openai-compatible', 'OpenAI-compatible']]} /></Field>
+                  <Field label="Provider"><Select value={ai.provider || 'qwen'} onChange={v => setAI({ ...ai, provider: v })} options={[['qwen', 'Qwen (DashScope)'], ['glm', 'GLM (Zhipu)'], ['openai', 'ChatGPT (OpenAI)'], ['gemini', 'Gemini (Google, OpenAI-compatible endpoint)'], ['openai-compatible', 'OpenAI-compatible (custom)']]} /></Field>
                   <Field label="Generation Model"><Text value={ai.model || ''} onChange={v => setAI({ ...ai, model: v })} placeholder="qwen-plus" /></Field>
                   <Field label="API Base URL"><Text value={ai.api_base || ''} onChange={v => setAI({ ...ai, api_base: v })} placeholder="https://dashscope-intl.aliyuncs.com/compatible-mode/v1" /></Field>
                   <Field label="Embedding Model"><Text value={ai.embedding_model || ''} onChange={v => setAI({ ...ai, embedding_model: v })} placeholder="text-embedding-v3" /></Field>

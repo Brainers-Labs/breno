@@ -4,11 +4,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
   ClipboardCheck,
   Copy,
   Download,
   HelpCircle,
+  KeyRound,
   Loader2,
   Mail,
   MessageCircle,
@@ -17,6 +19,7 @@ import {
   Save,
   ShieldCheck,
   Sliders,
+  Sparkles,
   Sun,
   User,
   Volume2,
@@ -25,7 +28,7 @@ import {
 import { useAuth } from '@/contexts/auth-context';
 import { useTheme } from '@/components/providers/theme-provider';
 
-type Pane = 'account' | 'appearance' | 'preferences' | 'tts' | 'quiz' | 'api' | 'whatsapp' | 'privacy';
+type Pane = 'account' | 'appearance' | 'preferences' | 'tts' | 'quiz' | 'model' | 'api' | 'whatsapp' | 'privacy';
 
 const NAV: { id: Pane; label: string; icon: typeof User }[] = [
   { id: 'account', label: 'Account', icon: User },
@@ -33,6 +36,7 @@ const NAV: { id: Pane; label: string; icon: typeof User }[] = [
   { id: 'preferences', label: 'Preferences', icon: Sliders },
   { id: 'tts', label: 'Text to Speech', icon: Volume2 },
   { id: 'quiz', label: 'Quiz', icon: ClipboardCheck },
+  { id: 'model', label: 'Model', icon: Sparkles },
   { id: 'api', label: 'API & MCP', icon: Plug },
   { id: 'whatsapp', label: 'WhatsApp', icon: MessageCircle },
   { id: 'privacy', label: 'Data & Privacy', icon: ShieldCheck },
@@ -213,6 +217,184 @@ function QuizPane() {
         bell icon when it&rsquo;s time. Automatic streak and challenge-completion notifications are still planned for a
         future release — for now, questions you mark &ldquo;Schedule for review&rdquo; are flagged Due on the quiz table.
       </p>
+    </div>
+  );
+}
+
+interface ProviderRow {
+  provider_name: string;
+  model_name: string;
+  enabled: boolean;
+  is_default: boolean;
+  api_key_set: boolean;
+}
+
+// Known provider catalog for the picker (PE audit item 8: "Model selection").
+// Only qwen has a platform-wide key already configured; every other option
+// needs your own API key stored here (encrypted) before picking it actually
+// changes anything a chat uses — the resolver falls back to the platform
+// default whenever a provider has no stored key. Claude/Anthropic is
+// deliberately not offered here: it only participates today as the
+// platform-wide fallback (env-configured, real Anthropic wire format via a
+// dedicated client) — this per-org picker always builds a generic OpenAI-
+// compatible client, which is the right shape for qwen/glm/openai/gemini but
+// would silently misconfigure Anthropic's genuinely different API shape.
+const MODEL_CATALOG: { name: string; label: string; defaultModel: string; endpoint: string; needsKey: boolean }[] = [
+  { name: 'qwen', label: 'Qwen (platform default)', defaultModel: 'qwen-plus', endpoint: '', needsKey: false },
+  { name: 'glm', label: 'GLM (Zhipu)', defaultModel: 'glm-4-flash', endpoint: 'https://open.bigmodel.cn/api/paas/v4', needsKey: true },
+  { name: 'openai', label: 'ChatGPT (OpenAI)', defaultModel: 'gpt-4o', endpoint: 'https://api.openai.com/v1', needsKey: true },
+  { name: 'gemini', label: 'Gemini (Google)', defaultModel: 'gemini-2.5-flash', endpoint: 'https://generativelanguage.googleapis.com/v1beta/openai', needsKey: true },
+];
+
+function ModelPane() {
+  const [rows, setRows] = useState<Record<string, ProviderRow>>({});
+  const [loading, setLoading] = useState(true);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [keyInput, setKeyInput] = useState('');
+  const [modelInput, setModelInput] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState('');
+
+  const load = () => {
+    fetch('/api/providers')
+      .then(r => r.json())
+      .then(d => {
+        const byName: Record<string, ProviderRow> = {};
+        for (const p of (Array.isArray(d.data) ? d.data : [])) byName[p.provider_name] = p;
+        setRows(byName);
+      })
+      .catch(() => setRows({}))
+      .finally(() => setLoading(false));
+  };
+  useEffect(load, []);
+
+  const activate = async (name: string, defaultModel: string, endpoint: string, apiKey?: string, model?: string) => {
+    setSaving(true);
+    setErr('');
+    try {
+      const res = await fetch('/api/providers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          provider_name: name,
+          model_name: model || rows[name]?.model_name || defaultModel,
+          endpoint,
+          enabled: true,
+          is_default: true,
+          ...(apiKey ? { api_key: apiKey } : {}),
+        }),
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => null);
+        setErr(d?.error?.message || 'Could not save that model.');
+        return;
+      }
+      setEditing(null);
+      setKeyInput('');
+      setModelInput('');
+      load();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="py-10 flex justify-center text-ink-500">
+        <Loader2 size={20} className="animate-spin" />
+      </div>
+    );
+  }
+
+  const currentDefault = Object.values(rows).find(r => r.is_default)?.provider_name || 'qwen';
+
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-ink-700 dark:text-ink-150">
+        Pick which model Arvix uses to chat and generate. Qwen and GLM work out of the box; Claude, ChatGPT and
+        Gemini need your own API key.
+      </p>
+      {err && <p className="text-xs text-error">{err}</p>}
+      <div className="space-y-2">
+        {MODEL_CATALOG.map(({ name, label, defaultModel, endpoint, needsKey }) => {
+          const row = rows[name];
+          const isActive = currentDefault === name;
+          const isEditing = editing === name;
+          const usable = !needsKey || row?.api_key_set;
+          return (
+            <div key={name} className="rounded-lg border border-ink-075 dark:border-ink-700 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-sm font-semibold text-ink-1000 dark:text-paper-0 truncate">{label}</span>
+                  {isActive && (
+                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-violet/10 text-violet text-[10px] font-bold uppercase tracking-wide">
+                      <Check size={10} /> Active
+                    </span>
+                  )}
+                  {needsKey && (
+                    <span className="text-[10px] text-ink-500">{row?.api_key_set ? 'key saved' : 'needs your key'}</span>
+                  )}
+                </div>
+                {!isActive && (
+                  <button
+                    onClick={() => (needsKey && !row?.api_key_set ? setEditing(name) : activate(name, defaultModel, endpoint))}
+                    disabled={saving}
+                    className="shrink-0 px-2.5 py-1 rounded-lg border border-ink-150 dark:border-ink-700 text-xs font-semibold text-ink-700 dark:text-ink-150 hover:border-ink-500 disabled:opacity-50 transition"
+                  >
+                    Use this
+                  </button>
+                )}
+                {isActive && needsKey && (
+                  <button
+                    onClick={() => setEditing(name)}
+                    className="shrink-0 text-xs font-semibold text-ink-500 hover:text-ink-1000 dark:hover:text-paper-0 transition"
+                  >
+                    Update key
+                  </button>
+                )}
+              </div>
+              {isEditing && (
+                <div className="mt-2.5 space-y-2">
+                  <div className="flex items-center gap-1.5">
+                    <KeyRound size={12} className="text-ink-500 shrink-0" />
+                    <input
+                      type="password"
+                      value={keyInput}
+                      onChange={e => setKeyInput(e.target.value)}
+                      placeholder={`Your ${label.split(' (')[0]} API key`}
+                      className="flex-1 px-2.5 py-1.5 rounded-lg border border-ink-150 dark:border-ink-700 bg-transparent text-xs outline-none text-ink-1000 dark:text-paper-0"
+                    />
+                  </div>
+                  <input
+                    value={modelInput}
+                    onChange={e => setModelInput(e.target.value)}
+                    placeholder={`Model (default: ${defaultModel})`}
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-ink-150 dark:border-ink-700 bg-transparent text-xs outline-none text-ink-1000 dark:text-paper-0"
+                  />
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => activate(name, defaultModel, endpoint, keyInput.trim() || undefined, modelInput.trim() || undefined)}
+                      disabled={saving || (!row?.api_key_set && !keyInput.trim())}
+                      className="px-3 py-1.5 rounded-lg bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 text-xs font-bold disabled:opacity-40 transition"
+                    >
+                      {saving ? <Loader2 size={12} className="animate-spin" /> : 'Save & use'}
+                    </button>
+                    <button
+                      onClick={() => { setEditing(null); setKeyInput(''); setModelInput(''); }}
+                      className="text-xs font-semibold text-ink-500 hover:text-ink-1000 dark:hover:text-paper-0 transition"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
+              {!usable && !isEditing && (
+                <p className="mt-1 text-[11px] text-ink-500">Add your API key to use this model.</p>
+              )}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -469,6 +651,7 @@ export function SettingsModal() {
       case 'preferences': return <PreferencesPane />;
       case 'tts': return <TTSPane />;
       case 'quiz': return <QuizPane />;
+      case 'model': return <ModelPane />;
       case 'api': return <APIPane />;
       case 'whatsapp': return <WhatsAppPane />;
       case 'privacy': return <PrivacyPane />;

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"company-brain/api/internal/ai/llmrouter"
 	"company-brain/api/internal/ai/providers"
 	"company-brain/api/internal/domain/search"
 	domainTrust "company-brain/api/internal/domain/trust"
@@ -130,6 +131,7 @@ type AnswerService struct {
 	critic       *CriticService       // optional — P4.1 verifier loop (flag-gated)
 	catalog      CatalogProvider      // optional — PE library-catalog context
 	webSearch    WebSearchProvider    // optional — Phase 2 web-augmented retrieval
+	resolver     *llmrouter.Resolver  // optional — PE audit item 8: per-org model selection
 }
 
 // SetCatalog wires the library-catalog context source.
@@ -150,6 +152,29 @@ func (s *AnswerService) SetContextOrchestrator(o *ContextOrchestrator) { s.orche
 
 // SetMeter enables usage metering on the answer path.
 func (s *AnswerService) SetMeter(m Meter) { s.meter = m }
+
+// SetResolver enables per-org model selection (PE audit item 8): when an org
+// has picked a default provider in Settings, chat generation uses it instead
+// of the platform-wide default — the same llmrouter.Resolver the Agent
+// Runtime agents already use, reused rather than duplicated. Unset, every
+// call falls back to the fixed aiProvider exactly as before this existed.
+func (s *AnswerService) SetResolver(r *llmrouter.Resolver) { s.resolver = r }
+
+// provider resolves which ModelProvider a single call should use: the org's
+// configured default when a resolver is wired and the org has one, otherwise
+// the fixed platform default. "chat" is the agentName passed to the
+// resolver — chat has no per-agent binding today, so this always falls
+// through to the org's default-provider row (or the platform fallback).
+func (s *AnswerService) provider(ctx context.Context, orgID string) providers.ModelProvider {
+	if s.resolver == nil || orgID == "" {
+		return s.aiProvider
+	}
+	orgUUID, err := uuid.Parse(orgID)
+	if err != nil {
+		return s.aiProvider
+	}
+	return s.resolver.For(ctx, orgUUID, "chat")
+}
 
 func NewAnswerService(
 	analyzer *QueryAnalyzer,
@@ -238,11 +263,12 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 	useKnowledge := sources != "web"
 	startTime := time.Now()
 	historyID := uuid.New().String()
+	provider := s.provider(ctx, orgID)
 
 	ctx, rootSpan := tracing.Start(ctx, "rag.ask")
 	defer rootSpan.End()
 
-	s.telemetry.StartTrace(ctx, historyID, s.aiProvider.Name())
+	s.telemetry.StartTrace(ctx, historyID, provider.Name())
 	defer func() {
 		s.telemetry.RecordLatency(historyID, "overall", startTime)
 	}()
@@ -481,13 +507,13 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 	genCtx, genSpan := tracing.Start(ctx, "rag.generate")
 	var aiResp providers.GenerateResponse
 	if onChunk == nil {
-		aiResp, err = s.aiProvider.Generate(genCtx, aiReq)
+		aiResp, err = provider.Generate(genCtx, aiReq)
 	} else {
 		// Streaming delivery: forward text increments to the caller while
 		// the full response assembles; providers without native streaming
 		// fall back to a single chunk.
 		var stream <-chan providers.StreamChunk
-		stream, err = providers.GenerateStreamOrFallback(genCtx, s.aiProvider, aiReq)
+		stream, err = providers.GenerateStreamOrFallback(genCtx, provider, aiReq)
 		if err == nil {
 			for chunk := range stream {
 				if chunk.Done {
@@ -538,7 +564,7 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 		}))
 		if !verdict.Pass && strings.TrimSpace(verdict.Critique) != "" {
 			regenStart := time.Now()
-			regenResp, regenErr := s.aiProvider.Generate(ctx, providers.GenerateRequest{
+			regenResp, regenErr := provider.Generate(ctx, providers.GenerateRequest{
 				SystemPrompt: systemPrompt,
 				UserPrompt:   s.critic.RegenerationPrompt(question, fullContext, verdict.Critique),
 				MaxTokens:    512,
@@ -675,7 +701,7 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 		Confidence:           overallConfidence,
 		SearchMode:           sq.SearchMode,
 		PromptVersion:        s.promptBuild.Version(),
-		ModelVersion:         s.aiProvider.Name(),
+		ModelVersion:         provider.Name(),
 		RetrievalVersion:     "v1.0",
 		ProcessingTimeMs:     int(time.Since(startTime).Milliseconds()),
 		RetrievedChunkCount:  len(includedChunks),
@@ -744,6 +770,7 @@ func (s *AnswerService) conversationalReply(
 	genuineQuestion := !isConversational(question)
 	systemPrompt := s.promptBuild.BuildSystemPrompt()
 	userPrompt := s.promptBuild.BuildConversationalPrompt(question, attemptedWeb)
+	provider := s.provider(ctx, orgID)
 
 	aiReq := providers.GenerateRequest{
 		SystemPrompt: systemPrompt,
@@ -755,10 +782,10 @@ func (s *AnswerService) conversationalReply(
 	var aiResp providers.GenerateResponse
 	var err error
 	if onChunk == nil {
-		aiResp, err = s.aiProvider.Generate(ctx, aiReq)
+		aiResp, err = provider.Generate(ctx, aiReq)
 	} else {
 		var stream <-chan providers.StreamChunk
-		stream, err = providers.GenerateStreamOrFallback(ctx, s.aiProvider, aiReq)
+		stream, err = providers.GenerateStreamOrFallback(ctx, provider, aiReq)
 		if err == nil {
 			for chunk := range stream {
 				if chunk.Done {
@@ -788,7 +815,7 @@ func (s *AnswerService) conversationalReply(
 		Confidence:           0.5,
 		SearchMode:           searchMode,
 		PromptVersion:        s.promptBuild.Version(),
-		ModelVersion:         s.aiProvider.Name(),
+		ModelVersion:         provider.Name(),
 		RetrievalVersion:     "v1.0",
 		ProcessingTimeMs:     int(time.Since(startTime).Milliseconds()),
 		RetrievedChunkCount:  0,
