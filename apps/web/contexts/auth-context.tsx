@@ -124,6 +124,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       plan: sessionData.user?.plan || sessionData.plan || 'basic',
       onboarding_completed: sessionData.user?.onboarding_completed ?? sessionData.onboarding_completed ?? false,
       card_tour_completed: sessionData.user?.card_tour_completed ?? sessionData.card_tour_completed ?? false,
+      // Fail open (default true): an older session payload without this
+      // field, or a pre-verification-feature account, should never be
+      // wrongly nagged by the reminder banner.
+      email_verified: sessionData.user?.email_verified ?? sessionData.email_verified ?? true,
     };
     storeUser(authUser);
     startTransition(() => setUser(authUser));
@@ -191,6 +195,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       plan: sessionData.plan || prev?.plan || 'basic',
       onboarding_completed: sessionData.onboarding_completed ?? prev?.onboarding_completed ?? false,
       card_tour_completed: sessionData.card_tour_completed ?? prev?.card_tour_completed ?? false,
+      email_verified: sessionData.email_verified ?? prev?.email_verified ?? true,
     };
     storeUser(authUser);
     startTransition(() => setUser(authUser));

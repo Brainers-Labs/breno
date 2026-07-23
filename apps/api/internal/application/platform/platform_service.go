@@ -17,13 +17,17 @@ import (
 )
 
 type AuthService struct {
-	pg          *postgres.Client
-	jwt         *security.JWTProvider
-	hasher      *security.PasswordHasher
-	oidc        TokenVerifier
-	oidcFront   *OIDCFrontChannel
-	resetSender PasswordResetSender
-	log         *slog.Logger
+	pg                 *postgres.Client
+	jwt                *security.JWTProvider
+	hasher             *security.PasswordHasher
+	oidc               TokenVerifier
+	oidcFront          *OIDCFrontChannel
+	googleAuth         *OIDCAuthenticator
+	githubAuth         *GitHubAuthenticator
+	resetSender        PasswordResetSender
+	verificationSender VerificationSender
+	welcomeSender      WelcomeSender
+	log                *slog.Logger
 }
 
 func NewAuthService(pg *postgres.Client, jwt *security.JWTProvider, hasher *security.PasswordHasher) *AuthService {
@@ -46,6 +50,50 @@ func (s *AuthService) SetOIDCFrontChannel(f OIDCFrontChannel) {
 // not configured.
 func (s *AuthService) OIDCFrontChannelConfig() *OIDCFrontChannel {
 	return s.oidcFront
+}
+
+// VerificationSender delivers a one-click email-verification link. Mirrors
+// PasswordResetSender: when unset (dev), Register logs the token instead.
+type VerificationSender interface {
+	SendVerification(ctx context.Context, email, name, rawToken string) error
+}
+
+// WelcomeSender delivers the post-verification welcome email.
+type WelcomeSender interface {
+	SendWelcome(ctx context.Context, email, name string) error
+}
+
+// SetVerificationSender wires the delivery channel for verification links.
+func (s *AuthService) SetVerificationSender(sender VerificationSender) { s.verificationSender = sender }
+
+// SetWelcomeSender wires the delivery channel for the welcome email.
+func (s *AuthService) SetWelcomeSender(sender WelcomeSender) { s.welcomeSender = sender }
+
+// SetGoogleAuth enables self-serve "Continue with Google". Kept as a second,
+// independent *OIDCAuthenticator instance (issuer hardcoded to Google) so
+// this never touches the enterprise SSO config/behavior above.
+func (s *AuthService) SetGoogleAuth(a *OIDCAuthenticator) { s.googleAuth = a }
+
+// GoogleFrontChannelConfig returns Google's public OAuth config, or nil when
+// GOOGLE_CLIENT_ID is not configured.
+func (s *AuthService) GoogleFrontChannelConfig() *OIDCFrontChannel {
+	if s.googleAuth == nil {
+		return nil
+	}
+	front := s.googleAuth.FrontChannel()
+	return &front
+}
+
+// SetGitHubAuth enables self-serve "Continue with GitHub".
+func (s *AuthService) SetGitHubAuth(a *GitHubAuthenticator) { s.githubAuth = a }
+
+// GitHubClientID returns the public GitHub OAuth App client ID, or "" when
+// unconfigured.
+func (s *AuthService) GitHubClientID() string {
+	if s.githubAuth == nil {
+		return ""
+	}
+	return s.githubAuth.clientID
 }
 
 // issueSession creates a session row and access/refresh tokens for an
@@ -91,6 +139,7 @@ func (s *AuthService) issueSession(ctx context.Context, userID, orgID uuid.UUID,
 		Plan:                plan,
 		OnboardingCompleted: onboardingCompleted,
 		CardTourCompleted:   cardTourCompleted,
+		EmailVerified:       s.emailVerified(ctx, userID),
 	}, nil
 }
 
@@ -107,6 +156,18 @@ func (s *AuthService) tourFlags(ctx context.Context, userID uuid.UUID) (onboardi
 		return true, true
 	}
 	return onboarding, cardTour
+}
+
+// emailVerified reports whether the user has completed email verification.
+// A read failure defaults to true (fail open, same direction as tourFlags) so
+// a transient DB hiccup can never wrongly nag an already-verified user.
+func (s *AuthService) emailVerified(ctx context.Context, userID uuid.UUID) bool {
+	var verified bool
+	if err := s.pg.Pool.QueryRow(ctx,
+		`SELECT email_verified_at IS NOT NULL FROM users WHERE id = $1`, userID).Scan(&verified); err != nil {
+		return true
+	}
+	return verified
 }
 
 // orgEdition reads an org's edition and plan.
@@ -161,6 +222,113 @@ func (s *AuthService) LoginWithOIDC(ctx context.Context, rawIDToken, device, bro
 	return res, nil
 }
 
+// LoginOrRegisterWithGoogle verifies a Google ID token (the frontend runs the
+// exact same implicit id_token flow as enterprise SSO) and, unlike
+// LoginWithOIDC, auto-provisions a personal account on a first-time identity
+// rather than rejecting it — this is the self-serve "Continue with Google"
+// entry point, deliberately independent of the admin-provisioned enterprise
+// SSO rule above.
+func (s *AuthService) LoginOrRegisterWithGoogle(ctx context.Context, rawIDToken, device, browser, osName, ip, country string) (*LoginResult, error) {
+	if s.googleAuth == nil {
+		return nil, errors.New("Google login is not configured")
+	}
+	claims, err := s.googleAuth.Verify(ctx, rawIDToken)
+	if err != nil {
+		s.logAuthEvent(ctx, uuid.Nil, "", "Google Login Failure (Token)", ip, device)
+		return nil, errors.New("invalid Google token")
+	}
+
+	userID, orgID, role, err := s.resolveOrCreateGoogleUser(ctx, claims.Subject, claims.Email, claims.Name)
+	if err != nil {
+		return nil, err
+	}
+
+	res, err := s.issueSession(ctx, userID, orgID, role, device, browser, osName, ip, country)
+	if err != nil {
+		return nil, err
+	}
+	s.logAuthEvent(ctx, userID, claims.Email, "Google Login Success", ip, device)
+	return res, nil
+}
+
+// LoginOrRegisterWithGitHub exchanges a GitHub OAuth authorization code
+// (server-side — GitHub has no OIDC/id_token flow, only classic
+// code-for-token) and auto-provisions a personal account on a first-time
+// identity, same rule as Google.
+func (s *AuthService) LoginOrRegisterWithGitHub(ctx context.Context, code, device, browser, osName, ip, country string) (*LoginResult, error) {
+	if s.githubAuth == nil {
+		return nil, errors.New("GitHub login is not configured")
+	}
+	identity, err := s.githubAuth.Exchange(ctx, code)
+	if err != nil {
+		s.logAuthEvent(ctx, uuid.Nil, "", "GitHub Login Failure (Token)", ip, device)
+		return nil, errors.New("invalid GitHub authorization code")
+	}
+
+	userID, orgID, role, err := s.resolveOrCreateGitHubUser(ctx, identity.ID, identity.Email, identity.Name)
+	if err != nil {
+		return nil, err
+	}
+
+	res, err := s.issueSession(ctx, userID, orgID, role, device, browser, osName, ip, country)
+	if err != nil {
+		return nil, err
+	}
+	s.logAuthEvent(ctx, userID, identity.Email, "GitHub Login Success", ip, device)
+	return res, nil
+}
+
+// resolveOrCreateGoogleUser matches an existing user by google_sub or,
+// failing that, by a verified email already on file (so a password-based
+// account naturally links rather than duplicating), and auto-provisions a
+// new personal account otherwise. google_sub is (re)linked on every call so
+// the next sign-in resolves directly without depending on email at all.
+func (s *AuthService) resolveOrCreateGoogleUser(ctx context.Context, sub, email, name string) (userID, orgID uuid.UUID, role string, err error) {
+	err = s.pg.Pool.QueryRow(ctx, `
+		SELECT u.id, om.org_id, om.role
+		FROM users u
+		JOIN organization_members om ON om.user_id = u.id
+		WHERE (u.google_sub = $1 OR (u.email = $2 AND u.email_verified_at IS NOT NULL))
+		  AND u.deleted_at IS NULL AND om.deleted_at IS NULL
+		ORDER BY (om.org_id = u.active_org_id) DESC, om.created_at DESC
+		LIMIT 1`, sub, email).Scan(&userID, &orgID, &role)
+	if err != nil {
+		if userID, orgID, err = s.createOAuthAccount(ctx, email, name); err != nil {
+			return uuid.Nil, uuid.Nil, "", err
+		}
+		role = "Admin"
+	}
+
+	if _, linkErr := s.pg.Pool.Exec(ctx, `UPDATE users SET google_sub = $1 WHERE id = $2 AND google_sub IS NULL`, sub, userID); linkErr != nil && s.log != nil {
+		s.log.Warn("failed to link google_sub", "error", linkErr, "user_id", userID)
+	}
+	return userID, orgID, role, nil
+}
+
+// resolveOrCreateGitHubUser mirrors resolveOrCreateGoogleUser for the
+// github_id identity column.
+func (s *AuthService) resolveOrCreateGitHubUser(ctx context.Context, githubID int64, email, name string) (userID, orgID uuid.UUID, role string, err error) {
+	err = s.pg.Pool.QueryRow(ctx, `
+		SELECT u.id, om.org_id, om.role
+		FROM users u
+		JOIN organization_members om ON om.user_id = u.id
+		WHERE (u.github_id = $1 OR (u.email = $2 AND u.email_verified_at IS NOT NULL))
+		  AND u.deleted_at IS NULL AND om.deleted_at IS NULL
+		ORDER BY (om.org_id = u.active_org_id) DESC, om.created_at DESC
+		LIMIT 1`, githubID, email).Scan(&userID, &orgID, &role)
+	if err != nil {
+		if userID, orgID, err = s.createOAuthAccount(ctx, email, name); err != nil {
+			return uuid.Nil, uuid.Nil, "", err
+		}
+		role = "Admin"
+	}
+
+	if _, linkErr := s.pg.Pool.Exec(ctx, `UPDATE users SET github_id = $1 WHERE id = $2 AND github_id IS NULL`, githubID, userID); linkErr != nil && s.log != nil {
+		s.log.Warn("failed to link github_id", "error", linkErr, "user_id", userID)
+	}
+	return userID, orgID, role, nil
+}
+
 type LoginResult struct {
 	AccessToken  string    `json:"access_token"`
 	RefreshToken string    `json:"refresh_token"`
@@ -177,6 +345,10 @@ type LoginResult struct {
 	// tour — independent of OnboardingCompleted, so finishing one never
 	// skips the other.
 	CardTourCompleted bool `json:"card_tour_completed"`
+	// EmailVerified drives the frontend's persistent reminder banner. True
+	// immediately for Google/GitHub-provisioned accounts (the IdP already
+	// verified the address).
+	EmailVerified bool `json:"email_verified"`
 }
 
 // ErrEmailTaken is returned by Register when the email already exists.
@@ -257,6 +429,13 @@ func (s *AuthService) Register(ctx context.Context, email, name, password, orgNa
 
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
+	}
+
+	// Best-effort: a delivery failure must never block registration itself —
+	// the user is already created and logged in either way (soft reminder
+	// banner covers the unverified state, not a hard gate).
+	if err := s.issueVerificationToken(ctx, userID, email, name); err != nil && s.log != nil {
+		s.log.Error("failed to issue verification email", "error", err, "user_id", userID)
 	}
 
 	res, err := s.issueSession(ctx, userID, orgID, "Admin", device, browser, os, ip, country)
@@ -380,6 +559,7 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken, device, browser
 		Plan:                plan,
 		OnboardingCompleted: onboardingCompleted,
 		CardTourCompleted:   cardTourCompleted,
+		EmailVerified:       s.emailVerified(ctx, userID),
 	}, nil
 }
 
@@ -475,6 +655,159 @@ func (s *AuthService) ResetPassword(ctx context.Context, rawToken, newPassword s
 	return tx.Commit(ctx)
 }
 
+const verificationTTL = 24 * time.Hour
+
+// issueVerificationToken generates and stores a single-use verification
+// token and hands it to the configured sender. Mirrors
+// RequestPasswordReset's token handling exactly.
+func (s *AuthService) issueVerificationToken(ctx context.Context, userID uuid.UUID, email, name string) error {
+	rawToken := uuid.NewString() + uuid.NewString()
+	sum := sha256.Sum256([]byte(rawToken))
+	tokenHash := hex.EncodeToString(sum[:])
+
+	if _, err := s.pg.Pool.Exec(ctx, `
+		INSERT INTO email_verification_tokens (user_id, token_hash, expires_at)
+		VALUES ($1, $2, $3)`, userID, tokenHash, time.Now().Add(verificationTTL)); err != nil {
+		return fmt.Errorf("failed to store verification token: %w", err)
+	}
+
+	if s.verificationSender != nil {
+		return s.verificationSender.SendVerification(ctx, email, name, rawToken)
+	}
+	// No sender configured (dev): surface the token in logs so the flow is
+	// exercisable without an email provider. Never do this in production.
+	if s.log != nil {
+		s.log.Warn("verification token issued but no sender configured; logging token for dev only",
+			"email", email, "verification_token", rawToken)
+	}
+	return nil
+}
+
+// ErrInvalidVerificationToken is returned when a verification token is
+// unknown, expired, or already used.
+var ErrInvalidVerificationToken = errors.New("invalid or expired verification token")
+
+// VerifyEmail consumes a one-click verification token. It is deliberately
+// public/tokenless-auth (the token itself is the credential, same shape as
+// ResetPassword) so the link works even when opened on a device with no
+// active session. Fires the welcome email on the first successful
+// verification only.
+func (s *AuthService) VerifyEmail(ctx context.Context, rawToken string) error {
+	sum := sha256.Sum256([]byte(rawToken))
+	tokenHash := hex.EncodeToString(sum[:])
+
+	tx, err := s.pg.Pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	var id, userID uuid.UUID
+	err = tx.QueryRow(ctx, `
+		SELECT id, user_id FROM email_verification_tokens
+		WHERE token_hash = $1 AND used_at IS NULL AND expires_at > NOW()`, tokenHash).Scan(&id, &userID)
+	if err != nil {
+		return ErrInvalidVerificationToken
+	}
+
+	var alreadyVerified bool
+	var email, name string
+	if err := tx.QueryRow(ctx,
+		`SELECT email_verified_at IS NOT NULL, email, name FROM users WHERE id = $1`,
+		userID).Scan(&alreadyVerified, &email, &name); err != nil {
+		return err
+	}
+
+	if _, err := tx.Exec(ctx, `UPDATE users SET email_verified_at = NOW() WHERE id = $1 AND email_verified_at IS NULL`, userID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE email_verification_tokens SET used_at = NOW() WHERE id = $1`, id); err != nil {
+		return err
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+
+	if !alreadyVerified {
+		if s.welcomeSender != nil {
+			if err := s.welcomeSender.SendWelcome(ctx, email, name); err != nil && s.log != nil {
+				s.log.Error("failed to send welcome email", "error", err, "user_id", userID)
+			}
+		} else if s.log != nil {
+			s.log.Info("welcome email would be sent (no sender configured)", "email", email)
+		}
+	}
+	return nil
+}
+
+// ResendVerification re-issues a verification token for an already
+// logged-in but unverified user. Idempotent no-op for an already-verified
+// account rather than an error, so a stale "resend" click never surfaces a
+// confusing failure.
+func (s *AuthService) ResendVerification(ctx context.Context, userID uuid.UUID) error {
+	var email, name string
+	var verified bool
+	if err := s.pg.Pool.QueryRow(ctx,
+		`SELECT email, name, email_verified_at IS NOT NULL FROM users WHERE id = $1`,
+		userID).Scan(&email, &name, &verified); err != nil {
+		return errors.New("user not found")
+	}
+	if verified {
+		return nil
+	}
+	return s.issueVerificationToken(ctx, userID, email, name)
+}
+
+// createOAuthAccount provisions a brand-new personal account + organization
+// for a first-time Google/GitHub sign-in, mirroring Register's transaction
+// but with no password (OAuth-only login) and email_verified_at set
+// immediately, since the identity provider has already verified the
+// address — no verification email is sent for these accounts.
+func (s *AuthService) createOAuthAccount(ctx context.Context, email, name string) (userID, orgID uuid.UUID, err error) {
+	tx, err := s.pg.Pool.Begin(ctx)
+	if err != nil {
+		return uuid.Nil, uuid.Nil, err
+	}
+	defer tx.Rollback(ctx)
+
+	orgName := name + "'s Organization"
+	if err := tx.QueryRow(ctx,
+		`INSERT INTO organizations (name, account_type, plan) VALUES ($1, 'personal', 'free') RETURNING id`,
+		orgName).Scan(&orgID); err != nil {
+		return uuid.Nil, uuid.Nil, fmt.Errorf("failed to create organization: %w", err)
+	}
+
+	if err := tx.QueryRow(ctx, `
+		INSERT INTO users (email, name, status, email_verified_at)
+		VALUES ($1, $2, 'active', NOW())
+		RETURNING id`, email, name).Scan(&userID); err != nil {
+		return uuid.Nil, uuid.Nil, fmt.Errorf("failed to create user: %w", err)
+	}
+
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO organization_members (org_id, user_id, role)
+		VALUES ($1, $2, 'Admin')`, orgID, userID); err != nil {
+		return uuid.Nil, uuid.Nil, fmt.Errorf("failed to create membership: %w", err)
+	}
+
+	if _, err := tx.Exec(ctx, `UPDATE users SET active_org_id = $1 WHERE id = $2`, orgID, userID); err != nil {
+		return uuid.Nil, uuid.Nil, fmt.Errorf("failed to set active org: %w", err)
+	}
+
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO user_roles (user_id, role_id)
+		VALUES ($1, '00000000-0000-0000-0000-000000000011')
+		ON CONFLICT DO NOTHING`, userID); err != nil {
+		return uuid.Nil, uuid.Nil, fmt.Errorf("failed to assign owner role: %w", err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return uuid.Nil, uuid.Nil, err
+	}
+	return userID, orgID, nil
+}
+
 func (s *AuthService) Logout(ctx context.Context, sessionID uuid.UUID) error {
 	_, err := s.pg.Pool.Exec(ctx, "UPDATE sessions SET revoked_at = NOW() WHERE id = $1", sessionID)
 	return err
@@ -515,6 +848,7 @@ type UserDTO struct {
 	Plan                string     `json:"plan"`
 	OnboardingCompleted bool       `json:"onboarding_completed"`
 	CardTourCompleted   bool       `json:"card_tour_completed"`
+	EmailVerified       bool       `json:"email_verified"`
 }
 
 func (s *UserService) InviteUser(ctx context.Context, email, name, role string, orgID uuid.UUID, actorID uuid.UUID) (*UserDTO, error) {
@@ -610,12 +944,12 @@ func (s *UserService) GetUser(ctx context.Context, userID, orgID uuid.UUID) (*Us
 	var u UserDTO
 	err := s.pg.Pool.QueryRow(ctx, `
 		SELECT u.id, u.email, u.name, om.role, u.status, u.last_login, u.login_count, o.account_type, o.plan,
-		       u.onboarding_completed_at IS NOT NULL, u.card_tour_completed_at IS NOT NULL
+		       u.onboarding_completed_at IS NOT NULL, u.card_tour_completed_at IS NOT NULL, u.email_verified_at IS NOT NULL
 		FROM users u
 		JOIN organization_members om ON om.user_id = u.id
 		JOIN organizations o ON o.id = om.org_id
 		WHERE u.id = $1 AND om.org_id = $2 AND u.deleted_at IS NULL AND om.deleted_at IS NULL`,
-		userID, orgID).Scan(&u.ID, &u.Email, &u.Name, &u.Role, &u.Status, &u.LastLogin, &u.LoginCount, &u.AccountType, &u.Plan, &u.OnboardingCompleted, &u.CardTourCompleted)
+		userID, orgID).Scan(&u.ID, &u.Email, &u.Name, &u.Role, &u.Status, &u.LastLogin, &u.LoginCount, &u.AccountType, &u.Plan, &u.OnboardingCompleted, &u.CardTourCompleted, &u.EmailVerified)
 	if err != nil {
 		return nil, err
 	}

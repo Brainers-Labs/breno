@@ -8,6 +8,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/auth-context';
 import { getStoredUser } from '@/lib/auth';
+import { OAuthButtons } from '@/components/auth/oauth-buttons';
 
 interface SSOConfig {
   enabled: boolean;
@@ -147,6 +148,8 @@ export default function LoginPage() {
           </Button>
         </>
       )}
+
+      <OAuthButtons />
 
       <p className="text-xs text-center text-slate-500">
         Don't have an account?{' '}

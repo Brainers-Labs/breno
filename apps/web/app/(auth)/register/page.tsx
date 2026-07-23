@@ -6,6 +6,7 @@ import { UserPlus, Mail, Lock, AlertCircle, CheckCircle2, Loader2 } from 'lucide
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { LogoMark } from '@/components/brand/Logo';
+import { OAuthButtons } from '@/components/auth/oauth-buttons';
 import { useAuth } from '@/contexts/auth-context';
 
 export default function RegisterPage() {
@@ -130,6 +131,8 @@ export default function RegisterPage() {
           {loading ? 'Creating Account...' : 'Create Account'}
         </button>
       </form>
+
+      <OAuthButtons />
 
       <p className="text-xs text-center text-ink-500">
         Already have an account?{' '}

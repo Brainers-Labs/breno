@@ -50,6 +50,7 @@ import (
 	"company-brain/api/internal/events"
 	"company-brain/api/internal/featureflags"
 	"company-brain/api/internal/health"
+	"company-brain/api/internal/infrastructure/email"
 	"company-brain/api/internal/infrastructure/extractor"
 	infraGraph "company-brain/api/internal/infrastructure/graph"
 	postgresSearch "company-brain/api/internal/infrastructure/search"
@@ -500,6 +501,31 @@ func Run() {
 		log.Info("SSO enabled via OIDC issuer", slog.String("issuer", issuer))
 	}
 
+	// Self-serve "Continue with Google" — independent of enterprise SSO
+	// above: hardcoded Google issuer, and (unlike LoginWithOIDC) auto-creates
+	// a personal account on a first-time identity.
+	if googleClientID := os.Getenv("GOOGLE_CLIENT_ID"); googleClientID != "" {
+		googleAuth, googleErr := platform.NewOIDCAuthenticator(context.Background(), "https://accounts.google.com", googleClientID)
+		if googleErr != nil {
+			log.Error("Google login configuration invalid — disabling", slog.Any("error", googleErr))
+		} else {
+			authSvc.SetGoogleAuth(googleAuth)
+			log.Info("Google login enabled")
+		}
+	}
+
+	// Self-serve "Continue with GitHub" — classic OAuth2 code exchange
+	// (GitHub has no OIDC/id_token flow), same auto-provisioning rule as Google.
+	if githubClientID := os.Getenv("GITHUB_CLIENT_ID"); githubClientID != "" {
+		githubAuth, githubErr := platform.NewGitHubAuthenticator(githubClientID, os.Getenv("GITHUB_CLIENT_SECRET"))
+		if githubErr != nil {
+			log.Error("GitHub login configuration invalid — disabling", slog.Any("error", githubErr))
+		} else {
+			authSvc.SetGitHubAuth(githubAuth)
+			log.Info("GitHub login enabled")
+		}
+	}
+
 	authMiddleware := middleware.NewAuthMiddleware(jwtProvider, container.PG, container.Redis)
 	rateLimiter := middleware.NewRateLimiter(container.Redis, log)
 	// Audit the state-changing PE surfaces (org, invitations, sharing, MCP tokens,
@@ -508,6 +534,24 @@ func Run() {
 	idempotency := middleware.NewIdempotency(container.Redis)
 
 	invitationSvc := platform.NewInvitationService(container.PG)
+
+	// Transactional email (Resend): wires verification/welcome, and — as a
+	// byproduct — the password-reset and invitation senders, which have had
+	// unimplemented interfaces since before this ran (dev-only token logging).
+	if resendKey := os.Getenv("RESEND_API_KEY"); resendKey != "" {
+		emailFrom := os.Getenv("EMAIL_FROM")
+		if emailFrom == "" {
+			emailFrom = "Arvix <onboarding@resend.dev>"
+		}
+		emailClient := email.NewClient(resendKey, emailFrom, frontendURL)
+		authSvc.SetVerificationSender(emailClient)
+		authSvc.SetWelcomeSender(emailClient)
+		authSvc.SetPasswordResetSender(emailClient)
+		invitationSvc.SetSender(emailClient)
+		log.Info("Transactional email enabled via Resend")
+	} else {
+		log.Warn("RESEND_API_KEY not set — verification/welcome/reset/invitation emails will only be logged, not sent")
+	}
 	portabilitySvc := portability.NewService(
 		container.PG,
 		repos.DocRepo,
@@ -847,10 +891,16 @@ func Run() {
 				r.Post("/refresh", authHandler.Refresh)
 				r.Post("/oidc/login", authHandler.LoginOIDC)
 				r.Get("/oidc/config", authHandler.OIDCConfig)
+				r.Post("/verify-email", authHandler.VerifyEmail)
+				r.Post("/google/login", authHandler.GoogleLogin)
+				r.Get("/google/config", authHandler.GoogleConfig)
+				r.Post("/github/login", authHandler.GitHubLogin)
+				r.Get("/github/config", authHandler.GitHubConfig)
 			})
 			r.Group(func(r chi.Router) {
 				r.Use(authMiddleware.Authenticate)
 				r.Post("/logout", authHandler.Logout)
+				r.Post("/resend-verification", authHandler.ResendVerification)
 				// Switching orgs re-mints the session; any authenticated member may.
 				r.With(auditMw.For("session")).Post("/switch-org", authHandler.SwitchOrganization)
 			})

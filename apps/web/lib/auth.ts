@@ -19,6 +19,10 @@ export interface AuthUser {
   // Gates the separate library-item (card detail page) tour — independent
   // of onboarding_completed.
   card_tour_completed?: boolean;
+  // Drives the persistent "verify your email" reminder banner — undefined
+  // is treated as verified (fail open) so a stale/older stored profile never
+  // wrongly nags an already-verified user.
+  email_verified?: boolean;
 }
 
 export function getStoredUser(): AuthUser | null {

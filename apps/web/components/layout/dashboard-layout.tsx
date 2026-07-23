@@ -16,6 +16,7 @@ import { useIsMobile } from "@/hooks/use-is-mobile";
 import { MobileBottomNav } from "../mobile/mobile-bottom-nav";
 import { InstallPrompt } from "../pwa/install-prompt";
 import { SplashScreen } from "../pwa/splash-screen";
+import { VerifyEmailBanner } from "./verify-email-banner";
 import { useAuth } from "@/contexts/auth-context";
 
 export interface DashboardLayoutProps {
@@ -88,6 +89,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ title, childre
 
       {/* 2. Main Content panel */}
       <div className="flex-1 flex flex-col overflow-hidden">
+        <VerifyEmailBanner />
         {showOrgShell ? (
           <Header title={title} />
         ) : (

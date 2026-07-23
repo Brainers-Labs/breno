@@ -195,6 +195,114 @@ func (h *AuthHandler) ResetPassword(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, http.StatusOK, map[string]string{"message": "Password updated. Please sign in."}, nil)
 }
 
+type VerifyEmailRequest struct {
+	Token string `json:"token"`
+}
+
+// VerifyEmail consumes a one-click verification token. Public: the token
+// itself is the credential, so this works even without an active session
+// (e.g. the link opened on a different device than the one registered on).
+func (h *AuthHandler) VerifyEmail(w http.ResponseWriter, r *http.Request) {
+	var req VerifyEmailRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.Token) == "" {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "token is required", nil)
+		return
+	}
+	if err := h.authSvc.VerifyEmail(r.Context(), req.Token); err != nil {
+		if errors.Is(err, platform.ErrInvalidVerificationToken) {
+			response.Error(w, http.StatusBadRequest, "INVALID_TOKEN", err.Error(), nil)
+			return
+		}
+		response.Error(w, http.StatusInternalServerError, "VERIFICATION_FAILED", "could not verify email", nil)
+		return
+	}
+	response.JSON(w, http.StatusOK, map[string]string{"message": "Email verified."}, nil)
+}
+
+// ResendVerification re-issues a verification link for the authenticated
+// but unverified caller.
+func (h *AuthHandler) ResendVerification(w http.ResponseWriter, r *http.Request) {
+	reqCtx := types.FromContext(r.Context())
+	if reqCtx == nil || reqCtx.Identity == nil {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "authenticated user required", nil)
+		return
+	}
+	if err := h.authSvc.ResendVerification(r.Context(), reqCtx.Identity.UserID); err != nil {
+		response.Error(w, http.StatusInternalServerError, "RESEND_FAILED", "could not resend verification email", nil)
+		return
+	}
+	response.JSON(w, http.StatusOK, map[string]string{"message": "Verification email sent."}, nil)
+}
+
+// GoogleConfig serves the public config the login page needs to start
+// "Continue with Google" (same shape as OIDCConfig, separate endpoint since
+// this is a distinct, self-serve-provisioning flow from enterprise SSO).
+func (h *AuthHandler) GoogleConfig(w http.ResponseWriter, r *http.Request) {
+	cfg := h.authSvc.GoogleFrontChannelConfig()
+	if cfg == nil {
+		response.JSON(w, http.StatusOK, map[string]interface{}{"enabled": false}, nil)
+		return
+	}
+	response.JSON(w, http.StatusOK, map[string]interface{}{
+		"enabled":                true,
+		"client_id":              cfg.ClientID,
+		"authorization_endpoint": cfg.AuthorizationEndpoint,
+	}, nil)
+}
+
+// GoogleLogin exchanges a verified Google ID token for a session, creating a
+// personal account on the first sign-in from a given identity.
+func (h *AuthHandler) GoogleLogin(w http.ResponseWriter, r *http.Request) {
+	var req OIDCLoginRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.IDToken == "" {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "missing id_token", nil)
+		return
+	}
+	device := r.Header.Get("User-Agent")
+	ip := r.RemoteAddr
+	result, err := h.authSvc.LoginOrRegisterWithGoogle(r.Context(), req.IDToken, device, "", "", ip, "")
+	if err != nil {
+		response.Error(w, http.StatusUnauthorized, "AUTHENTICATION_FAILED", err.Error(), nil)
+		return
+	}
+	response.JSON(w, http.StatusOK, result, nil)
+}
+
+// GitHubConfig serves the public GitHub OAuth App client ID the login page
+// needs to build the authorize-redirect URL. The client secret never leaves
+// the backend.
+func (h *AuthHandler) GitHubConfig(w http.ResponseWriter, r *http.Request) {
+	clientID := h.authSvc.GitHubClientID()
+	if clientID == "" {
+		response.JSON(w, http.StatusOK, map[string]interface{}{"enabled": false}, nil)
+		return
+	}
+	response.JSON(w, http.StatusOK, map[string]interface{}{"enabled": true, "client_id": clientID}, nil)
+}
+
+type GitHubLoginRequest struct {
+	Code string `json:"code"`
+}
+
+// GitHubLogin exchanges an OAuth authorization code (server-side, using the
+// client secret) for a session, creating a personal account on the first
+// sign-in from a given identity.
+func (h *AuthHandler) GitHubLogin(w http.ResponseWriter, r *http.Request) {
+	var req GitHubLoginRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Code == "" {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "missing code", nil)
+		return
+	}
+	device := r.Header.Get("User-Agent")
+	ip := r.RemoteAddr
+	result, err := h.authSvc.LoginOrRegisterWithGitHub(r.Context(), req.Code, device, "", "", ip, "")
+	if err != nil {
+		response.Error(w, http.StatusUnauthorized, "AUTHENTICATION_FAILED", err.Error(), nil)
+		return
+	}
+	response.JSON(w, http.StatusOK, result, nil)
+}
+
 type RefreshRequest struct {
 	RefreshToken string `json:"refresh_token"`
 }
