@@ -221,10 +221,10 @@ export default function CardDetailPage() {
             <span className="truncate max-w-[40ch]" title={doc.title}>{doc.title}</span>
           </nav>
           <div className="flex items-center gap-1 shrink-0">
-            <button aria-label="Notifications" className="h-8 w-8 flex items-center justify-center rounded-full text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 transition">
+            <button aria-label="Notifications" className="hidden sm:flex h-8 w-8 items-center justify-center rounded-full text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 transition">
               <Bell size={15} />
             </button>
-            <button aria-label="More" className="h-8 w-8 flex items-center justify-center rounded-full text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 transition">
+            <button aria-label="More" className="hidden sm:flex h-8 w-8 items-center justify-center rounded-full text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 transition">
               <MoreHorizontal size={15} />
             </button>
             <div className="relative" ref={fontMenuRef}>
@@ -248,12 +248,14 @@ export default function CardDetailPage() {
                 </div>
               )}
             </div>
+            {/* Split view assumes room for a docked chat panel alongside
+                content — not meaningful on a narrow phone screen. */}
             {tab !== 'chat' && (
               <button
                 onClick={() => setSplitView(v => !v)}
                 aria-pressed={splitView}
                 data-tour="card-split-view"
-                className={`flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold transition ${
+                className={`hidden sm:flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold transition ${
                   splitView
                     ? 'bg-ink-075 dark:bg-ink-700 text-ink-1000 dark:text-paper-0'
                     : 'text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 border border-ink-150 dark:border-ink-700'
@@ -266,16 +268,16 @@ export default function CardDetailPage() {
               onClick={shareItem}
               title="Create a public link — no login required to view"
               data-tour="card-share"
-              className="flex items-center gap-1.5 h-9 px-3.5 rounded-lg border border-ink-150 dark:border-ink-700 text-ink-700 dark:text-ink-150 text-sm font-semibold hover:border-ink-500 transition"
+              className="flex items-center gap-1.5 h-9 px-2.5 sm:px-3.5 rounded-lg border border-ink-150 dark:border-ink-700 text-ink-700 dark:text-ink-150 text-sm font-semibold hover:border-ink-500 transition"
             >
-              <Share2 size={14} /> Share
+              <Share2 size={14} /> <span className="hidden sm:inline">Share</span>
             </button>
             <button
               onClick={copyLink}
               data-tour="card-copy-link"
-              className="flex items-center gap-1.5 h-9 px-3.5 rounded-lg bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 text-sm font-semibold hover:opacity-90 transition"
+              className="flex items-center gap-1.5 h-9 px-2.5 sm:px-3.5 rounded-lg bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 text-sm font-semibold hover:opacity-90 transition"
             >
-              {copied ? <Check size={14} /> : <Link2 size={14} />} {copied ? 'Copied' : 'Copy link'}
+              {copied ? <Check size={14} /> : <Link2 size={14} />} <span className="hidden sm:inline">{copied ? 'Copied' : 'Copy link'}</span>
             </button>
           </div>
         </div>

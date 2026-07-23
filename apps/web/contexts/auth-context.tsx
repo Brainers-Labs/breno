@@ -115,7 +115,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       email: sessionData.user?.email || email,
       name: sessionData.user?.name || sessionData.user?.email || email,
       role: sessionData.user?.role || sessionData.role || 'Standard User',
-      account_type: sessionData.user?.account_type || sessionData.account_type || 'organization',
+      // Personal is the safe default when a session response is somehow
+      // ambiguous — DashboardLayout shows the org shell only for a
+      // positively-confirmed "organization", so defaulting this to
+      // 'organization' silently pushed personal accounts into the
+      // enterprise dashboard whenever this fallback fired.
+      account_type: sessionData.user?.account_type || sessionData.account_type || 'personal',
       plan: sessionData.user?.plan || sessionData.plan || 'basic',
       onboarding_completed: sessionData.user?.onboarding_completed ?? sessionData.onboarding_completed ?? false,
       card_tour_completed: sessionData.user?.card_tour_completed ?? sessionData.card_tour_completed ?? false,

@@ -238,7 +238,7 @@ export default function CardsPage() {
   return (
     <DashboardLayout title="Library">
       <div className="max-w-6xl mx-auto space-y-8">
-        <div className="flex items-end justify-between gap-4">
+        <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h2 className="text-2xl font-bold tracking-tight text-ink-1000 dark:text-paper-0">Library</h2>
             <p className="text-sm text-ink-500 mt-1">Everything you have saved, newest first.</p>
@@ -249,7 +249,7 @@ export default function CardsPage() {
                 onClick={() => setSortMenuOpen(v => !v)}
                 className="flex items-center gap-1.5 h-9 px-3 rounded-lg border border-ink-150 dark:border-ink-700 text-xs font-semibold text-ink-700 dark:text-ink-150 hover:border-ink-500 transition"
               >
-                <ArrowUpDown size={13} /> {SORT_OPTIONS.find(o => o.value === sortKey)?.label}
+                <ArrowUpDown size={13} /> <span className="hidden sm:inline">{SORT_OPTIONS.find(o => o.value === sortKey)?.label}</span>
               </button>
               {sortMenuOpen && (
                 <div className="absolute right-0 top-10 w-44 bg-paper-0 dark:bg-ink-900 border border-ink-150 dark:border-ink-700 rounded-xl shadow-lg py-1.5 z-modal">
@@ -285,9 +285,11 @@ export default function CardsPage() {
                 <List size={14} />
               </button>
             </div>
+            {/* Hidden on mobile: MobileBottomNav already has a floating
+                add-content action, so this would be a redundant second one. */}
             <button
               onClick={() => openAddContent()}
-              className="flex items-center gap-2 px-4 py-2 rounded-lg bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 text-sm font-semibold hover:opacity-90 transition"
+              className="hidden sm:flex items-center gap-2 px-4 py-2 rounded-lg bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 text-sm font-semibold hover:opacity-90 transition"
             >
               <Plus size={16} /> Add
             </button>

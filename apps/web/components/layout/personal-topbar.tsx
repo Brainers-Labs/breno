@@ -22,9 +22,13 @@ import { NotificationBell } from "./notification-bell";
 export interface PersonalTopBarProps {
   railVisible: boolean;
   onToggleRail: () => void;
+  // The mobile shell has no rail to toggle (MobileBottomNav replaces it) —
+  // hides the now-meaningless panel-toggle button rather than wiring it to
+  // a no-op.
+  hideRailToggle?: boolean;
 }
 
-export function PersonalTopBar({ railVisible, onToggleRail }: PersonalTopBarProps) {
+export function PersonalTopBar({ railVisible, onToggleRail, hideRailToggle }: PersonalTopBarProps) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -75,15 +79,17 @@ export function PersonalTopBar({ railVisible, onToggleRail }: PersonalTopBarProp
   };
 
   return (
-    <header className="h-16 bg-paper-0 dark:bg-ink-900 border-b border-ink-150 dark:border-ink-700 px-4 md:px-6 flex items-center gap-3 select-none z-header">
-      <button
-        onClick={onToggleRail}
-        aria-label={railVisible ? "Hide panel" : "Show panel"}
-        title={railVisible ? "Hide panel" : "Show panel"}
-        className="h-8 w-8 flex items-center justify-center rounded-md text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 transition"
-      >
-        <PanelLeft size={16} />
-      </button>
+    <header className="h-16 bg-paper-0 dark:bg-ink-900 border-b border-ink-150 dark:border-ink-700 px-4 md:px-6 flex items-center gap-3 select-none z-header pt-[env(safe-area-inset-top)]">
+      {!hideRailToggle && (
+        <button
+          onClick={onToggleRail}
+          aria-label={railVisible ? "Hide panel" : "Show panel"}
+          title={railVisible ? "Hide panel" : "Show panel"}
+          className="h-8 w-8 flex items-center justify-center rounded-md text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 transition"
+        >
+          <PanelLeft size={16} />
+        </button>
+      )}
 
       <div className="hidden sm:flex items-center gap-0.5">
         <button

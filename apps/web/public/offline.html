@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>You're offline — Arvix</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body {
+      margin: 0;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #0A0A0F;
+      color: #EDEDF2;
+      text-align: center;
+      padding: 24px;
+      box-sizing: border-box;
+    }
+    img { width: 64px; height: 64px; opacity: 0.9; }
+    h1 { font-size: 18px; margin: 0; }
+    p { font-size: 14px; color: #9A9AA8; margin: 0; max-width: 320px; line-height: 1.5; }
+    button {
+      margin-top: 8px;
+      padding: 10px 20px;
+      border-radius: 10px;
+      border: none;
+      background: #8A5CF6;
+      color: white;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <img src="/icons/icon-192.png" alt="" />
+  <h1>You're offline</h1>
+  <p>Arvix needs a connection to reach your knowledge. Reconnect and try again.</p>
+  <button onclick="location.reload()">Retry</button>
+</body>
+</html>

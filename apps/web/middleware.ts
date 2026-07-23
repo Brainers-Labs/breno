@@ -81,6 +81,12 @@ export const config = {
     // font or video to /login — which blanked the landing page's own hero,
     // backgrounds and typeface for exactly the visitors it exists to convince.
     // _next/static only covers the build output, not /public.
-    "/((?!api|_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|jpeg|gif|svg|webp|ico|avif|webm|mp4|ttf|otf|woff|woff2|txt|xml)$).*)",
+    //
+    // PWA infrastructure (manifest.webmanifest, sw.js, offline.html) is
+    // named explicitly rather than broadly allowlisting .js/.html by
+    // extension — a browser fetches these before/without any login, so
+    // gating them behind auth breaks installability and service-worker
+    // registration entirely for a logged-out visitor.
+    "/((?!api|_next/static|_next/image|favicon.ico|manifest\\.webmanifest|sw\\.js|offline\\.html|.*\\.(?:png|jpg|jpeg|gif|svg|webp|ico|avif|webm|mp4|ttf|otf|woff|woff2|txt|xml)$).*)",
   ],
 };

@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/contexts/auth-context';
 import { useTheme } from '@/components/providers/theme-provider';
+import { INTRO_SEEN_KEY } from '@/components/pwa/intro-gate';
 
 type Pane = 'account' | 'appearance' | 'preferences' | 'tts' | 'quiz' | 'model' | 'api' | 'whatsapp' | 'privacy';
 
@@ -51,6 +52,13 @@ function AccountPane() {
   const [name, setName] = useState(user?.name || '');
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [introReset, setIntroReset] = useState(false);
+
+  const replayIntro = () => {
+    localStorage.removeItem(INTRO_SEEN_KEY);
+    setIntroReset(true);
+    setTimeout(() => setIntroReset(false), 2500);
+  };
 
   const save = async () => {
     setSaving(true);
@@ -99,6 +107,15 @@ function AccountPane() {
           {saving ? <Loader2 size={13} className="animate-spin" /> : saved ? <Save size={13} /> : <Save size={13} />}
           {saved ? 'Saved' : 'Save'}
         </button>
+      </div>
+      <div className="flex items-center gap-2">
+        <button
+          onClick={replayIntro}
+          className="text-xs font-semibold text-ink-500 hover:text-ink-1000 dark:hover:text-paper-0 underline underline-offset-2 transition"
+        >
+          Replay welcome intro
+        </button>
+        {introReset && <span className="text-[11px] text-ink-500">You&rsquo;ll see it next time you sign in.</span>}
       </div>
     </div>
   );
