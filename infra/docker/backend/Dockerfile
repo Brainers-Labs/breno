@@ -7,8 +7,8 @@ RUN apk add --no-cache curl bash git build-base ffmpeg python3 yt-dlp
 # Set the working directory to the monorepo root
 WORKDIR /app
 
-# Expose the API Port
-EXPOSE 8080
+# Set Go runtime GC memory limit
+ENV GOMEMLIMIT=512MiB
 
 # Run the Go application from the root to allow workspace package resolution
 CMD ["go", "run", "apps/api/cmd/server/main.go"]

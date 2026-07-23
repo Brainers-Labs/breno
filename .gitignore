@@ -137,6 +137,20 @@ sample/
 # Local-only compose overrides (host port clashes, dev tweaks) — never committed
 docker-compose.override.yml
 
+# Stray npm lockfile — this project doesn't commit lockfiles at all (see
+# pnpm-lock.yaml above); this one snuck in from an npm install run against
+# apps/web directly instead of the pnpm workspace.
+apps/web/package-lock.json
+
+# Root-level planning/inspiration reference material — not app code, kept
+# locally for reference only (also already excluded from Docker build
+# contexts via .dockerignore).
+*.mp4
+*.webm
+/*.jpeg
+/*.png
+/deliverables/
+
 # Local-only brand/design assets in repo root (do not track)
 /color scheme.png
 

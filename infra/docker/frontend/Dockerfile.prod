@@ -18,6 +18,12 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY apps/web/ ./
 ENV NEXT_TELEMETRY_DISABLED=1
+# NEXT_PUBLIC_* vars are inlined into the bundle at build time, not read at
+# container start — without this ARG a deploy silently bakes in the
+# 'http://localhost:8080' fallback, which is wrong for any multi-container
+# deployment (Render, this repo's own docker-compose, etc).
+ARG NEXT_PUBLIC_API_URL
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 RUN npm run build
 
 # ── Runtime stage ─────────────────────────────────────────────────────────────
