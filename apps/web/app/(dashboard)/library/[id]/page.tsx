@@ -86,6 +86,17 @@ export default function CardDetailPage() {
 
   useEffect(() => { load(); }, [load]);
 
+  // A freshly-added item's title/thumbnail/status only fill in once ingestion
+  // finishes — without this, opening the item right after adding it left the
+  // page stuck showing placeholder details until a manual refresh. Polling
+  // stops the moment status leaves queued/processing, same pattern as the
+  // Notebook tab's own analysis polling (card-notebook.tsx).
+  useEffect(() => {
+    if (!doc || doc.status === 'completed' || doc.status === 'failed') return;
+    const interval = setInterval(load, 3000);
+    return () => clearInterval(interval);
+  }, [doc, load]);
+
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
       if (fontMenuRef.current && !fontMenuRef.current.contains(e.target as Node)) setFontMenuOpen(false);

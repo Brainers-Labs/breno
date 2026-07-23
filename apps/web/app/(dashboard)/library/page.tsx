@@ -116,6 +116,17 @@ export default function CardsPage() {
     return () => window.removeEventListener('cards-changed', load);
   }, [load]);
 
+  // A just-added item shows "Still being read…" with no title/thumbnail/
+  // summary until its ingestion job finishes — previously that only ever
+  // updated on a manual page refresh. Poll while anything in the grid is
+  // still queued/processing, and stop the moment nothing is.
+  useEffect(() => {
+    const stillProcessing = cards.some(c => c.status !== 'completed' && c.status !== 'failed');
+    if (!stillProcessing) return;
+    const interval = setInterval(load, 3000);
+    return () => clearInterval(interval);
+  }, [cards, load]);
+
   // The top bar's search box filters here client-side; a real search-backed
   // pass can replace this once the personal edition needs it (large libraries).
   const visibleCards = query
