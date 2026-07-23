@@ -161,6 +161,15 @@ func (s *DocumentIngestionService) Ingest(ctx context.Context, source sources.Do
 	if err != nil {
 		return nil, fmt.Errorf("text extraction failed: %w", err)
 	}
+	// A malformed PDF's font encoding — or its Info dict's Title/Author
+	// strings — can make extraction produce text that isn't valid UTF-8;
+	// sanitize both before they reach Postgres, which would otherwise reject
+	// the whole insert (the raw text here, the title/author via metaSvc.Build
+	// below feeding doc.Title).
+	extracted.RawText = extractor.SanitizeText(extracted.RawText)
+	for k, v := range extracted.Metadata {
+		extracted.Metadata[k] = extractor.SanitizeText(v)
+	}
 	s.log.Info("text extracted",
 		"words", extracted.WordCount,
 		"chars", extracted.CharacterCount,

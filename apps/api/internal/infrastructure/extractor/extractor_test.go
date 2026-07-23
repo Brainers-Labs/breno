@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"company-brain/api/internal/infrastructure/extractor"
 )
@@ -90,6 +91,29 @@ func TestExtractorRegistry_Resolve(t *testing.T) {
 		if (err != nil) != tt.wantErr {
 			t.Errorf("Resolve(%q) error = %v, wantErr %v", tt.mime, err, tt.wantErr)
 		}
+	}
+}
+
+func TestSanitizeText(t *testing.T) {
+	tests := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{"clean text unchanged", "Hello world", "Hello world"},
+		{"strips NUL bytes", "Hello\x00 world\x00", "Hello world"},
+		{"repairs invalid UTF-8", "Hello \xff\xfe world", "Hello  world"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := extractor.SanitizeText(tt.input)
+			if got != tt.want {
+				t.Errorf("SanitizeText(%q) = %q, want %q", tt.input, got, tt.want)
+			}
+			if !utf8.ValidString(got) {
+				t.Errorf("SanitizeText(%q) produced invalid UTF-8: %q", tt.input, got)
+			}
+		})
 	}
 }
 
