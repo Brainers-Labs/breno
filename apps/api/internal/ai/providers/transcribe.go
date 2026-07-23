@@ -29,6 +29,14 @@ type TranscribeResponse struct {
 
 type Transcriber interface {
 	Transcribe(ctx context.Context, req TranscribeRequest) (TranscribeResponse, error)
+	// SupportsLocalFile reports whether this provider can transcribe a local
+	// file directly (uploaded as bytes) as opposed to requiring a remote,
+	// fetchable AudioURL. DashScope's async job API fetches the URL itself
+	// and cannot be handed bytes, so a caller with only a local file (e.g. a
+	// YouTube video with no captions, where the audio never had a public URL
+	// to begin with) needs to check this before calling Transcribe, rather
+	// than surface DashScope's internal "requires a remote AudioURL" error.
+	SupportsLocalFile() bool
 }
 
 // NewTranscriber creates a Transcriber based on config.
@@ -60,6 +68,10 @@ func dashScopeOrigin(apiBase string) string {
 	}
 	return "https://dashscope-intl.aliyuncs.com"
 }
+
+// SupportsLocalFile is always false: DashScope's async job API fetches
+// AudioURL itself and has no endpoint that accepts uploaded bytes.
+func (t *DashScopeTranscriber) SupportsLocalFile() bool { return false }
 
 func (t *DashScopeTranscriber) Transcribe(ctx context.Context, req TranscribeRequest) (TranscribeResponse, error) {
 	if req.AudioURL == "" {
@@ -211,6 +223,10 @@ func (t *DashScopeTranscriber) Transcribe(ctx context.Context, req TranscribeReq
 type OpenAITranscriber struct {
 	cfg config.TranscribeConfig
 }
+
+// SupportsLocalFile is always true: the Whisper endpoint accepts an uploaded
+// file directly via multipart/form-data.
+func (t *OpenAITranscriber) SupportsLocalFile() bool { return true }
 
 func (t *OpenAITranscriber) Transcribe(ctx context.Context, req TranscribeRequest) (TranscribeResponse, error) {
 	apiURL := t.cfg.APIBase

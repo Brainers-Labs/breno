@@ -125,6 +125,7 @@ func (m *mockTranscriber) Transcribe(ctx context.Context, req providers.Transcri
 	m.lastReq = req
 	return providers.TranscribeResponse{Text: "Transcribed audio content successfully."}, nil
 }
+func (m *mockTranscriber) SupportsLocalFile() bool { return true }
 
 func TestCaptureService_QueueCapture(t *testing.T) {
 	docRepo := &mockDocRepo{}

@@ -47,12 +47,14 @@ func (f *failingTranscriber) Transcribe(ctx context.Context, req providers.Trans
 	f.calls++
 	return providers.TranscribeResponse{}, fmt.Errorf("provider rejected the request")
 }
+func (f *failingTranscriber) SupportsLocalFile() bool { return true }
 
 type fixedTranscriber struct{ seconds int }
 
 func (f *fixedTranscriber) Transcribe(ctx context.Context, req providers.TranscribeRequest) (providers.TranscribeResponse, error) {
 	return providers.TranscribeResponse{Text: "hello", DurationSeconds: f.seconds}, nil
 }
+func (f *fixedTranscriber) SupportsLocalFile() bool { return true }
 
 func newMeteredService(m *spyMeter, tr providers.Transcriber) *CaptureService {
 	return NewCaptureService(&mockDocRepo{}, &mockEvRepo{}, &mockJobRepo{}, m, tr,

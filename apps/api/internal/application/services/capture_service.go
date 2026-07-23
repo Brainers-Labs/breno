@@ -459,9 +459,27 @@ func (s *CaptureService) fetchYouTube(ctx context.Context, videoURL string, orgI
 	return s.transcribeYouTubeAudio(ctx, videoURL, videoID, orgID)
 }
 
-// fetchYouTubeCaptions downloads the published subtitle track (manual first,
-// auto-generated second) without fetching the video itself.
+// fetchYouTubeCaptions tries two yt-dlp passes without fetching the video
+// itself, in order: a manually-authored English track (trustworthy
+// regardless of the video's spoken language, and common enough to check
+// first), then the auto-generated track in the video's own original
+// language. It deliberately never requests "all" languages in one call — see
+// the comment on manualSubtitleLangs/autoOriginalSubtitleLang for why that
+// blew up against YouTube's translate-on-demand rate limit during testing.
 func (s *CaptureService) fetchYouTubeCaptions(ctx context.Context, videoURL, videoID string) (string, error) {
+	if text, err := s.runYtDlpSubtitleFetch(ctx, videoURL, manualSubtitleLangs, false); err == nil {
+		return text, nil
+	}
+	text, err := s.runYtDlpSubtitleFetch(ctx, videoURL, autoOriginalSubtitleLang, true)
+	if err != nil {
+		return "", fmt.Errorf("no caption track published for this video")
+	}
+	return text, nil
+}
+
+// runYtDlpSubtitleFetch downloads one subtitle pass — manual-only when
+// auto is false, auto-generated-only when true — and returns its parsed text.
+func (s *CaptureService) runYtDlpSubtitleFetch(ctx context.Context, videoURL, langs string, auto bool) (string, error) {
 	dir, err := os.MkdirTemp("", "yt-subs-")
 	if err != nil {
 		return "", err
@@ -469,22 +487,22 @@ func (s *CaptureService) fetchYouTubeCaptions(ctx context.Context, videoURL, vid
 	defer os.RemoveAll(dir)
 
 	outTmpl := filepath.Join(dir, "%(id)s.%(ext)s")
-	cmd := exec.CommandContext(ctx, "yt-dlp",
-		"--skip-download",
-		"--write-subs",
-		"--write-auto-subs",
-		"--sub-langs", subtitleLangs,
-		"--sub-format", "vtt",
-		"-o", outTmpl,
-		videoURL,
-	)
+	args := []string{"--skip-download", "--sub-langs", langs, "--sub-format", "vtt", "-o", outTmpl}
+	if auto {
+		args = append(args, "--write-auto-subs")
+	} else {
+		args = append(args, "--write-subs")
+	}
+	args = append(args, videoURL)
+
+	cmd := exec.CommandContext(ctx, "yt-dlp", args...)
 	if err := cmd.Run(); err != nil {
 		return "", fmt.Errorf("yt-dlp subtitle fetch failed: %w", err)
 	}
 
 	files, err := filepath.Glob(filepath.Join(dir, "*.vtt"))
 	if err != nil || len(files) == 0 {
-		return "", fmt.Errorf("no caption track published for this video")
+		return "", fmt.Errorf("no caption track found for this pass")
 	}
 
 	raw, err := os.ReadFile(files[0])
@@ -509,6 +527,15 @@ func (s *CaptureService) transcribeYouTubeAudio(ctx context.Context, videoURL, v
 		return "", fmt.Errorf("transcription limit reached (PLAN_LIMIT)")
 	}
 
+	// Only a local file will ever exist here: yt-dlp extracts the audio,
+	// YouTube exposes no fetchable audio URL to hand a URL-only provider
+	// instead. Checked before downloading anything, so an incompatible
+	// provider fails fast with a clear, actionable message rather than a
+	// wrapped internal error after paying for the download.
+	if s.transcriber != nil && !s.transcriber.SupportsLocalFile() {
+		return "", fmt.Errorf("this video has no published captions, and the configured transcription provider can't process local audio for a video with no public audio URL — an OpenAI-compatible transcription provider is needed for this fallback")
+	}
+
 	tmpFile := filepath.Join(os.TempDir(), fmt.Sprintf("yt-%s.mp3", videoID))
 	defer os.Remove(tmpFile)
 
@@ -517,9 +544,6 @@ func (s *CaptureService) transcribeYouTubeAudio(ctx context.Context, videoURL, v
 		return "", fmt.Errorf("yt-dlp download failed: %w", err)
 	}
 
-	// Only a local file exists here: yt-dlp extracts the audio, YouTube exposes
-	// no fetchable audio URL. Providers that only transcribe from a remote URL
-	// (DashScope) therefore cannot serve an uncaptioned video, and say so.
 	text, err := s.transcribeAndMeter(ctx, orgID, providers.TranscribeRequest{
 		FilePath: tmpFile,
 	}, tmpFile)

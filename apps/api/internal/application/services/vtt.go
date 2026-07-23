@@ -5,9 +5,27 @@ import (
 	"strings"
 )
 
-// subtitleLangs is the yt-dlp --sub-langs selector. English variants first,
-// then any language: a transcript in the video's own language beats none.
-const subtitleLangs = "en.*,en,-live_chat"
+// fetchYouTubeCaptions runs two yt-dlp passes, never one broad one — an
+// earlier version of this fix tried "--sub-langs all" with --write-auto-subs
+// and discovered live that YouTube auto-translates the original ASR track
+// into whichever of ~150 languages are requested, on demand; asking for "all"
+// languages triggered ~150 translation calls and hit YouTube's rate limit
+// (HTTP 429) partway through. The two passes below never trigger that:
+//
+//   - manualSubtitleLangs requests only a manually-authored English track —
+//     these are pre-existing files, not synthesized per-request, so "all"
+//     would be safe too, but a video can carry dozens of real community
+//     translations (a popular TED talk has 100+) and downloading every one
+//     just to pick a single file is wasteful. A manual English track, when
+//     present, is a trustworthy human translation regardless of the video's
+//     spoken language, so it's fetched directly rather than guessed at.
+//   - autoOriginalSubtitleLang requests only the "-orig" auto-caption
+//     track — YouTube's own naming for the single real ASR pass over the
+//     video's actual audio, as opposed to every on-demand translation of it.
+//     This is what fixes the reported bug: a Hausa video's real transcript
+//     is "ha-orig", not the "en" translation of a mistranscribed ASR pass.
+const manualSubtitleLangs = "en,-live_chat"
+const autoOriginalSubtitleLang = ".*-orig,-live_chat"
 
 var (
 	vttCueTimingRe = regexp.MustCompile(`^\d{2}:\d{2}:\d{2}[.,]\d{3}\s+-->`)
