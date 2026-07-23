@@ -1,0 +1,197 @@
+package http
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"sort"
+	"strings"
+
+	"company-brain/api/internal/application/platform"
+	"company-brain/api/internal/domain/repositories"
+	domainSearch "company-brain/api/internal/domain/search"
+	"company-brain/api/internal/featureflags"
+	infraSearch "company-brain/api/internal/infrastructure/search"
+	"company-brain/api/internal/shared/response"
+)
+
+// AugmentedBrowsingFlag gates the whole feature (PE audit items 5-6). It
+// defaults OFF (featureflags.Service fails closed on an unknown key) until a
+// privacy policy is published and the flag is explicitly enabled per-org —
+// this ships the real implementation now, not a stub, per the decision to
+// build now and gate rather than leave a half-built feature.
+const AugmentedBrowsingFlag = "augmented_browsing"
+
+const maxExcerptChars = 4000 // bounds one match request; a page body is not a document upload
+
+// browsingTokenVerifier resolves an external bearer token to its org/user —
+// the same narrow interface transport.ExternalTransport already depends on,
+// so this route reuses the real, already-tested MCP token verification
+// rather than a second implementation.
+type browsingTokenVerifier interface {
+	VerifyToken(ctx context.Context, raw string) (BrowsingIdentity, error)
+}
+
+// BrowsingIdentity is the minimal identity the extension's token resolves to.
+type BrowsingIdentity struct {
+	OrgID  string
+	UserID string
+}
+
+type browsingIdentityKey struct{}
+
+// RequireExtensionToken authenticates the browser extension with the same
+// long-lived sirmx_mcp_* token model as /mcp/external, deliberately not the
+// session JWT (the extension is a separate, less-trusted client) — and, like
+// /mcp/external, sits outside the standard session middleware group.
+func RequireExtensionToken(verifier browsingTokenVerifier) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			raw := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+			if raw == "" || raw == r.Header.Get("Authorization") {
+				response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "a Bearer sirmx_mcp token is required", nil)
+				return
+			}
+			ident, err := verifier.VerifyToken(r.Context(), raw)
+			if err != nil {
+				response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "invalid or revoked token", nil)
+				return
+			}
+			ctx := context.WithValue(r.Context(), browsingIdentityKey{}, ident)
+			next.ServeHTTP(w, r.WithContext(ctx))
+		})
+	}
+}
+
+func browsingIdentityFromRequest(r *http.Request) (BrowsingIdentity, bool) {
+	ident, ok := r.Context().Value(browsingIdentityKey{}).(BrowsingIdentity)
+	return ident, ok
+}
+
+// NewMCPBrowsingVerifier adapts platform.MCPTokenService (uuid.UUID-typed
+// identity) to the string-typed BrowsingIdentity this package uses.
+func NewMCPBrowsingVerifier(svc *platform.MCPTokenService) browsingTokenVerifier {
+	return mcpBrowsingVerifierAdapter{svc: svc}
+}
+
+type mcpBrowsingVerifierAdapter struct {
+	svc *platform.MCPTokenService
+}
+
+func (a mcpBrowsingVerifierAdapter) VerifyToken(ctx context.Context, raw string) (BrowsingIdentity, error) {
+	ident, err := a.svc.VerifyToken(ctx, raw)
+	if err != nil {
+		return BrowsingIdentity{}, err
+	}
+	return BrowsingIdentity{OrgID: ident.OrgID.String(), UserID: ident.UserID.String()}, nil
+}
+
+// BrowsingHandler powers the browser extension's "you've saved something
+// related to this page" match. No page content is ever persisted server-
+// side: the excerpt is embedded in-request and discarded, only match results
+// (document id, title, score) return.
+type BrowsingHandler struct {
+	flags      *featureflags.Service
+	embedder   domainSearch.EmbeddingProvider
+	similarity *infraSearch.PostgresSimilarityProvider
+	docRepo    repositories.DocumentRepository
+}
+
+func NewBrowsingHandler(
+	flags *featureflags.Service,
+	embedder domainSearch.EmbeddingProvider,
+	similarity *infraSearch.PostgresSimilarityProvider,
+	docRepo repositories.DocumentRepository,
+) *BrowsingHandler {
+	return &BrowsingHandler{flags: flags, embedder: embedder, similarity: similarity, docRepo: docRepo}
+}
+
+type matchResult struct {
+	DocumentID string  `json:"document_id"`
+	Title      string  `json:"title"`
+	Score      float64 `json:"score"`
+}
+
+// Match handles POST /api/v1/browsing/match {url, text_excerpt} — the
+// extension's content script calls this on navigation (debounced client-
+// side) to ask "have I saved anything related to this page". Requires
+// RequireExtensionToken to have run first.
+func (h *BrowsingHandler) Match(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+
+	ident, ok := browsingIdentityFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing tenant identity", nil)
+		return
+	}
+	if !h.flags.IsEnabled(ctx, ident.OrgID, AugmentedBrowsingFlag) {
+		response.Error(w, http.StatusForbidden, "FEATURE_DISABLED", "augmented browsing is not enabled for this organization", nil)
+		return
+	}
+
+	var req struct {
+		URL         string `json:"url"`
+		TextExcerpt string `json:"text_excerpt"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_BODY", "unable to parse request JSON", nil)
+		return
+	}
+	excerpt := req.TextExcerpt
+	if len(excerpt) > maxExcerptChars {
+		excerpt = excerpt[:maxExcerptChars]
+	}
+	if excerpt == "" {
+		response.JSON(w, http.StatusOK, []matchResult{}, nil)
+		return
+	}
+
+	vector, err := h.embedder.GenerateEmbedding(ctx, excerpt)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "could not process this page", nil)
+		return
+	}
+
+	candidates, err := h.similarity.ComputeSimilarity(ctx, vector, ident.OrgID, ident.UserID, 20)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "could not search your library", nil)
+		return
+	}
+
+	// Multiple chunks of the same document can each be a candidate — keep
+	// only the best-scoring chunk per document before resolving titles.
+	// minMatchScore is deliberately stricter than search.EvidenceThreshold
+	// (0.35, used to decide whether chat has enough to answer from at all):
+	// this banner interrupts a page the user didn't ask anything about, so
+	// it should only fire on a genuinely relevant match, not "the closest
+	// thing in a small library" noise.
+	const minMatchScore = 0.6
+	best := map[string]float64{}
+	for _, c := range candidates {
+		if c.FinalScore >= minMatchScore && c.FinalScore > best[c.DocumentID] {
+			best[c.DocumentID] = c.FinalScore
+		}
+	}
+	type scored struct {
+		id    string
+		score float64
+	}
+	var ranked []scored
+	for id, score := range best {
+		ranked = append(ranked, scored{id, score})
+	}
+	sort.Slice(ranked, func(i, j int) bool { return ranked[i].score > ranked[j].score })
+	if len(ranked) > 3 {
+		ranked = ranked[:3]
+	}
+
+	results := make([]matchResult, 0, len(ranked))
+	for _, s := range ranked {
+		doc, err := h.docRepo.GetByIDForOrg(ctx, s.id, ident.OrgID)
+		if err != nil {
+			continue
+		}
+		results = append(results, matchResult{DocumentID: doc.ID, Title: doc.Title, Score: s.score})
+	}
+	response.JSON(w, http.StatusOK, results, nil)
+}

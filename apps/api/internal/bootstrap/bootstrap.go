@@ -269,6 +269,10 @@ func Run() {
 		}
 	}
 	similarityProvider := postgresSearch.NewPostgresSimilarityProvider(container.PG)
+	// Augmented Browsing (PE audit items 5-6): gated off by default via
+	// featureFlags until a privacy policy is published — see
+	// BrowsingHandler.Match's doc comment.
+	browsingHandler := dochttp.NewBrowsingHandler(featureFlags, embedder, similarityProvider, repos.DocRepo)
 
 	// Wire embedding indexing into the AI pipeline (stage 13c): without this,
 	// extracted documents are never embedded and semantic retrieval finds
@@ -987,6 +991,19 @@ func Run() {
 			r.Use(rateLimiter.LimitAuth(120, time.Minute))
 			r.Post("/mcp/external", mcpExternalTransport.HandlePost)
 			r.Get("/mcp/external", mcpExternalTransport.HandleGet)
+		})
+
+		// Augmented Browsing (PE audit items 5-6): the browser extension
+		// authenticates with the same sirmx_mcp_* token model as the MCP
+		// endpoint above (not the session JWT — a browser extension is a
+		// separate, less-trusted client), so it sits outside the session
+		// middleware the same way. Gated off per-org by the
+		// augmented_browsing feature flag until a privacy policy is
+		// published (BrowsingHandler.Match).
+		r.Group(func(r chi.Router) {
+			r.Use(rateLimiter.LimitAuth(120, time.Minute))
+			r.Use(dochttp.RequireExtensionToken(dochttp.NewMCPBrowsingVerifier(mcpTokenSvc)))
+			r.Post("/browsing/match", browsingHandler.Match)
 		})
 
 		// Agent Runtime

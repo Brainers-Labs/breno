@@ -37,6 +37,7 @@ tags:
   - name: admin
   - name: notifications
   - name: collections
+  - name: browsing
 
 paths:
   /health/live:
@@ -728,6 +729,19 @@ paths:
     post: { tags: [collections], parameters: [{ $ref: "#/components/parameters/PathId" }], summary: "Add a document to a collection", responses: { "200": { description: Added } } }
   /collections/{id}/documents/{doc_id}:
     delete: { tags: [collections], parameters: [{ $ref: "#/components/parameters/PathId" }, { name: doc_id, in: path, required: true, schema: { type: string, format: uuid } }], summary: "Remove a document from a collection", responses: { "200": { description: Removed } } }
+
+  /browsing/match:
+    post:
+      tags: [browsing]
+      summary: "Augmented Browsing (gated): match a page excerpt against the caller's own library"
+      description: >-
+        Feature-flag gated per org (augmented_browsing), off by default until
+        a privacy policy is published. No page content is persisted - the
+        excerpt is embedded in-request and discarded, only match results
+        return.
+      responses:
+        "200": { description: Up to 3 matching library items with a similarity score }
+        "403": { description: Feature not enabled for this organization }
 
   /users:
     get: { tags: [admin], summary: List users, responses: { "200": { description: Users } } }

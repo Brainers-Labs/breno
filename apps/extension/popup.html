@@ -1,0 +1,57 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Arvix — Augmented Browsing</title>
+  <style>
+    body {
+      width: 300px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      padding: 16px;
+      color: #111;
+    }
+    h1 { font-size: 14px; font-weight: 700; margin: 0 0 4px; }
+    p.sub { font-size: 11px; color: #666; margin: 0 0 14px; line-height: 1.5; }
+    label { display: block; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #666; margin-bottom: 4px; }
+    input {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 7px 9px;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      font-size: 12px;
+      margin-bottom: 10px;
+    }
+    button {
+      width: 100%;
+      padding: 9px;
+      border: none;
+      border-radius: 8px;
+      background: #111;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button:disabled { opacity: 0.5; cursor: default; }
+    #status { margin-top: 10px; font-size: 11px; text-align: center; }
+    #status.ok { color: #16a34a; }
+    #status.err { color: #dc2626; }
+    a { color: #111; }
+  </style>
+</head>
+<body>
+  <h1>Augmented Browsing</h1>
+  <p class="sub">
+    Paste an MCP access token from <b>Settings &rarr; API &amp; MCP</b> in Arvix, and the base URL of your
+    Arvix deployment. This is a Pro/gated preview — it does nothing until your organization has it enabled.
+  </p>
+  <label for="apiBase">Arvix URL</label>
+  <input id="apiBase" placeholder="https://app.arvix.example.com" />
+  <label for="token">Access token</label>
+  <input id="token" type="password" placeholder="sirmx_mcp_..." />
+  <button id="save">Save</button>
+  <div id="status"></div>
+  <script src="popup.js"></script>
+</body>
+</html>
