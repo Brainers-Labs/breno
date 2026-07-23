@@ -31,6 +31,7 @@ import (
 	quizApp "company-brain/api/internal/application/quiz"
 	"company-brain/api/internal/application/search"
 	"company-brain/api/internal/application/services"
+	appCollections "company-brain/api/internal/application/collections"
 	appSpaces "company-brain/api/internal/application/spaces"
 	whatsappApp "company-brain/api/internal/application/whatsapp"
 	"company-brain/api/internal/cluster"
@@ -388,7 +389,12 @@ func Run() {
 	documentHandler.SetEntityRepo(repos.AIEntityRepo)
 	documentHandler.SetPublicBaseURL(frontendURL)
 	documentHandler.SetModelProvider(modelProvider)
+	documentHandler.SetGraphRepo(repos.GraphRepo)
 	spacesHandler := dochttp.NewSpacesHandler(spacesSvc)
+	// Collections (PE audit item 1b): user-curated groups of library items,
+	// distinct from spaces (org-admin-gated visibility control).
+	collectionsSvc := appCollections.NewService(container.PG)
+	collectionsHandler := dochttp.NewCollectionsHandler(collectionsSvc)
 
 	// Knowledge pruning (P8): daily sweep + on-demand admin endpoint.
 	hygieneSvc := appHygiene.NewService(container.PG, log)
@@ -1026,6 +1032,11 @@ func Run() {
 				r.Post("/{id}/quiz/share", quizHandler.CreateShare)
 				// Library share link (item 8): "Share" on any item, no login to view.
 				r.Post("/{id}/share", documentHandler.CreateShare)
+				// Manual document links (PE audit item 1a): a user-curated
+				// graph layer alongside the AI-inferred Connections tab.
+				r.Get("/{id}/links", documentHandler.ListLinks)
+				r.Post("/{id}/links", documentHandler.CreateLink)
+				r.Delete("/{id}/links/{target_id}", documentHandler.DeleteLink)
 				r.Delete("/{id}", documentHandler.DeleteDocument)
 				// ADR-010: space assignment + per-object sharing
 				r.Put("/{id}/space", spacesHandler.AssignDocument)
@@ -1053,6 +1064,17 @@ func Run() {
 				r.Post("/{id}/members", spacesHandler.AddMember)
 				r.Get("/{id}/members", spacesHandler.ListMembers)
 				r.Delete("/{id}/members/{user_id}", spacesHandler.RemoveMember)
+			})
+
+			// Collections (PE audit item 1b): user-curated folders of library items.
+			r.Route("/collections", func(r chi.Router) {
+				r.Post("/", collectionsHandler.CreateCollection)
+				r.Get("/", collectionsHandler.ListCollections)
+				r.Patch("/{id}", collectionsHandler.RenameCollection)
+				r.Delete("/{id}", collectionsHandler.DeleteCollection)
+				r.Post("/{id}/documents", collectionsHandler.AddDocument)
+				r.Get("/{id}/documents", collectionsHandler.ListDocuments)
+				r.Delete("/{id}/documents/{doc_id}", collectionsHandler.RemoveDocument)
 			})
 
 			// Processing — AI pipeline control

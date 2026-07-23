@@ -54,6 +54,7 @@ type DocumentHandler struct {
 	entityRepo    repositories.AIEntityRepository         // optional — the Library card list's connection-count sort
 	spaces        *spaces.Service                         // optional — ADR-010 space visibility on reads
 	modelProvider aiProviders.ModelProvider               // optional — "Write with Arvix" note assist
+	graphRepo     repositories.KnowledgeGraphRepository   // optional — manual document links in the Knowledge Map
 	meterSvc      *metering.Service
 	log           *slog.Logger
 	// publicBaseURL prefixes a share token into a full URL — same pattern as
@@ -90,6 +91,14 @@ func (h *DocumentHandler) SetEvidenceRepo(r repositories.EvidenceRepository) {
 // construct.
 func (h *DocumentHandler) SetModelProvider(p aiProviders.ModelProvider) {
 	h.modelProvider = p
+}
+
+// SetGraphRepo enables manual document links to also register as a
+// (:Document)-[:LINKED_TO]->(:Document) edge in the Knowledge Map. Without
+// it, links still work in the Connections tab (Postgres is the source of
+// truth for CreateLink/ListLinks) — they just won't appear in the graph view.
+func (h *DocumentHandler) SetGraphRepo(g repositories.KnowledgeGraphRepository) {
+	h.graphRepo = g
 }
 
 func NewDocumentHandler(
@@ -691,6 +700,123 @@ func (h *DocumentHandler) CreateShare(w http.ResponseWriter, r *http.Request) {
 		"token": token,
 		"url":   h.publicBaseURL + "/library/shared/" + token,
 	}, nil)
+}
+
+// linkedDocSummary is what ListLinks returns per linked item — enough for
+// the Connections tab's "Linked by you" section to render a clickable card
+// without a second round trip per item.
+type linkedDocSummary struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+}
+
+// CreateLink handles POST /api/v1/documents/{id}/links {target_id} — a
+// user-curated link between two of their own library items, distinct from
+// the AI-inferred Connections a document already shows.
+func (h *DocumentHandler) CreateLink(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	id := chi.URLParam(r, "id")
+
+	orgID, ok := orgFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing tenant identity", nil)
+		return
+	}
+	if _, err := h.docRepo.GetByIDForOrg(ctx, id, orgID); err != nil {
+		response.Error(w, http.StatusNotFound, "NOT_FOUND", "document not found", nil)
+		return
+	}
+
+	var req struct {
+		TargetID string `json:"target_id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.TargetID == "" {
+		response.Error(w, http.StatusBadRequest, "INVALID_BODY", "target_id is required", nil)
+		return
+	}
+	if req.TargetID == id {
+		response.Error(w, http.StatusBadRequest, "INVALID_BODY", "a document cannot be linked to itself", nil)
+		return
+	}
+	// The target must belong to the same org too — 404, not 403, so a
+	// cross-tenant id doesn't confirm its own existence.
+	if _, err := h.docRepo.GetByIDForOrg(ctx, req.TargetID, orgID); err != nil {
+		response.Error(w, http.StatusNotFound, "NOT_FOUND", "target document not found", nil)
+		return
+	}
+
+	userID := userIDFromRequest(r)
+	if err := h.docRepo.CreateLink(ctx, orgID, userID, id, req.TargetID); err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "could not create link", nil)
+		return
+	}
+	if h.graphRepo != nil {
+		if err := h.graphRepo.CreateDocumentLink(ctx, id, req.TargetID); err != nil {
+			h.log.Warn("document link created in postgres but not neo4j", "doc_id", id, "target_id", req.TargetID, "error", err)
+		}
+	}
+	response.JSON(w, http.StatusCreated, map[string]string{"target_id": req.TargetID}, nil)
+}
+
+// DeleteLink handles DELETE /api/v1/documents/{id}/links/{target_id}.
+func (h *DocumentHandler) DeleteLink(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	id := chi.URLParam(r, "id")
+	targetID := chi.URLParam(r, "target_id")
+
+	orgID, ok := orgFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing tenant identity", nil)
+		return
+	}
+	if _, err := h.docRepo.GetByIDForOrg(ctx, id, orgID); err != nil {
+		response.Error(w, http.StatusNotFound, "NOT_FOUND", "document not found", nil)
+		return
+	}
+
+	if err := h.docRepo.DeleteLink(ctx, orgID, id, targetID); err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "could not remove link", nil)
+		return
+	}
+	if h.graphRepo != nil {
+		if err := h.graphRepo.DeleteDocumentLink(ctx, id, targetID); err != nil {
+			h.log.Warn("document link removed in postgres but not neo4j", "doc_id", id, "target_id", targetID, "error", err)
+		}
+	}
+	response.JSON(w, http.StatusOK, map[string]string{"target_id": targetID}, nil)
+}
+
+// ListLinks handles GET /api/v1/documents/{id}/links — the manually-linked
+// items the Connections tab's "Linked by you" section renders.
+func (h *DocumentHandler) ListLinks(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	id := chi.URLParam(r, "id")
+
+	orgID, ok := orgFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing tenant identity", nil)
+		return
+	}
+	if _, err := h.docRepo.GetByIDForOrg(ctx, id, orgID); err != nil {
+		response.Error(w, http.StatusNotFound, "NOT_FOUND", "document not found", nil)
+		return
+	}
+
+	ids, err := h.docRepo.LinkedDocumentIDs(ctx, orgID, id)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "could not load links", nil)
+		return
+	}
+
+	summaries := make([]linkedDocSummary, 0, len(ids))
+	for _, linkedID := range ids {
+		doc, err := h.docRepo.GetByIDForOrg(ctx, linkedID, orgID)
+		if err != nil {
+			continue // a deleted-but-not-yet-unlinked document is skipped, not fatal
+		}
+		summaries = append(summaries, linkedDocSummary{ID: doc.ID, Title: doc.Title})
+	}
+	response.JSON(w, http.StatusOK, summaries, nil)
 }
 
 // GetSharedDocument handles GET /api/v1/documents/shared/{token} — public,

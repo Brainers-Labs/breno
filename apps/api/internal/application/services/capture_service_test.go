@@ -65,6 +65,15 @@ func (m *mockDocRepo) CreateShare(ctx context.Context, docID string) (string, er
 func (m *mockDocRepo) GetByShareToken(ctx context.Context, token string) (*entities.Document, error) {
 	return nil, nil
 }
+func (m *mockDocRepo) CreateLink(ctx context.Context, orgID, createdBy, idA, idB string) error {
+	return nil
+}
+func (m *mockDocRepo) DeleteLink(ctx context.Context, orgID, idA, idB string) error {
+	return nil
+}
+func (m *mockDocRepo) LinkedDocumentIDs(ctx context.Context, orgID, docID string) ([]string, error) {
+	return nil, nil
+}
 
 type mockEvRepo struct{}
 

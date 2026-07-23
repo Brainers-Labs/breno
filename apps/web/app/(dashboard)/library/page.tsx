@@ -4,8 +4,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
-import { Loader2, Plus, FileWarning, Globe, Link2, PenLine, BookOpen, FileText, LayoutGrid, List, ArrowUpDown, Clock } from 'lucide-react';
+import { Loader2, Plus, FileWarning, Globe, Link2, PenLine, BookOpen, FileText, LayoutGrid, List, ArrowUpDown, Clock, X } from 'lucide-react';
 import { splitBrief, bodyLines, sourceLabel } from '@/lib/card-brief';
+import { CollectionsBar } from '@/components/library/collections-bar';
 
 interface Card {
   id: string;
@@ -78,6 +79,31 @@ export default function CardsPage() {
   const searchParams = useSearchParams();
   const query = (searchParams.get('q') ?? '').trim().toLowerCase();
 
+  // Collections (item 1b): selecting one filters the grid down to just its
+  // documents, fetched as an id set the same way the search filter narrows
+  // the grid client-side.
+  const [activeCollection, setActiveCollection] = useState<string | null>(null);
+  const [collectionDocIDs, setCollectionDocIDs] = useState<Set<string> | null>(null);
+
+  useEffect(() => {
+    if (!activeCollection) { setCollectionDocIDs(null); return; }
+    fetch(`/api/collections/${activeCollection}/documents`)
+      .then(r => r.json())
+      .then(d => setCollectionDocIDs(new Set(Array.isArray(d.data) ? d.data : [])))
+      .catch(() => setCollectionDocIDs(new Set()));
+  }, [activeCollection]);
+
+  const removeFromActiveCollection = async (docId: string) => {
+    if (!activeCollection) return;
+    setCollectionDocIDs(prev => {
+      if (!prev) return prev;
+      const next = new Set(prev);
+      next.delete(docId);
+      return next;
+    });
+    await fetch(`/api/collections/${activeCollection}/documents/${docId}`, { method: 'DELETE' });
+  };
+
   useEffect(() => {
     const storedView = localStorage.getItem(VIEW_KEY);
     if (storedView === 'grid' || storedView === 'list') setView(storedView);
@@ -129,12 +155,13 @@ export default function CardsPage() {
 
   // The top bar's search box filters here client-side; a real search-backed
   // pass can replace this once the personal edition needs it (large libraries).
+  const collectionFiltered = collectionDocIDs ? cards.filter(c => collectionDocIDs.has(c.id)) : cards;
   const visibleCards = query
-    ? cards.filter(c => {
+    ? collectionFiltered.filter(c => {
         const haystack = `${c.title} ${c.summary ?? ''} ${(c.tags ?? []).join(' ')}`.toLowerCase();
         return haystack.includes(query);
       })
-    : cards;
+    : collectionFiltered;
 
   const sortedCards = [...visibleCards].sort((a, b) => {
     switch (sortKey) {
@@ -222,6 +249,8 @@ export default function CardsPage() {
           </div>
         </div>
 
+        <CollectionsBar activeId={activeCollection} onSelect={setActiveCollection} />
+
         {state === 'loading' && (
           <div className="py-20 flex flex-col items-center gap-3 text-ink-500">
             <Loader2 size={28} className="animate-spin" />
@@ -262,7 +291,7 @@ export default function CardsPage() {
           <section key={day || 'all'} className="space-y-4">
             {groupByDay && <h3 className="text-xs font-bold uppercase tracking-widest text-ink-500">{day}</h3>}
             <div className={view === 'grid' ? 'grid gap-5 sm:grid-cols-2 lg:grid-cols-3' : 'flex flex-col gap-3'}>
-              {groupIdx === 0 && !query && view === 'grid' && (
+              {groupIdx === 0 && !query && !activeCollection && view === 'grid' && (
                 <div className="grid grid-cols-2 rounded-xl border border-ink-150 dark:border-ink-700 overflow-hidden">
                   {QUICK_ADD.map(({ label, type, icon: Icon }) => (
                     <button
@@ -314,6 +343,15 @@ export default function CardsPage() {
                         {src && <span className="inline-flex items-center gap-1"><Globe size={11} /> {src}</span>}
                         {minutes && <span className="inline-flex items-center gap-1"><Clock size={11} /> {minutes}</span>}
                       </div>
+                      {activeCollection && (
+                        <button
+                          onClick={e => { e.preventDefault(); e.stopPropagation(); removeFromActiveCollection(card.id); }}
+                          aria-label="Remove from this collection"
+                          className="shrink-0 h-6 w-6 flex items-center justify-center rounded-full text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 hover:text-ink-1000 dark:hover:text-paper-0 transition"
+                        >
+                          <X size={13} />
+                        </button>
+                      )}
                     </Link>
                   );
                 }
@@ -322,8 +360,17 @@ export default function CardsPage() {
                   <Link
                     key={card.id}
                     href={`/library/${card.id}`}
-                    className="group flex flex-col rounded-xl border border-ink-150 dark:border-ink-700 bg-paper-0 dark:bg-ink-900 overflow-hidden hover:border-ink-500 dark:hover:border-ink-500 transition"
+                    className="group relative flex flex-col rounded-xl border border-ink-150 dark:border-ink-700 bg-paper-0 dark:bg-ink-900 overflow-hidden hover:border-ink-500 dark:hover:border-ink-500 transition"
                   >
+                    {activeCollection && (
+                      <button
+                        onClick={e => { e.preventDefault(); e.stopPropagation(); removeFromActiveCollection(card.id); }}
+                        aria-label="Remove from this collection"
+                        className="absolute top-2 right-2 z-10 h-6 w-6 flex items-center justify-center rounded-full bg-ink-1000/70 text-paper-0 hover:bg-ink-1000 transition"
+                      >
+                        <X size={13} />
+                      </button>
+                    )}
                     {card.thumbnail_url && (
                       // Remote host, so next/image would need every source
                       // domain allow-listed; a plain img keeps any source

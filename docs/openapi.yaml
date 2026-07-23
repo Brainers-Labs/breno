@@ -36,6 +36,7 @@ tags:
   - name: connectors
   - name: admin
   - name: notifications
+  - name: collections
 
 paths:
   /health/live:
@@ -709,6 +710,24 @@ paths:
     post: { tags: [spaces], parameters: [{ $ref: "#/components/parameters/PathId" }], summary: "Grant a user read on a document", responses: { "201": { description: Shared } } }
   /documents/{id}/shares/{share_id}:
     delete: { tags: [spaces], parameters: [{ $ref: "#/components/parameters/PathId" }], summary: "Revoke a share", responses: { "200": { description: Revoked } } }
+
+  /documents/{id}/links:
+    get: { tags: [documents], parameters: [{ $ref: "#/components/parameters/PathId" }], summary: "List documents manually linked to this one", responses: { "200": { description: Links } } }
+    post: { tags: [documents], parameters: [{ $ref: "#/components/parameters/PathId" }], summary: "Manually link this document to another of the caller's own items", responses: { "201": { description: Linked } } }
+  /documents/{id}/links/{target_id}:
+    delete: { tags: [documents], parameters: [{ $ref: "#/components/parameters/PathId" }, { name: target_id, in: path, required: true, schema: { type: string, format: uuid } }], summary: "Remove a manual link", responses: { "200": { description: Unlinked } } }
+
+  /collections:
+    get: { tags: [collections], summary: "List the caller's own collections", responses: { "200": { description: Collections } } }
+    post: { tags: [collections], summary: "Create a new, empty collection", responses: { "201": { description: Created } } }
+  /collections/{id}:
+    patch: { tags: [collections], parameters: [{ $ref: "#/components/parameters/PathId" }], summary: "Rename a collection", responses: { "200": { description: Renamed } } }
+    delete: { tags: [collections], parameters: [{ $ref: "#/components/parameters/PathId" }], summary: "Delete a collection (documents themselves are untouched)", responses: { "200": { description: Deleted } } }
+  /collections/{id}/documents:
+    get: { tags: [collections], parameters: [{ $ref: "#/components/parameters/PathId" }], summary: "List documents in a collection", responses: { "200": { description: Documents } } }
+    post: { tags: [collections], parameters: [{ $ref: "#/components/parameters/PathId" }], summary: "Add a document to a collection", responses: { "200": { description: Added } } }
+  /collections/{id}/documents/{doc_id}:
+    delete: { tags: [collections], parameters: [{ $ref: "#/components/parameters/PathId" }, { name: doc_id, in: path, required: true, schema: { type: string, format: uuid } }], summary: "Remove a document from a collection", responses: { "200": { description: Removed } } }
 
   /users:
     get: { tags: [admin], summary: List users, responses: { "200": { description: Users } } }

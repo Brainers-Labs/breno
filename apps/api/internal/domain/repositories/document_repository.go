@@ -32,4 +32,13 @@ type DocumentRepository interface {
 	// the token itself is the entire access control, same tradeoff as
 	// quiz_shares.
 	GetByShareToken(ctx context.Context, token string) (*entities.Document, error)
+
+	// CreateLink adds a manual link between two documents in the same org.
+	// idA/idB do not need to be pre-ordered — the implementation canonicalizes
+	// them so a link is exactly one row regardless of call order.
+	CreateLink(ctx context.Context, orgID, createdBy, idA, idB string) error
+	// DeleteLink removes a manual link between two documents, in either order.
+	DeleteLink(ctx context.Context, orgID, idA, idB string) error
+	// LinkedDocumentIDs returns the ids of every document manually linked to docID.
+	LinkedDocumentIDs(ctx context.Context, orgID, docID string) ([]string, error)
 }

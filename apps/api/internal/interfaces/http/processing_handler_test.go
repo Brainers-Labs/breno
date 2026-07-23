@@ -61,6 +61,15 @@ func (f *fakeDocRepoForProcessing) CreateShare(context.Context, string) (string,
 func (f *fakeDocRepoForProcessing) GetByShareToken(context.Context, string) (*entities.Document, error) {
 	return nil, nil
 }
+func (f *fakeDocRepoForProcessing) CreateLink(context.Context, string, string, string, string) error {
+	return nil
+}
+func (f *fakeDocRepoForProcessing) DeleteLink(context.Context, string, string, string) error {
+	return nil
+}
+func (f *fakeDocRepoForProcessing) LinkedDocumentIDs(context.Context, string, string) ([]string, error) {
+	return nil, nil
+}
 
 type fakeJobRepoForProcessing struct {
 	byDoc map[string]*entities.ProcessingJob // docID -> job

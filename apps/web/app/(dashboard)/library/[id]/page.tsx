@@ -9,6 +9,7 @@ import {
   Check,
   ChevronRight,
   Columns2,
+  FolderPlus,
   Globe,
   Link2,
   Loader2,
@@ -73,6 +74,15 @@ export default function CardDetailPage() {
   const [shareMsg, setShareMsg] = useState('');
   const fontMenuRef = useRef<HTMLDivElement>(null);
 
+  // "Add to collection" (item 1b) — a lightweight dropdown over the user's
+  // own collections; removal from a collection happens from the Library
+  // grid's filtered view instead, the same split tags already use (this page
+  // edits, the grid displays/removes).
+  const [collectionMenuOpen, setCollectionMenuOpen] = useState(false);
+  const [collectionOptions, setCollectionOptions] = useState<{ id: string; name: string }[]>([]);
+  const [addedToCollection, setAddedToCollection] = useState<string | null>(null);
+  const collectionMenuRef = useRef<HTMLDivElement>(null);
+
   const load = useCallback(() => {
     fetch(`/api/documents/${docId}`)
       .then(r => r.json())
@@ -100,10 +110,30 @@ export default function CardDetailPage() {
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
       if (fontMenuRef.current && !fontMenuRef.current.contains(e.target as Node)) setFontMenuOpen(false);
+      if (collectionMenuRef.current && !collectionMenuRef.current.contains(e.target as Node)) setCollectionMenuOpen(false);
     };
     document.addEventListener('mousedown', onClick);
     return () => document.removeEventListener('mousedown', onClick);
   }, []);
+
+  useEffect(() => {
+    if (!collectionMenuOpen) return;
+    fetch('/api/collections')
+      .then(r => r.json())
+      .then(d => setCollectionOptions(Array.isArray(d.data) ? d.data.map((c: { id: string; name: string }) => ({ id: c.id, name: c.name })) : []))
+      .catch(() => setCollectionOptions([]));
+  }, [collectionMenuOpen]);
+
+  const addToCollection = async (collectionId: string, name: string) => {
+    setCollectionMenuOpen(false);
+    await fetch(`/api/collections/${collectionId}/documents`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ doc_id: docId }),
+    });
+    setAddedToCollection(name);
+    setTimeout(() => setAddedToCollection(null), 2000);
+  };
 
   const copyLink = () => {
     navigator.clipboard.writeText(window.location.href).then(() => {
@@ -287,6 +317,31 @@ export default function CardDetailPage() {
                   className="w-16 focus:w-24 transition-all bg-transparent text-[11px] font-semibold text-ink-500 placeholder:text-ink-500 outline-none border-b border-transparent focus:border-ink-500"
                 />
               </form>
+              <div className="relative" ref={collectionMenuRef}>
+                <button
+                  onClick={() => setCollectionMenuOpen(v => !v)}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-dashed border-ink-150 dark:border-ink-700 text-[11px] font-semibold text-ink-500 hover:border-ink-500 hover:text-ink-1000 dark:hover:text-paper-0 transition"
+                >
+                  <FolderPlus size={11} /> {addedToCollection ? `Added to ${addedToCollection}` : 'Add to collection'}
+                </button>
+                {collectionMenuOpen && (
+                  <div className="absolute left-0 top-7 w-48 bg-paper-0 dark:bg-ink-900 border border-ink-150 dark:border-ink-700 rounded-xl shadow-lg py-1.5 z-modal">
+                    {collectionOptions.length === 0 ? (
+                      <p className="px-3 py-2 text-xs text-ink-500">No collections yet — create one from the Library page.</p>
+                    ) : (
+                      collectionOptions.map(c => (
+                        <button
+                          key={c.id}
+                          onClick={() => addToCollection(c.id, c.name)}
+                          className="block w-full text-left px-3 py-1.5 text-xs font-semibold text-ink-700 dark:text-ink-150 hover:bg-ink-075 dark:hover:bg-ink-700 truncate"
+                        >
+                          {c.name}
+                        </button>
+                      ))
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>

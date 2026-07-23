@@ -51,6 +51,27 @@ const (
 	`
 	DocShareExisting  = `SELECT token FROM document_shares WHERE doc_id = $1 ORDER BY created_at LIMIT 1;`
 	DocShareInsert    = `INSERT INTO document_shares (token, doc_id) VALUES ($1, $2);`
+
+	// Manual document-to-document links (PE audit item 1a). doc_id_a/doc_id_b
+	// are always canonically ordered by the caller before these run, so a
+	// link is exactly one row regardless of which document it was created
+	// from.
+	DocLinkInsert = `
+		INSERT INTO document_links (id, org_id, doc_id_a, doc_id_b, created_by)
+		VALUES ($1, $2, $3, $4, $5)
+		ON CONFLICT (org_id, doc_id_a, doc_id_b) DO NOTHING;
+	`
+	DocLinkDelete = `
+		DELETE FROM document_links WHERE org_id = $1 AND doc_id_a = $2 AND doc_id_b = $3;
+	`
+	// DocLinkedIDs returns the id of whichever side of the pair isn't docID —
+	// CASE picks the other column regardless of which side docID landed on
+	// when the pair was canonically ordered.
+	DocLinkedIDs = `
+		SELECT CASE WHEN doc_id_a = $1 THEN doc_id_b ELSE doc_id_a END AS other_id
+		FROM document_links
+		WHERE org_id = $2 AND (doc_id_a = $1 OR doc_id_b = $1);
+	`
 	DocGetBySourceURL = `
 		SELECT id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at, deleted_at, source_url, capture_metadata, thumbnail_url, tags
 		FROM documents

@@ -12,6 +12,7 @@ import (
 	"company-brain/api/internal/domain/repositories"
 	"company-brain/api/internal/infrastructure/database/postgres/sql"
 	appErrors "company-brain/api/internal/shared/errors"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -231,6 +232,54 @@ func (r *DocumentRepositoryImpl) GetByShareToken(ctx context.Context, token stri
 		return nil, fmt.Errorf("query shared document failed: %w", err)
 	}
 	return &doc, nil
+}
+
+// canonicalPair orders two ids consistently so a link is always stored as
+// exactly one row regardless of which document the caller started from.
+func canonicalPair(a, b string) (string, string) {
+	if a <= b {
+		return a, b
+	}
+	return b, a
+}
+
+// CreateLink adds a manual link between two documents — idempotent, so
+// linking the same pair twice is a no-op rather than a constraint error.
+func (r *DocumentRepositoryImpl) CreateLink(ctx context.Context, orgID, createdBy, idA, idB string) error {
+	a, b := canonicalPair(idA, idB)
+	_, err := r.client.Pool.Exec(ctx, sql.DocLinkInsert, uuid.New().String(), orgID, a, b, createdBy)
+	if err != nil {
+		return fmt.Errorf("could not create document link: %w", err)
+	}
+	return nil
+}
+
+// DeleteLink removes a manual link between two documents, in either order.
+func (r *DocumentRepositoryImpl) DeleteLink(ctx context.Context, orgID, idA, idB string) error {
+	a, b := canonicalPair(idA, idB)
+	if _, err := r.client.Pool.Exec(ctx, sql.DocLinkDelete, orgID, a, b); err != nil {
+		return fmt.Errorf("could not delete document link: %w", err)
+	}
+	return nil
+}
+
+// LinkedDocumentIDs returns the ids of every document manually linked to docID.
+func (r *DocumentRepositoryImpl) LinkedDocumentIDs(ctx context.Context, orgID, docID string) ([]string, error) {
+	rows, err := r.client.Pool.Query(ctx, sql.DocLinkedIDs, docID, orgID)
+	if err != nil {
+		return nil, fmt.Errorf("could not list linked documents: %w", err)
+	}
+	defer rows.Close()
+
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
 }
 
 func randomShareToken() (string, error) {

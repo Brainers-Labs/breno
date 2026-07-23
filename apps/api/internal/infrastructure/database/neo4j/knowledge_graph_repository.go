@@ -186,3 +186,69 @@ func (r *KnowledgeGraphRepositoryImpl) CreateRelationshipFromExtraction(ctx cont
 	}
 	return nil
 }
+
+// CreateDocumentLink adds a manual (:Document)-[:LINKED_TO]->(:Document) edge,
+// matched by the id property both Document nodes already carry (set in
+// CreateDocumentNode) — MERGE so linking twice is a no-op, not a duplicate edge.
+func (r *KnowledgeGraphRepositoryImpl) CreateDocumentLink(ctx context.Context, docIDA, docIDB string) error {
+	session := r.client.Driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeWrite})
+	defer session.Close(ctx)
+
+	_, err := session.ExecuteWrite(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
+		return tx.Run(ctx, `
+			MATCH (a:Document {id: $doc_id_a})
+			MATCH (b:Document {id: $doc_id_b})
+			MERGE (a)-[:LINKED_TO]->(b)
+		`, map[string]interface{}{"doc_id_a": docIDA, "doc_id_b": docIDB})
+	})
+	if err != nil {
+		return fmt.Errorf("neo4j: failed to create document link: %w", err)
+	}
+	return nil
+}
+
+// DeleteDocumentLink removes a LINKED_TO edge in either direction — the link
+// is undirected in meaning, so either side can unlink it.
+func (r *KnowledgeGraphRepositoryImpl) DeleteDocumentLink(ctx context.Context, docIDA, docIDB string) error {
+	session := r.client.Driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeWrite})
+	defer session.Close(ctx)
+
+	_, err := session.ExecuteWrite(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
+		return tx.Run(ctx, `
+			MATCH (a:Document {id: $doc_id_a})-[r:LINKED_TO]-(b:Document {id: $doc_id_b})
+			DELETE r
+		`, map[string]interface{}{"doc_id_a": docIDA, "doc_id_b": docIDB})
+	})
+	if err != nil {
+		return fmt.Errorf("neo4j: failed to delete document link: %w", err)
+	}
+	return nil
+}
+
+// LinkedDocuments returns the ids of every document manually linked to docID,
+// regardless of which side of the edge it was created from.
+func (r *KnowledgeGraphRepositoryImpl) LinkedDocuments(ctx context.Context, docID string) ([]string, error) {
+	session := r.client.Driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeRead})
+	defer session.Close(ctx)
+
+	res, err := session.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
+		result, err := tx.Run(ctx, `
+			MATCH (d:Document {id: $doc_id})-[:LINKED_TO]-(other:Document)
+			RETURN DISTINCT other.id AS id
+		`, map[string]interface{}{"doc_id": docID})
+		if err != nil {
+			return nil, err
+		}
+		var ids []string
+		for result.Next(ctx) {
+			if id, ok := result.Record().Get("id"); ok {
+				ids = append(ids, id.(string))
+			}
+		}
+		return ids, result.Err()
+	})
+	if err != nil {
+		return nil, fmt.Errorf("neo4j: failed to list linked documents: %w", err)
+	}
+	return res.([]string), nil
+}
