@@ -354,6 +354,20 @@ paths:
                     type: array
                     items: { $ref: "#/components/schemas/Document" }
                   meta: { $ref: "#/components/schemas/PageMeta" }
+  /documents/bulk-action:
+    post:
+      tags: [documents]
+      summary: "Bulk AI action: summarize, tag, or connect up to 100 documents at once"
+      description: >-
+        "summarize" and "connect" both re-queue the same full processing job
+        (the pipeline extracts entities/relationships and writes the summary
+        together, in one pass); "tag" re-tags from the document's existing
+        summary without a full re-process, replacing any existing tags.
+        Partial success, not all-or-nothing - each id gets its own
+        queued/rejected result.
+      responses:
+        "200": { description: Per-document queued/rejected results }
+        "400": { description: "Invalid action, empty ids, or over the 100-item cap" }
   /documents/upload:
     post:
       tags: [documents]

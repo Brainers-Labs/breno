@@ -104,6 +104,51 @@ export default function CardsPage() {
     await fetch(`/api/collections/${activeCollection}/documents/${docId}`, { method: 'DELETE' });
   };
 
+  // Bulk AI actions (item 10): summarize/tag/connect up to MAX_BULK_SELECT
+  // items at once, mirroring the backend's own 100-item cap
+  // (apps/api/internal/interfaces/http/processing_handler.go).
+  const MAX_BULK_SELECT = 100;
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [bulkRunning, setBulkRunning] = useState(false);
+  const [bulkMsg, setBulkMsg] = useState('');
+
+  const toggleSelected = (id: string) => {
+    setSelected(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else if (next.size < MAX_BULK_SELECT) {
+        next.add(id);
+      }
+      return next;
+    });
+  };
+  const clearSelection = () => setSelected(new Set());
+
+  const runBulkAction = async (action: 'summarize' | 'tag' | 'connect') => {
+    if (selected.size === 0 || bulkRunning) return;
+    setBulkRunning(true);
+    setBulkMsg('');
+    try {
+      const res = await fetch('/api/documents/bulk-action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids: Array.from(selected), action }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setBulkMsg(data.error?.message || 'Could not run that action.');
+        return;
+      }
+      const queued = Array.isArray(data.data) ? data.data.filter((r: { status: string }) => r.status === 'queued').length : 0;
+      setBulkMsg(`${queued} of ${selected.size} queued.`);
+      clearSelection();
+      setTimeout(load, 1500); // let queued jobs start before the next poll picks them up
+    } finally {
+      setBulkRunning(false);
+    }
+  };
+
   useEffect(() => {
     const storedView = localStorage.getItem(VIEW_KEY);
     if (storedView === 'grid' || storedView === 'list') setView(storedView);
@@ -321,6 +366,14 @@ export default function CardsPage() {
                       href={`/library/${card.id}`}
                       className="group flex items-center gap-4 rounded-xl border border-ink-150 dark:border-ink-700 bg-paper-0 dark:bg-ink-900 px-4 py-3 hover:border-ink-500 dark:hover:border-ink-500 transition"
                     >
+                      <input
+                        type="checkbox"
+                        checked={selected.has(card.id)}
+                        onClick={e => e.stopPropagation()}
+                        onChange={e => { e.stopPropagation(); toggleSelected(card.id); }}
+                        aria-label={`Select ${title}`}
+                        className="shrink-0 h-4 w-4 accent-ink-1000 dark:accent-paper-0"
+                      />
                       {card.thumbnail_url && (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
@@ -362,6 +415,14 @@ export default function CardsPage() {
                     href={`/library/${card.id}`}
                     className="group relative flex flex-col rounded-xl border border-ink-150 dark:border-ink-700 bg-paper-0 dark:bg-ink-900 overflow-hidden hover:border-ink-500 dark:hover:border-ink-500 transition"
                   >
+                    <input
+                      type="checkbox"
+                      checked={selected.has(card.id)}
+                      onClick={e => e.stopPropagation()}
+                      onChange={e => { e.stopPropagation(); toggleSelected(card.id); }}
+                      aria-label={`Select ${title}`}
+                      className="absolute top-2 left-2 z-10 h-4 w-4 accent-ink-1000 dark:accent-paper-0"
+                    />
                     {activeCollection && (
                       <button
                         onClick={e => { e.preventDefault(); e.stopPropagation(); removeFromActiveCollection(card.id); }}
@@ -431,6 +492,25 @@ export default function CardsPage() {
           </section>
         ))}
       </div>
+
+      {selected.size > 0 && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 flex items-center gap-3 px-4 py-2.5 rounded-xl bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 text-xs font-semibold shadow-xl z-modal">
+          <span>{selected.size} selected{selected.size >= MAX_BULK_SELECT ? ` (max ${MAX_BULK_SELECT})` : ''}</span>
+          <span className="h-4 w-px bg-paper-0/30 dark:bg-ink-1000/30" />
+          <button onClick={() => runBulkAction('summarize')} disabled={bulkRunning} className="hover:opacity-80 disabled:opacity-40 transition">Summarize</button>
+          <button onClick={() => runBulkAction('tag')} disabled={bulkRunning} className="hover:opacity-80 disabled:opacity-40 transition">Tag</button>
+          <button onClick={() => runBulkAction('connect')} disabled={bulkRunning} className="hover:opacity-80 disabled:opacity-40 transition">Connect</button>
+          <span className="h-4 w-px bg-paper-0/30 dark:bg-ink-1000/30" />
+          <button onClick={clearSelection} disabled={bulkRunning} aria-label="Clear selection" className="hover:opacity-80 disabled:opacity-40 transition">
+            {bulkRunning ? <Loader2 size={13} className="animate-spin" /> : <X size={13} />}
+          </button>
+        </div>
+      )}
+      {bulkMsg && (
+        <div className="fixed bottom-20 left-1/2 -translate-x-1/2 px-3.5 py-2 rounded-lg bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 text-xs font-semibold shadow-lg z-modal">
+          {bulkMsg}
+        </div>
+      )}
     </DashboardLayout>
   );
 }

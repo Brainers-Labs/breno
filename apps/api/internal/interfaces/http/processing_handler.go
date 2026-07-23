@@ -2,6 +2,8 @@ package http
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 
@@ -107,6 +109,113 @@ func (h *ProcessingHandler) TriggerProcessing(w http.ResponseWriter, r *http.Req
 		Status:     "processing",
 		Message:    "AI processing pipeline started",
 	}, nil)
+}
+
+// MaxBulkActionItems bounds one bulk-action request (PE audit item 10: "up
+// to 100 pieces of content at once").
+const MaxBulkActionItems = 100
+
+// BulkActionResult is the per-document outcome of a bulk action — accepted
+// or rejected, mirroring the bulk-capture pattern (partial success, not
+// all-or-nothing).
+type BulkActionResult struct {
+	DocumentID string `json:"document_id"`
+	Status     string `json:"status"` // "queued" | "rejected"
+	Error      string `json:"error,omitempty"`
+}
+
+// BulkAction handles POST /api/v1/documents/bulk-action
+// {ids: [...], action: "summarize" | "tag" | "connect"}.
+//
+// "summarize" and "connect" both re-queue the same full processing job:
+// chunking, entity/relationship extraction (the connections a document
+// shows), embeddings, and the summary all happen together in one pipeline
+// pass (ai_pipeline_service.go) — the pipeline has no separate "just the
+// connections" or "just the summary" stage to trigger independently, so
+// presenting them as two different mechanisms would be dishonest. "tag"
+// is the one genuinely separable action: AIPipelineService.RetagDocument
+// re-tags from the document's already-computed summary without a full
+// re-process, and — unlike the automatic pipeline's tagging — replaces
+// existing tags rather than skipping already-tagged documents, since this
+// is a deliberate user request.
+func (h *ProcessingHandler) BulkAction(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	orgID, ok := orgFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing tenant identity", nil)
+		return
+	}
+
+	var req struct {
+		IDs    []string `json:"ids"`
+		Action string   `json:"action"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_BODY", "unable to parse request JSON", nil)
+		return
+	}
+	if req.Action != "summarize" && req.Action != "tag" && req.Action != "connect" {
+		response.Error(w, http.StatusBadRequest, "INVALID_BODY", "action must be one of: summarize, tag, connect", nil)
+		return
+	}
+	if len(req.IDs) == 0 {
+		response.Error(w, http.StatusBadRequest, "INVALID_BODY", "ids is required", nil)
+		return
+	}
+	if len(req.IDs) > MaxBulkActionItems {
+		response.Error(w, http.StatusBadRequest, "INVALID_BODY", fmt.Sprintf("too many ids: %d exceeds the limit of %d", len(req.IDs), MaxBulkActionItems), nil)
+		return
+	}
+
+	bgCtx := context.WithoutCancel(r.Context())
+	results := make([]BulkActionResult, 0, len(req.IDs))
+	for _, id := range req.IDs {
+		docID := id
+
+		if req.Action == "tag" {
+			if _, err := h.docRepo.GetByIDForOrg(ctx, docID, orgID); err != nil {
+				results = append(results, BulkActionResult{DocumentID: docID, Status: "rejected", Error: "document not found"})
+				continue
+			}
+			go func() {
+				if err := h.pipeline.RetagDocument(bgCtx, orgID, docID); err != nil {
+					h.log.Warn("bulk tag failed", "doc_id", docID, "error", err)
+				}
+			}()
+			results = append(results, BulkActionResult{DocumentID: docID, Status: "queued"})
+			continue
+		}
+
+		// "summarize" / "connect": re-queue the full processing job, same
+		// reset-and-trigger logic as TriggerProcessing above.
+		job, err := h.jobRepo.GetByDocumentID(ctx, docID)
+		if err != nil || job.OrgID != orgID {
+			results = append(results, BulkActionResult{DocumentID: docID, Status: "rejected", Error: "no processing job found for document"})
+			continue
+		}
+		if job.Status != "queued" && job.Status != "failed" {
+			// Already mid-pipeline or done — not an error, just nothing new
+			// to queue; still reported as accepted so the caller doesn't
+			// treat "already processing" as a failure.
+			results = append(results, BulkActionResult{DocumentID: docID, Status: "queued"})
+			continue
+		}
+		if job.Status == "failed" {
+			if err := h.jobRepo.UpdateStatus(ctx, job.ID, "queued", ""); err != nil {
+				results = append(results, BulkActionResult{DocumentID: docID, Status: "rejected", Error: "failed to reset job"})
+				continue
+			}
+		}
+		jobID := job.ID
+		go func() {
+			if err := h.pipeline.ProcessJob(bgCtx, jobID); err != nil {
+				h.log.Error("bulk action: processing failed", "job_id", jobID, "error", err)
+			}
+		}()
+		results = append(results, BulkActionResult{DocumentID: docID, Status: "queued"})
+	}
+
+	response.JSON(w, http.StatusOK, results, nil)
 }
 
 // GetProcessingStatus handles GET /api/v1/processing/status/{jobId}

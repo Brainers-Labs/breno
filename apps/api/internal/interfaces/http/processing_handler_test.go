@@ -1,7 +1,9 @@
 package http
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -256,5 +258,93 @@ func TestProcessingHandler_TriggerProcessing_CrossTenantIs404(t *testing.T) {
 
 	if rec.Code != http.StatusNotFound {
 		t.Errorf("expected 404 (and no reprocessing triggered) for another org's document, got %d", rec.Code)
+	}
+}
+
+func TestBulkAction_RequiresIdentity(t *testing.T) {
+	h := NewProcessingHandler(nil, &fakeDocRepoForProcessing{docs: map[string]*entities.Document{}}, &fakeJobRepoForProcessing{}, nil, nil, &fakeAnalysisRepoForProcessing{}, nil)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/documents/bulk-action", strings.NewReader(`{"ids":["doc-1"],"action":"tag"}`))
+	rec := httptest.NewRecorder()
+	h.BulkAction(rec, req)
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("status = %d, want 401 without an authenticated identity", rec.Code)
+	}
+}
+
+func TestBulkAction_RejectsInvalidAction(t *testing.T) {
+	h := NewProcessingHandler(nil, &fakeDocRepoForProcessing{docs: map[string]*entities.Document{}}, &fakeJobRepoForProcessing{}, nil, nil, &fakeAnalysisRepoForProcessing{}, nil)
+
+	req := withIdentity(httptest.NewRequest(http.MethodPost, "/api/v1/documents/bulk-action", strings.NewReader(`{"ids":["doc-1"],"action":"delete"}`)), uuid.New())
+	rec := httptest.NewRecorder()
+	h.BulkAction(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("status = %d, want 400 for an action outside summarize/tag/connect", rec.Code)
+	}
+}
+
+func TestBulkAction_RejectsEmptyIDs(t *testing.T) {
+	h := NewProcessingHandler(nil, &fakeDocRepoForProcessing{docs: map[string]*entities.Document{}}, &fakeJobRepoForProcessing{}, nil, nil, &fakeAnalysisRepoForProcessing{}, nil)
+
+	req := withIdentity(httptest.NewRequest(http.MethodPost, "/api/v1/documents/bulk-action", strings.NewReader(`{"ids":[],"action":"tag"}`)), uuid.New())
+	rec := httptest.NewRecorder()
+	h.BulkAction(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("status = %d, want 400 for an empty ids list", rec.Code)
+	}
+}
+
+func TestBulkAction_RejectsOverTheCap(t *testing.T) {
+	h := NewProcessingHandler(nil, &fakeDocRepoForProcessing{docs: map[string]*entities.Document{}}, &fakeJobRepoForProcessing{}, nil, nil, &fakeAnalysisRepoForProcessing{}, nil)
+
+	ids := make([]string, MaxBulkActionItems+1)
+	for i := range ids {
+		ids[i] = uuid.New().String()
+	}
+	body, _ := json.Marshal(map[string]interface{}{"ids": ids, "action": "tag"})
+	req := withIdentity(httptest.NewRequest(http.MethodPost, "/api/v1/documents/bulk-action", bytes.NewReader(body)), uuid.New())
+	rec := httptest.NewRecorder()
+	h.BulkAction(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("status = %d, want 400 for a batch over %d", rec.Code, MaxBulkActionItems)
+	}
+}
+
+func TestBulkAction_TagRejectsUnknownDocumentPerItem(t *testing.T) {
+	h := NewProcessingHandler(nil, &fakeDocRepoForProcessing{docs: map[string]*entities.Document{}}, &fakeJobRepoForProcessing{}, nil, nil, &fakeAnalysisRepoForProcessing{}, nil)
+
+	req := withIdentity(httptest.NewRequest(http.MethodPost, "/api/v1/documents/bulk-action", strings.NewReader(`{"ids":["missing-doc"],"action":"tag"}`)), uuid.New())
+	rec := httptest.NewRecorder()
+	h.BulkAction(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 (per-item rejection, not a request-level failure)", rec.Code)
+	}
+	var envelope struct {
+		Data []BulkActionResult `json:"data"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &envelope)
+	if len(envelope.Data) != 1 || envelope.Data[0].Status != "rejected" {
+		t.Errorf("results = %+v, want exactly one rejected item for an unknown document", envelope.Data)
+	}
+}
+
+func TestBulkAction_SummarizeRejectsDocumentWithNoJob(t *testing.T) {
+	h := NewProcessingHandler(nil, &fakeDocRepoForProcessing{docs: map[string]*entities.Document{}}, &fakeJobRepoForProcessing{}, nil, nil, &fakeAnalysisRepoForProcessing{}, nil)
+
+	req := withIdentity(httptest.NewRequest(http.MethodPost, "/api/v1/documents/bulk-action", strings.NewReader(`{"ids":["missing-doc"],"action":"summarize"}`)), uuid.New())
+	rec := httptest.NewRecorder()
+	h.BulkAction(rec, req)
+
+	var envelope struct {
+		Data []BulkActionResult `json:"data"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &envelope)
+	if len(envelope.Data) != 1 || envelope.Data[0].Status != "rejected" {
+		t.Errorf("results = %+v, want exactly one rejected item when no processing job exists", envelope.Data)
 	}
 }

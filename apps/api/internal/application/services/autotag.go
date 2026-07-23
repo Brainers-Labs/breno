@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 
 	"company-brain/api/internal/ai/prompts"
@@ -26,11 +27,40 @@ func (s *AIPipelineService) autoTagDocument(ctx context.Context, orgID, docID st
 	if len(existingTags) > 0 {
 		return
 	}
+	if err := s.generateAndPersistTags(ctx, orgID, docID, title, brief, normalizedText); err != nil {
+		s.log.Warn("auto-tag failed — document stays untagged", "doc_id", docID, "error", err)
+	}
+}
+
+// RetagDocument re-runs tagging for a document regardless of its existing
+// tags — the bulk "Tag" action (PE audit item 10). Unlike the automatic
+// pipeline's autoTagDocument, this is a deliberate user request to replace
+// whatever tags exist, so it skips the "leave already-tagged docs alone"
+// guard. Reads the document's title and already-computed brief (no re-
+// extraction needed) rather than requiring a full re-process.
+func (s *AIPipelineService) RetagDocument(ctx context.Context, orgID, docID string) error {
+	doc, err := s.docRepo.GetByIDForOrg(ctx, docID, orgID)
+	if err != nil {
+		return fmt.Errorf("document not found: %w", err)
+	}
+	brief := ""
+	if s.analysisRepo != nil {
+		if analysis, err := s.analysisRepo.GetByDocument(ctx, docID); err == nil {
+			brief = analysis.Summary
+		}
+	}
+	return s.generateAndPersistTags(ctx, orgID, docID, doc.Title, brief, "")
+}
+
+// generateAndPersistTags is the shared core of automatic and manual tagging:
+// build the prompt, call the model, parse and persist. brief is preferred
+// input; normalizedText is only used as a fallback when there's no brief yet
+// (the automatic pipeline path, mid-processing).
+func (s *AIPipelineService) generateAndPersistTags(ctx context.Context, orgID, docID, title, brief, normalizedText string) error {
 	if orgID == "" {
 		// UpdateTags is org-scoped by design; without a tenant this write
 		// cannot be made safely.
-		s.log.Warn("auto-tag skipped: job has no org id", "doc_id", docID)
-		return
+		return fmt.Errorf("no org id for document %s", docID)
 	}
 
 	input := strings.TrimSpace(brief)
@@ -41,7 +71,7 @@ func (s *AIPipelineService) autoTagDocument(ctx context.Context, orgID, docID st
 		}
 	}
 	if input == "" {
-		return
+		return fmt.Errorf("no summary or text available to tag from")
 	}
 
 	p := prompts.BuildTagsPrompt(title, input)
@@ -51,21 +81,19 @@ func (s *AIPipelineService) autoTagDocument(ctx context.Context, orgID, docID st
 		JSONMode:     true,
 	})
 	if err != nil {
-		s.log.Warn("auto-tag failed — document stays untagged", "doc_id", docID, "error", err)
-		return
+		return fmt.Errorf("tag generation failed: %w", err)
 	}
 
 	tags := parseTagsReply(resp.Content)
 	if len(tags) == 0 {
-		s.log.Warn("auto-tag produced no usable tags", "doc_id", docID, "reply_len", len(resp.Content))
-		return
+		return fmt.Errorf("model produced no usable tags")
 	}
 
 	if err := s.docRepo.UpdateTags(ctx, docID, orgID, tags); err != nil {
-		s.log.Warn("auto-tag: failed to persist tags", "doc_id", docID, "error", err)
-		return
+		return fmt.Errorf("failed to persist tags: %w", err)
 	}
-	s.log.Info("document auto-tagged", "doc_id", docID, "tags", tags)
+	s.log.Info("document tagged", "doc_id", docID, "tags", tags)
+	return nil
 }
 
 // parseTagsReply extracts and normalizes the tag list from the model's JSON

@@ -1054,6 +1054,8 @@ func Run() {
 				r.Get("/", documentHandler.ListDocuments)
 				// Registered before /{id} so "cards" is not read as a document id.
 				r.Get("/cards", documentHandler.ListCards)
+				// Bulk AI actions (PE audit item 10): summarize/tag/connect up to 100 items at once.
+				r.Post("/bulk-action", processingHandler.BulkAction)
 				r.Get("/{id}", documentHandler.GetDocument)
 				r.Get("/{id}/text", documentHandler.GetText)
 				// Block editor (Phase 2): load/save for note-like documents only.
