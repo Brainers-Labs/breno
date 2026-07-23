@@ -387,6 +387,7 @@ func Run() {
 	documentHandler.SetEvidenceRepo(repos.EvRepo)
 	documentHandler.SetEntityRepo(repos.AIEntityRepo)
 	documentHandler.SetPublicBaseURL(frontendURL)
+	documentHandler.SetModelProvider(modelProvider)
 	spacesHandler := dochttp.NewSpacesHandler(spacesSvc)
 
 	// Knowledge pruning (P8): daily sweep + on-demand admin endpoint.
@@ -1012,6 +1013,9 @@ func Run() {
 				// Block editor (Phase 2): load/save for note-like documents only.
 				r.Get("/{id}/content", documentHandler.GetContent)
 				r.Patch("/{id}/content", documentHandler.UpdateContent)
+				// "Write with Arvix": AI-drafted, formatted content inserted at the
+				// cursor in the note editor.
+				r.Post("/{id}/write-assist", documentHandler.WriteAssist)
 				r.Patch("/{id}/tags", documentHandler.UpdateTags)
 				r.Get("/{id}/status", documentHandler.GetDocumentStatus)
 				r.Get("/{id}/analysis", processingHandler.GetDocumentAnalysis)

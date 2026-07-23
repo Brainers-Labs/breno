@@ -5,7 +5,7 @@ import { useCreateBlockNote } from '@blocknote/react';
 import { BlockNoteView } from '@blocknote/mantine';
 import type { BlockNoteEditor, PartialBlock } from '@blocknote/core';
 import '@blocknote/mantine/style.css';
-import { Check, Copy, Heading1, Heading2, List, ListOrdered, ListTodo, Loader2 } from 'lucide-react';
+import { ArrowUp, Check, Copy, Heading1, Heading2, List, ListOrdered, ListTodo, Loader2, Sparkles, X } from 'lucide-react';
 import { useTheme } from '@/components/providers/theme-provider';
 
 // Quick-insert buttons for the common blocks — BlockNote's own formatting
@@ -24,6 +24,18 @@ function insertQuickBlock(editor: BlockNoteEditor, block: PartialBlock) {
   const cursor = editor.getTextCursorPosition();
   const [inserted] = editor.insertBlocks([block], cursor.block, 'after');
   editor.setTextCursorPosition(inserted.id, 'end');
+  editor.focus();
+}
+
+// Inserts a whole Markdown-parsed batch (headings, lists, checklists — real
+// blocks, not one flat paragraph) at the cursor, same anchor logic as
+// insertQuickBlock but for an arbitrary number of generated blocks at once.
+function insertGeneratedBlocks(editor: BlockNoteEditor, blocks: PartialBlock[]) {
+  if (blocks.length === 0) return;
+  const cursor = editor.getTextCursorPosition();
+  const inserted = editor.insertBlocks(blocks, cursor.block, 'after');
+  const last = inserted[inserted.length - 1];
+  if (last) editor.setTextCursorPosition(last.id, 'end');
   editor.focus();
 }
 
@@ -179,6 +191,49 @@ function NoteEditorReady({
     });
   };
 
+  // "Write with Arvix": a one-line instruction goes to the AI writing
+  // assistant scoped to this note (apps/api DocumentHandler.WriteAssist),
+  // which drafts Markdown grounded in whatever the note already says. The
+  // response is parsed with the editor's own Markdown parser — the same one
+  // used for the legacy plain-text fallback above — so headings/lists/
+  // checklists land as real blocks instead of one flat paragraph.
+  const [writeOpen, setWriteOpen] = useState(false);
+  const [writePrompt, setWritePrompt] = useState('');
+  const [writeBusy, setWriteBusy] = useState(false);
+  const [writeError, setWriteError] = useState('');
+  const writeInputRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (writeOpen) writeInputRef.current?.focus();
+  }, [writeOpen]);
+
+  const submitWrite = async () => {
+    const instruction = writePrompt.trim();
+    if (!instruction || writeBusy) return;
+    setWriteBusy(true);
+    setWriteError('');
+    try {
+      const res = await fetch(`/api/documents/${docId}/write-assist`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ instruction }),
+      });
+      const data = await res.json();
+      if (!res.ok || data.success === false || !data.content) {
+        setWriteError(data.error?.message || 'Could not generate that — try again.');
+        return;
+      }
+      const blocks = editor.tryParseMarkdownToBlocks(data.content);
+      insertGeneratedBlocks(editor, blocks);
+      setWritePrompt('');
+      setWriteOpen(false);
+    } catch {
+      setWriteError('Network error. Please try again.');
+    } finally {
+      setWriteBusy(false);
+    }
+  };
+
   return (
     <div className="rounded-xl border border-ink-150 dark:border-ink-700 bg-paper-0 dark:bg-ink-900 overflow-hidden">
       <div className="flex items-center justify-between px-4 py-2 border-b border-ink-075 dark:border-ink-700 h-8">
@@ -204,7 +259,60 @@ function NoteEditorReady({
             <Icon size={14} />
           </button>
         ))}
+        <span className="mx-1 h-4 w-px bg-ink-150 dark:bg-ink-700" />
+        <button
+          onClick={() => setWriteOpen((v) => !v)}
+          aria-pressed={writeOpen}
+          className={`flex items-center gap-1.5 h-7 px-2.5 rounded-md text-xs font-semibold transition ${
+            writeOpen
+              ? 'bg-violet/10 text-violet'
+              : 'text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 hover:text-ink-1000 dark:hover:text-paper-0'
+          }`}
+        >
+          <Sparkles size={13} /> Write with Arvix
+        </button>
       </div>
+
+      {writeOpen && (
+        <div className="px-3 py-2.5 border-b border-ink-075 dark:border-ink-700 bg-violet/5">
+          <div className="flex items-start gap-2">
+            <textarea
+              ref={writeInputRef}
+              value={writePrompt}
+              onChange={(e) => setWritePrompt(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  submitWrite();
+                } else if (e.key === 'Escape') {
+                  setWriteOpen(false);
+                }
+              }}
+              placeholder="Ask Arvix to write something — e.g. “outline the key risks as a checklist”"
+              rows={1}
+              disabled={writeBusy}
+              className="flex-1 resize-none bg-transparent text-sm leading-relaxed text-ink-1000 dark:text-paper-0 placeholder:text-ink-500 focus:outline-none disabled:opacity-60"
+            />
+            <button
+              onClick={submitWrite}
+              disabled={writeBusy || !writePrompt.trim()}
+              aria-label="Generate"
+              className="h-7 w-7 shrink-0 flex items-center justify-center rounded-md bg-violet text-white disabled:opacity-40 transition"
+            >
+              {writeBusy ? <Loader2 size={13} className="animate-spin" /> : <ArrowUp size={13} />}
+            </button>
+            <button
+              onClick={() => { setWriteOpen(false); setWriteError(''); }}
+              aria-label="Close"
+              className="h-7 w-7 shrink-0 flex items-center justify-center rounded-md text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 transition"
+            >
+              <X size={13} />
+            </button>
+          </div>
+          {writeError && <p className="mt-1.5 text-xs text-error">{writeError}</p>}
+        </div>
+      )}
+
       <div className="p-2">
         <BlockNoteView editor={editor} theme={theme === 'dark' ? darkTheme : lightTheme} />
       </div>

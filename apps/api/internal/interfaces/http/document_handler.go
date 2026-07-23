@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"company-brain/api/internal/ai/prompts"
+	aiProviders "company-brain/api/internal/ai/providers"
 	"company-brain/api/internal/application/dto"
 	"company-brain/api/internal/application/services"
 	"company-brain/api/internal/application/sources"
@@ -44,15 +46,16 @@ func contentEditable(doc *entities.Document) bool {
 }
 
 type DocumentHandler struct {
-	ingestionSvc *services.DocumentIngestionService
-	docRepo      repositories.DocumentRepository
-	jobRepo      repositories.ProcessingJobRepository
-	analysisRepo repositories.AIAnalysisResultRepository // optional — card summaries
-	evidenceRepo repositories.EvidenceRepository         // optional — the Reader tab's full text
-	entityRepo   repositories.AIEntityRepository         // optional — the Library card list's connection-count sort
-	spaces       *spaces.Service                         // optional — ADR-010 space visibility on reads
-	meterSvc     *metering.Service
-	log          *slog.Logger
+	ingestionSvc  *services.DocumentIngestionService
+	docRepo       repositories.DocumentRepository
+	jobRepo       repositories.ProcessingJobRepository
+	analysisRepo  repositories.AIAnalysisResultRepository // optional — card summaries
+	evidenceRepo  repositories.EvidenceRepository         // optional — the Reader tab's full text
+	entityRepo    repositories.AIEntityRepository         // optional — the Library card list's connection-count sort
+	spaces        *spaces.Service                         // optional — ADR-010 space visibility on reads
+	modelProvider aiProviders.ModelProvider               // optional — "Write with Arvix" note assist
+	meterSvc      *metering.Service
+	log           *slog.Logger
 	// publicBaseURL prefixes a share token into a full URL — same pattern as
 	// QuizHandler's, empty is fine (the frontend already knows its own origin).
 	publicBaseURL string
@@ -80,6 +83,13 @@ func (h *DocumentHandler) SetEntityRepo(r repositories.AIEntityRepository) {
 // SetEvidenceRepo supplies the extracted text the Reader tab renders.
 func (h *DocumentHandler) SetEvidenceRepo(r repositories.EvidenceRepository) {
 	h.evidenceRepo = r
+}
+
+// SetModelProvider enables "Write with Arvix" in the note editor. Without it,
+// WriteAssist degrades to a 503 rather than the whole handler failing to
+// construct.
+func (h *DocumentHandler) SetModelProvider(p aiProviders.ModelProvider) {
+	h.modelProvider = p
 }
 
 func NewDocumentHandler(
@@ -347,6 +357,81 @@ func (h *DocumentHandler) UpdateContent(w http.ResponseWriter, r *http.Request) 
 	}
 
 	response.JSON(w, http.StatusOK, map[string]interface{}{"id": id, "updated_at": time.Now()}, nil)
+}
+
+// maxWriteAssistInstruction bounds the one-line instruction "Write with
+// Arvix" sends — this is a quick note-writing nudge, not a chat turn, so an
+// unbounded prompt isn't a use case worth paying the token cost for.
+const maxWriteAssistInstruction = 500
+
+// WriteAssist handles POST /api/v1/documents/{id}/write-assist — "Write with
+// Arvix" in the note editor. Takes a one-line instruction, generates
+// Markdown grounded in whatever the note already contains, and returns it as
+// plain markdown for the frontend to parse into real BlockNote blocks
+// (headings/lists/checklists) via tryParseMarkdownToBlocks, rather than a
+// flat paragraph of text.
+func (h *DocumentHandler) WriteAssist(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	id := chi.URLParam(r, "id")
+
+	orgID, ok := orgFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing tenant identity", nil)
+		return
+	}
+
+	doc, err := h.docRepo.GetByIDForOrg(ctx, id, orgID)
+	if err != nil {
+		response.Error(w, http.StatusNotFound, "NOT_FOUND", "document not found", nil)
+		return
+	}
+	if !contentEditable(doc) {
+		response.Error(w, http.StatusForbidden, "NOT_EDITABLE", "this item's content is not editable", nil)
+		return
+	}
+
+	var req struct {
+		Instruction string `json:"instruction"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_BODY", "unable to parse request JSON", nil)
+		return
+	}
+	instruction := strings.TrimSpace(req.Instruction)
+	if instruction == "" {
+		response.Error(w, http.StatusBadRequest, "INVALID_BODY", "instruction is required", nil)
+		return
+	}
+	if len(instruction) > maxWriteAssistInstruction {
+		instruction = instruction[:maxWriteAssistInstruction]
+	}
+
+	if h.modelProvider == nil {
+		response.Error(w, http.StatusServiceUnavailable, "UNAVAILABLE", "the writing assistant is not configured", nil)
+		return
+	}
+
+	var existing string
+	if h.evidenceRepo != nil {
+		if plainText, _, cerr := h.evidenceRepo.GetContentByDocument(ctx, id); cerr == nil {
+			existing = plainText
+		}
+	}
+
+	p := prompts.BuildNoteWriterPrompt(instruction, existing)
+	resp, err := h.modelProvider.Generate(ctx, aiProviders.GenerateRequest{
+		SystemPrompt: p.System,
+		UserPrompt:   p.User,
+		MaxTokens:    1200,
+		Temperature:  0.6,
+	})
+	if err != nil {
+		h.log.Error("write-assist generation failed", "doc_id", id, "error", err)
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "could not generate content", nil)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, map[string]interface{}{"content": resp.Content}, nil)
 }
 
 // UpdateTags handles PATCH /api/v1/documents/{id}/tags.
