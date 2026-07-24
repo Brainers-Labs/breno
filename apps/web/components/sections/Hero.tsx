@@ -5,6 +5,7 @@ import { ArrowRight, ArrowUpRight, BarChart3 } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
 import dynamic from "next/dynamic";
 import { useIsMobile } from "@/hooks/use-is-mobile";
+import { MobileFeatureCard } from "@/components/ui/MobileFeatureCard";
 
 // SceneCanvas itself already refuses to mount WebGL on mobile/coarse-pointer
 // devices — but a plain `dynamic(() => import(...))` still fetches, parses,
@@ -199,7 +200,6 @@ export function Hero() {
   // device, so the heavy one is never mounted at all on mobile.
   const [resolved, setResolved] = useState(false);
   useEffect(() => setResolved(true), []);
-  const showSphere = resolved && !isMobile;
   const { scrollY } = useScroll();
 
   // Scroll transforms for parallax depth
@@ -356,17 +356,32 @@ export function Hero() {
         >
           <div className="absolute inset-[6%] rounded-full bg-[radial-gradient(circle,rgba(61,123,255,0.16),rgba(21,30,71,0.14)_45%,transparent_65%)]" />
           <div className="relative w-[280px] h-[280px] sm:w-[360px] sm:h-[360px] lg:w-full lg:h-full lg:max-w-none mx-auto">
-            {showSphere ? <KnowledgeSphere /> : <SphereFallback />}
-            {/* Stat card — hidden on mobile, visible from sm up */}
-            <StatCard
-              icon={<BarChart3 size={16} />}
-              tag="Modeled impact"
-              value="-75%"
-              label="Less time hunting for what you already know."
-              className="absolute z-20 pointer-events-auto right-[5%] bottom-[19%] hidden sm:flex"
-              delay={2.7}
-              scrollTransform={card2Y}
-            />
+            {!resolved && <SphereFallback />}
+            {resolved && (isMobile ? (
+              <div className="pointer-events-auto flex h-full w-full items-center justify-center">
+                <MobileFeatureCard
+                  icon={BarChart3}
+                  eyebrow="Modeled impact"
+                  headline="-75%"
+                  body="Less time hunting for what you already know."
+                  gradient="from-violet/30 via-electric/20 to-transparent"
+                  className="w-full max-w-xs"
+                />
+              </div>
+            ) : (
+              <>
+                <KnowledgeSphere />
+                <StatCard
+                  icon={<BarChart3 size={16} />}
+                  tag="Modeled impact"
+                  value="-75%"
+                  label="Less time hunting for what you already know."
+                  className="absolute z-20 pointer-events-auto right-[5%] bottom-[19%] hidden sm:flex"
+                  delay={2.7}
+                  scrollTransform={card2Y}
+                />
+              </>
+            ))}
           </div>
         </motion.div>
       </div>

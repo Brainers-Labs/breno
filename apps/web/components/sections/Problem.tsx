@@ -4,8 +4,9 @@ import { useRef, useState, useEffect } from "react";
 import Image from "next/image";
 import dynamic from "next/dynamic";
 import { motion, useScroll, useTransform } from "framer-motion";
-import { GitMerge, Database, Search, RefreshCw, Shield, Plus } from "lucide-react";
+import { GitMerge, Database, Search, RefreshCw, Shield, Plus, Network } from "lucide-react";
 import { useIsMobile } from "@/hooks/use-is-mobile";
+import { MobileFeatureCard } from "@/components/ui/MobileFeatureCard";
 
 // Dynamically imported (not a static import) so mobile never downloads this
 // component's code at all — it runs a 250-particle canvas physics sim plus
@@ -174,7 +175,6 @@ export function Problem() {
   // width). Delay until resolved so the heavy branch is never mounted.
   const [resolved, setResolved] = useState(false);
   useEffect(() => setResolved(true), []);
-  const showNetwork = resolved && !isMobile;
   const { scrollY } = useScroll();
   const [openIndex, setOpenIndex] = useState<number>(0);
 
@@ -255,7 +255,21 @@ export function Problem() {
             transition={{ duration: 0.8, ease: EASE }}
             className="relative h-[420px] lg:h-[520px]"
           >
-            {showNetwork ? <LivingKnowledgeNetwork /> : <NetworkFallback />}
+            {!resolved && <NetworkFallback />}
+            {resolved && (isMobile ? (
+              <div className="flex h-full w-full items-center justify-center">
+                <MobileFeatureCard
+                  icon={Network}
+                  eyebrow="Everything connected"
+                  headline="One living graph"
+                  body="Every document, chat, and decision — mapped automatically into a single connected graph instead of scattered across apps."
+                  gradient="from-electric/25 via-violet/15 to-transparent"
+                  className="w-full max-w-sm"
+                />
+              </div>
+            ) : (
+              <LivingKnowledgeNetwork />
+            ))}
           </motion.div>
 
           <motion.div

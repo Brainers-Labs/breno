@@ -159,6 +159,17 @@ export function UpdatedFooter() {
           </div>
         </div>
       </div>
+
+      {/* Arvix watermark — bold oversized wordmark on a gradient backdrop,
+          same on mobile and desktop (unlike the 3D-scene fallbacks above,
+          this isn't a device-cost concern, just a static brand close). */}
+      <div className="relative overflow-hidden border-t border-edge bg-gradient-to-b from-transparent via-violet/[0.06] to-electric/[0.08]">
+        <div className="flex items-center justify-center py-8 sm:py-12">
+          <span className="select-none whitespace-nowrap bg-gradient-to-r from-violet via-electric to-neon bg-clip-text text-[18vw] sm:text-[7rem] lg:text-[9rem] font-black leading-none tracking-tighter text-transparent">
+            ARVIX
+          </span>
+        </div>
+      </div>
     </footer>
   );
 }

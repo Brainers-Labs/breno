@@ -370,43 +370,31 @@ function AccordionPanel({
   );
 }
 
-// ─── Mobile Connectivity Visual ──────────────────────────────────
+// ─── Mobile Connectivity Cards ────────────────────────────────────
+// Replaces the old animated connection arena (infinite SVG stream-line
+// loops + a pulsing core, all running forever) with static glassmorphism
+// cards — no continuous animation cost, just a tap/press response. Two
+// distinct gradient tints between the two rows for visual variety, plus a
+// third, differently-shaped "core" card tying them together.
 function MobileConnectivityVisual() {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [stage, setStage] = useState<"connecting" | "connected">("connecting");
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setStage("connected");
-    }, 3200);
-    return () => clearTimeout(timer);
-  }, []);
-
   const topTools = TOOLS.slice(0, 4);
-  const bottomTools = TOOLS.slice(4);
+  const bottomTools = TOOLS.slice(4, 8);
 
   return (
-    <div
-      ref={containerRef}
-      className="relative flex flex-col items-center gap-6 w-full py-8 px-4 rounded-2xl border border-white/[0.06] bg-[#0A0A0F]/40 overflow-hidden lg:hidden"
-    >
-      <AmbientGrid />
-
-      {/* Top row of tools */}
-      <div className="grid grid-cols-2 gap-3 w-full z-10">
-        {topTools.map((tool, idx) => (
+    <div className="flex flex-col gap-4 w-full lg:hidden">
+      <div className="grid grid-cols-2 gap-3">
+        {topTools.map((tool) => (
           <motion.div
             key={tool.label}
-            initial={{ opacity: 0, y: -10 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.6, delay: idx * 0.12 }}
-            className="flex items-center gap-3 rounded-xl border border-white/[0.05] bg-[#090b10]/80 p-3"
+            whileTap={{ scale: 0.96 }}
+            transition={{ duration: 0.15 }}
+            className="group relative overflow-hidden flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-3.5 backdrop-blur-xl active:border-white/20"
           >
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/[0.05] text-white/80 ring-1 ring-white/[0.05]">
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-violet/20 via-transparent to-transparent opacity-70 transition-opacity duration-300 group-active:opacity-100" />
+            <div className="relative z-10 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/[0.06] text-white/80 ring-1 ring-white/[0.05]">
               {tool.icon}
             </div>
-            <div className="flex flex-col min-w-0">
+            <div className="relative z-10 flex flex-col min-w-0">
               <span className="text-xs font-semibold text-white truncate">{tool.label}</span>
               <span className="text-[9px] font-mono text-white/40 truncate">{tool.streamPayload}</span>
             </div>
@@ -414,107 +402,37 @@ function MobileConnectivityVisual() {
         ))}
       </div>
 
-      {/* Center animation arena with SVG lines and Arvix Core */}
-      <div className="relative w-full h-[180px] flex items-center justify-center z-10">
-        <svg className="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 100 100" preserveAspectRatio="none">
-          {topTools.map((tool, idx) => {
-            const startX = 12.5 + idx * 25;
-            const d = `M ${startX} 0 Q ${startX} 50 50 50`;
-            return (
-              <g key={`top-line-${idx}`}>
-                <path d={d} stroke="rgba(255,255,255,0.03)" strokeWidth={1} fill="none" />
-                <motion.path
-                  d={d}
-                  stroke="url(#streamGrad)"
-                  strokeWidth={2}
-                  fill="none"
-                  strokeDasharray="10 100"
-                  animate={{ strokeDashoffset: [110, 0] }}
-                  transition={{
-                    duration: 1.8,
-                    delay: idx * 0.2,
-                    repeat: stage === "connecting" ? Infinity : 0,
-                    ease: "easeOut",
-                  }}
-                />
-              </g>
-            );
-          })}
-
-          {bottomTools.map((tool, idx) => {
-            const startX = 10 + idx * 20;
-            const d = `M ${startX} 100 Q ${startX} 50 50 50`;
-            return (
-              <g key={`bottom-line-${idx}`}>
-                <path d={d} stroke="rgba(255,255,255,0.03)" strokeWidth={1} fill="none" />
-                <motion.path
-                  d={d}
-                  stroke="url(#streamGrad)"
-                  strokeWidth={2}
-                  fill="none"
-                  strokeDasharray="10 100"
-                  animate={{ strokeDashoffset: [110, 0] }}
-                  transition={{
-                    duration: 1.8,
-                    delay: (idx + 4) * 0.2,
-                    repeat: stage === "connecting" ? Infinity : 0,
-                    ease: "easeOut",
-                  }}
-                />
-              </g>
-            );
-          })}
-        </svg>
-
-        {/* Central Arvix Core Node */}
-        <motion.div
-          animate={
-            stage === "connected"
-              ? {
-                  scale: [1, 1.08, 1],
-                  filter: [
-                    "drop-shadow(0 0 10px rgba(59,130,246,0.3))",
-                    "drop-shadow(0 0 25px rgba(59,130,246,0.75))",
-                    "drop-shadow(0 0 10px rgba(59,130,246,0.3))"
-                  ]
-                }
-              : {
-                  scale: 0.95,
-                  opacity: 0.6
-                }
-          }
-          transition={
-            stage === "connected"
-              ? { duration: 2, repeat: Infinity, ease: "easeInOut" }
-              : { duration: 0.5 }
-          }
-          className={`relative z-20 flex h-[76px] w-[76px] items-center justify-center rounded-full p-[1.5px] transition-all duration-700 ${
-            stage === "connected"
-              ? "bg-gradient-to-r from-blue-500 via-[#3D9BFF] to-[#8A5CF6]"
-              : "bg-white/10"
-          }`}
-        >
-          <div className="flex h-full w-full items-center justify-center rounded-full bg-[#0A0A0F]">
-            <LogoMark size={32} />
+      {/* Core summary card — differently shaped (centered, icon-on-top) from the tool chips above/below */}
+      <motion.div
+        whileTap={{ scale: 0.98 }}
+        transition={{ duration: 0.15 }}
+        className="relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.04] px-6 py-6 text-center backdrop-blur-xl"
+      >
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-electric/20 via-violet/10 to-transparent" />
+        <div className="relative z-10 flex flex-col items-center">
+          <div className="flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-r from-blue-500 via-[#3D9BFF] to-[#8A5CF6] p-[1.5px]">
+            <div className="flex h-full w-full items-center justify-center rounded-full bg-[#0A0A0F]">
+              <LogoMark size={26} />
+            </div>
           </div>
-        </motion.div>
-      </div>
+          <p className="mt-3 text-sm font-bold text-white">9+ sources, one graph</p>
+          <p className="mt-1 text-xs text-white/50">Everything above connects here — searchable and grounded, in real time.</p>
+        </div>
+      </motion.div>
 
-      {/* Bottom row of tools */}
-      <div className="grid grid-cols-2 gap-3 w-full z-10">
-        {bottomTools.map((tool, idx) => (
+      <div className="grid grid-cols-2 gap-3">
+        {bottomTools.map((tool) => (
           <motion.div
             key={tool.label}
-            initial={{ opacity: 0, y: 10 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.6, delay: (idx + 4) * 0.12 }}
-            className="flex items-center gap-3 rounded-xl border border-white/[0.05] bg-[#090b10]/80 p-3"
+            whileTap={{ scale: 0.96 }}
+            transition={{ duration: 0.15 }}
+            className="group relative overflow-hidden flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-3.5 backdrop-blur-xl active:border-white/20"
           >
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/[0.05] text-white/80 ring-1 ring-white/[0.05]">
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-electric/20 via-transparent to-transparent opacity-70 transition-opacity duration-300 group-active:opacity-100" />
+            <div className="relative z-10 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/[0.06] text-white/80 ring-1 ring-white/[0.05]">
               {tool.icon}
             </div>
-            <div className="flex flex-col min-w-0">
+            <div className="relative z-10 flex flex-col min-w-0">
               <span className="text-xs font-semibold text-white truncate">{tool.label}</span>
               <span className="text-[9px] font-mono text-white/40 truncate">{tool.streamPayload}</span>
             </div>

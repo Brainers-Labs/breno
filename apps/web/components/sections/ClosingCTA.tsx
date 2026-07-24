@@ -51,60 +51,79 @@ export function ClosingCTA() {
             py-20
           "
         >
-          {/* Living energy vortex — "a mind of its own", literally */}
-          <div className="pointer-events-none absolute inset-0 opacity-90">
-            {showSwarm && <EnergySwarm className="absolute inset-0" />}
-          </div>
-          {/* darken the center so the copy stays perfectly readable */}
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(closest-side,rgba(3,6,13,0.45),rgba(3,6,13,0.1)_70%,transparent)]" />
+          {resolved && isMobile ? (
+            /* Mobile: pure Arvix brand gradient with a bold "ARVIX" watermark,
+               no dot patterns, no orange — swapped out per direct design
+               feedback rather than trying to cram the desktop treatment
+               (vortex + dual diagonal glows + dot grids + scan line, several
+               of them animated) onto a phone. */
+            <>
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-violet/40 via-electric/25 to-[#03060d]" />
+              <span className="pointer-events-none absolute inset-0 flex items-center justify-center select-none overflow-hidden">
+                <span className="bg-gradient-to-r from-violet via-electric to-neon bg-clip-text text-[22vw] font-black leading-none tracking-tighter text-transparent opacity-40">
+                  ARVIX
+                </span>
+              </span>
+              <div className="absolute inset-0 rounded-[32px] border border-white/10" />
+            </>
+          ) : (
+            <>
+              {/* Living energy vortex — "a mind of its own", literally */}
+              <div className="pointer-events-none absolute inset-0 opacity-90">
+                {showSwarm && <EnergySwarm className="absolute inset-0" />}
+              </div>
+              {/* darken the center so the copy stays perfectly readable */}
+              <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(closest-side,rgba(3,6,13,0.45),rgba(3,6,13,0.1)_70%,transparent)]" />
 
-          {/* left gradient — diagonal violet/orange */}
-          <div
-            className="pointer-events-none absolute bottom-4 left-4 h-[300px] w-[300px] opacity-30"
-            style={{
-              background: "linear-gradient(45deg, rgba(124,92,252,0.9) 0%, rgba(255,111,0,0.7) 45%, transparent 75%)",
-              filter: "blur(80px)",
-            }}
-          />
+              {/* left gradient — diagonal violet/orange */}
+              <div
+                className="pointer-events-none absolute bottom-4 left-4 h-[300px] w-[300px] opacity-30"
+                style={{
+                  background: "linear-gradient(45deg, rgba(124,92,252,0.9) 0%, rgba(255,111,0,0.7) 45%, transparent 75%)",
+                  filter: "blur(80px)",
+                }}
+              />
 
-          {/* right gradient — diagonal blue */}
-          <div
-            className="pointer-events-none absolute right-4 top-4 h-[320px] w-[320px] opacity-30"
-            style={{
-              background: "linear-gradient(225deg, rgba(59,130,246,0.95) 0%, rgba(59,130,246,0.5) 40%, transparent 75%)",
-              filter: "blur(80px)",
-            }}
-          />
+              {/* right gradient — diagonal blue */}
+              <div
+                className="pointer-events-none absolute right-4 top-4 h-[320px] w-[320px] opacity-30"
+                style={{
+                  background: "linear-gradient(225deg, rgba(59,130,246,0.95) 0%, rgba(59,130,246,0.5) 40%, transparent 75%)",
+                  filter: "blur(80px)",
+                }}
+              />
 
-          {/* border glow */}
-          <div className="absolute inset-0 rounded-[32px] border border-accent/20 shadow-[0_0_80px_rgba(59,130,246,0.12)]" />
+              {/* border glow */}
+              <div className="absolute inset-0 rounded-[32px] border border-accent/20 shadow-[0_0_80px_rgba(59,130,246,0.12)]" />
 
-          {/* dot pattern bottom-left */}
-          <div
-            className="absolute bottom-0 left-0 h-52 w-52 opacity-35"
-            style={{
-              backgroundImage: "radial-gradient(rgba(255,255,255,.8) 1px, transparent 1px)",
-              backgroundSize: "6px 6px",
-              maskImage: "linear-gradient(to top right, black 35%, transparent)",
-            }}
-          />
+              {/* dot pattern bottom-left */}
+              <div
+                className="absolute bottom-0 left-0 h-52 w-52 opacity-35"
+                style={{
+                  backgroundImage: "radial-gradient(rgba(255,255,255,.8) 1px, transparent 1px)",
+                  backgroundSize: "6px 6px",
+                  maskImage: "linear-gradient(to top right, black 35%, transparent)",
+                }}
+              />
 
-          {/* dot pattern top-right */}
-          <div
-            className="absolute right-0 top-0 h-52 w-52 opacity-35"
-            style={{
-              backgroundImage: "radial-gradient(rgba(255,255,255,.8) 1px, transparent 1px)",
-              backgroundSize: "6px 6px",
-              maskImage: "linear-gradient(to bottom left, black 35%, transparent)",
-            }}
-          />
+              {/* dot pattern top-right */}
+              <div
+                className="absolute right-0 top-0 h-52 w-52 opacity-35"
+                style={{
+                  backgroundImage: "radial-gradient(rgba(255,255,255,.8) 1px, transparent 1px)",
+                  backgroundSize: "6px 6px",
+                  maskImage: "linear-gradient(to bottom left, black 35%, transparent)",
+                }}
+              />
 
-          {/* scan line */}
-          <motion.div
-            animate={{ y: ["-100%", "100%"] }}
-            transition={{ duration: 8, repeat: Infinity, ease: "linear" }}
-            className="pointer-events-none absolute left-0 right-0 h-32 bg-gradient-to-b from-transparent via-white/[0.03] to-transparent"
-          />
+              {/* scan line */}
+              <motion.div
+                animate={{ y: ["-100%", "100%"] }}
+                transition={{ duration: 8, repeat: Infinity, ease: "linear" }}
+                className="pointer-events-none absolute left-0 right-0 h-32 bg-gradient-to-b from-transparent via-white/[0.03] to-transparent"
+              />
+            </>
+          )}
 
           {/* content */}
           <div className="relative z-10 mx-auto max-w-4xl text-center">
