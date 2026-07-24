@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, Loader2, Volume2, VolumeX } from 'lucide-react';
 import { splitBrief, bodyLines } from '@/lib/card-brief';
 import { NoteEditor } from '@/components/cards/note-editor';
@@ -22,6 +22,18 @@ export function CardNotebook({ docId, contentEditable }: { docId: string; conten
   const [loading, setLoading] = useState(true);
   const [collapsed, setCollapsed] = useState(false);
   const [speaking, setSpeaking] = useState(false);
+  // See card-reader.tsx: holding the utterance in a ref (not a bare local)
+  // prevents Chromium from garbage-collecting it mid-speech, which
+  // otherwise produces silent playback with no error.
+  const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+  const voicesRef = useRef<SpeechSynthesisVoice[]>([]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.speechSynthesis) return;
+    const loadVoices = () => { voicesRef.current = window.speechSynthesis.getVoices(); };
+    loadVoices();
+    window.speechSynthesis.onvoiceschanged = loadVoices;
+  }, []);
 
   const fetchAnalysis = useCallback(async () => {
     try {
@@ -56,11 +68,12 @@ export function CardNotebook({ docId, contentEditable }: { docId: string; conten
     const utterance = new SpeechSynthesisUtterance([headline, ...lines].join('. '));
     const voiceURI = localStorage.getItem('arvix-tts-voice');
     if (voiceURI) {
-      const voice = window.speechSynthesis.getVoices().find(v => v.voiceURI === voiceURI);
+      const voice = voicesRef.current.find(v => v.voiceURI === voiceURI);
       if (voice) utterance.voice = voice;
     }
     utterance.rate = Number(localStorage.getItem('arvix-tts-rate')) || 1;
     utterance.onend = () => setSpeaking(false);
+    utteranceRef.current = utterance;
     window.speechSynthesis.speak(utterance);
     setSpeaking(true);
   };

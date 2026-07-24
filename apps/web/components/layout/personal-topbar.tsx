@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useRef, useState, useEffect } from "react";
+import { Suspense, useRef, useState, useEffect } from "react";
 import {
   Building2,
   ChevronLeft,
@@ -28,7 +28,18 @@ export interface PersonalTopBarProps {
   hideRailToggle?: boolean;
 }
 
-export function PersonalTopBar({ railVisible, onToggleRail, hideRailToggle }: PersonalTopBarProps) {
+// useSearchParams() requires a Suspense boundary during static prerender —
+// this used to be silently satisfied by the app's root loading.tsx (now
+// removed since it was causing a full-screen splash on every navigation).
+export function PersonalTopBar(props: PersonalTopBarProps) {
+  return (
+    <Suspense fallback={null}>
+      <PersonalTopBarInner {...props} />
+    </Suspense>
+  );
+}
+
+function PersonalTopBarInner({ railVisible, onToggleRail, hideRailToggle }: PersonalTopBarProps) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();

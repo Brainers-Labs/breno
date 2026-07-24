@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, useEffect, forwardRef } from "react";
+import Image from "next/image";
 import { motion, useScroll, useTransform, useInView, AnimatePresence } from "framer-motion";
 import {
   Plug,
@@ -10,6 +11,7 @@ import {
   Search,
   BadgeCheck,
 } from "lucide-react";
+import { useIsMobile } from "@/hooks/use-is-mobile";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 
@@ -601,6 +603,7 @@ const TimelineItem = forwardRef<HTMLDivElement, { stage: (typeof STAGES)[0]; ind
 // ─── Main Export ─────────────────────────────────────────────────
 export function HowItWorks() {
   const sectionRef = useRef<HTMLDivElement>(null);
+  const isMobile = useIsMobile();
   const { scrollYProgress } = useScroll({
     target: sectionRef,
     offset: ["start 70%", "end 65%"],
@@ -637,11 +640,21 @@ export function HowItWorks() {
     <section
       id="how-it-works"
       data-bg="light"
-      className="relative min-h-screen bg-cover bg-center bg-no-repeat"
-      style={{ backgroundImage: "url(/how-it-works.jpg)" }}
+      className="relative min-h-screen overflow-hidden"
     >
+      <Image
+        src="/how-it-works.jpg"
+        alt=""
+        fill
+        sizes="100vw"
+        className="object-cover object-center"
+        priority={false}
+      />
       <div className="pointer-events-none absolute inset-0 bg-white/85" />
-      <Particles />
+      {/* 18 concurrent infinite-loop particles, no viewport gate — real cost
+          for as long as this section is in the DOM. Decorative-only, skip
+          on mobile. */}
+      {!isMobile && <Particles />}
 
       <div className="relative mx-auto max-w-7xl px-6 py-32 sm:py-44 lg:px-10">
 

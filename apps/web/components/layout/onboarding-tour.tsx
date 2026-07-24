@@ -4,6 +4,7 @@ import { useEffect, useState, type ComponentType } from 'react';
 import {
   Bell,
   Bot,
+  BrainCircuit,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -43,6 +44,11 @@ const PERSONAL_STEPS: Step[] = [
     body: "Arvix is your second brain — it captures, connects, and recalls what you save, and answers with real citations instead of guesses. This is a quick tour of what's here.",
   },
   {
+    icon: BrainCircuit,
+    title: 'Always learning in the background',
+    body: 'Arvix keeps working after you close the tab — consolidating what you\'ve saved, surfacing patterns across items, and strengthening the connections between them, so your library gets smarter the more you use it, not just bigger.',
+  },
+  {
     icon: Plus,
     title: 'Add content',
     body: 'Save a link, video, podcast, PDF, or write a note — this is the one place to start, from anywhere in the app.',
@@ -63,13 +69,13 @@ const PERSONAL_STEPS: Step[] = [
   {
     icon: Video,
     title: 'Meetings',
-    body: 'Turn a transcript or a recording into a summary, decisions, and action items with owners.',
+    body: 'Turn a transcript or a recording into a summary, decisions, and action items with owners — and get notified ahead of upcoming meetings pulled from your schedule, not just after they happen.',
     target: '[data-tour="meetings"]',
   },
   {
     icon: Bot,
     title: 'Agent Runtime',
-    body: 'Hand off real work: write a downloadable report, quiz yourself, or set a reminder. Give any agent a one-line goal here and watch it run.',
+    body: 'Hand off real work: write a downloadable report, quiz yourself, or set a reminder. Give any agent a one-line goal — one-off or on a recurring schedule — and watch it run on its own.',
     target: '[data-tour="agents"]',
   },
   {
@@ -93,7 +99,7 @@ const PERSONAL_STEPS: Step[] = [
   {
     icon: Bell,
     title: 'Notifications',
-    body: 'Reminders and alerts land here, with a full history page behind it.',
+    body: 'Proactive alerts land here — upcoming meetings, finished agent tasks, and anything else scheduled — with a full history page behind it.',
     target: '[data-tour="notifications"]',
   },
 ];
@@ -103,6 +109,11 @@ const ORG_STEPS: Step[] = [
     icon: Sparkles,
     title: 'Welcome to Arvix',
     body: "Arvix is your organization's second brain — it captures, connects, and recalls what your team saves, and answers with real citations instead of guesses. This is a quick tour of what's here.",
+  },
+  {
+    icon: BrainCircuit,
+    title: 'Always learning in the background',
+    body: 'Arvix keeps working between sessions — consolidating what the team has saved, surfacing patterns across documents and conversations, and strengthening the connections between them, so the organization\'s knowledge compounds instead of just piling up.',
   },
   {
     icon: Network,
@@ -125,7 +136,7 @@ const ORG_STEPS: Step[] = [
   {
     icon: Bot,
     title: 'Agent Runtime',
-    body: 'Hand off real work to registered agents: grounded search, cross-document summaries, policy checks, integration advice, and downloadable reports.',
+    body: 'Hand off real work to registered agents: grounded search, cross-document summaries, policy checks, integration advice, and downloadable reports — one-off or scheduled to run on a recurring basis.',
     target: '[data-tour="agents"]',
   },
   {
@@ -149,7 +160,7 @@ const ORG_STEPS: Step[] = [
   {
     icon: Bell,
     title: 'Notifications',
-    body: 'Reminders and alerts land here, with a full history page behind it.',
+    body: 'Proactive alerts land here — upcoming meetings, finished agent tasks, and anything else scheduled — with a full history page behind it.',
     target: '[data-tour="notifications"]',
   },
 ];

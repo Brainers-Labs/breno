@@ -5,7 +5,7 @@ import { useCreateBlockNote } from '@blocknote/react';
 import { BlockNoteView } from '@blocknote/mantine';
 import type { BlockNoteEditor, PartialBlock } from '@blocknote/core';
 import '@blocknote/mantine/style.css';
-import { ArrowUp, Check, Copy, Heading1, Heading2, List, ListOrdered, ListTodo, Loader2, Sparkles, X } from 'lucide-react';
+import { AlertCircle, ArrowUp, Check, Copy, Heading1, Heading2, List, ListOrdered, ListTodo, Loader2, Save, Sparkles, X } from 'lucide-react';
 import { useTheme } from '@/components/providers/theme-provider';
 
 // Quick-insert buttons for the common blocks — BlockNote's own formatting
@@ -144,7 +144,7 @@ function NoteEditorReady({
 }) {
   const { theme } = useTheme();
   const editor = useCreateBlockNote({ initialContent: initialBlocks });
-  const [status, setStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const [status, setStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const parsedFallback = useRef(false);
 
@@ -159,19 +159,25 @@ function NoteEditorReady({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => {
-    const save = () => {
-      setStatus('saving');
-      const plainText = editor.blocksToMarkdownLossy(editor.document);
-      fetch(`/api/documents/${docId}/content`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ plain_text: plainText, content_json: editor.document }),
-      })
-        .then(() => setStatus('saved'))
-        .catch(() => setStatus('idle'));
-    };
+  // A plain function (not useCallback) is fine here: it's only ever invoked
+  // from the debounce timer below or the manual Save/Retry button, never
+  // passed as a dependency anywhere that would care about identity.
+  const save = () => {
+    setStatus('saving');
+    const plainText = editor.blocksToMarkdownLossy(editor.document);
+    fetch(`/api/documents/${docId}/content`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ plain_text: plainText, content_json: editor.document }),
+    })
+      .then((r) => { if (!r.ok) throw new Error(); setStatus('saved'); })
+      // A failed autosave used to silently revert to 'idle' — visually
+      // identical to "nothing typed yet," so a real save failure went
+      // completely unnoticed. Surface it and let the user force a retry.
+      .catch(() => setStatus('error'));
+  };
 
+  useEffect(() => {
     const unsubscribe = editor.onChange(() => {
       setStatus('idle');
       if (saveTimer.current) clearTimeout(saveTimer.current);
@@ -181,6 +187,7 @@ function NoteEditorReady({
       unsubscribe();
       if (saveTimer.current) clearTimeout(saveTimer.current);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor, docId]);
 
   const [copied, setCopied] = useState(false);
@@ -237,17 +244,36 @@ function NoteEditorReady({
   return (
     <div className="rounded-xl border border-ink-150 dark:border-ink-700 bg-paper-0 dark:bg-ink-900 overflow-hidden">
       <div className="flex items-center justify-between px-4 py-2 border-b border-ink-075 dark:border-ink-700 h-8">
-        <span className="text-[11px] font-semibold text-ink-500">
-          {status === 'saving' ? 'Saving…' : status === 'saved' ? 'Saved' : ''}
-        </span>
-        <button
-          onClick={copy}
-          className="flex items-center gap-1.5 text-xs font-semibold text-ink-700 dark:text-ink-150 hover:text-ink-1000 dark:hover:text-paper-0 transition"
-        >
-          {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? 'Copied' : 'Copy'}
-        </button>
+        {status === 'error' ? (
+          <button
+            onClick={save}
+            className="flex items-center gap-1.5 text-[11px] font-semibold text-error hover:underline"
+          >
+            <AlertCircle size={12} /> Couldn't save — retry
+          </button>
+        ) : (
+          <span className="text-[11px] font-semibold text-ink-500">
+            {status === 'saving' ? 'Saving…' : status === 'saved' ? 'Saved' : ''}
+          </span>
+        )}
+        <div className="flex items-center gap-3">
+          <button
+            onClick={save}
+            title="Save now"
+            aria-label="Save now"
+            className="flex items-center gap-1.5 text-xs font-semibold text-ink-700 dark:text-ink-150 hover:text-ink-1000 dark:hover:text-paper-0 transition"
+          >
+            <Save size={13} /> Save
+          </button>
+          <button
+            onClick={copy}
+            className="flex items-center gap-1.5 text-xs font-semibold text-ink-700 dark:text-ink-150 hover:text-ink-1000 dark:hover:text-paper-0 transition"
+          >
+            {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? 'Copied' : 'Copy'}
+          </button>
+        </div>
       </div>
-      <div className="flex items-center gap-0.5 px-2 py-1.5 border-b border-ink-075 dark:border-ink-700">
+      <div className="flex items-center gap-0.5 px-2 py-1.5 border-b border-ink-075 dark:border-ink-700 overflow-x-auto">
         {QUICK_BLOCKS.map(({ label, icon: Icon, block }) => (
           <button
             key={label}

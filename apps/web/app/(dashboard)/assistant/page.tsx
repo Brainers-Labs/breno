@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowUp, FileText, Globe, Plus, SquarePen, Sparkles } from 'lucide-react';
@@ -32,9 +32,20 @@ function sourceIds(evidence: AskEvidence[] | undefined): string[] {
   return Array.from(new Set(evidence.map((e) => e.document_id).filter(Boolean)));
 }
 
+// useSearchParams() requires a Suspense boundary during static prerender —
+// this used to be silently satisfied by the app's root loading.tsx (now
+// removed since it was causing a full-screen splash on every navigation).
+export default function AssistantPage() {
+  return (
+    <Suspense fallback={null}>
+      <AssistantPageInner />
+    </Suspense>
+  );
+}
+
 // The Ask Arvix page: one centered question, one pill, nothing else — the
 // whole surface is the conversation (see chat-page inspiration in the brief).
-export default function AssistantPage() {
+function AssistantPageInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const urlConversationId = searchParams.get('conversation');

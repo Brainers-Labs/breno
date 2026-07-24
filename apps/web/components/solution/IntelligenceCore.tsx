@@ -11,6 +11,7 @@ import {
 import { useRef, useState, useEffect } from "react";
 import { Layers, HelpCircle, ArrowRight, PenTool, Bug, Columns3, ChevronRight } from "lucide-react";
 import { LogoMark } from "../brand/Logo";
+import { useIsMobile } from "@/hooks/use-is-mobile";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 type SpringValue = MotionValue<number>;
@@ -527,6 +528,7 @@ function MobileConnectivityVisual() {
 // ─── Main Export ──────────────────────────────────────────────
 export default function IntelligenceCore() {
   const containerRef = useRef<HTMLDivElement>(null);
+  const isMobile = useIsMobile();
   const mouseX = useMotionValue(-1000);
   const mouseY = useMotionValue(-1000);
   const springX = useSpring(mouseX, { stiffness: 80, damping: 20 });
@@ -549,24 +551,30 @@ export default function IntelligenceCore() {
 
   return (
     <div className="flex w-full flex-col gap-6">
-      {/* Desktop Interactive Graph */}
-      <div
-        ref={containerRef}
-        onMouseMove={handleMouseMove}
-        onMouseLeave={handleMouseLeave}
-        className="relative hidden lg:block h-[560px] w-full overflow-hidden rounded-2xl border border-white/[0.06]"
-      >
-        <AmbientGrid />
-        <InformationStreams />
-        <AccordionPanel tools={TOOLS} activeTool={activeTool} onHover={setActiveTool} />
-        {TOOLS.map((tool, i) => (
-          <ToolOrb key={tool.label} tool={tool} index={i} mouseX={springX} mouseY={springY} active={activeTool === tool.label} onHover={setActiveTool} />
-        ))}
-        <NeuralCore mouseX={springX} mouseY={springY} />
-      </div>
+      {/* Desktop Interactive Graph and Mobile Animated Connection Arena were
+          previously BOTH always mounted, hidden only via CSS (hidden lg:block
+          / lg:hidden) — Framer Motion's animate/useAnimationFrame keep
+          ticking regardless of display:none, so the "wrong" one for the
+          current device was still burning CPU/GPU forever. A real JS
+          conditional means the hidden one never mounts at all. */}
+      {!isMobile && (
+        <div
+          ref={containerRef}
+          onMouseMove={handleMouseMove}
+          onMouseLeave={handleMouseLeave}
+          className="relative h-[560px] w-full overflow-hidden rounded-2xl border border-white/[0.06]"
+        >
+          <AmbientGrid />
+          <InformationStreams />
+          <AccordionPanel tools={TOOLS} activeTool={activeTool} onHover={setActiveTool} />
+          {TOOLS.map((tool, i) => (
+            <ToolOrb key={tool.label} tool={tool} index={i} mouseX={springX} mouseY={springY} active={activeTool === tool.label} onHover={setActiveTool} />
+          ))}
+          <NeuralCore mouseX={springX} mouseY={springY} />
+        </div>
+      )}
 
-      {/* Mobile Animated Connection Arena */}
-      <MobileConnectivityVisual />
+      {isMobile && <MobileConnectivityVisual />}
 
       <div className="grid grid-cols-1 items-center gap-4 rounded-xl border border-white/[0.06] p-5 shadow-[0_1px_3px_rgba(0,0,0,0.01)] md:grid-cols-2">
         <div>

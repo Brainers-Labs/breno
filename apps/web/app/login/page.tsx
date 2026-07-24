@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import { KeyRound, Mail, Building2, AlertCircle, Loader2, Quote, Network, ShieldCheck } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -21,7 +21,18 @@ const PITCH_POINTS = [
   { icon: ShieldCheck, text: 'Enterprise-hardened: multi-tenancy, RBAC, full audit trails, and SSO' },
 ];
 
+// useSearchParams() requires a Suspense boundary during static prerender —
+// this used to be silently satisfied by the app's root loading.tsx (now
+// removed since it was causing a full-screen splash on every navigation).
 export default function LoginPage() {
+  return (
+    <Suspense fallback={null}>
+      <LoginPageInner />
+    </Suspense>
+  );
+}
+
+function LoginPageInner() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');

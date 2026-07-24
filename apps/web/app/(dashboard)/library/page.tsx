@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
@@ -69,7 +69,18 @@ function dayLabel(iso: string): string {
   return d.toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
 }
 
+// useSearchParams() requires a Suspense boundary during static prerender —
+// this used to be silently satisfied by the app's root loading.tsx (now
+// removed since it was causing a full-screen splash on every navigation).
 export default function CardsPage() {
+  return (
+    <Suspense fallback={null}>
+      <CardsPageInner />
+    </Suspense>
+  );
+}
+
+function CardsPageInner() {
   const [cards, setCards] = useState<Card[]>([]);
   const [state, setState] = useState<'loading' | 'error' | 'ready'>('loading');
   const [view, setView] = useState<ViewMode>('grid');

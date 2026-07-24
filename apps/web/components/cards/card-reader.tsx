@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Check, Copy, Loader2, Volume2, VolumeX } from 'lucide-react';
@@ -10,6 +10,20 @@ export function CardReader({ docId }: { docId: string }) {
   const [state, setState] = useState<'loading' | 'error' | 'ready'>('loading');
   const [copied, setCopied] = useState(false);
   const [speaking, setSpeaking] = useState(false);
+  // Chromium can garbage-collect a SpeechSynthesisUtterance mid-speech if
+  // nothing in JS holds a live reference to it once the creating function
+  // returns — the engine's internal queue doesn't keep it alive on its own.
+  // A ref outliving toggleListen's call is the fix (produces silent playback
+  // otherwise, with no error).
+  const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+  const voicesRef = useRef<SpeechSynthesisVoice[]>([]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.speechSynthesis) return;
+    const loadVoices = () => { voicesRef.current = window.speechSynthesis.getVoices(); };
+    loadVoices();
+    window.speechSynthesis.onvoiceschanged = loadVoices;
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -47,11 +61,12 @@ export function CardReader({ docId }: { docId: string }) {
     const utterance = new SpeechSynthesisUtterance(text);
     const voiceURI = localStorage.getItem('arvix-tts-voice');
     if (voiceURI) {
-      const voice = window.speechSynthesis.getVoices().find(v => v.voiceURI === voiceURI);
+      const voice = voicesRef.current.find(v => v.voiceURI === voiceURI);
       if (voice) utterance.voice = voice;
     }
     utterance.rate = Number(localStorage.getItem('arvix-tts-rate')) || 1;
     utterance.onend = () => setSpeaking(false);
+    utteranceRef.current = utterance;
     window.speechSynthesis.speak(utterance);
     setSpeaking(true);
   };
@@ -91,13 +106,22 @@ export function CardReader({ docId }: { docId: string }) {
         </button>
       </div>
       <div className="p-6">
-        <div className="max-w-[70ch] space-y-3 text-sm leading-relaxed text-ink-700 dark:text-ink-150 [&_strong]:font-bold [&_strong]:text-ink-1000 dark:[&_strong]:text-paper-0">
+        {/*
+          `em`, not Tailwind's rem-based text-sm/lg/xl: rem is always relative
+          to the ROOT html font-size, so it's immune to the library page's
+          font-size menu (which sets `fontSize: X%` on an ancestor container)
+          — that menu was a silent no-op for this reader's actual text size.
+          `em` compounds against the nearest ancestor's computed font-size,
+          so it responds correctly. Ratios below preserve the original
+          14/16/18/20px relationships at the menu's 100% setting.
+        */}
+        <div className="max-w-[70ch] space-y-3 leading-relaxed text-ink-700 dark:text-ink-150 [&_strong]:font-bold [&_strong]:text-ink-1000 dark:[&_strong]:text-paper-0" style={{ fontSize: '0.875em' }}>
           <ReactMarkdown
             remarkPlugins={[remarkGfm]}
             components={{
-              h1: ({ children }) => <h1 className="text-xl font-bold text-ink-1000 dark:text-paper-0 mt-4 first:mt-0">{children}</h1>,
-              h2: ({ children }) => <h2 className="text-lg font-bold text-ink-1000 dark:text-paper-0 mt-4 first:mt-0">{children}</h2>,
-              h3: ({ children }) => <h3 className="text-base font-bold text-ink-1000 dark:text-paper-0 mt-3 first:mt-0">{children}</h3>,
+              h1: ({ children }) => <h1 className="font-bold text-ink-1000 dark:text-paper-0 mt-4 first:mt-0" style={{ fontSize: '1.43em' }}>{children}</h1>,
+              h2: ({ children }) => <h2 className="font-bold text-ink-1000 dark:text-paper-0 mt-4 first:mt-0" style={{ fontSize: '1.29em' }}>{children}</h2>,
+              h3: ({ children }) => <h3 className="font-bold text-ink-1000 dark:text-paper-0 mt-3 first:mt-0" style={{ fontSize: '1.14em' }}>{children}</h3>,
               p: ({ children }) => <p className="whitespace-pre-line">{children}</p>,
               ul: ({ children }) => <ul className="list-disc pl-5 space-y-1">{children}</ul>,
               ol: ({ children }) => <ol className="list-decimal pl-5 space-y-1">{children}</ol>,

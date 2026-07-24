@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import { SectionHeading } from "../ui/SectionHeading";
 import { Reveal } from "../ui/Reveal";
 import { BrainMark } from "../ui/BrainMark";
+import { useIsMobile } from "@/hooks/use-is-mobile";
 
 type Connector = {
   name: string;
@@ -35,6 +36,7 @@ function polar(angle: number, radius: number) {
 }
 
 export function Integrations() {
+  const isMobile = useIsMobile();
   return (
     <section id="integrations" className="relative mx-auto max-w-7xl px-6 lg:px-10 py-32 sm:py-44">
       {/* Visual Alignment Lines */}
@@ -72,8 +74,12 @@ export function Integrations() {
             </defs>
           </svg>
 
-          {/* Pulses travelling inward */}
-          {CONNECTORS.filter((_, i) => i % 3 === 0).map((c, i) => {
+          {/* Pulses travelling inward — animates left/top directly (forces
+              layout/reflow every frame, not just GPU compositing); skipped
+              entirely on mobile rather than converted, since these values
+              are container-relative percentages that can't cleanly become
+              transform offsets without knowing pixel dimensions. */}
+          {!isMobile && CONNECTORS.filter((_, i) => i % 3 === 0).map((c, i) => {
             const p = polar(c.angle, c.radius);
             return (
               <motion.span
@@ -100,7 +106,7 @@ export function Integrations() {
             <div className="absolute left-1/2 top-1/2 h-40 w-40 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent/12 blur-3xl" />
             <motion.div
               className="glass-strong relative flex h-24 w-24 items-center justify-center rounded-3xl shadow-[0_0_50px_rgba(59,130,246,0.3)]"
-              animate={{ scale: [1, 1.04, 1] }}
+              animate={isMobile ? undefined : { scale: [1, 1.04, 1] }}
               transition={{ duration: 5, repeat: Infinity, ease: "easeInOut" }}
             >
               <BrainMark size={44} />
@@ -115,7 +121,7 @@ export function Integrations() {
                 key={c.name}
                 className="group absolute"
                 style={{ left: `${p.x}%`, top: `${p.y}%`, x: "-50%", y: "-50%" }}
-                animate={{ scale: [1, 1.05, 1] }}
+                animate={isMobile ? undefined : { scale: [1, 1.05, 1] }}
                 transition={{ duration: 4 + (i % 3), repeat: Infinity, ease: "easeInOut", delay: i * 0.15 }}
               >
                 <motion.div

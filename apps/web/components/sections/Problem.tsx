@@ -1,9 +1,30 @@
 "use client";
 
 import { useRef, useState } from "react";
+import Image from "next/image";
+import dynamic from "next/dynamic";
 import { motion, useScroll, useTransform } from "framer-motion";
-import { LivingKnowledgeNetwork } from "../living-network/LivingKnowledgeNetwork";
 import { GitMerge, Database, Search, RefreshCw, Shield, Plus } from "lucide-react";
+import { useIsMobile } from "@/hooks/use-is-mobile";
+
+// Dynamically imported (not a static import) so mobile never downloads this
+// component's code at all — it runs a 250-particle canvas physics sim plus
+// ~10 concurrent infinite Framer Motion loops with no gating of its own,
+// real continuous CPU/GPU cost for as long as the page is open, for a
+// purely decorative element.
+const LivingKnowledgeNetwork = dynamic(
+  () => import("../living-network/LivingKnowledgeNetwork").then((m) => m.LivingKnowledgeNetwork),
+  { ssr: false }
+);
+
+// Static stand-in for LivingKnowledgeNetwork on mobile.
+function NetworkFallback() {
+  return (
+    <div className="absolute inset-0 flex items-center justify-center rounded-2xl bg-black/[0.02]">
+      <div className="h-2/3 w-2/3 rounded-full bg-[radial-gradient(closest-side,rgba(61,123,255,0.14),rgba(99,102,241,0.08),transparent)] blur-2xl" />
+    </div>
+  );
+}
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 
@@ -145,10 +166,15 @@ function SolutionStep({
 
 export function Problem() {
   const containerRef = useRef<HTMLDivElement>(null);
+  const isMobile = useIsMobile();
   const { scrollY } = useScroll();
   const [openIndex, setOpenIndex] = useState<number>(0);
 
-  const bgY = useTransform(scrollY, [0, 800], [0, -30]);
+  // A moving layer under a full-viewport backdrop-blur forces the browser to
+  // re-resample that blur every scroll frame — pin it static on mobile so
+  // the blur is a one-time cost instead of a continuous one.
+  const bgYMotion = useTransform(scrollY, [0, 800], [0, -30]);
+  const bgY = isMobile ? 0 : bgYMotion;
 
   const lineVariants = {
     hidden: { y: "100%" },
@@ -161,10 +187,16 @@ export function Problem() {
       data-bg="light"
       className="relative min-h-screen overflow-hidden bg-[#f3f4f6]"
     >
-      <motion.div
-        className="absolute inset-0 bg-cover bg-center bg-no-repeat"
-        style={{ backgroundImage: "url(/problem-bg.jpg)", y: bgY }}
-      />
+      <motion.div className="absolute inset-0" style={{ y: bgY }}>
+        <Image
+          src="/problem-bg.jpg"
+          alt=""
+          fill
+          sizes="100vw"
+          className="object-cover object-center"
+          priority={false}
+        />
+      </motion.div>
       <div className="absolute inset-0 bg-white/80 backdrop-blur-[2px]" />
 
       <div className="pointer-events-none absolute left-1/4 top-1/3 h-[30rem] w-[30rem] -translate-x-1/2 -translate-y-1/2 rounded-full bg-black/[0.02] blur-[120px]" />
@@ -215,7 +247,7 @@ export function Problem() {
             transition={{ duration: 0.8, ease: EASE }}
             className="relative h-[420px] lg:h-[520px]"
           >
-            <LivingKnowledgeNetwork />
+            {isMobile ? <NetworkFallback /> : <LivingKnowledgeNetwork />}
           </motion.div>
 
           <motion.div

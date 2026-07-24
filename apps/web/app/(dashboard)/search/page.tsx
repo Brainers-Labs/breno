@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { Suspense, useEffect, useState, useCallback } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
 import {
@@ -53,7 +53,18 @@ const SEARCH_MODES = [
   { value: 'RELATIONSHIP_SEARCH', label: 'Relationships' }
 ];
 
+// useSearchParams() requires a Suspense boundary during static prerender —
+// this used to be silently satisfied by the app's root loading.tsx (now
+// removed since it was causing a full-screen splash on every navigation).
 export default function SearchPage() {
+  return (
+    <Suspense fallback={null}>
+      <SearchPageInner />
+    </Suspense>
+  );
+}
+
+function SearchPageInner() {
   const [mode, setMode] = useState<'ask' | 'query'>('ask');
   const [searchMode, setSearchMode] = useState('HYBRID');
   const searchParams = useSearchParams();
