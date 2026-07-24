@@ -70,8 +70,18 @@ export default function LoginPage() {
 
     if (result.success) {
       // A personal brain opens on its cards, an organization on its dashboard.
-      const home = getStoredUser()?.account_type === 'personal' ? '/library' : '/dashboard';
-      const redirect = searchParams.get('redirect') || home;
+      const isPersonal = getStoredUser()?.account_type === 'personal';
+      const home = isPersonal ? '/library' : '/dashboard';
+      const requested = searchParams.get('redirect');
+      // A stale bookmark, shared link, or expired session can bounce a
+      // logged-out visitor here with ?redirect=/dashboard (or /admin,
+      // /governance, /trust) attached by middleware.ts before we know who
+      // they are. Never send a personal account into one of those org-only
+      // surfaces just because that's what the URL happened to say.
+      const isOrgOnlyPath = (path: string) =>
+        path === '/dashboard' || path.startsWith('/dashboard/') ||
+        path.startsWith('/governance') || path.startsWith('/admin') || path.startsWith('/trust');
+      const redirect = requested && !(isPersonal && isOrgOnlyPath(requested)) ? requested : home;
       router.push(redirect);
     } else {
       setError(result.error || 'Authentication failed. Please verify credentials.');
