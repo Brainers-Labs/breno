@@ -24,10 +24,21 @@ type Config struct {
 }
 
 type TranscribeConfig struct {
-	Provider  string // "dashscope" or "openai"
+	Provider  string // "dashscope", "openai", or "gemini"
 	APIKey    string
 	APIBase   string
 	ModelName string
+}
+
+// defaultTranscribeProvider prefers Gemini when a GEMINI_API_KEY is already
+// configured (as it usually is, for text generation) — no separate
+// transcription credential to obtain. Falls back to the original DashScope
+// default when it isn't, preserving existing deployments' behavior.
+func defaultTranscribeProvider() string {
+	if os.Getenv("GEMINI_API_KEY") != "" {
+		return "gemini"
+	}
+	return "dashscope"
 }
 
 // resolveAIProvider picks the chat provider from whichever credential is
@@ -230,14 +241,30 @@ func LoadConfig() (*Config, error) {
 	buildTime := getEnv("BUILD_TIME", time.Now().UTC().Format(time.RFC3339))
 	serviceName := getEnv("SERVICE_NAME", "company-brain-api")
 
-	// 5b. Transcribe Configuration
-	transcribeProvider := getEnv("TRANSCRIBE_PROVIDER", "dashscope")
-	transcribeAPIKey := getEnv("TRANSCRIBE_API_KEY", os.Getenv("QWEN_API_KEY"))
-	// International host, matching the QWEN_API_BASE default: DashScope keys
-	// are region-bound, and pointing an intl key at the mainland host is a
-	// guaranteed InvalidApiKey.
-	transcribeAPIBase := getEnv("TRANSCRIBE_API_BASE", "https://dashscope-intl.aliyuncs.com/api/v1/services/audio/asr/transcription")
-	transcribeModelName := getEnv("TRANSCRIBE_MODEL_NAME", "paraformer-v2")
+	// 5b. Transcribe Configuration — defaults branch per-provider (each
+	// provider's API base/model live at a different URL/name entirely; a
+	// single unconditional default previously always resolved to
+	// DashScope's, silently breaking TRANSCRIBE_PROVIDER=openai unless both
+	// TRANSCRIBE_API_BASE and TRANSCRIBE_MODEL_NAME were also set by hand).
+	transcribeProvider := getEnv("TRANSCRIBE_PROVIDER", defaultTranscribeProvider())
+	var transcribeAPIKey, transcribeAPIBase, transcribeModelName string
+	switch transcribeProvider {
+	case "gemini":
+		transcribeAPIKey = getEnv("TRANSCRIBE_API_KEY", os.Getenv("GEMINI_API_KEY"))
+		transcribeAPIBase = getEnv("TRANSCRIBE_API_BASE", "https://generativelanguage.googleapis.com/v1beta")
+		transcribeModelName = getEnv("TRANSCRIBE_MODEL_NAME", "gemini-2.5-flash")
+	case "openai":
+		transcribeAPIKey = getEnv("TRANSCRIBE_API_KEY", os.Getenv("OPENAI_API_KEY"))
+		transcribeAPIBase = getEnv("TRANSCRIBE_API_BASE", "https://api.openai.com/v1/audio/transcriptions")
+		transcribeModelName = getEnv("TRANSCRIBE_MODEL_NAME", "whisper-1")
+	default: // "dashscope"
+		transcribeAPIKey = getEnv("TRANSCRIBE_API_KEY", os.Getenv("QWEN_API_KEY"))
+		// International host, matching the QWEN_API_BASE default: DashScope
+		// keys are region-bound, and pointing an intl key at the mainland
+		// host is a guaranteed InvalidApiKey.
+		transcribeAPIBase = getEnv("TRANSCRIBE_API_BASE", "https://dashscope-intl.aliyuncs.com/api/v1/services/audio/asr/transcription")
+		transcribeModelName = getEnv("TRANSCRIBE_MODEL_NAME", "paraformer-v2")
+	}
 
 	// 8. Zoom Cloud Recording webhook (unset -> inert).
 	zoomAccountID := getEnv("ZOOM_ACCOUNT_ID", "")

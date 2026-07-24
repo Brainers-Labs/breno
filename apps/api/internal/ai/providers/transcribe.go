@@ -3,6 +3,7 @@ package providers
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -11,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"company-brain/api/internal/config"
@@ -50,6 +52,8 @@ func NewTranscriber(cfg config.TranscribeConfig) (Transcriber, error) {
 		return &DashScopeTranscriber{cfg: cfg}, nil
 	case "openai":
 		return &OpenAITranscriber{cfg: cfg}, nil
+	case "gemini":
+		return &GeminiTranscriber{cfg: cfg}, nil
 	default:
 		return nil, fmt.Errorf("unsupported transcription provider: %s", cfg.Provider)
 	}
@@ -307,5 +311,142 @@ func (t *OpenAITranscriber) Transcribe(ctx context.Context, req TranscribeReques
 	return TranscribeResponse{
 		Text:            results.Text,
 		DurationSeconds: 120, // default placeholder duration for Whisper upload unless metadata resolved
+	}, nil
+}
+
+// GeminiTranscriber transcribes audio via Gemini's native multimodal
+// generateContent endpoint (audio sent as inline base64 data + a
+// transcription instruction) rather than a dedicated Whisper-style REST
+// shape — Gemini has no such endpoint. Reuses whichever GEMINI_API_KEY is
+// already configured for text generation elsewhere in this app, so it
+// needs no separate credential.
+type GeminiTranscriber struct {
+	cfg config.TranscribeConfig
+}
+
+// SupportsLocalFile is always true: audio is sent as inline base64 bytes in
+// the request body, so a local file or a fetched-then-inlined remote URL
+// both work — no public URL requirement like DashScope's async job API.
+func (t *GeminiTranscriber) SupportsLocalFile() bool { return true }
+
+func geminiAudioMimeType(name string) string {
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".wav":
+		return "audio/wav"
+	case ".m4a":
+		return "audio/mp4"
+	case ".ogg", ".oga":
+		return "audio/ogg"
+	case ".flac":
+		return "audio/flac"
+	case ".aac":
+		return "audio/aac"
+	default:
+		return "audio/mpeg"
+	}
+}
+
+func (t *GeminiTranscriber) Transcribe(ctx context.Context, req TranscribeRequest) (TranscribeResponse, error) {
+	var audioBytes []byte
+	var mimeType string
+	var err error
+
+	switch {
+	case req.FilePath != "":
+		audioBytes, err = os.ReadFile(req.FilePath)
+		if err != nil {
+			return TranscribeResponse{}, fmt.Errorf("failed to read file %s: %w", req.FilePath, err)
+		}
+		mimeType = geminiAudioMimeType(req.FilePath)
+	case req.AudioURL != "":
+		client := httpclient.SSRFSafeClient(60 * time.Second)
+		getReq, reqErr := http.NewRequestWithContext(ctx, "GET", req.AudioURL, nil)
+		if reqErr != nil {
+			return TranscribeResponse{}, reqErr
+		}
+		getResp, doErr := client.Do(getReq)
+		if doErr != nil {
+			return TranscribeResponse{}, fmt.Errorf("failed to download audio URL: %w", doErr)
+		}
+		defer getResp.Body.Close()
+		audioBytes, err = io.ReadAll(getResp.Body)
+		if err != nil {
+			return TranscribeResponse{}, fmt.Errorf("failed to read downloaded audio: %w", err)
+		}
+		mimeType = geminiAudioMimeType(req.AudioURL)
+	default:
+		return TranscribeResponse{}, fmt.Errorf("either FilePath or AudioURL is required for Gemini transcription")
+	}
+
+	apiBase := t.cfg.APIBase
+	if apiBase == "" {
+		apiBase = "https://generativelanguage.googleapis.com/v1beta"
+	}
+	model := t.cfg.ModelName
+	if model == "" {
+		model = "gemini-2.5-flash"
+	}
+
+	body := map[string]interface{}{
+		"contents": []map[string]interface{}{
+			{
+				"parts": []map[string]interface{}{
+					{"inline_data": map[string]string{
+						"mime_type": mimeType,
+						"data":      base64.StdEncoding.EncodeToString(audioBytes),
+					}},
+					{"text": "Transcribe this audio recording verbatim. Return only the transcript text, with no timestamps, speaker labels, or additional commentary."},
+				},
+			},
+		},
+	}
+	payload, err := json.Marshal(body)
+	if err != nil {
+		return TranscribeResponse{}, fmt.Errorf("gemini transcribe: marshal request: %w", err)
+	}
+
+	endpoint := fmt.Sprintf("%s/models/%s:generateContent?key=%s", apiBase, model, url.QueryEscape(t.cfg.APIKey))
+	httpReq, err := http.NewRequestWithContext(ctx, "POST", endpoint, bytes.NewReader(payload))
+	if err != nil {
+		return TranscribeResponse{}, err
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+
+	client := &http.Client{Timeout: 5 * time.Minute}
+	resp, err := client.Do(httpReq)
+	if err != nil {
+		return TranscribeResponse{}, fmt.Errorf("gemini transcribe: request failed: %w", err)
+	}
+	defer resp.Body.Close()
+	respBody, _ := io.ReadAll(resp.Body)
+
+	if resp.StatusCode != http.StatusOK {
+		return TranscribeResponse{}, fmt.Errorf("gemini transcribe: status %d: %s", resp.StatusCode, string(respBody))
+	}
+
+	var result struct {
+		Candidates []struct {
+			Content struct {
+				Parts []struct {
+					Text string `json:"text"`
+				} `json:"parts"`
+			} `json:"content"`
+		} `json:"candidates"`
+	}
+	if err := json.Unmarshal(respBody, &result); err != nil {
+		return TranscribeResponse{}, fmt.Errorf("gemini transcribe: parse response: %w", err)
+	}
+	if len(result.Candidates) == 0 || len(result.Candidates[0].Content.Parts) == 0 {
+		return TranscribeResponse{}, fmt.Errorf("gemini transcribe: no transcript returned")
+	}
+
+	var text strings.Builder
+	for _, p := range result.Candidates[0].Content.Parts {
+		text.WriteString(p.Text)
+	}
+
+	return TranscribeResponse{
+		Text:            text.String(),
+		DurationSeconds: 120, // Gemini's response carries no audio duration; same placeholder convention as the OpenAI path above.
 	}, nil
 }
