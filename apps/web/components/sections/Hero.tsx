@@ -4,13 +4,23 @@ import { motion, useScroll, useTransform, useMotionValue, useSpring, type Motion
 import { ArrowRight, ArrowUpRight, BarChart3 } from "lucide-react";
 import { useState, useRef } from "react";
 import dynamic from "next/dynamic";
+import { useIsMobile } from "@/hooks/use-is-mobile";
 
+// SceneCanvas itself already refuses to mount WebGL on mobile/coarse-pointer
+// devices — but a plain `dynamic(() => import(...))` still fetches, parses,
+// and executes the entire three.js/@react-three/fiber/drei bundle just to
+// immediately discard it. Gating the import behind isMobile here means
+// mobile never pays that bundle cost at all, not even to render nothing.
 const KnowledgeSphere = dynamic(() => import("../three/KnowledgeSphere"), {
   ssr: false,
   loading: () => (
     <div className="absolute inset-0 bg-[radial-gradient(50%_50%_at_60%_50%,rgba(74,108,247,0.08),transparent_70%)]" />
   ),
 });
+
+const SphereFallback = () => (
+  <div className="absolute inset-0 bg-[radial-gradient(50%_50%_at_60%_50%,rgba(74,108,247,0.08),transparent_70%)]" />
+);
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 
@@ -178,6 +188,7 @@ const PARTNER_LOGOS = [
 
 export function Hero() {
   const containerRef = useRef<HTMLDivElement>(null);
+  const isMobile = useIsMobile();
   const { scrollY } = useScroll();
 
   // Scroll transforms for parallax depth
@@ -334,7 +345,7 @@ export function Hero() {
         >
           <div className="absolute inset-[6%] rounded-full bg-[radial-gradient(circle,rgba(61,123,255,0.16),rgba(21,30,71,0.14)_45%,transparent_65%)]" />
           <div className="relative w-[280px] h-[280px] sm:w-[360px] sm:h-[360px] lg:w-full lg:h-full lg:max-w-none mx-auto">
-            <KnowledgeSphere />
+            {isMobile ? <SphereFallback /> : <KnowledgeSphere />}
             {/* Stat card — hidden on mobile, visible from sm up */}
             <StatCard
               icon={<BarChart3 size={16} />}
@@ -348,10 +359,14 @@ export function Hero() {
           </div>
         </motion.div>
       </div>
-      {/* Drifting Background Glow Spheres */}
+      {/* Drifting Background Glow Spheres — static on mobile: a large,
+          continuously-animated high-blur-radius layer is a real compositing
+          cost every frame, forever, and mobile never sees the parallax
+          motion it's meant to accent anyway (this whole panel sits behind
+          the sphere fallback there). */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none z-0">
         <motion.div
-          animate={{
+          animate={isMobile ? undefined : {
             x: [-40, 40, -40],
             y: [-30, 30, -30],
             scale: [1, 1.15, 1],
@@ -364,7 +379,7 @@ export function Hero() {
           className="absolute left-[-10%] top-[10%] h-[38rem] w-[38rem] rounded-full bg-accent/8 blur-[130px]"
         />
         <motion.div
-          animate={{
+          animate={isMobile ? undefined : {
             x: [30, -30, 30],
             y: [40, -40, 40],
             scale: [1.1, 0.9, 1.1],

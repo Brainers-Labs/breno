@@ -36,9 +36,13 @@ ENV PORT=3000
 RUN apk add --no-cache curl \
     && addgroup -S app && adduser -S -G app app
 
-# Standalone server + static assets (public/ is optional and may be absent).
+# Standalone server + static assets. public/ is NOT included in the
+# standalone output by Next.js's own build — it must be copied explicitly,
+# or every asset under it (logos, favicons, PWA icons, sw.js, offline.html,
+# landing page screenshots) 404s in production despite existing in the repo.
 COPY --from=build /app/.next/standalone ./
 COPY --from=build /app/.next/static ./.next/static
+COPY --from=build /app/public ./public
 
 USER app
 EXPOSE 3000

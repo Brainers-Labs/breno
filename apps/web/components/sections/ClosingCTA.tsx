@@ -4,10 +4,16 @@ import { motion } from "framer-motion";
 import { ArrowRight } from "lucide-react";
 import dynamic from "next/dynamic";
 import { Reveal } from "../ui/Reveal";
+import { useIsMobile } from "@/hooks/use-is-mobile";
 
+// Same reasoning as Hero.tsx: SceneCanvas (used inside EnergySwarm) already
+// skips mounting WebGL on mobile, but a bare dynamic() import still fetches
+// the whole three.js bundle just to throw it away. Gate the import itself
+// behind isMobile so phones never download it.
 const EnergySwarm = dynamic(() => import("../three/EnergySwarm"), { ssr: false });
 
 export function ClosingCTA() {
+  const isMobile = useIsMobile();
   return (
     <section id="cta" className="relative overflow-hidden py-32 sm:py-44">
       {/* Arvix gradient backdrop (replaces the old cta-bg.jpg photo) */}
@@ -39,7 +45,7 @@ export function ClosingCTA() {
         >
           {/* Living energy vortex — "a mind of its own", literally */}
           <div className="pointer-events-none absolute inset-0 opacity-90">
-            <EnergySwarm className="absolute inset-0" />
+            {!isMobile && <EnergySwarm className="absolute inset-0" />}
           </div>
           {/* darken the center so the copy stays perfectly readable */}
           <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(closest-side,rgba(3,6,13,0.45),rgba(3,6,13,0.1)_70%,transparent)]" />

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Download, Share, X } from 'lucide-react';
 import { isStandalone } from '@/hooks/use-is-standalone';
+import { useIsMobile } from '@/hooks/use-is-mobile';
 
 const DISMISS_KEY = 'arvix-install-dismissed';
 
@@ -22,12 +23,15 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 export function InstallPrompt() {
+  const isMobile = useIsMobile();
   const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(null);
   const [showIOSHint, setShowIOSHint] = useState(false);
   const [dismissed, setDismissed] = useState(true); // default hidden until checked, avoids a flash
 
   useEffect(() => {
-    if (isStandalone() || localStorage.getItem(DISMISS_KEY)) return;
+    // Installing is a mobile pitch — "full-screen, near-native" means
+    // nothing on a desktop browser that's already full-screen-capable.
+    if (!isMobile || isStandalone() || localStorage.getItem(DISMISS_KEY)) return;
     setDismissed(false);
 
     if (isIOS()) {
@@ -40,7 +44,7 @@ export function InstallPrompt() {
     };
     window.addEventListener('beforeinstallprompt', onPrompt);
     return () => window.removeEventListener('beforeinstallprompt', onPrompt);
-  }, []);
+  }, [isMobile]);
 
   const dismiss = () => {
     localStorage.setItem(DISMISS_KEY, '1');
