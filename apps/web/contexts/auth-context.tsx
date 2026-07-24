@@ -14,6 +14,10 @@ interface AuthContextType {
   // persist it, so surfaces reading `user` — sidebar, header, reload — reflect
   // the edit immediately instead of showing the stale login-time snapshot.
   updateUser: (patch: Partial<AuthUser>) => void;
+  // Establish a brand-new session (OAuth/OIDC callbacks): unlike updateUser,
+  // this works from a logged-out (null) state, and syncs both localStorage
+  // and this context's in-memory user in one call.
+  setSessionUser: (user: AuthUser) => void;
   // Switch the active organization (re-mints the session) or create a new one
   // and switch into it. Both return the edition-appropriate home path so the
   // caller can navigate there.
@@ -257,8 +261,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  // OAuth/OIDC callback pages exchange a code/id_token for a session entirely
+  // outside AuthContext's own login()/applySession() path — without this,
+  // they can only write localStorage directly (via the raw storeUser
+  // helper), which leaves this provider's in-memory `user` stale (still
+  // null from before the redirect) until a hard reload re-reads it. Anything
+  // gated on useAuth().user — notably OnboardingTour, which requires a
+  // truthy user to ever render — silently never shows up after such a login.
+  const setSessionUser = useCallback((authUser: AuthUser) => {
+    storeUser(authUser);
+    startTransition(() => setUser(authUser));
+  }, []);
+
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, updateUser, switchOrg, createOrg, isAuthenticated: !!user }}>
+    <AuthContext.Provider value={{ user, loading, login, register, logout, updateUser, setSessionUser, switchOrg, createOrg, isAuthenticated: !!user }}>
       {children}
     </AuthContext.Provider>
   );

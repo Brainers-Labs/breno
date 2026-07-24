@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { storeUser } from '@/lib/auth';
+import { useAuth } from '@/contexts/auth-context';
 import { Loader2, ShieldAlert } from 'lucide-react';
 
 // Google front-channel callback: same shape as oidc/callback, but for the
@@ -11,6 +11,7 @@ import { Loader2, ShieldAlert } from 'lucide-react';
 // /library — these accounts are personal by construction.
 export default function GoogleCallbackPage() {
   const router = useRouter();
+  const { setSessionUser } = useAuth();
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -51,7 +52,7 @@ export default function GoogleCallbackPage() {
         // stored user isn't left with blank display fields.
         const me = await fetch('/api/auth/me').then(r => r.json()).catch(() => null);
         const profile = me?.data;
-        storeUser({
+        setSessionUser({
           id: profile?.id || d.data.user_id || '',
           email: profile?.email || '',
           name: profile?.name || profile?.email || '',
@@ -65,7 +66,7 @@ export default function GoogleCallbackPage() {
         router.replace('/library');
       })
       .catch(() => setError('Could not reach the sign-in service.'));
-  }, [router]);
+  }, [router, setSessionUser]);
 
   return (
     <div className="space-y-6 select-none font-sans text-center">

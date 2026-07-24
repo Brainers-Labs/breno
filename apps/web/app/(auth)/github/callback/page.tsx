@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { storeUser } from '@/lib/auth';
+import { useAuth } from '@/contexts/auth-context';
 import { Loader2, ShieldAlert } from 'lucide-react';
 
 // GitHub's redirect carries ?code=&state= as a normal query string (no
@@ -11,6 +11,7 @@ import { Loader2, ShieldAlert } from 'lucide-react';
 function GitHubCallbackInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { setSessionUser } = useAuth();
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -45,7 +46,7 @@ function GitHubCallbackInner() {
         }
         const me = await fetch('/api/auth/me').then(r => r.json()).catch(() => null);
         const profile = me?.data;
-        storeUser({
+        setSessionUser({
           id: profile?.id || d.data.user_id || '',
           email: profile?.email || '',
           name: profile?.name || profile?.email || '',
@@ -59,7 +60,7 @@ function GitHubCallbackInner() {
         router.replace('/library');
       })
       .catch(() => setError('Could not reach the sign-in service.'));
-  }, [router, searchParams]);
+  }, [router, searchParams, setSessionUser]);
 
   return (
     <div className="space-y-6 select-none font-sans text-center">
