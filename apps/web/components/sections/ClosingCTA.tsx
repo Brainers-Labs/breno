@@ -3,6 +3,7 @@
 import { motion } from "framer-motion";
 import { ArrowRight } from "lucide-react";
 import dynamic from "next/dynamic";
+import { useState, useEffect } from "react";
 import { Reveal } from "../ui/Reveal";
 import { useIsMobile } from "@/hooks/use-is-mobile";
 
@@ -14,6 +15,13 @@ const EnergySwarm = dynamic(() => import("../three/EnergySwarm"), { ssr: false }
 
 export function ClosingCTA() {
   const isMobile = useIsMobile();
+  // See Hero.tsx: isMobile defaults to false until a post-mount effect
+  // corrects it, so rendering <EnergySwarm/> directly on `!isMobile` fired
+  // its dynamic import (downloading three.js) on every device's first
+  // render, including phones — confirmed live. Delay until resolved.
+  const [resolved, setResolved] = useState(false);
+  useEffect(() => setResolved(true), []);
+  const showSwarm = resolved && !isMobile;
   return (
     <section id="cta" className="relative overflow-hidden py-32 sm:py-44">
       {/* Arvix gradient backdrop (replaces the old cta-bg.jpg photo) */}
@@ -45,7 +53,7 @@ export function ClosingCTA() {
         >
           {/* Living energy vortex — "a mind of its own", literally */}
           <div className="pointer-events-none absolute inset-0 opacity-90">
-            {!isMobile && <EnergySwarm className="absolute inset-0" />}
+            {showSwarm && <EnergySwarm className="absolute inset-0" />}
           </div>
           {/* darken the center so the copy stays perfectly readable */}
           <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(closest-side,rgba(3,6,13,0.45),rgba(3,6,13,0.1)_70%,transparent)]" />

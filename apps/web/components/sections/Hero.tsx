@@ -2,7 +2,7 @@
 
 import { motion, useScroll, useTransform, useMotionValue, useSpring, type MotionValue } from "framer-motion";
 import { ArrowRight, ArrowUpRight, BarChart3 } from "lucide-react";
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import dynamic from "next/dynamic";
 import { useIsMobile } from "@/hooks/use-is-mobile";
 
@@ -189,6 +189,17 @@ const PARTNER_LOGOS = [
 export function Hero() {
   const containerRef = useRef<HTMLDivElement>(null);
   const isMobile = useIsMobile();
+  // useIsMobile() defaults to false until its own post-mount effect
+  // corrects it — so `{isMobile ? Fallback : KnowledgeSphere}` mounted the
+  // real KnowledgeSphere (and fired its dynamic import, downloading the
+  // whole three.js bundle) on EVERY device's first render, phones included,
+  // only swapping to the fallback a render later. Confirmed live: three.js
+  // chunks were loading on a 390px-wide viewport. `resolved` delays
+  // rendering either real branch until we've actually determined the
+  // device, so the heavy one is never mounted at all on mobile.
+  const [resolved, setResolved] = useState(false);
+  useEffect(() => setResolved(true), []);
+  const showSphere = resolved && !isMobile;
   const { scrollY } = useScroll();
 
   // Scroll transforms for parallax depth
@@ -345,7 +356,7 @@ export function Hero() {
         >
           <div className="absolute inset-[6%] rounded-full bg-[radial-gradient(circle,rgba(61,123,255,0.16),rgba(21,30,71,0.14)_45%,transparent_65%)]" />
           <div className="relative w-[280px] h-[280px] sm:w-[360px] sm:h-[360px] lg:w-full lg:h-full lg:max-w-none mx-auto">
-            {isMobile ? <SphereFallback /> : <KnowledgeSphere />}
+            {showSphere ? <KnowledgeSphere /> : <SphereFallback />}
             {/* Stat card — hidden on mobile, visible from sm up */}
             <StatCard
               icon={<BarChart3 size={16} />}

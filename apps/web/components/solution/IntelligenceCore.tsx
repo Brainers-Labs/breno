@@ -529,6 +529,13 @@ function MobileConnectivityVisual() {
 export default function IntelligenceCore() {
   const containerRef = useRef<HTMLDivElement>(null);
   const isMobile = useIsMobile();
+  // See Hero.tsx: isMobile defaults to false until a post-mount effect
+  // corrects it, so the desktop graph (8 ToolOrbs + NeuralCore +
+  // InformationStreams + AmbientGrid) mounted on every device's first
+  // render, phones included, before swapping a render later — real,
+  // avoidable mount/unmount cost. Neither branch renders until resolved.
+  const [resolved, setResolved] = useState(false);
+  useEffect(() => setResolved(true), []);
   const mouseX = useMotionValue(-1000);
   const mouseY = useMotionValue(-1000);
   const springX = useSpring(mouseX, { stiffness: 80, damping: 20 });
@@ -557,7 +564,7 @@ export default function IntelligenceCore() {
           ticking regardless of display:none, so the "wrong" one for the
           current device was still burning CPU/GPU forever. A real JS
           conditional means the hidden one never mounts at all. */}
-      {!isMobile && (
+      {resolved && !isMobile && (
         <div
           ref={containerRef}
           onMouseMove={handleMouseMove}
@@ -574,7 +581,7 @@ export default function IntelligenceCore() {
         </div>
       )}
 
-      {isMobile && <MobileConnectivityVisual />}
+      {resolved && isMobile && <MobileConnectivityVisual />}
 
       <div className="grid grid-cols-1 items-center gap-4 rounded-xl border border-white/[0.06] p-5 shadow-[0_1px_3px_rgba(0,0,0,0.01)] md:grid-cols-2">
         <div>

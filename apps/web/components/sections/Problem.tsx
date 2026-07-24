@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, useEffect } from "react";
 import Image from "next/image";
 import dynamic from "next/dynamic";
 import { motion, useScroll, useTransform } from "framer-motion";
@@ -167,6 +167,14 @@ function SolutionStep({
 export function Problem() {
   const containerRef = useRef<HTMLDivElement>(null);
   const isMobile = useIsMobile();
+  // See Hero.tsx: isMobile defaults to false until a post-mount effect
+  // corrects it, so rendering <LivingKnowledgeNetwork/> directly on
+  // `!isMobile` fired its dynamic import on every device's first render,
+  // phones included — confirmed live (three.js chunks loading at 390px
+  // width). Delay until resolved so the heavy branch is never mounted.
+  const [resolved, setResolved] = useState(false);
+  useEffect(() => setResolved(true), []);
+  const showNetwork = resolved && !isMobile;
   const { scrollY } = useScroll();
   const [openIndex, setOpenIndex] = useState<number>(0);
 
@@ -247,7 +255,7 @@ export function Problem() {
             transition={{ duration: 0.8, ease: EASE }}
             className="relative h-[420px] lg:h-[520px]"
           >
-            {isMobile ? <NetworkFallback /> : <LivingKnowledgeNetwork />}
+            {showNetwork ? <LivingKnowledgeNetwork /> : <NetworkFallback />}
           </motion.div>
 
           <motion.div
