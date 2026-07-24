@@ -44,6 +44,14 @@ COPY --from=build /app/.next/standalone ./
 COPY --from=build /app/.next/static ./.next/static
 COPY --from=build /app/public ./public
 
+# COPY defaults to root:root ownership regardless of the USER below, so the
+# non-root `app` user has no write access anywhere under here. Next's image
+# optimizer needs to write its on-disk cache at .next/cache/images on every
+# request that misses it — without this it fails EACCES on every such
+# request (still serves the image, just uncached: real recurring overhead,
+# not a one-time cost).
+RUN mkdir -p .next/cache && chown -R app:app .next
+
 USER app
 EXPOSE 3000
 
