@@ -5,6 +5,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { Fingerprint, KeyRound, Landmark, Lock, Unlock, ScrollText, Server, CheckCircle2 } from "lucide-react";
 import { SectionHeading } from "../ui/SectionHeading";
 import { Reveal, Stagger, StaggerItem } from "../ui/Reveal";
+import { useIsMobile } from "@/hooks/use-is-mobile";
 
 
 const PILLARS = [
@@ -49,6 +50,7 @@ const PILLARS = [
 function VaultConsole() {
   const [isLocked, setIsLocked] = useState(true);
   const reduce = useReducedMotion();
+  const isMobile = useIsMobile();
 
   return (
     <div className="glass-strong relative flex flex-col items-center justify-center rounded-3xl border border-edge bg-[#0A0A0F]/80 p-8 shadow-[0_40px_100px_rgba(0,0,0,0.6)]">
@@ -74,7 +76,7 @@ function VaultConsole() {
               height: size,
               borderColor: i === 2 ? "rgba(59,130,246,0.3)" : "rgba(255,255,255,0.06)",
             }}
-            animate={{ scale: [1, 1.04, 1], opacity: [0.5, 0.8, 0.5] }}
+            animate={isMobile ? undefined : { scale: [1, 1.04, 1], opacity: [0.5, 0.8, 0.5] }}
             transition={{ duration: 5, repeat: Infinity, delay: i * 0.7, ease: "easeInOut" }}
           />
         ))}
@@ -82,7 +84,7 @@ function VaultConsole() {
         {/* Rotating dashed ring */}
         <motion.div
           className="absolute h-[220px] w-[220px] rounded-full border border-dashed border-violet/30"
-          animate={{ rotate: 360 }}
+          animate={isMobile ? undefined : { rotate: 360 }}
           transition={{ duration: 32, repeat: Infinity, ease: "linear" }}
         />
 

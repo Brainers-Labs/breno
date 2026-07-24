@@ -24,6 +24,12 @@ ENV NEXT_TELEMETRY_DISABLED=1
 # deployment (Render, this repo's own docker-compose, etc).
 ARG NEXT_PUBLIC_API_URL
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
+# Optional: instrumentation-client.ts dynamically imports @sentry/nextjs only
+# when this is set, so leaving it unset (the default) costs nothing — no ARG
+# was wired here before, which is harmless now but would matter if this is
+# ever set on Railway expecting it to take effect.
+ARG NEXT_PUBLIC_SENTRY_DSN
+ENV NEXT_PUBLIC_SENTRY_DSN=$NEXT_PUBLIC_SENTRY_DSN
 RUN npm run build
 
 # ── Runtime stage ─────────────────────────────────────────────────────────────
