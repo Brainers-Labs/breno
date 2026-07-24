@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { Download, Share, X } from 'lucide-react';
+import { isStandalone } from '@/hooks/use-is-standalone';
 
 const DISMISS_KEY = 'arvix-install-dismissed';
 
@@ -10,12 +11,6 @@ const DISMISS_KEY = 'arvix-install-dismissed';
 // directly. iOS Safari has no such API at all — "Add to Home Screen" only
 // exists behind the Share sheet, so the best we can do is show the user
 // exactly where to find it.
-function isStandalone(): boolean {
-  if (typeof window === 'undefined') return false;
-  const nav = window.navigator as Navigator & { standalone?: boolean };
-  return window.matchMedia?.('(display-mode: standalone)').matches || nav.standalone === true;
-}
-
 function isIOS(): boolean {
   if (typeof navigator === 'undefined') return false;
   return /iphone|ipad|ipod/i.test(navigator.userAgent);
