@@ -7,7 +7,7 @@ import (
 	"io"
 	"strings"
 
-	rscpdf "rsc.io/pdf"
+	rscpdf "company-brain/api/internal/infrastructure/extractor/pdfparser"
 )
 
 type PdfExtractor struct{}
@@ -21,8 +21,9 @@ func (e *PdfExtractor) Supports(mime string) bool {
 }
 
 func (e *PdfExtractor) Extract(ctx context.Context, file io.Reader) (doc ExtractedDocument, err error) {
-	// rsc.io/pdf panics (rather than returning an error) on several classes
-	// of malformed input — confirmed in production, where an uploaded PDF
+	// The underlying parser (a local fork of rsc.io/pdf — see ./pdfparser)
+	// panics (rather than returning an error) on several classes of
+	// malformed input — confirmed in production, where an uploaded PDF
 	// panicked mid-page-scan ("malformed PDF: reading at offset 0: stream
 	// not present") and crashed the whole server. Recover here so a bad
 	// PDF degrades to a normal returned error instead of an unhandled panic.
