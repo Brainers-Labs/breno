@@ -83,3 +83,37 @@ func (h *MCPTokenHandler) RevokeToken(w http.ResponseWriter, r *http.Request) {
 	}
 	response.JSON(w, http.StatusOK, map[string]bool{"revoked": true}, nil)
 }
+
+// AdminListTokens returns ALL active tokens for the caller's org (admin-level).
+func (h *MCPTokenHandler) AdminListTokens(w http.ResponseWriter, r *http.Request) {
+	id := identity(r)
+	if id == nil {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "authenticated user required", nil)
+		return
+	}
+	toks, err := h.svc.AdminListTokensWithOwner(r.Context(), id.OrganizationID)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "could not list tokens", nil)
+		return
+	}
+	response.JSON(w, http.StatusOK, map[string]interface{}{"tokens": toks}, nil)
+}
+
+// AdminRevokeToken revokes any token in the org (admin override).
+func (h *MCPTokenHandler) AdminRevokeToken(w http.ResponseWriter, r *http.Request) {
+	id := identity(r)
+	if id == nil {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "authenticated user required", nil)
+		return
+	}
+	tokenID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid token id", nil)
+		return
+	}
+	if err := h.svc.AdminRevokeToken(r.Context(), id.OrganizationID, tokenID); err != nil {
+		response.Error(w, http.StatusNotFound, "NOT_FOUND", "token not found", nil)
+		return
+	}
+	response.JSON(w, http.StatusOK, map[string]bool{"revoked": true}, nil)
+}

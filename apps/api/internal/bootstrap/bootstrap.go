@@ -24,6 +24,7 @@ import (
 	openaiProvider "company-brain/api/internal/ai/providers/openai"
 	"company-brain/api/internal/ai/providers/qwen"
 	"company-brain/api/internal/apidocs"
+	appCollections "company-brain/api/internal/application/collections"
 	appGraph "company-brain/api/internal/application/graph"
 	appHygiene "company-brain/api/internal/application/hygiene"
 	meetingsApp "company-brain/api/internal/application/meetings"
@@ -33,7 +34,6 @@ import (
 	quizApp "company-brain/api/internal/application/quiz"
 	"company-brain/api/internal/application/search"
 	"company-brain/api/internal/application/services"
-	appCollections "company-brain/api/internal/application/collections"
 	appSpaces "company-brain/api/internal/application/spaces"
 	whatsappApp "company-brain/api/internal/application/whatsapp"
 	"company-brain/api/internal/cluster"
@@ -1225,6 +1225,14 @@ func Run() {
 
 			// Usage metering export (H5.4)
 			r.Get("/usage", usageHandler.GetUsage)
+			// Per-member breakdown names individual teammates' usage, unlike
+			// the org-aggregate endpoint above — restrict it the same way
+			// the other new admin-only surfaces in this batch are (settings
+			// read), rather than leaving it open to any authenticated member.
+			r.Group(func(r chi.Router) {
+				r.Use(authMiddleware.RequirePermission("settings", "read"))
+				r.Get("/usage/users", usageHandler.GetUsageByUser)
+			})
 
 			// Trust Layer & AI Observability
 			r.Route("/trust", func(r chi.Router) {
@@ -1298,6 +1306,7 @@ func Run() {
 			r.Route("/audit", func(r chi.Router) {
 				r.Use(authMiddleware.RequirePermission("audit", "read"))
 				r.Get("/", adminHandler.ListAuditLogs)
+				r.Get("/export", adminHandler.ExportAuditLogs)
 			})
 
 			// Compliance — GDPR DSR + audit export (H5.5), admin-gated.
@@ -1306,6 +1315,17 @@ func Run() {
 				r.Get("/users/{id}/export", complianceHandler.ExportUser)
 				r.Delete("/users/{id}", complianceHandler.EraseUser)
 				r.Get("/audit-export", complianceHandler.ExportAuditLogs)
+			})
+
+			// API Keys — admin-level visibility over all org tokens.
+			r.Route("/api-keys", func(r chi.Router) {
+				r.Use(authMiddleware.RequirePermission("settings", "read"))
+				r.Get("/", mcpTokenHandler.AdminListTokens)
+				r.Group(func(r chi.Router) {
+					r.Use(authMiddleware.RequirePermission("settings", "write"))
+					r.Post("/", mcpTokenHandler.CreateToken)
+					r.Delete("/{id}", mcpTokenHandler.AdminRevokeToken)
+				})
 			})
 		})
 

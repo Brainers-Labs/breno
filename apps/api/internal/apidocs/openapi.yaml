@@ -770,7 +770,15 @@ paths:
     get: { tags: [admin], summary: Get settings, responses: { "200": { description: Settings } } }
     patch: { tags: [admin], summary: Update settings, responses: { "200": { description: Updated } } }
   /audit:
-    get: { tags: [admin], summary: List audit logs, responses: { "200": { description: Audit logs } } }
+    get: { tags: [admin], summary: "List audit logs (paginated, filterable)", responses: { "200": { description: Audit logs } } }
+  /audit/export:
+    get: { tags: [admin], summary: "Export filtered audit logs as CSV", responses: { "200": { description: CSV file } } }
+
+  /api-keys:
+    get: { tags: [admin], summary: "List all active MCP access tokens for the org (admin view, across all users)", responses: { "200": { description: Tokens } } }
+    post: { tags: [admin], summary: Mint a new MCP access token, responses: { "201": { description: Created } } }
+  /api-keys/{id}:
+    delete: { tags: [admin], parameters: [{ $ref: "#/components/parameters/PathId" }], summary: "Revoke any org member's token (admin override)", responses: { "200": { description: Revoked } } }
 
   /compliance/users/{id}/export:
     get:

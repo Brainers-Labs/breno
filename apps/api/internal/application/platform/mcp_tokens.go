@@ -141,6 +141,83 @@ func (s *MCPTokenService) RevokeToken(ctx context.Context, orgID, userID, id uui
 	return nil
 }
 
+// AdminListTokens returns ALL active tokens for the org (across all users).
+func (s *MCPTokenService) AdminListTokens(ctx context.Context, orgID uuid.UUID) ([]MCPToken, error) {
+	rows, err := s.pg.Pool.Query(ctx, `
+		SELECT t.id, t.name, t.scopes, t.created_at, t.expires_at, t.last_used_at,
+		       COALESCE(u.email, t.user_id::text) AS user_email
+		FROM mcp_access_tokens t
+		LEFT JOIN users u ON u.id = t.user_id
+		WHERE t.org_id = $1 AND t.revoked_at IS NULL
+		ORDER BY t.created_at DESC`, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]MCPToken, 0)
+	for rows.Next() {
+		var t MCPToken
+		var userLabel string
+		if err := rows.Scan(&t.ID, &t.Name, &t.Scopes, &t.CreatedAt, &t.ExpiresAt, &t.LastUsedAt, &userLabel); err != nil {
+			return nil, err
+		}
+		// Store the user email in Token field as a transport hack — not exposed
+		// to the client; the handler strips it before responding.
+		t.Token = userLabel
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+// AdminRevokeToken revokes any token in the org (admin override).
+func (s *MCPTokenService) AdminRevokeToken(ctx context.Context, orgID, id uuid.UUID) error {
+	ct, err := s.pg.Pool.Exec(ctx, `
+		UPDATE mcp_access_tokens SET revoked_at = NOW()
+		WHERE id = $1 AND org_id = $2 AND revoked_at IS NULL`, id, orgID)
+	if err != nil {
+		return err
+	}
+	if ct.RowsAffected() == 0 {
+		return ErrMCPTokenInvalid
+	}
+	return nil
+}
+
+// AdminTokenWithUser is the admin-facing token view that includes owner info.
+type AdminTokenWithUser struct {
+	ID         string     `json:"id"`
+	Name       string     `json:"name"`
+	Scopes     []string   `json:"scopes"`
+	CreatedAt  time.Time  `json:"created_at"`
+	ExpiresAt  *time.Time `json:"expires_at,omitempty"`
+	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
+	OwnerEmail string     `json:"owner_email"`
+}
+
+// AdminListTokensWithOwner is like AdminListTokens but returns a cleaner struct.
+func (s *MCPTokenService) AdminListTokensWithOwner(ctx context.Context, orgID uuid.UUID) ([]AdminTokenWithUser, error) {
+	rows, err := s.pg.Pool.Query(ctx, `
+		SELECT t.id, t.name, t.scopes, t.created_at, t.expires_at, t.last_used_at,
+		       COALESCE(u.email, t.user_id::text) AS user_email
+		FROM mcp_access_tokens t
+		LEFT JOIN users u ON u.id = t.user_id
+		WHERE t.org_id = $1 AND t.revoked_at IS NULL
+		ORDER BY t.created_at DESC`, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]AdminTokenWithUser, 0)
+	for rows.Next() {
+		var t AdminTokenWithUser
+		if err := rows.Scan(&t.ID, &t.Name, &t.Scopes, &t.CreatedAt, &t.ExpiresAt, &t.LastUsedAt, &t.OwnerEmail); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
 // VerifyToken resolves a raw bearer token to its identity, failing closed on
 // unknown, revoked, or expired tokens. last_used_at is updated best-effort.
 func (s *MCPTokenService) VerifyToken(ctx context.Context, raw string) (*MCPTokenIdentity, error) {

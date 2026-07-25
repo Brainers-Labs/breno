@@ -223,3 +223,65 @@ func TestAdminHandler_ListAuditLogs_RequiresIdentity(t *testing.T) {
 		t.Errorf("expected 401 without identity, got %d", rec.Code)
 	}
 }
+
+func TestAdminHandler_ExportAuditLogs_RequiresIdentity(t *testing.T) {
+	h := newTestAdminHandler()
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/audit/export", nil)
+	rec := httptest.NewRecorder()
+
+	h.ExportAuditLogs(rec, req)
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("expected 401 without identity, got %d", rec.Code)
+	}
+}
+
+func TestParseAuditParams_Defaults(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/audit", nil)
+	p := parseAuditParams(req)
+
+	// Default page=1, per_page=25 → offset=0, limit=25
+	if p.Limit != 25 {
+		t.Errorf("expected limit=25 default, got %d", p.Limit)
+	}
+	if p.Search != "" {
+		t.Errorf("expected empty search default, got %q", p.Search)
+	}
+	if p.Offset != 0 {
+		t.Errorf("expected offset=0 default, got %d", p.Offset)
+	}
+}
+
+func TestParseAuditParams_WithFilters(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/audit?page=3&per_page=50&search=deploy&outcome=failure&date_from=2026-01-01&date_to=2026-06-30", nil)
+	p := parseAuditParams(req)
+
+	if p.Limit != 50 {
+		t.Errorf("expected limit=50, got %d", p.Limit)
+	}
+	if p.Search != "deploy" {
+		t.Errorf("expected search='deploy', got %q", p.Search)
+	}
+	if p.Outcome != "failure" {
+		t.Errorf("expected outcome='failure', got %q", p.Outcome)
+	}
+	if p.DateFrom != "2026-01-01" {
+		t.Errorf("expected date_from='2026-01-01', got %q", p.DateFrom)
+	}
+	if p.DateTo != "2026-06-30" {
+		t.Errorf("expected date_to='2026-06-30', got %q", p.DateTo)
+	}
+	// page=3, per_page=50 → offset = (3-1)*50 = 100
+	if p.Offset != 100 {
+		t.Errorf("expected offset=100 for page=3,per_page=50, got %d", p.Offset)
+	}
+}
+
+func TestParseAuditParams_CapsPerPage(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/audit?per_page=500", nil)
+	p := parseAuditParams(req)
+
+	if p.Limit != 25 {
+		t.Errorf("expected limit capped at 25, got %d", p.Limit)
+	}
+}

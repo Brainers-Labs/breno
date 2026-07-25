@@ -112,15 +112,15 @@ export const AskBrainPanel: React.FC = () => {
                 <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-accent-light text-accent dark:bg-accent/15 dark:text-violet-300">
                   <Sparkles size={22} />
                 </span>
-                <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">Ask anything about your organization</p>
-                <p className="text-xs text-slate-400 dark:text-slate-500 font-medium">Every answer is grounded in your documents and graph.</p>
+                <p className="text-sm font-semibold text-slate-700 dark:text-white">Ask anything about your organization</p>
+                <p className="text-xs text-slate-400 dark:text-av-faint font-medium">Every answer is grounded in your documents and graph.</p>
               </div>
               <div className="flex flex-wrap justify-center gap-2 max-w-xl">
                 {STARTERS.map((s) => (
                   <button
                     key={s}
                     onClick={() => send(s)}
-                    className="text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-accent-light dark:hover:bg-slate-700 hover:border-accent/40 hover:text-accent dark:hover:text-violet-300 text-slate-600 dark:text-slate-300 px-4 py-2 rounded-full transition-all duration-150 font-medium"
+                    className="text-xs bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] hover:bg-accent-light dark:hover:bg-white/[0.08] hover:border-accent/40 dark:hover:border-violet/40 hover:text-accent dark:hover:text-violet text-slate-600 dark:text-av-mist px-4 py-2 rounded-full transition-all duration-150 font-medium"
                   >
                     {s}
                   </button>
@@ -140,7 +140,7 @@ export const AskBrainPanel: React.FC = () => {
                     className={`px-4 py-3 rounded-2xl text-sm ${
                       msg.role === 'user'
                         ? 'bg-primary text-white rounded-br-md'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-bl-md'
+                        : 'bg-slate-100 dark:bg-white/[0.06] text-slate-700 dark:text-white rounded-bl-md'
                     }`}
                   >
                     {msg.content ? (
@@ -157,7 +157,7 @@ export const AskBrainPanel: React.FC = () => {
                         .map((id) => (
                           <span
                             key={id}
-                            className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-500 dark:text-slate-400 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded-full"
+                            className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-av-faint bg-white dark:bg-av-canvas border border-slate-200 dark:border-white/[0.08] px-2 py-0.5 rounded-full"
                           >
                             <FileText size={11} />
                             {id.slice(0, 8)}
@@ -172,7 +172,7 @@ export const AskBrainPanel: React.FC = () => {
                   )}
                 </div>
                 {msg.role === 'user' && (
-                  <div className="h-8 w-8 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 flex-shrink-0 order-2">
+                  <div className="h-8 w-8 rounded-full bg-slate-200 dark:bg-white/[0.08] flex items-center justify-center text-slate-600 dark:text-av-mist flex-shrink-0 order-2">
                     <User size={16} />
                   </div>
                 )}
@@ -187,14 +187,14 @@ export const AskBrainPanel: React.FC = () => {
             e.preventDefault();
             send(input);
           }}
-          className="flex gap-2 pt-4 mt-2 border-t border-slate-100 dark:border-slate-800"
+          className="flex gap-2 pt-4 mt-2 border-t border-slate-100 dark:border-white/[0.08]"
         >
           <input
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Ask about people, decisions, or projects..."
-            className="flex-1 px-4 py-2.5 rounded-btn border border-neutral-border dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:placeholder:text-slate-500 focus:outline-none focus:border-primary text-sm shadow-sm"
+            className="flex-1 px-4 py-2.5 rounded-btn border border-neutral-border dark:border-white/[0.08] dark:bg-av-canvas dark:text-white dark:placeholder:text-av-faint focus:outline-none focus:border-primary dark:focus:border-electric/50 text-sm shadow-sm"
             disabled={asking}
           />
           <Button type="submit" variant="primary" loading={asking} disabled={!input.trim() || asking}>

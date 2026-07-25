@@ -18,9 +18,9 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       accent: "bg-accent text-white hover:bg-accent-hover shadow-sm",
       danger: "bg-error text-white hover:bg-error-hover shadow-sm",
       outline:
-        "border border-neutral-border text-slate-700 bg-white hover:bg-slate-50 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700 dark:hover:bg-slate-700",
+        "border border-neutral-border text-slate-700 bg-white hover:bg-slate-50 dark:bg-white/[0.06] dark:text-white dark:border-white/[0.08] dark:hover:bg-white/[0.1]",
       ghost:
-        "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100",
+        "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-av-mist dark:hover:bg-white/[0.08] dark:hover:text-white",
     };
 
     const sizeStyles = {

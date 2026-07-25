@@ -116,10 +116,10 @@ export default function AdminEventsPage() {
 
   return (
     <DashboardLayout title="Event Nervous System">
-      <div className="space-y-8 max-w-6xl mx-auto font-sans text-slate-700 dark:text-slate-300">
+      <div className="space-y-8 max-w-6xl mx-auto font-sans text-slate-700 dark:text-av-mist">
 
         <div className="flex flex-col gap-2">
-          <h2 className="text-2xl font-bold text-slate-800 dark:text-slate-200 tracking-tight">Events & Triggers</h2>
+          <h2 className="text-2xl font-bold text-slate-800 dark:text-white tracking-tight">Events & Triggers</h2>
           <p className="text-sm text-slate-500 max-w-xl">
             Live event stream, dead-letter queue, and routing rules for this organization.
           </p>
@@ -130,22 +130,22 @@ export default function AdminEventsPage() {
         )}
 
         {/* Live stream */}
-        <div className="p-6 bg-white/90 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-2xl space-y-4 backdrop-blur-md">
-          <h3 className="font-bold text-slate-800 dark:text-slate-200 text-sm flex items-center gap-2">
+        <div className="p-6 bg-white/90 dark:bg-av-surface/90 border border-slate-200 dark:border-white/[0.08] rounded-2xl space-y-4 backdrop-blur-md">
+          <h3 className="font-bold text-slate-800 dark:text-white text-sm flex items-center gap-2">
             <Radio size={16} className={connected ? 'text-emerald-400' : 'text-slate-500'} />
             Live stream
-            <span className={`text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${connected ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400' : 'border-slate-300 dark:border-slate-500/30 bg-slate-100 dark:bg-slate-500/10 text-slate-500 dark:text-slate-400'}`}>
+            <span className={`text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${connected ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400' : 'border-slate-300 dark:border-white/[0.08] bg-slate-100 dark:bg-white/[0.04] text-slate-500 dark:text-av-faint'}`}>
               {connected ? 'connected' : 'connecting…'}
             </span>
           </h3>
           {live.length === 0 ? (
-            <p className="py-4 text-center text-sm text-slate-600 dark:text-slate-400">Waiting for events…</p>
+            <p className="py-4 text-center text-sm text-slate-600 dark:text-av-faint">Waiting for events…</p>
           ) : (
             <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
               {live.map((e, i) => (
-                <div key={i} className="flex items-start gap-3 p-2 bg-slate-50 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-800/60 rounded-lg text-[11px]">
-                  <span className="font-mono text-slate-600 dark:text-slate-400 whitespace-nowrap">{e.at}</span>
-                  <span className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 font-mono text-indigo-400 whitespace-nowrap">{e.type}</span>
+                <div key={i} className="flex items-start gap-3 p-2 bg-slate-50 dark:bg-av-canvas/40 border border-slate-200 dark:border-white/[0.06] rounded-lg text-[11px]">
+                  <span className="font-mono text-slate-600 dark:text-av-faint whitespace-nowrap">{e.at}</span>
+                  <span className="px-1.5 py-0.5 rounded bg-white dark:bg-av-canvas border border-slate-200 dark:border-white/[0.08] font-mono text-indigo-400 whitespace-nowrap">{e.type}</span>
                   <span className="font-mono text-slate-500 truncate">{e.raw}</span>
                 </div>
               ))}
@@ -154,8 +154,8 @@ export default function AdminEventsPage() {
         </div>
 
         {/* Trace lookup */}
-        <div className="p-6 bg-white/90 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-2xl space-y-4 backdrop-blur-md">
-          <h3 className="font-bold text-slate-800 dark:text-slate-200 text-sm flex items-center gap-2">
+        <div className="p-6 bg-white/90 dark:bg-av-surface/90 border border-slate-200 dark:border-white/[0.08] rounded-2xl space-y-4 backdrop-blur-md">
+          <h3 className="font-bold text-slate-800 dark:text-white text-sm flex items-center gap-2">
             <Search size={16} className="text-indigo-400" /> Causal trace
           </h3>
           <div className="flex items-center gap-2">
@@ -163,7 +163,7 @@ export default function AdminEventsPage() {
               value={traceId}
               onChange={e => setTraceId(e.target.value)}
               placeholder="Correlation id (UUID)"
-              className="flex-1 px-3 py-2.5 rounded-lg bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs text-slate-700 dark:text-slate-300 placeholder:text-slate-400 dark:placeholder:text-slate-600 focus:border-indigo-500/50 focus:outline-none font-mono"
+              className="flex-1 px-3 py-2.5 rounded-lg bg-white dark:bg-av-canvas border border-slate-200 dark:border-white/[0.08] text-xs text-slate-700 dark:text-av-mist placeholder:text-slate-400 dark:placeholder:text-slate-600 focus:border-indigo-500/50 focus:outline-none font-mono"
             />
             <button
               onClick={lookupTrace}
@@ -175,13 +175,13 @@ export default function AdminEventsPage() {
           </div>
           {trace !== null && (
             trace.length === 0 ? (
-              <p className="text-xs text-slate-600 dark:text-slate-400">No events found for that correlation id in this organization.</p>
+              <p className="text-xs text-slate-600 dark:text-av-faint">No events found for that correlation id in this organization.</p>
             ) : (
               <ol className="space-y-1.5">
                 {trace.map(t => (
-                  <li key={t.id} className="flex items-center gap-3 p-2 bg-slate-50 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-800/60 rounded-lg text-[11px]">
-                    <span className="font-mono text-slate-600 dark:text-slate-400">{new Date(t.created_at).toLocaleTimeString()}</span>
-                    <span className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 font-mono text-indigo-400">{t.event_type}</span>
+                  <li key={t.id} className="flex items-center gap-3 p-2 bg-slate-50 dark:bg-av-canvas/40 border border-slate-200 dark:border-white/[0.06] rounded-lg text-[11px]">
+                    <span className="font-mono text-slate-600 dark:text-av-faint">{new Date(t.created_at).toLocaleTimeString()}</span>
+                    <span className="px-1.5 py-0.5 rounded bg-white dark:bg-av-canvas border border-slate-200 dark:border-white/[0.08] font-mono text-indigo-400">{t.event_type}</span>
                     <span className="font-mono text-slate-500 truncate">{t.aggregate_id}</span>
                   </li>
                 ))}
@@ -191,17 +191,17 @@ export default function AdminEventsPage() {
         </div>
 
         {/* DLQ */}
-        <div className="p-6 bg-white/90 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-2xl space-y-4 backdrop-blur-md">
-          <h3 className="font-bold text-slate-800 dark:text-slate-200 text-sm flex items-center gap-2">
+        <div className="p-6 bg-white/90 dark:bg-av-surface/90 border border-slate-200 dark:border-white/[0.08] rounded-2xl space-y-4 backdrop-blur-md">
+          <h3 className="font-bold text-slate-800 dark:text-white text-sm flex items-center gap-2">
             <RouteOff size={16} className="text-rose-400" /> Dead-letter queue ({dlq.length})
           </h3>
           {dlq.length === 0 ? (
-            <p className="py-4 text-center text-sm text-slate-600 dark:text-slate-400">No failed deliveries. The nervous system is healthy.</p>
+            <p className="py-4 text-center text-sm text-slate-600 dark:text-av-faint">No failed deliveries. The nervous system is healthy.</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="border-b border-slate-200 dark:border-slate-800 text-[10px] uppercase font-bold tracking-wider text-slate-500">
+                  <tr className="border-b border-slate-200 dark:border-white/[0.08] text-[10px] uppercase font-bold tracking-wider text-slate-500">
                     <th className="pb-3">Failed at</th>
                     <th className="pb-3">Event type</th>
                     <th className="pb-3">Error</th>
@@ -209,10 +209,10 @@ export default function AdminEventsPage() {
                 </thead>
                 <tbody>
                   {dlq.map(row => (
-                    <tr key={row.id} className="border-b border-slate-200 dark:border-slate-900">
+                    <tr key={row.id} className="border-b border-slate-200 dark:border-white/[0.06]">
                       <td className="py-3 pr-4 font-mono text-[10px] text-slate-500">{new Date(row.failed_at).toLocaleString()}</td>
                       <td className="py-3">
-                        <span className="px-2 py-0.5 rounded bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-[10px] font-mono text-indigo-400">{row.event_type}</span>
+                        <span className="px-2 py-0.5 rounded bg-white dark:bg-av-canvas border border-slate-200 dark:border-white/[0.08] text-[10px] font-mono text-indigo-400">{row.event_type}</span>
                       </td>
                       <td className="py-3 text-rose-400 text-[11px]">{row.error_message}</td>
                     </tr>
@@ -224,8 +224,8 @@ export default function AdminEventsPage() {
         </div>
 
         {/* Triggers */}
-        <div className="p-6 bg-white/90 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-2xl space-y-4 backdrop-blur-md">
-          <h3 className="font-bold text-slate-800 dark:text-slate-200 text-sm flex items-center gap-2">
+        <div className="p-6 bg-white/90 dark:bg-av-surface/90 border border-slate-200 dark:border-white/[0.08] rounded-2xl space-y-4 backdrop-blur-md">
+          <h3 className="font-bold text-slate-800 dark:text-white text-sm flex items-center gap-2">
             <Zap size={16} className="text-amber-400" /> Routing triggers
           </h3>
           <div className="flex items-center gap-2">
@@ -233,13 +233,13 @@ export default function AdminEventsPage() {
               value={trigName}
               onChange={e => setTrigName(e.target.value)}
               placeholder="Trigger name"
-              className="flex-1 px-3 py-2.5 rounded-lg bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs text-slate-700 dark:text-slate-300 placeholder:text-slate-400 dark:placeholder:text-slate-600 focus:border-indigo-500/50 focus:outline-none"
+              className="flex-1 px-3 py-2.5 rounded-lg bg-white dark:bg-av-canvas border border-slate-200 dark:border-white/[0.08] text-xs text-slate-700 dark:text-av-mist placeholder:text-slate-400 dark:placeholder:text-slate-600 focus:border-indigo-500/50 focus:outline-none"
             />
             <input
               value={trigPattern}
               onChange={e => setTrigPattern(e.target.value)}
               placeholder="Event pattern, e.g. document.*"
-              className="flex-1 px-3 py-2.5 rounded-lg bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs text-slate-700 dark:text-slate-300 placeholder:text-slate-400 dark:placeholder:text-slate-600 focus:border-indigo-500/50 focus:outline-none font-mono"
+              className="flex-1 px-3 py-2.5 rounded-lg bg-white dark:bg-av-canvas border border-slate-200 dark:border-white/[0.08] text-xs text-slate-700 dark:text-av-mist placeholder:text-slate-400 dark:placeholder:text-slate-600 focus:border-indigo-500/50 focus:outline-none font-mono"
             />
             <button
               onClick={createTrigger}
@@ -250,14 +250,14 @@ export default function AdminEventsPage() {
             </button>
           </div>
           {triggers.length === 0 ? (
-            <p className="py-2 text-center text-sm text-slate-600 dark:text-slate-400">No routing rules configured.</p>
+            <p className="py-2 text-center text-sm text-slate-600 dark:text-av-faint">No routing rules configured.</p>
           ) : (
             <div className="space-y-1.5">
               {triggers.map(t => (
-                <div key={t.id} className="flex items-center justify-between gap-3 p-2.5 bg-slate-50 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-800/60 rounded-lg text-[11px]">
-                  <span className="font-semibold text-slate-700 dark:text-slate-300">{t.name}</span>
+                <div key={t.id} className="flex items-center justify-between gap-3 p-2.5 bg-slate-50 dark:bg-av-canvas/40 border border-slate-200 dark:border-white/[0.06] rounded-lg text-[11px]">
+                  <span className="font-semibold text-slate-700 dark:text-av-mist">{t.name}</span>
                   <span className="font-mono text-indigo-400">{t.event_type_pattern}</span>
-                  <span className={`text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${t.is_active ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400' : 'border-slate-300 dark:border-slate-500/30 bg-slate-100 dark:bg-slate-500/10 text-slate-500 dark:text-slate-400'}`}>
+                  <span className={`text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${t.is_active ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400' : 'border-slate-300 dark:border-white/[0.08] bg-slate-100 dark:bg-white/[0.04] text-slate-500 dark:text-av-faint'}`}>
                     {t.is_active ? 'active' : 'off'}
                   </span>
                 </div>

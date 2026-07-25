@@ -46,22 +46,22 @@ export function DecisionQueue() {
   }, []);
 
   return (
-    <div className="rounded-xl border border-slate-200/70 dark:border-slate-800 bg-surface dark:bg-slate-900 p-5">
+    <div className="rounded-lg border border-slate-200/70 dark:border-white/[0.08] bg-surface dark:bg-av-surface/90 dark:backdrop-blur-xl dark:shadow-[0_1px_2px_rgba(0,0,0,0.24),0_1px_3px_rgba(0,0,0,0.32)] p-5">
       <div className="flex items-center justify-between mb-1">
-        <h3 className="font-semibold text-slate-900 dark:text-slate-100">Needs your decision</h3>
+        <h3 className="font-display font-semibold text-slate-900 dark:text-white">Needs your decision</h3>
         {!loaded ? (
-          <span className="text-xs text-slate-400">…</span>
+          <span className="text-xs text-slate-400 dark:text-av-faint">…</span>
         ) : total > 0 ? (
-          <span className="text-xs font-bold rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 px-2 py-0.5">
+          <span className="text-xs font-bold rounded-full bg-amber-500/15 text-amber-600 dark:bg-av-amber/15 dark:text-av-amber px-2 py-0.5">
             {total} pending
           </span>
         ) : (
-          <span className="inline-flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400">
+          <span className="inline-flex items-center gap-1 text-xs text-emerald-600 dark:text-av-emerald">
             <CheckCircle2 size={13} /> all clear
           </span>
         )}
       </div>
-      <p className="text-xs text-slate-500 mb-4">
+      <p className="text-xs text-slate-500 dark:text-av-faint mb-4">
         Human judgment the brain is waiting on — nothing here decides itself.
       </p>
       <ul className="space-y-2">
@@ -71,19 +71,19 @@ export function DecisionQueue() {
             <li key={key}>
               <Link
                 href={href}
-                className="flex items-center justify-between rounded-lg px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-800/60 transition-colors"
+                className="flex items-center justify-between rounded-lg px-3 py-2 hover:bg-slate-100 dark:hover:bg-white/[0.05] transition-colors"
               >
-                <span className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
-                  <Icon size={15} className="text-slate-400" />
+                <span className="flex items-center gap-2 text-sm text-slate-700 dark:text-av-mist">
+                  <Icon size={15} className="text-slate-400 dark:text-av-faint" />
                   {label}
                 </span>
                 <span
                   className={
                     !loaded
-                      ? "text-sm text-slate-400"
+                      ? "text-sm text-slate-400 dark:text-av-faint"
                       : n > 0
-                      ? "text-sm font-bold text-amber-600 dark:text-amber-400"
-                      : "text-sm text-slate-400"
+                      ? "text-sm font-bold text-amber-600 dark:text-av-amber"
+                      : "text-sm text-slate-400 dark:text-av-faint"
                   }
                 >
                   {loaded ? n : "—"}

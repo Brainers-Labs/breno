@@ -96,14 +96,14 @@ export const GraphHealthPanel: React.FC<Props> = ({ health, loading }) => {
         {loading ? (
           <div className="space-y-3">
             {Array.from({ length: 5 }).map((_, i) => (
-              <div key={i} className="h-6 bg-slate-100 dark:bg-slate-800 rounded animate-pulse" />
+              <div key={i} className="h-6 bg-slate-100 dark:bg-white/[0.06] rounded animate-pulse" />
             ))}
           </div>
         ) : hasData ? (
           <div className="flex flex-col sm:flex-row sm:items-center gap-6">
             <div className="flex flex-col items-center gap-1 flex-shrink-0 self-center">
               <ScoreRing score={health!.overallScore} />
-              <span className="text-[11px] text-slate-400 dark:text-slate-500 font-medium">Overall</span>
+              <span className="text-[11px] text-slate-400 dark:text-av-faint font-medium">Overall</span>
             </div>
             {/* w-full keeps the chart's width when the row stacks; min-w-0 stops
                 the flex child from overflowing and starving ResponsiveContainer. */}

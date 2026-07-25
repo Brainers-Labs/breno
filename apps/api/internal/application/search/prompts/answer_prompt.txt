@@ -1,8 +1,11 @@
 Answer the following user question:
 {question}
 
-Use ONLY the retrieved context below. If the context does not contain enough information to answer the question, respond exactly with "Insufficient information".
-Do not speculate, assume, or extrapolate. Trust is our competitive advantage.
+Ground your answer in the retrieved context below and cite every claim per the citation rules. The context cleared the relevance bar, but it may still only partially cover the question, or miss the point entirely — don't force an answer that isn't there.
+
+- If the context fully or mostly answers the question: answer directly from it, cited.
+- If the context only partially answers it: give what it does support (cited), then plainly say what part it doesn't cover — and if you can still help with that gap from general knowledge, do so, clearly labeled as general knowledge rather than something drawn from their saved material.
+- If, on closer look, the context doesn't actually bear on the question at all: say plainly that you didn't find this in what they've saved, then still answer from general knowledge if you reasonably can, clearly framed as such. Never respond with a bare refusal like "insufficient information" — that phrase must never appear in your answer.
 
 Retrieved Context:
 {context}

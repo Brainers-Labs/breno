@@ -13,6 +13,8 @@ interface Notification {
 }
 
 const POLL_MS = 20000;
+const MAX_BACKOFF_MS = 300000; // 5 minute cap
+const BASE_BACKOFF_MS = 30000; // start at 30s on errors
 
 function timeAgo(iso: string): string {
   const seconds = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
@@ -34,23 +36,70 @@ export function NotificationBell() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const backoffRef = useRef(0);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const visibleRef = useRef(true);
+
+  // Recursive setTimeout (not setInterval) so each tick can read the latest
+  // backoff value — a fixed-period setInterval would keep firing at the
+  // original cadence forever since its delay is locked in when created,
+  // which silently defeated the backoff below in an earlier version of this.
+  const scheduleRef = useRef<() => void>(() => {});
 
   const load = useCallback(async () => {
+    // Skip polling when the tab / Window is backgrounded (battery / CPU friendly).
+    if (!visibleRef.current) return;
     try {
       const res = await fetch('/api/notifications');
-      if (!res.ok) return;
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       setNotifications(data.data?.notifications || []);
       setUnreadCount(data.data?.unread_count || 0);
+      // Reset backoff on success
+      backoffRef.current = 0;
     } catch {
-      // Silent — a failed poll just tries again next interval.
+      // Exponential backoff: after N consecutive failures wait longer.
+      const current = backoffRef.current;
+      const next = current === 0 ? BASE_BACKOFF_MS : Math.min(current * 2, MAX_BACKOFF_MS);
+      backoffRef.current = next;
     }
   }, []);
 
+  // Polling with visibility-aware scheduling and error backoff.
   useEffect(() => {
+    scheduleRef.current = () => {
+      const delay = backoffRef.current > 0 ? backoffRef.current : POLL_MS;
+      timerRef.current = setTimeout(async () => {
+        await load();
+        scheduleRef.current();
+      }, delay);
+    };
+
     load();
-    const interval = setInterval(load, POLL_MS);
-    return () => clearInterval(interval);
+    scheduleRef.current();
+
+    // Pause / resume on tab visibility change.
+    const onVisibility = () => {
+      const hidden = document.hidden;
+      visibleRef.current = !hidden;
+      if (hidden) {
+        // Tab hidden — stop polling.
+        if (timerRef.current) {
+          clearTimeout(timerRef.current);
+          timerRef.current = null;
+        }
+      } else {
+        // Tab visible again — reload immediately and restart the timer chain.
+        load();
+        if (!timerRef.current) scheduleRef.current();
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [load]);
 
   useEffect(() => {
@@ -88,7 +137,7 @@ export function NotificationBell() {
         aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : 'Notifications'}
         title="Notifications"
         data-tour="notifications"
-        className="relative h-9 w-9 flex items-center justify-center rounded-full text-slate-500 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors duration-150"
+        className="relative h-9 w-9 flex items-center justify-center rounded-full text-slate-500 dark:text-av-mist hover:bg-slate-100 dark:hover:bg-white/[0.08] transition-colors duration-150"
       >
         <Bell size={16} />
         {unreadCount > 0 && (
@@ -99,9 +148,9 @@ export function NotificationBell() {
       </button>
 
       {open && (
-        <div className="absolute right-0 top-11 w-80 max-w-[90vw] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg z-modal overflow-hidden">
-          <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-100 dark:border-slate-800">
-            <span className="text-xs font-bold text-slate-700 dark:text-slate-200">Notifications</span>
+        <div className="absolute right-0 top-11 w-80 max-w-[90vw] bg-white dark:bg-av-surface border border-slate-200 dark:border-white/[0.08] rounded-xl shadow-lg z-modal overflow-hidden">
+          <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-100 dark:border-white/[0.08]">
+            <span className="text-xs font-bold text-slate-700 dark:text-white">Notifications</span>
             {unreadCount > 0 && (
               <button
                 onClick={markAllRead}
@@ -113,7 +162,7 @@ export function NotificationBell() {
           </div>
           <div className="max-h-80 overflow-y-auto custom-scrollbar">
             {notifications.length === 0 ? (
-              <p className="px-4 py-6 text-xs text-center text-slate-400 dark:text-slate-500">
+              <p className="px-4 py-6 text-xs text-center text-slate-400 dark:text-av-faint">
                 Nothing yet — reminders you schedule will show up here when they're due.
               </p>
             ) : (
@@ -121,16 +170,16 @@ export function NotificationBell() {
                 <button
                   key={n.id}
                   onClick={() => !n.read_at && markRead(n.id)}
-                  className={`block w-full text-left px-4 py-2.5 border-b border-slate-50 dark:border-slate-800/60 last:border-0 transition ${
-                    n.read_at ? 'opacity-60' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                  className={`block w-full text-left px-4 py-2.5 border-b border-slate-50 dark:border-white/[0.05] last:border-0 transition ${
+                    n.read_at ? 'opacity-60' : 'hover:bg-slate-50 dark:hover:bg-white/[0.05]'
                   }`}
                 >
                   <div className="flex items-start gap-2">
                     {!n.read_at && <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-indigo-500 shrink-0" />}
                     <div className="min-w-0 flex-1">
-                      <p className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate">{n.title}</p>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2">{n.message}</p>
-                      <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">{timeAgo(n.created_at)}</p>
+                      <p className="text-xs font-semibold text-slate-800 dark:text-white truncate">{n.title}</p>
+                      <p className="text-[11px] text-slate-500 dark:text-av-faint line-clamp-2">{n.message}</p>
+                      <p className="text-[10px] text-slate-400 dark:text-av-faint mt-0.5">{timeAgo(n.created_at)}</p>
                     </div>
                   </div>
                 </button>
@@ -140,7 +189,7 @@ export function NotificationBell() {
           <Link
             href="/notifications"
             onClick={() => setOpen(false)}
-            className="block px-4 py-2.5 text-center text-[11px] font-semibold text-indigo-500 hover:text-indigo-400 border-t border-slate-100 dark:border-slate-800 transition"
+            className="block px-4 py-2.5 text-center text-[11px] font-semibold text-indigo-500 hover:text-indigo-400 border-t border-slate-100 dark:border-white/[0.08] transition"
           >
             View all
           </Link>

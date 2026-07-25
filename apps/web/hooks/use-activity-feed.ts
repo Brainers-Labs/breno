@@ -52,7 +52,7 @@ interface AlertRow {
 // useActivityFeed merges recent documents, knowledge conflicts, and trust
 // alerts into one time-sorted stream. Every item is real; endpoints that fail
 // are simply skipped, and an empty result yields an honest empty state.
-export function useActivityFeed(limit = 8): FeedState {
+export function useActivityFeed(limit = 20): FeedState {
   const [state, setState] = useState<FeedState>({ items: [], loading: true, error: false });
 
   useEffect(() => {

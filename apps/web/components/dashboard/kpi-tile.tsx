@@ -9,18 +9,18 @@ import { cn } from '@/lib/utils';
 type Tone = 'primary' | 'accent' | 'info' | 'success' | 'danger';
 
 const toneChip: Record<Tone, string> = {
-  primary: 'bg-primary-light text-primary dark:bg-blue-500/15 dark:text-blue-300',
-  accent: 'bg-accent-light text-accent dark:bg-violet-500/15 dark:text-violet-300',
-  info: 'bg-info-light text-info dark:bg-sky-500/15 dark:text-sky-300',
-  success: 'bg-success-light text-success dark:bg-emerald-500/15 dark:text-emerald-300',
-  danger: 'bg-error-light text-error dark:bg-red-500/15 dark:text-red-300',
+  primary: 'bg-primary-light text-primary dark:bg-electric/15 dark:text-electric',
+  accent: 'bg-accent-light text-accent dark:bg-violet/15 dark:text-violet',
+  info: 'bg-info-light text-info dark:bg-neon/15 dark:text-neon',
+  success: 'bg-success-light text-success dark:bg-av-emerald/15 dark:text-av-emerald',
+  danger: 'bg-error-light text-error dark:bg-red-500/15 dark:text-red-400',
 };
 
 const toneStroke: Record<Tone, string> = {
-  primary: '#2563EB',
-  accent: '#7C3AED',
-  info: '#0EA5E9',
-  success: '#10B981',
+  primary: '#6366F1',
+  accent: '#8A5CF6',
+  info: '#3D9BFF',
+  success: '#34D399',
   danger: '#EF4444',
 };
 
@@ -30,10 +30,10 @@ export interface KpiBadge {
 }
 
 const badgeTone: Record<KpiBadge['tone'], string> = {
-  success: 'bg-success-light text-success dark:bg-emerald-500/15 dark:text-emerald-300',
-  warning: 'bg-warning-light text-warning dark:bg-amber-500/15 dark:text-amber-300',
-  danger: 'bg-error-light text-error dark:bg-red-500/15 dark:text-red-300',
-  neutral: 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400',
+  success: 'bg-success-light text-success dark:bg-av-emerald/15 dark:text-av-emerald',
+  warning: 'bg-warning-light text-warning dark:bg-av-amber/15 dark:text-av-amber',
+  danger: 'bg-error-light text-error dark:bg-red-500/15 dark:text-red-400',
+  neutral: 'bg-slate-100 text-slate-500 dark:bg-white/[0.06] dark:text-av-faint',
 };
 
 interface Props {
@@ -55,11 +55,11 @@ export const KpiTile: React.FC<Props> = ({ label, value, detail, icon: Icon, ton
     return (
       <Card className="p-5">
         <div className="flex items-center justify-between mb-4">
-          <div className="h-3 w-24 bg-slate-200 dark:bg-slate-800 rounded animate-pulse" />
-          <div className="h-10 w-10 rounded-xl bg-slate-200 dark:bg-slate-800 animate-pulse" />
+          <div className="h-3 w-24 bg-slate-200 dark:bg-white/[0.06] rounded animate-pulse" />
+          <div className="h-10 w-10 rounded-xl bg-slate-200 dark:bg-white/[0.06] animate-pulse" />
         </div>
-        <div className="h-8 w-20 bg-slate-200 dark:bg-slate-800 rounded animate-pulse mb-2" />
-        <div className="h-3 w-28 bg-slate-200 dark:bg-slate-800 rounded animate-pulse" />
+        <div className="h-8 w-20 bg-slate-200 dark:bg-white/[0.06] rounded animate-pulse mb-2" />
+        <div className="h-3 w-28 bg-slate-200 dark:bg-white/[0.06] rounded animate-pulse" />
       </Card>
     );
   }
@@ -81,16 +81,16 @@ export const KpiTile: React.FC<Props> = ({ label, value, detail, icon: Icon, ton
       <div className="flex items-end justify-between gap-2">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className="text-[28px] leading-none font-extrabold tracking-tight text-slate-900 dark:text-slate-100 tabular-nums">
+            <span className="font-display text-[28px] leading-none font-extrabold tracking-tight text-slate-900 dark:text-white tabular-nums">
               {value}
             </span>
             {badge && (
-              <span className={cn('text-[10px] font-semibold px-2 py-0.5 rounded-full', badgeTone[badge.tone])}>
+              <span className={cn('text-[11px] font-semibold px-2 py-0.5 rounded-full', badgeTone[badge.tone])}>
                 {badge.label}
               </span>
             )}
           </div>
-          <p className="text-[11px] text-slate-400 dark:text-slate-500 font-medium mt-2">{detail}</p>
+          <p className="text-[11px] text-slate-400 dark:text-av-faint font-medium mt-2">{detail}</p>
         </div>
         {trend && trend.length >= 2 && (
           <Sparkline data={trend} color={toneStroke[tone]} className="flex-shrink-0 mb-0.5" />

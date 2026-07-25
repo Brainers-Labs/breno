@@ -5,7 +5,7 @@ import { UpdatedFooter } from "@/components/sections/UpdatedFooter";
 import { SmoothScroll } from "@/components/chrome/SmoothScroll";
 import { CustomCursor } from "@/components/chrome/CustomCursor";
 import { ScrollProgress } from "@/components/chrome/ScrollProgress";
-import { PricingPreview } from "@/components/sections/PricingPreview";
+import { PricingPlans } from "@/components/sections/PricingPlans";
 
 export default function PricingPage() {
   return (
@@ -25,7 +25,7 @@ export default function PricingPage() {
             From early exploratory pilots to bank-grade global enterprise networks, choose the right speed and security tier for your company.
           </p>
         </div>
-        <PricingPreview />
+        <PricingPlans />
       </main>
       <UpdatedFooter />
     </SmoothScroll>

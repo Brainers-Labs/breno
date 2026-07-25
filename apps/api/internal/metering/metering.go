@@ -30,12 +30,31 @@ func NewService(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
 // Record appends a usage event. Errors are swallowed: metering must never
 // fail a user request. quantity <= 0 is ignored.
 func (s *Service) Record(ctx context.Context, orgID, metric string, quantity int64) {
+	s.recordWithUser(ctx, orgID, "", metric, quantity)
+}
+
+// RecordForUser is like Record but also captures the user_id for per-member
+// breakdown support. Use when the caller has access to the user identity.
+func (s *Service) RecordForUser(ctx context.Context, orgID, userID, metric string, quantity int64) {
+	s.recordWithUser(ctx, orgID, userID, metric, quantity)
+}
+
+func (s *Service) recordWithUser(ctx context.Context, orgID, userID, metric string, quantity int64) {
 	if s.pool == nil || orgID == "" || quantity <= 0 {
 		return
 	}
+	// user_id is a nullable UUID column — every existing caller still goes
+	// through Record() (RecordForUser has no callers yet), which passes "".
+	// Postgres rejects "" as invalid UUID syntax, so every insert would
+	// silently fail (errors here are swallowed by design) unless empty is
+	// mapped to a real SQL NULL instead of the literal empty string.
+	var uid interface{}
+	if userID != "" {
+		uid = userID
+	}
 	_, _ = s.pool.Exec(ctx,
-		`INSERT INTO usage_events (org_id, metric, quantity) VALUES ($1, $2, $3)`,
-		orgID, metric, quantity)
+		`INSERT INTO usage_events (org_id, user_id, metric, quantity) VALUES ($1, $2, $3, $4)`,
+		orgID, uid, metric, quantity)
 }
 
 // Rollup is a metric total for an org over a window.
@@ -72,8 +91,44 @@ func (s *Service) Report(ctx context.Context, orgID string, since time.Time) ([]
 	return out, nil
 }
 
-// CheckCap checks if the organization has remaining capacity for the given action under its plan.
-// If the organization is not on the 'free' plan, checks are bypassed.
+// PerUserRollup is a metric total for a specific user over a window.
+type PerUserRollup struct {
+	UserID string `json:"user_id"`
+	Metric string `json:"metric"`
+	Total  int64  `json:"total"`
+}
+
+// ReportByUser aggregates usage per user for an org since `since`. Returns a
+// list of per-user per-metric totals — empty when there's no pool or no data.
+func (s *Service) ReportByUser(ctx context.Context, orgID string, since time.Time) ([]PerUserRollup, error) {
+	if s.pool == nil {
+		return []PerUserRollup{}, nil
+	}
+	rows, err := s.pool.Query(ctx,
+		`SELECT COALESCE(user_id::text, 'unknown') AS user_id, metric, COALESCE(SUM(quantity),0) AS total
+		 FROM usage_events
+		 WHERE org_id = $1 AND created_at >= $2
+		 GROUP BY user_id, metric
+		 ORDER BY user_id, metric`, orgID, since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []PerUserRollup
+	for rows.Next() {
+		var r PerUserRollup
+		if err := rows.Scan(&r.UserID, &r.Metric, &r.Total); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, nil
+}
+
+// CheckCap checks if the organization has remaining capacity for the given
+// action under its plan. If the organization is not on the 'free' plan,
+// checks are bypassed.
 func (s *Service) CheckCap(ctx context.Context, orgID string, action string) (bool, int, error) {
 	if s.pool == nil || orgID == "" {
 		return true, 999999, nil

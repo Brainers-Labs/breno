@@ -20,7 +20,19 @@ func (e *PdfExtractor) Supports(mime string) bool {
 	return mime == "application/pdf"
 }
 
-func (e *PdfExtractor) Extract(ctx context.Context, file io.Reader) (ExtractedDocument, error) {
+func (e *PdfExtractor) Extract(ctx context.Context, file io.Reader) (doc ExtractedDocument, err error) {
+	// rsc.io/pdf panics (rather than returning an error) on several classes
+	// of malformed input — confirmed in production, where an uploaded PDF
+	// panicked mid-page-scan ("malformed PDF: reading at offset 0: stream
+	// not present") and crashed the whole server. Recover here so a bad
+	// PDF degrades to a normal returned error instead of an unhandled panic.
+	defer func() {
+		if r := recover(); r != nil {
+			doc = ExtractedDocument{}
+			err = fmt.Errorf("could not parse PDF: %v", r)
+		}
+	}()
+
 	// rsc.io/pdf requires an io.ReaderAt, so we must buffer the stream
 	buf, err := io.ReadAll(file)
 	if err != nil {

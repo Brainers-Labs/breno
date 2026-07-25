@@ -117,13 +117,13 @@ export default function AdminUsersPage() {
   };
 
   const inputClass =
-    'w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:border-indigo-500 text-slate-800 dark:text-slate-200 px-3 py-2 rounded-xl text-xs outline-none transition';
+    'w-full bg-white dark:bg-av-canvas border border-slate-200 dark:border-white/[0.08] focus:border-indigo-500 text-slate-800 dark:text-white px-3 py-2 rounded-xl text-xs outline-none transition';
 
   return (
     <DashboardLayout title="User Management">
-      <div className="space-y-8 max-w-6xl mx-auto select-none font-sans text-slate-700 dark:text-slate-300">
+      <div className="space-y-8 max-w-6xl mx-auto select-none font-sans text-slate-700 dark:text-av-mist">
         <div className="flex flex-col gap-2">
-          <h2 className="text-2xl font-bold text-slate-800 dark:text-slate-200 tracking-tight">Organization Members</h2>
+          <h2 className="text-2xl font-bold text-slate-800 dark:text-white tracking-tight">Organization Members</h2>
           <p className="text-sm text-slate-500 max-w-xl">
             Invite people by email or a shareable link, approve join requests, and manage roles.
           </p>
@@ -131,18 +131,18 @@ export default function AdminUsersPage() {
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* Invite panel */}
-          <div className="p-6 bg-white/90 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-2xl space-y-4 backdrop-blur-md self-start">
-            <h3 className="font-bold text-slate-800 dark:text-slate-200 text-sm flex items-center gap-2">
+          <div className="p-6 bg-white/90 dark:bg-av-surface/90 border border-slate-200 dark:border-white/[0.08] rounded-2xl space-y-4 backdrop-blur-md self-start">
+            <h3 className="font-bold text-slate-800 dark:text-white text-sm flex items-center gap-2">
               <UserPlus size={16} className="text-indigo-400" />
               Invite to Organization
             </h3>
 
-            <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 dark:bg-slate-950 rounded-xl">
+            <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 dark:bg-av-canvas rounded-xl">
               <button
                 type="button"
                 onClick={() => setMode('email')}
                 className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-bold transition ${
-                  mode === 'email' ? 'bg-white dark:bg-slate-800 text-indigo-500 shadow' : 'text-slate-500'
+                  mode === 'email' ? 'bg-white dark:bg-white/[0.06] text-indigo-500 shadow' : 'text-slate-500'
                 }`}
               >
                 <Mail size={13} /> Email
@@ -151,7 +151,7 @@ export default function AdminUsersPage() {
                 type="button"
                 onClick={() => setMode('link')}
                 className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-bold transition ${
-                  mode === 'link' ? 'bg-white dark:bg-slate-800 text-indigo-500 shadow' : 'text-slate-500'
+                  mode === 'link' ? 'bg-white dark:bg-white/[0.06] text-indigo-500 shadow' : 'text-slate-500'
                 }`}
               >
                 <Link2 size={13} /> Link
@@ -171,9 +171,9 @@ export default function AdminUsersPage() {
               </div>
             )}
             {linkUrl && (
-              <div className="flex items-center gap-2 p-2 bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg">
+              <div className="flex items-center gap-2 p-2 bg-slate-100 dark:bg-av-canvas border border-slate-200 dark:border-white/[0.08] rounded-lg">
                 <span className="flex-1 truncate text-[11px] font-mono text-slate-500">{linkUrl}</span>
-                <button onClick={copyLink} className="p-1.5 rounded-md hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500">
+                <button onClick={copyLink} className="p-1.5 rounded-md hover:bg-slate-200 dark:hover:bg-white/[0.08] text-slate-500">
                   {copied ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}
                 </button>
               </div>
@@ -220,8 +220,8 @@ export default function AdminUsersPage() {
           <div className="lg:col-span-2 space-y-6">
             {/* Pending invitations & requests */}
             {invites.length > 0 && (
-              <div className="p-6 bg-white/90 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-2xl space-y-3 backdrop-blur-md">
-                <h3 className="font-bold text-slate-800 dark:text-slate-200 text-sm flex items-center gap-2">
+              <div className="p-6 bg-white/90 dark:bg-av-surface/90 border border-slate-200 dark:border-white/[0.08] rounded-2xl space-y-3 backdrop-blur-md">
+                <h3 className="font-bold text-slate-800 dark:text-white text-sm flex items-center gap-2">
                   <Clock size={16} className="text-amber-400" />
                   Pending Invitations &amp; Requests
                 </h3>
@@ -229,13 +229,13 @@ export default function AdminUsersPage() {
                   {invites.map((inv) => (
                     <div
                       key={inv.id}
-                      className="flex items-center gap-3 p-3 border border-slate-200 dark:border-slate-800 rounded-xl text-xs"
+                      className="flex items-center gap-3 p-3 border border-slate-200 dark:border-white/[0.08] rounded-xl text-xs"
                     >
                       <span className={`p-1.5 rounded-lg ${inv.invite_type === 'email' ? 'bg-indigo-500/10 text-indigo-400' : 'bg-sky-500/10 text-sky-400'}`}>
                         {inv.invite_type === 'email' ? <Mail size={13} /> : <Link2 size={13} />}
                       </span>
                       <div className="flex-1 min-w-0">
-                        <div className="font-bold text-slate-700 dark:text-slate-200 truncate">
+                        <div className="font-bold text-slate-700 dark:text-white truncate">
                           {inv.invite_type === 'email'
                             ? inv.email
                             : inv.status === 'requested'
@@ -256,7 +256,7 @@ export default function AdminUsersPage() {
                       )}
                       <button
                         onClick={() => revoke(inv.id)}
-                        className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-rose-500/40 hover:text-rose-400 text-slate-400 transition"
+                        className="p-1.5 rounded-lg border border-slate-200 dark:border-white/[0.08] hover:border-red-500/40 dark:hover:border-red-500/40 hover:text-red-500 dark:hover:text-red-400 text-slate-400 transition"
                         title="Revoke"
                       >
                         <X size={13} />
@@ -268,15 +268,15 @@ export default function AdminUsersPage() {
             )}
 
             {/* Members list */}
-            <div className="p-6 bg-white/90 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-2xl space-y-4 backdrop-blur-md">
-              <h3 className="font-bold text-slate-800 dark:text-slate-200 text-sm flex items-center gap-2">
+            <div className="p-6 bg-white/90 dark:bg-av-surface/90 border border-slate-200 dark:border-white/[0.08] rounded-2xl space-y-4 backdrop-blur-md">
+              <h3 className="font-bold text-slate-800 dark:text-white text-sm flex items-center gap-2">
                 <UserCheck size={16} className="text-indigo-400" />
                 Active Organization Members
               </h3>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead>
-                    <tr className="border-b border-slate-200 dark:border-slate-800 text-[10px] uppercase font-bold tracking-wider text-slate-500">
+                    <tr className="border-b border-slate-200 dark:border-white/[0.08] text-[10px] uppercase font-bold tracking-wider text-slate-500">
                       <th className="pb-3">Name / Email</th>
                       <th className="pb-3">Role</th>
                       <th className="pb-3 text-center">Logins</th>
@@ -285,9 +285,9 @@ export default function AdminUsersPage() {
                   </thead>
                   <tbody>
                     {users.map((u) => (
-                      <tr key={u.id} className="border-b border-slate-200 dark:border-slate-900 hover:bg-slate-100 dark:hover:bg-slate-950/20 transition">
+                      <tr key={u.id} className="border-b border-slate-200 dark:border-white/[0.06] hover:bg-slate-100 dark:hover:bg-white/[0.03] transition">
                         <td className="py-3.5 pr-4">
-                          <div className="font-bold text-slate-800 dark:text-slate-200">{u.name}</div>
+                          <div className="font-bold text-slate-800 dark:text-white">{u.name}</div>
                           <div className="text-[10px] text-slate-500 flex items-center gap-1 mt-0.5">
                             <Mail size={10} />
                             {u.email}
@@ -299,11 +299,11 @@ export default function AdminUsersPage() {
                             {u.role}
                           </span>
                         </td>
-                        <td className="py-3.5 text-center font-mono text-slate-500 dark:text-slate-400">{u.login_count}</td>
+                        <td className="py-3.5 text-center font-mono text-slate-500 dark:text-av-faint">{u.login_count}</td>
                         <td className="py-3.5 text-right">
                           <button
                             onClick={() => handleDelete(u.id)}
-                            className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-rose-500/40 hover:bg-rose-500/5 text-slate-500 hover:text-rose-400 transition"
+                            className="p-1.5 rounded-lg border border-slate-200 dark:border-white/[0.08] hover:border-red-500/40 dark:hover:border-red-500/40 hover:bg-red-500/5 dark:hover:bg-red-500/10 text-slate-500 hover:text-red-500 dark:hover:text-red-400 transition"
                             title="Remove member"
                           >
                             <Trash2 size={12} />

@@ -149,28 +149,32 @@ function connectSpecFor(providerName: string): ProviderConnectSpec {
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
+// Connector runtime states don't map cleanly onto the 4-level severity scale
+// (components/ui/severity.ts) — nine distinct states vs. four — so this stays
+// its own local map, just re-themed onto the same av-* token set for
+// consistency rather than forced into an ill-fitting severity bucket.
 const STATE_COLORS: Record<string, string> = {
-  Healthy:      'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30',
-  Connected:    'bg-blue-500/15 text-blue-600 dark:text-blue-400 border-blue-500/30',
-  Syncing:      'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30',
-  Disconnected: 'bg-slate-200 dark:bg-slate-500/20 text-slate-500 dark:text-slate-400 border-slate-300 dark:border-slate-500/30',
-  Error:        'bg-red-500/15 text-red-600 dark:text-red-400 border-red-500/30',
-  RateLimited:  'bg-orange-500/15 text-orange-600 dark:text-orange-400 border-orange-500/30',
-  Expired:      'bg-red-500/15 text-red-600 dark:text-red-400 border-red-500/30',
-  Disabled:     'bg-slate-200 dark:bg-slate-700/40 text-slate-500 border-slate-300 dark:border-slate-700/30',
-  Connecting:   'bg-blue-500/15 text-blue-600 dark:text-blue-300 border-blue-500/30',
+  Healthy:      'bg-emerald-500/15 text-emerald-600 dark:bg-av-emerald/15 dark:text-av-emerald border-emerald-500/30 dark:border-transparent',
+  Connected:    'bg-blue-500/15 text-blue-600 dark:bg-av-cyan/15 dark:text-av-cyan border-blue-500/30 dark:border-transparent',
+  Syncing:      'bg-amber-500/15 text-amber-600 dark:bg-av-amber/15 dark:text-av-amber border-amber-500/30 dark:border-transparent',
+  Disconnected: 'bg-slate-200 dark:bg-white/[0.08] text-slate-500 dark:text-av-faint border-slate-300 dark:border-transparent',
+  Error:        'bg-red-500/15 text-red-600 dark:bg-red-500/15 dark:text-red-400 border-red-500/30 dark:border-transparent',
+  RateLimited:  'bg-orange-500/15 text-orange-600 dark:bg-av-amber/15 dark:text-av-amber border-orange-500/30 dark:border-transparent',
+  Expired:      'bg-red-500/15 text-red-600 dark:bg-red-500/15 dark:text-red-400 border-red-500/30 dark:border-transparent',
+  Disabled:     'bg-slate-200 dark:bg-white/[0.06] text-slate-500 dark:text-av-faint border-slate-300 dark:border-transparent',
+  Connecting:   'bg-blue-500/15 text-blue-600 dark:bg-av-cyan/15 dark:text-av-cyan border-blue-500/30 dark:border-transparent',
 }
 
 const STATE_DOTS: Record<string, string> = {
-  Healthy:   'bg-emerald-400',
-  Syncing:   'bg-amber-400 animate-pulse',
-  Error:     'bg-red-400',
-  Connected: 'bg-blue-400',
-  default:   'bg-slate-500',
+  Healthy:   'bg-emerald-400 dark:bg-av-emerald',
+  Syncing:   'bg-amber-400 dark:bg-av-amber animate-pulse',
+  Error:     'bg-red-400 dark:bg-red-400',
+  Connected: 'bg-blue-400 dark:bg-av-cyan',
+  default:   'bg-slate-500 dark:bg-av-faint',
 }
 
 function StateBadge({ state }: { state: string }) {
-  const cls = STATE_COLORS[state] || 'bg-slate-200 dark:bg-slate-500/20 text-slate-500 dark:text-slate-400 border-slate-300 dark:border-slate-500/30'
+  const cls = STATE_COLORS[state] || 'bg-slate-200 dark:bg-white/[0.08] text-slate-500 dark:text-av-faint border-slate-300 dark:border-transparent'
   const dot = STATE_DOTS[state] || STATE_DOTS.default
   return (
     <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-medium ${cls}`}>
@@ -228,7 +232,7 @@ function ConnectorCard({
             <ProviderIcon logoUrl={manifest?.logo_url || ''} name={connector.provider_name} />
             <div>
               <p className="font-semibold text-slate-800 dark:text-white text-sm">{connector.name}</p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 capitalize">{connector.provider_name.replace(/_/g, ' ')}</p>
+              <p className="text-xs text-slate-500 dark:text-av-faint capitalize">{connector.provider_name.replace(/_/g, ' ')}</p>
             </div>
           </div>
           <StateBadge state={connector.state} />
@@ -264,7 +268,7 @@ function ConnectorCard({
             <button
               id={`reconnect-btn-${connector.id}`}
               onClick={() => onReconnect(connector)}
-              className="flex-1 px-3 py-1.5 rounded-lg text-xs font-medium bg-blue-600/15 hover:bg-blue-600/30 text-blue-600 dark:text-blue-300 border border-blue-500/30 transition-all"
+              className="flex-1 px-3 py-1.5 rounded-lg text-xs font-medium bg-blue-600/15 hover:bg-blue-600/30 text-blue-600 dark:text-electric border border-blue-500/30 transition-all"
             >
               ⚡ Reconnect
             </button>
@@ -273,7 +277,7 @@ function ConnectorCard({
               id={`sync-btn-${connector.id}`}
               onClick={() => onSync(connector.id)}
               disabled={isLoading || connector.state === 'Syncing' || !connector.enabled}
-              className="flex-1 px-3 py-1.5 rounded-lg text-xs font-medium bg-violet-600/15 hover:bg-violet-600/30 text-violet-600 dark:text-violet-300 border border-violet-500/30 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+              className="flex-1 px-3 py-1.5 rounded-lg text-xs font-medium bg-violet-600/15 hover:bg-violet-600/30 text-violet-600 dark:text-violet border border-violet-500/30 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
             >
               {connector.state === 'Syncing' ? '⟳ Syncing...' : '▶ Sync Now'}
             </button>
@@ -281,7 +285,7 @@ function ConnectorCard({
           <button
             id={`disconnect-btn-${connector.id}`}
             onClick={() => onDisconnect(connector.id)}
-            className="px-3 py-1.5 rounded-lg text-xs font-medium bg-orange-500/10 hover:bg-orange-500/20 text-orange-600 dark:text-orange-400 border border-orange-500/20 transition-all"
+            className="px-3 py-1.5 rounded-lg text-xs font-medium bg-orange-500/10 hover:bg-orange-500/20 text-orange-600 dark:text-av-amber border border-orange-500/20 transition-all"
           >
             Disconnect
           </button>
@@ -301,21 +305,21 @@ function ConnectorCard({
 function InfoPill({ label, value }: { label: string; value: string }) {
   return (
     <div className="bg-slate-100 dark:bg-white/[0.04] rounded-lg px-3 py-1.5">
-      <p className="text-[10px] text-slate-500 mb-0.5">{label}</p>
-      <p className="text-xs text-slate-700 dark:text-slate-300 font-medium truncate">{value}</p>
+      <p className="text-[11px] text-slate-500 mb-0.5">{label}</p>
+      <p className="text-xs text-slate-700 dark:text-av-mist font-medium truncate">{value}</p>
     </div>
   )
 }
 
 function CapBadge({ label, color }: { label: string; color: string }) {
   const colors: Record<string, string> = {
-    violet:  'bg-violet-500/10 text-violet-600 dark:text-violet-400 border-violet-500/20',
-    blue:    'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20',
-    emerald: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20',
-    amber:   'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20',
+    violet:  'bg-violet-500/10 text-violet-600 dark:text-violet border-violet-500/20',
+    blue:    'bg-blue-500/10 text-blue-600 dark:text-electric border-blue-500/20',
+    emerald: 'bg-emerald-500/10 text-emerald-600 dark:text-av-emerald border-emerald-500/20',
+    amber:   'bg-amber-500/10 text-amber-600 dark:text-av-amber border-amber-500/20',
   }
   return (
-    <span className={`text-[10px] px-2 py-0.5 rounded-full border font-medium ${colors[color] || colors.blue}`}>
+    <span className={`text-[11px] px-2 py-0.5 rounded-full border font-medium ${colors[color] || colors.blue}`}>
       {label}
     </span>
   )
@@ -337,15 +341,15 @@ function CatalogModal({
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={onClose}>
       <div
-        className="w-full max-w-3xl max-h-[80vh] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl"
+        className="w-full max-w-3xl max-h-[80vh] overflow-y-auto bg-white dark:bg-av-surface border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="sticky top-0 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-white/10 p-6 flex items-center justify-between">
+        <div className="sticky top-0 bg-white dark:bg-av-surface border-b border-slate-200 dark:border-white/10 p-6 flex items-center justify-between">
           <div>
             <h2 className="text-xl font-bold text-slate-800 dark:text-white">Connector Catalog</h2>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">{manifests.length} integrations available</p>
+            <p className="text-sm text-slate-500 dark:text-av-faint mt-0.5">{manifests.length} integrations available</p>
           </div>
-          <button onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white transition-colors">✕</button>
+          <button onClick={onClose} className="text-slate-500 dark:text-av-faint hover:text-slate-800 dark:hover:text-white transition-colors">✕</button>
         </div>
         <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-3">
           {manifests.map((m) => {
@@ -362,15 +366,15 @@ function CatalogModal({
                 <ProviderIcon logoUrl={m.logo_url} name={m.display_name} />
                 <div className="flex-1 min-w-0">
                   <p className="font-semibold text-sm text-slate-800 dark:text-white">{m.display_name}</p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">{m.description}</p>
-                  <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">v{m.version}</p>
+                  <p className="text-xs text-slate-500 dark:text-av-faint truncate mt-0.5">{m.description}</p>
+                  <p className="text-[11px] text-slate-500 dark:text-av-faint mt-1">v{m.version}</p>
                 </div>
                 {m.implemented ? (
-                  <span className="shrink-0 text-violet-500 dark:text-violet-400 opacity-0 group-hover:opacity-100 transition-opacity text-sm">
+                  <span className="shrink-0 text-violet-500 dark:text-violet opacity-0 group-hover:opacity-100 transition-opacity text-sm">
                     {spec.kind === 'oauth' ? 'Connect →' : '+ Add'}
                   </span>
                 ) : (
-                  <span className="shrink-0 text-[10px] uppercase tracking-wide font-semibold text-slate-400 dark:text-slate-500 border border-slate-300 dark:border-slate-600 rounded-full px-2 py-0.5">Coming soon</span>
+                  <span className="shrink-0 text-[11px] uppercase tracking-wide font-semibold text-slate-400 dark:text-av-faint border border-slate-300 dark:border-white/[0.1] rounded-full px-2 py-0.5">Coming soon</span>
                 )}
               </div>
             )
@@ -411,23 +415,23 @@ function AddConnectorModal({
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={onClose}>
       <div
-        className="w-full max-w-md max-h-[85vh] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-6"
+        className="w-full max-w-md max-h-[85vh] overflow-y-auto bg-white dark:bg-av-surface border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-6"
         onClick={(e) => e.stopPropagation()}
       >
         <h3 className="text-lg font-bold text-slate-800 dark:text-white mb-1">Connect {displayName}</h3>
-        <p className="text-sm text-slate-500 dark:text-slate-400 mb-5">
+        <p className="text-sm text-slate-500 dark:text-av-faint mb-5">
           {spec.kind === 'service_account' ? 'Paste your service account credentials' : 'Enter your credentials to connect'}
         </p>
 
         <div className="space-y-4">
           <div>
-            <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1.5 font-medium">Connector Name</label>
+            <label className="block text-xs text-slate-500 dark:text-av-faint mb-1.5 font-medium">Connector Name</label>
             <input
               id="connector-name-input"
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-white/10 rounded-xl px-4 py-2.5 text-sm text-slate-800 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-violet-500/50 focus:ring-1 focus:ring-violet-500/20 transition-all"
+              className="w-full bg-white dark:bg-av-canvas border border-slate-200 dark:border-white/10 rounded-xl px-4 py-2.5 text-sm text-slate-800 dark:text-white placeholder:text-slate-400 dark:placeholder:text-av-faint focus:outline-none focus:border-violet-500/50 focus:ring-1 focus:ring-violet-500/20 transition-all"
             />
           </div>
 
@@ -458,12 +462,12 @@ function AddConnectorModal({
           ))}
 
           <div>
-            <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1.5 font-medium">Sync Policy</label>
+            <label className="block text-xs text-slate-500 dark:text-av-faint mb-1.5 font-medium">Sync Policy</label>
             <select
               id="connector-policy-select"
               value={policy}
               onChange={(e) => setPolicy(e.target.value)}
-              className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-white/10 rounded-xl px-4 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-violet-500/50 transition-all"
+              className="w-full bg-white dark:bg-av-canvas border border-slate-200 dark:border-white/10 rounded-xl px-4 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-violet-500/50 transition-all"
             >
               <option value="Realtime">Realtime</option>
               <option value="EveryMinute">Every Minute</option>
@@ -484,7 +488,7 @@ function AddConnectorModal({
 
         <div className="flex gap-3 mt-6">
           <button onClick={onClose}
-            className="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white text-sm transition-all">
+            className="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 text-slate-500 dark:text-av-faint hover:text-slate-800 dark:hover:text-white text-sm transition-all">
             Cancel
           </button>
           <button
@@ -504,29 +508,29 @@ function FormField({ field, value, onChange }: { field: FieldSpec; value: string
   if (field.key === '__raw_json__') {
     return (
       <div>
-        <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1.5 font-medium">{field.label}</label>
+        <label className="block text-xs text-slate-500 dark:text-av-faint mb-1.5 font-medium">{field.label}</label>
         <textarea
           rows={6}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={'{\n  "type": "service_account",\n  "client_email": "...",\n  "private_key": "..."\n}'}
-          className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-white/10 rounded-xl px-4 py-2.5 text-xs font-mono text-slate-800 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-violet-500/50 focus:ring-1 focus:ring-violet-500/20 transition-all"
+          className="w-full bg-white dark:bg-av-canvas border border-slate-200 dark:border-white/10 rounded-xl px-4 py-2.5 text-xs font-mono text-slate-800 dark:text-white placeholder:text-slate-400 dark:placeholder:text-av-faint focus:outline-none focus:border-violet-500/50 focus:ring-1 focus:ring-violet-500/20 transition-all"
         />
-        {field.help && <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">{field.help}</p>}
+        {field.help && <p className="text-[11px] text-slate-500 dark:text-av-faint mt-1">{field.help}</p>}
       </div>
     )
   }
   return (
     <div>
-      <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1.5 font-medium">{field.label}</label>
+      <label className="block text-xs text-slate-500 dark:text-av-faint mb-1.5 font-medium">{field.label}</label>
       <input
         type={field.type || 'text'}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={field.placeholder}
-        className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-white/10 rounded-xl px-4 py-2.5 text-sm text-slate-800 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-violet-500/50 focus:ring-1 focus:ring-violet-500/20 transition-all"
+        className="w-full bg-white dark:bg-av-canvas border border-slate-200 dark:border-white/10 rounded-xl px-4 py-2.5 text-sm text-slate-800 dark:text-white placeholder:text-slate-400 dark:placeholder:text-av-faint focus:outline-none focus:border-violet-500/50 focus:ring-1 focus:ring-violet-500/20 transition-all"
       />
-      {field.help && <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">{field.help}</p>}
+      {field.help && <p className="text-[11px] text-slate-500 dark:text-av-faint mt-1">{field.help}</p>}
     </div>
   )
 }
@@ -553,9 +557,9 @@ function FinishSetupModal({
 
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-6">
+      <div className="w-full max-w-md bg-white dark:bg-av-surface border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-6">
         <h3 className="text-lg font-bold text-slate-800 dark:text-white mb-1">Finish setting up {connector.name}</h3>
-        <p className="text-sm text-slate-500 dark:text-slate-400 mb-5">
+        <p className="text-sm text-slate-500 dark:text-av-faint mb-5">
           Connected — one more thing before it can sync.
         </p>
         <div className="space-y-4">
@@ -570,7 +574,7 @@ function FinishSetupModal({
         )}
         <div className="flex gap-3 mt-6">
           <button onClick={onClose}
-            className="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white text-sm transition-all">
+            className="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 text-slate-500 dark:text-av-faint hover:text-slate-800 dark:hover:text-white text-sm transition-all">
             Later
           </button>
           <button
@@ -879,9 +883,9 @@ export default function ConnectorsPage() {
         <div className="flex items-start justify-between mb-8">
           <div>
             <h1 className="text-3xl font-bold text-slate-800 dark:text-white tracking-tight">
-              Connector<span className="text-violet-500 dark:text-violet-400">s</span>
+              Connector<span className="text-violet-500 dark:text-violet">s</span>
             </h1>
-            <p className="text-slate-500 dark:text-slate-400 mt-1">
+            <p className="text-slate-500 dark:text-av-faint mt-1">
               Manage enterprise integrations — {manifests.length} providers registered
             </p>
           </div>
@@ -898,8 +902,8 @@ export default function ConnectorsPage() {
         {/* Stats */}
         <div className="flex gap-3 mb-8">
           <StatCard label="Total" value={stats.total} color="text-slate-800 dark:text-white" />
-          <StatCard label="Healthy" value={stats.healthy} color="text-emerald-500 dark:text-emerald-400" />
-          <StatCard label="Syncing" value={stats.syncing} color="text-amber-500 dark:text-amber-400" />
+          <StatCard label="Healthy" value={stats.healthy} color="text-emerald-500 dark:text-av-emerald" />
+          <StatCard label="Syncing" value={stats.syncing} color="text-amber-500 dark:text-av-amber" />
           <StatCard label="Issues" value={stats.errors} color="text-red-500 dark:text-red-400" />
         </div>
 
@@ -908,7 +912,7 @@ export default function ConnectorsPage() {
           <div className="flex items-center justify-center py-32">
             <div className="flex flex-col items-center gap-4">
               <div className="w-10 h-10 rounded-full border-2 border-violet-500 border-t-transparent animate-spin" />
-              <p className="text-slate-500 dark:text-slate-400 text-sm">Loading connectors...</p>
+              <p className="text-slate-500 dark:text-av-faint text-sm">Loading connectors...</p>
             </div>
           </div>
         ) : connectors.length === 0 ? (
@@ -917,7 +921,7 @@ export default function ConnectorsPage() {
               🔌
             </div>
             <h3 className="text-xl font-semibold text-slate-800 dark:text-white mb-2">No Connectors Yet</h3>
-            <p className="text-slate-500 dark:text-slate-400 text-sm max-w-sm mb-6">
+            <p className="text-slate-500 dark:text-av-faint text-sm max-w-sm mb-6">
               Connect your enterprise tools to start building a living knowledge base.
             </p>
             <button
@@ -993,8 +997,8 @@ export default function ConnectorsPage() {
       {toast && (
         <div className={`fixed bottom-6 right-6 z-50 flex items-center gap-3 px-5 py-3.5 rounded-xl border shadow-2xl transition-all duration-300 ${
           toast.type === 'success'
-            ? 'bg-emerald-50 dark:bg-emerald-900/90 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
-            : 'bg-red-50 dark:bg-red-900/90 border-red-500/30 text-red-700 dark:text-red-300'
+            ? 'bg-emerald-50 dark:bg-av-emerald/15 border-emerald-500/30 text-emerald-700 dark:text-av-emerald'
+            : 'bg-red-50 dark:bg-red-500/15 border-red-500/30 text-red-700 dark:text-red-400'
         }`}>
           <span>{toast.type === 'success' ? '✓' : '⚠'}</span>
           <span className="text-sm font-medium">{toast.message}</span>

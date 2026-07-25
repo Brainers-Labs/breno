@@ -2,7 +2,7 @@
 
 import React from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ChevronDown, HelpCircle, Code, Shield } from "lucide-react";
+import { Plus, Minus, HelpCircle, Code, Shield } from "lucide-react";
 import { useState } from "react";
 import { SectionHeading } from "../ui/SectionHeading";
 import { Reveal } from "../ui/Reveal";
@@ -38,6 +38,21 @@ const FAQS = [
     category: "general" as FAQCategory,
     q: "Does Arvix support multiple languages?",
     a: "Yes. Arvix understands and processes content in 50+ languages. Answers are returned in the same language as the question, using sources in any language.",
+  },
+  {
+    category: "general" as FAQCategory,
+    q: "What's included in the free Individual plan?",
+    a: "Everything a single person needs to build a real second brain — documents, capture, memory, AI Assistant, and MCP access — at generous usage limits, no credit card required. Organizations start on the Team plan.",
+  },
+  {
+    category: "general" as FAQCategory,
+    q: "Can I switch plans or cancel anytime?",
+    a: "Yes. Upgrade, downgrade, or cancel an organization plan at any time from Settings — changes take effect on your next billing cycle, and you keep your full knowledge graph either way.",
+  },
+  {
+    category: "general" as FAQCategory,
+    q: "What happens if my organization exceeds its plan limits?",
+    a: "We'll notify admins before you hit a cap. Existing knowledge and answers keep working — you just won't be able to ingest new documents or run new queries until you upgrade or the next cycle resets.",
   },
 
   // Capabilities & Tech Category
@@ -82,11 +97,6 @@ const FAQS = [
     category: "security" as FAQCategory,
     q: "Can it connect to Slack?",
     a: "Yes. Arvix has a native Slack connector that indexes messages, threads, and files from channels your team uses — while respecting access controls.",
-  },
-  {
-    category: "security" as FAQCategory,
-    q: "Does it work offline?",
-    a: "On-premises deployments can operate fully offline. Cloud deployments require an internet connection, but cached knowledge graphs support degraded-mode queries even during interruptions.",
   },
   {
     category: "security" as FAQCategory,
@@ -138,14 +148,11 @@ export function FAQ() {
           })}
         </Reveal>
 
-        {/* FAQ grid (2-column layout to reduce vertical scroll length) */}
-        <div className="mt-12 mx-auto max-w-5xl">
-          <motion.div
-            layout
-            className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start"
-          >
+        {/* FAQ list — single-column stacked accordion, numbered index badges */}
+        <div className="mt-12 mx-auto max-w-3xl">
+          <motion.div layout className="flex flex-col gap-4">
             <AnimatePresence mode="popLayout">
-              {filteredFaqs.map((faq) => {
+              {filteredFaqs.map((faq, i) => {
                 const isOpen = open === faq.q;
                 return (
                   <motion.div
@@ -155,25 +162,30 @@ export function FAQ() {
                     exit={{ opacity: 0, scale: 0.95 }}
                     transition={{ duration: 0.45, ease: EASE }}
                     key={faq.q}
-                    className={`glass rounded-2xl border transition-all duration-500 overflow-hidden ${
-                      isOpen ? "border-white/15 bg-white/[0.03]" : "border-edge hover:border-edge-strong bg-[#0A0A0F]/40"
+                    className={`relative overflow-hidden rounded-2xl border transition-all duration-500 ${
+                      isOpen
+                        ? "border-white/15 bg-gradient-to-br from-violet/25 via-electric/10 to-transparent"
+                        : "border-edge hover:border-edge-strong bg-[#0A0A0F]/60"
                     }`}
                   >
                     <button
                       onClick={() => setOpen(isOpen ? null : faq.q)}
-                      className="flex w-full items-center justify-between px-6 py-5 text-left"
+                      className="flex w-full items-center justify-between gap-4 px-6 py-6 text-left sm:px-8"
                       data-cursor="hover"
                     >
-                      <span className="text-sm font-semibold text-white/90 group-hover:text-white">
+                      <span className="text-base font-semibold text-white/90 sm:text-lg">
                         {faq.q}
                       </span>
-                      <motion.div
-                        animate={{ rotate: isOpen ? 180 : 0 }}
-                        transition={{ duration: 0.3 }}
-                        className="ml-4 shrink-0"
+                      <span
+                        className={`flex shrink-0 items-center gap-2 rounded-full border px-3 py-1.5 font-mono text-xs font-semibold transition-colors duration-300 ${
+                          isOpen
+                            ? "border-white/15 bg-black/20 text-white"
+                            : "border-white/10 bg-white/[0.03] text-text-muted"
+                        }`}
                       >
-                        <ChevronDown size={15} className="text-text-muted" />
-                      </motion.div>
+                        {String(i + 1).padStart(2, "0")}
+                        {isOpen ? <Minus size={12} /> : <Plus size={12} />}
+                      </span>
                     </button>
                     <AnimatePresence>
                       {isOpen && (
@@ -184,7 +196,7 @@ export function FAQ() {
                           transition={{ duration: 0.35, ease: EASE }}
                           className="overflow-hidden"
                         >
-                          <p className="border-t border-edge px-6 pb-5 pt-4 text-xs leading-relaxed text-text-secondary">
+                          <p className="px-6 pb-6 text-sm leading-relaxed text-text-secondary sm:px-8">
                             {faq.a}
                           </p>
                         </motion.div>

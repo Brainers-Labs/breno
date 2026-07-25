@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-07-24T21:07:29Z",
+  "title": "Design System: Arvix",
+  "extensions": {
+    "colorMeta": {
+      "violet-signal": { "role": "primary", "displayName": "Violet Signal", "canonical": "#8A5CF6", "tonalRamp": ["#14033A", "#24066A", "#3709A4", "#4B0CDE", "#6D34F4", "#976EF7", "#C1A8FA", "#E7DDFD"] },
+      "electric-indigo": { "role": "primary", "displayName": "Electric Indigo", "canonical": "#6366F1", "tonalRamp": ["#050638", "#090B67", "#0E119F", "#1317D7", "#3A3EED", "#7375F2", "#ABACF7", "#DEDFFC"] },
+      "neon-sky": { "role": "primary", "displayName": "Neon Sky", "canonical": "#3D9BFF", "tonalRamp": ["#001E3D", "#003670", "#0054AD", "#0072EB", "#2991FF", "#66B0FF", "#A3D0FF", "#DBEDFF"] },
+      "void-canvas": { "role": "neutral", "displayName": "Void Canvas", "canonical": "#0A0A0F", "tonalRamp": ["#141429", "#24244C", "#383875", "#4C4C9E", "#6E6EB9", "#9898CD", "#C1C1E1", "#E7E7F3"] },
+      "graphite-surface": { "role": "neutral", "displayName": "Graphite Surface", "canonical": "#11131A", "tonalRamp": ["#141929", "#242D4C", "#384675", "#4C5E9E", "#6E7FB9", "#98A4CD", "#C1C8E1", "#E7EAF3"] },
+      "alert-red": { "role": "status", "displayName": "Alert Red", "canonical": "#EF4444", "tonalRamp": ["#380505", "#670909", "#A00E0E", "#D81212", "#EE3A3A", "#F37272", "#F8AAAA", "#FCDEDE"] },
+      "amber-signal": { "role": "status", "displayName": "Amber Signal", "canonical": "#FBBF24", "tonalRamp": ["#3C2C01", "#6E5002", "#AA7C03", "#E6A704", "#FBC22D", "#FCD369", "#FDE5A5", "#FEF5DC"] },
+      "cyan-signal": { "role": "status", "displayName": "Cyan Signal", "canonical": "#22D3EE", "tonalRamp": ["#043239", "#085B68", "#0C8DA1", "#11BFDA", "#38D7F0", "#71E3F4", "#AAEEF8", "#DEF8FC"] },
+      "emerald-signal": { "role": "status", "displayName": "Emerald Signal", "canonical": "#34D399", "tonalRamp": ["#0B3224", "#145C42", "#1F8F66", "#2AC18A", "#4FD9A7", "#81E4C0", "#B4EFD9", "#E2F9F0"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display (Satoshi)", "purpose": "Page/section titles, hero numerals." },
+      "body": { "displayName": "Body (Inter)", "purpose": "Paragraph text, table cells, descriptions." },
+      "label": { "displayName": "Label (Geist Mono)", "purpose": "Eyebrows, stat labels, badge text, column headers, timestamps/IDs." },
+      "stat": { "displayName": "Stat Numeral (Satoshi)", "purpose": "The large tabular-nums value inside a Stat Tile." }
+    },
+    "shadows": [
+      { "name": "panel-rest", "value": "0 1px 2px rgba(0,0,0,0.24), 0 1px 3px rgba(0,0,0,0.32)", "purpose": "Default resting elevation for a dashboard card, on top of its glass fill." },
+      { "name": "panel-hover", "value": "0 4px 16px rgba(0,0,0,0.35)", "purpose": "Interactive panels lift slightly on hover." },
+      { "name": "glow-primary", "value": "0 0 28px rgba(99,102,241,0.3)", "purpose": "Reserved for the primary gradient button/active state." }
+    ],
+    "motion": [
+      { "name": "ease-standard", "value": "cubic-bezier(0.4, 0, 0.2, 1)", "purpose": "Default easing for hover/focus/state transitions across the dashboard." },
+      { "name": "duration-fast", "value": "100ms", "purpose": "Micro-interactions (badge/icon color shifts)." },
+      { "name": "duration-normal", "value": "200ms", "purpose": "Default transition duration (button/card hover)." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "lg", "value": "1024px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Gradient-filled primary action button.",
+      "html": "<button class=\"ds-btn-primary\">Add Now</button>",
+      "css": ".ds-btn-primary { background: linear-gradient(135deg, #8A5CF6, #6366F1 50%, #3D9BFF); color: #FFFFFF; padding: 10px 20px; border-radius: 14px; border: none; font-weight: 600; font-size: 14px; box-shadow: 0 0 28px rgba(99,102,241,0.3); transition: transform 200ms cubic-bezier(0.4,0,0.2,1), box-shadow 200ms cubic-bezier(0.4,0,0.2,1); } .ds-btn-primary:hover { transform: scale(1.03); box-shadow: 0 0 40px rgba(99,102,241,0.45); } .ds-btn-primary:focus-visible { outline: 2px solid #3D9BFF; outline-offset: 2px; }"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Secondary/ghost action button (e.g. Log in).",
+      "html": "<button class=\"ds-btn-ghost\">Log in</button>",
+      "css": ".ds-btn-ghost { background: rgba(255,255,255,0.03); color: #A6ADBB; padding: 10px 20px; border-radius: 14px; border: 1px solid rgba(255,255,255,0.08); font-weight: 500; font-size: 14px; transition: background 200ms cubic-bezier(0.4,0,0.2,1), border-color 200ms cubic-bezier(0.4,0,0.2,1), color 200ms cubic-bezier(0.4,0,0.2,1); } .ds-btn-ghost:hover { background: rgba(255,255,255,0.06); border-color: rgba(255,255,255,0.2); color: #FFFFFF; } .ds-btn-ghost:focus-visible { outline: 2px solid #6366F1; outline-offset: 2px; }"
+    },
+    {
+      "name": "Dashboard Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Default glass panel with hybrid glass+shadow elevation.",
+      "html": "<div class=\"ds-card\"><div class=\"ds-card-title\">Panel title</div><div class=\"ds-card-body\">Card content goes here.</div></div>",
+      "css": ".ds-card { background: rgba(17,19,26,0.92); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border: 1px solid rgba(255,255,255,0.08); border-radius: 20px; padding: 24px; box-shadow: 0 1px 2px rgba(0,0,0,0.24), 0 1px 3px rgba(0,0,0,0.32); transition: box-shadow 200ms cubic-bezier(0.4,0,0.2,1), border-color 200ms cubic-bezier(0.4,0,0.2,1); } .ds-card:hover { box-shadow: 0 4px 16px rgba(0,0,0,0.35); border-color: rgba(255,255,255,0.14); } .ds-card-title { font-family: Satoshi, ui-sans-serif, system-ui, sans-serif; font-weight: 600; font-size: 1.125rem; color: #FFFFFF; margin-bottom: 8px; } .ds-card-body { font-family: Inter, ui-sans-serif, system-ui, sans-serif; font-size: 0.875rem; line-height: 1.6; color: #A6ADBB; }"
+    },
+    {
+      "name": "Severity Badge",
+      "kind": "chip",
+      "refersTo": "badge-critical",
+      "description": "Severity/status pill — swap background/text color per severity mapping (Critical=Alert Red, High=Amber, Low=Cyan, Success=Emerald).",
+      "html": "<span class=\"ds-badge ds-badge-critical\">Critical</span>",
+      "css": ".ds-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 9999px; font-family: var(--font-geist-mono, ui-monospace, monospace); font-size: 11px; font-weight: 700; letter-spacing: 0.05em; } .ds-badge-critical { background: rgba(239,68,68,0.15); color: #EF4444; } .ds-badge-high { background: rgba(251,191,36,0.15); color: #FBBF24; } .ds-badge-medium { background: rgba(251,191,36,0.08); color: #FBBF24; } .ds-badge-low { background: rgba(34,211,238,0.15); color: #22D3EE; } .ds-badge-success { background: rgba(52,211,153,0.15); color: #34D399; }"
+    },
+    {
+      "name": "Stat Tile",
+      "kind": "custom",
+      "refersTo": "stat-tile",
+      "description": "Signature dashboard stat-pill: icon chip, large numeral, trend badge, label caption.",
+      "html": "<div class=\"ds-stat-tile\"><div class=\"ds-stat-icon\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M3 3v18h18\"/><path d=\"m19 9-5 5-4-4-3 3\"/></svg></div><div class=\"ds-stat-value\">480</div><div class=\"ds-stat-row\"><span class=\"ds-stat-label\">Total Users</span><span class=\"ds-stat-trend\">&#9650; 25%</span></div></div>",
+      "css": ".ds-stat-tile { background: rgba(17,19,26,0.92); backdrop-filter: blur(18px); border: 1px solid rgba(255,255,255,0.08); border-radius: 20px; padding: 20px; min-width: 180px; } .ds-stat-icon { width: 36px; height: 36px; border-radius: 12px; background: rgba(99,102,241,0.15); color: #6366F1; display: flex; align-items: center; justify-content: center; margin-bottom: 12px; } .ds-stat-value { font-family: Satoshi, ui-sans-serif, system-ui, sans-serif; font-weight: 700; font-size: 1.75rem; color: #FFFFFF; line-height: 1.05; } .ds-stat-row { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; } .ds-stat-label { font-family: var(--font-geist-mono, ui-monospace, monospace); font-size: 11px; font-weight: 700; letter-spacing: 0.1em; color: #6B7180; text-transform: uppercase; } .ds-stat-trend { font-size: 11px; font-weight: 700; color: #34D399; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Living Graph",
+    "overview": "Arvix's dark identity reads as a knowledge graph seen at night: a near-black void that everything else emerges from as soft, directional light — violet, indigo, and sky-blue gradients standing in for nodes and the connections between them. Nothing is flat-colored decoration; color exists because something is active, connected, or worth attention. Panels are glass — translucent, blurred, bordered in a barely-there hairline — because a knowledge graph is transparent by nature, not opaque like a traditional dashboard chrome. This identity already governs the marketing site in full; this pass is its extension onto the Enterprise Dashboard, which today runs a separate, older light-leaning palette. The dashboard is Operate mode — precise and calm, not performative — so the Living Graph shows up here in restrained form: the gradient is rare and purposeful, not washed across every surface.",
+    "keyCharacteristics": [
+      "Near-black canvas, never pure light backgrounds, in this surface.",
+      "Gradient light (violet → indigo → sky) marks what's active or primary — used sparingly, not as base color.",
+      "Glass panels (blur + hairline border) as the default surface, with a restrained soft shadow added only where the dashboard's data density benefits from extra separation.",
+      "Calm, low-motion interaction — glow and scale shifts are subtle, never bouncy or attention-grabbing for their own sake."
+    ],
+    "rules": [
+      { "name": "The Rare Gradient Rule", "body": "The three-stop violet→indigo→sky gradient marks primary action or brand presence only — never a background wash across a whole panel. If more than one element per viewport carries the full gradient, it has stopped meaning \"primary.\"", "section": "colors" },
+      { "name": "The One Ramp Rule", "body": "All neutral surface/text needs come from the six neutral tokens. Don't reach for a generic Tailwind slate/gray value when one of these already covers the case.", "section": "colors" },
+      { "name": "The Glass-First Rule", "body": "Every panel is glass (blur+hairline border) before it is anything else. Shadow is additive polish for this surface, never a replacement for the glass base.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do keep the gradient rare — primary buttons, active/brand marks, and the stat-tile trend accents are enough; a page with the gradient in three or more places has diluted it.",
+      "Do use the severity color mapping consistently everywhere a severity/outcome appears (audit outcomes, trust alerts, connector health) — one mapping, not a per-page reinvention.",
+      "Do pair every shadow with the glass base underneath it — a shadow on a solid opaque card is off-system here."
+    ],
+    "donts": [
+      "Don't carry over the legacy light-mode primary/accent/success/warning/error/info classes into rebuilt dashboard surfaces — they belong to the pre-rebrand system being replaced on this surface.",
+      "Don't introduce a new hue outside this palette for a one-off need (e.g. a random purple for a single chart) — extend an existing token's opacity instead.",
+      "Don't use a heavy/dark drop-shadow as the only depth cue — it reads as the old system, not this one; glass + hairline border comes first."
+    ]
+  }
+}

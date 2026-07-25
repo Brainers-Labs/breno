@@ -58,7 +58,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ title, childre
   const useMobileShell = !showOrgShell && isMobile;
 
   return (
-    <div className="flex h-[100dvh] w-screen overflow-hidden bg-background dark:bg-space text-slate-800 dark:text-slate-200 font-sans">
+    <div className="flex h-[100dvh] w-screen overflow-hidden bg-background dark:bg-space text-slate-800 dark:text-white font-sans">
       {/* Cold-launch boot screen — stands in for iOS's missing native splash
           support, gated on real auth resolution rather than a timer. */}
       <SplashScreen ready={!authLoading} />

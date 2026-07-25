@@ -19,7 +19,7 @@ export const DashboardHeader: React.FC = () => {
   const firstName = user?.name?.split(' ')[0];
 
   return (
-    <div className="relative overflow-hidden rounded-lg bg-brand-gradient text-white shadow-primary-glow p-7 animate-fade-up">
+    <div className="relative overflow-hidden rounded-lg bg-av-gradient text-white shadow-[0_0_28px_rgba(99,102,241,0.3)] p-7 animate-fade-up">
       <div className="absolute -right-16 -top-20 h-60 w-60 rounded-full bg-white/10" aria-hidden="true" />
       <div className="absolute right-10 top-16 h-28 w-28 rounded-full bg-white/10" aria-hidden="true" />
 

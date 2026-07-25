@@ -141,8 +141,26 @@ func Timeout(duration time.Duration) func(http.Handler) http.Handler {
 
 			done := make(chan struct{})
 			go func() {
+				// This goroutine's stack is invisible to the outer Recovery
+				// middleware's deferred recover() — that only guards the
+				// goroutine it was declared in. Without its own recover, a
+				// panic here (e.g. a malformed-file parser panic) is fatal
+				// to the whole process, taking down every in-flight request,
+				// not just this one. Confirmed in production: a malformed
+				// PDF upload panicked here and crashed/restarted the server.
+				defer func() {
+					if err := recover(); err != nil {
+						log := logger.WithRequestID(r.Context(), logger.Log())
+						log.Error("Request panic recovered (timeout goroutine)",
+							slog.Any("error", err),
+							slog.String("stack", string(debug.Stack())),
+						)
+						sentryhook.RecoverAndReport(err)
+						response.Error(w, http.StatusInternalServerError, "PANIC_RECOVERY_ERROR", "An unexpected panic crash was intercepted on the server.", nil)
+					}
+					close(done)
+				}()
 				next.ServeHTTP(w, r)
-				close(done)
 			}()
 
 			select {

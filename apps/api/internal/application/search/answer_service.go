@@ -297,6 +297,25 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 		sq.Filters["document_id"] = documentID
 	}
 
+	// Small-talk / platform-meta questions are decided before retrieval runs
+	// at all, not after. Routing this off the post-retrieval evidence
+	// threshold (as before) meant a short casual question like "how are you
+	// doing today" could coincidentally score above the semantic-similarity
+	// bar against an unrelated document and get routed into the grounded
+	// citation path — producing a nonsensical "failed trust grounding"
+	// warning banner over an answer that was never trying to cite anything.
+	// isConversational's false-positive cost (a friendly reply with no
+	// citations instead of a possible grounded one) is unchanged by moving
+	// the check earlier; this only removes the false-negative risk above.
+	// Gated on !useWeb: some conversational phrases ("search the web for…")
+	// are themselves substrings of a genuine explicit web-search request —
+	// when the caller asked for sources=web/both, let the normal retrieval
+	// pipeline run so that request still actually searches the web instead
+	// of being swallowed by the small-talk shortcut.
+	if !useWeb && isConversational(question) {
+		return s.conversationalReply(ctx, orgID, question, historyID, sq.SearchMode, startTime, onChunk, useWeb, userID, conversationID)
+	}
+
 	auditWrite("reasoning_trace", historyID, s.trustEngine.RecordReasoningTrace(ctx, &domainTrust.ReasoningTrace{
 		HistoryID:        historyID,
 		StepName:         "Query Analysis",
@@ -644,8 +663,18 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 	answerContent := aiResp.Content
 	overallConfidence := bestScore * audit.Score
 	if audit.Score < 0.6 {
-		answerContent = "Warning: The generated answer failed platform trust grounding standards and might contain hallucinated info.\n\n" + answerContent
-		overallConfidence = 0.1
+		if disclosesGeneralKnowledge(answerContent) {
+			// The model already told the user it's stepping outside their
+			// saved knowledge for this part of the answer — a low grounding
+			// score here is the expected result of an honest disclosure, not
+			// a hallucination risk, so it must not wear the scary banner
+			// (that false positive was the other half of "almost every
+			// question reads as a refusal").
+			overallConfidence = 0.3
+		} else {
+			answerContent = "Warning: The generated answer failed platform trust grounding standards and might contain hallucinated info.\n\n" + answerContent
+			overallConfidence = 0.1
+		}
 	}
 
 	if strings.Contains(strings.ToLower(answerContent), "insufficient information") {

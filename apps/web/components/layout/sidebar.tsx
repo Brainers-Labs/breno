@@ -28,6 +28,8 @@ import {
   Workflow,
   Zap,
   Globe,
+  Key,
+  Puzzle,
   LayoutGrid,
   ClipboardList
 } from "lucide-react";
@@ -105,6 +107,9 @@ export const Sidebar: React.FC = () => {
               { label: "Providers", href: "/admin/providers", icon: Cpu },
               { label: "Connectors", href: "/admin/connectors", icon: Plug, tour: "connectors" },
               { label: "Audit", href: "/admin/audit", icon: ScrollText },
+              { label: "Compliance", href: "/admin/compliance", icon: ShieldCheck },
+              { label: "API Keys", href: "/admin/api-keys", icon: Key },
+              { label: "Plugins", href: "/admin/plugins", icon: Puzzle },
             ],
           },
         ]
@@ -120,7 +125,7 @@ export const Sidebar: React.FC = () => {
 
   return (
     <aside
-      className={`h-screen border-r border-slate-200/70 dark:border-slate-800 bg-surface dark:bg-slate-900 flex flex-col justify-between p-4 transition-all duration-300 relative z-sidebar ${
+      className={`h-screen border-r border-slate-200/70 dark:border-white/[0.08] bg-surface dark:bg-av-surface flex flex-col justify-between p-4 transition-all duration-300 relative z-sidebar ${
         // Below lg the sidebar is always an icon rail so page content keeps its
         // width on tablets and phones; above lg it honors the manual collapse.
         collapsed ? "w-20" : "w-20 lg:w-64"
@@ -134,8 +139,8 @@ export const Sidebar: React.FC = () => {
           </div>
           {!collapsed && (
             <div className="hidden lg:block animate-fade-in select-none">
-              <h1 className="text-sm font-extrabold tracking-tight text-slate-900 dark:text-slate-100 leading-tight">Arvix</h1>
-              <span className="text-[10px] font-semibold text-accent uppercase tracking-widest block mt-0.5">
+              <h1 className="font-display text-sm font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight">Arvix</h1>
+              <span className="text-[11px] font-semibold text-accent dark:text-violet uppercase tracking-widest block mt-0.5">
                 Knowledge OS
               </span>
             </div>
@@ -165,12 +170,12 @@ export const Sidebar: React.FC = () => {
                     data-tour={item.tour}
                     className={`group relative flex items-center gap-3 px-3 py-2 rounded-md text-xs font-bold transition-all duration-150 select-none ${
                       isActive
-                        ? "bg-primary-light dark:bg-blue-500/15 text-primary dark:text-blue-300"
-                        : "text-slate-500 hover:bg-slate-50 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                        ? "bg-primary-light dark:bg-electric/15 text-primary dark:text-white"
+                        : "text-slate-500 hover:bg-slate-50 hover:text-slate-800 dark:text-av-faint dark:hover:bg-white/[0.05] dark:hover:text-white"
                     } ${collapsed ? "justify-center" : "justify-center lg:justify-start"}`}
                   >
                     {isActive && (
-                      <span className="absolute left-0 top-1/2 -translate-y-1/2 h-5 w-1 rounded-r-full bg-primary" />
+                      <span className="absolute left-0 top-1/2 -translate-y-1/2 h-5 w-1 rounded-r-full bg-primary dark:bg-electric" />
                     )}
                     <Icon size={16} className="flex-shrink-0" />
                     {!collapsed && <span className="truncate hidden lg:inline">{item.label}</span>}
@@ -187,17 +192,17 @@ export const Sidebar: React.FC = () => {
         {/* The rail is forced below lg, so the manual toggle only applies above it. */}
         <button
           onClick={() => setCollapsed(!collapsed)}
-          className="hidden lg:flex absolute -right-3 top-10 h-6 w-6 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 focus:outline-none transition-colors duration-150"
+          className="hidden lg:flex absolute -right-3 top-10 h-6 w-6 rounded-full bg-white dark:bg-av-surface-2 border border-slate-200 dark:border-white/[0.08] shadow-sm dark:shadow-none items-center justify-center text-slate-400 dark:text-av-faint hover:text-slate-600 dark:hover:text-white focus:outline-none transition-colors duration-150"
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
         >
           {collapsed ? <ChevronRight size={14} /> : <ChevronLeft size={14} />}
         </button>
 
-        <div className={`border-t border-slate-100 dark:border-slate-800 pt-4 flex flex-col gap-1.5 text-[10px] text-slate-400 dark:text-slate-500 select-none ${
+        <div className={`border-t border-slate-100 dark:border-white/[0.08] pt-4 flex flex-col gap-1.5 text-[11px] text-slate-400 dark:text-av-faint select-none ${
           collapsed ? "items-center" : "items-center lg:items-start"
         }`}>
           <div className="flex items-center gap-2">
-            <span className="h-1.5 w-1.5 rounded-full bg-success flex-shrink-0"></span>
+            <span className="h-1.5 w-1.5 rounded-full bg-success dark:bg-av-emerald flex-shrink-0"></span>
             {!collapsed && <span className="font-bold hidden lg:inline">v1.0.0 Online</span>}
           </div>
           {!collapsed && <p className="leading-relaxed hidden lg:block">Port 3000</p>}

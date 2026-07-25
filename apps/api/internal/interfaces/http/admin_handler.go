@@ -2,9 +2,12 @@ package http
 
 import (
 	"context"
+	"encoding/csv"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"company-brain/api/internal/application/platform"
 	"company-brain/api/internal/shared/response"
@@ -569,17 +572,126 @@ func (h *AdminHandler) ListAuditLogs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	limitStr := r.URL.Query().Get("limit")
-	limit := 50
-	if val, err := strconv.Atoi(limitStr); err == nil && val > 0 {
-		limit = val
-	}
+	p := parseAuditParams(r)
 
-	logs, err := h.auditSvc.ListLogs(r.Context(), reqCtx.Identity.OrganizationID, limit)
+	total, err := h.auditSvc.CountLogs(r.Context(), reqCtx.Identity.OrganizationID, p)
 	if err != nil {
 		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
 		return
 	}
 
-	response.JSON(w, http.StatusOK, logs, nil)
+	logs, err := h.auditSvc.ListLogsAdvanced(r.Context(), reqCtx.Identity.OrganizationID, p)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+
+	totalPages := 1
+	if p.Limit > 0 {
+		totalPages = (total + p.Limit - 1) / p.Limit
+	}
+	page := 1
+	if p.Limit > 0 {
+		page = (p.Offset / p.Limit) + 1
+	}
+
+	response.JSON(w, http.StatusOK, map[string]interface{}{
+		"logs":        logs,
+		"total":       total,
+		"page":        page,
+		"per_page":    p.Limit,
+		"total_pages": totalPages,
+	}, nil)
+}
+
+// ExportAuditLogs handles GET /api/audit/export?format=csv&... — returns filtered
+// audit logs as a CSV download.
+func (h *AdminHandler) ExportAuditLogs(w http.ResponseWriter, r *http.Request) {
+	reqCtx := types.FromContext(r.Context())
+	if reqCtx == nil || reqCtx.Identity == nil {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Unauthenticated request context", nil)
+		return
+	}
+
+	p := parseAuditParams(r)
+	// Export up to 10000 rows per request (hard cap for CSV safety)
+	if p.Limit > 10000 || p.Limit == 0 {
+		p.Limit = 10000
+	}
+	p.Offset = 0
+
+	logs, err := h.auditSvc.ListLogsAdvanced(r.Context(), reqCtx.Identity.OrganizationID, p)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/csv")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="audit-export-%s.csv"`, strings.ReplaceAll(reqCtx.Identity.OrganizationID.String(), "-", "")))
+
+	writer := csv.NewWriter(w)
+	defer writer.Flush()
+
+	// Header row
+	writer.Write([]string{
+		"Timestamp", "Actor", "Action", "Resource Type", "Resource ID",
+		"Endpoint", "HTTP Method", "Duration (ms)", "IP Address", "Outcome",
+	})
+
+	for _, l := range logs {
+		resID := l.ResourceID
+		if len(resID) > 12 {
+			resID = resID[:12]
+		}
+		writer.Write([]string{
+			l.CreatedAt.Format("2006-01-02T15:04:05Z"),
+			csvSafe(l.ActorName),
+			csvSafe(l.Action),
+			csvSafe(l.ResourceType),
+			csvSafe(resID),
+			csvSafe(l.Endpoint),
+			csvSafe(l.HTTPMethod),
+			strconv.Itoa(l.DurationMs),
+			csvSafe(l.IPAddress),
+			csvSafe(l.Outcome),
+		})
+	}
+}
+
+// csvSafe neutralizes formula injection (CSV/Excel/Sheets execute a cell as
+// a formula when it starts with =, +, -, or @): this export includes
+// user-controlled fields like actor display name, so an attacker could plant
+// a payload that runs when an admin later opens the export in a spreadsheet.
+// Prefixing with a tab preserves the visible value while stopping the
+// leading character from being interpreted as a formula start.
+func csvSafe(s string) string {
+	if len(s) > 0 && strings.ContainsRune("=+-@", rune(s[0])) {
+		return "\t" + s
+	}
+	return s
+}
+
+// parseAuditParams extracts all audit query parameters from the request.
+func parseAuditParams(r *http.Request) platform.AuditListParams {
+	q := r.URL.Query()
+
+	page, _ := strconv.Atoi(q.Get("page"))
+	perPage, _ := strconv.Atoi(q.Get("per_page"))
+	if page < 1 {
+		page = 1
+	}
+	if perPage < 1 || perPage > 200 {
+		perPage = 25
+	}
+
+	return platform.AuditListParams{
+		Offset:   (page - 1) * perPage,
+		Limit:    perPage,
+		Search:   q.Get("search"),
+		Actor:    q.Get("actor"),
+		Action:   q.Get("action"),
+		Outcome:  q.Get("outcome"),
+		DateFrom: q.Get("date_from"),
+		DateTo:   q.Get("date_to"),
+	}
 }

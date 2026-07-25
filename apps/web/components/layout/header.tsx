@@ -28,31 +28,31 @@ export const Header: React.FC<HeaderProps> = ({ title }) => {
   }, []);
 
   return (
-    <header className="h-20 bg-surface dark:bg-slate-900 border-b border-neutral-border dark:border-slate-800 px-4 md:px-8 flex items-center justify-between select-none z-header">
+    <header className="h-20 bg-surface dark:bg-av-surface/90 dark:backdrop-blur-xl border-b border-neutral-border dark:border-white/[0.08] px-4 md:px-8 flex items-center justify-between select-none z-header">
       {/* 1. Breadcrumbs / Title */}
       <div className="flex items-center gap-2">
-        <span className="text-xs font-semibold text-slate-400">Home</span>
-        <span className="text-xs text-slate-300 dark:text-slate-600">/</span>
-        <span className="text-xs font-bold text-primary dark:text-blue-300 capitalize">{title}</span>
+        <span className="text-xs font-semibold text-slate-400 dark:text-av-faint">Home</span>
+        <span className="text-xs text-slate-300 dark:text-white/20">/</span>
+        <span className="font-display text-xs font-bold text-primary dark:text-electric capitalize">{title}</span>
       </div>
 
       {/* 2. Platform Status Indicators & Controls */}
       <div className="flex items-center gap-6">
-        <div className="hidden lg:flex items-center gap-4 text-xs font-semibold text-slate-600 dark:text-slate-300">
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-            <Server size={13} className="text-slate-400" />
+        <div className="hidden lg:flex items-center gap-4 text-xs font-semibold text-slate-600 dark:text-av-mist">
+          <div className="flex items-center gap-2 px-3 py-1.5 rounded-sm bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08]">
+            <Server size={13} className="text-slate-400 dark:text-av-faint" />
             <span>API:</span>
-            <span className="text-success uppercase">Online</span>
+            <span className="text-success dark:text-av-emerald uppercase">Online</span>
           </div>
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-            <Database size={13} className="text-slate-400" />
+          <div className="flex items-center gap-2 px-3 py-1.5 rounded-sm bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08]">
+            <Database size={13} className="text-slate-400 dark:text-av-faint" />
             <span>PG:</span>
-            <span className="text-success uppercase">Online</span>
+            <span className="text-success dark:text-av-emerald uppercase">Online</span>
           </div>
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-            <Network size={13} className="text-slate-400" />
+          <div className="flex items-center gap-2 px-3 py-1.5 rounded-sm bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08]">
+            <Network size={13} className="text-slate-400 dark:text-av-faint" />
             <span>Graph:</span>
-            <span className="text-success uppercase">Online</span>
+            <span className="text-success dark:text-av-emerald uppercase">Online</span>
           </div>
         </div>
 
@@ -62,7 +62,7 @@ export const Header: React.FC<HeaderProps> = ({ title }) => {
         <button
           onClick={toggleTheme}
           aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-          className="h-9 w-9 flex items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors duration-150 cursor-pointer"
+          className="h-9 w-9 flex items-center justify-center rounded-full bg-slate-100 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] text-slate-500 dark:text-av-mist hover:bg-slate-200 dark:hover:bg-white/[0.08] transition-colors duration-150 cursor-pointer"
         >
           {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
         </button>
@@ -71,27 +71,27 @@ export const Header: React.FC<HeaderProps> = ({ title }) => {
         <div className="relative" ref={menuRef}>
           <button
             onClick={() => setMenuOpen(!menuOpen)}
-            className="flex items-center gap-2 h-9 px-2 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors duration-150 cursor-pointer"
+            className="flex items-center gap-2 h-9 px-2 rounded-full bg-slate-100 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] hover:bg-slate-200 dark:hover:bg-white/[0.08] transition-colors duration-150 cursor-pointer"
           >
-            <div className="h-7 w-7 rounded-full bg-indigo-100 dark:bg-indigo-500/20 flex items-center justify-center text-indigo-600 dark:text-indigo-300">
+            <div className="h-7 w-7 rounded-full bg-indigo-100 dark:bg-electric/15 flex items-center justify-center text-indigo-600 dark:text-electric">
               <User size={14} />
             </div>
-            <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 max-w-24 truncate hidden md:block">
+            <span className="text-xs font-semibold text-slate-700 dark:text-white max-w-24 truncate hidden md:block">
               {user?.name || 'User'}
             </span>
-            <ChevronDown size={12} className="text-slate-400 hidden md:block" />
+            <ChevronDown size={12} className="text-slate-400 dark:text-av-faint hidden md:block" />
           </button>
 
           {menuOpen && (
-            <div className="absolute right-0 top-12 w-48 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg py-1.5 z-50">
-              <div className="px-4 py-2 border-b border-slate-100 dark:border-slate-700">
-                <p className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate">{user?.name || 'User'}</p>
-                <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">{user?.email || ''}</p>
+            <div className="absolute right-0 top-12 w-48 bg-white dark:bg-av-surface-2 dark:backdrop-blur-xl border border-slate-200 dark:border-white/[0.08] rounded-xl shadow-lg dark:shadow-[0_4px_16px_rgba(0,0,0,0.35)] py-1.5 z-50">
+              <div className="px-4 py-2 border-b border-slate-100 dark:border-white/[0.08]">
+                <p className="text-xs font-semibold text-slate-800 dark:text-white truncate">{user?.name || 'User'}</p>
+                <p className="text-[11px] text-slate-500 dark:text-av-faint truncate">{user?.email || ''}</p>
               </div>
               <Link
                 href="/profile"
                 onClick={() => setMenuOpen(false)}
-                className="flex items-center gap-2 px-4 py-2 text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition"
+                className="flex items-center gap-2 px-4 py-2 text-xs text-slate-600 dark:text-av-mist hover:bg-slate-50 dark:hover:bg-white/[0.06] transition"
               >
                 <User size={14} />
                 Profile
@@ -99,15 +99,15 @@ export const Header: React.FC<HeaderProps> = ({ title }) => {
               <Link
                 href="/admin/settings"
                 onClick={() => setMenuOpen(false)}
-                className="flex items-center gap-2 px-4 py-2 text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition"
+                className="flex items-center gap-2 px-4 py-2 text-xs text-slate-600 dark:text-av-mist hover:bg-slate-50 dark:hover:bg-white/[0.06] transition"
               >
                 <Settings size={14} />
                 Settings
               </Link>
-              <div className="border-t border-slate-100 dark:border-slate-700 mt-1 pt-1">
+              <div className="border-t border-slate-100 dark:border-white/[0.08] mt-1 pt-1">
                 <button
                   onClick={() => { setMenuOpen(false); logout(); }}
-                  className="flex items-center gap-2 px-4 py-2 text-xs text-rose-600 hover:bg-rose-50 transition w-full"
+                  className="flex items-center gap-2 px-4 py-2 text-xs text-rose-600 dark:text-red-400 hover:bg-rose-50 dark:hover:bg-red-500/10 transition w-full"
                 >
                   <LogOut size={14} />
                   Sign Out

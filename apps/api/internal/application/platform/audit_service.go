@@ -3,6 +3,7 @@ package platform
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -97,12 +98,84 @@ func (s *AuditService) Log(
 }
 
 func (s *AuditService) ListLogs(ctx context.Context, orgID uuid.UUID, limit int) ([]*AuditLogEntry, error) {
-	rows, err := s.pg.Pool.Query(ctx, `
-		SELECT id, org_id, user_id, actor_name, action, resource_type, resource_id, correlation_id, request_id, endpoint, http_method, before_state, after_state, duration_ms, ip_address, user_agent, outcome, created_at
-		FROM audit_logs
-		WHERE org_id = $1
-		ORDER BY created_at DESC
-		LIMIT $2`, orgID, limit)
+	return s.ListLogsAdvanced(ctx, orgID, AuditListParams{Limit: limit})
+}
+
+// AuditListParams carries all optional pagination, filtering, and search parameters.
+type AuditListParams struct {
+	Offset  int
+	Limit   int
+	Search  string // free-text search across actor_name, action, endpoint
+	Actor   string // exact-match filter on actor_name
+	Action  string // substring filter on action
+	Outcome string // exact-match filter on outcome (success/failure)
+	// ISO-8601 date range (inclusive at the day boundary). Zero-length = not set.
+	DateFrom string
+	DateTo   string
+}
+
+// AuditListResult wraps the paginated result set with a total count.
+type AuditListResult struct {
+	Logs  []*AuditLogEntry `json:"logs"`
+	Total int              `json:"total"`
+}
+
+// ListLogsAdvanced returns a paginated, filtered, searchable audit log for an org.
+func (s *AuditService) ListLogsAdvanced(ctx context.Context, orgID uuid.UUID, p AuditListParams) ([]*AuditLogEntry, error) {
+	where := "WHERE org_id = $1"
+	args := []interface{}{orgID}
+	argIdx := 2
+
+	if p.Search != "" {
+		where += fmt.Sprintf(" AND (actor_name ILIKE $%d OR action ILIKE $%d OR endpoint ILIKE $%d)", argIdx, argIdx, argIdx)
+		args = append(args, "%"+p.Search+"%")
+		argIdx++
+	}
+	if p.Actor != "" {
+		where += fmt.Sprintf(" AND actor_name = $%d", argIdx)
+		args = append(args, p.Actor)
+		argIdx++
+	}
+	if p.Action != "" {
+		where += fmt.Sprintf(" AND action ILIKE $%d", argIdx)
+		args = append(args, "%"+p.Action+"%")
+		argIdx++
+	}
+	if p.Outcome != "" {
+		where += fmt.Sprintf(" AND outcome = $%d", argIdx)
+		args = append(args, p.Outcome)
+		argIdx++
+	}
+	if p.DateFrom != "" {
+		where += fmt.Sprintf(" AND created_at >= $%d::timestamptz", argIdx)
+		args = append(args, p.DateFrom)
+		argIdx++
+	}
+	if p.DateTo != "" {
+		where += fmt.Sprintf(" AND created_at <= $%d::timestamptz", argIdx)
+		args = append(args, p.DateTo+"T23:59:59Z")
+		argIdx++
+	}
+
+	query := `
+		SELECT id, org_id, user_id, actor_name, action, resource_type, resource_id,
+		       correlation_id, request_id, endpoint, http_method,
+		       before_state, after_state, duration_ms, ip_address, user_agent, outcome, created_at
+		FROM audit_logs ` + where + ` ORDER BY created_at DESC`
+
+	if p.Limit > 0 {
+		query += fmt.Sprintf(" LIMIT $%d", argIdx)
+		args = append(args, p.Limit)
+		argIdx++
+	} else {
+		query += fmt.Sprintf(" LIMIT $%d", argIdx)
+		args = append(args, 50)
+		argIdx++
+	}
+	query += fmt.Sprintf(" OFFSET $%d", argIdx)
+	args = append(args, p.Offset)
+
+	rows, err := s.pg.Pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -122,4 +195,49 @@ func (s *AuditService) ListLogs(ctx context.Context, orgID uuid.UUID, limit int)
 		}
 	}
 	return logs, nil
+}
+
+// CountLogs returns the total number of audit log entries matching the given filters for an org.
+func (s *AuditService) CountLogs(ctx context.Context, orgID uuid.UUID, p AuditListParams) (int, error) {
+	where := "WHERE org_id = $1"
+	args := []interface{}{orgID}
+	argIdx := 2
+
+	if p.Search != "" {
+		where += fmt.Sprintf(" AND (actor_name ILIKE $%d OR action ILIKE $%d OR endpoint ILIKE $%d)", argIdx, argIdx, argIdx)
+		args = append(args, "%"+p.Search+"%")
+		argIdx++
+	}
+	if p.Actor != "" {
+		where += fmt.Sprintf(" AND actor_name = $%d", argIdx)
+		args = append(args, p.Actor)
+		argIdx++
+	}
+	if p.Action != "" {
+		where += fmt.Sprintf(" AND action ILIKE $%d", argIdx)
+		args = append(args, "%"+p.Action+"%")
+		argIdx++
+	}
+	if p.Outcome != "" {
+		where += fmt.Sprintf(" AND outcome = $%d", argIdx)
+		args = append(args, p.Outcome)
+		argIdx++
+	}
+	if p.DateFrom != "" {
+		where += fmt.Sprintf(" AND created_at >= $%d::timestamptz", argIdx)
+		args = append(args, p.DateFrom)
+		argIdx++
+	}
+	if p.DateTo != "" {
+		where += fmt.Sprintf(" AND created_at <= $%d::timestamptz", argIdx)
+		args = append(args, p.DateTo+"T23:59:59Z")
+		argIdx++
+	}
+
+	var total int
+	err := s.pg.Pool.QueryRow(ctx, `SELECT COUNT(*) FROM audit_logs `+where, args...).Scan(&total)
+	if err != nil {
+		return 0, err
+	}
+	return total, nil
 }

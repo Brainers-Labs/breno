@@ -45,6 +45,33 @@ var greetingRe = regexp.MustCompile(`^(hi|hey|hello|yo|sup)[\s!.,]*(arvix|there|
 // organizational knowledge.
 var capabilityQuestionRe = regexp.MustCompile(`^(can|could|do|does|are|is|will|would)\s+(you|arvix)\b`)
 
+// disclosurePhrases are the honest "stepping outside your saved knowledge"
+// markers answer_prompt.txt instructs the model to use whenever it answers a
+// grounded-path question partly or wholly from general knowledge instead of
+// the retrieved context. A low grounding-audit score on a reply that already
+// contains one of these is expected, not a hallucination risk — the model
+// told the user exactly what it was doing, which is the opposite of the
+// silent overclaiming the grounding audit exists to catch.
+var disclosurePhrases = []string{
+	"general knowledge", "didn't find this in your", "did not find this in your",
+	"couldn't find this in your", "could not find this in your",
+	"not in your saved", "outside your saved", "outside what you've saved",
+	"isn't something you've saved", "not something you've saved",
+}
+
+// disclosesGeneralKnowledge reports whether the answer already honestly
+// framed itself as general knowledge rather than a claim grounded in the
+// user's own documents.
+func disclosesGeneralKnowledge(answer string) bool {
+	a := strings.ToLower(answer)
+	for _, phrase := range disclosurePhrases {
+		if strings.Contains(a, phrase) {
+			return true
+		}
+	}
+	return false
+}
+
 // isConversational reports whether a question is casual/small-talk, a
 // platform-meta question, or a question about Arvix's own capabilities,
 // rather than a request grounded in the user's saved knowledge.

@@ -52,9 +52,15 @@ export function UpdatedFooter() {
   };
 
   return (
-    <footer className="relative border-t border-edge bg-space/50">
+    <footer
+      className="relative overflow-hidden border-t border-edge"
+      style={{
+        background:
+          "radial-gradient(140% 90% at 12% 0%, #4A2510 0%, #2E1509 22%, #170C05 45%, #0A0605 68%, #050403 100%)",
+      }}
+    >
       <div className="hairline-gradient absolute inset-x-0 top-0" />
-      <div className="mx-auto grid max-w-7xl gap-12 px-6 lg:px-10 py-16 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="relative mx-auto grid max-w-7xl gap-12 px-6 lg:px-10 py-16 sm:grid-cols-2 lg:grid-cols-5">
         {/* Company Intro & Newsletter */}
         <div className="lg:col-span-2 flex flex-col justify-between gap-8">
           <div>
@@ -146,8 +152,9 @@ export function UpdatedFooter() {
         ))}
       </div>
 
-      {/* Footer copyright & System status */}
-      <div className="border-t border-edge">
+      {/* Footer copyright & System status — same continuous gradient as the
+          rest of the footer, no divider border, so it reads as one surface. */}
+      <div className="relative border-t border-white/[0.06]">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-6 lg:px-10 py-6 text-xs text-text-muted sm:flex-row">
           <p>© {new Date().getFullYear()} Brainers Labs. All rights reserved.</p>
           <div className="flex items-center gap-2 rounded-full border border-success/20 bg-success/[0.04] px-3 py-1 text-[11px] font-medium text-success/90">
@@ -160,15 +167,14 @@ export function UpdatedFooter() {
         </div>
       </div>
 
-      {/* Arvix watermark — bold oversized wordmark on a gradient backdrop,
-          same on mobile and desktop (unlike the 3D-scene fallbacks above,
-          this isn't a device-cost concern, just a static brand close). */}
-      <div className="relative overflow-hidden border-t border-edge bg-gradient-to-b from-transparent via-violet/[0.06] to-electric/[0.08]">
-        <div className="flex items-center justify-center py-8 sm:py-12">
-          <span className="select-none whitespace-nowrap bg-gradient-to-r from-violet via-electric to-neon bg-clip-text text-[18vw] sm:text-[7rem] lg:text-[9rem] font-black leading-none tracking-tighter text-transparent">
-            ARVIX
-          </span>
-        </div>
+      {/* Arvix watermark — same treatment as the reference: a flat, low-
+          opacity wordmark (not the rainbow brand gradient) sized to bleed
+          off both left/right edges, sitting almost flush under the
+          copyright bar, cropped at the bottom by the footer's own edge. */}
+      <div className="relative h-[22vw] max-h-[260px] min-h-[120px] overflow-hidden">
+        <span className="pointer-events-none absolute inset-x-0 top-0 flex justify-center select-none whitespace-nowrap text-[48vw] font-display font-black leading-none tracking-tighter text-[#F4E4D4] opacity-[0.14]">
+          ARVIX
+        </span>
       </div>
     </footer>
   );

@@ -27,14 +27,14 @@ const EMPTY: Provider = {
   temperature: 0.7, max_tokens: 2048, enabled: true, priority: 1, is_default: false, api_key: '',
 };
 
-const inputCls = 'w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:border-indigo-500 text-slate-800 dark:text-slate-200 px-3 py-2 rounded-xl text-sm outline-none transition';
+const inputCls = 'w-full bg-white dark:bg-av-canvas border border-slate-200 dark:border-white/[0.08] focus:border-indigo-500 text-slate-800 dark:text-white px-3 py-2 rounded-xl text-sm outline-none transition';
 
 function Field({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
   return (
     <label className="flex flex-col gap-1.5">
       <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{label}</span>
       {children}
-      {hint && <span className="text-[11px] text-slate-400 dark:text-slate-500">{hint}</span>}
+      {hint && <span className="text-[11px] text-slate-400 dark:text-av-faint">{hint}</span>}
     </label>
   );
 }
@@ -120,7 +120,7 @@ export default function AdminProvidersPage() {
       <div className="max-w-6xl mx-auto space-y-6">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 className="text-2xl font-bold text-slate-800 dark:text-slate-200 tracking-tight">LLM Provider Registry</h2>
+            <h2 className="text-2xl font-bold text-slate-800 dark:text-white tracking-tight">LLM Provider Registry</h2>
             <p className="text-sm text-slate-500 mt-1">Bring your own models — any OpenAI-compatible endpoint (OpenAI, Azure, Ollama, Qwen, GLM). Set a default and route agents to specific models.</p>
           </div>
           <Button variant="primary" onClick={() => setEditing({ ...EMPTY })}><Plus size={16} /> Add Provider</Button>
@@ -134,9 +134,9 @@ export default function AdminProvidersPage() {
               <button key={p.provider_name} onClick={() => setEditing({ ...p, api_key: '' })}
                 className={`w-full text-left p-4 rounded-xl border transition ${editing?.provider_name === p.provider_name && editing !== null
                   ? 'border-indigo-500/50 bg-indigo-500/5'
-                  : 'border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/40 hover:border-slate-300 dark:hover:border-slate-700'}`}>
+                  : 'border-slate-200 dark:border-white/[0.08] bg-white/90 dark:bg-av-surface/90 hover:border-slate-300 dark:hover:border-slate-700'}`}>
                 <div className="flex items-center justify-between">
-                  <span className="font-semibold text-sm text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                  <span className="font-semibold text-sm text-slate-800 dark:text-white flex items-center gap-1.5">
                     <Cpu size={14} className="text-indigo-400" />{p.provider_name}
                     {p.is_default && <Star size={12} className="text-amber-500 fill-amber-500" />}
                   </span>
@@ -153,8 +153,8 @@ export default function AdminProvidersPage() {
           <div className="lg:col-span-2">
             {editing ? (
               <Card className="space-y-4">
-                <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-                  <h3 className="font-bold text-slate-800 dark:text-slate-200 text-sm">{editing.provider_name || 'New provider'}</h3>
+                <div className="flex items-center justify-between border-b border-slate-100 dark:border-white/[0.08] pb-3">
+                  <h3 className="font-bold text-slate-800 dark:text-white text-sm">{editing.provider_name || 'New provider'}</h3>
                   {editing.provider_name && (
                     <button onClick={() => removeProvider(editing.provider_name)} className="text-rose-500 hover:text-rose-600 flex items-center gap-1 text-xs"><Trash2 size={13} /> Delete</button>
                   )}
@@ -170,14 +170,14 @@ export default function AdminProvidersPage() {
                   <Field label="Priority" hint="lower = tried first for fallback"><input type="number" className={inputCls} value={editing.priority} onChange={e => setEditing({ ...editing, priority: parseInt(e.target.value) || 1 })} /></Field>
                 </div>
                 <div className="flex flex-wrap items-center gap-4 pt-1">
-                  <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+                  <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-av-mist">
                     <input type="checkbox" checked={editing.enabled} onChange={e => setEditing({ ...editing, enabled: e.target.checked })} className="accent-indigo-500" /> Enabled
                   </label>
-                  <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+                  <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-av-mist">
                     <input type="checkbox" checked={editing.is_default} onChange={e => setEditing({ ...editing, is_default: e.target.checked })} className="accent-indigo-500" /> Default provider
                   </label>
                 </div>
-                <div className="flex flex-wrap items-center gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+                <div className="flex flex-wrap items-center gap-3 pt-3 border-t border-slate-100 dark:border-white/[0.08]">
                   <Button variant="primary" loading={busy === 'save'} onClick={saveProvider}>Save Provider</Button>
                   <Button variant="outline" loading={busy === 'test'} onClick={testProvider}>Test Connection</Button>
                   <Button variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
@@ -193,10 +193,10 @@ export default function AdminProvidersPage() {
 
         {/* Agent routing */}
         <Card className="space-y-4">
-          <div className="flex items-center gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
+          <div className="flex items-center gap-2 border-b border-slate-100 dark:border-white/[0.08] pb-3">
             <Bot size={18} className="text-indigo-500" />
             <div>
-              <h3 className="font-bold text-slate-800 dark:text-slate-200 text-sm">Agent Model Routing</h3>
+              <h3 className="font-bold text-slate-800 dark:text-white text-sm">Agent Model Routing</h3>
               <p className="text-xs text-slate-500 mt-0.5">Point each agent at a provider. Unset agents use the default provider.</p>
             </div>
           </div>
@@ -207,8 +207,8 @@ export default function AdminProvidersPage() {
               {agents.map(a => {
                 const b = bindings[a.name];
                 return (
-                  <div key={a.name} className="grid grid-cols-1 sm:grid-cols-[1fr_180px_180px] gap-3 items-center p-3 rounded-xl border border-slate-200 dark:border-slate-800">
-                    <div><p className="text-sm font-semibold text-slate-800 dark:text-slate-200">{a.name}</p><p className="text-xs text-slate-500">{a.role}</p></div>
+                  <div key={a.name} className="grid grid-cols-1 sm:grid-cols-[1fr_180px_180px] gap-3 items-center p-3 rounded-xl border border-slate-200 dark:border-white/[0.08]">
+                    <div><p className="text-sm font-semibold text-slate-800 dark:text-white">{a.name}</p><p className="text-xs text-slate-500">{a.role}</p></div>
                     <select className={inputCls} value={b?.provider_name || ''} onChange={e => setBinding(a.name, e.target.value, b?.model_override || '')}>
                       <option value="">Default provider</option>
                       {providers.map(p => <option key={p.provider_name} value={p.provider_name}>{p.provider_name}</option>)}
