@@ -45,7 +45,7 @@ const BOTTOM_ITEMS = [
   { label: "Portability", href: "/knowledge", icon: Download, tour: "portability" },
 ];
 
-const EXPANDED_KEY = "arvix-rail-expanded";
+const EXPANDED_KEY = "breno-rail-expanded";
 
 function timeAgo(iso: string): string {
   const seconds = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);

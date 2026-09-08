@@ -138,7 +138,7 @@ func (a *GitHubAuthenticator) apiGet(ctx context.Context, path, token string, ou
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("User-Agent", "arvix-app")
+	req.Header.Set("User-Agent", "breno-app")
 
 	resp, err := a.httpClient.Do(req)
 	if err != nil {

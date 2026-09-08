@@ -19,19 +19,19 @@ var conversationalPhrases = []string{
 	"good morning", "good afternoon", "good evening", "good night",
 	"how is the weather", "how's the weather", "hows the weather", "what's the weather", "whats the weather",
 	"tell me a joke", "thank you", "thanks", "who are you", "what are you",
-	"what is arvix", "what's arvix", "whats arvix", "who made you", "who built you", "who made arvix", "who built arvix",
+	"what is breno", "what's breno", "whats breno", "who made you", "who built you", "who made breno", "who built breno",
 	"who is brainers labs", "what is brainers labs",
 	"why should i subscribe", "why subscribe", "what's the benefit", "what are the benefits",
 	"how do i use", "how does this work", "what can you do", "what do you do",
 	"how do i navigate", "how do i get started", "help me get started",
-	"your capabilities", "what are you capable of", "what can arvix do", "what features",
+	"your capabilities", "what are you capable of", "what can breno do", "what features",
 	"search the web", "browse the web", "search the internet", "access the internet",
 }
 
-// Greetings are often addressed to the assistant by name ("Hello Arvix",
-// "Hey Arvix!") or a generic address term ("hi there") — the greeting word
+// Greetings are often addressed to the assistant by name ("Hello Breno",
+// "Hey Breno!") or a generic address term ("hi there") — the greeting word
 // must anchor the start, but an optional address word may follow it.
-var greetingRe = regexp.MustCompile(`^(hi|hey|hello|yo|sup)[\s!.,]*(arvix|there|everyone|team)?[\s!.,]*$`)
+var greetingRe = regexp.MustCompile(`^(hi|hey|hello|yo|sup)[\s!.,]*(breno|there|everyone|team)?[\s!.,]*$`)
 
 // capabilityQuestionRe catches questions addressed directly to the assistant
 // about what it can do ("can you search the web", "do you have access to
@@ -39,11 +39,11 @@ var greetingRe = regexp.MustCompile(`^(hi|hey|hello|yo|sup)[\s!.,]*(arvix|there|
 // threshold has already failed to find grounded evidence (see answer_service.go),
 // so treating a broad range of these as conversational never hides a real,
 // evidence-backed answer — it only swaps a blunt "insufficient information"
-// refusal for a helpful answer about what Arvix can do. Per direction: Arvix
+// refusal for a helpful answer about what Breno can do. Per direction: Breno
 // should answer every question about its own capabilities, and reserve the
 // strict citation-or-refuse behavior for actual claims about the user's saved
 // organizational knowledge.
-var capabilityQuestionRe = regexp.MustCompile(`^(can|could|do|does|are|is|will|would)\s+(you|arvix)\b`)
+var capabilityQuestionRe = regexp.MustCompile(`^(can|could|do|does|are|is|will|would)\s+(you|breno)\b`)
 
 // disclosurePhrases are the honest "stepping outside your saved knowledge"
 // markers answer_prompt.txt instructs the model to use whenever it answers a
@@ -73,7 +73,7 @@ func disclosesGeneralKnowledge(answer string) bool {
 }
 
 // isConversational reports whether a question is casual/small-talk, a
-// platform-meta question, or a question about Arvix's own capabilities,
+// platform-meta question, or a question about Breno's own capabilities,
 // rather than a request grounded in the user's saved knowledge.
 func isConversational(question string) bool {
 	q := strings.ToLower(strings.TrimSpace(question))

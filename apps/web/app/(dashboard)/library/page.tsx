@@ -25,8 +25,8 @@ interface Card {
 type ViewMode = 'grid' | 'list';
 type SortKey = 'created' | 'updated' | 'connections' | 'title';
 
-const VIEW_KEY = 'arvix-library-view';
-const SORT_KEY = 'arvix-library-sort';
+const VIEW_KEY = 'breno-library-view';
+const SORT_KEY = 'breno-library-sort';
 
 const SORT_OPTIONS: { value: SortKey; label: string }[] = [
   { value: 'created', label: 'Date created' },

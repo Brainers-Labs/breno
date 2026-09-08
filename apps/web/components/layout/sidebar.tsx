@@ -139,7 +139,7 @@ export const Sidebar: React.FC = () => {
           </div>
           {!collapsed && (
             <div className="hidden lg:block animate-fade-in select-none">
-              <h1 className="font-display text-sm font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight">Arvix</h1>
+              <h1 className="font-display text-sm font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight">Breno</h1>
               <span className="text-[11px] font-semibold text-accent dark:text-violet uppercase tracking-widest block mt-0.5">
                 Knowledge OS
               </span>

@@ -66,12 +66,12 @@ export function CardNotebook({ docId, contentEditable }: { docId: string; conten
       return;
     }
     const utterance = new SpeechSynthesisUtterance([headline, ...lines].join('. '));
-    const voiceURI = localStorage.getItem('arvix-tts-voice');
+    const voiceURI = localStorage.getItem('breno-tts-voice');
     if (voiceURI) {
       const voice = voicesRef.current.find(v => v.voiceURI === voiceURI);
       if (voice) utterance.voice = voice;
     }
-    utterance.rate = Number(localStorage.getItem('arvix-tts-rate')) || 1;
+    utterance.rate = Number(localStorage.getItem('breno-tts-rate')) || 1;
     utterance.onend = () => setSpeaking(false);
     utteranceRef.current = utterance;
     window.speechSynthesis.speak(utterance);

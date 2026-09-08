@@ -185,13 +185,13 @@ func TestGenerateReportDocx_MetadataAndBrandingWired(t *testing.T) {
 	if !strings.Contains(core, "<dc:title>Metadata Check</dc:title>") {
 		t.Errorf("expected document title in core.xml metadata, got:\n%s", core)
 	}
-	if !strings.Contains(core, "<dc:creator>Arvix</dc:creator>") {
-		t.Errorf("expected Arvix as creator in core.xml metadata, got:\n%s", core)
+	if !strings.Contains(core, "<dc:creator>Breno</dc:creator>") {
+		t.Errorf("expected Breno as creator in core.xml metadata, got:\n%s", core)
 	}
 
 	app := extractPart(t, data, "docProps/app.xml")
-	if !strings.Contains(app, "Arvix") || !strings.Contains(app, "Brainers Labs") {
-		t.Errorf("expected Arvix/Brainers Labs branding in app.xml, got:\n%s", app)
+	if !strings.Contains(app, "Breno") || !strings.Contains(app, "Brainers Labs") {
+		t.Errorf("expected Breno/Brainers Labs branding in app.xml, got:\n%s", app)
 	}
 
 	rels := extractPart(t, data, "word/_rels/document.xml.rels")

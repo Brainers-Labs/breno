@@ -43,7 +43,7 @@ export default function AssistantPage() {
   );
 }
 
-// The Ask Arvix page: one centered question, one pill, nothing else — the
+// The Ask Breno page: one centered question, one pill, nothing else — the
 // whole surface is the conversation (see chat-page inspiration in the brief).
 function AssistantPageInner() {
   const router = useRouter();
@@ -160,7 +160,7 @@ function AssistantPageInner() {
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Ask Arvix"
+          placeholder="Ask Breno"
           disabled={asking}
           className="flex-1 min-w-0 bg-transparent text-sm outline-none text-ink-1000 dark:text-paper-0 placeholder:text-ink-500"
         />
@@ -177,7 +177,7 @@ function AssistantPageInner() {
   );
 
   return (
-    <DashboardLayout title="Ask Arvix">
+    <DashboardLayout title="Ask Breno">
       <div className="h-full flex flex-col max-w-2xl mx-auto">
         {empty ? (
           <div className="flex-1 flex flex-col items-center justify-center gap-8 -mt-10">

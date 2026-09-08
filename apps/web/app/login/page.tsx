@@ -113,7 +113,7 @@ function LoginPageInner() {
           Sign in to your second brain.
         </h1>
         <p className="mt-5 text-[15px] leading-relaxed text-white/60">
-          Arvix captures everything you save, connects it into a living knowledge graph, and
+          Breno captures everything you save, connects it into a living knowledge graph, and
           answers your questions with real citations — not guesses. Built for individuals,
           and hardened for the enterprises that run on it.
         </p>

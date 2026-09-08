@@ -3,7 +3,6 @@ import type { NextRequest } from "next/server";
 
 const PUBLIC_ROUTES = [
   "/",
-  "/preview",
   "/login",
   "/register",
   "/forgot-password",
@@ -12,13 +11,6 @@ const PUBLIC_ROUTES = [
   "/oidc/callback",
   "/google/callback",
   "/github/callback",
-  "/docs",
-  "/integrations",
-  "/pricing",
-  "/privacy",
-  "/product",
-  "/security",
-  "/terms",
   // Share Challenge — anyone with the link takes the quiz, no session needed.
   "/quiz",
   // Library item share links (item 8) — same no-session-needed shape.
@@ -28,11 +20,20 @@ const PUBLIC_ROUTES = [
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const token = request.cookies.get("token")?.value;
+  const sirmxEdition = request.cookies.get("sirmx_edition")?.value;
+  const home = sirmxEdition === "personal" ? "/library" : "/dashboard";
 
-  // "/" must be an exact match: with startsWith it marks EVERY path public,
-  // disabling both the auth gate and the edition gate app-wide.
+  // Root "/" always immediately routes: to home if logged in, to /login if not.
+  if (pathname === "/") {
+    if (token) {
+      return NextResponse.redirect(new URL(home, request.url));
+    }
+    return NextResponse.redirect(new URL("/login", request.url));
+  }
+
+  // "/" was handled above; remaining public routes match by prefix.
   const isPublic = PUBLIC_ROUTES.some((route) =>
-    route === "/" ? pathname === "/" : pathname.startsWith(route)
+    route === "/" ? false : pathname.startsWith(route)
   );
   const isAuthRoute = pathname.startsWith("/login") || pathname.startsWith("/register") || pathname.startsWith("/forgot-password") || pathname.startsWith("/reset-password");
 
@@ -41,11 +42,6 @@ export function middleware(request: NextRequest) {
     loginUrl.searchParams.set("redirect", pathname);
     return NextResponse.redirect(loginUrl);
   }
-
-  const sirmxEdition = request.cookies.get("sirmx_edition")?.value;
-  // A personal brain opens on what you saved; an organization opens on its
-  // ingestion dashboard.
-  const home = sirmxEdition === "personal" ? "/library" : "/dashboard";
 
   // The personal home was renamed /cards → /library; keep old bookmarks and
   // shared links working.

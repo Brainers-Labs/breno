@@ -1,5 +1,5 @@
 // Augmented Browsing content script (PE audit items 5-6). Runs on every
-// page, but does nothing unless the popup has stored an Arvix URL + token
+// page, but does nothing unless the popup has stored an Breno URL + token
 // AND the organization has the feature flag enabled server-side (the
 // backend fails closed with 403 otherwise — this script treats that the
 // same as "no match", never surfacing an error to the page).
@@ -25,10 +25,10 @@ function isOwnApp(apiBase) {
 }
 
 function renderBanner(apiBase, matches) {
-  if (document.getElementById('arvix-augmented-browsing-banner')) return;
+  if (document.getElementById('breno-augmented-browsing-banner')) return;
 
   const banner = document.createElement('div');
-  banner.id = 'arvix-augmented-browsing-banner';
+  banner.id = 'breno-augmented-browsing-banner';
   banner.style.cssText = [
     'position:fixed', 'bottom:20px', 'right:20px', 'z-index:2147483647',
     'max-width:300px', 'background:#111', 'color:#fff',
@@ -39,7 +39,7 @@ function renderBanner(apiBase, matches) {
 
   const title = document.createElement('div');
   title.style.cssText = 'font-weight:700;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;';
-  title.innerHTML = '<span>Related in your Arvix library</span>';
+  title.innerHTML = '<span>Related in your Breno library</span>';
 
   const closeBtn = document.createElement('button');
   closeBtn.textContent = '×';
@@ -80,7 +80,7 @@ async function checkPage() {
     });
     // 403 means the org doesn't have the feature enabled (or the token is
     // wrong) — either way, silently do nothing rather than show an error on
-    // a page that isn't Arvix.
+    // a page that isn't Breno.
     if (!res.ok) return;
 
     const data = await res.json();

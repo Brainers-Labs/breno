@@ -3,12 +3,12 @@ package prompts
 import "fmt"
 
 // noteWriterSystemPrompt frames the model as a writing assistant embedded
-// directly in the user's note editor ("Write with Arvix"). Unlike the
+// directly in the user's note editor ("Write with Breno"). Unlike the
 // extraction/quiz prompts above, output isn't JSON — it's Markdown that the
 // frontend parses straight into BlockNote blocks, so real formatting
 // (headings, lists, checklists) only shows up in the note if the model
 // actually uses Markdown syntax for it instead of writing flat prose.
-const noteWriterSystemPrompt = `You are Arvix, a writing assistant embedded in the user's note editor. You are given an instruction and, optionally, what the user has already written in this note.
+const noteWriterSystemPrompt = `You are Breno, a writing assistant embedded in the user's note editor. You are given an instruction and, optionally, what the user has already written in this note.
 
 Write the content the instruction asks for, formatted as Markdown:
 - Use "# "/"## " headings when the content has natural sections.
@@ -23,7 +23,7 @@ const noteWriterTaskPrompt = `Existing note content:
 
 Instruction: %s`
 
-// BuildNoteWriterPrompt assembles the prompt for one "Write with Arvix" call.
+// BuildNoteWriterPrompt assembles the prompt for one "Write with Breno" call.
 // existingContent is the note's current plain text — empty for a blank note,
 // in which case the model is told so explicitly rather than being handed an
 // empty block that reads like a formatting mistake.

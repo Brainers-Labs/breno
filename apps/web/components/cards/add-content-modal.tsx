@@ -72,7 +72,7 @@ function notifyCardsChanged() {
 
 function defaultDepth(): Depth {
   if (typeof window === 'undefined') return 'detailed';
-  const stored = localStorage.getItem('arvix-default-depth') as Depth | null;
+  const stored = localStorage.getItem('breno-default-depth') as Depth | null;
   return stored || 'detailed';
 }
 

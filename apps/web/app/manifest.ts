@@ -7,8 +7,8 @@ import type { MetadataRoute } from "next";
 // with the brand's existing boot screen rather than introducing a new one.
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Arvix — The Operating System for Human Intelligence",
-    short_name: "Arvix",
+    name: "Breno — The Operating System for Human Intelligence",
+    short_name: "Breno",
     description:
       "Your second brain with receipts — capture, connect, and recall what you save, answered with real citations.",
     start_url: "/library",

@@ -1,4 +1,4 @@
-// Augmented Browsing popup: stores the Arvix API base + access token in
+// Augmented Browsing popup: stores the Breno API base + access token in
 // chrome.storage.local so content.js can read them on every page load.
 // Nothing here talks to the network — it's pure local config.
 
@@ -27,7 +27,7 @@ saveButton.addEventListener('click', () => {
     return;
   }
   if (!/^https?:\/\//.test(apiBase)) {
-    setStatus('Arvix URL must start with http:// or https://', 'err');
+    setStatus('Breno URL must start with http:// or https://', 'err');
     return;
   }
 

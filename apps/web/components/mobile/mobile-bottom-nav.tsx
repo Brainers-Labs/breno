@@ -23,8 +23,8 @@ import { BottomSheet } from './bottom-sheet';
 // breakpoint. Same *shape* as the reference video's pattern (a grouped pill
 // of primary destinations + separate floating action buttons), expressed in
 // our own palette: the reference's floating accent was an orange "AI chat"
-// circle, ours is Ask Arvix in violet — the app's own established AI accent
-// color (already used for the sparkle/AI language in Write-with-Arvix, the
+// circle, ours is Ask Breno in violet — the app's own established AI accent
+// color (already used for the sparkle/AI language in Write-with-Breno, the
 // card tour, etc.) rather than copying their orange.
 const PILL_ITEMS = [
   { label: 'Library', href: '/library', icon: LayoutGrid },
@@ -83,11 +83,11 @@ export function MobileBottomNav() {
           <Plus size={22} />
         </button>
 
-        {/* Floating Ask Arvix action — the app's own violet AI accent,
+        {/* Floating Ask Breno action — the app's own violet AI accent,
             standing in for the reference's orange AI-chat circle. */}
         <Link
           href="/assistant"
-          aria-label="Ask Arvix"
+          aria-label="Ask Breno"
           className="pointer-events-auto h-14 w-14 shrink-0 flex items-center justify-center rounded-full text-white shadow-lg active:scale-95 transition"
           style={{ background: 'linear-gradient(135deg, #8A5CF6, #6C3CE9)' }}
         >

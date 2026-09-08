@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Arvix — Augmented Browsing",
+  "name": "Breno — Augmented Browsing",
   "version": "0.1.0",
-  "description": "See when a page you're browsing relates to something already saved in your Arvix library.",
+  "description": "See when a page you're browsing relates to something already saved in your Breno library.",
   "permissions": ["storage", "activeTab"],
   "host_permissions": ["https://*/*", "http://*/*"],
   "content_scripts": [
@@ -14,6 +14,6 @@
   ],
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Arvix — Augmented Browsing"
+    "default_title": "Breno — Augmented Browsing"
   }
 }

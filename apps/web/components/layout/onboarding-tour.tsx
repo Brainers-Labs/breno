@@ -40,13 +40,13 @@ interface Step {
 const PERSONAL_STEPS: Step[] = [
   {
     icon: Sparkles,
-    title: 'Welcome to Arvix',
-    body: "Arvix is your second brain — it captures, connects, and recalls what you save, and answers with real citations instead of guesses. This is a quick tour of what's here.",
+    title: 'Welcome to Breno',
+    body: "Breno is your second brain — it captures, connects, and recalls what you save, and answers with real citations instead of guesses. This is a quick tour of what's here.",
   },
   {
     icon: BrainCircuit,
     title: 'Always learning in the background',
-    body: 'Arvix keeps working after you close the tab — consolidating what you\'ve saved, surfacing patterns across items, and strengthening the connections between them, so your library gets smarter the more you use it, not just bigger.',
+    body: 'Breno keeps working after you close the tab — consolidating what you\'ve saved, surfacing patterns across items, and strengthening the connections between them, so your library gets smarter the more you use it, not just bigger.',
   },
   {
     icon: Plus,
@@ -62,7 +62,7 @@ const PERSONAL_STEPS: Step[] = [
   },
   {
     icon: MessageSquare,
-    title: 'Ask Arvix',
+    title: 'Ask Breno',
     body: 'Chat with your knowledge, cited back to the source — or search the live web when your library doesn’t have the answer. Past conversations are saved in the expandable sidebar.',
     target: '[data-tour="assistant"]',
   },
@@ -107,13 +107,13 @@ const PERSONAL_STEPS: Step[] = [
 const ORG_STEPS: Step[] = [
   {
     icon: Sparkles,
-    title: 'Welcome to Arvix',
-    body: "Arvix is your organization's second brain — it captures, connects, and recalls what your team saves, and answers with real citations instead of guesses. This is a quick tour of what's here.",
+    title: 'Welcome to Breno',
+    body: "Breno is your organization's second brain — it captures, connects, and recalls what your team saves, and answers with real citations instead of guesses. This is a quick tour of what's here.",
   },
   {
     icon: BrainCircuit,
     title: 'Always learning in the background',
-    body: 'Arvix keeps working between sessions — consolidating what the team has saved, surfacing patterns across documents and conversations, and strengthening the connections between them, so the organization\'s knowledge compounds instead of just piling up.',
+    body: 'Breno keeps working between sessions — consolidating what the team has saved, surfacing patterns across documents and conversations, and strengthening the connections between them, so the organization\'s knowledge compounds instead of just piling up.',
   },
   {
     icon: Network,
@@ -129,7 +129,7 @@ const ORG_STEPS: Step[] = [
   },
   {
     icon: MessageSquare,
-    title: 'Ask Arvix',
+    title: 'Ask Breno',
     body: 'Chat grounded strictly in your organization’s saved knowledge, every claim cited back to its source — or opt into a live web search when it doesn’t have the answer.',
     target: '[data-tour="assistant"]',
   },

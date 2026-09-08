@@ -22,6 +22,6 @@ func coreXML(title, author string, created time.Time) string {
 
 const appPropsXML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties">
-  <Application>Arvix</Application>
+  <Application>Breno</Application>
   <Company>Brainers Labs</Company>
 </Properties>`

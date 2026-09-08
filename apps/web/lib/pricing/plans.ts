@@ -89,7 +89,7 @@ export const PLANS: PricingPlan[] = [
     annualUsd: null,
     seatNote: "custom pricing",
     cta: "Contact Sales",
-    ctaHref: "mailto:sales@arvix.ai",
+    ctaHref: "mailto:sales@breno.ai",
     featured: false,
     features: [
       "Everything in Business",

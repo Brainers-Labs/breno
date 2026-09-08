@@ -43,9 +43,9 @@ const NAV: { id: Pane; label: string; icon: typeof User }[] = [
   { id: 'privacy', label: 'Data & Privacy', icon: ShieldCheck },
 ];
 
-const DEPTH_KEY = 'arvix-default-depth';
-const TTS_VOICE_KEY = 'arvix-tts-voice';
-const TTS_RATE_KEY = 'arvix-tts-rate';
+const DEPTH_KEY = 'breno-default-depth';
+const TTS_VOICE_KEY = 'breno-tts-voice';
+const TTS_RATE_KEY = 'breno-tts-rate';
 
 function AccountPane() {
   const { user, updateUser } = useAuth();
@@ -328,7 +328,7 @@ function ModelPane() {
   return (
     <div className="space-y-3">
       <p className="text-sm text-ink-700 dark:text-ink-150">
-        Pick which model Arvix uses to chat and generate. Qwen and GLM work out of the box; Claude, ChatGPT and
+        Pick which model Breno uses to chat and generate. Qwen and GLM work out of the box; Claude, ChatGPT and
         Gemini need your own API key.
       </p>
       {err && <p className="text-xs text-error">{err}</p>}
@@ -554,7 +554,7 @@ function PrivacyPane() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `arvix-my-data-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `breno-my-data-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
     } catch {
@@ -699,7 +699,7 @@ export function SettingsModal() {
             ))}
           </nav>
           <a
-            href="mailto:support@arvix.io"
+            href="mailto:support@breno.io"
             className="mx-2 flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 transition"
           >
             <HelpCircle size={14} /> Help & Feedback

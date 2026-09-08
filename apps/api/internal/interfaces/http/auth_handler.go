@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"company-brain/api/internal/application/platform"
+	"company-brain/api/internal/shared/emailvalidator"
 	"company-brain/api/internal/shared/response"
 	"company-brain/api/internal/shared/types"
 	"github.com/google/uuid"
@@ -87,8 +88,25 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 	if req.Name == "" {
 		req.Name = req.Email
 	}
+
+	req.AccountType = strings.TrimSpace(strings.ToLower(req.AccountType))
+	if req.AccountType == "" {
+		req.AccountType = "personal"
+	}
+
+	if req.AccountType == "organization" {
+		if emailvalidator.IsPersonalEmail(req.Email) {
+			response.Error(w, http.StatusBadRequest, "WORK_EMAIL_REQUIRED", "organization accounts require a corporate or work email address (e.g. name@company.com)", nil)
+			return
+		}
+		if strings.TrimSpace(req.OrganizationName) == "" {
+			response.Error(w, http.StatusBadRequest, "ORGANIZATION_NAME_REQUIRED", "organization name is required for organization accounts", nil)
+			return
+		}
+	}
+
 	if strings.TrimSpace(req.OrganizationName) == "" {
-		req.OrganizationName = req.Name + "'s Organization"
+		req.OrganizationName = req.Name + "'s Brain"
 	}
 
 	device := r.Header.Get("User-Agent")

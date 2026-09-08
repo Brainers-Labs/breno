@@ -5,7 +5,7 @@ Why: `rsc.io/pdf`'s stream decoder (`applyFilter` in read.go) only
 implements the `FlateDecode` filter and panics with `"unknown filter " +
 name` on anything else. Several real, well-formed PDFs use other standard
 PDF filters instead — notably `ASCII85Decode`, used by ReportLab-generated
-PDFs among others — which made Arvix reject and report those files as
+PDFs among others — which made Breno reject and report those files as
 "corrupted or unsupported" even though they parse and extract cleanly with
 e.g. poppler's `pdftotext`.
 

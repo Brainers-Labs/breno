@@ -11,7 +11,7 @@ export default function LoginLayout({ children }: { children: React.ReactNode })
   return (
     <IntroGate>
       <div className="dark relative h-[100dvh] w-screen overflow-hidden bg-space select-none">
-        {/* Arvix gradient backdrop — same recipe as the landing page Hero */}
+        {/* Breno gradient backdrop — same recipe as the landing page Hero */}
         <div className="absolute inset-0 bg-space" />
         <div className="absolute left-1/2 top-[-12%] h-[72vh] w-[115vw] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,rgba(138,92,246,0.30),rgba(99,102,241,0.14),transparent)] blur-3xl" />
         <div className="absolute right-[-8%] top-[18%] h-[56vh] w-[56vw] rounded-full bg-[radial-gradient(closest-side,rgba(61,155,255,0.20),transparent)] blur-3xl" />

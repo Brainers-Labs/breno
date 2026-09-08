@@ -198,7 +198,7 @@ function NoteEditorReady({
     });
   };
 
-  // "Write with Arvix": a one-line instruction goes to the AI writing
+  // "Write with Breno": a one-line instruction goes to the AI writing
   // assistant scoped to this note (apps/api DocumentHandler.WriteAssist),
   // which drafts Markdown grounded in whatever the note already says. The
   // response is parsed with the editor's own Markdown parser — the same one
@@ -295,7 +295,7 @@ function NoteEditorReady({
               : 'text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 hover:text-ink-1000 dark:hover:text-paper-0'
           }`}
         >
-          <Sparkles size={13} /> Write with Arvix
+          <Sparkles size={13} /> Write with Breno
         </button>
       </div>
 
@@ -314,7 +314,7 @@ function NoteEditorReady({
                   setWriteOpen(false);
                 }
               }}
-              placeholder="Ask Arvix to write something — e.g. “outline the key risks as a checklist”"
+              placeholder="Ask Breno to write something — e.g. “outline the key risks as a checklist”"
               rows={1}
               disabled={writeBusy}
               className="flex-1 resize-none bg-transparent text-sm leading-relaxed text-ink-1000 dark:text-paper-0 placeholder:text-ink-500 focus:outline-none disabled:opacity-60"

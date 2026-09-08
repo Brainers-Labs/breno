@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "generatedAt": "2026-07-24T21:07:29Z",
-  "title": "Design System: Arvix",
+  "title": "Design System: Breno",
   "extensions": {
     "colorMeta": {
       "violet-signal": { "role": "primary", "displayName": "Violet Signal", "canonical": "#8A5CF6", "tonalRamp": ["#14033A", "#24066A", "#3709A4", "#4B0CDE", "#6D34F4", "#976EF7", "#C1A8FA", "#E7DDFD"] },
@@ -79,7 +79,7 @@
   ],
   "narrative": {
     "northStar": "The Living Graph",
-    "overview": "Arvix's dark identity reads as a knowledge graph seen at night: a near-black void that everything else emerges from as soft, directional light — violet, indigo, and sky-blue gradients standing in for nodes and the connections between them. Nothing is flat-colored decoration; color exists because something is active, connected, or worth attention. Panels are glass — translucent, blurred, bordered in a barely-there hairline — because a knowledge graph is transparent by nature, not opaque like a traditional dashboard chrome. This identity already governs the marketing site in full; this pass is its extension onto the Enterprise Dashboard, which today runs a separate, older light-leaning palette. The dashboard is Operate mode — precise and calm, not performative — so the Living Graph shows up here in restrained form: the gradient is rare and purposeful, not washed across every surface.",
+    "overview": "Breno's dark identity reads as a knowledge graph seen at night: a near-black void that everything else emerges from as soft, directional light — violet, indigo, and sky-blue gradients standing in for nodes and the connections between them. Nothing is flat-colored decoration; color exists because something is active, connected, or worth attention. Panels are glass — translucent, blurred, bordered in a barely-there hairline — because a knowledge graph is transparent by nature, not opaque like a traditional dashboard chrome. This identity already governs the marketing site in full; this pass is its extension onto the Enterprise Dashboard, which today runs a separate, older light-leaning palette. The dashboard is Operate mode — precise and calm, not performative — so the Living Graph shows up here in restrained form: the gradient is rare and purposeful, not washed across every surface.",
     "keyCharacteristics": [
       "Near-black canvas, never pure light backgrounds, in this surface.",
       "Gradient light (violet → indigo → sky) marks what's active or primary — used sparingly, not as base color.",

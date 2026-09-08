@@ -1,6 +1,6 @@
 ---
-name: Arvix
-description: The dark, gradient-lit "Living Graph" identity for Arvix's Intelligence Operating System
+name: Breno
+description: The dark, gradient-lit "Living Graph" identity for Breno's Intelligence Operating System
 colors:
   violet-signal: "#8A5CF6"
   electric-indigo: "#6366F1"
@@ -76,13 +76,13 @@ components:
     rounded: "{rounded.pill}"
 ---
 
-# Design System: Arvix
+# Design System: Breno
 
 ## Overview
 
 **Creative North Star: "The Living Graph"**
 
-Arvix's dark identity reads as a knowledge graph seen at night: a near-black
+Breno's dark identity reads as a knowledge graph seen at night: a near-black
 void (`void-canvas #0A0A0F`) that everything else emerges from as soft,
 directional light — violet, indigo, and sky-blue gradients standing in for
 nodes and the connections between them. Nothing is flat-colored decoration;

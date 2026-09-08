@@ -5,7 +5,7 @@ import { Download, Share, X } from 'lucide-react';
 import { isStandalone } from '@/hooks/use-is-standalone';
 import { useIsMobile } from '@/hooks/use-is-mobile';
 
-const DISMISS_KEY = 'arvix-install-dismissed';
+const DISMISS_KEY = 'breno-install-dismissed';
 
 // Real platform difference, not an oversight: Android/Chrome fires
 // beforeinstallprompt and lets us trigger the native install dialog
@@ -68,9 +68,9 @@ export function InstallPrompt() {
       </span>
       <div className="min-w-0 flex-1 text-xs leading-snug">
         {showIOSHint ? (
-          <>Tap <b>Share</b>, then <b>Add to Home Screen</b> for the full-screen Arvix experience.</>
+          <>Tap <b>Share</b>, then <b>Add to Home Screen</b> for the full-screen Breno experience.</>
         ) : (
-          <>Install Arvix for a faster, full-screen experience.</>
+          <>Install Breno for a faster, full-screen experience.</>
         )}
       </div>
       {!showIOSHint && (

@@ -4,7 +4,6 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useRef, useState, useEffect } from "react";
 import {
-  Building2,
   ChevronLeft,
   ChevronRight,
   Filter,
@@ -141,7 +140,7 @@ function PersonalTopBarInner({ railVisible, onToggleRail, hideRailToggle }: Pers
         href="/assistant"
         className="hidden md:flex items-center gap-1.5 h-9 px-3 rounded-lg text-ink-700 dark:text-ink-150 text-sm font-semibold whitespace-nowrap hover:bg-ink-075 dark:hover:bg-ink-700 transition"
       >
-        <Sparkles size={14} className="text-violet shrink-0" /> Ask Arvix
+        <Sparkles size={14} className="text-violet shrink-0" /> Ask Breno
       </Link>
 
       <div className="flex-1" />
@@ -170,17 +169,6 @@ function PersonalTopBarInner({ railVisible, onToggleRail, hideRailToggle }: Pers
         <PenSquare size={15} />
       </button>
 
-      {/* The primary Add action lives on the rail and the Library page itself;
-          repeating it here crowded the header. Ctrl+K still opens the modal. */}
-      <button
-        onClick={() => window.dispatchEvent(new Event('open-create-org'))}
-        aria-label="Create organization"
-        title="Create organization"
-        className="flex shrink-0 items-center gap-1.5 h-9 px-3 rounded-lg border border-ink-150 dark:border-ink-700 text-ink-700 dark:text-ink-150 text-sm font-semibold whitespace-nowrap hover:border-ink-500 transition"
-      >
-        <Building2 size={15} className="shrink-0" />
-        <span className="hidden lg:inline">Create organization</span>
-      </button>
 
       <NotificationBell />
 
@@ -202,12 +190,6 @@ function PersonalTopBarInner({ railVisible, onToggleRail, hideRailToggle }: Pers
               className="block w-full text-left px-4 py-2 text-xs text-ink-700 dark:text-ink-150 hover:bg-ink-075 dark:hover:bg-ink-700 transition"
             >
               Profile & Settings
-            </button>
-            <button
-              onClick={() => { setMenuOpen(false); window.dispatchEvent(new Event('open-create-org')); }}
-              className="flex items-center gap-2 w-full px-4 py-2 text-xs text-ink-700 dark:text-ink-150 hover:bg-ink-075 dark:hover:bg-ink-700 transition"
-            >
-              <Building2 size={13} /> Create organization
             </button>
             <button
               onClick={() => { setMenuOpen(false); logout(); }}

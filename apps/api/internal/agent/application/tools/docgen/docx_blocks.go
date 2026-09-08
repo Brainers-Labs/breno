@@ -179,7 +179,7 @@ func tableXML(rows [][]string) string {
 	var b strings.Builder
 	b.WriteString("    <w:tbl><w:tblPr><w:tblW w:w=\"0\" w:type=\"auto\"/><w:tblBorders>")
 	for _, edge := range []string{"top", "left", "bottom", "right", "insideH", "insideV"} {
-		b.WriteString("<w:" + edge + " w:val=\"single\" w:sz=\"4\" w:color=\"" + arvixTableRule + "\"/>")
+		b.WriteString("<w:" + edge + " w:val=\"single\" w:sz=\"4\" w:color=\"" + brenoTableRule + "\"/>")
 	}
 	b.WriteString("</w:tblBorders></w:tblPr><w:tblGrid>")
 	for i := 0; i < cols; i++ {
@@ -197,7 +197,7 @@ func tableXML(rows [][]string) string {
 			shading := ""
 			runProps := ""
 			if rowIdx == 0 {
-				shading = "<w:shd w:val=\"clear\" w:fill=\"" + arvixTableFill + "\"/>"
+				shading = "<w:shd w:val=\"clear\" w:fill=\"" + brenoTableFill + "\"/>"
 				runProps = "<w:b/><w:bCs/>"
 			}
 			b.WriteString("<w:tc><w:tcPr>" + shading + "</w:tcPr><w:p><w:r><w:rPr>" + runProps + "</w:rPr><w:t xml:space=\"preserve\">" +

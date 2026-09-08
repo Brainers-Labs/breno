@@ -47,7 +47,7 @@ export function SplashScreen({ ready }: { ready: boolean }) {
           >
             <Image
               src="/favicon.png"
-              alt="Arvix"
+              alt="Breno"
               width={64}
               height={64}
               className="h-16 w-16 object-contain rounded-xl"
@@ -68,7 +68,7 @@ export function SplashScreen({ ready }: { ready: boolean }) {
             transition={{ delay: 0.3, duration: 0.6 }}
             className="text-xs font-medium uppercase tracking-[0.3em] text-text-muted"
           >
-            Arvix
+            Breno
           </motion.p>
         </motion.div>
       )}

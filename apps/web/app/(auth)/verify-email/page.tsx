@@ -66,7 +66,7 @@ function VerifyEmailInner() {
           <CheckCircle2 size={32} className="mx-auto text-success" />
           <h2 className="text-lg font-bold tracking-tight text-ink-1000 dark:text-paper-0">Email verified</h2>
           {getStoredUser() ? (
-            <p className="text-sm text-ink-500">Taking you back into Arvix…</p>
+            <p className="text-sm text-ink-500">Taking you back into Breno…</p>
           ) : (
             <>
               <p className="text-sm text-ink-500">You can now sign in to your account.</p>

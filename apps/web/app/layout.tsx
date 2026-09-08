@@ -19,8 +19,8 @@ const spaceGrotesk = Space_Grotesk({
 });
 
 export const metadata: Metadata = {
-  title: "Arvix — The Operating System for Human Intelligence",
-  description: "Arvix is your second brain — an Intelligence OS that captures, connects, and activates knowledge for individuals, teams, and organizations.",
+  title: "Breno — The Operating System for Human Intelligence",
+  description: "Breno is your second brain — an Intelligence OS that captures, connects, and activates knowledge for individuals, teams, and organizations.",
   icons: {
     icon: "/favicon.png",
     apple: "/apple-touch-icon.png",
@@ -30,7 +30,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "Arvix",
+    title: "Breno",
   },
 };
 

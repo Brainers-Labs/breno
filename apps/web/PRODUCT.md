@@ -10,11 +10,11 @@ web
 
 Two audiences share this app, on separate tracks:
 
-- **Personal users**: individuals using Arvix as a private "second brain" —
+- **Personal users**: individuals using Breno as a private "second brain" —
   library, notebook, search/ask, quiz/review.
 - **Organization members**, on a shared org deployment. Within an org, two
   levels:
-  - **Org admins/IT**: manage the org's Arvix deployment — invite/remove
+  - **Org admins/IT**: manage the org's Breno deployment — invite/remove
     users and set roles, review the audit trail, monitor Trust Layer
     alerts/knowledge conflicts, manage connectors and API keys, handle GDPR
     compliance requests (export/erase), configure AI provider settings, watch
@@ -26,7 +26,7 @@ Two audiences share this app, on separate tracks:
 
 ## Product Purpose
 
-Arvix is an Intelligence Operating System — it draws every document, chat,
+Breno is an Intelligence Operating System — it draws every document, chat,
 and message a person or organization has into one connected knowledge graph,
 so a direct question gets a reasoned, grounded answer instead of a pile of
 search results. The Enterprise Dashboard is the control plane for an org's
@@ -36,7 +36,7 @@ the system is doing, how much it's being used, and whether it's trustworthy.
 ## Positioning
 
 Not a search tool (returns links) and not a generic LLM chatbot (no grounding
-in an org's own knowledge). Arvix's answers are grounded in and cited against
+in an org's own knowledge). Breno's answers are grounded in and cited against
 the org's actual documents/conversations, with a Trust Layer that flags
 hallucination risk and knowledge conflicts rather than presenting every
 answer as equally certain.
@@ -77,7 +77,7 @@ these — see Evidence on Hand):
 
 ## Brand Commitments
 
-Name/wordmark: **Arvix** (a product of Brainers Labs). Marketing/landing
+Name/wordmark: **Breno** (a product of Brainers Labs). Marketing/landing
 surfaces already use a dark violet/electric/neon gradient identity
 (`violet #8A5CF6`, `electric #6366F1`, `neon #3D9BFF`, `av-canvas #0A0A0F`,
 `av-surface`, `av-gradient`) with glassmorphism cards. The Enterprise
@@ -91,7 +91,7 @@ rest of the product, full re-theme (not a partial/new-elements-only pass).
 - A real reference dashboard screenshot the user shared (stat-pill strip,
   radar/coverage chart, severity bar breakdown, insight cards) as visual
   inspiration — not literal content to copy (its "customers"/security-control
-  categories don't exist in Arvix; adapted to Arvix's real data instead).
+  categories don't exist in Breno; adapted to Breno's real data instead).
 - Exact backend field names and route paths gathered via direct code reading
   this session: `apps/api/internal/interfaces/http/trust_handler.go`,
   `apps/api/internal/metering/metering.go`, `apps/api/internal/application/

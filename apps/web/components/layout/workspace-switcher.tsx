@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Building2, Check, ChevronsUpDown, Loader2, Plus } from 'lucide-react';
+import { Building2, Check, ChevronsUpDown, Loader2 } from 'lucide-react';
 import { useAuth } from '@/contexts/auth-context';
 
 interface Org {
@@ -107,21 +107,6 @@ export function WorkspaceSwitcher() {
                 {o.is_active && <Check size={13} className="shrink-0 text-ink-1000 dark:text-paper-0" />}
               </button>
             ))}
-          </div>
-          <div className="mt-1 border-t border-ink-075 dark:border-ink-700 pt-1">
-            <button
-              type="button"
-              onClick={() => {
-                setOpen(false);
-                window.dispatchEvent(new Event('open-create-org'));
-              }}
-              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-ink-700 dark:text-ink-150 hover:bg-ink-075 dark:hover:bg-ink-700 transition"
-            >
-              <span className="h-6 w-6 shrink-0 rounded-md border border-dashed border-ink-300 dark:border-ink-700 flex items-center justify-center">
-                <Plus size={12} />
-              </span>
-              Create organization
-            </button>
           </div>
         </div>
       )}

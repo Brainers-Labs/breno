@@ -454,7 +454,7 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 
 	// Evidence-first guard (shared with the eval harness, H3.2): when the best
 	// candidate is too weak to ground an answer, never return a blunt
-	// "insufficient information" refusal. Arvix always attempts to help —
+	// "insufficient information" refusal. Breno always attempts to help —
 	// small-talk/platform questions get their existing warm reply, and a
 	// genuine organizational question with nothing found is answered from
 	// general knowledge, plainly disclosed as not drawn from the user's own

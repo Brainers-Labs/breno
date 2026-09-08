@@ -37,7 +37,7 @@ export async function GET(request: NextRequest) {
         const timeout = setTimeout(() => controller.abort(), 2500);
         const res = await fetch(`https://ipapi.co/${ip}/country/`, {
           signal: controller.signal,
-          headers: { "User-Agent": "arvix-pricing/1.0" },
+          headers: { "User-Agent": "breno-pricing/1.0" },
         });
         clearTimeout(timeout);
         if (res.ok) {

@@ -11,7 +11,7 @@ import (
 )
 
 func newTestQuizHandler() *QuizHandler {
-	return NewQuizHandler(quiz.NewService(nil, nil), "https://arvix.example")
+	return NewQuizHandler(quiz.NewService(nil, nil), "https://breno.example")
 }
 
 func TestQuizHandler_GetQuiz_RequiresIdentity(t *testing.T) {

@@ -80,7 +80,7 @@ func (c *Client) SendVerification(ctx context.Context, to, name, rawToken string
 	if err != nil {
 		return err
 	}
-	return c.send(ctx, to, "Verify your email for Arvix", html)
+	return c.send(ctx, to, "Verify your email for Breno", html)
 }
 
 // SendWelcome implements platform.WelcomeSender.
@@ -92,7 +92,7 @@ func (c *Client) SendWelcome(ctx context.Context, to, name string) error {
 	if err != nil {
 		return err
 	}
-	return c.send(ctx, to, "Welcome to Arvix", html)
+	return c.send(ctx, to, "Welcome to Breno", html)
 }
 
 // SendPasswordReset implements platform.PasswordResetSender.
@@ -104,7 +104,7 @@ func (c *Client) SendPasswordReset(ctx context.Context, to, rawToken string) err
 	if err != nil {
 		return err
 	}
-	return c.send(ctx, to, "Reset your Arvix password", html)
+	return c.send(ctx, to, "Reset your Breno password", html)
 }
 
 // SendInvitation implements platform.InvitationSender.
@@ -118,7 +118,7 @@ func (c *Client) SendInvitation(ctx context.Context, to, orgName, role, rawToken
 	if err != nil {
 		return err
 	}
-	return c.send(ctx, to, fmt.Sprintf("You've been invited to join %s on Arvix", orgName), html)
+	return c.send(ctx, to, fmt.Sprintf("You've been invited to join %s on Breno", orgName), html)
 }
 
 func firstNameOr(name, fallback string) string {
@@ -145,7 +145,7 @@ func renderTemplate(tpl string, data map[string]string) (string, error) {
 // the app's ink/violet tokens (#111111 / #8A5CF6).
 const shellOpen = `<div style="background:#f4f4f5;padding:40px 16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
 <div style="max-width:480px;margin:0 auto;background:#ffffff;border-radius:16px;padding:40px 32px;">
-<div style="font-size:20px;font-weight:700;color:#111111;letter-spacing:-0.02em;margin-bottom:24px;">Arvix</div>`
+<div style="font-size:20px;font-weight:700;color:#111111;letter-spacing:-0.02em;margin-bottom:24px;">Breno</div>`
 
 const shellClose = `<div style="margin-top:32px;padding-top:24px;border-top:1px solid #eeeeee;font-size:12px;color:#9ca3af;">If you didn't request this, you can safely ignore this email.</div>
 </div></div>`
@@ -154,26 +154,26 @@ const buttonStyle = `display:inline-block;background:#8A5CF6;color:#ffffff;text-
 
 var verificationTemplate = shellOpen + `
 <p style="font-size:15px;color:#111111;margin-bottom:16px;">Hi {{.Name}},</p>
-<p style="font-size:15px;color:#374151;line-height:1.6;margin-bottom:24px;">Confirm your email address to finish setting up your Arvix account.</p>
+<p style="font-size:15px;color:#374151;line-height:1.6;margin-bottom:24px;">Confirm your email address to finish setting up your Breno account.</p>
 <a href="{{.Link}}" style="` + buttonStyle + `">Verify email</a>
 <p style="font-size:13px;color:#9ca3af;margin-top:24px;">This link expires in 24 hours.</p>
 ` + shellClose
 
 var welcomeTemplate = shellOpen + `
 <p style="font-size:15px;color:#111111;margin-bottom:16px;">Welcome, {{.Name}} 🎉</p>
-<p style="font-size:15px;color:#374151;line-height:1.6;margin-bottom:24px;">Your email is verified and Arvix is ready — save anything, ask questions, and let Arvix connect the dots across everything you've captured.</p>
+<p style="font-size:15px;color:#374151;line-height:1.6;margin-bottom:24px;">Your email is verified and Breno is ready — save anything, ask questions, and let Breno connect the dots across everything you've captured.</p>
 <a href="{{.Link}}" style="` + buttonStyle + `">Open your library</a>
 ` + shellClose
 
 var passwordResetTemplate = shellOpen + `
 <p style="font-size:15px;color:#111111;margin-bottom:16px;">Reset your password</p>
-<p style="font-size:15px;color:#374151;line-height:1.6;margin-bottom:24px;">Click below to choose a new password for your Arvix account.</p>
+<p style="font-size:15px;color:#374151;line-height:1.6;margin-bottom:24px;">Click below to choose a new password for your Breno account.</p>
 <a href="{{.Link}}" style="` + buttonStyle + `">Reset password</a>
 <p style="font-size:13px;color:#9ca3af;margin-top:24px;">This link expires in 1 hour.</p>
 ` + shellClose
 
 var invitationTemplate = shellOpen + `
 <p style="font-size:15px;color:#111111;margin-bottom:16px;">You're invited</p>
-<p style="font-size:15px;color:#374151;line-height:1.6;margin-bottom:24px;">You've been invited to join <strong>{{.OrgName}}</strong> on Arvix as {{.Role}}.</p>
+<p style="font-size:15px;color:#374151;line-height:1.6;margin-bottom:24px;">You've been invited to join <strong>{{.OrgName}}</strong> on Breno as {{.Role}}.</p>
 <a href="{{.Link}}" style="` + buttonStyle + `">Accept invitation</a>
 ` + shellClose

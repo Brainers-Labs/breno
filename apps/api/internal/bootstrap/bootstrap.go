@@ -541,7 +541,7 @@ func Run() {
 	if resendKey := os.Getenv("RESEND_API_KEY"); resendKey != "" {
 		emailFrom := os.Getenv("EMAIL_FROM")
 		if emailFrom == "" {
-			emailFrom = "Arvix <onboarding@resend.dev>"
+			emailFrom = "Breno <onboarding@resend.dev>"
 		}
 		emailClient := email.NewClient(resendKey, emailFrom, frontendURL)
 		authSvc.SetVerificationSender(emailClient)
@@ -1111,7 +1111,7 @@ func Run() {
 				// Block editor (Phase 2): load/save for note-like documents only.
 				r.Get("/{id}/content", documentHandler.GetContent)
 				r.Patch("/{id}/content", documentHandler.UpdateContent)
-				// "Write with Arvix": AI-drafted, formatted content inserted at the
+				// "Write with Breno": AI-drafted, formatted content inserted at the
 				// cursor in the note editor.
 				r.Post("/{id}/write-assist", documentHandler.WriteAssist)
 				r.Patch("/{id}/tags", documentHandler.UpdateTags)

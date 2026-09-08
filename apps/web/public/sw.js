@@ -1,4 +1,4 @@
-// Arvix service worker — installability + static-asset speed only.
+// Breno service worker — installability + static-asset speed only.
 //
 // Deliberately narrow scope: this is a knowledge app where library/chat
 // content changes constantly, so caching API responses or navigations for
@@ -13,7 +13,7 @@
 // a build-time precache manifest, and a plain file is trivial to delete
 // later if a Capacitor (or similar) wrapper supersedes it.
 
-const CACHE_NAME = "arvix-static-v1";
+const CACHE_NAME = "breno-static-v1";
 const OFFLINE_URL = "/offline.html";
 
 const PRECACHE_URLS = [

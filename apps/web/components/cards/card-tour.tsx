@@ -45,7 +45,7 @@ const STEPS: Step[] = [
   {
     icon: MessageSquare,
     title: 'Chat',
-    body: 'Ask questions scoped to just this item — grounded and cited the same way as Ask Arvix, but only against this one document.',
+    body: 'Ask questions scoped to just this item — grounded and cited the same way as Ask Breno, but only against this one document.',
     target: '[data-tour="card-tab-chat"]',
   },
   {

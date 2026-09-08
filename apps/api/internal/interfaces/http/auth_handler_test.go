@@ -56,6 +56,34 @@ func TestAuthHandler_Register_WeakPassword(t *testing.T) {
 	}
 }
 
+func TestAuthHandler_Register_OrganizationWorkEmail(t *testing.T) {
+	h := newTestAuthHandler()
+	// Personal email should be rejected when account_type is organization
+	body := `{"email":"test@gmail.com","name":"Alex","password":"validpassword123","account_type":"organization","organization_name":"Acme Corp"}`
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/register", bytes.NewBufferString(body))
+	rec := httptest.NewRecorder()
+
+	h.Register(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("expected 400 when registering organization with personal email, got %d", rec.Code)
+	}
+}
+
+func TestAuthHandler_Register_OrganizationNameRequired(t *testing.T) {
+	h := newTestAuthHandler()
+	// Organization name must be provided when account_type is organization
+	body := `{"email":"alex@acmecorp.com","name":"Alex","password":"validpassword123","account_type":"organization","organization_name":""}`
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/register", bytes.NewBufferString(body))
+	rec := httptest.NewRecorder()
+
+	h.Register(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("expected 400 when registering organization without organization_name, got %d", rec.Code)
+	}
+}
+
 func TestAuthHandler_LoginOIDC_MissingIDToken(t *testing.T) {
 	h := newTestAuthHandler()
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/oidc/login", bytes.NewBufferString(`{}`))

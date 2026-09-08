@@ -380,7 +380,7 @@ func (s *AuthService) Register(ctx context.Context, email, name, password, orgNa
 	}
 
 	if accountType == "" {
-		accountType = "organization"
+		accountType = "personal"
 	}
 	if plan == "" {
 		if accountType == "personal" {

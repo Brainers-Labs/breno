@@ -150,5 +150,5 @@ docker-compose.override.yml
 # Local-only brand/design assets in repo root (do not track)
 /color scheme.png
 
-# Source logo (processed into public/arvix-logo.png)
+# Source logo (processed into public/breno-logo.png)
 /logo.png

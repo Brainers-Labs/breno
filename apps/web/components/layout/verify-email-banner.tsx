@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { MailWarning, Loader2 } from 'lucide-react';
 import { useAuth } from '@/contexts/auth-context';
 
-const DISMISS_KEY = 'arvix-verify-banner-dismissed';
+const DISMISS_KEY = 'breno-verify-banner-dismissed';
 
 // Soft reminder, not a hard gate: unverified accounts stay fully usable
 // (Register already logs them in immediately) — this just nudges toward

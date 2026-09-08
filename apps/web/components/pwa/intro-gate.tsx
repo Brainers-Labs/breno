@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { IntroCarousel } from './intro-carousel';
 import { isStandalone } from '@/hooks/use-is-standalone';
 
-export const INTRO_SEEN_KEY = 'arvix-intro-seen';
+export const INTRO_SEEN_KEY = 'breno-intro-seen';
 
 // Device-level, not account-level: a fresh install or a second device should
 // see the pitch again regardless of the account's own history, which is why

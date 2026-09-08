@@ -1,7 +1,7 @@
 import localFont from "next/font/local";
 import { Inter } from "next/font/google";
 
-// Satoshi — the Arvix display/heading face (self-hosted from Fontshare, ISF
+// Satoshi — the Breno display/heading face (self-hosted from Fontshare, ISF
 // license, free for commercial use). Static weights give crisp control for the
 // large display type the landing leans on.
 export const satoshi = localFont({

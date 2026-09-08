@@ -53,7 +53,7 @@ type DocumentHandler struct {
 	evidenceRepo  repositories.EvidenceRepository         // optional — the Reader tab's full text
 	entityRepo    repositories.AIEntityRepository         // optional — the Library card list's connection-count sort
 	spaces        *spaces.Service                         // optional — ADR-010 space visibility on reads
-	modelProvider aiProviders.ModelProvider               // optional — "Write with Arvix" note assist
+	modelProvider aiProviders.ModelProvider               // optional — "Write with Breno" note assist
 	graphRepo     repositories.KnowledgeGraphRepository   // optional — manual document links in the Knowledge Map
 	meterSvc      *metering.Service
 	log           *slog.Logger
@@ -86,7 +86,7 @@ func (h *DocumentHandler) SetEvidenceRepo(r repositories.EvidenceRepository) {
 	h.evidenceRepo = r
 }
 
-// SetModelProvider enables "Write with Arvix" in the note editor. Without it,
+// SetModelProvider enables "Write with Breno" in the note editor. Without it,
 // WriteAssist degrades to a 503 rather than the whole handler failing to
 // construct.
 func (h *DocumentHandler) SetModelProvider(p aiProviders.ModelProvider) {
@@ -369,12 +369,12 @@ func (h *DocumentHandler) UpdateContent(w http.ResponseWriter, r *http.Request) 
 }
 
 // maxWriteAssistInstruction bounds the one-line instruction "Write with
-// Arvix" sends — this is a quick note-writing nudge, not a chat turn, so an
+// Breno" sends — this is a quick note-writing nudge, not a chat turn, so an
 // unbounded prompt isn't a use case worth paying the token cost for.
 const maxWriteAssistInstruction = 500
 
 // WriteAssist handles POST /api/v1/documents/{id}/write-assist — "Write with
-// Arvix" in the note editor. Takes a one-line instruction, generates
+// Breno" in the note editor. Takes a one-line instruction, generates
 // Markdown grounded in whatever the note already contains, and returns it as
 // plain markdown for the frontend to parse into real BlockNote blocks
 // (headings/lists/checklists) via tryParseMarkdownToBlocks, rather than a

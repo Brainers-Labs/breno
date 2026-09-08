@@ -1,16 +1,16 @@
 import React from "react";
 
-// Canonical Arvix logo — the official gradient "A" logomark (transparent PNG in
-// /public) plus the "Arvix" wordmark. Shared across the site so the mark lives
+// Canonical Breno logo — the official gradient "A" logomark (transparent PNG in
+// /public) plus the "Breno" wordmark. Shared across the site so the mark lives
 // in one place: navbar, footer, and the dashboard sidebar all render this.
-const MARK_RATIO = 177 / 153; // intrinsic width / height of arvix-logo.png
+const MARK_RATIO = 177 / 153; // intrinsic width / height of breno-logo.png
 
 export function LogoMark({ size = 32, className = "" }: { size?: number; className?: string }) {
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src="/arvix-logo.png"
-      alt="Arvix"
+      src="/breno-logo.png"
+      alt="Breno"
       width={Math.round(size * MARK_RATIO)}
       height={size}
       style={{ height: size, width: "auto" }}
@@ -36,7 +36,7 @@ export function Logo({
       <LogoMark size={size} />
       {showWordmark && (
         <span className={`font-display font-bold leading-none tracking-tight text-white ${wordmarkClassName || "text-[1.35rem]"}`}>
-          Arvix
+          Breno
         </span>
       )}
     </span>

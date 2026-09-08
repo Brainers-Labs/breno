@@ -7,7 +7,7 @@ const SLIDES: { icon: ComponentType<{ size?: number; className?: string }>; titl
   {
     icon: Sparkles,
     title: 'Your second brain, with receipts',
-    body: 'Arvix captures, connects, and recalls what you save — and answers with real citations instead of guesses.',
+    body: 'Breno captures, connects, and recalls what you save — and answers with real citations instead of guesses.',
   },
   {
     icon: LayoutGrid,
@@ -16,7 +16,7 @@ const SLIDES: { icon: ComponentType<{ size?: number; className?: string }>; titl
   },
   {
     icon: MessageSquare,
-    title: 'Ask Arvix anything',
+    title: 'Ask Breno anything',
     body: 'Chat with your own knowledge, grounded and cited — or open it up to the live web when your library doesn’t have the answer.',
   },
   {
@@ -26,7 +26,7 @@ const SLIDES: { icon: ComponentType<{ size?: number; className?: string }>; titl
   },
 ];
 
-// First-launch, device-level "here's what Arvix is" — distinct from the
+// First-launch, device-level "here's what Breno is" — distinct from the
 // existing post-signup OnboardingTour (components/layout/onboarding-tour.tsx),
 // which teaches feature locations inside the app. This is the pitch, shown
 // once before login/register, gated by IntroGate.
