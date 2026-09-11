@@ -21,4 +21,5 @@ type Document struct {
 	// Tags are free-text labels set at capture time or edited from the card
 	// detail view. Never nil in practice (the column defaults to '{}').
 	Tags []string `json:"tags"`
+	Sensitivity string `json:"sensitivity,omitempty"`
 }

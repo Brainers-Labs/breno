@@ -25,14 +25,34 @@ func (r *PostgresMemoryRepository) SaveRecord(ctx context.Context, rec *domain.M
 	if err != nil {
 		return fmt.Errorf("failed to marshal provenance: %w", err)
 	}
+	// Ensure envelope has sane defaults (arch §3 mandatory).
+	if rec.WorkspaceID == uuid.Nil {
+		rec.WorkspaceID = rec.OrgID
+	}
+	if rec.Sensitivity == "" {
+		rec.Sensitivity = "internal"
+	}
+	if rec.Permissions == nil {
+		rec.Permissions = json.RawMessage(`{}`)
+	}
+	if rec.Scope == "" {
+		rec.Scope = "organization"
+	}
 
 	_, err = r.db.Exec(ctx, `
 		INSERT INTO memory_records (
-			id, org_id, layer, key, value, status, confidence, corroboration, 
+			id, org_id, workspace_id, owner_id, source, sensitivity, permissions, scope,
+			layer, key, value, status, confidence, corroboration, 
 			freshness, authority, recency, usage_count, conflict_score, decay_score, 
 			provenance, expires_at, last_accessed_at, created_at, updated_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25)
 		ON CONFLICT (org_id, layer, key) DO UPDATE SET
+			workspace_id = EXCLUDED.workspace_id,
+			owner_id = EXCLUDED.owner_id,
+			source = EXCLUDED.source,
+			sensitivity = EXCLUDED.sensitivity,
+			permissions = EXCLUDED.permissions,
+			scope = EXCLUDED.scope,
 			value = EXCLUDED.value,
 			status = EXCLUDED.status,
 			confidence = EXCLUDED.confidence,
@@ -47,7 +67,8 @@ func (r *PostgresMemoryRepository) SaveRecord(ctx context.Context, rec *domain.M
 			expires_at = EXCLUDED.expires_at,
 			last_accessed_at = EXCLUDED.last_accessed_at,
 			updated_at = NOW()`,
-		rec.ID, rec.OrgID, rec.Layer, rec.Key, rec.Value, rec.Status, rec.Confidence, rec.Corroboration,
+		rec.ID, rec.OrgID, rec.WorkspaceID, rec.OwnerID, rec.Source, rec.Sensitivity, rec.Permissions, rec.Scope,
+		rec.Layer, rec.Key, rec.Value, rec.Status, rec.Confidence, rec.Corroboration,
 		rec.Freshness, rec.Authority, rec.Recency, rec.UsageCount, rec.ConflictScore, rec.DecayScore,
 		provBytes, rec.ExpiresAt, rec.LastAccessedAt, rec.CreatedAt, rec.UpdatedAt,
 	)
@@ -59,7 +80,8 @@ func (r *PostgresMemoryRepository) SaveRecord(ctx context.Context, rec *domain.M
 
 func (r *PostgresMemoryRepository) GetRecord(ctx context.Context, orgID uuid.UUID, layer domain.MemoryLayer, key string) (*domain.MemoryRecord, error) {
 	row := r.db.QueryRow(ctx, `
-		SELECT id, org_id, layer, key, value, status, confidence, corroboration, 
+		SELECT id, org_id, workspace_id, owner_id, source, sensitivity, permissions, scope,
+		       layer, key, value, status, confidence, corroboration, 
 		       freshness, authority, recency, usage_count, conflict_score, decay_score, 
 		       provenance, expires_at, last_accessed_at, created_at, updated_at
 		FROM memory_records
@@ -68,7 +90,8 @@ func (r *PostgresMemoryRepository) GetRecord(ctx context.Context, orgID uuid.UUI
 	var rec domain.MemoryRecord
 	var provBytes []byte
 	err := row.Scan(
-		&rec.ID, &rec.OrgID, &rec.Layer, &rec.Key, &rec.Value, &rec.Status, &rec.Confidence, &rec.Corroboration,
+		&rec.ID, &rec.OrgID, &rec.WorkspaceID, &rec.OwnerID, &rec.Source, &rec.Sensitivity, &rec.Permissions, &rec.Scope,
+		&rec.Layer, &rec.Key, &rec.Value, &rec.Status, &rec.Confidence, &rec.Corroboration,
 		&rec.Freshness, &rec.Authority, &rec.Recency, &rec.UsageCount, &rec.ConflictScore, &rec.DecayScore,
 		&provBytes, &rec.ExpiresAt, &rec.LastAccessedAt, &rec.CreatedAt, &rec.UpdatedAt,
 	)
@@ -85,7 +108,8 @@ func (r *PostgresMemoryRepository) GetRecord(ctx context.Context, orgID uuid.UUI
 
 func (r *PostgresMemoryRepository) GetRecordByID(ctx context.Context, id uuid.UUID) (*domain.MemoryRecord, error) {
 	row := r.db.QueryRow(ctx, `
-		SELECT id, org_id, layer, key, value, status, confidence, corroboration, 
+		SELECT id, org_id, workspace_id, owner_id, source, sensitivity, permissions, scope,
+		       layer, key, value, status, confidence, corroboration, 
 		       freshness, authority, recency, usage_count, conflict_score, decay_score, 
 		       provenance, expires_at, last_accessed_at, created_at, updated_at
 		FROM memory_records
@@ -94,7 +118,8 @@ func (r *PostgresMemoryRepository) GetRecordByID(ctx context.Context, id uuid.UU
 	var rec domain.MemoryRecord
 	var provBytes []byte
 	err := row.Scan(
-		&rec.ID, &rec.OrgID, &rec.Layer, &rec.Key, &rec.Value, &rec.Status, &rec.Confidence, &rec.Corroboration,
+		&rec.ID, &rec.OrgID, &rec.WorkspaceID, &rec.OwnerID, &rec.Source, &rec.Sensitivity, &rec.Permissions, &rec.Scope,
+		&rec.Layer, &rec.Key, &rec.Value, &rec.Status, &rec.Confidence, &rec.Corroboration,
 		&rec.Freshness, &rec.Authority, &rec.Recency, &rec.UsageCount, &rec.ConflictScore, &rec.DecayScore,
 		&provBytes, &rec.ExpiresAt, &rec.LastAccessedAt, &rec.CreatedAt, &rec.UpdatedAt,
 	)
@@ -116,7 +141,8 @@ func (r *PostgresMemoryRepository) DeleteRecord(ctx context.Context, orgID uuid.
 
 func (r *PostgresMemoryRepository) ListRecords(ctx context.Context, orgID uuid.UUID, layer domain.MemoryLayer) ([]*domain.MemoryRecord, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT id, org_id, layer, key, value, status, confidence, corroboration, 
+		SELECT id, org_id, workspace_id, owner_id, source, sensitivity, permissions, scope,
+		       layer, key, value, status, confidence, corroboration, 
 		       freshness, authority, recency, usage_count, conflict_score, decay_score, 
 		       provenance, expires_at, last_accessed_at, created_at, updated_at
 		FROM memory_records
@@ -131,7 +157,43 @@ func (r *PostgresMemoryRepository) ListRecords(ctx context.Context, orgID uuid.U
 		var rec domain.MemoryRecord
 		var provBytes []byte
 		errScan := rows.Scan(
-			&rec.ID, &rec.OrgID, &rec.Layer, &rec.Key, &rec.Value, &rec.Status, &rec.Confidence, &rec.Corroboration,
+			&rec.ID, &rec.OrgID, &rec.WorkspaceID, &rec.OwnerID, &rec.Source, &rec.Sensitivity, &rec.Permissions, &rec.Scope,
+			&rec.Layer, &rec.Key, &rec.Value, &rec.Status, &rec.Confidence, &rec.Corroboration,
+			&rec.Freshness, &rec.Authority, &rec.Recency, &rec.UsageCount, &rec.ConflictScore, &rec.DecayScore,
+			&provBytes, &rec.ExpiresAt, &rec.LastAccessedAt, &rec.CreatedAt, &rec.UpdatedAt,
+		)
+		if errScan != nil {
+			return nil, errScan
+		}
+		_ = json.Unmarshal(provBytes, &rec.Provenance)
+		records = append(records, &rec)
+	}
+	return records, nil
+}
+
+func (r *PostgresMemoryRepository) ListRecordsFiltered(ctx context.Context, orgID uuid.UUID, layer domain.MemoryLayer, allowedSensitivities []string) ([]*domain.MemoryRecord, error) {
+	if len(allowedSensitivities) == 0 {
+		return r.ListRecords(ctx, orgID, layer)
+	}
+	rows, err := r.db.Query(ctx, `
+		SELECT id, org_id, workspace_id, owner_id, source, sensitivity, permissions, scope,
+		       layer, key, value, status, confidence, corroboration, 
+		       freshness, authority, recency, usage_count, conflict_score, decay_score, 
+		       provenance, expires_at, last_accessed_at, created_at, updated_at
+		FROM memory_records
+		WHERE org_id = $1 AND layer = $2 AND sensitivity = ANY($3)`, orgID, layer, allowedSensitivities)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var records []*domain.MemoryRecord
+	for rows.Next() {
+		var rec domain.MemoryRecord
+		var provBytes []byte
+		errScan := rows.Scan(
+			&rec.ID, &rec.OrgID, &rec.WorkspaceID, &rec.OwnerID, &rec.Source, &rec.Sensitivity, &rec.Permissions, &rec.Scope,
+			&rec.Layer, &rec.Key, &rec.Value, &rec.Status, &rec.Confidence, &rec.Corroboration,
 			&rec.Freshness, &rec.Authority, &rec.Recency, &rec.UsageCount, &rec.ConflictScore, &rec.DecayScore,
 			&provBytes, &rec.ExpiresAt, &rec.LastAccessedAt, &rec.CreatedAt, &rec.UpdatedAt,
 		)

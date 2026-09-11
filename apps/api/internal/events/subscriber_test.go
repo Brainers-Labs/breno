@@ -46,6 +46,9 @@ func (r *recordingMemoryRepo) DeleteRecord(ctx context.Context, orgID uuid.UUID,
 func (r *recordingMemoryRepo) ListRecords(ctx context.Context, orgID uuid.UUID, layer memoryDom.MemoryLayer) ([]*memoryDom.MemoryRecord, error) {
 	return nil, nil
 }
+func (r *recordingMemoryRepo) ListRecordsFiltered(ctx context.Context, orgID uuid.UUID, layer memoryDom.MemoryLayer, allowedSensitivities []string) ([]*memoryDom.MemoryRecord, error) {
+	return nil, nil
+}
 func (r *recordingMemoryRepo) SaveDecision(ctx context.Context, d *memoryDom.DecisionMemory) error {
 	return nil
 }

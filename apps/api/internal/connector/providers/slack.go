@@ -1,16 +1,20 @@
 package providers
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
 	"time"
 
 	"company-brain/api/internal/connector/domain"
+
+	"github.com/google/uuid"
 )
 
 const slackAPIBase = "https://slack.com/api"
@@ -265,6 +269,85 @@ func (p *SlackProvider) HandleWebhook(ctx context.Context, event *domain.Webhook
 		EventType:    "message",
 		ItemsQueued:  1,
 	}, nil
+}
+
+// ─── Actions extension (Phase 6) ────────────────────────────────────────────
+
+// SupportsAction reports whether Slack provider can perform the named action.
+func (p *SlackProvider) SupportsAction(action string) bool {
+	return action == "slack_post"
+}
+
+// ExecuteAction handles write-back actions (vision §6.5, gated by Autonomy Ladder).
+// Supported: slack_post with payload {text: string, channel?: string}.
+// Uses stored botToken from Authenticate (encrypted credential via security.Cipher).
+// Stubbed with log when no token (tests / no credential) — like Phase 4 fakePool.
+func (p *SlackProvider) ExecuteAction(ctx context.Context, workspaceID, actorID uuid.UUID, action string, payload json.RawMessage) (json.RawMessage, error) {
+	if action != "slack_post" {
+		return nil, fmt.Errorf("slack: unsupported action %q", action)
+	}
+	text, channel, err := parseSlackPayload(payload)
+	if err != nil {
+		return nil, err
+	}
+	if p.botToken == "" {
+		slog.Info("slack_post stub", slog.String("workspace_id", workspaceID.String()), slog.String("actor_id", actorID.String()), slog.String("channel", channel), slog.String("text", text))
+		out, _ := json.Marshal(map[string]any{"ok": true, "stub": true, "channel": channel, "text": text})
+		return json.RawMessage(out), nil
+	}
+	return p.postToSlack(ctx, channel, text)
+}
+
+func parseSlackPayload(payload json.RawMessage) (string, string, error) {
+	var pl struct {
+		Text    string `json:"text"`
+		Channel string `json:"channel"`
+	}
+	if err := json.Unmarshal(payload, &pl); err != nil {
+		return "", "", fmt.Errorf("slack: invalid payload: %w", err)
+	}
+	if pl.Text == "" {
+		return "", "", fmt.Errorf("slack: text required")
+	}
+	if pl.Channel == "" {
+		pl.Channel = "#general"
+	}
+	return pl.Text, pl.Channel, nil
+}
+
+func (p *SlackProvider) postToSlack(ctx context.Context, channel, text string) (json.RawMessage, error) {
+	body, _ := json.Marshal(map[string]string{"channel": channel, "text": text})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, slackAPIBase+"/chat.postMessage", bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+p.botToken)
+	req.Header.Set("Content-Type", "application/json; charset=utf-8")
+	resp, err := p.client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("slack API %d: %.200s", resp.StatusCode, string(raw))
+	}
+	var res struct {
+		OK    bool   `json:"ok"`
+		Error string `json:"error"`
+		TS    string `json:"ts"`
+	}
+	if err := json.Unmarshal(raw, &res); err != nil {
+		return nil, err
+	}
+	if !res.OK {
+		return nil, fmt.Errorf("slack chat.postMessage: %s", res.Error)
+	}
+	out, _ := json.Marshal(map[string]any{"ok": true, "ts": res.TS, "channel": channel, "text": text})
+	return json.RawMessage(out), nil
 }
 
 // ─── helpers ─────────────────────────────────────────────────────────────────

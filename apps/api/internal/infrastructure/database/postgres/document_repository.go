@@ -28,13 +28,14 @@ func (r *DocumentRepositoryImpl) Create(ctx context.Context, doc *entities.Docum
 	doc.CreatedAt = time.Now()
 	doc.UpdatedAt = time.Now()
 	if doc.Tags == nil {
-		// The column is NOT NULL; an explicit NULL bypasses its DEFAULT '{}',
-		// so a nil slice has to become an empty one before it hits the driver.
 		doc.Tags = []string{}
+	}
+	if doc.Sensitivity == "" {
+		doc.Sensitivity = "internal"
 	}
 
 	err := r.client.Pool.QueryRow(ctx, sql.DocInsert,
-		doc.ID, doc.OrgID, doc.SourceID, doc.Title, doc.ContentHash, doc.StoragePath, doc.Status, doc.CreatedAt, doc.UpdatedAt, doc.SourceURL, doc.CaptureMetadata, doc.ThumbnailURL, doc.Tags,
+		doc.ID, doc.OrgID, doc.SourceID, doc.Title, doc.ContentHash, doc.StoragePath, doc.Status, doc.CreatedAt, doc.UpdatedAt, doc.SourceURL, doc.CaptureMetadata, doc.ThumbnailURL, doc.Tags, doc.Sensitivity,
 	).Scan(&doc.ID, &doc.CreatedAt, &doc.UpdatedAt)
 	if err != nil {
 		return fmt.Errorf("failed to create document record: %w", err)
@@ -45,7 +46,7 @@ func (r *DocumentRepositoryImpl) Create(ctx context.Context, doc *entities.Docum
 func (r *DocumentRepositoryImpl) GetByID(ctx context.Context, id string) (*entities.Document, error) {
 	var doc entities.Document
 	err := r.client.Pool.QueryRow(ctx, sql.DocGetByID, id).Scan(
-		&doc.ID, &doc.OrgID, &doc.SourceID, &doc.Title, &doc.ContentHash, &doc.StoragePath, &doc.Status, &doc.CreatedAt, &doc.UpdatedAt, &doc.DeletedAt, &doc.SourceURL, &doc.CaptureMetadata, &doc.ThumbnailURL, &doc.Tags,
+		&doc.ID, &doc.OrgID, &doc.SourceID, &doc.Title, &doc.ContentHash, &doc.StoragePath, &doc.Status, &doc.CreatedAt, &doc.UpdatedAt, &doc.DeletedAt, &doc.SourceURL, &doc.CaptureMetadata, &doc.ThumbnailURL, &doc.Tags, &doc.Sensitivity,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -59,7 +60,7 @@ func (r *DocumentRepositoryImpl) GetByID(ctx context.Context, id string) (*entit
 func (r *DocumentRepositoryImpl) GetByIDForOrg(ctx context.Context, id string, orgID string) (*entities.Document, error) {
 	var doc entities.Document
 	err := r.client.Pool.QueryRow(ctx, sql.DocGetByIDForOrg, id, orgID).Scan(
-		&doc.ID, &doc.OrgID, &doc.SourceID, &doc.Title, &doc.ContentHash, &doc.StoragePath, &doc.Status, &doc.CreatedAt, &doc.UpdatedAt, &doc.DeletedAt, &doc.SourceURL, &doc.CaptureMetadata, &doc.ThumbnailURL, &doc.Tags,
+		&doc.ID, &doc.OrgID, &doc.SourceID, &doc.Title, &doc.ContentHash, &doc.StoragePath, &doc.Status, &doc.CreatedAt, &doc.UpdatedAt, &doc.DeletedAt, &doc.SourceURL, &doc.CaptureMetadata, &doc.ThumbnailURL, &doc.Tags, &doc.Sensitivity,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -73,7 +74,7 @@ func (r *DocumentRepositoryImpl) GetByIDForOrg(ctx context.Context, id string, o
 func (r *DocumentRepositoryImpl) GetByHash(ctx context.Context, hash string) (*entities.Document, error) {
 	var doc entities.Document
 	err := r.client.Pool.QueryRow(ctx, sql.DocGetByHash, hash).Scan(
-		&doc.ID, &doc.OrgID, &doc.SourceID, &doc.Title, &doc.ContentHash, &doc.StoragePath, &doc.Status, &doc.CreatedAt, &doc.UpdatedAt, &doc.DeletedAt, &doc.SourceURL, &doc.CaptureMetadata, &doc.ThumbnailURL, &doc.Tags,
+		&doc.ID, &doc.OrgID, &doc.SourceID, &doc.Title, &doc.ContentHash, &doc.StoragePath, &doc.Status, &doc.CreatedAt, &doc.UpdatedAt, &doc.DeletedAt, &doc.SourceURL, &doc.CaptureMetadata, &doc.ThumbnailURL, &doc.Tags, &doc.Sensitivity,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -89,7 +90,7 @@ func (r *DocumentRepositoryImpl) GetByHash(ctx context.Context, hash string) (*e
 func (r *DocumentRepositoryImpl) GetBySourceURL(ctx context.Context, sourceURL string, orgID string) (*entities.Document, error) {
 	var doc entities.Document
 	err := r.client.Pool.QueryRow(ctx, sql.DocGetBySourceURL, sourceURL, orgID).Scan(
-		&doc.ID, &doc.OrgID, &doc.SourceID, &doc.Title, &doc.ContentHash, &doc.StoragePath, &doc.Status, &doc.CreatedAt, &doc.UpdatedAt, &doc.DeletedAt, &doc.SourceURL, &doc.CaptureMetadata, &doc.ThumbnailURL, &doc.Tags,
+		&doc.ID, &doc.OrgID, &doc.SourceID, &doc.Title, &doc.ContentHash, &doc.StoragePath, &doc.Status, &doc.CreatedAt, &doc.UpdatedAt, &doc.DeletedAt, &doc.SourceURL, &doc.CaptureMetadata, &doc.ThumbnailURL, &doc.Tags, &doc.Sensitivity,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -111,7 +112,7 @@ func (r *DocumentRepositoryImpl) ListByOrg(ctx context.Context, orgID string) ([
 	for rows.Next() {
 		var doc entities.Document
 		err := rows.Scan(
-			&doc.ID, &doc.OrgID, &doc.SourceID, &doc.Title, &doc.ContentHash, &doc.StoragePath, &doc.Status, &doc.CreatedAt, &doc.UpdatedAt, &doc.DeletedAt, &doc.SourceURL, &doc.CaptureMetadata, &doc.ThumbnailURL, &doc.Tags,
+			&doc.ID, &doc.OrgID, &doc.SourceID, &doc.Title, &doc.ContentHash, &doc.StoragePath, &doc.Status, &doc.CreatedAt, &doc.UpdatedAt, &doc.DeletedAt, &doc.SourceURL, &doc.CaptureMetadata, &doc.ThumbnailURL, &doc.Tags, &doc.Sensitivity,
 		)
 		if err != nil {
 			return nil, err
@@ -133,7 +134,7 @@ func (r *DocumentRepositoryImpl) ListByOrgPage(ctx context.Context, orgID string
 	for rows.Next() {
 		var doc entities.Document
 		if err := rows.Scan(
-			&doc.ID, &doc.OrgID, &doc.SourceID, &doc.Title, &doc.ContentHash, &doc.StoragePath, &doc.Status, &doc.CreatedAt, &doc.UpdatedAt, &doc.DeletedAt, &doc.SourceURL, &doc.CaptureMetadata, &doc.ThumbnailURL, &doc.Tags,
+			&doc.ID, &doc.OrgID, &doc.SourceID, &doc.Title, &doc.ContentHash, &doc.StoragePath, &doc.Status, &doc.CreatedAt, &doc.UpdatedAt, &doc.DeletedAt, &doc.SourceURL, &doc.CaptureMetadata, &doc.ThumbnailURL, &doc.Tags, &doc.Sensitivity,
 		); err != nil {
 			return nil, err
 		}
@@ -223,7 +224,7 @@ func (r *DocumentRepositoryImpl) CreateShare(ctx context.Context, docID string) 
 func (r *DocumentRepositoryImpl) GetByShareToken(ctx context.Context, token string) (*entities.Document, error) {
 	var doc entities.Document
 	err := r.client.Pool.QueryRow(ctx, sql.DocGetByShareToken, token).Scan(
-		&doc.ID, &doc.OrgID, &doc.SourceID, &doc.Title, &doc.ContentHash, &doc.StoragePath, &doc.Status, &doc.CreatedAt, &doc.UpdatedAt, &doc.DeletedAt, &doc.SourceURL, &doc.CaptureMetadata, &doc.ThumbnailURL, &doc.Tags,
+		&doc.ID, &doc.OrgID, &doc.SourceID, &doc.Title, &doc.ContentHash, &doc.StoragePath, &doc.Status, &doc.CreatedAt, &doc.UpdatedAt, &doc.DeletedAt, &doc.SourceURL, &doc.CaptureMetadata, &doc.ThumbnailURL, &doc.Tags, &doc.Sensitivity,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

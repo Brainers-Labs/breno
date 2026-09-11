@@ -66,6 +66,23 @@ func (m *mockMemoryRepository) ListRecords(ctx context.Context, orgID uuid.UUID,
 	return results, nil
 }
 
+func (m *mockMemoryRepository) ListRecordsFiltered(ctx context.Context, orgID uuid.UUID, layer domain.MemoryLayer, allowedSensitivities []string) ([]*domain.MemoryRecord, error) {
+	if len(allowedSensitivities) == 0 {
+		return m.ListRecords(ctx, orgID, layer)
+	}
+	allowed := map[string]bool{}
+	for _, s := range allowedSensitivities {
+		allowed[s] = true
+	}
+	var results []*domain.MemoryRecord
+	for _, rec := range m.records {
+		if rec.OrgID == orgID && rec.Layer == layer && allowed[rec.Sensitivity] {
+			results = append(results, rec)
+		}
+	}
+	return results, nil
+}
+
 func (m *mockMemoryRepository) ListOrgIDs(ctx context.Context) ([]uuid.UUID, error) {
 	var orgIDs []uuid.UUID
 	seen := map[uuid.UUID]bool{}

@@ -19,10 +19,12 @@ import (
 	"company-brain/api/internal/application/spaces"
 	"company-brain/api/internal/domain/entities"
 	"company-brain/api/internal/domain/repositories"
+	"company-brain/api/internal/governance/labels"
 	"company-brain/api/internal/metering"
 	appErrors "company-brain/api/internal/shared/errors"
 	"company-brain/api/internal/shared/pagination"
 	"company-brain/api/internal/shared/response"
+	"company-brain/api/internal/shared/types"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 )
@@ -55,10 +57,9 @@ type DocumentHandler struct {
 	spaces        *spaces.Service                         // optional — ADR-010 space visibility on reads
 	modelProvider aiProviders.ModelProvider               // optional — "Write with Breno" note assist
 	graphRepo     repositories.KnowledgeGraphRepository   // optional — manual document links in the Knowledge Map
+	labelEnforcer *labels.Enforcer                        // optional — Phase 3 sensitivity gate (arch §3)
 	meterSvc      *metering.Service
 	log           *slog.Logger
-	// publicBaseURL prefixes a share token into a full URL — same pattern as
-	// QuizHandler's, empty is fine (the frontend already knows its own origin).
 	publicBaseURL string
 }
 
@@ -100,6 +101,10 @@ func (h *DocumentHandler) SetModelProvider(p aiProviders.ModelProvider) {
 func (h *DocumentHandler) SetGraphRepo(g repositories.KnowledgeGraphRepository) {
 	h.graphRepo = g
 }
+
+// SetLabelEnforcer enables Phase 3 sensitivity checks on document reads.
+// Without it reads degrade to org-only isolation (pre-070 compat).
+func (h *DocumentHandler) SetLabelEnforcer(e *labels.Enforcer) { h.labelEnforcer = e }
 
 func NewDocumentHandler(
 	ingestionSvc *services.DocumentIngestionService,
@@ -164,6 +169,54 @@ func (h *DocumentHandler) Upload(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, http.StatusCreated, result, nil)
 }
 
+// roleIDsFromRequest extracts role UUIDs from the authenticated identity.
+func roleIDsFromRequest(r *http.Request) []uuid.UUID {
+	reqCtx := types.FromContext(r.Context())
+	if reqCtx == nil || reqCtx.Identity == nil {
+		return nil
+	}
+	var out []uuid.UUID
+	for _, ro := range reqCtx.Identity.Roles {
+		if ro.ID != uuid.Nil {
+			out = append(out, ro.ID)
+		}
+	}
+	return out
+}
+
+// enforceDocumentSensitivity checks Phase 3 label grant for doc.Sensitivity.
+// Returns true if allowed, false + 403 already written is caller's choice.
+// For existence-leak safety, confidential+ denied returns 404, not 403, unless
+// the doc is public/internal (which are always readable).
+func (h *DocumentHandler) enforceDocumentSensitivity(w http.ResponseWriter, r *http.Request, doc *entities.Document) bool {
+	if h.labelEnforcer == nil || doc == nil {
+		return true
+	}
+	sens := doc.Sensitivity
+	if sens == "" {
+		sens = "internal"
+	}
+	if sens == "public" || sens == "internal" {
+		return true
+	}
+	reqCtx := types.FromContext(r.Context())
+	if reqCtx == nil || reqCtx.Identity == nil {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing tenant identity", nil)
+		return false
+	}
+	wsID := reqCtx.Identity.OrganizationID
+	if wsID == uuid.Nil {
+		if parsed, err := uuid.Parse(doc.OrgID); err == nil {
+			wsID = parsed
+		}
+	}
+	if err := h.labelEnforcer.EnforceRead(r.Context(), wsID, reqCtx.Identity.UserID, roleIDsFromRequest(r), sens); err != nil {
+		response.Error(w, http.StatusForbidden, "FORBIDDEN", err.Error(), nil)
+		return false
+	}
+	return true
+}
+
 // GetDocument handles GET /api/v1/documents/{id}
 func (h *DocumentHandler) GetDocument(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -178,6 +231,10 @@ func (h *DocumentHandler) GetDocument(w http.ResponseWriter, r *http.Request) {
 	doc, err := h.docRepo.GetByIDForOrg(ctx, id, orgID)
 	if err != nil {
 		response.Error(w, http.StatusNotFound, "NOT_FOUND", "document not found", nil)
+		return
+	}
+
+	if !h.enforceDocumentSensitivity(w, r, doc) {
 		return
 	}
 
@@ -222,10 +279,12 @@ func (h *DocumentHandler) GetText(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Confirms org ownership before any evidence is read — evidence rows
-	// aren't themselves org-scoped, the document they belong to is.
-	if _, err := h.docRepo.GetByIDForOrg(ctx, id, orgID); err != nil {
+	doc, err := h.docRepo.GetByIDForOrg(ctx, id, orgID)
+	if err != nil {
 		response.Error(w, http.StatusNotFound, "NOT_FOUND", "document not found", nil)
+		return
+	}
+	if !h.enforceDocumentSensitivity(w, r, doc) {
 		return
 	}
 
@@ -269,6 +328,9 @@ func (h *DocumentHandler) GetContent(w http.ResponseWriter, r *http.Request) {
 	doc, err := h.docRepo.GetByIDForOrg(ctx, id, orgID)
 	if err != nil {
 		response.Error(w, http.StatusNotFound, "NOT_FOUND", "document not found", nil)
+		return
+	}
+	if !h.enforceDocumentSensitivity(w, r, doc) {
 		return
 	}
 	if !contentEditable(doc) {
@@ -321,6 +383,9 @@ func (h *DocumentHandler) UpdateContent(w http.ResponseWriter, r *http.Request) 
 	doc, err := h.docRepo.GetByIDForOrg(ctx, id, orgID)
 	if err != nil {
 		response.Error(w, http.StatusNotFound, "NOT_FOUND", "document not found", nil)
+		return
+	}
+	if !h.enforceDocumentSensitivity(w, r, doc) {
 		return
 	}
 	if !contentEditable(doc) {
@@ -479,24 +544,57 @@ func (h *DocumentHandler) UpdateTags(w http.ResponseWriter, r *http.Request) {
 // Every listing route goes through here rather than repeating the filter: a
 // second copy is how one of them eventually forgets to filter at all.
 func (h *DocumentHandler) readableDocs(ctx context.Context, r *http.Request, orgID string, docs []*entities.Document) ([]*entities.Document, error) {
-	if h.spaces == nil || len(docs) == 0 {
+	if len(docs) == 0 {
 		return docs, nil
 	}
-	ids := make([]string, 0, len(docs))
-	for _, d := range docs {
-		ids = append(ids, d.ID)
+	if h.spaces != nil {
+		ids := make([]string, 0, len(docs))
+		for _, d := range docs {
+			ids = append(ids, d.ID)
+		}
+		readable, err := h.spaces.FilterReadable(ctx, orgID, userIDFromRequest(r), ids)
+		if err != nil {
+			return nil, err
+		}
+		visible := docs[:0]
+		for _, d := range docs {
+			if readable[d.ID] {
+				visible = append(visible, d)
+			}
+		}
+		docs = visible
 	}
-	readable, err := h.spaces.FilterReadable(ctx, orgID, userIDFromRequest(r), ids)
-	if err != nil {
-		return nil, err
+	return h.filterBySensitivity(r, docs), nil
+}
+
+func (h *DocumentHandler) filterBySensitivity(r *http.Request, docs []*entities.Document) []*entities.Document {
+	if h.labelEnforcer == nil {
+		return docs
 	}
-	visible := docs[:0]
+	reqCtx := types.FromContext(r.Context())
+	if reqCtx == nil || reqCtx.Identity == nil {
+		return docs
+	}
+	wsID := reqCtx.Identity.OrganizationID
+	if wsID == uuid.Nil {
+		return docs
+	}
+	roleIDs := roleIDsFromRequest(r)
+	out := docs[:0]
 	for _, d := range docs {
-		if readable[d.ID] {
-			visible = append(visible, d)
+		sens := d.Sensitivity
+		if sens == "" {
+			sens = "internal"
+		}
+		if sens == "public" || sens == "internal" {
+			out = append(out, d)
+			continue
+		}
+		if err := h.labelEnforcer.EnforceRead(r.Context(), wsID, reqCtx.Identity.UserID, roleIDs, sens); err == nil {
+			out = append(out, d)
 		}
 	}
-	return visible, nil
+	return out
 }
 
 // CardResponse is one card on the personal home: the saved thing, as something

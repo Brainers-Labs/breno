@@ -42,6 +42,12 @@ type Provenance struct {
 type MemoryRecord struct {
 	ID             uuid.UUID       `json:"id"`
 	OrgID          uuid.UUID       `json:"org_id"`
+	WorkspaceID    uuid.UUID       `json:"workspace_id"`
+	OwnerID        *uuid.UUID      `json:"owner_id,omitempty"`
+	Source         string          `json:"source,omitempty"`
+	Sensitivity    string          `json:"sensitivity,omitempty"`
+	Permissions    json.RawMessage `json:"permissions,omitempty"`
+	Scope          string          `json:"scope,omitempty"`
 	Layer          MemoryLayer     `json:"layer"`
 	Key            string          `json:"key"`
 	Value          json.RawMessage `json:"value"`
@@ -59,6 +65,29 @@ type MemoryRecord struct {
 	LastAccessedAt time.Time       `json:"last_accessed_at"`
 	CreatedAt      time.Time       `json:"created_at"`
 	UpdatedAt      time.Time       `json:"updated_at"`
+}
+
+// WorkspaceIDOrOrg returns the explicit workspace boundary (arch §3).
+// Before migration 069, WorkspaceID may be zero — fall back to OrgID.
+func (r *MemoryRecord) WorkspaceIDOrOrg() uuid.UUID {
+	if r.WorkspaceID != uuid.Nil {
+		return r.WorkspaceID
+	}
+	return r.OrgID
+}
+
+// IsPersonalScope reports whether this memory belongs to a personal workspace.
+func (r *MemoryRecord) IsPersonalScope() bool { return r.Scope == "personal" }
+
+// Envelope holds the mandatory metadata per arch §3. Every write must
+// supply these explicitly; RLS is defense-in-depth, not a substitute.
+type Envelope struct {
+	WorkspaceID uuid.UUID       `json:"workspace_id"`
+	OwnerID     *uuid.UUID      `json:"owner_id,omitempty"`
+	Source      string          `json:"source,omitempty"`
+	Sensitivity string          `json:"sensitivity,omitempty"`
+	Permissions json.RawMessage `json:"permissions,omitempty"`
+	Scope       string          `json:"scope,omitempty"`
 }
 
 // ConversationTurn maps a single turn inside ConversationMemory

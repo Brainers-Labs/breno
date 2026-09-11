@@ -180,6 +180,9 @@ func (mr *mockMemoryRepo) DeleteRecord(ctx context.Context, orgID uuid.UUID, lay
 func (mr *mockMemoryRepo) ListRecords(ctx context.Context, orgID uuid.UUID, layer memoryDom.MemoryLayer) ([]*memoryDom.MemoryRecord, error) {
 	return nil, nil
 }
+func (mr *mockMemoryRepo) ListRecordsFiltered(ctx context.Context, orgID uuid.UUID, layer memoryDom.MemoryLayer, allowedSensitivities []string) ([]*memoryDom.MemoryRecord, error) {
+	return nil, nil
+}
 func (mr *mockMemoryRepo) SaveDecision(ctx context.Context, d *memoryDom.DecisionMemory) error {
 	return nil
 }

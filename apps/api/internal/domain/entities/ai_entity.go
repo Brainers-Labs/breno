@@ -16,5 +16,6 @@ type AIEntity struct {
 	ChunkID         string    `json:"chunk_id"`
 	Metadata        string    `json:"metadata"`               // JSON string
 	CanonicalID     string    `json:"canonical_id,omitempty"` // canonical_entities.id (035); empty = unresolved
+	Sensitivity   string    `json:"sensitivity,omitempty"`
 	CreatedAt       time.Time `json:"created_at"`
 }

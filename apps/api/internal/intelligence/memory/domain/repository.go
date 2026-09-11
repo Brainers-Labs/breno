@@ -13,6 +13,7 @@ type Repository interface {
 	GetRecordByID(ctx context.Context, id uuid.UUID) (*MemoryRecord, error)
 	DeleteRecord(ctx context.Context, orgID uuid.UUID, layer MemoryLayer, key string) error
 	ListRecords(ctx context.Context, orgID uuid.UUID, layer MemoryLayer) ([]*MemoryRecord, error)
+	ListRecordsFiltered(ctx context.Context, orgID uuid.UUID, layer MemoryLayer, allowedSensitivities []string) ([]*MemoryRecord, error)
 	ListOrgIDs(ctx context.Context) ([]uuid.UUID, error)
 
 	// Decisions

@@ -11,17 +11,17 @@ import (
 const (
 	aiEntityInsert = `
 		INSERT INTO ai_entities
-		  (id, doc_id, job_id, entity_type, name, description, confidence_score, source_text, chunk_id, metadata, created_at, canonical_id)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NULLIF($12,'')::uuid);
+		  (id, doc_id, job_id, entity_type, name, description, confidence_score, source_text, chunk_id, metadata, created_at, canonical_id, sensitivity)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NULLIF($12,'')::uuid, COALESCE($13,'internal'));
 	`
 	aiEntityListByDoc = `
 		SELECT id, doc_id, job_id, entity_type, name, description,
-		       confidence_score, source_text, chunk_id, metadata::text, created_at
+		       confidence_score, source_text, chunk_id, metadata::text, created_at, COALESCE(sensitivity,'internal')
 		FROM ai_entities WHERE doc_id = $1 ORDER BY created_at ASC;
 	`
 	aiEntityListByJob = `
 		SELECT id, doc_id, job_id, entity_type, name, description,
-		       confidence_score, source_text, chunk_id, metadata::text, created_at
+		       confidence_score, source_text, chunk_id, metadata::text, created_at, COALESCE(sensitivity,'internal')
 		FROM ai_entities WHERE job_id = $1 ORDER BY created_at ASC;
 	`
 	aiEntityDeleteByDoc   = `DELETE FROM ai_entities WHERE doc_id = $1;`
@@ -42,9 +42,13 @@ func NewAIEntityRepository(client *Client) repositories.AIEntityRepository {
 }
 
 func (r *AIEntityRepositoryImpl) Create(ctx context.Context, e *entities.AIEntity) error {
+	sens := e.Sensitivity
+	if sens == "" {
+		sens = "internal"
+	}
 	_, err := r.client.Pool.Exec(ctx, aiEntityInsert,
 		e.ID, e.DocID, e.JobID, e.EntityType, e.Name, e.Description,
-		e.ConfidenceScore, e.SourceText, e.ChunkID, e.Metadata, e.CreatedAt, e.CanonicalID,
+		e.ConfidenceScore, e.SourceText, e.ChunkID, e.Metadata, e.CreatedAt, e.CanonicalID, sens,
 	)
 	if err != nil {
 		return fmt.Errorf("failed to insert ai_entity: %w", err)
@@ -106,7 +110,7 @@ func scanEntities(rows interface {
 	for rows.Next() {
 		var e entities.AIEntity
 		if err := rows.Scan(&e.ID, &e.DocID, &e.JobID, &e.EntityType, &e.Name, &e.Description,
-			&e.ConfidenceScore, &e.SourceText, &e.ChunkID, &e.Metadata, &e.CreatedAt); err != nil {
+			&e.ConfidenceScore, &e.SourceText, &e.ChunkID, &e.Metadata, &e.CreatedAt, &e.Sensitivity); err != nil {
 			return nil, err
 		}
 		result = append(result, &e)

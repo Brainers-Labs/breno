@@ -47,6 +47,7 @@ import (
 	connSched "company-brain/api/internal/connector/scheduler"
 	connWebhooks "company-brain/api/internal/connector/webhooks"
 	domainSearch "company-brain/api/internal/domain/search"
+	"company-brain/api/internal/domain/repositories"
 	"company-brain/api/internal/events"
 	"company-brain/api/internal/featureflags"
 	"company-brain/api/internal/health"
@@ -68,6 +69,12 @@ import (
 	policyHttp "company-brain/api/internal/intelligence/policy/interfaces/http"
 	reasoningApp "company-brain/api/internal/intelligence/reasoning"
 	reflectionApp "company-brain/api/internal/intelligence/reflection"
+	workspacePkg "company-brain/api/internal/workspace"
+	attentionPkg "company-brain/api/internal/attention"
+	labelsPkg "company-brain/api/internal/governance/labels"
+	bridgePkg "company-brain/api/internal/contextbridge"
+	actionsPkg "company-brain/api/internal/actions"
+	commitmentPkg "company-brain/api/internal/intelligence/memory/commitment"
 	dochttp "company-brain/api/internal/interfaces/http"
 	mcpPrompts "company-brain/api/internal/interfaces/mcp/prompts"
 	mcpRegistry "company-brain/api/internal/interfaces/mcp/registry"
@@ -695,15 +702,6 @@ func Run() {
 	mcpTools.RegisterEventsTools(mcpReg)
 	mcpPrompts.RegisterPrompts(mcpReg)
 	mcpResources.RegisterResources(mcpReg)
-	// Real, org-scoped knowledge tools — the only tools the external endpoint's
-	// scope allow-list exposes (the registrations above are internal demos).
-	mcpTools.RegisterKnowledgeTools(mcpReg, mcpTools.KnowledgeDeps{
-		Docs:        repos.DocRepo,
-		Evidence:    repos.EvRepo,
-		Analysis:    repos.AIAnalysisRepo,
-		Answer:      answerSvc,
-		Portability: portabilitySvc,
-	})
 
 	mcpSrv := mcpServer.NewServer(mcpReg, log)
 	mcpSSETransport := mcpTransport.NewSSETransport(mcpSrv)
@@ -815,6 +813,39 @@ func Run() {
 	defer agentOrch.Stop() // drain the bounded worker pool on shutdown
 	agentHandler := agentHttp.NewAgentHandler(agentOrch, workflowEngine, reasoningEngine, planningEngine, decisionEngine, reflectionEngine, storageSvc, agentHttp.NewPostgresOrgAccountTypeReader(container.PG))
 
+	workspaceSvc := workspacePkg.NewService(container.PG)
+	workspaceHandler := workspacePkg.NewHandler(workspaceSvc)
+
+	// Phase 2: Attention & Autonomy Engine — thin wiring via attention/wire.go
+	attentionEngine := attentionPkg.Wire(attentionPkg.Config{PG: container.PG, Log: log}, workspaceSvc)
+	attentionHandler := attentionPkg.NewHandler(attentionEngine, workspaceSvc)
+
+	// Phase 3: Sensitivity-label governance — thin wiring via labels/wire.go
+	labelSvc, labelEnforcer := labelsPkg.Wire(container.PG, log)
+	labelsHandler := labelsPkg.NewHandler(labelSvc)
+	documentHandler.SetLabelEnforcer(labelEnforcer)
+
+	// Phase 4: Context Bridge — deliberate consented per-request cross-workspace (arch §5)
+	_, bridgeHandler := bridgePkg.Wire(container.PG, workspaceSvc, labelEnforcer, memoryEngine, log)
+
+	// Phase 6: Actions capability layer — gated write-back (vision §6.5, arch §6, ladder 0-3)
+	_, actionsHandler := actionsPkg.Wire(container.PG, workspaceSvc, labelEnforcer, log)
+
+	// Phase 5: Commitment Memory — stored inside memory_records, no new table (vision §6.4)
+	docArtifactFinder := commitmentPkg.NewDocArtifactFinder(&docRepoSummaryAdapter{repo: repos.DocRepo})
+	commitmentHandler := commitmentPkg.Wire(memoryEngine, workspaceSvc, docArtifactFinder)
+
+	// Phase 7 (hardening): Knowledge Portability — real knowledge tools with workspace + sensitivity gate
+	mcpTools.RegisterKnowledgeTools(mcpReg, mcpTools.KnowledgeDeps{
+		Docs:          repos.DocRepo,
+		Evidence:      repos.EvRepo,
+		Analysis:      repos.AIAnalysisRepo,
+		Answer:        answerSvc,
+		Portability:   portabilitySvc,
+		LabelEnforcer: labelEnforcer,
+		Log:           log,
+	})
+
 	// Start connector polling scheduler
 	connectorScheduler.Start(workerCtx)
 	defer connectorScheduler.Stop()
@@ -924,6 +955,59 @@ func Run() {
 					r.Post("/invitations/{id}/approve", invitationHandler.ApproveRequest)
 					r.Delete("/invitations/{id}", invitationHandler.RevokeInvitation)
 				})
+			})
+		})
+
+		// Workspaces — vocabulary alias over organizations (arch §7.3).
+		// Frontend uses /workspaces going forward; /organizations remains compat.
+		r.Group(func(r chi.Router) {
+			r.Use(authMiddleware.Authenticate)
+			r.Use(auditMw.For("organization"))
+			r.Route("/workspaces", func(r chi.Router) {
+				r.Get("/", workspaceHandler.ListWorkspaces)
+				r.Get("/{id}", workspaceHandler.GetWorkspace)
+			})
+		})
+
+		// Attention & Autonomy Engine (Phase 2) — reuse capture flow, not new product surface.
+		r.Group(func(r chi.Router) {
+			r.Use(authMiddleware.Authenticate)
+			r.Route("/attention", func(r chi.Router) {
+				attentionHandler.RegisterRoutes(r)
+			})
+		})
+
+		// Sensitivity labels (Phase 3) — extends RBAC, does not replace it (arch §9).
+		r.Group(func(r chi.Router) {
+			r.Use(authMiddleware.Authenticate)
+			r.Route("/labels", func(r chi.Router) {
+				labelsHandler.RegisterRoutes(r)
+			})
+		})
+
+		// Context Bridge (Phase 4) — deliberate consented per-request (arch §5, §9)
+		r.Group(func(r chi.Router) {
+			r.Use(authMiddleware.Authenticate)
+			r.Use(auditMw.For("context_bridge"))
+			r.Route("/context-bridge", func(r chi.Router) {
+				bridgeHandler.RegisterRoutes(r)
+			})
+		})
+
+		// Actions capability layer (Phase 6) — gated write-back (vision §6.5, arch §6, ladder 0-3)
+		r.Group(func(r chi.Router) {
+			r.Use(authMiddleware.Authenticate)
+			r.Use(auditMw.For("action"))
+			r.Route("/actions", func(r chi.Router) {
+				actionsHandler.RegisterRoutes(r)
+			})
+		})
+
+		// Commitment Memory (Phase 5) — stored inside memory_records (vision §6.4)
+		r.Group(func(r chi.Router) {
+			r.Use(authMiddleware.Authenticate)
+			r.Route("/commitments", func(r chi.Router) {
+				commitmentHandler.RegisterRoutes(r)
 			})
 		})
 
@@ -1490,4 +1574,23 @@ func (m *aiCredentialManager) Test(ctx context.Context, apiKey, baseURL string) 
 	probe := postgresSearch.NewGLMEmbeddingProvider(apiKey, baseURL)
 	_, err := probe.GenerateEmbedding(ctx, "connection test")
 	return err
+}
+
+type docRepoSummaryAdapter struct {
+	repo repositories.DocumentRepository
+}
+
+func (a *docRepoSummaryAdapter) ListDocumentSummaries(ctx context.Context, workspaceID uuid.UUID) ([]commitmentPkg.DocSummary, error) {
+	if a.repo == nil {
+		return nil, nil
+	}
+	docs, err := a.repo.ListByOrgPage(ctx, workspaceID.String(), 50, 0)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]commitmentPkg.DocSummary, len(docs))
+	for i, d := range docs {
+		out[i] = commitmentPkg.DocSummary{ID: d.ID, Title: d.Title}
+	}
+	return out, nil
 }

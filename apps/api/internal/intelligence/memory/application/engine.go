@@ -57,11 +57,40 @@ func NewMemoryEngine(repo domain.Repository, db *pgxpool.Pool, bus *EventBus, ha
 // ─── Core Memory Verbs ───────────────────────────────────────────────────────
 
 func (e *MemoryEngine) Observe(ctx context.Context, orgID uuid.UUID, layer domain.MemoryLayer, key string, val json.RawMessage, prov domain.Provenance) error {
-	// Create Observed candidate memory record
+	return e.ObserveWithEnvelope(ctx, orgID, layer, key, val, prov, domain.Envelope{
+		WorkspaceID: orgID,
+		Sensitivity: "internal",
+		Scope:       "organization",
+		Permissions: json.RawMessage(`{}`),
+	})
+}
+
+// ObserveWithEnvelope is the explicit envelope path (arch §3). Every new write
+// should use this so workspace_id/owner/permissions/source/sensitivity/
+// provenance are never implicit. Observe (legacy) delegates here with defaults.
+func (e *MemoryEngine) ObserveWithEnvelope(ctx context.Context, orgID uuid.UUID, layer domain.MemoryLayer, key string, val json.RawMessage, prov domain.Provenance, env domain.Envelope) error {
 	now := time.Now()
+	if env.WorkspaceID == uuid.Nil {
+		env.WorkspaceID = orgID
+	}
+	if env.Sensitivity == "" {
+		env.Sensitivity = "internal"
+	}
+	if env.Permissions == nil {
+		env.Permissions = json.RawMessage(`{}`)
+	}
+	if env.Scope == "" {
+		env.Scope = "organization"
+	}
 	rec := &domain.MemoryRecord{
 		ID:             uuid.New(),
 		OrgID:          orgID,
+		WorkspaceID:    env.WorkspaceID,
+		OwnerID:        env.OwnerID,
+		Source:         env.Source,
+		Sensitivity:    env.Sensitivity,
+		Permissions:    env.Permissions,
+		Scope:          env.Scope,
 		Layer:          layer,
 		Key:            key,
 		Value:          val,
