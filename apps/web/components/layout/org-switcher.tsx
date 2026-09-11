@@ -27,8 +27,27 @@ export const OrgSwitcher: React.FC<{ collapsed?: boolean }> = ({ collapsed }) =>
 
   const load = React.useCallback(async () => {
     try {
-      const res = await fetch("/api/organizations");
-      const data = await res.json();
+      // Workspace vocabulary alias (arch §7.3/§8.1) — try /workspaces first,
+      // fall back to /organizations for backward compat with existing backend.
+      let data: any = null;
+      let res = await fetch("/api/workspaces");
+      if (res.ok) {
+        data = await res.json();
+        const list = data.data?.workspaces || data.data?.organizations;
+        if (list) {
+          setOrgs(list.map((o: any) => ({
+            org_id: o.workspace_id || o.org_id,
+            name: o.name,
+            account_type: o.type || o.account_type,
+            plan: o.plan,
+            role: o.role,
+            is_active: o.is_active,
+          })));
+          return;
+        }
+      }
+      res = await fetch("/api/organizations");
+      data = await res.json();
       if (res.ok && data.data?.organizations) setOrgs(data.data.organizations);
     } catch {
       /* non-fatal — switcher just stays empty */
@@ -103,7 +122,7 @@ export const OrgSwitcher: React.FC<{ collapsed?: boolean }> = ({ collapsed }) =>
       {open && (
         <div className="absolute left-0 top-full mt-1 w-60 max-w-[calc(100vw-2rem)] rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-av-surface shadow-elevated z-modal p-1.5">
           <p className="px-2 py-1 text-[10px] font-bold uppercase tracking-widest text-slate-400">
-            Organizations
+            Workspaces
           </p>
           <div className="max-h-64 overflow-y-auto custom-scrollbar">
             {orgs.map((o) => (
@@ -128,21 +147,23 @@ export const OrgSwitcher: React.FC<{ collapsed?: boolean }> = ({ collapsed }) =>
               </button>
             ))}
           </div>
-          <div className="mt-1 border-t border-slate-100 dark:border-white/[0.08] pt-1">
-            <button
-              type="button"
-              onClick={() => {
-                setOpen(false);
-                router.push("/organizations/new");
-              }}
-              className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-xs font-semibold text-slate-700 dark:text-white hover:bg-slate-50 dark:hover:bg-white/[0.08]"
-            >
-              <span className="h-6 w-6 flex-shrink-0 rounded border border-dashed border-slate-300 dark:border-white/[0.14] flex items-center justify-center">
-                <Plus size={13} />
-              </span>
-              Create organization
-            </button>
-          </div>
+          {active?.account_type !== "personal" && (
+            <div className="mt-1 border-t border-slate-100 dark:border-white/[0.08] pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  router.push("/organizations/new");
+                }}
+                className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-xs font-semibold text-slate-700 dark:text-white hover:bg-slate-50 dark:hover:bg-white/[0.08]"
+              >
+                <span className="h-6 w-6 flex-shrink-0 rounded border border-dashed border-slate-300 dark:border-white/[0.14] flex items-center justify-center">
+                  <Plus size={13} />
+                </span>
+                Create organization
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

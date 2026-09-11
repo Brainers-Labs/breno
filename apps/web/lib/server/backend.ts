@@ -25,12 +25,23 @@ export function backendUrl(path: string): string {
 }
 
 // authHeaders forwards the session token (stored as an httpOnly `token` cookie)
-// to the Go API as a Bearer credential.
+// to the Go API as a Bearer credential. Also forwards X-Workspace-ID when the
+// client sent it (SDK parity, Phase 7 advisory → enforced). Server still trusts
+// JWT OrganizationID from Identity, but header is now observable for audit + future
+// 403 WORKSPACE_BOUNDARY on mismatch.
 export function authHeaders(request: NextRequest): Record<string, string> {
   const token = request.cookies.get('token')?.value;
+  const workspaceId =
+    request.headers.get('x-workspace-id') ||
+    request.headers.get('X-Workspace-ID') ||
+    request.nextUrl.searchParams.get('workspace_id') ||
+    request.cookies.get('breno_active_workspace')?.value ||
+    request.cookies.get('sirmx_active_org')?.value ||
+    undefined;
   return {
     'Content-Type': 'application/json',
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(workspaceId ? { 'X-Workspace-ID': workspaceId } : {}),
   };
 }
 

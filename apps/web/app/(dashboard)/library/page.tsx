@@ -7,6 +7,9 @@ import { DashboardLayout } from '@/components/layout/dashboard-layout';
 import { Loader2, Plus, FileWarning, Globe, Link2, PenLine, BookOpen, FileText, LayoutGrid, List, ArrowUpDown, Clock, X } from 'lucide-react';
 import { splitBrief, bodyLines, sourceLabel } from '@/lib/card-brief';
 import { CollectionsBar } from '@/components/library/collections-bar';
+import { SensitivityPill } from '@/components/sensitivity-pill';
+import { CommitmentBriefing } from '@/components/commitments/commitment-briefing';
+import { BridgeConfirmModal } from '@/components/bridge/bridge-confirm-modal';
 
 interface Card {
   id: string;
@@ -20,6 +23,7 @@ interface Card {
   word_count?: number;
   connection_count?: number;
   tags?: string[];
+  sensitivity?: string;
 }
 
 type ViewMode = 'grid' | 'list';
@@ -87,6 +91,7 @@ function CardsPageInner() {
   const [sortKey, setSortKey] = useState<SortKey>('created');
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const sortMenuRef = useRef<HTMLDivElement>(null);
+  const [showBridgeModal, setShowBridgeModal] = useState(false);
   const searchParams = useSearchParams();
   const query = (searchParams.get('q') ?? '').trim().toLowerCase();
 
@@ -309,6 +314,28 @@ function CardsPageInner() {
 
         <CollectionsBar activeId={activeCollection} onSelect={setActiveCollection} />
 
+        <div className="mt-4 flex flex-col gap-3">
+          <CommitmentBriefing horizon="24h" />
+          {showBridgeModal ? (
+            <div className="relative">
+              <BridgeConfirmModal
+                content="Discussing Acme deal and deliverables tomorrow"
+                onClose={() => setShowBridgeModal(false)}
+              />
+            </div>
+          ) : (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setShowBridgeModal(true)}
+                className="text-xs text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 underline transition"
+              >
+                Test Context Bridge (Personal ↔ Work)
+              </button>
+            </div>
+          )}
+        </div>
+
         {state === 'loading' && (
           <div className="py-20 flex flex-col items-center gap-3 text-ink-500">
             <Loader2 size={28} className="animate-spin" />
@@ -485,18 +512,21 @@ function CardsPageInner() {
                         </span>
                       )}
 
-                      {card.tags && card.tags.length > 0 && (
-                        <div className="mt-1 flex flex-wrap gap-1.5">
-                          {card.tags.map(tag => (
-                            <span
-                              key={tag}
-                              className="px-2 py-0.5 rounded-md border border-ink-150 dark:border-ink-700 text-[10px] font-semibold text-ink-700 dark:text-ink-150"
-                            >
-                              {tag}
-                            </span>
-                          ))}
-                        </div>
-                      )}
+                      <div className="mt-1 flex items-center gap-2">
+                        <SensitivityPill sensitivity={card.sensitivity} />
+                        {card.tags && card.tags.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {card.tags.map(tag => (
+                              <span
+                                key={tag}
+                                className="px-2 py-0.5 rounded-md border border-ink-150 dark:border-ink-700 text-[10px] font-semibold text-ink-700 dark:text-ink-150"
+                              >
+                                {tag}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </Link>
                 );
