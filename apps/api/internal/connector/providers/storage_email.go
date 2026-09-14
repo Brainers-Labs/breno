@@ -3,14 +3,18 @@ package providers
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
 	"company-brain/api/internal/connector/domain"
+	"github.com/google/uuid"
 )
 
 // OneDriveProvider syncs a user's OneDrive files via Microsoft Graph's
@@ -467,6 +471,67 @@ func (p *GmailProvider) SyncMessages(ctx context.Context, cp *domain.SyncCheckpo
 	return &domain.SyncResult{ObjectType: "messages", NewCheckpoint: cp.CheckpointValue, ItemsTotal: 0}, nil
 }
 
+// SupportsAction reports whether Gmail provider can perform the named action.
+func (p *GmailProvider) SupportsAction(action string) bool {
+	return action == "email_send"
+}
+
+// ExecuteAction handles email write-back actions.
+func (p *GmailProvider) ExecuteAction(ctx context.Context, workspaceID, actorID uuid.UUID, action string, payload json.RawMessage) (json.RawMessage, error) {
+	if action != "email_send" {
+		return nil, fmt.Errorf("gmail: unsupported action %q", action)
+	}
+	var pl struct {
+		To      string   `json:"to"`
+		Subject string   `json:"subject"`
+		Body    string   `json:"body"`
+		CC      []string `json:"cc,omitempty"`
+	}
+	if err := json.Unmarshal(payload, &pl); err != nil {
+		return nil, fmt.Errorf("gmail: invalid payload: %w", err)
+	}
+	if pl.To == "" || pl.Subject == "" {
+		return nil, fmt.Errorf("gmail: to and subject required")
+	}
+
+	if p.token == "" {
+		slog.Info("email_send stub", slog.String("workspace_id", workspaceID.String()), slog.String("actor_id", actorID.String()), slog.String("to", pl.To), slog.String("subject", pl.Subject))
+		out, _ := json.Marshal(map[string]any{
+			"ok":         true,
+			"stub":       true,
+			"message_id": "stub-" + uuid.New().String(),
+			"to":         pl.To,
+			"subject":    pl.Subject,
+			"body":       pl.Body,
+		})
+		return json.RawMessage(out), nil
+	}
+
+	rawMsg := fmt.Sprintf("To: %s\r\nSubject: %s\r\nContent-Type: text/plain; charset=\"UTF-8\"\r\n\r\n%s", pl.To, pl.Subject, pl.Body)
+	encoded := base64.URLEncoding.EncodeToString([]byte(rawMsg))
+	bodyBytes, _ := json.Marshal(map[string]string{"raw": encoded})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://gmail.googleapis.com/gmail/v1/users/me/messages/send", bytes.NewReader(bodyBytes))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+p.token)
+	req.Header.Set("Content-Type", "application/json")
+	client := &http.Client{Timeout: 30 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	respBytes, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("gmail: api error status %d: %s", resp.StatusCode, string(respBytes))
+	}
+	return json.RawMessage(respBytes), nil
+}
+
 // ---- Outlook ----
 
 // OutlookProvider syncs a user's Outlook inbox via Microsoft Graph's delta
@@ -612,3 +677,47 @@ func (p *OutlookProvider) SyncMessages(ctx context.Context, cp *domain.SyncCheck
 		ItemsTotal:    len(messages),
 	}, nil
 }
+
+type OutlookCalendarEventItem struct {
+	ID          string `json:"id"`
+	Subject     string `json:"subject"`
+	BodyPreview string `json:"bodyPreview"`
+	Start       struct {
+		DateTime string `json:"dateTime"`
+		TimeZone string `json:"timeZone"`
+	} `json:"start"`
+	End struct {
+		DateTime string `json:"dateTime"`
+		TimeZone string `json:"timeZone"`
+	} `json:"end"`
+	Location struct {
+		DisplayName string `json:"displayName"`
+	} `json:"location"`
+	OnlineMeeting struct {
+		JoinURL string `json:"joinUrl"`
+	} `json:"onlineMeeting"`
+	Attendees []struct {
+		EmailAddress struct {
+			Address string `json:"address"`
+			Name    string `json:"name"`
+		} `json:"emailAddress"`
+	} `json:"attendees"`
+}
+
+func (p *OutlookProvider) FetchCalendarEvents(ctx context.Context, start, end time.Time) ([]OutlookCalendarEventItem, error) {
+	if p.graph == nil {
+		return nil, fmt.Errorf("outlook: no graph client configured")
+	}
+	path := fmt.Sprintf("/me/calendarView?startDateTime=%s&endDateTime=%s&$top=50",
+		url.QueryEscape(start.Format(time.RFC3339)),
+		url.QueryEscape(end.Format(time.RFC3339)),
+	)
+	var result struct {
+		Value []OutlookCalendarEventItem `json:"value"`
+	}
+	if err := p.graph.get(ctx, path, &result); err != nil {
+		return nil, fmt.Errorf("outlook: calendarView query: %w", err)
+	}
+	return result.Value, nil
+}
+

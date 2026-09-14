@@ -85,10 +85,11 @@ export const Sidebar: React.FC = () => {
       ],
     },
     {
-      title: "Intelligence",
+      title: "Intelligence & Automations",
       items: [
         { label: "AI Assistant", href: "/assistant", icon: MessageSquare, tour: "assistant" },
         { label: "Agents", href: "/agents", icon: Bot, tour: "agents" },
+        { label: "Actions", href: "/actions", icon: Zap },
         { label: "Workflows", href: "/workflows", icon: Workflow },
         { label: "AI Access", href: "/ai-access", icon: Plug },
         ...(!isPersonal ? [{ label: "Trust", href: "/trust", icon: ShieldCheck }] : []),

@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, useCallback } from 'react';
+import { useRef, useState, useCallback, useEffect } from 'react';
 import { UploadCloud, Loader2, CheckCircle2, AlertTriangle, XCircle } from 'lucide-react';
 
 export type UploadState = 'idle' | 'uploading' | 'success' | 'failed' | 'duplicate';
@@ -25,8 +25,8 @@ interface UploadZoneProps {
   onUploadComplete?: (result: UploadResult) => void;
 }
 
-const ACCEPTED_TYPES = ['.pdf', '.docx', '.txt', '.md'];
-const MAX_SIZE_MB = 10;
+const ACCEPTED_TYPES = ['.pdf', '.docx', '.txt', '.md', '.png', '.jpg', '.jpeg', '.webp'];
+const MAX_SIZE_MB = 15;
 
 export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
   const [state, setState] = useState<UploadState>('idle');
@@ -34,6 +34,7 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
   const [progress, setProgress] = useState(0);
   const [errorMessage, setErrorMessage] = useState('');
   const [result, setResult] = useState<UploadResult | null>(null);
+  const [isImageUpload, setIsImageUpload] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const uploadFile = useCallback(async (file: File) => {
@@ -54,6 +55,8 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
       return;
     }
 
+    const isImg = file.type.startsWith('image/') || ['.png', '.jpg', '.jpeg', '.webp'].includes(ext);
+    setIsImageUpload(isImg);
     setState('uploading');
     setProgress(0);
     setErrorMessage('');
@@ -102,11 +105,33 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
     e.target.value = '';
   }, [uploadFile]);
 
+  // Global & dropzone clipboard paste listener (Ctrl+V / Cmd+V for screenshots)
+  useEffect(() => {
+    const handlePaste = (e: ClipboardEvent) => {
+      if (!e.clipboardData) return;
+      const items = e.clipboardData.items;
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].type.startsWith('image/')) {
+          const blob = items[i].getAsFile();
+          if (blob) {
+            const ext = items[i].type.split('/')[1] || 'png';
+            const file = new File([blob], `screenshot-${Date.now()}.${ext}`, { type: items[i].type });
+            uploadFile(file);
+            break;
+          }
+        }
+      }
+    };
+    window.addEventListener('paste', handlePaste);
+    return () => window.removeEventListener('paste', handlePaste);
+  }, [uploadFile]);
+
   const reset = () => {
     setState('idle');
     setProgress(0);
     setErrorMessage('');
     setResult(null);
+    setIsImageUpload(false);
   };
 
   const panel = 'rounded-2xl p-12 text-center border flex flex-col items-center';
@@ -127,7 +152,7 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
           onClick={() => fileInputRef.current?.click()}
           role="button"
           tabIndex={0}
-          aria-label="Upload document — click or drag and drop"
+          aria-label="Upload document or screenshot — click, drag and drop, or paste"
           onKeyDown={(e) => e.key === 'Enter' && fileInputRef.current?.click()}
           id="upload-dropzone"
         >
@@ -141,19 +166,24 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
           />
           <UploadCloud size={44} className="text-indigo-500 mb-4" />
           <h3 className="text-lg font-semibold text-slate-800 dark:text-slate-200 mb-1">
-            {isDragging ? 'Drop to upload' : 'Upload Document'}
+            {isDragging ? 'Drop screenshot or file to upload' : 'Upload Document or Screenshot'}
           </h3>
           <p className="text-sm text-slate-500 dark:text-slate-400 mb-1">
-            Drag &amp; drop or <span className="text-indigo-500 underline">browse files</span>
+            Drag &amp; drop, <span className="text-indigo-500 underline">browse</span>, or paste screenshot (<kbd className="px-1.5 py-0.5 text-xs bg-slate-200 dark:bg-slate-800 rounded font-mono">Cmd+V</kbd> / <kbd className="px-1.5 py-0.5 text-xs bg-slate-200 dark:bg-slate-800 rounded font-mono">Ctrl+V</kbd>)
           </p>
-          <p className="text-xs text-slate-400 dark:text-slate-500">Supports PDF, DOCX, TXT, MD · Max {MAX_SIZE_MB}MB</p>
+          <p className="text-xs text-slate-400 dark:text-slate-500">Supports PDF, DOCX, TXT, MD, PNG, JPG, WEBP · Max {MAX_SIZE_MB}MB</p>
         </div>
       )}
 
       {state === 'uploading' && (
         <div className={`${panel} border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/40`} id="upload-progress-state">
           <Loader2 size={40} className="text-indigo-500 mb-4 animate-spin" />
-          <p className="text-lg font-semibold text-slate-800 dark:text-slate-200 mb-1">Uploading…</p>
+          <p className="text-lg font-semibold text-slate-800 dark:text-slate-200 mb-1">
+            {isImageUpload ? 'Extracting perception with Vision OCR…' : 'Uploading…'}
+          </p>
+          <p className="text-xs text-slate-500 mb-2">
+            {isImageUpload ? 'Reading on-screen text, dates, tables, and commitments' : 'Validating content and hashing'}
+          </p>
           <div className="w-full max-w-xs h-1.5 my-3 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
             <div className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500 transition-[width] duration-200" style={{ width: `${progress}%` }} />
           </div>

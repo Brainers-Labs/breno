@@ -17,13 +17,14 @@ import (
 )
 
 type ScheduledNotification struct {
-	ID      uuid.UUID
-	OrgID   uuid.UUID
-	UserID  uuid.UUID
-	Title   string
-	Message string
-	DueAt   time.Time
-	Status  string
+	ID        uuid.UUID `json:"id"`
+	OrgID     uuid.UUID `json:"org_id"`
+	UserID    uuid.UUID `json:"user_id"`
+	Title     string    `json:"title"`
+	Message   string    `json:"message"`
+	DueAt     time.Time `json:"due_at"`
+	Status    string    `json:"status"`
+	CreatedAt time.Time `json:"created_at,omitempty"`
 }
 
 type Notification struct {
@@ -173,3 +174,43 @@ func (s *Service) MarkAllRead(ctx context.Context, userID uuid.UUID) error {
 		`UPDATE notifications SET read_at = now() WHERE user_id = $1 AND read_at IS NULL`, userID)
 	return err
 }
+
+// ListPendingForUser returns the scheduled reminders that have not yet fired.
+func (s *Service) ListPendingForUser(ctx context.Context, userID uuid.UUID) ([]ScheduledNotification, error) {
+	rows, err := s.pg.Pool.Query(ctx, `
+		SELECT id, org_id, user_id, title, message, due_at, status, created_at
+		FROM scheduled_notifications
+		WHERE user_id = $1 AND status = 'pending'
+		ORDER BY due_at ASC`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var list []ScheduledNotification
+	for rows.Next() {
+		var n ScheduledNotification
+		if err := rows.Scan(&n.ID, &n.OrgID, &n.UserID, &n.Title, &n.Message, &n.DueAt, &n.Status, &n.CreatedAt); err == nil {
+			list = append(list, n)
+		}
+	}
+	return list, nil
+}
+
+// CancelPending cancels or removes a pending scheduled reminder.
+func (s *Service) CancelPending(ctx context.Context, id, userID uuid.UUID) error {
+	_, err := s.pg.Pool.Exec(ctx, `
+		UPDATE scheduled_notifications SET status = 'cancelled'
+		WHERE id = $1 AND user_id = $2 AND status = 'pending'`, id, userID)
+	return err
+}
+
+// ReschedulePending updates the due_at and optional text of a pending reminder.
+func (s *Service) ReschedulePending(ctx context.Context, id, userID uuid.UUID, newDue time.Time, title, message string) error {
+	_, err := s.pg.Pool.Exec(ctx, `
+		UPDATE scheduled_notifications
+		SET due_at = $1, title = COALESCE(NULLIF($2, ''), title), message = COALESCE(NULLIF($3, ''), message)
+		WHERE id = $4 AND user_id = $5 AND status = 'pending'`, newDue, title, message, id, userID)
+	return err
+}
+

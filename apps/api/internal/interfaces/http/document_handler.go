@@ -20,6 +20,9 @@ import (
 	"company-brain/api/internal/domain/entities"
 	"company-brain/api/internal/domain/repositories"
 	"company-brain/api/internal/governance/labels"
+	commitmentPkg "company-brain/api/internal/intelligence/memory/commitment"
+	memoryApp "company-brain/api/internal/intelligence/memory/application"
+	memoryDom "company-brain/api/internal/intelligence/memory/domain"
 	"company-brain/api/internal/metering"
 	appErrors "company-brain/api/internal/shared/errors"
 	"company-brain/api/internal/shared/pagination"
@@ -58,10 +61,14 @@ type DocumentHandler struct {
 	modelProvider aiProviders.ModelProvider               // optional — "Write with Breno" note assist
 	graphRepo     repositories.KnowledgeGraphRepository   // optional — manual document links in the Knowledge Map
 	labelEnforcer *labels.Enforcer                        // optional — Phase 3 sensitivity gate (arch §3)
+	memEngine     *memoryApp.MemoryEngine                 // optional — P1 Personal Memory Auto-Ingestion
 	meterSvc      *metering.Service
 	log           *slog.Logger
 	publicBaseURL string
 }
+
+// SetMemoryEngine supplies the personal intelligence memory engine for auto-recording captures.
+func (h *DocumentHandler) SetMemoryEngine(eng *memoryApp.MemoryEngine) { h.memEngine = eng }
 
 // SetPublicBaseURL supplies the frontend origin for building share URLs.
 func (h *DocumentHandler) SetPublicBaseURL(url string) { h.publicBaseURL = url }
@@ -164,6 +171,68 @@ func (h *DocumentHandler) Upload(w http.ResponseWriter, r *http.Request) {
 		h.log.Error("ingestion failed", "error", err, "filename", header.Filename)
 		response.Error(w, http.StatusBadRequest, "INGESTION_FAILED", err.Error(), nil)
 		return
+	}
+
+	// Personal Memory Auto-Ingestion & Commitment Detection (P1 MVP)
+	if h.memEngine != nil && h.evidenceRepo != nil {
+		go func(docID, filename, mimeType string, reqCtx *types.RequestContext) {
+			bgCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+
+			extractedText, _, err := h.evidenceRepo.GetContentByDocument(bgCtx, docID)
+			if err != nil || strings.TrimSpace(extractedText) == "" {
+				return
+			}
+
+			orgUUID, _ := uuid.Parse(orgID)
+			var userUUID uuid.UUID
+			if reqCtx != nil && reqCtx.Identity != nil {
+				userUUID = reqCtx.Identity.UserID
+			}
+
+			// 1. Natural Language Commitment Detection
+			detected, due := commitmentPkg.DetectCommitment(extractedText)
+			if detected {
+				env := memoryDom.Envelope{
+					WorkspaceID: orgUUID,
+					OwnerID:     &userUUID,
+					Scope:       "personal",
+					Category:    memoryDom.CategoryWhatIPromised,
+					Sensitivity: "internal",
+				}
+				prov := memoryDom.Provenance{
+					CreatedBy:   userUUID,
+					DocumentID:  docID,
+					Reason:      "document_commitment_detection",
+					ConnectorID: "upload",
+				}
+				_, _ = commitmentPkg.StoreCommitmentWithArtifact(bgCtx, h.memEngine, env, extractedText, due, prov, docID, filename)
+			} else {
+				// 2. Personal Memory Taxonomy Auto-Classification (defaults to what_i_know for screenshots/docs)
+				category := memoryDom.CategoryWhatIKnow
+				env := memoryDom.Envelope{
+					WorkspaceID: orgUUID,
+					OwnerID:     &userUUID,
+					Scope:       "personal",
+					Category:    category,
+					Sensitivity: "internal",
+				}
+				prov := memoryDom.Provenance{
+					CreatedBy:   userUUID,
+					DocumentID:  docID,
+					Reason:      "document_capture",
+					ConnectorID: "upload",
+				}
+				val, _ := json.Marshal(map[string]any{
+					"filename":  filename,
+					"mime_type": mimeType,
+					"text":      extractedText,
+					"doc_id":    docID,
+				})
+				key := "doc:" + docID
+				_ = h.memEngine.ObserveWithEnvelope(bgCtx, orgUUID, memoryDom.LayerLongTerm, key, val, prov, env)
+			}
+		}(result.ID, header.Filename, header.Header.Get("Content-Type"), types.FromContext(ctx))
 	}
 
 	response.JSON(w, http.StatusCreated, result, nil)

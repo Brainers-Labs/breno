@@ -1,16 +1,19 @@
 package providers
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"time"
 
 	"company-brain/api/internal/connector/domain"
+	"github.com/google/uuid"
 )
 
 // JiraProvider syncs issues, sprints, and projects from Atlassian Jira Cloud.
@@ -282,4 +285,87 @@ func (p *JiraProvider) get(ctx context.Context, path string, out interface{}) er
 		return fmt.Errorf("jira: %s returned %d: %.200s", path, resp.StatusCode, string(body))
 	}
 	return json.Unmarshal(body, out)
+}
+
+// SupportsAction reports whether Jira provider can perform the named action.
+func (p *JiraProvider) SupportsAction(action string) bool {
+	return action == "jira_issue_create"
+}
+
+// ExecuteAction handles Jira write-back actions (e.g. creating issues).
+func (p *JiraProvider) ExecuteAction(ctx context.Context, workspaceID, actorID uuid.UUID, action string, payload json.RawMessage) (json.RawMessage, error) {
+	if action != "jira_issue_create" {
+		return nil, fmt.Errorf("jira: unsupported action %q", action)
+	}
+	var pl struct {
+		Summary     string `json:"summary"`
+		Description string `json:"description"`
+		ProjectKey  string `json:"project_key,omitempty"`
+		IssueType   string `json:"issue_type,omitempty"`
+	}
+	if err := json.Unmarshal(payload, &pl); err != nil {
+		return nil, fmt.Errorf("jira: invalid payload: %w", err)
+	}
+	if pl.Summary == "" {
+		return nil, fmt.Errorf("jira: summary required")
+	}
+
+	projKey := p.projectKey
+	if pl.ProjectKey != "" {
+		projKey = pl.ProjectKey
+	}
+	if projKey == "" {
+		projKey = "PROJ"
+	}
+	issueType := pl.IssueType
+	if issueType == "" {
+		issueType = "Task"
+	}
+
+	if p.token == "" || p.email == "" || p.baseURL == "" {
+		slog.Info("jira_issue_create stub", slog.String("workspace_id", workspaceID.String()), slog.String("actor_id", actorID.String()), slog.String("summary", pl.Summary))
+		out, _ := json.Marshal(map[string]any{
+			"ok":          true,
+			"stub":        true,
+			"id":          "10001",
+			"key":         fmt.Sprintf("%s-101", projKey),
+			"self":        fmt.Sprintf("%s/rest/api/3/issue/10001", p.baseURL),
+			"summary":     pl.Summary,
+			"description": pl.Description,
+			"project_key": projKey,
+			"issue_type":  issueType,
+		})
+		return json.RawMessage(out), nil
+	}
+
+	bodyMap := map[string]any{
+		"fields": map[string]any{
+			"project":   map[string]string{"key": projKey},
+			"summary":   pl.Summary,
+			"issuetype": map[string]string{"name": issueType},
+		},
+	}
+	b, _ := json.Marshal(bodyMap)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.baseURL+"/rest/api/3/issue", bytes.NewReader(b))
+	if err != nil {
+		return nil, err
+	}
+	basic := base64.StdEncoding.EncodeToString([]byte(p.email + ":" + p.token))
+	req.Header.Set("Authorization", "Basic "+basic)
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := p.client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	respBytes, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("jira: api error status %d: %s", resp.StatusCode, string(respBytes))
+	}
+	return json.RawMessage(respBytes), nil
 }

@@ -27,6 +27,8 @@ import (
 	appCollections "company-brain/api/internal/application/collections"
 	appGraph "company-brain/api/internal/application/graph"
 	appHygiene "company-brain/api/internal/application/hygiene"
+	assistantApp "company-brain/api/internal/application/assistant"
+	calendarApp "company-brain/api/internal/application/calendar"
 	meetingsApp "company-brain/api/internal/application/meetings"
 	notificationsApp "company-brain/api/internal/application/notifications"
 	"company-brain/api/internal/application/platform"
@@ -147,6 +149,7 @@ func Run() {
 	extractorRegistry.Register(extractor.NewTextExtractor())
 	extractorRegistry.Register(extractor.NewDocxExtractor())
 	extractorRegistry.Register(extractor.NewPdfExtractor())
+	extractorRegistry.Register(extractor.NewImageVisionExtractor())
 
 	// 5. Initialize Storage Provider — "local" (default) keeps files on disk;
 	// "s3" targets any S3-compatible store (AWS S3, Cloudflare R2, MinIO).
@@ -354,6 +357,8 @@ func Run() {
 	)
 	aiPipeline.SetCaptureService(captureSvc)
 	captureHandler := dochttp.NewCaptureHandler(captureSvc)
+	browsingHandler.SetCaptureService(captureSvc)
+	browsingHandler.SetIngestionService(ingestionSvc)
 
 	// Meeting minutes (PE Phase E): transcript -> LLM minutes (summary, decisions,
 	// action items). Reuses the generation provider and the text ingestor; audio
@@ -601,6 +606,7 @@ func Run() {
 	connectorRegistry.Register(providers.NewNotionProvider())
 	connectorRegistry.Register(providers.NewGitHubProvider())
 	connectorRegistry.Register(providers.NewGoogleDriveProvider())
+	connectorRegistry.Register(providers.NewGoogleCalendarProvider())
 	connectorRegistry.Register(providers.NewJiraProvider())
 	connectorRegistry.Register(providers.NewConfluenceProvider())
 	connectorRegistry.Register(providers.NewTeamsProvider())
@@ -672,6 +678,9 @@ func Run() {
 	memoryWorkerPool.Start()
 	defer memoryWorkerPool.Stop()
 	memoryHandler := memoryHttp.NewMemoryHandler(memoryEngine)
+	browsingHandler.SetMemoryEngine(memoryEngine)
+	documentHandler.SetMemoryEngine(memoryEngine)
+	meetingSvc.SetMemoryEngine(memoryEngine)
 
 	// P3.1: memory-aware context assembly on the answer path, flag-gated per
 	// org (context_orchestrator) so G3 can A/B it with everything else equal.
@@ -816,10 +825,6 @@ func Run() {
 	workspaceSvc := workspacePkg.NewService(container.PG)
 	workspaceHandler := workspacePkg.NewHandler(workspaceSvc)
 
-	// Phase 2: Attention & Autonomy Engine — thin wiring via attention/wire.go
-	attentionEngine := attentionPkg.Wire(attentionPkg.Config{PG: container.PG, Log: log}, workspaceSvc)
-	attentionHandler := attentionPkg.NewHandler(attentionEngine, workspaceSvc)
-
 	// Phase 3: Sensitivity-label governance — thin wiring via labels/wire.go
 	labelSvc, labelEnforcer := labelsPkg.Wire(container.PG, log)
 	labelsHandler := labelsPkg.NewHandler(labelSvc)
@@ -829,11 +834,39 @@ func Run() {
 	_, bridgeHandler := bridgePkg.Wire(container.PG, workspaceSvc, labelEnforcer, memoryEngine, log)
 
 	// Phase 6: Actions capability layer — gated write-back (vision §6.5, arch §6, ladder 0-3)
-	_, actionsHandler := actionsPkg.Wire(container.PG, workspaceSvc, labelEnforcer, log)
+	actionsSvc, actionsHandler := actionsPkg.Wire(container.PG, workspaceSvc, labelEnforcer, notificationsSvc, log)
+	if modelProvider != nil {
+		actionsSvc.SetDraftService(actionsPkg.NewDraftService(&actionsModelProviderAdapter{provider: modelProvider}))
+	}
+
+	// Phase 2: Attention & Autonomy Engine — thin wiring via attention/wire.go
+	actionGate := actionsPkg.NewActionNotificationGate(notificationsSvc, log)
+	attentionEngine := attentionPkg.Wire(attentionPkg.Config{
+		PG:            container.PG,
+		Log:           log,
+		Notifications: notificationsSvc,
+		WorkflowGate:  actionGate,
+	}, workspaceSvc)
+	attentionHandler := attentionPkg.NewHandler(attentionEngine, workspaceSvc)
+
+	attentionSubscriber := attentionPkg.NewSubscriber(attentionEngine, eventBus, workspaceSvc, log)
+	attentionSubscriber.Start(context.Background())
 
 	// Phase 5: Commitment Memory — stored inside memory_records, no new table (vision §6.4)
 	docArtifactFinder := commitmentPkg.NewDocArtifactFinder(&docRepoSummaryAdapter{repo: repos.DocRepo})
 	commitmentHandler := commitmentPkg.Wire(memoryEngine, workspaceSvc, docArtifactFinder)
+
+	// P2 Personal Assistant: Calendar, Reminders direct CRUD, Proactive Obligations Daemon, Daily Briefing
+	calendarSvc := calendarApp.NewService(container.PG)
+	calendarHandler := dochttp.NewCalendarHandler(calendarSvc)
+	reminderHandler := dochttp.NewReminderHandler(notificationsSvc)
+
+	obligationDaemon := notificationsApp.NewObligationDaemon(container.PG, log)
+	obligationDaemon.Start()
+	defer obligationDaemon.Stop()
+
+	briefingSvc := assistantApp.NewBriefingService(container.PG, calendarSvc, memoryEngine, docArtifactFinder, modelProvider)
+	briefingHandler := dochttp.NewBriefingHandler(briefingSvc)
 
 	// Phase 7 (hardening): Knowledge Portability — real knowledge tools with workspace + sensitivity gate
 	mcpTools.RegisterKnowledgeTools(mcpReg, mcpTools.KnowledgeDeps{
@@ -1031,6 +1064,7 @@ func Run() {
 			r.Use(auditMw.For("knowledge"))
 			r.Route("/knowledge", func(r chi.Router) {
 				r.Post("/export", portabilityHandler.Export)
+				r.Post("/export/zip", portabilityHandler.ExportZip)
 				r.Post("/import", portabilityHandler.Import)
 				r.Post("/share", portabilityHandler.Share)
 			})
@@ -1045,6 +1079,7 @@ func Run() {
 				r.Get("/", meetingHandler.ListMeetings)
 				r.Post("/", meetingHandler.CreateMeeting)
 				r.Get("/zoom-status", zoomWebhookHandler.Status)
+				r.Get("/prep", meetingHandler.GetMeetingPrep)
 				r.Get("/{id}", meetingHandler.GetMeeting)
 				r.Patch("/{id}/action-items/{itemID}", meetingHandler.UpdateActionItem)
 			})
@@ -1069,6 +1104,38 @@ func Run() {
 				r.Get("/", notificationHandler.List)
 				r.Post("/{id}/read", notificationHandler.MarkRead)
 				r.Post("/read-all", notificationHandler.MarkAllRead)
+			})
+		})
+
+		// P2 Reminders direct CRUD — personal & organization accounts
+		r.Group(func(r chi.Router) {
+			r.Use(authMiddleware.Authenticate)
+			r.Route("/reminders", func(r chi.Router) {
+				r.Post("/", reminderHandler.Create)
+				r.Get("/pending", reminderHandler.ListPending)
+				r.Delete("/{id}", reminderHandler.Cancel)
+				r.Patch("/{id}", reminderHandler.Reschedule)
+			})
+		})
+
+		// P2 Calendar & Events API
+		r.Group(func(r chi.Router) {
+			r.Use(authMiddleware.Authenticate)
+			r.Route("/calendar", func(r chi.Router) {
+				r.Get("/events/today", calendarHandler.ListToday)
+				r.Get("/events", calendarHandler.ListRange)
+				r.Post("/events", calendarHandler.Create)
+				r.Get("/events/{id}", calendarHandler.Get)
+				r.Delete("/events/{id}", calendarHandler.Delete)
+			})
+		})
+
+		// P2 Assistant Daily Briefing
+		r.Group(func(r chi.Router) {
+			r.Use(authMiddleware.Authenticate)
+			r.Route("/assistant/briefing", func(r chi.Router) {
+				r.Get("/today", briefingHandler.GetToday)
+				r.Post("/refresh", briefingHandler.Refresh)
 			})
 		})
 
@@ -1138,6 +1205,7 @@ func Run() {
 			r.Use(rateLimiter.LimitAuth(120, time.Minute))
 			r.Use(dochttp.RequireExtensionToken(dochttp.NewMCPBrowsingVerifier(mcpTokenSvc)))
 			r.Post("/browsing/match", browsingHandler.Match)
+			r.Post("/browsing/capture", browsingHandler.Capture)
 		})
 
 		// Agent Runtime
@@ -1593,4 +1661,24 @@ func (a *docRepoSummaryAdapter) ListDocumentSummaries(ctx context.Context, works
 		out[i] = commitmentPkg.DocSummary{ID: d.ID, Title: d.Title}
 	}
 	return out, nil
+}
+
+type actionsModelProviderAdapter struct {
+	provider aiProviders.ModelProvider
+}
+
+func (a *actionsModelProviderAdapter) GenerateText(ctx context.Context, systemPrompt, userPrompt string) (string, error) {
+	if a.provider == nil {
+		return "", fmt.Errorf("no model provider")
+	}
+	resp, err := a.provider.Generate(ctx, aiProviders.GenerateRequest{
+		SystemPrompt: systemPrompt,
+		UserPrompt:   userPrompt,
+		MaxTokens:    800,
+		Temperature:  0.3,
+	})
+	if err != nil {
+		return "", err
+	}
+	return resp.Content, nil
 }

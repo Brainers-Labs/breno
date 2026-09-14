@@ -11,6 +11,10 @@ var supportedExtensions = map[string]bool{
 	".docx": true,
 	".txt":  true,
 	".md":   true,
+	".png":  true,
+	".jpg":  true,
+	".jpeg": true,
+	".webp": true,
 }
 
 type ExtensionValidator struct{}
@@ -25,7 +29,7 @@ func (v *ExtensionValidator) Validate(filename string) error {
 		return fmt.Errorf("filename has no extension")
 	}
 	if !supportedExtensions[ext] {
-		return fmt.Errorf("unsupported file extension: %s — accepted: .pdf, .docx, .txt, .md", ext)
+		return fmt.Errorf("unsupported file extension: %s — accepted: .pdf, .docx, .txt, .md, .png, .jpg, .jpeg, .webp", ext)
 	}
 	return nil
 }

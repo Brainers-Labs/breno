@@ -36,6 +36,7 @@ type Commitment struct {
 	Status        string     `json:"status"`
 	CreatedAt     time.Time  `json:"createdAt"`
 	ArtifactID    *string    `json:"artifactID,omitempty"`
+	ArtifactTitle *string    `json:"artifactTitle,omitempty"`
 }
 
 type commitmentValue struct {
@@ -47,13 +48,15 @@ type commitmentValue struct {
 	Status        string     `json:"status"`
 	CreatedAt     time.Time  `json:"createdAt"`
 	ArtifactID    *string    `json:"artifactID,omitempty"`
+	ArtifactTitle *string    `json:"artifactTitle,omitempty"`
 }
 
 // CommitmentResult is the resurface output with artifact suggestion.
 type CommitmentResult struct {
-	Record     interface{} `json:"record"`
-	Commitment *Commitment `json:"commitment"`
-	ArtifactID *string     `json:"artifactID,omitempty"`
+	Record        interface{} `json:"record"`
+	Commitment    *Commitment `json:"commitment"`
+	ArtifactID    *string     `json:"artifactID,omitempty"`
+	ArtifactTitle *string     `json:"artifactTitle,omitempty"`
 }
 
 // LadderLevel for commitment is capped at suggest (1) per spec.

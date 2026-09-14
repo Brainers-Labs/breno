@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"company-brain/api/internal/intelligence/memory/domain"
@@ -51,11 +52,93 @@ func StoreCommitment(ctx context.Context, eng MemoryEnginePort, env domain.Envel
 	if env.Scope == "" {
 		env.Scope = "organization"
 	}
+	if env.Category == "" {
+		env.Category = domain.CategoryWhatIPromised
+	}
 	if err := eng.ObserveWithEnvelope(ctx, env.WorkspaceID, domain.LayerLongTerm, key, json.RawMessage(val), prov, env); err != nil {
 		return "", err
 	}
 	slog.Info("commitment stored", slog.String("workspace_id", env.WorkspaceID.String()), slog.String("commitment_id", id), slog.Any("due", due.Due))
 	return id, nil
+}
+
+// StoreCommitmentWithArtifact persists a commitment and associates an existing artifact/document.
+func StoreCommitmentWithArtifact(ctx context.Context, eng MemoryEnginePort, env domain.Envelope, text string, due DueFrame, prov domain.Provenance, artifactID, artifactTitle string) (string, error) {
+	if eng == nil {
+		return "", fmt.Errorf("engine required")
+	}
+	if env.WorkspaceID == uuid.Nil {
+		return "", fmt.Errorf("workspace_id required")
+	}
+	if text == "" {
+		return "", fmt.Errorf("commitment text required")
+	}
+	id := uuid.New().String()
+	key := Prefix + id
+	now := time.Now()
+	cv := commitmentValue{
+		ID:            id,
+		Text:          text,
+		Due:           due.Due,
+		Context:       due.Context,
+		SourceEventID: due.SourceEventID,
+		Status:        StatusPending,
+		CreatedAt:     now,
+	}
+	if artifactID != "" {
+		cv.ArtifactID = &artifactID
+	}
+	if artifactTitle != "" {
+		cv.ArtifactTitle = &artifactTitle
+	}
+
+	val, err := json.Marshal(cv)
+	if err != nil {
+		return "", fmt.Errorf("marshal commitment: %w", err)
+	}
+	if env.Sensitivity == "" {
+		env.Sensitivity = "internal"
+	}
+	if env.Scope == "" {
+		env.Scope = "organization"
+	}
+	if env.Category == "" {
+		env.Category = domain.CategoryWhatIPromised
+	}
+	if err := eng.ObserveWithEnvelope(ctx, env.WorkspaceID, domain.LayerLongTerm, key, json.RawMessage(val), prov, env); err != nil {
+		return "", err
+	}
+	slog.Info("commitment stored with artifact", slog.String("workspace_id", env.WorkspaceID.String()), slog.String("commitment_id", id), slog.String("artifact_id", artifactID))
+	return id, nil
+}
+
+// UpdateCommitmentStatus updates the status of a commitment (e.g. done, dismissed).
+func UpdateCommitmentStatus(ctx context.Context, eng MemoryEnginePort, rec Recaller, workspaceID uuid.UUID, commitmentID string, status string) error {
+	if eng == nil || rec == nil {
+		return fmt.Errorf("engine and recaller required")
+	}
+	cleanID := strings.TrimPrefix(commitmentID, Prefix)
+	records, err := rec.Recall(ctx, workspaceID, domain.LayerLongTerm, Prefix+cleanID)
+	if err != nil || len(records) == 0 {
+		return fmt.Errorf("commitment %s not found", commitmentID)
+	}
+	r := records[0]
+	cv, err := parseCommitmentValue(r.Value)
+	if err != nil {
+		return fmt.Errorf("parse commitment value: %w", err)
+	}
+	cv.Status = status
+	val, err := json.Marshal(cv)
+	if err != nil {
+		return fmt.Errorf("marshal updated commitment: %w", err)
+	}
+	env := domain.Envelope{
+		WorkspaceID: workspaceID,
+		Scope:       r.Scope,
+		Category:    domain.CategoryWhatIPromised,
+		Sensitivity: r.Sensitivity,
+	}
+	return eng.ObserveWithEnvelope(ctx, workspaceID, domain.LayerLongTerm, r.Key, json.RawMessage(val), domain.Provenance{Reason: "status_update"}, env)
 }
 
 // ParseDueWithEvent is helper to parse due and attach sourceEventID.

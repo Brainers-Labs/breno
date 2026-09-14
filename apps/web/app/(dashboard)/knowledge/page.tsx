@@ -18,7 +18,7 @@ interface ImportResult {
 export default function KnowledgePortabilityPage() {
   const [orgs, setOrgs] = useState<Org[]>([]);
   const [target, setTarget] = useState('');
-  const [busy, setBusy] = useState<'export' | 'import' | 'share' | null>(null);
+  const [busy, setBusy] = useState<'export' | 'export-zip' | 'import' | 'share' | null>(null);
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
   const [results, setResults] = useState<ImportResult[] | null>(null);
@@ -59,6 +59,35 @@ export default function KnowledgePortabilityPage() {
       }
     } catch {
       setErr('Export failed.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const doExportZip = async () => {
+    reset();
+    setBusy('export-zip');
+    try {
+      const res = await fetch('/api/knowledge/export/zip', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      });
+      if (res.ok) {
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `breno-markdown-${new Date().toISOString().slice(0, 10)}.zip`;
+        a.click();
+        URL.revokeObjectURL(url);
+        setMsg('Exported Markdown ZIP archive (Obsidian/Logseq ready).');
+      } else {
+        const data = await res.json().catch(() => ({}));
+        setErr(data.error?.message || 'Nothing to export.');
+      }
+    } catch {
+      setErr('Markdown ZIP export failed.');
     } finally {
       setBusy(null);
     }
@@ -156,16 +185,27 @@ export default function KnowledgePortabilityPage() {
             <div className="flex items-center gap-2 font-bold text-slate-800 dark:text-slate-200 text-sm">
               <Download size={16} /> Export
             </div>
-            <p className="text-xs text-slate-500">Download all your knowledge as a portable JSON bundle.</p>
-            <button
-              onClick={doExport}
-              disabled={busy !== null}
-              className="w-full py-2.5 bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 font-bold text-xs uppercase tracking-wider rounded-xl transition disabled:opacity-50 flex items-center justify-center gap-2"
-            >
-              {busy === 'export' ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
-              Export bundle
-            </button>
+            <p className="text-xs text-slate-500">Download all your knowledge as a portable JSON bundle or Markdown archive.</p>
+            <div className="flex flex-col gap-2 w-full">
+              <button
+                onClick={doExportZip}
+                disabled={busy !== null}
+                className="w-full py-2.5 bg-gradient-to-r from-violet via-electric to-neon text-white font-bold text-xs uppercase tracking-wider rounded-xl transition shadow-md shadow-violet/20 hover:opacity-95 disabled:opacity-50 flex items-center justify-center gap-2"
+              >
+                {busy === 'export-zip' ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+                Export Markdown (.zip)
+              </button>
+              <button
+                onClick={doExport}
+                disabled={busy !== null}
+                className="w-full py-2.5 bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 font-bold text-xs uppercase tracking-wider rounded-xl transition disabled:opacity-50 flex items-center justify-center gap-2"
+              >
+                {busy === 'export' ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+                Export JSON bundle
+              </button>
+            </div>
           </div>
+
 
           <div className={card}>
             <div className="flex items-center gap-2 font-bold text-slate-800 dark:text-slate-200 text-sm">

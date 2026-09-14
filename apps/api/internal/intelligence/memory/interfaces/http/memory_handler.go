@@ -15,11 +15,19 @@ import (
 )
 
 type MemoryHandler struct {
-	engine *application.MemoryEngine
+	engine     *application.MemoryEngine
+	classifier *application.TaxonomyClassifier
 }
 
 func NewMemoryHandler(engine *application.MemoryEngine) *MemoryHandler {
-	return &MemoryHandler{engine: engine}
+	return &MemoryHandler{
+		engine:     engine,
+		classifier: application.NewTaxonomyClassifier(nil),
+	}
+}
+
+func (h *MemoryHandler) SetClassifier(c *application.TaxonomyClassifier) {
+	h.classifier = c
 }
 
 // RegisterRoutes registers the memory engine HTTP endpoints
@@ -33,6 +41,8 @@ func (h *MemoryHandler) RegisterRoutes(r chi.Router) {
 	r.Get("/patterns", h.GetPatterns)
 	r.Get("/metrics", h.GetMetrics)
 	r.Get("/history/{id}", h.GetHistory)
+	r.Get("/taxonomy", h.GetTaxonomy)
+	r.Post("/classify", h.Classify)
 
 	r.Route("/decision", func(r chi.Router) {
 		r.Post("/", h.RecordDecision)
@@ -65,16 +75,32 @@ func (h *MemoryHandler) Remember(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req struct {
-		Layer      domain.MemoryLayer `json:"layer"`
-		Key        string             `json:"key"`
-		Value      json.RawMessage    `json:"value"`
-		Reason     string             `json:"reason"`
-		DocumentID string             `json:"document_id"`
+		Layer      domain.MemoryLayer      `json:"layer"`
+		Key        string                  `json:"key"`
+		Value      json.RawMessage         `json:"value"`
+		Reason     string                  `json:"reason"`
+		DocumentID string                  `json:"document_id"`
+		Category   domain.PersonalCategory `json:"category,omitempty"`
+		Scope      string                  `json:"scope,omitempty"`
 	}
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid request body", nil)
 		return
+	}
+
+	if req.Layer == "" {
+		req.Layer = domain.LayerLongTerm
+	}
+
+	// Auto-classify if category is missing
+	if req.Category == "" && h.classifier != nil {
+		contentToClassify := req.Key
+		if len(req.Value) > 0 {
+			contentToClassify += " " + string(req.Value)
+		}
+		res := h.classifier.Classify(r.Context(), contentToClassify)
+		req.Category = res.Category
 	}
 
 	prov := domain.Provenance{
@@ -85,13 +111,25 @@ func (h *MemoryHandler) Remember(w http.ResponseWriter, r *http.Request) {
 		Prompt:     "Observe CLI remember instruction",
 	}
 
-	err := h.engine.Observe(r.Context(), orgID, req.Layer, req.Key, req.Value, prov)
+	env := domain.Envelope{
+		WorkspaceID: orgID,
+		OwnerID:     &userID,
+		Sensitivity: "internal",
+		Scope:       req.Scope,
+		Category:    req.Category,
+	}
+
+	err := h.engine.ObserveWithEnvelope(r.Context(), orgID, req.Layer, req.Key, req.Value, prov, env)
 	if err != nil {
 		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
 		return
 	}
 
-	response.JSON(w, http.StatusOK, map[string]interface{}{"success": true, "message": "Memory recorded successfully"}, nil)
+	response.JSON(w, http.StatusOK, map[string]interface{}{
+		"success":  true,
+		"message":  "Memory recorded successfully",
+		"category": req.Category,
+	}, nil)
 }
 
 func (h *MemoryHandler) Recall(w http.ResponseWriter, r *http.Request) {
@@ -101,8 +139,9 @@ func (h *MemoryHandler) Recall(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req struct {
-		Layer domain.MemoryLayer `json:"layer"`
-		Query string             `json:"query"`
+		Layer    domain.MemoryLayer      `json:"layer"`
+		Category domain.PersonalCategory `json:"category,omitempty"`
+		Query    string                  `json:"query"`
 	}
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -110,13 +149,41 @@ func (h *MemoryHandler) Recall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	records, err := h.engine.Recall(r.Context(), orgID, req.Layer, req.Query)
+	records, err := h.engine.RecallWithCategory(r.Context(), orgID, req.Layer, req.Category, req.Query)
 	if err != nil {
 		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
 		return
 	}
 
 	response.JSON(w, http.StatusOK, records, nil)
+}
+
+func (h *MemoryHandler) GetTaxonomy(w http.ResponseWriter, r *http.Request) {
+	orgID, _, ok := h.getIdentity(w, r)
+	if !ok {
+		return
+	}
+
+	summary, err := h.engine.GetTaxonomySummary(r.Context(), orgID)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, summary, nil)
+}
+
+func (h *MemoryHandler) Classify(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Text string `json:"text"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid request body", nil)
+		return
+	}
+
+	res := h.classifier.Classify(r.Context(), req.Text)
+	response.JSON(w, http.StatusOK, res, nil)
 }
 
 func (h *MemoryHandler) Forget(w http.ResponseWriter, r *http.Request) {

@@ -169,6 +169,33 @@ func (h *MeetingHandler) UpdateActionItem(w http.ResponseWriter, r *http.Request
 	response.JSON(w, http.StatusOK, map[string]bool{"updated": true}, nil)
 }
 
+// GetMeetingPrep prepares a pre-meeting context dossier for an upcoming meeting.
+func (h *MeetingHandler) GetMeetingPrep(w http.ResponseWriter, r *http.Request) {
+	id := identity(r)
+	if id == nil {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "authenticated user required", nil)
+		return
+	}
+
+	title := r.URL.Query().Get("title")
+	if title == "" {
+		title = "Upcoming Meeting"
+	}
+	attendeesParam := r.URL.Query().Get("attendees")
+	var attendees []string
+	if attendeesParam != "" {
+		attendees = strings.Split(attendeesParam, ",")
+	}
+
+	dossier, err := h.svc.GeneratePreMeetingDossier(r.Context(), id.OrganizationID, title, attendees, nil)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, dossier, nil)
+}
+
 // filepathExt returns the lowercased extension (with dot) or ".audio".
 func filepathExt(name string) string {
 	i := strings.LastIndex(name, ".")

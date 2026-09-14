@@ -21,21 +21,16 @@ func TestE2E_CaptureStoreResurfaceWithArtifact(t *testing.T) {
 	now := time.Date(2026, 9, 11, 10, 0, 0, 0, time.UTC)
 
 	// Step 2: Detect
-	ok, due := DetectCommitment(content)
+	ok, _ := DetectCommitment(content)
 	if !ok {
 		t.Fatal("should detect commitment")
 	}
-	// Due should be tomorrow
-	expectedDue := ParseDue(content, now)
-	if expectedDue.Due == nil {
+	// Due should be tomorrow relative to test reference time
+	due := ParseDue(content, now)
+	if due.Due == nil {
 		t.Fatal("expected due tomorrow")
 	}
-	// Use parsed due
 	due.SourceEventID = "evt-123"
-	if due.Due == nil {
-		due = expectedDue
-		due.SourceEventID = "evt-123"
-	}
 
 	// Step 3: Store via ObserveWithEnvelope
 	prov := domain.Provenance{ConnectorID: "gmail", DocumentID: "doc-proposal-123"}

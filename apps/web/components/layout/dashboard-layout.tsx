@@ -17,6 +17,7 @@ import { InstallPrompt } from "../pwa/install-prompt";
 import { SplashScreen } from "../pwa/splash-screen";
 import { VerifyEmailBanner } from "./verify-email-banner";
 import { useAuth } from "@/contexts/auth-context";
+import { FloatingVoiceButton } from "../voice/floating-voice-button";
 
 export interface DashboardLayoutProps {
   title: string;
@@ -113,6 +114,9 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ title, childre
       </div>
 
       {useMobileShell && <MobileBottomNav />}
+
+      {/* Floating Voice-first interaction orb */}
+      <FloatingVoiceButton />
     </div>
   );
 };

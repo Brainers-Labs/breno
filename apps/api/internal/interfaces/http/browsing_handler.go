@@ -3,16 +3,23 @@ package http
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"sort"
 	"strings"
 
 	"company-brain/api/internal/application/platform"
+	"company-brain/api/internal/application/services"
+	"company-brain/api/internal/application/sources"
 	"company-brain/api/internal/domain/repositories"
 	domainSearch "company-brain/api/internal/domain/search"
 	"company-brain/api/internal/featureflags"
 	infraSearch "company-brain/api/internal/infrastructure/search"
+	memoryApp "company-brain/api/internal/intelligence/memory/application"
+	memoryDom "company-brain/api/internal/intelligence/memory/domain"
 	"company-brain/api/internal/shared/response"
+	"github.com/google/uuid"
 )
 
 // AugmentedBrowsingFlag gates the whole feature (PE audit items 5-6). It
@@ -91,10 +98,13 @@ func (a mcpBrowsingVerifierAdapter) VerifyToken(ctx context.Context, raw string)
 // side: the excerpt is embedded in-request and discarded, only match results
 // (document id, title, score) return.
 type BrowsingHandler struct {
-	flags      *featureflags.Service
-	embedder   domainSearch.EmbeddingProvider
-	similarity *infraSearch.PostgresSimilarityProvider
-	docRepo    repositories.DocumentRepository
+	flags        *featureflags.Service
+	embedder     domainSearch.EmbeddingProvider
+	similarity   *infraSearch.PostgresSimilarityProvider
+	docRepo      repositories.DocumentRepository
+	captureSvc   *services.CaptureService
+	ingestionSvc *services.DocumentIngestionService
+	memEngine    *memoryApp.MemoryEngine
 }
 
 func NewBrowsingHandler(
@@ -104,6 +114,141 @@ func NewBrowsingHandler(
 	docRepo repositories.DocumentRepository,
 ) *BrowsingHandler {
 	return &BrowsingHandler{flags: flags, embedder: embedder, similarity: similarity, docRepo: docRepo}
+}
+
+func (h *BrowsingHandler) SetCaptureService(svc *services.CaptureService) {
+	h.captureSvc = svc
+}
+
+func (h *BrowsingHandler) SetIngestionService(svc *services.DocumentIngestionService) {
+	h.ingestionSvc = svc
+}
+
+func (h *BrowsingHandler) SetMemoryEngine(eng *memoryApp.MemoryEngine) {
+	h.memEngine = eng
+}
+
+type BrowsingCaptureRequest struct {
+	URL     string   `json:"url"`
+	Depth   string   `json:"depth"` // "concise" | "detailed" | "full-notes"
+	Tags    []string `json:"tags,omitempty"`
+	Title   string   `json:"title,omitempty"`
+	Snippet string   `json:"snippet,omitempty"`
+}
+
+// Capture handles POST /api/v1/browsing/capture — invoked by the browser
+// extension to save either the current page or a highlighted text snippet.
+// Authenticated via RequireExtensionToken (sirmx_mcp_* token).
+func (h *BrowsingHandler) Capture(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+
+	ident, ok := browsingIdentityFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing tenant identity", nil)
+		return
+	}
+
+	var req BrowsingCaptureRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_BODY", "unable to parse request JSON", nil)
+		return
+	}
+
+	if req.URL == "" && req.Snippet == "" {
+		response.Error(w, http.StatusBadRequest, "MISSING_CONTENT", "either 'url' or 'snippet' must be provided", nil)
+		return
+	}
+
+	if req.Depth == "" {
+		req.Depth = "detailed"
+	}
+
+	// 1. Text snippet / quote capture (e.g. user selected text on page and clicked "Save selection")
+	if req.Snippet != "" && h.ingestionSvc != nil {
+		title := strings.TrimSpace(req.Title)
+		if title == "" {
+			title = "Web Snippet"
+		}
+		var content string
+		if req.URL != "" {
+			content = fmt.Sprintf("# %s\n\n> %s\n\nSource: %s\n", title, req.Snippet, req.URL)
+		} else {
+			content = fmt.Sprintf("# %s\n\n> %s\n", title, req.Snippet)
+		}
+
+		filename := fmt.Sprintf("%s.md", strings.ReplaceAll(title, "/", "-"))
+		src := sources.NewUploadSource(
+			ident.OrgID,
+			filename,
+			"text/markdown",
+			int64(len(content)),
+			strings.NewReader(content),
+		)
+
+		res, err := h.ingestionSvc.Ingest(ctx, src)
+		if err != nil {
+			response.Error(w, http.StatusInternalServerError, "INGESTION_FAILED", err.Error(), nil)
+			return
+		}
+
+		if h.memEngine != nil {
+			orgUUID, _ := uuid.Parse(ident.OrgID)
+			userUUID, _ := uuid.Parse(ident.UserID)
+			key := "snippet:" + res.ID
+			val, _ := json.Marshal(map[string]string{
+				"title":   title,
+				"snippet": req.Snippet,
+				"url":     req.URL,
+			})
+			env := memoryDom.Envelope{
+				WorkspaceID: orgUUID,
+				OwnerID:     &userUUID,
+				Scope:       "personal",
+				Category:    memoryDom.CategoryWhatIKnow,
+				Sensitivity: "internal",
+			}
+			prov := memoryDom.Provenance{
+				CreatedBy:  userUUID,
+				DocumentID: res.ID,
+				Reason:     "browser_snippet_capture",
+			}
+			_ = h.memEngine.ObserveWithEnvelope(ctx, orgUUID, memoryDom.LayerLongTerm, key, val, prov, env)
+		}
+
+		response.JSON(w, http.StatusCreated, map[string]interface{}{
+			"document_id": res.ID,
+			"job_id":      res.JobID,
+			"status":      res.Status,
+			"type":        "snippet",
+		}, nil)
+		return
+	}
+
+	// 2. Full URL page capture
+	if h.captureSvc == nil {
+		response.Error(w, http.StatusServiceUnavailable, "CAPTURE_UNAVAILABLE", "capture service not configured", nil)
+		return
+	}
+
+	doc, job, err := h.captureSvc.QueueCapture(ctx, ident.OrgID, req.URL, req.Depth, req.Tags)
+	if err != nil {
+		switch {
+		case errors.Is(err, services.ErrUploadLimitReached):
+			response.Error(w, http.StatusTooManyRequests, "PLAN_LIMIT", planLimitMessage, nil)
+		case errors.Is(err, services.ErrSpotifyUnresolved), errors.Is(err, services.ErrTranscriptionUnavailable):
+			response.Error(w, http.StatusUnprocessableEntity, "SOURCE_UNSUPPORTED", err.Error(), nil)
+		default:
+			response.Error(w, http.StatusInternalServerError, "CAPTURE_FAILED", err.Error(), nil)
+		}
+		return
+	}
+
+	response.JSON(w, http.StatusAccepted, map[string]interface{}{
+		"document_id": doc.ID,
+		"job_id":      job.ID,
+		"status":      doc.Status,
+		"type":        "url",
+	}, nil)
 }
 
 type matchResult struct {

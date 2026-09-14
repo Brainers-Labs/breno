@@ -14,6 +14,8 @@ type Repository interface {
 	DeleteRecord(ctx context.Context, orgID uuid.UUID, layer MemoryLayer, key string) error
 	ListRecords(ctx context.Context, orgID uuid.UUID, layer MemoryLayer) ([]*MemoryRecord, error)
 	ListRecordsFiltered(ctx context.Context, orgID uuid.UUID, layer MemoryLayer, allowedSensitivities []string) ([]*MemoryRecord, error)
+	ListRecordsByCategory(ctx context.Context, workspaceID uuid.UUID, category PersonalCategory, limit int) ([]*MemoryRecord, error)
+	GetTaxonomyCounts(ctx context.Context, workspaceID uuid.UUID) (map[PersonalCategory]int, error)
 	ListOrgIDs(ctx context.Context) ([]uuid.UUID, error)
 
 	// Decisions

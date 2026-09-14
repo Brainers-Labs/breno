@@ -11,7 +11,11 @@ interface Commitment {
   artifactID?: string;
 }
 
-export const CommitmentBriefing: React.FC<{ horizon?: string }> = ({ horizon = "24h" }) => {
+export interface CommitmentBriefingProps {
+  horizon?: string;
+}
+
+export function CommitmentBriefing({ horizon = "24h" }: CommitmentBriefingProps) {
   const [items, setItems] = useState<Commitment[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeActionId, setActiveActionId] = useState<string | null>(null);
@@ -70,6 +74,6 @@ export const CommitmentBriefing: React.FC<{ horizon?: string }> = ({ horizon = "
       </ul>
     </div>
   );
-};
+}
 
 export default CommitmentBriefing;

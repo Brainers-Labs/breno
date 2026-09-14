@@ -150,6 +150,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // The BFF already set the httpOnly session cookie; we only persist the
         // display profile for the client UI.
         applySession(data.data, email);
+        if (!data.data.onboarding_completed) {
+          try {
+            sessionStorage.setItem('breno_first_login_pending', '1');
+          } catch {
+            /* ignore */
+          }
+        }
         return { success: true };
       }
 
@@ -175,6 +182,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       if (res.ok && data.success && data.data?.access_token) {
         applySession(data.data, email);
+        try {
+          sessionStorage.setItem('breno_first_login_pending', '1');
+        } catch {
+          /* ignore */
+        }
         const home = accountType === 'personal' ? '/library' : '/dashboard';
         return { success: true, home };
       }

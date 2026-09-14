@@ -106,3 +106,44 @@ func TestMatch_RejectsWithoutIdentity(t *testing.T) {
 		t.Errorf("status = %d, want 401 without an identity in context", w.Code)
 	}
 }
+
+func TestBrowsingHandler_Capture_WithoutIdentity(t *testing.T) {
+	h := NewBrowsingHandler(featureflags.NewService(nil), nil, nil, nil)
+
+	req := httptest.NewRequest(http.MethodPost, "/browsing/capture", strings.NewReader(`{"url":"https://example.com"}`))
+	w := httptest.NewRecorder()
+	h.Capture(w, req)
+
+	if w.Code != http.StatusUnauthorized {
+		t.Errorf("status = %d, want 401 without an identity in context", w.Code)
+	}
+}
+
+func TestBrowsingHandler_Capture_MissingContent(t *testing.T) {
+	h := NewBrowsingHandler(featureflags.NewService(nil), nil, nil, nil)
+
+	req := httptest.NewRequest(http.MethodPost, "/browsing/capture", strings.NewReader(`{}`))
+	ctx := context.WithValue(req.Context(), browsingIdentityKey{}, BrowsingIdentity{OrgID: "org-1", UserID: "user-1"})
+	req = req.WithContext(ctx)
+	w := httptest.NewRecorder()
+	h.Capture(w, req)
+
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("status = %d, want 400 when neither url nor snippet is provided", w.Code)
+	}
+}
+
+func TestBrowsingHandler_Capture_UnconfiguredCaptureService(t *testing.T) {
+	h := NewBrowsingHandler(featureflags.NewService(nil), nil, nil, nil)
+
+	req := httptest.NewRequest(http.MethodPost, "/browsing/capture", strings.NewReader(`{"url":"https://example.com"}`))
+	ctx := context.WithValue(req.Context(), browsingIdentityKey{}, BrowsingIdentity{OrgID: "org-1", UserID: "user-1"})
+	req = req.WithContext(ctx)
+	w := httptest.NewRecorder()
+	h.Capture(w, req)
+
+	if w.Code != http.StatusServiceUnavailable {
+		t.Errorf("status = %d, want 503 when capture service is nil", w.Code)
+	}
+}
+

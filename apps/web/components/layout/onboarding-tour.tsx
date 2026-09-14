@@ -167,22 +167,53 @@ const ORG_STEPS: Step[] = [
 
 export function OnboardingTour() {
   const { user, updateUser } = useAuth();
-  // Dismissing sets user.onboarding_completed via updateUser (persisted to
-  // the stored profile immediately), but that state update lands a tick
-  // after this click — this local flag hides the modal instantly rather
-  // than waiting on the re-render.
   const [dismissedLocally, setDismissedLocally] = useState(false);
+  const [shouldShow, setShouldShow] = useState(false);
   const [step, setStep] = useState(0);
   const [placement, setPlacement] = useState<Placement | null>(null);
 
-  const shouldShow = !!user && !user.onboarding_completed && !dismissedLocally;
+  useEffect(() => {
+    if (!user || user.onboarding_completed || dismissedLocally) {
+      setShouldShow(false);
+      return;
+    }
+
+    try {
+      const alreadyCompletedLocal = localStorage.getItem('breno_onboarding_completed') === '1';
+      const alreadyShownThisSession = sessionStorage.getItem('breno_onboarding_shown') === '1';
+      const firstLoginPending = sessionStorage.getItem('breno_first_login_pending') === '1';
+
+      if (!alreadyCompletedLocal && !alreadyShownThisSession && firstLoginPending) {
+        setShouldShow(true);
+        // Mark as shown immediately so navigating to another page won't re-trigger it
+        sessionStorage.setItem('breno_onboarding_shown', '1');
+        sessionStorage.removeItem('breno_first_login_pending');
+      } else {
+        setShouldShow(false);
+      }
+    } catch {
+      setShouldShow(false);
+    }
+  }, [user, dismissedLocally]);
+
+  // Voluntary replay listener (e.g. from Settings)
+  useEffect(() => {
+    const handleReplay = () => {
+      setDismissedLocally(false);
+      setStep(0);
+      setShouldShow(true);
+    };
+    window.addEventListener('replay-onboarding', handleReplay);
+    return () => window.removeEventListener('replay-onboarding', handleReplay);
+  }, []);
+
   const steps = user?.account_type === 'personal' ? PERSONAL_STEPS : ORG_STEPS;
   const current = steps[step];
 
   // Reposition on step change, and on resize/scroll so a coachmark stays
   // glued to its target rather than pointing at empty space.
   useEffect(() => {
-    if (!shouldShow) return;
+    if (!shouldShow || !current) return;
     const reposition = () => {
       const target = current.target ? document.querySelector(current.target) : null;
       setPlacement(computePlacement(target));
@@ -203,6 +234,14 @@ export function OnboardingTour() {
 
   const finish = async () => {
     setDismissedLocally(true);
+    setShouldShow(false);
+    try {
+      localStorage.setItem('breno_onboarding_completed', '1');
+      sessionStorage.setItem('breno_onboarding_shown', '1');
+      sessionStorage.removeItem('breno_first_login_pending');
+    } catch {
+      /* ignore */
+    }
     updateUser({ onboarding_completed: true });
     try {
       await fetch('/api/profile/onboarding-complete', { method: 'POST' });

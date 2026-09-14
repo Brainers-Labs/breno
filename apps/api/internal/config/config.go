@@ -30,11 +30,12 @@ type TranscribeConfig struct {
 	ModelName string
 }
 
-// defaultTranscribeProvider prefers Gemini when a GEMINI_API_KEY is already
-// configured (as it usually is, for text generation) — no separate
-// transcription credential to obtain. Falls back to the original DashScope
-// default when it isn't, preserving existing deployments' behavior.
+// defaultTranscribeProvider prefers OpenAI when OPENAI_API_KEY is configured,
+// then Gemini when GEMINI_API_KEY is configured, and falls back to DashScope.
 func defaultTranscribeProvider() string {
+	if os.Getenv("OPENAI_API_KEY") != "" {
+		return "openai"
+	}
 	if os.Getenv("GEMINI_API_KEY") != "" {
 		return "gemini"
 	}
@@ -171,7 +172,11 @@ type BuildInfo struct {
 // LoadConfig loads environment values and returns a strongly-typed Config struct
 func LoadConfig() (*Config, error) {
 	// Load .env file if it exists
-	_ = godotenv.Load()
+	if err := godotenv.Load(); err != nil {
+		if err2 := godotenv.Load("../../.env"); err2 != nil {
+			_ = godotenv.Load("../.env")
+		}
+	}
 
 	// 1. App Configuration
 	appEnv := getEnv("APP_ENV", "development")

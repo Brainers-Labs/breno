@@ -144,32 +144,82 @@ function AppearancePane() {
   );
 }
 
+const AUTONOMY_LEVEL_KEY = 'breno-autonomy-max-level';
+
 function PreferencesPane() {
   const [depth, setDepth] = useState('detailed');
-  useEffect(() => { setDepth(localStorage.getItem(DEPTH_KEY) || 'detailed'); }, []);
+  const [maxAutonomy, setMaxAutonomy] = useState(3);
+
+  useEffect(() => {
+    setDepth(localStorage.getItem(DEPTH_KEY) || 'detailed');
+    const storedLvl = localStorage.getItem(AUTONOMY_LEVEL_KEY);
+    if (storedLvl !== null) setMaxAutonomy(parseInt(storedLvl, 10));
+  }, []);
+
   const update = (v: string) => { setDepth(v); localStorage.setItem(DEPTH_KEY, v); };
+  const updateAutonomy = (lvl: number) => {
+    setMaxAutonomy(lvl);
+    localStorage.setItem(AUTONOMY_LEVEL_KEY, lvl.toString());
+    window.dispatchEvent(new CustomEvent('autonomy-level-changed', { detail: lvl }));
+  };
 
   return (
-    <div className="space-y-3">
-      <label className="text-[10px] font-bold uppercase tracking-wider text-ink-500">Default summary depth</label>
-      <p className="text-xs text-ink-500 -mt-1.5">Used when you add new content, until you change it for that item.</p>
-      <div className="flex flex-col gap-2">
-        {[
-          { value: 'concise', label: 'Concise summary' },
-          { value: 'detailed', label: 'Detailed summary' },
-          { value: 'full-notes', label: 'Open reader' },
-        ].map(opt => (
-          <button
-            key={opt.value}
-            onClick={() => update(opt.value)}
-            className={`flex items-center justify-between px-3.5 py-2.5 rounded-lg border text-sm transition ${
-              depth === opt.value ? 'border-ink-1000 dark:border-paper-0 text-ink-1000 dark:text-paper-0 font-semibold' : 'border-ink-150 dark:border-ink-700 text-ink-500 hover:border-ink-500'
-            }`}
-          >
-            {opt.label}
-            {depth === opt.value && <span className="h-2 w-2 rounded-full bg-ink-1000 dark:bg-paper-0" />}
-          </button>
-        ))}
+    <div className="space-y-5">
+      <div className="space-y-3">
+        <label className="text-[10px] font-bold uppercase tracking-wider text-ink-500">Default summary depth</label>
+        <p className="text-xs text-ink-500 -mt-1.5">Used when you add new content, until you change it for that item.</p>
+        <div className="flex flex-col gap-2">
+          {[
+            { value: 'concise', label: 'Concise summary' },
+            { value: 'detailed', label: 'Detailed summary' },
+            { value: 'full-notes', label: 'Open reader' },
+          ].map(opt => (
+            <button
+              key={opt.value}
+              onClick={() => update(opt.value)}
+              className={`flex items-center justify-between px-3.5 py-2.5 rounded-lg border text-sm transition ${
+                depth === opt.value ? 'border-ink-1000 dark:border-paper-0 text-ink-1000 dark:text-paper-0 font-semibold' : 'border-ink-150 dark:border-ink-700 text-ink-500 hover:border-ink-500'
+              }`}
+            >
+              {opt.label}
+              {depth === opt.value && <span className="h-2 w-2 rounded-full bg-ink-1000 dark:bg-paper-0" />}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="pt-4 border-t border-ink-075 dark:border-ink-700 space-y-3">
+        <label className="text-[10px] font-bold uppercase tracking-wider text-ink-500">
+          Autonomy Ladder Ceiling (Levels 0–3)
+        </label>
+        <p className="text-xs text-ink-500 -mt-1.5">
+          Sets maximum autonomy ceiling for actions. Level 4–5 are pre-MVP blocked.
+        </p>
+        <div className="grid grid-cols-1 gap-2">
+          {[
+            { level: 0, label: "Level 0: Observe Only", desc: "Passive indexing only. No suggestions or automated drafts." },
+            { level: 1, label: "Level 1: Suggest", desc: "Proactive recommendations sent into your notification inbox." },
+            { level: 2, label: "Level 2: Prepare Drafts", desc: "AI synthesizes email, calendar, and task drafts awaiting your review." },
+            { level: 3, label: "Level 3: Controlled Execution", desc: "Full action execution enabled strictly under human confirmation." },
+          ].map(opt => (
+            <button
+              key={opt.level}
+              type="button"
+              onClick={() => updateAutonomy(opt.level)}
+              className={`flex flex-col text-left px-3.5 py-2 rounded-lg border text-sm transition ${
+                maxAutonomy === opt.level
+                  ? 'border-indigo-600 bg-indigo-50/50 dark:bg-indigo-950/30 text-ink-900 dark:text-paper-0 font-semibold'
+                  : 'border-ink-150 dark:border-ink-700 text-ink-500 hover:border-ink-400'
+              }`}
+            >
+              <div className="flex items-center justify-between w-full">
+                <span className="font-semibold text-xs text-ink-900 dark:text-paper-100">{opt.label}</span>
+                {maxAutonomy === opt.level && <span className="h-2 w-2 rounded-full bg-indigo-600" />}
+              </div>
+              <span className="text-[11px] text-ink-500 font-normal mt-0.5">{opt.desc}</span>
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   );

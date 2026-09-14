@@ -232,6 +232,9 @@ type OpenAITranscriber struct {
 // file directly via multipart/form-data.
 func (t *OpenAITranscriber) SupportsLocalFile() bool { return true }
 
+// MaxWhisperFileSize is the maximum payload size accepted by OpenAI's Whisper API (25 MB).
+const MaxWhisperFileSize = 25 * 1024 * 1024
+
 func (t *OpenAITranscriber) Transcribe(ctx context.Context, req TranscribeRequest) (TranscribeResponse, error) {
 	apiURL := t.cfg.APIBase
 	if apiURL == "" {
@@ -240,7 +243,6 @@ func (t *OpenAITranscriber) Transcribe(ctx context.Context, req TranscribeReques
 
 	var fileReader io.Reader
 	var filename string
-	var err error
 
 	if req.FilePath != "" {
 		file, err := os.Open(req.FilePath)
@@ -248,6 +250,15 @@ func (t *OpenAITranscriber) Transcribe(ctx context.Context, req TranscribeReques
 			return TranscribeResponse{}, fmt.Errorf("failed to open file %s: %w", req.FilePath, err)
 		}
 		defer file.Close()
+
+		stat, err := file.Stat()
+		if err != nil {
+			return TranscribeResponse{}, fmt.Errorf("failed to stat file %s: %w", req.FilePath, err)
+		}
+		if stat.Size() > MaxWhisperFileSize {
+			return TranscribeResponse{}, fmt.Errorf("audio file exceeds OpenAI Whisper 25MB limit (%d bytes)", stat.Size())
+		}
+
 		fileReader = file
 		filename = filepath.Base(req.FilePath)
 	} else if req.AudioURL != "" {
@@ -261,7 +272,20 @@ func (t *OpenAITranscriber) Transcribe(ctx context.Context, req TranscribeReques
 			return TranscribeResponse{}, fmt.Errorf("failed to download audio URL: %w", err)
 		}
 		defer getResp.Body.Close()
-		fileReader = getResp.Body
+
+		if getResp.ContentLength > MaxWhisperFileSize {
+			return TranscribeResponse{}, fmt.Errorf("remote audio exceeds OpenAI Whisper 25MB limit (%d bytes)", getResp.ContentLength)
+		}
+
+		audioData, err := io.ReadAll(io.LimitReader(getResp.Body, MaxWhisperFileSize+1))
+		if err != nil {
+			return TranscribeResponse{}, fmt.Errorf("failed reading audio data: %w", err)
+		}
+		if int64(len(audioData)) > MaxWhisperFileSize {
+			return TranscribeResponse{}, fmt.Errorf("remote audio exceeds OpenAI Whisper 25MB limit")
+		}
+
+		fileReader = bytes.NewReader(audioData)
 		filename = "audio.mp3"
 	} else {
 		return TranscribeResponse{}, fmt.Errorf("either FilePath or AudioURL is required for OpenAI Whisper")
@@ -280,6 +304,7 @@ func (t *OpenAITranscriber) Transcribe(ctx context.Context, req TranscribeReques
 	}
 
 	_ = writer.WriteField("model", t.cfg.ModelName)
+	_ = writer.WriteField("response_format", "verbose_json")
 	_ = writer.Close()
 
 	client := &http.Client{Timeout: 5 * time.Minute}
@@ -298,19 +323,35 @@ func (t *OpenAITranscriber) Transcribe(ctx context.Context, req TranscribeReques
 
 	if resp.StatusCode != http.StatusOK {
 		b, _ := io.ReadAll(resp.Body)
+		var errResp struct {
+			Error struct {
+				Message string `json:"message"`
+			} `json:"error"`
+		}
+		if jsonErr := json.Unmarshal(b, &errResp); jsonErr == nil && errResp.Error.Message != "" {
+			return TranscribeResponse{}, fmt.Errorf("openai whisper rejected request (status %d): %s", resp.StatusCode, errResp.Error.Message)
+		}
 		return TranscribeResponse{}, fmt.Errorf("openai whisper rejected request (status %d): %s", resp.StatusCode, string(b))
 	}
 
 	var results struct {
-		Text string `json:"text"`
+		Text     string  `json:"text"`
+		Duration float64 `json:"duration"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&results); err != nil {
 		return TranscribeResponse{}, fmt.Errorf("failed parsing transcription response: %w", err)
 	}
 
+	durationSec := int(results.Duration)
+	if durationSec <= 0 && results.Duration > 0 {
+		durationSec = 1
+	} else if durationSec <= 0 {
+		durationSec = 60 // fallback placeholder
+	}
+
 	return TranscribeResponse{
 		Text:            results.Text,
-		DurationSeconds: 120, // default placeholder duration for Whisper upload unless metadata resolved
+		DurationSeconds: durationSec,
 	}, nil
 }
 

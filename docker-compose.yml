@@ -76,7 +76,7 @@ services:
   # storage driver (STORAGE_DRIVER=s3). Production points S3_ENDPOINT at the
   # real Cloudflare R2 endpoint instead; this container never runs there.
   minio:
-    image: minio/minio:RELEASE.2025-04-08T15-41-24Z
+    image: quay.io/minio/minio:RELEASE.2025-04-08T15-41-24Z
     container_name: cb-minio
     restart: always
     mem_limit: 256m
@@ -85,8 +85,8 @@ services:
       MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:-cb_minio_admin}
       MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:-cb_minio_password}
     ports:
-      - "9000:9000" # S3 API
-      - "9001:9001" # Web console
+      - "${MINIO_PORT:-9002}:9000" # S3 API
+      - "${MINIO_CONSOLE_PORT:-9003}:9001" # Web console
     volumes:
       - minio_data:/data
     networks:
@@ -101,7 +101,7 @@ services:
   # the S3 driver expects S3_BUCKET to already exist (matching real R2/S3
   # behavior, where bucket creation is a separate, deliberate step).
   minio-init:
-    image: minio/mc:RELEASE.2025-04-08T15-39-49Z
+    image: quay.io/minio/mc:RELEASE.2025-04-08T15-39-49Z
     container_name: cb-minio-init
     depends_on:
       minio:
@@ -127,7 +127,9 @@ services:
       - .env
     environment:
       - DB_HOST=postgres
+      - DB_PORT=5432
       - REDIS_HOST=redis
+      - REDIS_PORT=6379
       - NEO4J_URI=bolt://neo4j:7687
       - GOMEMLIMIT=512MiB
     ports:
@@ -166,8 +168,10 @@ services:
       # the browser talks only to the same-origin BFF at /api/*.
       NEXT_PUBLIC_API_URL: "http://cb-backend:8080"
       NODE_OPTIONS: "--max-old-space-size=2048"
+      HOSTNAME: "0.0.0.0"
+      PORT: "3000"
     ports:
-      - "3000:3000"
+      - "${FRONTEND_PORT:-3002}:3000"
     volumes:
       - .:/app
       # Avoid mounting node_modules from host to prevent OS-level compilation conflicts
@@ -223,7 +227,7 @@ services:
       - ./infra/monitoring/grafana/datasources:/etc/grafana/provisioning/datasources:ro
       - grafana_data:/var/lib/grafana
     ports:
-      - "3001:3000"
+      - "${GRAFANA_PORT:-3003}:3000"
     networks:
       - cb-network
     depends_on:

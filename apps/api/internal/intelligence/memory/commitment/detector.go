@@ -149,6 +149,16 @@ var commitmentKeywords = []string{
 	"deliver the",
 	"ship by",
 	"i'll send",
+	"i'll share",
+	"will share",
+	"let me send",
+	"let me prepare",
+	"will prepare",
+	"will review",
+	"promise to review",
+	"i'll review",
+	"action item:",
+	"todo:",
 }
 
 var negativeKeywords = []string{

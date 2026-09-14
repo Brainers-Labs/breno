@@ -86,3 +86,16 @@ func TestPortabilityHandler_Share_RequiresTargetOrgAndDocIDs(t *testing.T) {
 		})
 	}
 }
+
+func TestPortabilityHandler_ExportZip_RequiresIdentity(t *testing.T) {
+	h := newTestPortabilityHandler()
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/portability/export/zip", nil)
+	rec := httptest.NewRecorder()
+
+	h.ExportZip(rec, req)
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("expected 401 without identity, got %d", rec.Code)
+	}
+}
+

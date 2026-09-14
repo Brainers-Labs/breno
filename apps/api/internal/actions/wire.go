@@ -11,7 +11,7 @@ import (
 )
 
 // Wire builds actions service + handler in one call to keep bootstrap thin.
-func Wire(pg *postgres.Client, wsSvc *workspace.Service, enforcer *labels.Enforcer, log *slog.Logger) (*Service, *Handler) {
+func Wire(pg *postgres.Client, wsSvc *workspace.Service, enforcer *labels.Enforcer, notifications NotificationScheduler, log *slog.Logger) (*Service, *Handler) {
 	if log == nil {
 		log = slog.Default()
 	}
@@ -28,8 +28,20 @@ func Wire(pg *postgres.Client, wsSvc *workspace.Service, enforcer *labels.Enforc
 		labelEnforcer = enforcer
 	}
 	scorer := attention.NewRuleScorer()
-	svc := NewService(repo, membership, wsReader, labelEnforcer, audit, nil, scorer, log)
-	slackExec := providers.NewSlackProvider()
-	svc.RegisterExecutor("slack", slackExec)
+	var gate WorkflowGate
+	if notifications != nil {
+		gate = NewActionNotificationGate(notifications, log)
+	}
+	svc := NewService(repo, membership, wsReader, labelEnforcer, audit, gate, scorer, log)
+
+	// Register executors for allow-listed connectors
+	svc.RegisterExecutor("slack", providers.NewSlackProvider())
+	gmailExec := providers.NewGmailProvider()
+	svc.RegisterExecutor("gmail", gmailExec)
+	svc.RegisterExecutor("email", gmailExec)
+	svc.RegisterExecutor("calendar", providers.NewGoogleCalendarProvider())
+	svc.RegisterExecutor("github", providers.NewGitHubProvider())
+	svc.RegisterExecutor("jira", providers.NewJiraProvider())
+
 	return svc, NewHandler(svc, wsSvc)
 }

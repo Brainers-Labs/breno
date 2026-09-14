@@ -17,6 +17,9 @@ func TestMIMEValidator(t *testing.T) {
 		{"markdown", "text/markdown", false},
 		{"pdf", "application/pdf", false},
 		{"docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", false},
+		{"png", "image/png", false},
+		{"jpeg", "image/jpeg", false},
+		{"webp", "image/webp", false},
 		{"json rejected", "application/json", true},
 		{"html rejected", "text/html", true},
 		{"empty rejected", "", true},
@@ -41,6 +44,9 @@ func TestMagicBytesValidation(t *testing.T) {
 	}{
 		{"PDF magic bytes", []byte{0x25, 0x50, 0x44, 0x46}, "application/pdf", false},
 		{"DOCX/ZIP magic bytes", []byte{0x50, 0x4B, 0x03, 0x04}, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", false},
+		{"PNG magic bytes", []byte{0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A}, "image/png", false},
+		{"JPEG magic bytes", []byte{0xFF, 0xD8, 0xFF, 0xE0}, "image/jpeg", false},
+		{"WEBP magic bytes", []byte{'R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'E', 'B', 'P'}, "image/webp", false},
 		{"plain text fallback", []byte{0x48, 0x65, 0x6C, 0x6C}, "text/plain", false},
 		{"too small", []byte{0x25}, "", true},
 	}

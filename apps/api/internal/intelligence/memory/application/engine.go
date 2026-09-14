@@ -76,6 +76,9 @@ func (e *MemoryEngine) ObserveWithEnvelope(ctx context.Context, orgID uuid.UUID,
 	if env.Sensitivity == "" {
 		env.Sensitivity = "internal"
 	}
+	if env.Category == "" {
+		env.Category = domain.CategoryWhatIKnow
+	}
 	if env.Permissions == nil {
 		env.Permissions = json.RawMessage(`{}`)
 	}
@@ -91,6 +94,7 @@ func (e *MemoryEngine) ObserveWithEnvelope(ctx context.Context, orgID uuid.UUID,
 		Sensitivity:    env.Sensitivity,
 		Permissions:    env.Permissions,
 		Scope:          env.Scope,
+		Category:       env.Category,
 		Layer:          layer,
 		Key:            key,
 		Value:          val,
@@ -116,20 +120,29 @@ func (e *MemoryEngine) ObserveWithEnvelope(ctx context.Context, orgID uuid.UUID,
 		rec.ExpiresAt = &ttl
 	}
 
-	err := e.repo.SaveRecord(ctx, rec)
-	if err != nil {
+	// 1. Save to primary repo (explicit envelope fields carried through)
+	if err := e.repo.SaveRecord(ctx, rec); err != nil {
 		return err
 	}
 
-	// Semantic recall index (039): non-fatal — substring recall still works.
-	if e.embedder != nil && e.db != nil {
-		if vec, embErr := e.embedder.GenerateEmbedding(ctx, string(val)); embErr == nil {
-			_, _ = e.db.Exec(ctx,
+	// 039: Async semantic embedding for long_term/organizational records (optional).
+	// Generates pgvector representation for natural-language recall (arch §3.4).
+	if e.embedder != nil && e.db != nil && (layer == domain.LayerLongTerm || layer == domain.LayerOrganizational) {
+		go func(recordID uuid.UUID, valueText string) {
+			bgCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			vec, err := e.embedder.GenerateEmbedding(bgCtx, valueText)
+			if err != nil || len(vec) == 0 {
+				return
+			}
+			vecStr := pgVectorLiteral(vec)
+			_, _ = e.db.Exec(bgCtx,
 				`UPDATE memory_records SET value_embedding = $2::vector WHERE id = $1`,
-				rec.ID, pgVectorLiteral(vec))
-		}
+				recordID, vecStr)
+		}(rec.ID, key+" "+string(val))
 	}
 
+	// 2. Publish domain event
 	e.bus.Publish(domain.MemoryDomainEvent{
 		ID:        uuid.New(),
 		OrgID:     orgID,
@@ -141,8 +154,21 @@ func (e *MemoryEngine) ObserveWithEnvelope(ctx context.Context, orgID uuid.UUID,
 	return nil
 }
 
+// Recall retrieves memories matching layer and query string.
 func (e *MemoryEngine) Recall(ctx context.Context, orgID uuid.UUID, layer domain.MemoryLayer, query string) ([]*domain.MemoryRecord, error) {
-	records, err := e.repo.ListRecords(ctx, orgID, layer)
+	return e.RecallWithCategory(ctx, orgID, layer, "", query)
+}
+
+// RecallWithCategory allows filtering memories by both layer/category and search query.
+func (e *MemoryEngine) RecallWithCategory(ctx context.Context, orgID uuid.UUID, layer domain.MemoryLayer, category domain.PersonalCategory, query string) ([]*domain.MemoryRecord, error) {
+	var records []*domain.MemoryRecord
+	var err error
+
+	if category != "" && (layer == "" || layer == domain.LayerLongTerm) {
+		records, err = e.repo.ListRecordsByCategory(ctx, orgID, category, 100)
+	} else {
+		records, err = e.repo.ListRecords(ctx, orgID, layer)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -158,7 +184,11 @@ func (e *MemoryEngine) Recall(ctx context.Context, orgID uuid.UUID, layer domain
 			continue
 		}
 
-		// Basic match (for G3 foundation phase)
+		if category != "" && rec.Category != category {
+			continue
+		}
+
+		// Match query
 		if query == "" || stringsContainsFold(rec.Key, query) || stringsContainsFold(string(rec.Value), query) {
 			// Increment usage count and update last accessed
 			rec.UsageCount++
@@ -192,6 +222,62 @@ func (e *MemoryEngine) Recall(ctx context.Context, orgID uuid.UUID, layer domain
 	}
 
 	return recalled, nil
+}
+
+type TaxonomyCategorySummary struct {
+	Category    domain.PersonalCategory `json:"category"`
+	Title       string                  `json:"title"`
+	Description string                  `json:"description"`
+	Count       int                     `json:"count"`
+	Recent      []*domain.MemoryRecord  `json:"recent"`
+}
+
+type TaxonomySummary struct {
+	WorkspaceID uuid.UUID                 `json:"workspace_id"`
+	Total       int                       `json:"total"`
+	Categories  []TaxonomyCategorySummary `json:"categories"`
+}
+
+func (e *MemoryEngine) GetTaxonomySummary(ctx context.Context, workspaceID uuid.UUID) (*TaxonomySummary, error) {
+	counts, err := e.repo.GetTaxonomyCounts(ctx, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+
+	meta := map[domain.PersonalCategory]struct{ Title, Desc string }{
+		domain.CategoryWhoIAm:        {Title: "Who I am", Desc: "Preferences, relationships, habits, interests, personal profile"},
+		domain.CategoryWhatImDoing:   {Title: "What I'm doing", Desc: "Projects, tasks, goals, active commitments"},
+		domain.CategoryWhatHappened:  {Title: "What happened", Desc: "Meetings, conversations, decisions, timeline events"},
+		domain.CategoryWhatIKnow:     {Title: "What I know", Desc: "Documents, websites, research, screenshots, captured snippets"},
+		domain.CategoryWhatIPromised: {Title: "What I promised", Desc: "Commitments, follow-ups, promises made to others"},
+		domain.CategoryWhatLearned:   {Title: "What Breno learned", Desc: "Behavioral patterns, detected habits, inferred routines"},
+		domain.CategoryWhatToDo:      {Title: "What Breno is supposed to do", Desc: "Reminders, scheduled actions, automations, pending approvals"},
+	}
+
+	var catSummaries []TaxonomyCategorySummary
+	total := 0
+	for _, cat := range domain.AllPersonalCategories {
+		count := counts[cat]
+		total += count
+		recent, _ := e.repo.ListRecordsByCategory(ctx, workspaceID, cat, 5)
+		if recent == nil {
+			recent = []*domain.MemoryRecord{}
+		}
+		info := meta[cat]
+		catSummaries = append(catSummaries, TaxonomyCategorySummary{
+			Category:    cat,
+			Title:       info.Title,
+			Description: info.Desc,
+			Count:       count,
+			Recent:      recent,
+		})
+	}
+
+	return &TaxonomySummary{
+		WorkspaceID: workspaceID,
+		Total:       total,
+		Categories:  catSummaries,
+	}, nil
 }
 
 func (e *MemoryEngine) Forget(ctx context.Context, orgID uuid.UUID, layer domain.MemoryLayer, key string) error {

@@ -2,56 +2,294 @@
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>Breno — Augmented Browsing</title>
+  <title>Breno Capture</title>
   <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      width: 300px;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      padding: 16px;
-      color: #111;
+      width: 340px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      padding: 14px;
+      color: #18181b;
+      background: #fafafa;
+      font-size: 13px;
     }
-    h1 { font-size: 14px; font-weight: 700; margin: 0 0 4px; }
-    p.sub { font-size: 11px; color: #666; margin: 0 0 14px; line-height: 1.5; }
-    label { display: block; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #666; margin-bottom: 4px; }
-    input {
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid #e4e4e7;
+    }
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 14px;
+      font-weight: 700;
+      color: #09090b;
+      letter-spacing: -0.01em;
+    }
+    .logo span {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #2563eb;
+    }
+    .tabs {
+      display: flex;
+      gap: 4px;
+    }
+    .tab-btn {
+      background: none;
+      border: none;
+      padding: 4px 8px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #71717a;
+      cursor: pointer;
+      border-radius: 6px;
+      transition: all 0.15s;
+    }
+    .tab-btn.active {
+      background: #e4e4e7;
+      color: #09090b;
+    }
+    .tab-btn:hover:not(.active) {
+      background: #f4f4f5;
+    }
+    .view { display: none; }
+    .view.active { display: block; }
+
+    /* Page Info Card */
+    .card {
+      background: #ffffff;
+      border: 1px solid #e4e4e7;
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 12px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+    }
+    .field-label {
+      display: block;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #71717a;
+      margin-bottom: 5px;
+    }
+    .page-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: #09090b;
+      margin-bottom: 4px;
+      word-break: break-word;
+      line-height: 1.35;
+    }
+    .page-url {
+      font-size: 11px;
+      color: #71717a;
+      word-break: break-all;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* Depth Selector */
+    .depth-group {
+      display: flex;
+      gap: 4px;
+      margin-bottom: 12px;
+    }
+    .depth-btn {
+      flex: 1;
+      padding: 6px 0;
+      border: 1px solid #e4e4e7;
+      background: #ffffff;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #71717a;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.15s;
+    }
+    .depth-btn.active {
+      background: #09090b;
+      color: #ffffff;
+      border-color: #09090b;
+    }
+
+    /* Inputs */
+    input[type="text"], input[type="password"], input[type="url"] {
       width: 100%;
-      box-sizing: border-box;
-      padding: 7px 9px;
-      border: 1px solid #ddd;
-      border-radius: 8px;
+      padding: 8px 10px;
+      border: 1px solid #e4e4e7;
+      border-radius: 7px;
       font-size: 12px;
+      background: #ffffff;
+      color: #09090b;
       margin-bottom: 10px;
+      outline: none;
+      transition: border-color 0.15s;
     }
-    button {
+    input:focus {
+      border-color: #09090b;
+    }
+
+    /* Buttons */
+    .btn-primary {
       width: 100%;
       padding: 9px;
       border: none;
       border-radius: 8px;
-      background: #111;
-      color: #fff;
+      background: #09090b;
+      color: #ffffff;
       font-size: 12px;
-      font-weight: 700;
+      font-weight: 600;
       cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: opacity 0.15s;
     }
-    button:disabled { opacity: 0.5; cursor: default; }
-    #status { margin-top: 10px; font-size: 11px; text-align: center; }
-    #status.ok { color: #16a34a; }
-    #status.err { color: #dc2626; }
-    a { color: #111; }
+    .btn-primary:hover { opacity: 0.9; }
+    .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .btn-secondary {
+      width: 100%;
+      padding: 8px;
+      border: 1px solid #e4e4e7;
+      border-radius: 7px;
+      background: #ffffff;
+      color: #18181b;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      margin-top: 6px;
+      transition: background 0.15s;
+    }
+    .btn-secondary:hover { background: #f4f4f5; }
+
+    .selection-box {
+      background: #f4f4f5;
+      border-left: 3px solid #2563eb;
+      padding: 8px 10px;
+      font-size: 11px;
+      color: #3f3f46;
+      border-radius: 0 6px 6px 0;
+      margin-bottom: 10px;
+      max-height: 70px;
+      overflow-y: auto;
+      font-style: italic;
+    }
+
+    /* Status Banner */
+    .status-msg {
+      margin-top: 10px;
+      padding: 8px 10px;
+      border-radius: 6px;
+      font-size: 11px;
+      line-height: 1.4;
+      text-align: center;
+      display: none;
+    }
+    .status-msg.success {
+      display: block;
+      background: #ecfdf5;
+      border: 1px solid #a7f3d0;
+      color: #065f46;
+    }
+    .status-msg.error {
+      display: block;
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      color: #991b1b;
+    }
+    .status-msg a {
+      color: inherit;
+      font-weight: 700;
+      text-decoration: underline;
+    }
+    .hint {
+      font-size: 11px;
+      color: #71717a;
+      margin-bottom: 12px;
+      line-height: 1.45;
+    }
   </style>
 </head>
 <body>
-  <h1>Augmented Browsing</h1>
-  <p class="sub">
-    Paste an MCP access token from <b>Settings &rarr; API &amp; MCP</b> in Breno, and the base URL of your
-    Breno deployment. This is a Pro/gated preview — it does nothing until your organization has it enabled.
-  </p>
-  <label for="apiBase">Breno URL</label>
-  <input id="apiBase" placeholder="https://app.breno.example.com" />
-  <label for="token">Access token</label>
-  <input id="token" type="password" placeholder="sirmx_mcp_..." />
-  <button id="save">Save</button>
-  <div id="status"></div>
+  <header>
+    <div class="logo"><span></span> Breno</div>
+    <div class="tabs">
+      <button class="tab-btn active" id="tabCapture">Capture</button>
+      <button class="tab-btn" id="tabSettings">Settings</button>
+    </div>
+  </header>
+
+  <!-- Capture View -->
+  <div id="viewCapture" class="view active">
+    <div id="notConfiguredMsg" class="card" style="display: none; text-align: center;">
+      <p style="font-weight: 600; margin-bottom: 4px;">Connection Required</p>
+      <p class="hint">Please configure your Breno URL and access token in Settings first.</p>
+      <button class="btn-primary" id="goToSettings">Go to Settings</button>
+    </div>
+
+    <div id="captureForm">
+      <div class="card">
+        <label class="field-label">Active Page</label>
+        <div class="page-title" id="pageTitle">Loading tab...</div>
+        <div class="page-url" id="pageUrl">...</div>
+      </div>
+
+      <div id="selectionCard" class="card" style="display: none;">
+        <label class="field-label">Highlighted Snippet</label>
+        <div class="selection-box" id="selectionText"></div>
+        <button class="btn-secondary" id="captureSnippetBtn">Save Highlighted Snippet</button>
+      </div>
+
+      <label class="field-label">Summary Depth</label>
+      <div class="depth-group">
+        <button class="depth-btn" data-depth="concise">Concise</button>
+        <button class="depth-btn active" data-depth="detailed">Detailed</button>
+        <button class="depth-btn" data-depth="full-notes">Full Notes</button>
+      </div>
+
+      <label class="field-label" for="tagsInput">Tags (optional)</label>
+      <input type="text" id="tagsInput" placeholder="research, ai, reading" />
+
+      <button class="btn-primary" id="capturePageBtn">
+        <span id="btnText">Capture Page</span>
+      </button>
+
+      <button class="btn-secondary" id="captureScreenshotBtn" style="margin-top: 8px;">
+        📸 Screenshot &amp; Vision OCR
+      </button>
+
+      <div id="captureStatus" class="status-msg"></div>
+    </div>
+  </div>
+
+  <!-- Settings View -->
+  <div id="viewSettings" class="view">
+    <p class="hint">
+      Connect to your Breno instance using an MCP token from <b>Settings &rarr; API &amp; MCP</b> in your Breno web app.
+    </p>
+
+    <label class="field-label" for="apiBase">Breno Server URL</label>
+    <input id="apiBase" type="url" placeholder="http://localhost:3002 or https://app.breno.io" />
+
+    <label class="field-label" for="token">MCP Access Token</label>
+    <input id="token" type="password" placeholder="sirmx_mcp_..." />
+
+    <button class="btn-primary" id="saveSettingsBtn">Save &amp; Connect</button>
+    <div id="settingsStatus" class="status-msg"></div>
+  </div>
+
   <script src="popup.js"></script>
 </body>
 </html>

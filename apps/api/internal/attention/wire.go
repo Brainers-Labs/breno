@@ -9,8 +9,10 @@ import (
 
 // Config holds wiring for the attention engine.
 type Config struct {
-	PG  *postgres.Client
-	Log *slog.Logger
+	PG            *postgres.Client
+	Log           *slog.Logger
+	Notifications ScheduledNotificationScheduler
+	WorkflowGate  WorkflowGate
 }
 
 // Wire builds the attention engine in one call to keep bootstrap thin.
@@ -24,5 +26,11 @@ func Wire(cfg Config, wsSvc *workspace.Service) *Engine {
 		membership = wsSvc
 	}
 	engine := NewEngine(scorer, membership, cfg.Log)
+	if cfg.Notifications != nil {
+		engine.SetNotificationSink(NewNotificationSinkAdapter(cfg.Notifications))
+	}
+	if cfg.WorkflowGate != nil {
+		engine.SetWorkflowGate(cfg.WorkflowGate)
+	}
 	return engine
 }

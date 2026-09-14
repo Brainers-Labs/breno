@@ -83,6 +83,32 @@ func (m *mockMemoryRepository) ListRecordsFiltered(ctx context.Context, orgID uu
 	return results, nil
 }
 
+func (m *mockMemoryRepository) ListRecordsByCategory(ctx context.Context, workspaceID uuid.UUID, category domain.PersonalCategory, limit int) ([]*domain.MemoryRecord, error) {
+	var results []*domain.MemoryRecord
+	for _, rec := range m.records {
+		if rec.WorkspaceIDOrOrg() == workspaceID && rec.Category == category {
+			results = append(results, rec)
+			if limit > 0 && len(results) >= limit {
+				break
+			}
+		}
+	}
+	return results, nil
+}
+
+func (m *mockMemoryRepository) GetTaxonomyCounts(ctx context.Context, workspaceID uuid.UUID) (map[domain.PersonalCategory]int, error) {
+	counts := make(map[domain.PersonalCategory]int)
+	for _, cat := range domain.AllPersonalCategories {
+		counts[cat] = 0
+	}
+	for _, rec := range m.records {
+		if rec.WorkspaceIDOrOrg() == workspaceID && rec.Category != "" {
+			counts[rec.Category]++
+		}
+	}
+	return counts, nil
+}
+
 func (m *mockMemoryRepository) ListOrgIDs(ctx context.Context) ([]uuid.UUID, error) {
 	var orgIDs []uuid.UUID
 	seen := map[uuid.UUID]bool{}

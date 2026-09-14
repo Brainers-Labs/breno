@@ -6,25 +6,40 @@ import Image from 'next/image';
 
 const MIN_VISIBLE_MS = 500; // avoids a jarring flash if auth resolves instantly from cache
 
+let hasBootedSession = false;
+
 /**
- * App-shell boot screen — this is Preloader.tsx's exact visual language
- * (components/chrome/Preloader.tsx, used on the marketing site) adapted to
- * gate on real auth-state resolution instead of a fixed timeout, since this
- * is what stands in for iOS's native splash screen (Safari doesn't support
- * generating one from the web manifest the way Android/Chrome does).
- * Android gets its splash from manifest.ts automatically; this component is
- * what makes the launch feel equally native on iOS, and on a cold PWA
- * launch on either platform before auth/theme state is known.
+ * App-shell boot screen — shows ONLY on true cold launch (first boot in this
+ * browser session) while auth state resolves. It does NOT appear on normal
+ * page-to-page navigation through the app.
  */
 export function SplashScreen({ ready }: { ready: boolean }) {
+  const [alreadyBooted, setAlreadyBooted] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return hasBootedSession || sessionStorage.getItem('breno_splash_seen') === '1';
+  });
   const [minTimeElapsed, setMinTimeElapsed] = useState(false);
 
   useEffect(() => {
+    if (alreadyBooted) return;
     const t = setTimeout(() => setMinTimeElapsed(true), MIN_VISIBLE_MS);
     return () => clearTimeout(t);
-  }, []);
+  }, [alreadyBooted]);
 
-  const done = ready && minTimeElapsed;
+  const done = alreadyBooted || (ready && minTimeElapsed);
+
+  useEffect(() => {
+    if (done && !alreadyBooted) {
+      hasBootedSession = true;
+      try {
+        sessionStorage.setItem('breno_splash_seen', '1');
+      } catch {
+        /* ignore */
+      }
+    }
+  }, [done, alreadyBooted]);
+
+  if (alreadyBooted) return null;
 
   return (
     <AnimatePresence>

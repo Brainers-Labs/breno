@@ -1,10 +1,13 @@
 {
   "manifest_version": 3,
-  "name": "Breno — Augmented Browsing",
-  "version": "0.1.0",
-  "description": "See when a page you're browsing relates to something already saved in your Breno library.",
-  "permissions": ["storage", "activeTab"],
+  "name": "Breno — Capture & Augmented Browsing",
+  "version": "0.2.0",
+  "description": "Capture web pages, articles, and snippets directly into your Breno library with AI summarization.",
+  "permissions": ["storage", "activeTab", "contextMenus", "scripting"],
   "host_permissions": ["https://*/*", "http://*/*"],
+  "background": {
+    "service_worker": "background.js"
+  },
   "content_scripts": [
     {
       "matches": ["https://*/*", "http://*/*"],
@@ -14,6 +17,6 @@
   ],
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Breno — Augmented Browsing"
+    "default_title": "Breno — Capture & Augmented Browsing"
   }
 }

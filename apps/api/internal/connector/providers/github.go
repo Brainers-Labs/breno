@@ -1,16 +1,19 @@
 package providers
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
 
 	"company-brain/api/internal/connector/domain"
+	"github.com/google/uuid"
 )
 
 // GitHubProvider syncs repositories, commits, issues, and pull requests from GitHub.
@@ -308,4 +311,84 @@ func (p *GitHubProvider) do(ctx context.Context, path, accept string) ([]byte, e
 		return nil, fmt.Errorf("github: %s returned %d: %.200s", path, resp.StatusCode, string(body))
 	}
 	return body, nil
+}
+
+// SupportsAction reports whether GitHub provider can perform the named action.
+func (p *GitHubProvider) SupportsAction(action string) bool {
+	return action == "github_issue_create"
+}
+
+// ExecuteAction handles GitHub write-back actions (e.g. creating issues).
+func (p *GitHubProvider) ExecuteAction(ctx context.Context, workspaceID, actorID uuid.UUID, action string, payload json.RawMessage) (json.RawMessage, error) {
+	if action != "github_issue_create" {
+		return nil, fmt.Errorf("github: unsupported action %q", action)
+	}
+	var pl struct {
+		Title  string   `json:"title"`
+		Body   string   `json:"body"`
+		Repo   string   `json:"repo,omitempty"`
+		Owner  string   `json:"owner,omitempty"`
+		Labels []string `json:"labels,omitempty"`
+	}
+	if err := json.Unmarshal(payload, &pl); err != nil {
+		return nil, fmt.Errorf("github: invalid payload: %w", err)
+	}
+	if pl.Title == "" {
+		return nil, fmt.Errorf("github: title required")
+	}
+
+	owner := p.owner
+	if pl.Owner != "" {
+		owner = pl.Owner
+	}
+	repo := p.repo
+	if pl.Repo != "" {
+		repo = pl.Repo
+	}
+
+	if p.token == "" || owner == "" || repo == "" {
+		slog.Info("github_issue_create stub", slog.String("workspace_id", workspaceID.String()), slog.String("actor_id", actorID.String()), slog.String("title", pl.Title))
+		out, _ := json.Marshal(map[string]any{
+			"ok":       true,
+			"stub":     true,
+			"issue_id": 101,
+			"html_url": fmt.Sprintf("https://github.com/%s/%s/issues/101", owner, repo),
+			"title":    pl.Title,
+			"body":     pl.Body,
+			"labels":   pl.Labels,
+		})
+		return json.RawMessage(out), nil
+	}
+
+	bodyMap := map[string]any{
+		"title": pl.Title,
+		"body":  pl.Body,
+	}
+	if len(pl.Labels) > 0 {
+		bodyMap["labels"] = pl.Labels
+	}
+	b, _ := json.Marshal(bodyMap)
+	path := fmt.Sprintf("/repos/%s/%s/issues", owner, repo)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.apiBase+path, bytes.NewReader(b))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+p.token)
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
+
+	resp, err := p.client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	respBytes, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("github: api error status %d: %s", resp.StatusCode, string(respBytes))
+	}
+	return json.RawMessage(respBytes), nil
 }

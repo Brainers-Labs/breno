@@ -1,52 +1,27 @@
-# Breno — Augmented Browsing extension
+# Breno — Capture & Augmented Browsing Extension
 
-Chrome MV3 extension for "Augmented Browsing" (PE audit items 5–6): while you
-browse, it checks whether the current page relates to anything already in
-your Breno library and shows a small dismissible banner linking to it.
+Chrome MV3 extension for **Breno Personal & Enterprise Capture**:
+1. **1-Click Web Capture**: Capture the current webpage, article, YouTube video, or podcast directly into your Breno library with custom summary depth (*Concise*, *Detailed*, or *Full-Notes*) and tags.
+2. **Snippet & Quote Capture**: Highlight text on any page and save it directly as a quoted Markdown snippet in your personal memory.
+3. **Right-Click Context Menus**:
+   - Right-click anywhere &rarr; **"Capture Page to Breno"**
+   - Highlight text, right-click &rarr; **"Save Selection to Breno Note"**
+   - Right-click any hyperlink &rarr; **"Capture Link to Breno"**
+4. **Augmented Browsing**: Passively checks if the page you are viewing relates to documents already saved in your Breno library, displaying a non-intrusive floating link banner.
 
-## Status: built, gated off by default
+## Local Install (Unpacked, for Testing)
 
-This ships the real implementation, not a stub — but the backend
-(`POST /api/v1/browsing/match`, `apps/api/internal/interfaces/http/browsing_handler.go`)
-is gated behind the `augmented_browsing` feature flag, which defaults **off**
-for every organization until a privacy policy is published. Until that flag
-is explicitly enabled for an org, every request 403s and the extension does
-nothing beyond that — this is a deliberate, tracked go/no-go, not an
-oversight.
+1. Open Chrome and navigate to `chrome://extensions`.
+2. Turn on **Developer mode** (top-right toggle).
+3. Click **Load unpacked** and select the `/Users/im_adam/Desktop/breno-core/apps/extension` directory.
+4. Click the Breno extension puzzle icon:
+   - Go to **Settings**.
+   - Enter your Breno URL (e.g. `http://localhost:3002` or production URL).
+   - Enter an MCP access token from **Settings &rarr; API & MCP** in your Breno web dashboard (`sirmx_mcp_...`).
+   - Click **Save & Connect**.
+5. Switch to the **Capture** tab on any webpage and click **Capture Page**, or right-click any page/selection to capture immediately.
 
-## Privacy
+## Auth & Security
 
-No page content is ever persisted server-side. The visible-text excerpt
-`content.js` reads is sent once, embedded in-request by the backend, and
-discarded — only match results (a document id, title, and score) return.
-The extension never reads pages on the Breno app's own origin (it compares
-`window.location.origin` against your configured Breno URL and skips
-matching there).
+Uses the long-lived `sirmx_mcp_*` token model. Requests hit `POST /api/v1/browsing/capture` authenticated via `RequireExtensionToken`. No web session cookies or account passwords are stored in the extension.
 
-## Local install (unpacked, for testing)
-
-1. `chrome://extensions` → enable Developer Mode → **Load unpacked** → select
-   this `apps/extension/` directory.
-2. Click the extension icon → paste your Breno deployment URL and an access
-   token from **Settings → API & MCP** (`/ai-access` in the app) → Save.
-3. Browse normally. If your organization has `augmented_browsing` enabled,
-   a banner appears bottom-right on pages that match something in your
-   library.
-
-## Auth
-
-Uses the same long-lived `sirmx_mcp_*` token model as connecting an external
-MCP client (Claude Desktop, an IDE) — not your Breno password. The backend
-route sits outside the normal session-JWT middleware, verified the same way
-`/api/v1/mcp/external` already is (`RequireExtensionToken`,
-`NewMCPBrowsingVerifier` in `browsing_handler.go`), reusing the existing,
-already-tested token verification rather than a second implementation.
-
-## Not done in this pass
-
-- No packaging/publishing to the Chrome Web Store — this is a local-install
-  build for now.
-- No icons declared (Chrome shows its default icon) — cosmetic, add when the
-  feature actually ships to real users.
-- Firefox/other browsers: not built, same as the roadmap's original
-  Chrome-first scoping for the extension.

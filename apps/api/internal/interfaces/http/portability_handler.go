@@ -1,9 +1,15 @@
 package http
 
 import (
+	"archive/zip"
+	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
+	"regexp"
+	"strings"
+	"time"
 
 	"company-brain/api/internal/application/portability"
 	"company-brain/api/internal/shared/response"
@@ -42,6 +48,106 @@ func (h *PortabilityHandler) Export(w http.ResponseWriter, r *http.Request) {
 	}
 	response.JSON(w, http.StatusOK, bundle, nil)
 }
+
+// ExportZip returns a portable ZIP archive containing one Markdown file per
+// document, formatted with Obsidian-compatible YAML frontmatter and citations.
+func (h *PortabilityHandler) ExportZip(w http.ResponseWriter, r *http.Request) {
+	id := identity(r)
+	if id == nil {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "authenticated user required", nil)
+		return
+	}
+	var req exportRequest
+	_ = json.NewDecoder(r.Body).Decode(&req) // body optional
+	bundle, err := h.svc.Export(r.Context(), id.OrganizationID.String(), req.DocIDs)
+	if err != nil {
+		if errors.Is(err, portability.ErrNothingToExport) {
+			response.Error(w, http.StatusNotFound, "NOTHING_TO_EXPORT", "no documents to export", nil)
+			return
+		}
+		response.Error(w, http.StatusInternalServerError, "EXPORT_FAILED", "could not export knowledge", nil)
+		return
+	}
+
+	buf := new(bytes.Buffer)
+	zw := zip.NewWriter(buf)
+
+	safeNameRe := regexp.MustCompile(`[^a-zA-Z0-9_\-\. ]+`)
+
+	for i, doc := range bundle.Documents {
+		title := strings.TrimSpace(doc.Title)
+		if title == "" {
+			title = fmt.Sprintf("document-%d", i+1)
+		}
+		cleanName := strings.TrimSpace(safeNameRe.ReplaceAllString(title, ""))
+		if len(cleanName) > 60 {
+			cleanName = cleanName[:60]
+		}
+		if cleanName == "" {
+			cleanName = fmt.Sprintf("document-%d", i+1)
+		}
+		filename := fmt.Sprintf("%s.md", cleanName)
+
+		var md strings.Builder
+		md.WriteString("---\n")
+		md.WriteString(fmt.Sprintf("title: %q\n", doc.Title))
+		if doc.SourceURL != "" {
+			md.WriteString(fmt.Sprintf("source_url: %q\n", doc.SourceURL))
+		}
+		md.WriteString(fmt.Sprintf("created_at: %q\n", doc.CreatedAt.Format(time.RFC3339)))
+		if len(doc.Entities) > 0 {
+			md.WriteString("tags:\n")
+			for _, ent := range doc.Entities {
+				md.WriteString(fmt.Sprintf("  - %q\n", ent.Name))
+			}
+		}
+		md.WriteString("---\n\n")
+		md.WriteString(fmt.Sprintf("# %s\n\n", doc.Title))
+		if doc.Summary != "" {
+			md.WriteString("## Summary\n\n")
+			md.WriteString(doc.Summary)
+			md.WriteString("\n\n")
+		}
+		if doc.Content != "" {
+			md.WriteString("## Content\n\n")
+			md.WriteString(doc.Content)
+			md.WriteString("\n\n")
+		}
+		if len(doc.Citations) > 0 {
+			md.WriteString("## Citations\n\n")
+			for _, c := range doc.Citations {
+				md.WriteString(fmt.Sprintf("- %s\n", c.Text))
+			}
+			md.WriteString("\n")
+		}
+
+		f, err := zw.Create(filename)
+		if err != nil {
+			continue
+		}
+		_, _ = f.Write([]byte(md.String()))
+	}
+
+	if mf, err := zw.Create("manifest.json"); err == nil {
+		manifestBytes, _ := json.MarshalIndent(map[string]interface{}{
+			"bundle_version": bundle.BundleVersion,
+			"exported_at":    bundle.ExportedAt,
+			"document_count": len(bundle.Documents),
+		}, "", "  ")
+		_, _ = mf.Write(manifestBytes)
+	}
+
+	if err := zw.Close(); err != nil {
+		response.Error(w, http.StatusInternalServerError, "ZIP_FAILED", "failed to compress export archive", nil)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"breno-export-%s.zip\"", time.Now().Format("2006-01-02")))
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(buf.Bytes())
+}
+
 
 // Import re-ingests a bundle into the caller's current org.
 func (h *PortabilityHandler) Import(w http.ResponseWriter, r *http.Request) {

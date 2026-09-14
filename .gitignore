@@ -122,6 +122,7 @@ apps/web/playwright-report/
 
 # Runtime document storage (uploaded files land here; not source)
 /storage/
+apps/api/storage/
 keys.md
 tools/loadladder/__pycache__/
 tools/loadladder/rung*.json

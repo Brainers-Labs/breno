@@ -147,3 +147,42 @@ func TestHandlerAuthRequired(t *testing.T) {
 		}
 	}
 }
+
+func TestHandlerDeny(t *testing.T) {
+	orgID := mustUUID()
+	actor := mustUUID()
+	ws := workspace.Workspace{ID: orgID, Type: workspace.TypeOrganization, Name: "org"}
+	members := map[string]bool{actor.String() + ":" + orgID.String(): true}
+	wsMap := map[uuid.UUID]workspace.Workspace{orgID: ws}
+	svc, _, _ := setupService(members, wsMap, false, nil, nil)
+	h := NewHandler(svc, nil)
+
+	a, err := svc.RequestAction(context.Background(), ws, actor, nil, "slack", "slack_post", json.RawMessage(`{"text":"hello"}`))
+	if err != nil {
+		t.Fatalf("request failed: %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/actions/"+a.ID.String()+"/deny", nil)
+	rc := &types.RequestContext{Identity: &types.Identity{UserID: actor, OrganizationID: orgID}}
+	ctx := types.ToContext(req.Context(), rc)
+	rctx := chi.NewRouteContext()
+	rctx.URLParams.Add("id", a.ID.String())
+	ctx = context.WithValue(ctx, chi.RouteCtxKey, rctx)
+	req = req.WithContext(ctx)
+	w := httptest.NewRecorder()
+	h.Deny(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("deny got %d %s", w.Code, w.Body.String())
+	}
+
+	var resp struct {
+		Success bool   `json:"success"`
+		Data    Action `json:"data"`
+	}
+	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if resp.Data.Status != StatusDenied {
+		t.Fatalf("expected StatusDenied, got %v", resp.Data.Status)
+	}
+}

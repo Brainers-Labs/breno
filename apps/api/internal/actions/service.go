@@ -47,6 +47,7 @@ type Service struct {
 	audit         AuditWriter
 	workflowGate  WorkflowGate
 	scorer        attention.Scorer
+	draftSvc      *DraftService
 	executors     map[string]ActionExecutor
 	log           *slog.Logger
 }
@@ -66,10 +67,14 @@ func NewService(repo Repository, membership MembershipChecker, wsReader Workspac
 		audit:         audit,
 		workflowGate:  gate,
 		scorer:        scorer,
+		draftSvc:      NewDraftService(nil),
 		executors:     make(map[string]ActionExecutor),
 		log:           log,
 	}
 }
+
+func (s *Service) SetWorkflowGate(g WorkflowGate) { s.workflowGate = g }
+func (s *Service) SetDraftService(d *DraftService) { s.draftSvc = d }
 
 func (s *Service) RegisterExecutor(connectorKey string, ex ActionExecutor) {
 	s.executors[connectorKey] = ex
@@ -80,15 +85,50 @@ func (s *Service) executorFor(key string) (ActionExecutor, bool) {
 	return ex, ok
 }
 
-// RequestAction creates a pending action gated by tool boundary + ladder 0-3.
-func (s *Service) RequestAction(ctx context.Context, ws workspace.Workspace, actorID uuid.UUID, roleIDs []uuid.UUID, connectorKey, actionName string, payload json.RawMessage) (*Action, error) {
+// PrepareAction generates a Level 2 drafted action via LLM synthesis, storing it as requires_approval.
+func (s *Service) PrepareAction(ctx context.Context, ws workspace.Workspace, actorID uuid.UUID, roleIDs []uuid.UUID, connectorKey, actionName, prompt, contextContent string) (*Action, error) {
 	if err := s.validateRequest(ws, actorID, connectorKey, actionName); err != nil {
 		return nil, err
 	}
 	if err := s.enforceRequestBoundary(ctx, ws, actorID, connectorKey, actionName); err != nil {
 		return nil, err
 	}
-	level, err := s.decideLevel(ctx, ws, actorID, payload)
+
+	var payload json.RawMessage
+	var err error
+	if s.draftSvc != nil {
+		payload, err = s.draftSvc.GenerateDraft(ctx, connectorKey, actionName, prompt, contextContent)
+	} else {
+		payload, err = fallbackDraft(connectorKey, actionName, prompt, contextContent)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("prepare draft failed: %w", err)
+	}
+
+	a := s.buildAction(ws, actorID, connectorKey, actionName, payload, 2)
+	if err := s.repo.Create(ctx, a); err != nil {
+		return nil, err
+	}
+	s.log.Info("action prepared (level 2 draft)", slog.String("action_id", a.ID.String()), slog.String("workspace_id", ws.ID.String()), slog.String("actor_id", actorID.String()))
+	s.auditWrite(ctx, ws.ID, actorID, "action.prepared", a.ID.String(), "success")
+	s.maybeSuspend(ctx, ws, actorID, a, 2, payload)
+	return a, nil
+}
+
+// RequestAction creates a pending action gated by tool boundary + ladder 0-3.
+func (s *Service) RequestAction(ctx context.Context, ws workspace.Workspace, actorID uuid.UUID, roleIDs []uuid.UUID, connectorKey, actionName string, payload json.RawMessage) (*Action, error) {
+	return s.RequestActionWithPrefs(ctx, ws, actorID, roleIDs, connectorKey, actionName, payload, nil)
+}
+
+// RequestActionWithPrefs creates an action applying user preference ladder overrides (e.g. max_level).
+func (s *Service) RequestActionWithPrefs(ctx context.Context, ws workspace.Workspace, actorID uuid.UUID, roleIDs []uuid.UUID, connectorKey, actionName string, payload json.RawMessage, prefs map[string]int) (*Action, error) {
+	if err := s.validateRequest(ws, actorID, connectorKey, actionName); err != nil {
+		return nil, err
+	}
+	if err := s.enforceRequestBoundary(ctx, ws, actorID, connectorKey, actionName); err != nil {
+		return nil, err
+	}
+	level, err := s.decideLevelWithPrefs(ctx, ws, actorID, payload, prefs)
 	if err != nil {
 		return nil, err
 	}
@@ -133,7 +173,7 @@ func (s *Service) enforceRequestBoundary(ctx context.Context, ws workspace.Works
 func (s *Service) buildAction(ws workspace.Workspace, actorID uuid.UUID, connectorKey, actionName string, payload json.RawMessage, level int) *Action {
 	now := time.Now()
 	status := StatusPending
-	if level < 2 {
+	if level >= 2 {
 		status = StatusRequiresApproval
 	}
 	return &Action{
@@ -187,6 +227,35 @@ func (s *Service) ConfirmAction(ctx context.Context, actionID, actorID uuid.UUID
 	a.ApprovedAt = &now
 	s.log.Info("action approved", slog.String("action_id", actionID.String()), slog.String("workspace_id", a.WorkspaceID.String()), slog.String("actor_id", actorID.String()))
 	s.auditWrite(ctx, a.WorkspaceID, actorID, "action.approved", actionID.String(), "success")
+	return a, nil
+}
+
+// DenyAction transitions pending/requires_approval → denied, checks same actor + still member.
+func (s *Service) DenyAction(ctx context.Context, actionID, actorID uuid.UUID) (*Action, error) {
+	if actionID == uuid.Nil || actorID == uuid.Nil {
+		return nil, fmt.Errorf("action_id and actor_id required")
+	}
+	a, err := s.repo.Get(ctx, actionID)
+	if err != nil {
+		return nil, err
+	}
+	if a.ActorID != actorID {
+		s.auditWrite(ctx, a.WorkspaceID, actorID, "action.denied", actionID.String(), "denied")
+		return nil, ErrNotOwner
+	}
+	if a.Status != StatusPending && a.Status != StatusRequiresApproval {
+		return nil, ErrAlreadyDecided
+	}
+	if err := s.checkMembership(ctx, actorID, a.WorkspaceID); err != nil {
+		s.auditWrite(ctx, a.WorkspaceID, actorID, "action.denied", actionID.String(), "denied")
+		return nil, err
+	}
+	if err := s.repo.UpdateStatus(ctx, actionID, StatusDenied, nil); err != nil {
+		return nil, err
+	}
+	a.Status = StatusDenied
+	s.log.Info("action denied", slog.String("action_id", actionID.String()), slog.String("workspace_id", a.WorkspaceID.String()), slog.String("actor_id", actorID.String()))
+	s.auditWrite(ctx, a.WorkspaceID, actorID, "action.denied", actionID.String(), "success")
 	return a, nil
 }
 
@@ -275,6 +344,10 @@ func (s *Service) ListByWorkspace(ctx context.Context, workspaceID uuid.UUID) ([
 }
 
 func (s *Service) decideLevel(ctx context.Context, ws workspace.Workspace, actorID uuid.UUID, payload json.RawMessage) (int, error) {
+	return s.decideLevelWithPrefs(ctx, ws, actorID, payload, nil)
+}
+
+func (s *Service) decideLevelWithPrefs(ctx context.Context, ws workspace.Workspace, actorID uuid.UUID, payload json.RawMessage, prefs map[string]int) (int, error) {
 	if len(payload) == 0 {
 		return 1, nil
 	}
@@ -283,7 +356,7 @@ func (s *Service) decideLevel(ctx context.Context, ws workspace.Workspace, actor
 	if err != nil {
 		return 1, nil
 	}
-	decision := attention.Decide(score, ws.Type, nil)
+	decision := attention.Decide(score, ws.Type, prefs)
 	if decision.Level > attention.LevelAskApproval {
 		return 0, ErrUnsupportedLevel
 	}

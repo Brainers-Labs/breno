@@ -26,12 +26,22 @@ func RunMigrations(client *Client, log *slog.Logger) error {
 	}
 
 	// 2. Identify migration SQL files directory path (support container /app and local dev routes)
-	dirPath := "/app/migrations/postgres"
-	if _, err := os.Stat(dirPath); os.IsNotExist(err) {
-		dirPath = "migrations/postgres" // fallback for host environment dev scripts
-		if _, err := os.Stat(dirPath); os.IsNotExist(err) {
-			dirPath = "../../../migrations/postgres" // secondary fallback for relative tests
+	candidatePaths := []string{
+		"/app/migrations/postgres",
+		"migrations/postgres",
+		"../../migrations/postgres",
+		"../migrations/postgres",
+		"../../../migrations/postgres",
+	}
+	dirPath := ""
+	for _, p := range candidatePaths {
+		if fi, err := os.Stat(p); err == nil && fi.IsDir() {
+			dirPath = p
+			break
 		}
+	}
+	if dirPath == "" {
+		dirPath = "../../migrations/postgres"
 	}
 
 	files, err := os.ReadDir(dirPath)

@@ -2,19 +2,19 @@
 
 import React, { useState } from "react";
 
-interface Props {
+export interface ConfirmExecuteProps {
   workspaceId?: string;
   connectorKey?: string;
   actionName?: string;
   payload?: Record<string, unknown>;
 }
 
-export const ConfirmExecute: React.FC<Props> = ({
+export function ConfirmExecute({
   workspaceId,
   connectorKey = "slack",
   actionName = "slack_post",
   payload = { text: "Proposal ready", channel: "#general", sensitivity: "internal" },
-}) => {
+}: ConfirmExecuteProps) {
   const [status, setStatus] = useState<"idle" | "requested" | "approved" | "executed" | "error">("idle");
   const [actionId, setActionId] = useState<string>("");
 
@@ -85,6 +85,6 @@ export const ConfirmExecute: React.FC<Props> = ({
       {status === "error" && <p className="text-xs text-rose-600">Denied — check workspace tool allow-list or sensitivity grant.</p>}
     </div>
   );
-};
+}
 
 export default ConfirmExecute;

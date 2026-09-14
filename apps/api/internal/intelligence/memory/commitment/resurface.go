@@ -33,6 +33,10 @@ type DocumentSummaryLister interface {
 	ListDocumentSummaries(ctx context.Context, workspaceID uuid.UUID) ([]DocSummary, error)
 }
 
+type EnrichedArtifactFinder interface {
+	FindArtifactWithTitle(ctx context.Context, workspaceID uuid.UUID, text string) (id, title string, ok bool)
+}
+
 // DocArtifactFinder resolves matching documents by keyword from a DocumentSummaryLister.
 type DocArtifactFinder struct {
 	lister DocumentSummaryLister
@@ -43,17 +47,22 @@ func NewDocArtifactFinder(lister DocumentSummaryLister) *DocArtifactFinder {
 }
 
 func (f *DocArtifactFinder) FindArtifact(ctx context.Context, workspaceID uuid.UUID, text string) (string, bool) {
+	id, _, ok := f.FindArtifactWithTitle(ctx, workspaceID, text)
+	return id, ok
+}
+
+func (f *DocArtifactFinder) FindArtifactWithTitle(ctx context.Context, workspaceID uuid.UUID, text string) (string, string, bool) {
 	if f == nil || f.lister == nil {
-		return "", false
+		return "", "", false
 	}
 	docs, err := f.lister.ListDocumentSummaries(ctx, workspaceID)
 	if err != nil || len(docs) == 0 {
-		return "", false
+		return "", "", false
 	}
 	lowerText := strings.ToLower(text)
 	for _, doc := range docs {
 		if doc.Title != "" && strings.Contains(lowerText, strings.ToLower(doc.Title)) {
-			return doc.ID, true
+			return doc.ID, doc.Title, true
 		}
 	}
 	nouns := []string{"proposal", "contract", "roadmap", "spec", "plan", "report", "presentation", "deck", "notes"}
@@ -61,12 +70,12 @@ func (f *DocArtifactFinder) FindArtifact(ctx context.Context, workspaceID uuid.U
 		if strings.Contains(lowerText, noun) {
 			for _, doc := range docs {
 				if strings.Contains(strings.ToLower(doc.Title), noun) {
-					return doc.ID, true
+					return doc.ID, doc.Title, true
 				}
 			}
 		}
 	}
-	return "", false
+	return "", "", false
 }
 
 // ListDueCommitments returns pending commitments due within horizon (default 24h).
@@ -147,7 +156,7 @@ func parseCommitmentValue(raw json.RawMessage) (commitmentValue, error) {
 }
 
 // ResurfaceWithArtifact enriches due commitments with artifactID if finder matches.
-// Returns Commitment structs with ArtifactID filled when available.
+// Returns Commitment structs with ArtifactID and ArtifactTitle filled when available.
 func ResurfaceWithArtifact(ctx context.Context, rec Recaller, workspaceID, actorID uuid.UUID, asOf time.Time, horizon time.Duration, finder ArtifactFinder) ([]*Commitment, error) {
 	records, err := ListDueWithHorizon(ctx, rec, workspaceID, actorID, asOf, horizon, finder)
 	if err != nil {
@@ -170,9 +179,16 @@ func ResurfaceWithArtifact(ctx context.Context, rec Recaller, workspaceID, actor
 			Sensitivity:   r.Sensitivity,
 			Status:        cv.Status,
 			CreatedAt:     cv.CreatedAt,
+			ArtifactID:    cv.ArtifactID,
+			ArtifactTitle: cv.ArtifactTitle,
 		}
 		if finder != nil {
-			if art, ok := finder.FindArtifact(ctx, workspaceID, cv.Text); ok {
+			if ef, ok := finder.(EnrichedArtifactFinder); ok {
+				if artID, title, matched := ef.FindArtifactWithTitle(ctx, workspaceID, cv.Text); matched {
+					c.ArtifactID = &artID
+					c.ArtifactTitle = &title
+				}
+			} else if art, ok := finder.FindArtifact(ctx, workspaceID, cv.Text); ok {
 				c.ArtifactID = &art
 			}
 		}

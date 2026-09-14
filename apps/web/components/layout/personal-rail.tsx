@@ -19,6 +19,7 @@ import {
   Sparkles,
   User,
   Video,
+  Zap,
 } from "lucide-react";
 
 export interface PersonalRailProps {
@@ -35,6 +36,7 @@ interface Conversation {
 const TOP_ITEMS = [
   { label: "Library", href: "/library", icon: LayoutGrid, tour: "library" },
   { label: "AI Assistant", href: "/assistant", icon: Sparkles, tour: "assistant" },
+  { label: "Actions", href: "/actions", icon: Zap, tour: "actions" },
   { label: "Meetings", href: "/meetings", icon: Video, tour: "meetings" },
   { label: "Agents", href: "/agents", icon: Bot, tour: "agents" },
   { label: "Knowledge Map", href: "/graph", icon: Network, tour: "graph" },

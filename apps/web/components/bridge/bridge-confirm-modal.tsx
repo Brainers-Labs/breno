@@ -2,19 +2,19 @@
 
 import React, { useState } from "react";
 
-interface Props {
+export interface BridgeConfirmModalProps {
   content?: string;
   sourceWorkspaceId?: string;
   targetWorkspaceId?: string;
   onClose?: () => void;
 }
 
-export const BridgeConfirmModal: React.FC<Props> = ({
+export function BridgeConfirmModal({
   content = "Discussing Acme deal and deliverables tomorrow",
   sourceWorkspaceId,
   targetWorkspaceId,
   onClose,
-}) => {
+}: BridgeConfirmModalProps) {
   const [status, setStatus] = useState<"idle" | "detecting" | "propose" | "requesting" | "awaiting" | "done">("idle");
   const [message, setMessage] = useState<string>("");
   const [bridgeId, setBridgeId] = useState<string>("");
@@ -117,6 +117,6 @@ export const BridgeConfirmModal: React.FC<Props> = ({
       {status === "done" && <p className="text-xs text-emerald-700">Bridged — org context retrieved with audit trail.</p>}
     </div>
   );
-};
+}
 
 export default BridgeConfirmModal;

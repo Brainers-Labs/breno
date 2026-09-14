@@ -398,15 +398,77 @@ func TestExecuteActionSensitivityDenied(t *testing.T) {
 	}
 }
 
-func TestExecuteActionUnsupportedLevel(t *testing.T) {
+func TestDenyAction(t *testing.T) {
+	orgID := mustUUID()
+	actor := mustUUID()
+	other := mustUUID()
+	ws := workspace.Workspace{ID: orgID, Type: workspace.TypeOrganization, Name: "org"}
+	members := map[string]bool{
+		actor.String() + ":" + orgID.String(): true,
+		other.String() + ":" + orgID.String(): true,
+	}
+	wsMap := map[uuid.UUID]workspace.Workspace{orgID: ws}
+	audit := &fakeAudit{}
+	svc, _, _ := setupService(members, wsMap, false, audit, nil)
+
+	a, err := svc.RequestAction(context.Background(), ws, actor, nil, "slack", "slack_post", json.RawMessage(`{"text":"Action to deny"}`))
+	if err != nil {
+		t.Fatalf("request failed: %v", err)
+	}
+
+	// Other actor cannot deny
+	_, err = svc.DenyAction(context.Background(), a.ID, other)
+	if err != ErrNotOwner {
+		t.Fatalf("expected ErrNotOwner, got %v", err)
+	}
+
+	// Legitimate owner denies
+	denied, err := svc.DenyAction(context.Background(), a.ID, actor)
+	if err != nil {
+		t.Fatalf("deny failed: %v", err)
+	}
+	if denied.Status != StatusDenied {
+		t.Fatalf("expected StatusDenied, got %v", denied.Status)
+	}
+
+	// Already decided
+	_, err = svc.DenyAction(context.Background(), a.ID, actor)
+	if err != ErrAlreadyDecided {
+		t.Fatalf("expected ErrAlreadyDecided, got %v", err)
+	}
+}
+
+func TestRequestActionWithPrefsCap(t *testing.T) {
 	orgID := mustUUID()
 	actor := mustUUID()
 	ws := workspace.Workspace{ID: orgID, Type: workspace.TypeOrganization, Name: "org"}
 	members := map[string]bool{actor.String() + ":" + orgID.String(): true}
 	wsMap := map[uuid.UUID]workspace.Workspace{orgID: ws}
 	svc, _, _ := setupService(members, wsMap, false, nil, nil)
-	// level 4-5 blocked — scorer never emits >3, but direct repo injection of 5 should be blocked on request?
-	_ = svc
+
+	// High priority payload that would normally be level 3
+	payload := json.RawMessage(`{"text":"URGENT send proposal asap deadline tomorrow action required important"}`)
+
+	// Cap at max_level 1
+	a1, err := svc.RequestActionWithPrefs(context.Background(), ws, actor, nil, "slack", "slack_post", payload, map[string]int{"max_level": 1})
+	if err != nil {
+		t.Fatalf("request failed: %v", err)
+	}
+	if a1.LadderLevel > 1 {
+		t.Fatalf("expected ladder <= 1, got %d", a1.LadderLevel)
+	}
+	if a1.Status != StatusPending {
+		t.Fatalf("expected StatusPending for level <= 1, got %s", a1.Status)
+	}
+
+	// Without cap, level >= 2 -> StatusRequiresApproval
+	a2, err := svc.RequestAction(context.Background(), ws, actor, nil, "slack", "slack_post", payload)
+	if err != nil {
+		t.Fatalf("request failed: %v", err)
+	}
+	if a2.LadderLevel >= 2 && a2.Status != StatusRequiresApproval {
+		t.Fatalf("expected StatusRequiresApproval for level >= 2, got %s", a2.Status)
+	}
 }
 
 func contains(s, sub string) bool {

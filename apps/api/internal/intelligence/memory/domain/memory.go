@@ -15,6 +15,40 @@ const (
 	LayerOrganizational MemoryLayer = "organizational"
 )
 
+// PersonalCategory defines the 7 explicit cognitive memory categories (Layer 3)
+// per BRENO_VISION_AND_PRODUCT_SPLIT.md §3.2.
+type PersonalCategory string
+
+const (
+	CategoryWhoIAm        PersonalCategory = "who_i_am"
+	CategoryWhatImDoing   PersonalCategory = "what_im_doing"
+	CategoryWhatHappened  PersonalCategory = "what_happened"
+	CategoryWhatIKnow     PersonalCategory = "what_i_know"
+	CategoryWhatIPromised PersonalCategory = "what_i_promised"
+	CategoryWhatLearned   PersonalCategory = "what_breno_learned"
+	CategoryWhatToDo      PersonalCategory = "what_breno_is_supposed_to_do"
+)
+
+var AllPersonalCategories = []PersonalCategory{
+	CategoryWhoIAm,
+	CategoryWhatImDoing,
+	CategoryWhatHappened,
+	CategoryWhatIKnow,
+	CategoryWhatIPromised,
+	CategoryWhatLearned,
+	CategoryWhatToDo,
+}
+
+func ValidPersonalCategory(c string) bool {
+	switch PersonalCategory(c) {
+	case CategoryWhoIAm, CategoryWhatImDoing, CategoryWhatHappened,
+		CategoryWhatIKnow, CategoryWhatIPromised, CategoryWhatLearned, CategoryWhatToDo:
+		return true
+	default:
+		return false
+	}
+}
+
 type MemoryStatus string
 
 const (
@@ -40,31 +74,32 @@ type Provenance struct {
 }
 
 type MemoryRecord struct {
-	ID             uuid.UUID       `json:"id"`
-	OrgID          uuid.UUID       `json:"org_id"`
-	WorkspaceID    uuid.UUID       `json:"workspace_id"`
-	OwnerID        *uuid.UUID      `json:"owner_id,omitempty"`
-	Source         string          `json:"source,omitempty"`
-	Sensitivity    string          `json:"sensitivity,omitempty"`
-	Permissions    json.RawMessage `json:"permissions,omitempty"`
-	Scope          string          `json:"scope,omitempty"`
-	Layer          MemoryLayer     `json:"layer"`
-	Key            string          `json:"key"`
-	Value          json.RawMessage `json:"value"`
-	Status         MemoryStatus    `json:"status"`
-	Confidence     float64         `json:"confidence"`
-	Corroboration  int             `json:"corroboration"`
-	Freshness      float64         `json:"freshness"`
-	Authority      float64         `json:"authority"`
-	Recency        float64         `json:"recency"`
-	UsageCount     int             `json:"usage_count"`
-	ConflictScore  float64         `json:"conflict_score"`
-	DecayScore     float64         `json:"decay_score"`
-	Provenance     Provenance      `json:"provenance"`
-	ExpiresAt      *time.Time      `json:"expires_at,omitempty"`
-	LastAccessedAt time.Time       `json:"last_accessed_at"`
-	CreatedAt      time.Time       `json:"created_at"`
-	UpdatedAt      time.Time       `json:"updated_at"`
+	ID             uuid.UUID        `json:"id"`
+	OrgID          uuid.UUID        `json:"org_id"`
+	WorkspaceID    uuid.UUID        `json:"workspace_id"`
+	OwnerID        *uuid.UUID       `json:"owner_id,omitempty"`
+	Source         string           `json:"source,omitempty"`
+	Sensitivity    string           `json:"sensitivity,omitempty"`
+	Permissions    json.RawMessage  `json:"permissions,omitempty"`
+	Scope          string           `json:"scope,omitempty"`
+	Category       PersonalCategory `json:"category,omitempty"`
+	Layer          MemoryLayer      `json:"layer"`
+	Key            string           `json:"key"`
+	Value          json.RawMessage  `json:"value"`
+	Status         MemoryStatus     `json:"status"`
+	Confidence     float64          `json:"confidence"`
+	Corroboration  int              `json:"corroboration"`
+	Freshness      float64          `json:"freshness"`
+	Authority      float64          `json:"authority"`
+	Recency        float64          `json:"recency"`
+	UsageCount     int              `json:"usage_count"`
+	ConflictScore  float64          `json:"conflict_score"`
+	DecayScore     float64          `json:"decay_score"`
+	Provenance     Provenance       `json:"provenance"`
+	ExpiresAt      *time.Time       `json:"expires_at,omitempty"`
+	LastAccessedAt time.Time        `json:"last_accessed_at"`
+	CreatedAt      time.Time        `json:"created_at"`
+	UpdatedAt      time.Time        `json:"updated_at"`
 }
 
 // WorkspaceIDOrOrg returns the explicit workspace boundary (arch §3).
@@ -82,12 +117,13 @@ func (r *MemoryRecord) IsPersonalScope() bool { return r.Scope == "personal" }
 // Envelope holds the mandatory metadata per arch §3. Every write must
 // supply these explicitly; RLS is defense-in-depth, not a substitute.
 type Envelope struct {
-	WorkspaceID uuid.UUID       `json:"workspace_id"`
-	OwnerID     *uuid.UUID      `json:"owner_id,omitempty"`
-	Source      string          `json:"source,omitempty"`
-	Sensitivity string          `json:"sensitivity,omitempty"`
-	Permissions json.RawMessage `json:"permissions,omitempty"`
-	Scope       string          `json:"scope,omitempty"`
+	WorkspaceID uuid.UUID        `json:"workspace_id"`
+	OwnerID     *uuid.UUID       `json:"owner_id,omitempty"`
+	Source      string           `json:"source,omitempty"`
+	Sensitivity string           `json:"sensitivity,omitempty"`
+	Permissions json.RawMessage  `json:"permissions,omitempty"`
+	Scope       string           `json:"scope,omitempty"`
+	Category    PersonalCategory `json:"category,omitempty"`
 }
 
 // ConversationTurn maps a single turn inside ConversationMemory

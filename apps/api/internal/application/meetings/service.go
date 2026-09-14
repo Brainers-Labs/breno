@@ -15,6 +15,7 @@ import (
 	"company-brain/api/internal/ai/prompts"
 	aiProviders "company-brain/api/internal/ai/providers"
 	"company-brain/api/internal/infrastructure/database/postgres"
+	memoryDom "company-brain/api/internal/intelligence/memory/domain"
 	"github.com/google/uuid"
 )
 
@@ -45,12 +46,18 @@ type docTagger interface {
 	UpdateTags(ctx context.Context, id string, orgID string, tags []string) error
 }
 
+// memoryBridger writes meeting decisions and action items to Personal Memory taxonomy.
+type memoryBridger interface {
+	ObserveWithEnvelope(ctx context.Context, orgID uuid.UUID, layer memoryDom.MemoryLayer, key string, val json.RawMessage, prov memoryDom.Provenance, env memoryDom.Envelope) error
+}
+
 type Service struct {
 	pg          *postgres.Client
 	provider    aiProviders.ModelProvider
 	transcriber transcriber
 	ingestor    textIngestor
 	tagger      docTagger
+	memEngine   memoryBridger
 }
 
 func NewService(pg *postgres.Client, provider aiProviders.ModelProvider, ingestor textIngestor) *Service {
@@ -62,6 +69,9 @@ func (s *Service) SetTranscriber(t transcriber) { s.transcriber = t }
 
 // SetDocTagger wires the `meeting` auto-tag onto ingested transcripts (optional).
 func (s *Service) SetDocTagger(t docTagger) { s.tagger = t }
+
+// SetMemoryEngine wires the personal memory taxonomy bridge (optional).
+func (s *Service) SetMemoryEngine(eng memoryBridger) { s.memEngine = eng }
 
 type ActionItem struct {
 	ID     string `json:"id"`
@@ -170,6 +180,67 @@ func (s *Service) CreateFromTranscript(ctx context.Context, orgID, userID uuid.U
 			_ = s.tagger.UpdateTags(ctx, docID, orgID.String(), []string{"meeting"})
 		}
 	}
+
+	// Bridge into Personal Memory taxonomy (P2):
+	// 1. Decisions -> what_happened
+	// 2. Action items -> what_i_promised
+	if s.memEngine != nil {
+		for i, dec := range m.Decisions {
+			decTrimmed := strings.TrimSpace(dec)
+			if decTrimmed == "" {
+				continue
+			}
+			decVal, _ := json.Marshal(map[string]interface{}{
+				"meeting_id":    meetingID.String(),
+				"meeting_title": title,
+				"decision":      decTrimmed,
+				"created_at":    createdAt,
+			})
+			_ = s.memEngine.ObserveWithEnvelope(
+				ctx, orgID, memoryDom.LayerLongTerm,
+				fmt.Sprintf("meeting:decision:%s:%d", meetingID.String(), i),
+				json.RawMessage(decVal),
+				memoryDom.Provenance{CreatedBy: userID, Reason: "meeting_decision"},
+				memoryDom.Envelope{
+					WorkspaceID: orgID,
+					Sensitivity: "internal",
+					Scope:       "organization",
+					Category:    memoryDom.CategoryWhatHappened,
+				},
+			)
+		}
+
+		for _, item := range items {
+			aiVal, _ := json.Marshal(map[string]interface{}{
+				"id":            item.ID,
+				"text":          item.Text,
+				"owner":         item.Owner,
+				"meeting_id":    meetingID.String(),
+				"meeting_title": title,
+				"status":        "pending",
+				"created_at":    createdAt,
+			})
+			_ = s.memEngine.ObserveWithEnvelope(
+				ctx, orgID, memoryDom.LayerLongTerm,
+				fmt.Sprintf("commitment:%s", item.ID),
+				json.RawMessage(aiVal),
+				memoryDom.Provenance{CreatedBy: userID, Reason: "action_item"},
+				memoryDom.Envelope{
+					WorkspaceID: orgID,
+					Sensitivity: "internal",
+					Scope:       "personal",
+					Category:    memoryDom.CategoryWhatIPromised,
+				},
+			)
+		}
+	}
+
+	// Post-Meeting Alert into notifications inbox
+	notifMsg := fmt.Sprintf("Meeting recap ready with %d decisions recorded and %d action items.", len(m.Decisions), len(items))
+	_, _ = s.pg.Pool.Exec(ctx, `
+		INSERT INTO notifications (user_id, title, message)
+		VALUES ($1, $2, $3)`,
+		userID, "Meeting Recap: "+title, notifMsg)
 
 	return &Meeting{
 		ID:          meetingID.String(),

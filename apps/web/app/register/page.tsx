@@ -1,7 +1,19 @@
 'use client';
 
 import React, { useState } from 'react';
-import { UserPlus, Mail, Lock, AlertCircle, CheckCircle2, Loader2, Sparkles, Building2, User, ShieldCheck, Briefcase } from 'lucide-react';
+import {
+  User,
+  Building2,
+  Mail,
+  Lock,
+  Eye,
+  EyeOff,
+  AlertCircle,
+  CheckCircle2,
+  Loader2,
+  ShieldCheck,
+  ChevronDown,
+} from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { OAuthButtons } from '@/components/auth/oauth-buttons';
@@ -11,18 +23,6 @@ import { isPersonalEmail } from '@/lib/email-validator';
 
 type AccountType = 'personal' | 'organization';
 
-const INDIVIDUAL_PITCH_POINTS = [
-  { icon: Sparkles, text: 'Capture anything — notes, papers, meetings, bookmarks — into one connected brain' },
-  { icon: User, text: 'Personal and private: strictly isolated knowledge with zero external data sharing' },
-  { icon: ShieldCheck, text: 'Encrypted at rest, exportable any time, always grounded with real citations' },
-];
-
-const ORGANIZATION_PITCH_POINTS = [
-  { icon: Building2, text: 'Unified knowledge graph indexing files, chats, and apps across your company' },
-  { icon: Briefcase, text: 'Autonomous agent runtime for research, reporting, quizzes, and automated workflows' },
-  { icon: ShieldCheck, text: 'Enterprise-grade governance, multi-tenancy, granular RBAC, and full audit trails' },
-];
-
 export default function RegisterPage() {
   const [accountType, setAccountType] = useState<AccountType>('personal');
   const [name, setName] = useState('');
@@ -30,9 +30,13 @@ export default function RegisterPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [showOtherMethods, setShowOtherMethods] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(false);
+
   const router = useRouter();
   const { register } = useAuth();
 
@@ -78,7 +82,7 @@ export default function RegisterPage() {
 
       if (result.success) {
         const dest = result.home || (isOrg ? '/dashboard' : '/library');
-        setSuccess(isOrg ? 'Organization created! Redirecting to dashboard…' : 'Account created! Opening your library…');
+        setSuccess(isOrg ? 'Organization registered! Redirecting…' : 'Account created! Redirecting…');
         router.push(dest);
       } else {
         setError(result.error || 'Registration failed. Please try again.');
@@ -90,228 +94,340 @@ export default function RegisterPage() {
     }
   };
 
-  const pitchPoints = isOrg ? ORGANIZATION_PITCH_POINTS : INDIVIDUAL_PITCH_POINTS;
+  const isFormValid =
+    name.trim().length > 0 &&
+    email.trim().length > 0 &&
+    password.length >= 8 &&
+    password === confirmPassword &&
+    (!isOrg || organizationName.trim().length > 0) &&
+    !hasPersonalEmailConflict;
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-16">
-      {/* Left: Brand narrative — adaptive based on selected account type */}
-      <div className="relative z-10 hidden max-w-lg flex-1 lg:block">
-        <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-violet/80">
-          {isOrg ? 'Enterprise Intelligence Operating System' : 'The Operating System for Personal Intelligence'}
-        </span>
-        <h1 className="mt-4 font-display text-4xl font-bold leading-[1.1] tracking-tight text-white xl:text-5xl">
-          {isOrg ? 'Empower your organization with living intelligence.' : 'Your personal second brain starts here.'}
-        </h1>
-        <p className="mt-5 text-[15px] leading-relaxed text-white/60">
-          {isOrg
-            ? 'Connect your company’s scattered files, discussions, and tools into one living intelligence model that your teams can question, reason with, and act upon.'
-            : 'Capture everything you read, hear, and decide into one private knowledge network — with grounded answers, provenance, and citations back to your sources.'}
-        </p>
-        <ul className="mt-8 space-y-4">
-          {pitchPoints.map(({ icon: Icon, text }) => (
-            <li key={text} className="flex items-start gap-3">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.05] text-violet">
-                <Icon size={15} />
-              </span>
-              <span className="pt-1.5 text-sm text-white/70">{text}</span>
-            </li>
-          ))}
-        </ul>
+    <div className="flex flex-col md:flex-row min-h-screen w-full select-none overflow-x-hidden">
+      {/* ------------------------------------------------------------- */}
+      {/* 1. Left Decoration Panel (MinIO Object Store aesthetic)       */}
+      {/* ------------------------------------------------------------- */}
+      <div className="hidden md:flex flex-col relative min-h-screen flex-1 bg-[#000106] overflow-hidden">
+        {/* Pitch / Promo Container */}
+        <div className="absolute top-[160px] lg:top-[190px] left-1/2 -translate-x-1/2 w-[82%] max-w-[687px] z-20">
+          <h1 className="text-white text-[38px] lg:text-[46px] font-black leading-[48px] lg:leading-[58px] tracking-tight text-left">
+            High-Performance Intelligence Platform
+          </h1>
+          <p className="mt-7 max-w-[542px] text-white/90 text-[16px] lg:text-[18px] font-light leading-[28px] lg:leading-[32px] text-left [text-shadow:0_0_5px_rgba(0,0,0,0.8)]">
+            Breno is a cloud-native intelligence platform built to unify your organization&apos;s
+            unstructured data, documents, and enterprise workflows with verifiable citations and
+            enterprise-grade security. To learn more, visit{' '}
+            <a
+              href="https://breno.dev"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-white font-bold hover:underline"
+            >
+              www.breno.dev
+            </a>
+            .
+          </p>
+        </div>
+
+        {/* Video Background Container with edge blend gradients */}
+        <div className="absolute bottom-0 right-0 w-full min-h-[220px] overflow-hidden pointer-events-none z-10">
+          {/* Top blend gradient */}
+          <div className="absolute top-0 left-0 w-full h-[80px] bg-gradient-to-b from-[#000106] via-[#000106]/70 to-transparent z-10" />
+          {/* Left blend gradient */}
+          <div className="absolute top-0 left-0 w-[140px] h-full bg-gradient-to-r from-[#000106] via-[#000106]/70 to-transparent z-10" />
+
+          {/* MinIO particle wave video */}
+          <video
+            autoPlay
+            playsInline
+            muted
+            loop
+            disablePictureInPicture
+            className="w-full h-auto object-cover min-w-[700px] select-none pointer-events-none"
+          >
+            <source src="/static/media/videoBG.17363418b3c2246a0e27.mp4" type="video/mp4" />
+          </video>
+        </div>
       </div>
 
-      {/* Right: Glass Card */}
-      <div className="relative z-10 w-full max-w-md shrink-0">
-        <div className="rounded-3xl border border-white/10 bg-[#090b10]/90 p-8 shadow-2xl shadow-black/40 backdrop-blur-xl">
-          <div className="flex flex-col items-center justify-center text-center">
-            <Logo size={34} className="mb-4" />
-            <h2 className="text-lg font-bold tracking-tight text-white leading-tight">Create your account</h2>
-            <p className="text-xs text-white/50 mt-1">Select your account edition to get started</p>
+      {/* ------------------------------------------------------------- */}
+      {/* 2. Right Form Panel (MinIO layout on our light background)   */}
+      {/* ------------------------------------------------------------- */}
+      <div className="w-full md:w-[480px] lg:w-[520px] shrink-0 min-h-screen flex flex-col justify-between bg-[#F8FAFC] text-slate-800 shadow-2xl relative z-30">
+        {/* Top Logo Container */}
+        <div className="h-[200px] flex flex-col items-center justify-center border-b border-slate-200/80 bg-white shadow-[0_3px_10px_2px_rgba(0,0,0,0.06)] px-6">
+          <div className="flex flex-col items-center select-none">
+            <div className="flex items-center gap-2 mb-1">
+              <span className="text-[#C51B3F] text-[13px] font-black tracking-widest uppercase">
+                BRENO
+              </span>
+            </div>
+            <div className="flex items-center gap-2.5">
+              <Logo size={28} className="text-slate-900" />
+              <span className="text-[32px] lg:text-[35px] font-extrabold tracking-tight text-slate-900 uppercase font-sans">
+                ENTERPRISE SYSTEM
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 mt-2 bg-slate-900 text-white text-[9.5px] font-black tracking-widest px-2.5 py-0.5 rounded uppercase shadow-sm">
+              <ShieldCheck size={11} className="text-emerald-400" />
+              <span>REGISTRATION PORTAL</span>
+            </div>
           </div>
+        </div>
 
-          {/* Account Type Selector Toggle */}
-          <div className="mt-5 grid grid-cols-2 gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] p-1">
-            <button
-              type="button"
-              onClick={() => {
-                setAccountType('personal');
-                setError('');
-              }}
-              className={`flex items-center justify-center gap-2 rounded-lg py-2 text-xs font-semibold transition ${
-                accountType === 'personal'
-                  ? 'bg-gradient-to-r from-violet to-electric text-white shadow-md shadow-violet/20'
-                  : 'text-white/60 hover:text-white hover:bg-white/[0.04]'
-              }`}
-            >
-              <User size={14} />
-              <span>Individual</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setAccountType('organization');
-                setError('');
-              }}
-              className={`flex items-center justify-center gap-2 rounded-lg py-2 text-xs font-semibold transition ${
-                accountType === 'organization'
-                  ? 'bg-gradient-to-r from-violet to-electric text-white shadow-md shadow-violet/20'
-                  : 'text-white/60 hover:text-white hover:bg-white/[0.04]'
-              }`}
-            >
-              <Building2 size={14} />
-              <span>Organization</span>
-            </button>
-          </div>
-
-          {/* Edition description badge */}
-          <div className="mt-3 px-1 text-center">
-            <p className="text-[11px] text-white/40">
-              {isOrg
-                ? '🏢 For companies & teams • Work email required'
-                : '👤 For solo professionals & students • Free forever'}
-            </p>
-          </div>
-
-          {error && (
-            <div className="mt-4 flex items-center gap-2 p-3 rounded-lg border border-error/30 bg-error/10 text-xs text-error">
-              <AlertCircle size={14} className="shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
-
-          {hasPersonalEmailConflict && (
-            <div className="mt-4 flex items-start gap-2 p-3 rounded-lg border border-amber-500/30 bg-amber-500/10 text-xs text-amber-300">
-              <AlertCircle size={14} className="shrink-0 mt-0.5" />
-              <div>
-                <p className="font-semibold">Corporate email required</p>
-                <p className="mt-0.5 text-white/70">
-                  Organization accounts must use a business email (e.g. name@company.com). To use a personal email, switch to an <strong>Individual</strong> account above.
-                </p>
-              </div>
-            </div>
-          )}
-
-          {success && (
-            <div className="mt-4 flex items-center gap-2 p-3 rounded-lg border border-success/30 bg-success/10 text-xs text-success">
-              <CheckCircle2 size={14} className="shrink-0" />
-              <span>{success}</span>
-            </div>
-          )}
-
-          <form className="mt-4 space-y-3.5" onSubmit={handleRegister}>
-            <div className="flex flex-col gap-1">
-              <label className="text-xs font-semibold text-white/50">Full name</label>
-              <div className="relative flex items-center">
-                <UserPlus size={16} className="absolute left-4 text-white/30 pointer-events-none" />
-                <input
-                  type="text"
-                  placeholder="Jane Doe"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  required
-                  className="w-full rounded-xl border border-white/10 bg-white/[0.04] pl-11 pr-4 py-2.5 text-sm text-white placeholder:text-white/25 transition focus:outline-none focus:border-violet/50 focus:bg-white/[0.06]"
-                />
-              </div>
-            </div>
-
-            {isOrg && (
-              <div className="flex flex-col gap-1">
-                <label className="text-xs font-semibold text-white/50">Organization / Company name</label>
-                <div className="relative flex items-center">
-                  <Building2 size={16} className="absolute left-4 text-white/30 pointer-events-none" />
-                  <input
-                    type="text"
-                    placeholder="Acme Corp"
-                    value={organizationName}
-                    onChange={(e) => setOrganizationName(e.target.value)}
-                    required={isOrg}
-                    className="w-full rounded-xl border border-white/10 bg-white/[0.04] pl-11 pr-4 py-2.5 text-sm text-white placeholder:text-white/25 transition focus:outline-none focus:border-violet/50 focus:bg-white/[0.06]"
-                  />
-                </div>
-              </div>
-            )}
-
-            <div className="flex flex-col gap-1">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-semibold text-white/50">
-                  {isOrg ? 'Work email address' : 'Email address'}
-                </label>
-                {isOrg && (
-                  <span className="text-[10px] text-violet font-medium">Business email</span>
-                )}
-              </div>
-              <div className="relative flex items-center">
-                <Mail size={16} className="absolute left-4 text-white/30 pointer-events-none" />
-                <input
-                  type="email"
-                  placeholder={isOrg ? 'you@company.com' : 'you@example.com'}
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                  className={`w-full rounded-xl border bg-white/[0.04] pl-11 pr-4 py-2.5 text-sm text-white placeholder:text-white/25 transition focus:outline-none ${
-                    hasPersonalEmailConflict
-                      ? 'border-amber-500/70 focus:border-amber-500'
-                      : 'border-white/10 focus:border-violet/50 focus:bg-white/[0.06]'
+        {/* Main Form Container */}
+        <div className="pt-6 pb-4 px-6 flex-1 flex flex-col items-center">
+          <div className="w-[328px] flex-1 flex flex-col justify-between">
+            <div>
+              {/* Account Type Toggle */}
+              <div className="mb-4 grid grid-cols-2 gap-1 rounded-[4px] border border-slate-300 bg-slate-100 p-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAccountType('personal');
+                    setError('');
+                  }}
+                  className={`py-1.5 text-xs font-semibold rounded-[3px] transition ${
+                    accountType === 'personal'
+                      ? 'bg-white text-slate-900 shadow-sm border border-slate-200'
+                      : 'text-slate-600 hover:text-slate-900'
                   }`}
-                />
+                >
+                  Individual
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAccountType('organization');
+                    setError('');
+                  }}
+                  className={`py-1.5 text-xs font-semibold rounded-[3px] transition ${
+                    accountType === 'organization'
+                      ? 'bg-white text-slate-900 shadow-sm border border-slate-200'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Organization
+                </button>
               </div>
+
+              {error && (
+                <div className="mb-4 flex items-center gap-2 p-3 rounded-[4px] border border-red-200 bg-red-50 text-xs text-red-600">
+                  <AlertCircle size={15} className="shrink-0 text-red-500" />
+                  <span>{error}</span>
+                </div>
+              )}
+
+              {hasPersonalEmailConflict && (
+                <div className="mb-4 flex items-start gap-2 p-3 rounded-[4px] border border-amber-300 bg-amber-50 text-xs text-amber-800">
+                  <AlertCircle size={15} className="shrink-0 mt-0.5 text-amber-600" />
+                  <div>
+                    <p className="font-semibold">Corporate email required</p>
+                    <p className="mt-0.5 text-slate-600">
+                      Organization accounts require a corporate domain email address.
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {success && (
+                <div className="mb-4 flex items-center gap-2 p-3 rounded-[4px] border border-emerald-200 bg-emerald-50 text-xs text-emerald-700">
+                  <CheckCircle2 size={15} className="shrink-0 text-emerald-600" />
+                  <span>{success}</span>
+                </div>
+              )}
+
+              <form onSubmit={handleRegister} className="w-full space-y-3">
+                {/* Full Name field */}
+                <div>
+                  <div className="relative flex items-center">
+                    <User
+                      size={17}
+                      className="absolute left-3.5 text-[#475569] pointer-events-none"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Full name"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      disabled={loading}
+                      required
+                      className="w-full h-[42px] pl-10 pr-3.5 rounded-[4px] bg-white border border-slate-300 text-slate-900 text-[14px] placeholder:text-slate-400 focus:outline-none focus:border-[#1B779A] focus:ring-1 focus:ring-[#1B779A] transition"
+                    />
+                  </div>
+                </div>
+
+                {/* Organization Name field (if Organization account) */}
+                {isOrg && (
+                  <div>
+                    <div className="relative flex items-center">
+                      <Building2
+                        size={17}
+                        className="absolute left-3.5 text-[#475569] pointer-events-none"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Company / Organization name"
+                        value={organizationName}
+                        onChange={(e) => setOrganizationName(e.target.value)}
+                        disabled={loading}
+                        required={isOrg}
+                        className="w-full h-[42px] pl-10 pr-3.5 rounded-[4px] bg-white border border-slate-300 text-slate-900 text-[14px] placeholder:text-slate-400 focus:outline-none focus:border-[#1B779A] focus:ring-1 focus:ring-[#1B779A] transition"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* Email field */}
+                <div>
+                  <div className="relative flex items-center">
+                    <Mail
+                      size={17}
+                      className="absolute left-3.5 text-[#475569] pointer-events-none"
+                    />
+                    <input
+                      type="email"
+                      placeholder={isOrg ? 'Work email (you@company.com)' : 'Email address'}
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      disabled={loading}
+                      required
+                      className={`w-full h-[42px] pl-10 pr-3.5 rounded-[4px] bg-white border text-slate-900 text-[14px] placeholder:text-slate-400 focus:outline-none transition ${
+                        hasPersonalEmailConflict
+                          ? 'border-amber-400 focus:border-amber-500 focus:ring-1 focus:ring-amber-500'
+                          : 'border-slate-300 focus:border-[#1B779A] focus:ring-1 focus:ring-[#1B779A]'
+                      }`}
+                    />
+                  </div>
+                </div>
+
+                {/* Password field */}
+                <div>
+                  <div className="relative flex items-center">
+                    <Lock
+                      size={17}
+                      className="absolute left-3.5 text-[#475569] pointer-events-none"
+                    />
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      placeholder="Password (min 8 characters)"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      disabled={loading}
+                      required
+                      className="w-full h-[42px] pl-10 pr-10 rounded-[4px] bg-white border border-slate-300 text-slate-900 text-[14px] placeholder:text-slate-400 focus:outline-none focus:border-[#1B779A] focus:ring-1 focus:ring-[#1B779A] transition"
+                    />
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute right-3 text-slate-400 hover:text-slate-600 transition"
+                    >
+                      {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Confirm Password field */}
+                <div>
+                  <div className="relative flex items-center">
+                    <Lock
+                      size={17}
+                      className="absolute left-3.5 text-[#475569] pointer-events-none"
+                    />
+                    <input
+                      type={showConfirmPassword ? 'text' : 'password'}
+                      placeholder="Confirm password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      disabled={loading}
+                      required
+                      className="w-full h-[42px] pl-10 pr-10 rounded-[4px] bg-white border border-slate-300 text-slate-900 text-[14px] placeholder:text-slate-400 focus:outline-none focus:border-[#1B779A] focus:ring-1 focus:ring-[#1B779A] transition"
+                    />
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                      className="absolute right-3 text-slate-400 hover:text-slate-600 transition"
+                    >
+                      {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Submit Action Button */}
+                <button
+                  type="submit"
+                  disabled={!isFormValid || loading}
+                  className={`w-full h-[40px] mt-2 rounded-[4px] text-[14px] font-semibold transition flex items-center justify-center gap-2 ${
+                    isFormValid && !loading
+                      ? 'bg-[#000110] hover:bg-[#081C42] text-white shadow-sm cursor-pointer'
+                      : 'bg-[#DDE2E5] text-[#8E98A9] cursor-not-allowed'
+                  }`}
+                >
+                  {loading && <Loader2 size={15} className="animate-spin text-white" />}
+                  <span>
+                    {loading
+                      ? 'Creating account…'
+                      : isOrg
+                      ? 'Create Organization Account'
+                      : 'Create Individual Account'}
+                  </span>
+                </button>
+              </form>
+
+              {/* MinIO style "Other Registration Methods" Dropdown */}
+              {!isOrg && (
+                <div className="mt-4">
+                  <button
+                    type="button"
+                    onClick={() => setShowOtherMethods(!showOtherMethods)}
+                    className="w-full h-[42px] px-3.5 rounded-[4px] border border-slate-300 bg-white hover:bg-slate-50 flex items-center justify-between text-[13px] font-medium text-slate-700 shadow-sm transition"
+                  >
+                    <span>Other Registration Methods</span>
+                    <ChevronDown
+                      size={16}
+                      className={`text-slate-500 transition-transform duration-200 ${
+                        showOtherMethods ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+
+                  {showOtherMethods && (
+                    <div className="mt-2.5 p-3.5 rounded-[4px] border border-slate-200 bg-white shadow-sm transition">
+                      <OAuthButtons />
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <p className="mt-4 text-[13px] text-center text-slate-600">
+                Already have an account?{' '}
+                <Link href="/login" className="text-blue-600 hover:underline font-semibold transition">
+                  Sign in
+                </Link>
+              </p>
             </div>
 
-            <div className="flex flex-col gap-1">
-              <label className="text-xs font-semibold text-white/50">Password</label>
-              <div className="relative flex items-center">
-                <Lock size={16} className="absolute left-4 text-white/30 pointer-events-none" />
-                <input
-                  type="password"
-                  placeholder="At least 8 characters"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                  className="w-full rounded-xl border border-white/10 bg-white/[0.04] pl-11 pr-4 py-2.5 text-sm text-white placeholder:text-white/25 transition focus:outline-none focus:border-violet/50 focus:bg-white/[0.06]"
-                />
-              </div>
+            {/* Bottom Footer (MinIO links format) */}
+            <div className="mt-8 mb-4 pt-5 border-t border-slate-200 w-full flex items-center justify-center gap-2.5 text-[13px] text-[#2563EB] font-medium select-none">
+              <a href="#" className="hover:underline transition">
+                Documentation
+              </a>
+              <span className="text-slate-300">|</span>
+              <a href="#" className="hover:underline transition">
+                GitHub
+              </a>
+              <span className="text-slate-300">|</span>
+              <a href="#" className="hover:underline transition">
+                Support
+              </a>
+              <span className="text-slate-300">|</span>
+              <a href="#" className="hover:underline transition">
+                Download
+              </a>
             </div>
-
-            <div className="flex flex-col gap-1">
-              <label className="text-xs font-semibold text-white/50">Confirm password</label>
-              <div className="relative flex items-center">
-                <Lock size={16} className="absolute left-4 text-white/30 pointer-events-none" />
-                <input
-                  type="password"
-                  placeholder="Re-enter your password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  required
-                  className="w-full rounded-xl border border-white/10 bg-white/[0.04] pl-11 pr-4 py-2.5 text-sm text-white placeholder:text-white/25 transition focus:outline-none focus:border-violet/50 focus:bg-white/[0.06]"
-                />
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading || hasPersonalEmailConflict}
-              className="w-full mt-2 flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet to-electric px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-violet/20 transition hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {loading && <Loader2 size={15} className="animate-spin" />}
-              {loading
-                ? 'Creating account…'
-                : isOrg
-                ? 'Create Organization Account'
-                : 'Create Individual Account'}
-            </button>
-          </form>
-
-          {!isOrg && (
-            <div className="mt-4">
-              <OAuthButtons />
-            </div>
-          )}
-
-          <p className="mt-6 text-xs text-center text-white/40">
-            Already have an account?{' '}
-            <Link href="/login" className="text-white/80 hover:text-white font-semibold transition">
-              Sign in
-            </Link>
-          </p>
+          </div>
         </div>
       </div>
     </div>

@@ -12,6 +12,9 @@ var supportedMIMETypes = map[string]bool{
 	"text/x-markdown": true,
 	"application/pdf": true,
 	"application/vnd.openxmlformats-officedocument.wordprocessingml.document": true,
+	"image/png":  true,
+	"image/jpeg": true,
+	"image/webp": true,
 }
 
 type MIMEValidator struct{}
@@ -29,7 +32,7 @@ func (v *MIMEValidator) Validate(contentType string) error {
 
 	normalized := strings.ToLower(strings.TrimSpace(mediaType))
 	if !supportedMIMETypes[normalized] {
-		return fmt.Errorf("unsupported MIME type: %s — accepted types: pdf, docx, txt, md", normalized)
+		return fmt.Errorf("unsupported MIME type: %s — accepted types: pdf, docx, txt, md, png, jpeg, webp", normalized)
 	}
 	return nil
 }
@@ -44,6 +47,23 @@ func ValidateMagicBytes(header []byte) (string, error) {
 	// PDF: "%PDF"
 	if header[0] == 0x25 && header[1] == 0x50 && header[2] == 0x44 && header[3] == 0x46 {
 		return "application/pdf", nil
+	}
+
+	// PNG: "\x89PNG"
+	if header[0] == 0x89 && header[1] == 0x50 && header[2] == 0x4E && header[3] == 0x47 {
+		return "image/png", nil
+	}
+
+	// JPEG: "\xFF\xD8\xFF"
+	if header[0] == 0xFF && header[1] == 0xD8 && header[2] == 0xFF {
+		return "image/jpeg", nil
+	}
+
+	// WEBP: "RIFF" .... "WEBP"
+	if len(header) >= 12 &&
+		header[0] == 'R' && header[1] == 'I' && header[2] == 'F' && header[3] == 'F' &&
+		header[8] == 'W' && header[9] == 'E' && header[10] == 'B' && header[11] == 'P' {
+		return "image/webp", nil
 	}
 
 	// DOCX / ZIP: "PK\x03\x04"

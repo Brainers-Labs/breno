@@ -76,6 +76,12 @@ func (r *recordingMemoryRepo) ListSignals(ctx context.Context, orgID uuid.UUID, 
 func (r *recordingMemoryRepo) ApplyTimeDecay(ctx context.Context, halfLifeDays float64) error {
 	return nil
 }
+func (r *recordingMemoryRepo) ListRecordsByCategory(ctx context.Context, workspaceID uuid.UUID, category memoryDom.PersonalCategory, limit int) ([]*memoryDom.MemoryRecord, error) {
+	return nil, nil
+}
+func (r *recordingMemoryRepo) GetTaxonomyCounts(ctx context.Context, workspaceID uuid.UUID) (map[memoryDom.PersonalCategory]int, error) {
+	return nil, nil
+}
 func (r *recordingMemoryRepo) ListOrgIDs(ctx context.Context) ([]uuid.UUID, error) {
 	return nil, nil
 }

@@ -38,14 +38,17 @@ func (r *PostgresMemoryRepository) SaveRecord(ctx context.Context, rec *domain.M
 	if rec.Scope == "" {
 		rec.Scope = "organization"
 	}
+	if rec.Category == "" {
+		rec.Category = domain.CategoryWhatIKnow
+	}
 
 	_, err = r.db.Exec(ctx, `
 		INSERT INTO memory_records (
-			id, org_id, workspace_id, owner_id, source, sensitivity, permissions, scope,
+			id, org_id, workspace_id, owner_id, source, sensitivity, permissions, scope, category,
 			layer, key, value, status, confidence, corroboration, 
 			freshness, authority, recency, usage_count, conflict_score, decay_score, 
 			provenance, expires_at, last_accessed_at, created_at, updated_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25)
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26)
 		ON CONFLICT (org_id, layer, key) DO UPDATE SET
 			workspace_id = EXCLUDED.workspace_id,
 			owner_id = EXCLUDED.owner_id,
@@ -53,6 +56,7 @@ func (r *PostgresMemoryRepository) SaveRecord(ctx context.Context, rec *domain.M
 			sensitivity = EXCLUDED.sensitivity,
 			permissions = EXCLUDED.permissions,
 			scope = EXCLUDED.scope,
+			category = EXCLUDED.category,
 			value = EXCLUDED.value,
 			status = EXCLUDED.status,
 			confidence = EXCLUDED.confidence,
@@ -67,7 +71,7 @@ func (r *PostgresMemoryRepository) SaveRecord(ctx context.Context, rec *domain.M
 			expires_at = EXCLUDED.expires_at,
 			last_accessed_at = EXCLUDED.last_accessed_at,
 			updated_at = NOW()`,
-		rec.ID, rec.OrgID, rec.WorkspaceID, rec.OwnerID, rec.Source, rec.Sensitivity, rec.Permissions, rec.Scope,
+		rec.ID, rec.OrgID, rec.WorkspaceID, rec.OwnerID, rec.Source, rec.Sensitivity, rec.Permissions, rec.Scope, rec.Category,
 		rec.Layer, rec.Key, rec.Value, rec.Status, rec.Confidence, rec.Corroboration,
 		rec.Freshness, rec.Authority, rec.Recency, rec.UsageCount, rec.ConflictScore, rec.DecayScore,
 		provBytes, rec.ExpiresAt, rec.LastAccessedAt, rec.CreatedAt, rec.UpdatedAt,
@@ -80,7 +84,7 @@ func (r *PostgresMemoryRepository) SaveRecord(ctx context.Context, rec *domain.M
 
 func (r *PostgresMemoryRepository) GetRecord(ctx context.Context, orgID uuid.UUID, layer domain.MemoryLayer, key string) (*domain.MemoryRecord, error) {
 	row := r.db.QueryRow(ctx, `
-		SELECT id, org_id, workspace_id, owner_id, source, sensitivity, permissions, scope,
+		SELECT id, org_id, workspace_id, owner_id, source, sensitivity, permissions, scope, COALESCE(category, 'what_i_know'),
 		       layer, key, value, status, confidence, corroboration, 
 		       freshness, authority, recency, usage_count, conflict_score, decay_score, 
 		       provenance, expires_at, last_accessed_at, created_at, updated_at
@@ -90,7 +94,7 @@ func (r *PostgresMemoryRepository) GetRecord(ctx context.Context, orgID uuid.UUI
 	var rec domain.MemoryRecord
 	var provBytes []byte
 	err := row.Scan(
-		&rec.ID, &rec.OrgID, &rec.WorkspaceID, &rec.OwnerID, &rec.Source, &rec.Sensitivity, &rec.Permissions, &rec.Scope,
+		&rec.ID, &rec.OrgID, &rec.WorkspaceID, &rec.OwnerID, &rec.Source, &rec.Sensitivity, &rec.Permissions, &rec.Scope, &rec.Category,
 		&rec.Layer, &rec.Key, &rec.Value, &rec.Status, &rec.Confidence, &rec.Corroboration,
 		&rec.Freshness, &rec.Authority, &rec.Recency, &rec.UsageCount, &rec.ConflictScore, &rec.DecayScore,
 		&provBytes, &rec.ExpiresAt, &rec.LastAccessedAt, &rec.CreatedAt, &rec.UpdatedAt,
@@ -108,7 +112,7 @@ func (r *PostgresMemoryRepository) GetRecord(ctx context.Context, orgID uuid.UUI
 
 func (r *PostgresMemoryRepository) GetRecordByID(ctx context.Context, id uuid.UUID) (*domain.MemoryRecord, error) {
 	row := r.db.QueryRow(ctx, `
-		SELECT id, org_id, workspace_id, owner_id, source, sensitivity, permissions, scope,
+		SELECT id, org_id, workspace_id, owner_id, source, sensitivity, permissions, scope, COALESCE(category, 'what_i_know'),
 		       layer, key, value, status, confidence, corroboration, 
 		       freshness, authority, recency, usage_count, conflict_score, decay_score, 
 		       provenance, expires_at, last_accessed_at, created_at, updated_at
@@ -118,7 +122,7 @@ func (r *PostgresMemoryRepository) GetRecordByID(ctx context.Context, id uuid.UU
 	var rec domain.MemoryRecord
 	var provBytes []byte
 	err := row.Scan(
-		&rec.ID, &rec.OrgID, &rec.WorkspaceID, &rec.OwnerID, &rec.Source, &rec.Sensitivity, &rec.Permissions, &rec.Scope,
+		&rec.ID, &rec.OrgID, &rec.WorkspaceID, &rec.OwnerID, &rec.Source, &rec.Sensitivity, &rec.Permissions, &rec.Scope, &rec.Category,
 		&rec.Layer, &rec.Key, &rec.Value, &rec.Status, &rec.Confidence, &rec.Corroboration,
 		&rec.Freshness, &rec.Authority, &rec.Recency, &rec.UsageCount, &rec.ConflictScore, &rec.DecayScore,
 		&provBytes, &rec.ExpiresAt, &rec.LastAccessedAt, &rec.CreatedAt, &rec.UpdatedAt,
@@ -141,7 +145,7 @@ func (r *PostgresMemoryRepository) DeleteRecord(ctx context.Context, orgID uuid.
 
 func (r *PostgresMemoryRepository) ListRecords(ctx context.Context, orgID uuid.UUID, layer domain.MemoryLayer) ([]*domain.MemoryRecord, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT id, org_id, workspace_id, owner_id, source, sensitivity, permissions, scope,
+		SELECT id, org_id, workspace_id, owner_id, source, sensitivity, permissions, scope, COALESCE(category, 'what_i_know'),
 		       layer, key, value, status, confidence, corroboration, 
 		       freshness, authority, recency, usage_count, conflict_score, decay_score, 
 		       provenance, expires_at, last_accessed_at, created_at, updated_at
@@ -157,7 +161,7 @@ func (r *PostgresMemoryRepository) ListRecords(ctx context.Context, orgID uuid.U
 		var rec domain.MemoryRecord
 		var provBytes []byte
 		errScan := rows.Scan(
-			&rec.ID, &rec.OrgID, &rec.WorkspaceID, &rec.OwnerID, &rec.Source, &rec.Sensitivity, &rec.Permissions, &rec.Scope,
+			&rec.ID, &rec.OrgID, &rec.WorkspaceID, &rec.OwnerID, &rec.Source, &rec.Sensitivity, &rec.Permissions, &rec.Scope, &rec.Category,
 			&rec.Layer, &rec.Key, &rec.Value, &rec.Status, &rec.Confidence, &rec.Corroboration,
 			&rec.Freshness, &rec.Authority, &rec.Recency, &rec.UsageCount, &rec.ConflictScore, &rec.DecayScore,
 			&provBytes, &rec.ExpiresAt, &rec.LastAccessedAt, &rec.CreatedAt, &rec.UpdatedAt,
@@ -176,7 +180,7 @@ func (r *PostgresMemoryRepository) ListRecordsFiltered(ctx context.Context, orgI
 		return r.ListRecords(ctx, orgID, layer)
 	}
 	rows, err := r.db.Query(ctx, `
-		SELECT id, org_id, workspace_id, owner_id, source, sensitivity, permissions, scope,
+		SELECT id, org_id, workspace_id, owner_id, source, sensitivity, permissions, scope, COALESCE(category, 'what_i_know'),
 		       layer, key, value, status, confidence, corroboration, 
 		       freshness, authority, recency, usage_count, conflict_score, decay_score, 
 		       provenance, expires_at, last_accessed_at, created_at, updated_at
@@ -192,7 +196,7 @@ func (r *PostgresMemoryRepository) ListRecordsFiltered(ctx context.Context, orgI
 		var rec domain.MemoryRecord
 		var provBytes []byte
 		errScan := rows.Scan(
-			&rec.ID, &rec.OrgID, &rec.WorkspaceID, &rec.OwnerID, &rec.Source, &rec.Sensitivity, &rec.Permissions, &rec.Scope,
+			&rec.ID, &rec.OrgID, &rec.WorkspaceID, &rec.OwnerID, &rec.Source, &rec.Sensitivity, &rec.Permissions, &rec.Scope, &rec.Category,
 			&rec.Layer, &rec.Key, &rec.Value, &rec.Status, &rec.Confidence, &rec.Corroboration,
 			&rec.Freshness, &rec.Authority, &rec.Recency, &rec.UsageCount, &rec.ConflictScore, &rec.DecayScore,
 			&provBytes, &rec.ExpiresAt, &rec.LastAccessedAt, &rec.CreatedAt, &rec.UpdatedAt,
@@ -204,6 +208,70 @@ func (r *PostgresMemoryRepository) ListRecordsFiltered(ctx context.Context, orgI
 		records = append(records, &rec)
 	}
 	return records, nil
+}
+
+func (r *PostgresMemoryRepository) ListRecordsByCategory(ctx context.Context, workspaceID uuid.UUID, category domain.PersonalCategory, limit int) ([]*domain.MemoryRecord, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 50
+	}
+	rows, err := r.db.Query(ctx, `
+		SELECT id, org_id, workspace_id, owner_id, source, sensitivity, permissions, scope, COALESCE(category, 'what_i_know'),
+		       layer, key, value, status, confidence, corroboration, 
+		       freshness, authority, recency, usage_count, conflict_score, decay_score, 
+		       provenance, expires_at, last_accessed_at, created_at, updated_at
+		FROM memory_records
+		WHERE workspace_id = $1 AND category = $2 AND status != 'Forgotten'
+		ORDER BY updated_at DESC
+		LIMIT $3`, workspaceID, category, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var records []*domain.MemoryRecord
+	for rows.Next() {
+		var rec domain.MemoryRecord
+		var provBytes []byte
+		errScan := rows.Scan(
+			&rec.ID, &rec.OrgID, &rec.WorkspaceID, &rec.OwnerID, &rec.Source, &rec.Sensitivity, &rec.Permissions, &rec.Scope, &rec.Category,
+			&rec.Layer, &rec.Key, &rec.Value, &rec.Status, &rec.Confidence, &rec.Corroboration,
+			&rec.Freshness, &rec.Authority, &rec.Recency, &rec.UsageCount, &rec.ConflictScore, &rec.DecayScore,
+			&provBytes, &rec.ExpiresAt, &rec.LastAccessedAt, &rec.CreatedAt, &rec.UpdatedAt,
+		)
+		if errScan != nil {
+			return nil, errScan
+		}
+		_ = json.Unmarshal(provBytes, &rec.Provenance)
+		records = append(records, &rec)
+	}
+	return records, nil
+}
+
+func (r *PostgresMemoryRepository) GetTaxonomyCounts(ctx context.Context, workspaceID uuid.UUID) (map[domain.PersonalCategory]int, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT COALESCE(category, 'what_i_know'), COUNT(*)::int
+		FROM memory_records
+		WHERE workspace_id = $1 AND status != 'Forgotten'
+		GROUP BY category`, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	counts := make(map[domain.PersonalCategory]int)
+	for _, cat := range domain.AllPersonalCategories {
+		counts[cat] = 0
+	}
+
+	for rows.Next() {
+		var cat domain.PersonalCategory
+		var count int
+		if errScan := rows.Scan(&cat, &count); errScan != nil {
+			return nil, errScan
+		}
+		counts[cat] = count
+	}
+	return counts, nil
 }
 
 func (r *PostgresMemoryRepository) ListOrgIDs(ctx context.Context) ([]uuid.UUID, error) {
