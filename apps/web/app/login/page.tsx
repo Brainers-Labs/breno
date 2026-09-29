@@ -15,7 +15,6 @@ import {
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/auth-context';
-import { getStoredUser } from '@/lib/auth';
 import { OAuthButtons } from '@/components/auth/oauth-buttons';
 import { Logo } from '@/components/brand/Logo';
 
@@ -81,16 +80,9 @@ function LoginPageInner() {
     const result = await login(email, password);
 
     if (result.success) {
-      const isPersonal = getStoredUser()?.account_type === 'personal';
-      const home = isPersonal ? '/library' : '/dashboard';
+      // Only same-site paths are honoured as a post-login redirect.
       const requested = searchParams.get('redirect');
-      const isOrgOnlyPath = (path: string) =>
-        path === '/dashboard' ||
-        path.startsWith('/dashboard/') ||
-        path.startsWith('/governance') ||
-        path.startsWith('/admin') ||
-        path.startsWith('/trust');
-      const redirect = requested && !(isPersonal && isOrgOnlyPath(requested)) ? requested : home;
+      const redirect = requested && requested.startsWith('/') && !requested.startsWith('//') ? requested : '/library';
       router.push(redirect);
     } else {
       setError(result.error || 'Authentication failed. Please verify credentials.');
@@ -106,7 +98,7 @@ function LoginPageInner() {
       {/* ------------------------------------------------------------- */}
       {/* 1. Left Decoration Panel (MinIO Object Store aesthetic)       */}
       {/* ------------------------------------------------------------- */}
-      <div className="hidden md:flex flex-col relative min-h-screen flex-1 bg-[#000106] overflow-hidden">
+      <div className="hidden md:flex flex-col relative min-h-screen flex-1 bg-[#071412] overflow-hidden">
         {/* Pitch / Promo Container */}
         <div className="absolute top-[160px] lg:top-[190px] left-1/2 -translate-x-1/2 w-[82%] max-w-[687px] z-20">
           <h1 className="text-white text-[38px] lg:text-[46px] font-black leading-[48px] lg:leading-[58px] tracking-tight text-left">
@@ -131,9 +123,9 @@ function LoginPageInner() {
         {/* Video Background Container with edge blend gradients */}
         <div className="absolute bottom-0 right-0 w-full min-h-[220px] overflow-hidden pointer-events-none z-10">
           {/* Top blend gradient */}
-          <div className="absolute top-0 left-0 w-full h-[80px] bg-gradient-to-b from-[#000106] via-[#000106]/70 to-transparent z-10" />
+          <div className="absolute top-0 left-0 w-full h-[80px] bg-gradient-to-b from-[#071412] via-[#000106]/70 to-transparent z-10" />
           {/* Left blend gradient */}
-          <div className="absolute top-0 left-0 w-[140px] h-full bg-gradient-to-r from-[#000106] via-[#000106]/70 to-transparent z-10" />
+          <div className="absolute top-0 left-0 w-[140px] h-full bg-gradient-to-r from-[#071412] via-[#000106]/70 to-transparent z-10" />
 
           {/* MinIO particle wave video */}
           <video
@@ -152,22 +144,22 @@ function LoginPageInner() {
       {/* ------------------------------------------------------------- */}
       {/* 2. Right Form Panel (MinIO layout on our light background)   */}
       {/* ------------------------------------------------------------- */}
-      <div className="w-full md:w-[480px] lg:w-[520px] shrink-0 min-h-screen flex flex-col justify-between bg-[#F8FAFC] text-slate-800 shadow-2xl relative z-30">
+      <div className="w-full md:w-[480px] lg:w-[520px] shrink-0 min-h-screen flex flex-col justify-between bg-[#F7F8F4] text-slate-800 shadow-2xl relative z-30">
         {/* Top Logo Container */}
         <div className="h-[215px] flex flex-col items-center justify-center border-b border-slate-200/80 bg-white shadow-[0_3px_10px_2px_rgba(0,0,0,0.06)] px-6">
           <div className="flex flex-col items-center select-none">
             <div className="flex items-center gap-2 mb-1">
-              <span className="text-[#C51B3F] text-[13px] font-black tracking-widest uppercase">
+              <span className="text-[#176B5B] text-[13px] font-black tracking-widest uppercase">
                 BRENO
               </span>
             </div>
             <div className="flex items-center gap-2.5">
               <Logo size={28} className="text-slate-900" />
               <span className="text-[32px] lg:text-[35px] font-extrabold tracking-tight text-slate-900 uppercase font-sans">
-                COMPANY BRAIN
+                INTELLIGENCE LAYER
               </span>
             </div>
-            <div className="flex items-center gap-1.5 mt-2 bg-slate-900 text-white text-[9.5px] font-black tracking-widest px-2.5 py-0.5 rounded uppercase shadow-sm">
+            <div className="flex items-center gap-1.5 mt-2 bg-[#0D2924] text-white text-[9.5px] font-black tracking-widest px-2.5 py-0.5 rounded uppercase shadow-sm">
               <ShieldCheck size={11} className="text-emerald-400" />
               <span>ENTERPRISE LICENSE</span>
             </div>
@@ -203,7 +195,7 @@ function LoginPageInner() {
                       onChange={(e) => setEmail(e.target.value)}
                       disabled={loading}
                       required
-                      className="w-full h-[44px] pl-10 pr-3.5 rounded-[4px] bg-white border border-slate-300 text-slate-900 text-[14px] placeholder:text-slate-400 focus:outline-none focus:border-[#1B779A] focus:ring-1 focus:ring-[#1B779A] transition"
+                      className="w-full h-[44px] pl-10 pr-3.5 rounded-[4px] bg-white border border-slate-300 text-slate-900 text-[14px] placeholder:text-slate-400 focus:outline-none focus:border-[#176B5B] focus:ring-1 focus:ring-[#1B779A] transition"
                     />
                   </div>
                 </div>
@@ -225,7 +217,7 @@ function LoginPageInner() {
                       onChange={(e) => setPassword(e.target.value)}
                       disabled={loading}
                       required
-                      className="w-full h-[44px] pl-10 pr-10 rounded-[4px] bg-white border border-slate-300 text-slate-900 text-[14px] placeholder:text-slate-400 focus:outline-none focus:border-[#1B779A] focus:ring-1 focus:ring-[#1B779A] transition"
+                      className="w-full h-[44px] pl-10 pr-10 rounded-[4px] bg-white border border-slate-300 text-slate-900 text-[14px] placeholder:text-slate-400 focus:outline-none focus:border-[#176B5B] focus:ring-1 focus:ring-[#1B779A] transition"
                     />
                     <button
                       type="button"
@@ -246,7 +238,7 @@ function LoginPageInner() {
                   disabled={!isFormValid || loading}
                   className={`w-full h-[40px] rounded-[4px] text-[14px] font-semibold transition flex items-center justify-center gap-2 ${
                     isFormValid && !loading
-                      ? 'bg-[#000110] hover:bg-[#081C42] text-white shadow-sm cursor-pointer'
+                      ? 'bg-[#176B5B] hover:bg-[#21816E] text-white shadow-sm cursor-pointer'
                       : 'bg-[#DDE2E5] text-[#8E98A9] cursor-not-allowed'
                   }`}
                 >

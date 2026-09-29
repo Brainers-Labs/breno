@@ -2,7 +2,9 @@ package http
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"company-brain/api/internal/intelligence/memory/application"
@@ -41,6 +43,7 @@ func (h *MemoryHandler) RegisterRoutes(r chi.Router) {
 	r.Get("/patterns", h.GetPatterns)
 	r.Get("/metrics", h.GetMetrics)
 	r.Get("/history/{id}", h.GetHistory)
+	r.Get("/versions", h.Versions)
 	r.Get("/taxonomy", h.GetTaxonomy)
 	r.Post("/classify", h.Classify)
 
@@ -82,15 +85,36 @@ func (h *MemoryHandler) Remember(w http.ResponseWriter, r *http.Request) {
 		DocumentID string                  `json:"document_id"`
 		Category   domain.PersonalCategory `json:"category,omitempty"`
 		Scope      string                  `json:"scope,omitempty"`
+		// ValidFrom is when the fact became true (RFC 3339 or YYYY-MM-DD);
+		// defaults to now.
+		ValidFrom string `json:"valid_from,omitempty"`
 	}
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid request body", nil)
 		return
 	}
+	var validFrom *time.Time
+	if req.ValidFrom != "" {
+		t, err := parseValidFrom(req.ValidFrom)
+		if err != nil {
+			response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "valid_from must be RFC 3339 or YYYY-MM-DD", nil)
+			return
+		}
+		validFrom = &t
+	}
 
 	if req.Layer == "" {
 		req.Layer = domain.LayerLongTerm
+	}
+	// What a person asks Breno to remember is theirs until they share it.
+	switch req.Scope {
+	case "":
+		req.Scope = domain.ScopePrivate
+	case domain.ScopePrivate, domain.ScopeWorkspace:
+	default:
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "scope must be 'private' or 'workspace'", nil)
+		return
 	}
 
 	// Auto-classify if category is missing
@@ -119,17 +143,35 @@ func (h *MemoryHandler) Remember(w http.ResponseWriter, r *http.Request) {
 		Category:    req.Category,
 	}
 
-	err := h.engine.ObserveWithEnvelope(r.Context(), orgID, req.Layer, req.Key, req.Value, prov, env)
-	if err != nil {
+	// A fact that changes is superseded (history kept), never overwritten.
+	res, err := h.engine.RememberFact(r.Context(), orgID, req.Layer, req.Key, req.Value, prov, env, validFrom)
+	switch {
+	case errors.Is(err, domain.ErrNotVisible):
+		response.Error(w, http.StatusConflict, "KEY_IN_USE", "a private memory with this key belongs to someone else", nil)
+		return
+	case errors.Is(err, domain.ErrInvalidValidity):
+		response.Error(w, http.StatusBadRequest, "INVALID_VALIDITY", "valid_from is earlier than the version it would replace", nil)
+		return
+	case errors.Is(err, domain.ErrStaleVersion):
+		response.Error(w, http.StatusConflict, "MEMORY_CHANGED", "this fact changed while you were saving; try again", nil)
+		return
+	case err != nil:
 		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
 		return
 	}
 
-	response.JSON(w, http.StatusOK, map[string]interface{}{
+	out := map[string]interface{}{
 		"success":  true,
+		"scope":    req.Scope,
 		"message":  "Memory recorded successfully",
 		"category": req.Category,
-	}, nil)
+		"outcome":  res.Outcome,
+	}
+	if res.Previous != nil {
+		out["previous_id"] = res.Previous.ID
+		out["message"] = "Memory updated; the previous version is kept in its history"
+	}
+	response.JSON(w, http.StatusOK, out, nil)
 }
 
 func (h *MemoryHandler) Recall(w http.ResponseWriter, r *http.Request) {
@@ -259,6 +301,9 @@ func (h *MemoryHandler) RecordDecision(w http.ResponseWriter, r *http.Request) {
 		ExpectedOutcome      string                       `json:"expected_outcome"`
 		ReviewDate           *time.Time                   `json:"review_date"`
 		EvidenceRefs         []string                     `json:"evidence_refs"`
+		// DecidedAt defaults to now; Supersedes names the decision this replaces.
+		DecidedAt  *time.Time `json:"decided_at"`
+		Supersedes *uuid.UUID `json:"supersedes"`
 	}
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -283,7 +328,24 @@ func (h *MemoryHandler) RecordDecision(w http.ResponseWriter, r *http.Request) {
 		UpdatedAt:            time.Now(),
 	}
 
+	if strings.TrimSpace(d.DecisionName) == "" {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "decision_name is required", nil)
+		return
+	}
+	d.DecidedAt = d.CreatedAt
+	if req.DecidedAt != nil {
+		d.DecidedAt = *req.DecidedAt
+	}
+	d.Status, d.SourceType, d.Supersedes = "active", "user", req.Supersedes
+
 	err := h.engine.RecordDecision(r.Context(), d)
+	if err == nil && req.Supersedes != nil {
+		err = h.engine.SupersedeDecision(r.Context(), orgID, *req.Supersedes, d.ID)
+	}
+	if errors.Is(err, domain.ErrNotFound) {
+		response.Error(w, http.StatusNotFound, "NOT_FOUND", "the decision to supersede was not found", nil)
+		return
+	}
 	if err != nil {
 		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
 		return
@@ -429,7 +491,7 @@ func (h *MemoryHandler) GetTimeline(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *MemoryHandler) ExplainMemory(w http.ResponseWriter, r *http.Request) {
-	_, _, ok := h.getIdentity(w, r)
+	orgID, _, ok := h.getIdentity(w, r)
 	if !ok {
 		return
 	}
@@ -441,7 +503,7 @@ func (h *MemoryHandler) ExplainMemory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	match, errGet := h.engine.GetRecordByID(r.Context(), id)
+	match, errGet := h.engine.GetRecordByID(r.Context(), orgID, id)
 	if errGet != nil {
 		response.Error(w, http.StatusNotFound, "NOT_FOUND", "memory record not found", nil)
 		return
@@ -466,7 +528,7 @@ func (h *MemoryHandler) Consolidate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *MemoryHandler) Feedback(w http.ResponseWriter, r *http.Request) {
-	_, _, ok := h.getIdentity(w, r)
+	orgID, _, ok := h.getIdentity(w, r)
 	if !ok {
 		return
 	}
@@ -488,7 +550,7 @@ func (h *MemoryHandler) Feedback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err = h.engine.ProcessFeedback(r.Context(), memoryUUID, req.Rating, req.Correction)
+	err = h.engine.ProcessFeedback(r.Context(), orgID, memoryUUID, req.Rating, req.Correction)
 	if err != nil {
 		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
 		return
@@ -526,7 +588,7 @@ func (h *MemoryHandler) GetMetrics(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *MemoryHandler) GetHistory(w http.ResponseWriter, r *http.Request) {
-	_, _, ok := h.getIdentity(w, r)
+	orgID, _, ok := h.getIdentity(w, r)
 	if !ok {
 		return
 	}
@@ -538,35 +600,45 @@ func (h *MemoryHandler) GetHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Fetch decay history from Postgres
-	// Simple query against memory_decay_history
-	// Since e.db is pgxpool, we query it:
-
-	// Direct DB Query:
-	// But e.db might be nil if not initialized. We handle it safely.
-	// How to retrieve it? We can write a simple SQL query.
-	// Since we cast engine or query db:
-	// Let's implement it with a mock fallback.
-	// Wait, we can query h.engine.GetMetricsSummary(r.Context()) in trust, but here it's memory engine.
-	// Let's use `h.engine.db` inside http handler? Wait! `db` field in `MemoryEngine` is not exported (`db *pgxpool.Pool`).
-	// Oh, is it? Yes, we declared:
-	// type MemoryEngine struct {
-	//     repo domain.Repository
-	//     db *pgxpool.Pool
-	// But in Go, fields in the same package (application) are visible.
-	// Wait, http handler is in package `http` (not `application`). So `h.engine.db` is indeed NOT visible from package `http`.
-	// Let's add a method on `MemoryEngine` or export `db` as `DB *pgxpool.Pool` or add `GetDecayHistory(ctx, id)` in consolidation.go.
-	// Yes! Let's add a method `GetDecayHistory(ctx, id)` to `reinforcement.go` or `consolidation.go` so it belongs to the application layer. That's perfect and preserves encapsulation!
-
-	// Let's define the call:
-	// history, err := h.engine.GetDecayHistory(r.Context(), id)
-
-	// Let's write the handler using this method:
-	res, errHistory := h.engine.GetDecayHistory(r.Context(), id)
+	res, errHistory := h.engine.GetDecayHistory(r.Context(), orgID, id)
 	if errHistory != nil {
 		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", errHistory.Error(), nil)
 		return
 	}
 
 	response.JSON(w, http.StatusOK, res, nil)
+}
+
+// Versions handles GET /intelligence/memory/versions?key=…&layer=… — every
+// version of a fact the caller can see, oldest first, with validity windows.
+func (h *MemoryHandler) Versions(w http.ResponseWriter, r *http.Request) {
+	orgID, _, ok := h.getIdentity(w, r)
+	if !ok {
+		return
+	}
+	key := r.URL.Query().Get("key")
+	if key == "" {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "key is required", nil)
+		return
+	}
+	layer := domain.MemoryLayer(r.URL.Query().Get("layer"))
+	if layer == "" {
+		layer = domain.LayerLongTerm
+	}
+	versions, err := h.engine.History(r.Context(), orgID, layer, key)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "could not load history", nil)
+		return
+	}
+	if versions == nil {
+		versions = []*domain.MemoryRecord{}
+	}
+	response.JSON(w, http.StatusOK, versions, nil)
+}
+
+func parseValidFrom(s string) (time.Time, error) {
+	if t, err := time.Parse(time.RFC3339, s); err == nil {
+		return t, nil
+	}
+	return time.Parse("2006-01-02", s)
 }

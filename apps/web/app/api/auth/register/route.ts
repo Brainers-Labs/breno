@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-import { backendUrl, setAuthCookie, setRefreshCookie, setEditionCookie } from '@/lib/server/backend';
+import { backendUrl, setAuthCookie, setRefreshCookie } from '@/lib/server/backend';
 
 export async function POST(request: NextRequest) {
   try {
@@ -18,9 +18,6 @@ export async function POST(request: NextRequest) {
       setAuthCookie(res, data.data.access_token);
       if (data.data.refresh_token) {
         setRefreshCookie(res, data.data.refresh_token);
-      }
-      if (data.data.account_type) {
-        setEditionCookie(res, data.data.account_type);
       }
       return res;
     }

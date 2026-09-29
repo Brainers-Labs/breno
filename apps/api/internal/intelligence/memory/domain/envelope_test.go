@@ -19,7 +19,7 @@ func TestMemoryRecordEnvelopeDefaults(t *testing.T) {
 		Source:      "whatsapp",
 		Sensitivity: "confidential",
 		Permissions: json.RawMessage(`{"read":["personal"]}`),
-		Scope:       "personal",
+		Scope:       ScopePrivate,
 		Layer:       LayerWorking,
 		Key:         "commitment:123",
 		Value:       json.RawMessage(`{"text":"I'll send proposal tomorrow"}`),
@@ -28,16 +28,16 @@ func TestMemoryRecordEnvelopeDefaults(t *testing.T) {
 	if rec.WorkspaceIDOrOrg() != wsID {
 		t.Fatalf("WorkspaceIDOrOrg should prefer workspace_id, got %v", rec.WorkspaceIDOrOrg())
 	}
-	if !rec.IsPersonalScope() {
-		t.Fatal("personal scope")
+	if !rec.IsPrivate() {
+		t.Fatal("private scope")
 	}
 	// Fallback when workspace_id zero
-	rec2 := &MemoryRecord{OrgID: orgID, Scope: "organization"}
+	rec2 := &MemoryRecord{OrgID: orgID, Scope: ScopeWorkspace}
 	if rec2.WorkspaceIDOrOrg() != orgID {
 		t.Fatal("fallback to org_id")
 	}
-	if rec2.IsPersonalScope() {
-		t.Fatal("org should not be personal")
+	if rec2.IsPrivate() {
+		t.Fatal("workspace memory should not be private")
 	}
 }
 

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FileProvider paths for the camera capture output (PhotoButton): the
+     camera app writes the photo to our cache dir via a content:// URI, and
+     it's deleted once /photo/describe has read it. -->
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <cache-path name="captures" path="." />
+</paths>

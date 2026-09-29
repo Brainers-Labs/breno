@@ -203,7 +203,7 @@ func (h *BrowsingHandler) Capture(w http.ResponseWriter, r *http.Request) {
 			env := memoryDom.Envelope{
 				WorkspaceID: orgUUID,
 				OwnerID:     &userUUID,
-				Scope:       "personal",
+				Scope:       memoryDom.ScopePrivate,
 				Category:    memoryDom.CategoryWhatIKnow,
 				Sensitivity: "internal",
 			}

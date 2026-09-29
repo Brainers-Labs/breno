@@ -1,22 +1,23 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Building2, Check, ChevronsUpDown, Loader2 } from 'lucide-react';
+import Link from 'next/link';
+import { Building2, Check, ChevronsUpDown, Loader2, Plus } from 'lucide-react';
 import { useAuth } from '@/contexts/auth-context';
 
 interface Org {
   org_id: string;
   name: string;
-  account_type: string;
   plan: string;
+  member_count?: number;
   role: string;
   is_active: boolean;
 }
 
-// The personal top bar's workspace menu — same job as the org sidebar's
-// OrgSwitcher (list memberships, re-mint the session on selection) in the
-// personal shell's ink/paper dress. Without it, a personal user who belongs
-// to an organization has no way back into it from this shell.
+// The top bar's workspace menu: lists every workspace the user belongs to
+// (their own and any they were invited into), re-mints the session on
+// selection, and starts a new workspace. One product — a workspace of one and
+// a workspace of fifty look and behave the same.
 export function WorkspaceSwitcher() {
   const { switchOrg } = useAuth();
   const [orgs, setOrgs] = useState<Org[]>([]);
@@ -46,10 +47,11 @@ export function WorkspaceSwitcher() {
 
   const active = orgs.find((o) => o.is_active) || orgs[0];
 
-  // The org-of-one's auto-generated name ("Jane's Organization") is an
-  // implementation detail the personal edition shouldn't surface — a personal
-  // workspace is just "Personal". Real organizations show their actual name.
-  const displayName = (o: Org) => (o.account_type === 'personal' ? 'Personal' : o.name);
+  const displayName = (o: Org) => o.name;
+  const subtitle = (o: Org) => {
+    const people = !o.member_count || o.member_count <= 1 ? 'Just you' : `${o.member_count} people`;
+    return `${o.role} · ${people}`;
+  };
 
   const handleSwitch = async (orgId: string) => {
     if (busy || (active && orgId === active.org_id)) {
@@ -100,14 +102,19 @@ export function WorkspaceSwitcher() {
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold text-ink-1000 dark:text-paper-0">{displayName(o)}</span>
-                  <span className="block truncate text-[10px] text-ink-500">
-                    {o.account_type === 'personal' ? 'Your library' : o.role}
-                  </span>
+                  <span className="block truncate text-[10px] capitalize text-ink-500">{subtitle(o)}</span>
                 </span>
                 {o.is_active && <Check size={13} className="shrink-0 text-ink-1000 dark:text-paper-0" />}
               </button>
             ))}
           </div>
+          <Link
+            href="/organizations/new"
+            onClick={() => setOpen(false)}
+            className="mt-1 flex w-full items-center gap-2 rounded-lg border-t border-ink-150 dark:border-ink-700 px-2.5 py-2 text-xs font-semibold text-ink-700 dark:text-ink-150 hover:bg-ink-075 dark:hover:bg-ink-700 transition"
+          >
+            <Plus size={13} /> New workspace
+          </Link>
         </div>
       )}
     </div>

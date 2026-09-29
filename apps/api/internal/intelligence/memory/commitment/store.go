@@ -50,7 +50,7 @@ func StoreCommitment(ctx context.Context, eng MemoryEnginePort, env domain.Envel
 		env.Sensitivity = "internal"
 	}
 	if env.Scope == "" {
-		env.Scope = "organization"
+		env.Scope = domain.ScopeWorkspace
 	}
 	if env.Category == "" {
 		env.Category = domain.CategoryWhatIPromised
@@ -100,7 +100,7 @@ func StoreCommitmentWithArtifact(ctx context.Context, eng MemoryEnginePort, env 
 		env.Sensitivity = "internal"
 	}
 	if env.Scope == "" {
-		env.Scope = "organization"
+		env.Scope = domain.ScopeWorkspace
 	}
 	if env.Category == "" {
 		env.Category = domain.CategoryWhatIPromised
@@ -112,8 +112,12 @@ func StoreCommitmentWithArtifact(ctx context.Context, eng MemoryEnginePort, env 
 	return id, nil
 }
 
-// UpdateCommitmentStatus updates the status of a commitment (e.g. done, dismissed).
-func UpdateCommitmentStatus(ctx context.Context, eng MemoryEnginePort, rec Recaller, workspaceID uuid.UUID, commitmentID string, status string) error {
+// UpdateCommitmentStatus updates the status of a commitment (e.g. done,
+// dismissed), and optionally its due date — "snooze" is a later due with the
+// status reset to pending, so it drops out of ListDueWithHorizon's "due
+// within X" briefing until the new date approaches, then reappears exactly
+// like any other pending commitment. due == nil leaves the due date as is.
+func UpdateCommitmentStatus(ctx context.Context, eng MemoryEnginePort, rec Recaller, workspaceID uuid.UUID, commitmentID string, status string, due *time.Time) error {
 	if eng == nil || rec == nil {
 		return fmt.Errorf("engine and recaller required")
 	}
@@ -128,6 +132,9 @@ func UpdateCommitmentStatus(ctx context.Context, eng MemoryEnginePort, rec Recal
 		return fmt.Errorf("parse commitment value: %w", err)
 	}
 	cv.Status = status
+	if due != nil {
+		cv.Due = due
+	}
 	val, err := json.Marshal(cv)
 	if err != nil {
 		return fmt.Errorf("marshal updated commitment: %w", err)
@@ -138,7 +145,11 @@ func UpdateCommitmentStatus(ctx context.Context, eng MemoryEnginePort, rec Recal
 		Category:    domain.CategoryWhatIPromised,
 		Sensitivity: r.Sensitivity,
 	}
-	return eng.ObserveWithEnvelope(ctx, workspaceID, domain.LayerLongTerm, r.Key, json.RawMessage(val), domain.Provenance{Reason: "status_update"}, env)
+	reason := "status_update"
+	if due != nil {
+		reason = "snoozed"
+	}
+	return eng.ObserveWithEnvelope(ctx, workspaceID, domain.LayerLongTerm, r.Key, json.RawMessage(val), domain.Provenance{Reason: reason}, env)
 }
 
 // ParseDueWithEvent is helper to parse due and attach sourceEventID.

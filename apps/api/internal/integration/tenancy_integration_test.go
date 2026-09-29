@@ -31,7 +31,11 @@ func testPool(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
-// permissionQuery mirrors the RBAC chain used by the auth middleware.
+// permissionQuery resolves the role -> policy -> permission chain from
+// user_roles. The auth middleware no longer authorizes from user_roles (it
+// derives the role from the active org's membership; see
+// middleware.effectiveRoleIDs), but the policy tail is the same, so this still
+// guards against the chain resolving permissions for a role-less user.
 const permissionQuery = `
 	SELECT p.resource, p.action, pp.effect
 	FROM user_roles ur

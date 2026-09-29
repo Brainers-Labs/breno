@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
-import { getStoredUser } from '@/lib/auth';
+import { getStoredUser, isWorkspaceAdmin } from '@/lib/auth';
 import { Landmark, Plus, ShieldOff } from 'lucide-react';
 
 interface Policy {
@@ -29,11 +29,11 @@ export default function GovernancePage() {
   const [creating, setCreating] = useState(false);
 
   useEffect(() => {
-    // UI gate mirroring the backend's system:manage requirement — the API
-    // still enforces it server-side for anyone hitting the route directly.
+    // UI gate mirroring the backend's governance:manage requirement (owners
+    // and admins) — the API still enforces it server-side.
     const user = getStoredUser();
     React.startTransition(() => {
-      setIsAdmin(!!user && /admin/i.test(user.role || ''));
+      setIsAdmin(isWorkspaceAdmin(user));
     });
   }, []);
 

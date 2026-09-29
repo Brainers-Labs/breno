@@ -102,16 +102,8 @@ export function refreshTokenFromRequest(request: NextRequest): string | undefine
   return request.cookies.get(REFRESH_COOKIE)?.value;
 }
 
-export function setEditionCookie(res: NextResponse, edition: string): void {
-  res.cookies.set('sirmx_edition', edition, {
-    httpOnly: false,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
-    path: '/',
-    maxAge: SESSION_MAX_AGE,
-  });
-}
-
+// The pre-075 edition cookie (sirmx_edition) is no longer set — there is one
+// product. Logout still clears it so browsers drop a stale value.
 export function clearEditionCookie(res: NextResponse): void {
   res.cookies.set('sirmx_edition', '', {
     httpOnly: false,

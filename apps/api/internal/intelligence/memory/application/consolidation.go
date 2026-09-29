@@ -51,7 +51,19 @@ func (e *MemoryEngine) Consolidate(ctx context.Context, orgID uuid.UUID) (*Conso
 	// summarized form. Compression failure never blocks pruning — TTL
 	// hygiene wins, and the loss is logged via the pruned events.
 	if len(expiring) > 0 {
-		e.compressExpiring(ctx, orgID, expiring, now)
+		// Compress per visibility group so a digest never mixes one person's
+		// private memories into something others can read.
+		groups := map[uuid.UUID][]*domain.MemoryRecord{}
+		for _, rec := range expiring {
+			owner := uuid.Nil
+			if rec.IsPrivate() && rec.OwnerID != nil {
+				owner = *rec.OwnerID
+			}
+			groups[owner] = append(groups[owner], rec)
+		}
+		for owner, recs := range groups {
+			e.compressExpiring(ctx, orgID, owner, recs, now)
+		}
 		for _, rec := range expiring {
 			if err := e.Prune(ctx, rec); err == nil {
 				prunedCount++
@@ -134,9 +146,11 @@ func (e *MemoryEngine) Archive(ctx context.Context, orgID uuid.UUID, layer domai
 }
 
 // compressExpiring summarizes a batch of expiring working memories into a
-// single long-term digest record (hierarchical compression, P3.4). No-op
-// without a summarizer.
-func (e *MemoryEngine) compressExpiring(ctx context.Context, orgID uuid.UUID, recs []*domain.MemoryRecord, now time.Time) {
+// single long-term digest record (hierarchical compression, P3.4). The batch
+// is all workspace memories (owner == uuid.Nil) or all one person's private
+// memories, and the digest keeps that same visibility. No-op without a
+// summarizer.
+func (e *MemoryEngine) compressExpiring(ctx context.Context, orgID, owner uuid.UUID, recs []*domain.MemoryRecord, now time.Time) {
 	if e.summarizer == nil {
 		return
 	}
@@ -162,7 +176,13 @@ func (e *MemoryEngine) compressExpiring(ctx context.Context, orgID uuid.UUID, re
 		return
 	}
 	key := "digest:" + now.Format("2006-01-02T15")
-	_ = e.Observe(ctx, orgID, domain.LayerLongTerm, key, val, domain.Provenance{
+	env := domain.Envelope{WorkspaceID: orgID, Sensitivity: "internal", Scope: domain.ScopeWorkspace, Permissions: json.RawMessage(`{}`)}
+	if owner != uuid.Nil {
+		key += ":" + owner.String()
+		env.OwnerID = &owner
+		env.Scope = domain.ScopePrivate
+	}
+	_ = e.ObserveWithEnvelope(ctx, orgID, domain.LayerLongTerm, key, val, domain.Provenance{
 		Reason: fmt.Sprintf("compressed %d expiring working memories", len(recs)),
-	})
+	}, env)
 }

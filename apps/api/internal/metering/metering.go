@@ -126,9 +126,9 @@ func (s *Service) ReportByUser(ctx context.Context, orgID string, since time.Tim
 	return out, nil
 }
 
-// CheckCap checks if the organization has remaining capacity for the given
-// action under its plan. If the organization is not on the 'free' plan,
-// checks are bypassed.
+// CheckCap checks if the workspace has remaining capacity for the given
+// action under its plan. Only the free Solo plan is capped; every paid plan
+// on the ladder bypasses the checks.
 func (s *Service) CheckCap(ctx context.Context, orgID string, action string) (bool, int, error) {
 	if s.pool == nil || orgID == "" {
 		return true, 999999, nil
@@ -140,7 +140,7 @@ func (s *Service) CheckCap(ctx context.Context, orgID string, action string) (bo
 		return true, 999999, err
 	}
 
-	if plan != "free" {
+	if plan != "solo" {
 		return true, 999999, nil
 	}
 

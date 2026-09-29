@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/url"
 	"time"
@@ -323,19 +322,8 @@ func (p *JiraProvider) ExecuteAction(ctx context.Context, workspaceID, actorID u
 	}
 
 	if p.token == "" || p.email == "" || p.baseURL == "" {
-		slog.Info("jira_issue_create stub", slog.String("workspace_id", workspaceID.String()), slog.String("actor_id", actorID.String()), slog.String("summary", pl.Summary))
-		out, _ := json.Marshal(map[string]any{
-			"ok":          true,
-			"stub":        true,
-			"id":          "10001",
-			"key":         fmt.Sprintf("%s-101", projKey),
-			"self":        fmt.Sprintf("%s/rest/api/3/issue/10001", p.baseURL),
-			"summary":     pl.Summary,
-			"description": pl.Description,
-			"project_key": projKey,
-			"issue_type":  issueType,
-		})
-		return json.RawMessage(out), nil
+		// Never report success for something that did not happen.
+		return nil, fmt.Errorf("Jira %w", ErrActionNotConnected)
 	}
 
 	bodyMap := map[string]any{

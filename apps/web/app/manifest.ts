@@ -10,12 +10,12 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "Breno — The Operating System for Human Intelligence",
     short_name: "Breno",
     description:
-      "Your second brain with receipts — capture, connect, and recall what you save, answered with real citations.",
+      "Your intelligence layer with receipts — capture, connect, and recall what you save, answered with real citations.",
     start_url: "/library",
     display: "standalone",
     orientation: "portrait",
-    background_color: "#0A0A0F",
-    theme_color: "#0A0A0F",
+    background_color: "#071412",
+    theme_color: "#071412",
     icons: [
       {
         src: "/icons/icon-192.png",

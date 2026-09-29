@@ -17,7 +17,7 @@ import (
 type LearningMemory interface {
 	Observe(ctx context.Context, orgID uuid.UUID, layer memDomain.MemoryLayer, key string, val json.RawMessage, prov memDomain.Provenance) error
 	Recall(ctx context.Context, orgID uuid.UUID, layer memDomain.MemoryLayer, query string) ([]*memDomain.MemoryRecord, error)
-	ProcessFeedback(ctx context.Context, memoryID uuid.UUID, rating string, correctionVal string) error
+	ProcessFeedback(ctx context.Context, orgID uuid.UUID, memoryID uuid.UUID, rating string, correctionVal string) error
 	Forget(ctx context.Context, orgID uuid.UUID, layer memDomain.MemoryLayer, key string) error
 }
 
@@ -75,7 +75,7 @@ func (s *LearningService) ProcessAnswerFeedback(ctx context.Context, orgID, hist
 	if err == nil {
 		for _, rec := range recs {
 			if strings.HasPrefix(rec.Key, "qa:") {
-				if err := s.memory.ProcessFeedback(ctx, rec.ID, rating, correction); err != nil {
+				if err := s.memory.ProcessFeedback(ctx, orgUUID, rec.ID, rating, correction); err != nil {
 					s.log.Warn("learning: memory feedback failed", "memory", rec.ID, "error", err)
 				}
 			}

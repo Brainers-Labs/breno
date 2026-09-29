@@ -37,7 +37,7 @@ func (r *recordingMemoryRepo) SaveRecord(ctx context.Context, rec *memoryDom.Mem
 func (r *recordingMemoryRepo) GetRecord(ctx context.Context, orgID uuid.UUID, layer memoryDom.MemoryLayer, key string) (*memoryDom.MemoryRecord, error) {
 	return nil, nil
 }
-func (r *recordingMemoryRepo) GetRecordByID(ctx context.Context, id uuid.UUID) (*memoryDom.MemoryRecord, error) {
+func (r *recordingMemoryRepo) GetRecordByID(ctx context.Context, orgID uuid.UUID, id uuid.UUID) (*memoryDom.MemoryRecord, error) {
 	return nil, nil
 }
 func (r *recordingMemoryRepo) DeleteRecord(ctx context.Context, orgID uuid.UUID, layer memoryDom.MemoryLayer, key string) error {

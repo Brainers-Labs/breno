@@ -154,7 +154,7 @@ func (h *DocumentHandler) Upload(w http.ResponseWriter, r *http.Request) {
 	if allowed, _, err := h.meterSvc.CheckCap(ctx, orgID, "upload"); err != nil {
 		h.log.Error("failed to check upload cap", "error", err, "org_id", orgID)
 	} else if !allowed {
-		response.Error(w, http.StatusTooManyRequests, "PLAN_LIMIT", "You have reached the upload limit for your Free plan. Please upgrade to Pro for unlimited uploads.", nil)
+		response.Error(w, http.StatusTooManyRequests, "PLAN_LIMIT", "You have reached the monthly upload limit on the Solo plan. Move to the Team plan for unlimited uploads.", nil)
 		return
 	}
 
@@ -196,7 +196,7 @@ func (h *DocumentHandler) Upload(w http.ResponseWriter, r *http.Request) {
 				env := memoryDom.Envelope{
 					WorkspaceID: orgUUID,
 					OwnerID:     &userUUID,
-					Scope:       "personal",
+					Scope:       memoryDom.ScopePrivate,
 					Category:    memoryDom.CategoryWhatIPromised,
 					Sensitivity: "internal",
 				}
@@ -213,7 +213,7 @@ func (h *DocumentHandler) Upload(w http.ResponseWriter, r *http.Request) {
 				env := memoryDom.Envelope{
 					WorkspaceID: orgUUID,
 					OwnerID:     &userUUID,
-					Scope:       "personal",
+					Scope:       memoryDom.ScopePrivate,
 					Category:    category,
 					Sensitivity: "internal",
 				}

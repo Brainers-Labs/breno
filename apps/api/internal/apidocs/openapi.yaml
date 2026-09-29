@@ -38,6 +38,21 @@ tags:
   - name: notifications
   - name: collections
   - name: browsing
+  - name: workspaces
+  - name: attention
+  - name: labels
+  - name: context-bridge
+  - name: actions
+  - name: approvals
+  - name: integrations
+  - name: routines
+  - name: skills
+  - name: commitments
+  - name: reminders
+  - name: calendar
+  - name: assistant
+  - name: voice
+  - name: photo
 
 paths:
   /health/live:
@@ -128,12 +143,12 @@ paths:
   /organizations:
     get:
       tags: [organizations]
-      summary: List the organizations the caller belongs to
+      summary: List the workspaces the caller belongs to
       responses:
-        "200": { description: Membership list with per-org role and active flag }
+        "200": { description: "Workspaces with plan, member count, the caller's role and the active flag" }
     post:
       tags: [organizations]
-      summary: Create a new organization and switch into it as Admin
+      summary: "Create another workspace (optional plan: solo, team, organization, enterprise) and switch into it as its owner"
       responses:
         "201": { description: New session for the created org }
         "400": { description: Organization name is required }
@@ -300,6 +315,630 @@ paths:
       summary: Mark all of the caller's notifications read
       responses:
         "200": { description: Marked read }
+
+  /workspaces:
+    get:
+      tags: [workspaces]
+      summary: "List the workspaces the caller belongs to with plan, member count and the caller's role, marking the active one"
+      responses:
+        "200": { description: Workspace summaries }
+  /workspaces/{id}:
+    get:
+      tags: [workspaces]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Get one workspace the caller is a member of
+      responses:
+        "200": { description: Workspace }
+        "404": { description: Not found or not a member }
+
+  /attention/evaluate:
+    post:
+      tags: [attention]
+      summary: Score a captured event (importance, actionability, relevance) and route it on the autonomy ladder (observe, suggest, prepare, ask approval)
+      responses:
+        "200": { description: "Score, ladder decision, and routing outcome" }
+        "400": { description: Invalid event }
+
+  /labels:
+    get:
+      tags: [labels]
+      summary: List the workspace's sensitivity labels
+      responses:
+        "200": { description: Labels }
+    post:
+      tags: [labels]
+      summary: Create a sensitivity label (requires governance:manage)
+      responses:
+        "201": { description: Created }
+        "403": { description: "Caller lacks governance:manage" }
+  /labels/{id}:
+    delete:
+      tags: [labels]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Delete one of the workspace's sensitivity labels (requires governance:manage)
+      responses:
+        "200": { description: Deleted }
+        "403": { description: "Caller lacks governance:manage" }
+  /labels/grants:
+    get:
+      tags: [labels]
+      summary: List role grants that allow reading labelled knowledge
+      responses:
+        "200": { description: Grants }
+    post:
+      tags: [labels]
+      summary: Grant a role or user read access to a sensitivity label (requires governance:manage)
+      responses:
+        "201": { description: Created }
+        "403": { description: "Caller lacks governance:manage" }
+  /labels/grants/{id}:
+    delete:
+      tags: [labels]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Revoke one of the workspace's label grants (requires governance:manage)
+      responses:
+        "200": { description: Revoked }
+        "403": { description: "Caller lacks governance:manage" }
+
+  /context-bridge/request:
+    post:
+      tags: [context-bridge]
+      summary: Request to bring context from one of the caller's workspaces into another; nothing crosses until the caller confirms
+      responses:
+        "202": { description: Pending bridge request }
+        "403": { description: Caller is not a member of both workspaces }
+  /context-bridge/detect:
+    post:
+      tags: [context-bridge]
+      summary: Detect whether a question would benefit from context held in another of the caller's workspaces
+      responses:
+        "200": { description: Detection result }
+  /context-bridge:
+    get:
+      tags: [context-bridge]
+      summary: List the caller's bridge requests
+      responses:
+        "200": { description: Bridge requests }
+  /context-bridge/{id}:
+    get:
+      tags: [context-bridge]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Get one bridge request
+      responses:
+        "200": { description: Bridge request }
+        "404": { description: Not found }
+  /context-bridge/{id}/confirm:
+    post:
+      tags: [context-bridge]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Confirm a pending bridge request
+      responses:
+        "200": { description: Confirmed }
+  /context-bridge/{id}/deny:
+    post:
+      tags: [context-bridge]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Deny a pending bridge request
+      responses:
+        "200": { description: Denied }
+  /context-bridge/{id}/retrieve:
+    post:
+      tags: [context-bridge]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Retrieve the bridged context for a confirmed request
+      responses:
+        "200": { description: Bridged context }
+        "403": { description: Request not confirmed }
+
+  /actions:
+    get:
+      tags: [actions]
+      summary: List actions in the caller's workspace
+      responses:
+        "200": { description: Actions }
+  /actions/request:
+    post:
+      tags: [actions]
+      summary: "Request a connector action. Its registered risk (raised for confidential content) and the requester's role go through the action policy; the action then waits in /approvals for the requester's confirmation (a second approver for critical steps)."
+      responses:
+        "202": { description: "Action waiting for approval (approval_id set)" }
+        "403": { description: "Tool not in the registry, not a member, or denied by policy (POLICY_DENIED)" }
+  /actions/prepare:
+    post:
+      tags: [actions]
+      summary: Draft a connector action payload from a prompt and context, created pending approval
+      responses:
+        "202": { description: Prepared action awaiting approval }
+  /actions/{id}:
+    get:
+      tags: [actions]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Get one action in the active workspace
+      responses:
+        "200": { description: Action }
+        "404": { description: Not found (including actions in other workspaces) }
+  /actions/{id}/confirm:
+    post:
+      tags: [actions]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "The requester confirms their own action (shortcut for approving its approval). Approvers other than the requester use /approvals."
+      responses:
+        "200": { description: Approved }
+        "403": { description: "Not the requester, or not allowed to decide this approval" }
+        "409": { description: Already decided }
+        "410": { description: Approval expired }
+  /actions/{id}/deny:
+    post:
+      tags: [actions]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: The requester withdraws their pending action
+      responses:
+        "200": { description: Denied }
+        "409": { description: Already decided }
+  /actions/{id}/execute:
+    post:
+      tags: [actions]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Execute an approved action through its connector (requester only). Rechecks the approval, membership, registry and sensitivity at execution time."
+      responses:
+        "200": { description: "Executed, with the provider result" }
+        "403": { description: "Action not approved, or not permitted" }
+        "410": { description: The approval expired before execution }
+
+  /integrations:
+    get:
+      tags: [integrations]
+      summary: "Integrations set up for Breno (through self-hosted Nango; auth for 1,000+ APIs) with this workspace's connections to each, and whether the caller can manage them"
+      responses:
+        "200": { description: "{integrations: [{unique_key, provider, display_name, logo, connections}], can_manage}" }
+        "503": { description: Connections are not configured on this server }
+  /integrations/{key}/connect:
+    post:
+      tags: [integrations]
+      parameters: [{ name: key, in: path, required: true, schema: { type: string } }]
+      summary: "Open a Connect UI session for one integration (owners and admins). The session is tied to the workspace and the person connecting; open connect_link, then call /integrations/sync."
+      responses:
+        "200": { description: "{token, connect_link, expires_at}" }
+        "403": { description: Not an owner or admin }
+        "404": { description: Integration not set up }
+  /integrations/sync:
+    post:
+      tags: [integrations]
+      summary: "Record the workspace's connections from Nango (new ones attributed to whoever connected them; removed ones marked disconnected). Idempotent."
+      responses:
+        "200": { description: The workspace's connections }
+  /integrations/connections/{id}:
+    delete:
+      tags: [integrations]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Disconnect (removes the connection and its stored tokens in Nango; owners and admins)
+      responses:
+        "200": { description: Disconnected }
+        "403": { description: Not an owner or admin }
+        "404": { description: Not found }
+  /integrations/connections/{id}/sync:
+    put:
+      tags: [integrations]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Set whether and how a connection syncs into workspace knowledge (owners and admins): {policy: ManualOnly|EveryHour|EveryDay, config}. Config keys depend on the app (GitHub repository, Slack channels, Drive folder_id, Jira project_key, Gmail query, which is required). The app's native connector reads through Nango's proxy"
+      responses:
+        "200": { description: "{syncable, policy, config, settings, last}" }
+        "400": { description: "Invalid policy or settings, or the app can't sync yet" }
+        "403": { description: Not an owner or admin }
+  /integrations/connections/{id}/sync-now:
+    post:
+      tags: [integrations]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Start a sync of one connection now (owners and admins)
+      responses:
+        "202": { description: The sync job }
+        "400": { description: "The app can't sync yet" }
+        "502": { description: "The sync didn't start (the reason is in the message)" }
+  /integrations/mcp:
+    get:
+      tags: [integrations]
+      summary: "The workspace's remote MCP servers (governed MCP gateway, ADR-017) with their discovered tools and each tool's review state (enabled, risk, changed since review, removed)"
+      responses:
+        "200": { description: "{servers: [{id, name, slug, url, auth_mode, status, last_error, tools: [...]}], can_manage}" }
+  /integrations/mcp/servers:
+    post:
+      tags: [integrations]
+      summary: "Register a remote MCP server (owners and admins) and discover its tools. Tools start disabled at high risk; nothing runs until reviewed. auth_mode is none or nango (connector_id: a workspace connection whose token signs in). https only; private and local addresses are refused"
+      responses:
+        "201": { description: "The server with its tools (an unreachable server is saved in error state)" }
+        "400": { description: "Invalid name, URL or connection" }
+        "403": { description: Not an owner or admin }
+  /integrations/mcp/servers/{id}/refresh:
+    post:
+      tags: [integrations]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Re-discover a server's tools. A tool whose description, schema or annotations changed since review is disabled until reviewed again; tools the server dropped are marked removed"
+      responses:
+        "200": { description: "{server, changes: {added, changed, removed}}" }
+        "403": { description: Not an owner or admin }
+  /integrations/mcp/servers/{id}:
+    delete:
+      tags: [integrations]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Remove a server and its tools (owners and admins)
+      responses:
+        "200": { description: Removed }
+        "404": { description: Not found }
+  /integrations/mcp/tools/{id}:
+    patch:
+      tags: [integrations]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Review a tool: {enabled, risk}. Enabling records the review of its current definition; the tool then runs as the action mcp:<server>/<tool> through policy, approvals and audit, and can be granted to custom agents"
+      responses:
+        "200": { description: The tool }
+        "400": { description: "Invalid risk, or the server no longer offers the tool" }
+        "403": { description: Not an owner or admin }
+  /skills:
+    get:
+      tags: [skills]
+      summary: "The workspace's skills (ADR-019): versioned procedures with their approved version and open drafts, and whether the caller can review"
+      responses:
+        "200": { description: "{skills, can_review}" }
+    post:
+      tags: [skills]
+      summary: "Draft a new skill: name plus purpose, trigger, required_context, steps [{text, tool}], decision_rules, exceptions, approval_points, expected_output, evidence_requirements, success_metrics. Saved as a candidate; no agent uses it until an owner or admin approves it"
+      responses:
+        "201": { description: The skill }
+        "400": { description: Invalid content (e.g. no steps or an unregistered tool) }
+        "403": { description: Viewers can't draft }
+        "409": { description: Name taken }
+  /skills/teach:
+    post:
+      tags: [skills]
+      summary: "Teach Breno: draft a skill from a demonstration. Multipart (name or skill_id, notes, file: audio or screen recording, up to 200 MiB / 30 minutes) or JSON (name or skill_id, notes). Runs in the background: poll the session. The draft is a candidate for review; the recording is deleted after processing"
+      responses:
+        "202": { description: "The teach session (status processing)" }
+        "400": { description: "No demonstration, not audio/video, or video without ffmpeg on the server" }
+        "503": { description: No model configured }
+  /skills/teach/{session}:
+    get:
+      tags: [skills]
+      parameters: [{ name: session, in: path, required: true, schema: { type: string, format: uuid } }]
+      summary: "A teach session: processing (with its stage), drafted (skill_id, result_version) or failed (error)"
+      responses:
+        "200": { description: The session }
+  /skills/{id}:
+    get:
+      tags: [skills]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: One skill with its approved version and drafts
+      responses:
+        "200": { description: The skill }
+  /skills/{id}/versions:
+    get:
+      tags: [skills]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Every version, newest first: candidate, approved, rejected or superseded, with who reviewed it and why"
+      responses:
+        "200": { description: Versions }
+  /skills/{id}/drafts:
+    post:
+      tags: [skills]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Draft the next version of a skill (a candidate)
+      responses:
+        "201": { description: The skill }
+  /skills/{id}/versions/{version}/approve:
+    post:
+      tags: [skills]
+      parameters: [{ $ref: "#/components/parameters/PathId" }, { name: version, in: path, required: true, schema: { type: integer } }]
+      summary: "Approve a candidate (owners and admins): it becomes the version agents follow; the previous one is superseded"
+      responses:
+        "200": { description: The skill }
+        "409": { description: Not a candidate }
+  /skills/{id}/versions/{version}/reject:
+    post:
+      tags: [skills]
+      parameters: [{ $ref: "#/components/parameters/PathId" }, { name: version, in: path, required: true, schema: { type: integer } }]
+      summary: Reject a candidate with a note (owners and admins)
+      responses:
+        "200": { description: The skill }
+  /skills/{id}/versions/{version}/restore:
+    post:
+      tags: [skills]
+      parameters: [{ $ref: "#/components/parameters/PathId" }, { name: version, in: path, required: true, schema: { type: integer } }]
+      summary: "Restore an earlier approved version as a new approved version (owners and admins); history is kept"
+      responses:
+        "200": { description: The skill }
+        "409": { description: "That version was never approved" }
+  /skills/{id}/validate:
+    post:
+      tags: [skills]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Confirm the approved version still describes how the work is done (sets last validated)"
+      responses:
+        "200": { description: The skill }
+  /skills/{id}/archive:
+    post:
+      tags: [skills]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Archive a skill; agents stop following it
+      responses:
+        "200": { description: The skill }
+  /skills/{id}/unarchive:
+    post:
+      tags: [skills]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Restore an archived skill
+      responses:
+        "200": { description: The skill }
+  /routines:
+    get:
+      tags: [routines]
+      summary: "The workspace's routines (ADR-018): governed agents on a schedule, each with its latest run and whether the caller can change it"
+      responses:
+        "200": { description: Routines }
+    post:
+      tags: [routines]
+      summary: "Create a routine owned by the caller. schedule_kind weekly (days 0=Sunday..6, times HH:MM) or cron (five fields), in timezone; runs at least 15 minutes apart. destination notify (results to the owner's notifications) or history. It runs as the owner, under the agent's approval policy"
+      responses:
+        "201": { description: The routine with its next run }
+        "400": { description: "Invalid name, instructions, schedule or agent" }
+        "403": { description: Viewers can't create routines }
+  /routines/{id}:
+    get:
+      tags: [routines]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: One routine
+      responses:
+        "200": { description: The routine }
+        "404": { description: Not found }
+    put:
+      tags: [routines]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Change a routine (its owner, or a workspace owner or admin). The next run is recomputed from now"
+      responses:
+        "200": { description: The routine }
+        "403": { description: "Not the routine's owner, an owner or an admin" }
+    delete:
+      tags: [routines]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Delete a routine and its run history
+      responses:
+        "200": { description: Deleted }
+  /routines/{id}/pause:
+    post:
+      tags: [routines]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Pause a routine
+      responses:
+        "200": { description: The routine }
+  /routines/{id}/resume:
+    post:
+      tags: [routines]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Resume a routine; slots missed while paused don't run"
+      responses:
+        "200": { description: The routine }
+  /routines/{id}/run:
+    post:
+      tags: [routines]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Run a routine now (the schedule is unchanged)
+      responses:
+        "202": { description: The run }
+  /routines/{id}/runs:
+    get:
+      tags: [routines]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Run history, newest first: queued, running, succeeded (summary and action outcomes), failed (error) or skipped (missed while Breno wasn't running)"
+      responses:
+        "200": { description: Runs }
+  /approvals:
+    get:
+      tags: [approvals]
+      summary: "The approvals inbox: connector actions and workflow approval gates waiting for a decision, each with its risk, requester, agent, payload, evidence, expiry and whether the caller can decide it"
+      parameters:
+        - { name: status, in: query, required: false, schema: { type: string, enum: [pending, decided, all] } }
+      responses:
+        "200": { description: Approvals }
+  /approvals/{id}:
+    get:
+      tags: [approvals]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Get one approval in the active workspace
+      responses:
+        "200": { description: Approval }
+        "404": { description: Not found }
+  /approvals/{id}/approve:
+    post:
+      tags: [approvals]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Approve (optional body {note}). Only members whose role is in the approval's approver roles, or the requester when the policy allows it, may decide; never the requester of a critical step. An approved agent action runs immediately."
+      responses:
+        "200": { description: "Decision recorded; subject_error is set if applying it failed" }
+        "403": { description: Not an approver }
+        "404": { description: Not found }
+        "409": { description: Already decided }
+        "410": { description: Expired }
+  /approvals/{id}/reject:
+    post:
+      tags: [approvals]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Reject (optional body {note}); same eligibility rules as approve
+      responses:
+        "200": { description: Decision recorded }
+        "403": { description: Not an approver }
+        "409": { description: Already decided }
+        "410": { description: Expired }
+
+  /commitments:
+    get:
+      tags: [commitments]
+      summary: List the caller's commitments
+      responses:
+        "200": { description: Commitments }
+    post:
+      tags: [commitments]
+      summary: Record a commitment
+      responses:
+        "201": { description: Created }
+  /commitments/detect:
+    post:
+      tags: [commitments]
+      summary: Detect commitments in free text
+      responses:
+        "200": { description: Detected commitments }
+  /commitments/due:
+    get:
+      tags: [commitments]
+      summary: List commitments due within a horizon (e.g. 24h)
+      parameters:
+        - { name: horizon, in: query, schema: { type: string } }
+      responses:
+        "200": { description: Due commitments }
+  /commitments/{id}/status:
+    patch:
+      tags: [commitments]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Update a commitment: {status} marks it (default, when the body has neither field: done); {due} alone snoozes it — a later due date, reset to pending, so it drops out of the due-soon list until then. due must be in the future"
+      responses:
+        "200": { description: "{id, status, due}" }
+        "400": { description: due is not in the future }
+
+  /devices:
+    post:
+      tags: [devices]
+      summary: Register this device's push token ({platform, token}); belongs to the caller, not a workspace. Re-sent on every app launch — the same token is reassigned to whoever registers it most recently
+      responses:
+        "200": { description: "{registered: true}" }
+        "400": { description: "platform must be ios or android, and token is required" }
+  /devices/{token}:
+    delete:
+      tags: [devices]
+      summary: Unregister a device token (sign-out) — scoped to the caller, so it silently no-ops on a token owned by someone else
+      parameters: [{ name: token, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200": { description: "{unregistered: true}" }
+
+  /billing/wallet:
+    get:
+      tags: [billing]
+      summary: This workspace's coin balance and recent ledger entries (purchases, grants, usage, refunds)
+      responses:
+        "200": { description: "{balance, ledger}" }
+  /billing/packs:
+    get:
+      tags: [billing]
+      summary: Purchasable coin packs — only currencies with a configured payment provider are listed (usd via Stripe, ngn via Paystack)
+      responses:
+        "200": { description: Pack list }
+  /billing/checkout:
+    post:
+      tags: [billing]
+      summary: Start a checkout for a coin pack ({pack_id}); owners/admins only. Returns a checkout_url to redirect to. 503 if that pack's currency has no configured payment provider
+      responses:
+        "200": { description: "{checkout_url}" }
+        "400": { description: unknown pack_id }
+        "403": { description: only a workspace owner or admin can buy coins }
+        "503": { description: that currency's payments aren't configured yet }
+  /billing/webhooks/stripe:
+    post:
+      tags: [billing]
+      summary: Stripe webhook (checkout.session.completed credits the wallet) — verified via the Stripe-Signature header, not authenticated; registered but inert without STRIPE_* env vars
+      responses:
+        "200": { description: "{received: true} or {ignored: true} for other event types" }
+        "400": { description: signature verification failed }
+  /billing/webhooks/paystack:
+    post:
+      tags: [billing]
+      summary: Paystack webhook (charge.success credits the wallet) — verified via the x-paystack-signature header, not authenticated; registered but inert without PAYSTACK_* env vars
+      responses:
+        "200": { description: "{received: true} or {ignored: true} for other event types" }
+        "400": { description: signature verification failed }
+
+  /reminders:
+    post:
+      tags: [reminders]
+      summary: Schedule a reminder for the caller
+      responses:
+        "201": { description: Scheduled }
+  /reminders/pending:
+    get:
+      tags: [reminders]
+      summary: List the caller's pending reminders
+      responses:
+        "200": { description: Pending reminders }
+  /reminders/{id}:
+    patch:
+      tags: [reminders]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Reschedule a reminder
+      responses:
+        "200": { description: Rescheduled }
+    delete:
+      tags: [reminders]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Cancel a reminder
+      responses:
+        "200": { description: Cancelled }
+
+  /calendar/events:
+    get:
+      tags: [calendar]
+      summary: List calendar events in a time range
+      responses:
+        "200": { description: Events }
+    post:
+      tags: [calendar]
+      summary: Create a calendar event
+      responses:
+        "201": { description: Created }
+  /calendar/events/today:
+    get:
+      tags: [calendar]
+      summary: List today's calendar events
+      responses:
+        "200": { description: Events }
+  /calendar/events/{id}:
+    get:
+      tags: [calendar]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Get one calendar event
+      responses:
+        "200": { description: Event }
+        "404": { description: Not found }
+    delete:
+      tags: [calendar]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Delete a calendar event
+      responses:
+        "200": { description: Deleted }
+
+  /assistant/briefing/today:
+    get:
+      tags: [assistant]
+      summary: Get today's briefing (schedule, obligations, recent decisions)
+      responses:
+        "200": { description: Daily briefing }
+  /voice/transcribe:
+    post:
+      tags: [voice]
+      summary: "Transcribe a push-to-talk voice note (multipart field 'file', at most 25 MiB) and return its text"
+      responses:
+        "200": { description: "Transcript text and duration in seconds" }
+        "400": { description: Missing or oversized upload }
+        "502": { description: The transcription provider failed }
+        "503": { description: Voice transcription is not configured on this server }
+  /photo/describe:
+    post:
+      tags: [photo]
+      summary: "Read a captured photo (multipart field 'file', PNG/JPEG/WEBP, at most 15 MiB) with the vision model and return its text, for mobile quick capture. Never returns a placeholder as the photo's content: no vision provider configured, or the call failing, is reported as unavailable rather than shown as text to remember"
+      responses:
+        "200": { description: "Extracted text" }
+        "400": { description: "Missing, oversized, unsupported or unreadable upload" }
+        "503": { description: "Photo capture is not configured on this server, or the vision provider failed" }
+  /assistant/briefing/refresh:
+    post:
+      tags: [assistant]
+      summary: Regenerate today's briefing
+      responses:
+        "200": { description: Regenerated briefing }
 
   /scim/v2/Users:
     get:
@@ -679,6 +1318,130 @@ paths:
 
   /agents:
     get: { tags: [agents], summary: "Agent runtime (see /agents sub-routes)", responses: { "200": { description: OK } } }
+  /agents/workflows/steps/{step_id}/approve:
+    post:
+      tags: [agents]
+      parameters: [{ name: step_id, in: path, required: true, schema: { type: string, format: uuid } }]
+      summary: "Approve a suspended HumanApproval step through its approval (approver roles from the step, default owner/admin)"
+      responses:
+        "200": { description: Decision recorded }
+        "403": { description: Not an approver }
+        "404": { description: Step not found in this workspace }
+        "409": { description: "Not suspended, or already decided" }
+        "410": { description: Expired }
+  /agents/workflows/steps/{step_id}/reject:
+    post:
+      tags: [agents]
+      parameters: [{ name: step_id, in: path, required: true, schema: { type: string, format: uuid } }]
+      summary: Reject a suspended HumanApproval step; the step and its run fail
+      responses:
+        "200": { description: Decision recorded }
+        "403": { description: Not an approver }
+        "404": { description: Step not found in this workspace }
+  /agents/definitions:
+    get:
+      tags: [agents]
+      summary: "Governed agents in the workspace, each with its current version (instructions, tool grants, autonomy ceiling, approval policy)"
+      parameters:
+        - { name: include_archived, in: query, required: false, schema: { type: boolean } }
+      responses:
+        "200": { description: Agent definitions }
+    post:
+      tags: [agents]
+      summary: "Define an agent (owners and admins). Body: name, description, runtime, instructions, preset (observe|supervised|trusted), tool_grants, max_risk, approval_policy, approver_roles, approval_ttl_minutes."
+      responses:
+        "201": { description: Created (version 1) }
+        "400": { description: "Invalid runtime, grants or policy" }
+        "403": { description: Not an owner or admin }
+        "409": { description: Name already used }
+  /agents/definitions/catalog:
+    get:
+      tags: [agents]
+      summary: "What agents are built from: runtimes with their risk, the tool registry with each tool's risk, and the policy presets"
+      responses:
+        "200": { description: Catalog }
+  /agents/definitions/{id}:
+    get:
+      tags: [agents]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Get an agent with its current version
+      responses:
+        "200": { description: Agent }
+        "404": { description: Not found }
+    put:
+      tags: [agents]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Save a new version (owners and admins); earlier versions are kept and running tasks keep theirs"
+      responses:
+        "200": { description: Agent with its new version }
+        "400": { description: Invalid spec (the runtime can't change) }
+        "403": { description: Not an owner or admin }
+    delete:
+      tags: [agents]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Archive an agent (owners and admins)
+      responses:
+        "200": { description: Archived }
+  /agents/definitions/{id}/versions:
+    get:
+      tags: [agents]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Version history, newest first
+      responses:
+        "200": { description: Versions }
+  /agents/definitions/{id}/pause:
+    post:
+      tags: [agents]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Pause an agent; its runs and pending proposals stop
+      responses:
+        "200": { description: Paused }
+  /agents/definitions/{id}/resume:
+    post:
+      tags: [agents]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Resume a paused agent
+      responses:
+        "200": { description: Active }
+  /agents/definitions/{id}/run:
+    post:
+      tags: [agents]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Run the agent's current version for the caller (body: goal, inputs). Its proposed actions go through the action policy one by one; outcomes appear in the task's action_outcomes."
+      responses:
+        "202": { description: Task queued }
+        "403": { description: Denied by the agent's policy }
+        "409": { description: Agent paused or archived }
+  /intelligence/memory/remember:
+    post:
+      tags: [intelligence]
+      summary: "Remember a fact (scope private by default). Remembering a different value under an existing key supersedes the old version, which keeps its validity window; the same value corroborates it. Optional valid_from (RFC 3339 or YYYY-MM-DD) says when it became true."
+      responses:
+        "200": { description: "Recorded; outcome is created, corroborated or superseded (with previous_id)" }
+        "400": { description: "Invalid scope, or valid_from earlier than the version it would replace" }
+        "409": { description: "Key belongs to someone else's private memory, or the fact changed while saving" }
+  /intelligence/memory/versions:
+    get:
+      tags: [intelligence]
+      summary: Every version of a fact the caller can see, oldest first, with validity windows and lineage
+      parameters:
+        - { name: key, in: query, required: true, schema: { type: string } }
+        - { name: layer, in: query, required: false, schema: { type: string, default: long_term } }
+      responses:
+        "200": { description: Versions }
+  /intelligence/memory/decision:
+    post:
+      tags: [intelligence]
+      summary: "Record a decision with rationale, alternatives and evidence. Optional decided_at and supersedes (the decision this one replaces). Decisions from meetings are recorded automatically with the meeting as evidence."
+      responses:
+        "200": { description: Recorded }
+        "400": { description: decision_name missing }
+        "404": { description: The decision to supersede was not found }
+    get:
+      tags: [intelligence]
+      summary: Decisions in the workspace, newest first, with status (active | superseded | reversed) and source
+      responses:
+        "200": { description: Decisions }
   /intelligence/memory:
     get: { tags: [intelligence], summary: "Memory engine (see sub-routes)", responses: { "200": { description: OK } } }
   /governance/policies:
@@ -761,8 +1524,32 @@ paths:
     get: { tags: [admin], summary: List users, responses: { "200": { description: Users } } }
     post: { tags: [admin], summary: Invite a user, responses: { "201": { description: Created } } }
   /users/{id}:
-    patch: { tags: [admin], parameters: [{ $ref: "#/components/parameters/PathId" }], summary: Update a user role, responses: { "200": { description: Updated } } }
-    delete: { tags: [admin], parameters: [{ $ref: "#/components/parameters/PathId" }], summary: Delete a user, responses: { "200": { description: Deleted } } }
+    patch:
+      tags: [admin]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Change a member's role to admin, member or viewer (the owner's role changes only by transfer)"
+      responses:
+        "200": { description: Updated }
+        "400": { description: "Role must be admin, member or viewer" }
+        "404": { description: "Not a member of this workspace" }
+        "409": { description: The owner's role can't be changed }
+    delete:
+      tags: [admin]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Remove a member from this workspace (their account and other workspaces are untouched; the owner can't be removed)"
+      responses:
+        "200": { description: Removed }
+        "404": { description: "Not a member of this workspace" }
+        "409": { description: The owner can't be removed }
+  /users/{id}/transfer-ownership:
+    post:
+      tags: [admin]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Make this member the workspace owner; the current owner becomes an admin. Owner only.
+      responses:
+        "200": { description: Transferred }
+        "403": { description: Only the owner can transfer ownership }
+        "404": { description: "Not a member of this workspace" }
   /providers:
     get: { tags: [admin], summary: List AI providers, responses: { "200": { description: Providers } } }
     patch: { tags: [admin], summary: Update provider settings, responses: { "200": { description: Updated } } }
@@ -912,3 +1699,13 @@ components:
         evidence:
           type: array
           items: { type: object }
+        context:
+          type: object
+          description: >
+            What the workspace remembered that the answer used (the context
+            packet): intent (current | as_of | changes_since | why_decision,
+            with as_of/since), facts with valid_from/valid_until, status,
+            verification and source, later_versions (for historical questions),
+            changes (added | replaced | ended), decisions (rationale, rejected
+            alternatives, decided_at, source such as a meeting) and conflicts.
+            Absent when nothing was remembered.

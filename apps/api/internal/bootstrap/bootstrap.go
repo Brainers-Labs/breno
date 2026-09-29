@@ -1,6 +1,7 @@
 package bootstrap
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -76,6 +77,16 @@ import (
 	labelsPkg "company-brain/api/internal/governance/labels"
 	bridgePkg "company-brain/api/internal/contextbridge"
 	actionsPkg "company-brain/api/internal/actions"
+	agentDefsPkg "company-brain/api/internal/agentdefs"
+	approvalsPkg "company-brain/api/internal/approvals"
+	billingPkg "company-brain/api/internal/billing"
+	nangoPkg "company-brain/api/internal/connector/nango"
+	connectorDomain "company-brain/api/internal/connector/domain"
+	integrationsPkg "company-brain/api/internal/integrations"
+	mcpgatewayPkg "company-brain/api/internal/mcpgateway"
+	pushPkg "company-brain/api/internal/push"
+	routinesPkg "company-brain/api/internal/routines"
+	skillsPkg "company-brain/api/internal/skills"
 	commitmentPkg "company-brain/api/internal/intelligence/memory/commitment"
 	dochttp "company-brain/api/internal/interfaces/http"
 	mcpPrompts "company-brain/api/internal/interfaces/mcp/prompts"
@@ -364,6 +375,11 @@ func Run() {
 	// action items). Reuses the generation provider and the text ingestor; audio
 	// uploads reuse the same transcriber the capture pipeline uses (when wired).
 	meetingSvc := meetingsApp.NewService(container.PG, modelProvider, services.NewConnectorContentSink(ingestionSvc))
+	voiceHandler := dochttp.NewVoiceHandler(transcriber)
+	// Mobile quick capture, photo: a fresh extractor (config only, no shared
+	// state) reused for the same "describe what's in this image" job Teach
+	// Breno's frame reading does.
+	photoHandler := dochttp.NewPhotoHandler(extractor.NewImageVisionExtractor())
 	if transcriber != nil {
 		meetingSvc.SetTranscriber(transcriber)
 	}
@@ -490,11 +506,12 @@ func Run() {
 
 	authSvc := platform.NewAuthService(container.PG, jwtProvider, hasher)
 	userSvc := platform.NewUserService(container.PG, hasher)
-	// Cipher for secrets at rest (provider API keys). Nil if no key configured —
-	// providers can still be stored without keys, just not used.
+	// Cipher for secrets at rest (provider API keys, connector credentials). Nil
+	// if no key configured — provider keys can't be stored, and connector
+	// credentials fall back to being stored unencrypted.
 	credCipher, cipherErr := security.NewCipherFromEnv()
 	if cipherErr != nil {
-		log.Warn("CREDENTIAL_ENCRYPTION_KEY unset — provider API keys cannot be stored encrypted", slog.Any("error", cipherErr))
+		log.Warn("CREDENTIAL_ENCRYPTION_KEY unset — provider API keys cannot be stored and connector credentials will be stored UNENCRYPTED", slog.Any("error", cipherErr))
 		credCipher = nil
 	}
 	providerSvc := platform.NewProviderService(container.PG, credCipher)
@@ -598,31 +615,34 @@ func Run() {
 
 	// 12c. Initialize Connector Framework
 	connectorRepo := connInfra.NewPostgresConnectorRepository(container.PG.Pool)
+	if credCipher != nil {
+		connectorRepo.SetCredentialCipher(credCipher)
+	}
 	connectorRegistry := connApp.NewConnectorRegistry()
 	connectorBus := connApp.NewEventBus()
 
 	// Register all provider adapters
-	connectorRegistry.Register(providers.NewSlackProvider())
-	connectorRegistry.Register(providers.NewNotionProvider())
-	connectorRegistry.Register(providers.NewGitHubProvider())
-	connectorRegistry.Register(providers.NewGoogleDriveProvider())
-	connectorRegistry.Register(providers.NewGoogleCalendarProvider())
-	connectorRegistry.Register(providers.NewJiraProvider())
-	connectorRegistry.Register(providers.NewConfluenceProvider())
-	connectorRegistry.Register(providers.NewTeamsProvider())
-	connectorRegistry.Register(providers.NewOneDriveProvider())
-	connectorRegistry.Register(providers.NewDropboxProvider())
-	connectorRegistry.Register(providers.NewGitLabProvider())
-	connectorRegistry.Register(providers.NewLinearProvider())
-	connectorRegistry.Register(providers.NewGmailProvider())
-	connectorRegistry.Register(providers.NewOutlookProvider())
+	connectorRegistry.RegisterFactory(func() connectorDomain.ConnectorProvider { return providers.NewSlackProvider() })
+	connectorRegistry.RegisterFactory(func() connectorDomain.ConnectorProvider { return providers.NewNotionProvider() })
+	connectorRegistry.RegisterFactory(func() connectorDomain.ConnectorProvider { return providers.NewGitHubProvider() })
+	connectorRegistry.RegisterFactory(func() connectorDomain.ConnectorProvider { return providers.NewGoogleDriveProvider() })
+	connectorRegistry.RegisterFactory(func() connectorDomain.ConnectorProvider { return providers.NewGoogleCalendarProvider() })
+	connectorRegistry.RegisterFactory(func() connectorDomain.ConnectorProvider { return providers.NewJiraProvider() })
+	connectorRegistry.RegisterFactory(func() connectorDomain.ConnectorProvider { return providers.NewConfluenceProvider() })
+	connectorRegistry.RegisterFactory(func() connectorDomain.ConnectorProvider { return providers.NewTeamsProvider() })
+	connectorRegistry.RegisterFactory(func() connectorDomain.ConnectorProvider { return providers.NewOneDriveProvider() })
+	connectorRegistry.RegisterFactory(func() connectorDomain.ConnectorProvider { return providers.NewDropboxProvider() })
+	connectorRegistry.RegisterFactory(func() connectorDomain.ConnectorProvider { return providers.NewGitLabProvider() })
+	connectorRegistry.RegisterFactory(func() connectorDomain.ConnectorProvider { return providers.NewLinearProvider() })
+	connectorRegistry.RegisterFactory(func() connectorDomain.ConnectorProvider { return providers.NewGmailProvider() })
+	connectorRegistry.RegisterFactory(func() connectorDomain.ConnectorProvider { return providers.NewOutlookProvider() })
 	// Future connector placeholders
-	connectorRegistry.Register(providers.NewSalesforceProvider())
-	connectorRegistry.Register(providers.NewHubSpotProvider())
-	connectorRegistry.Register(providers.NewZendeskProvider())
-	connectorRegistry.Register(providers.NewSharePointProvider())
-	connectorRegistry.Register(providers.NewAsanaProvider())
-	connectorRegistry.Register(providers.NewClickUpProvider())
+	connectorRegistry.RegisterFactory(func() connectorDomain.ConnectorProvider { return providers.NewSalesforceProvider() })
+	connectorRegistry.RegisterFactory(func() connectorDomain.ConnectorProvider { return providers.NewHubSpotProvider() })
+	connectorRegistry.RegisterFactory(func() connectorDomain.ConnectorProvider { return providers.NewZendeskProvider() })
+	connectorRegistry.RegisterFactory(func() connectorDomain.ConnectorProvider { return providers.NewSharePointProvider() })
+	connectorRegistry.RegisterFactory(func() connectorDomain.ConnectorProvider { return providers.NewAsanaProvider() })
+	connectorRegistry.RegisterFactory(func() connectorDomain.ConnectorProvider { return providers.NewClickUpProvider() })
 
 	connectorEngine := connApp.NewSyncEngine(connectorRegistry, connectorRepo, connectorBus, log)
 	connectorEngine.SetMeter(meterSvc)
@@ -775,6 +795,11 @@ func Run() {
 	// row notificationsScheduler fires later; available to both account
 	// types (see agent_handler.go's personalAgentNames).
 	agentRegistry.Register(agentAgents.NewNotificationAgent(agentModelResolver, notificationsSvc))
+	// Governed agents (ADR-013): versioned definitions over these runtimes.
+	// "Custom" follows a definition's instructions and may propose actions,
+	// which actionpolicy then decides one by one.
+	agentDefsSvc := agentDefsPkg.NewService(agentDefsPkg.NewPGRepository(container.PG.Pool), agentDefsPkg.NewPGAudit(container.PG.Pool), log)
+	agentRegistry.Register(agentAgents.NewCustomAgent(agentModelResolver, agentDefsSvc, agentTools.NewMemoryRecall(contextOrchestrator), knowledgeTool, graphTool))
 	// P5.1: the flagship digest workflow's named roles — real agents, real
 	// data (Researcher reads the live knowledge base; Writer/Critic use the
 	// LLM; Publisher feeds the digest back into the ingestion pipeline;
@@ -818,9 +843,12 @@ func Run() {
 		return nil
 	})
 	agentOrch := agentApp.NewOrchestrator(agentRepo, agentRegistry, memoryEngine)
+	agentDefsSvc.SetLauncher(agentOrch)
+	agentOrch.SetProposalSink(agentDefsSvc)
+	agentDefsHandler := agentDefsPkg.NewHandler(agentDefsSvc)
 	agentOrch.SetMeter(meterSvc)
 	defer agentOrch.Stop() // drain the bounded worker pool on shutdown
-	agentHandler := agentHttp.NewAgentHandler(agentOrch, workflowEngine, reasoningEngine, planningEngine, decisionEngine, reflectionEngine, storageSvc, agentHttp.NewPostgresOrgAccountTypeReader(container.PG))
+	agentHandler := agentHttp.NewAgentHandler(agentOrch, workflowEngine, reasoningEngine, planningEngine, decisionEngine, reflectionEngine, storageSvc)
 
 	workspaceSvc := workspacePkg.NewService(container.PG)
 	workspaceHandler := workspacePkg.NewHandler(workspaceSvc)
@@ -833,19 +861,201 @@ func Run() {
 	// Phase 4: Context Bridge — deliberate consented per-request cross-workspace (arch §5)
 	_, bridgeHandler := bridgePkg.Wire(container.PG, workspaceSvc, labelEnforcer, memoryEngine, log)
 
-	// Phase 6: Actions capability layer — gated write-back (vision §6.5, arch §6, ladder 0-3)
-	actionsSvc, actionsHandler := actionsPkg.Wire(container.PG, workspaceSvc, labelEnforcer, notificationsSvc, log)
+	// Governed agents & one approval system (ADR-013): actionpolicy decides,
+	// approvals gate, actions execute. Actions and workflow approval steps
+	// both register as approval subjects.
+	approvalSvc := approvalsPkg.NewService(approvalsPkg.NewPGRepository(container.PG.Pool), approvalsPkg.NewPGAudit(container.PG.Pool), log)
+	approvalsHandler := approvalsPkg.NewHandler(approvalSvc)
+	workflowEngine.SetApprovals(approvalSvc)
+	approvalSvc.Handle(approvalsPkg.SubjectWorkflowStep, workflowEngine)
+
+	// Mobile push notifications (Phase 5 remainder): optional, like every
+	// other integration in this file — no Apple/Firebase credentials means
+	// push stays off, not a startup failure. Reads a .p8 key file and a
+	// Firebase service-account JSON file from disk rather than inlining PEM
+	// or JSON content in .env (both are multi-line and awkward there).
+	pushCfg := pushPkg.Config{
+		APNSKeyID:    os.Getenv("APNS_KEY_ID"),
+		APNSTeamID:   os.Getenv("APNS_TEAM_ID"),
+		APNSBundleID: os.Getenv("APNS_BUNDLE_ID"),
+		APNSSandbox:  os.Getenv("APNS_ENVIRONMENT") != "production",
+		FCMProjectID: os.Getenv("FCM_PROJECT_ID"),
+	}
+	if path := os.Getenv("APNS_PRIVATE_KEY_PATH"); path != "" {
+		if b, err := os.ReadFile(path); err == nil {
+			pushCfg.APNSPrivateKeyPEM = b
+		} else {
+			log.Warn("push: could not read APNS_PRIVATE_KEY_PATH", "path", path, "error", err)
+		}
+	}
+	if path := os.Getenv("FCM_SERVICE_ACCOUNT_JSON_PATH"); path != "" {
+		if b, err := os.ReadFile(path); err == nil {
+			pushCfg.FCMServiceAccountJSON = b
+		} else {
+			log.Warn("push: could not read FCM_SERVICE_ACCOUNT_JSON_PATH", "path", path, "error", err)
+		}
+	}
+	pushSvc := pushPkg.NewService(container.PG.Pool, pushCfg, log)
+	pushHandler := pushPkg.NewHandler(pushSvc)
+	approvalSvc.SetNotifier(pushSvc)
+
+	// Coin wallet (ADR-014, Phase 7 billing): Stripe for USD/global, Paystack
+	// for NGN/Nigeria — Stripe doesn't reliably process Nigerian cards, which
+	// is the whole reason a second rail exists (ADR-014's Nigeria addendum).
+	// Both are optional: no keys means that currency's checkout is
+	// unavailable, not a startup failure.
+	billingSvc := billingPkg.NewService(container.PG.Pool)
+	stripeProvider := billingPkg.NewStripeProvider(
+		os.Getenv("STRIPE_SECRET_KEY"), os.Getenv("STRIPE_WEBHOOK_SECRET"),
+		envOr("BILLING_SUCCESS_URL", "http://localhost:3000/billing?checkout=success"),
+		envOr("BILLING_CANCEL_URL", "http://localhost:3000/billing?checkout=cancelled"),
+	)
+	paystackProvider := billingPkg.NewPaystackProvider(
+		os.Getenv("PAYSTACK_SECRET_KEY"),
+		envOr("PAYSTACK_CALLBACK_URL", "http://localhost:3000/billing?checkout=paystack"),
+	)
+	billingHandler := billingPkg.NewHandler(billingSvc, workspaceSvc, stripeProvider, paystackProvider, log)
+
+	// listWorkspaces feeds the per-workspace background loops (approval
+	// sweeper, routines, integration maintenance).
+	listWorkspaces := func(ctx context.Context) ([]uuid.UUID, error) {
+		rows, err := container.PG.Pool.Query(ctx, `SELECT id FROM organizations WHERE deleted_at IS NULL`)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		var ids []uuid.UUID
+		for rows.Next() {
+			var id uuid.UUID
+			if err := rows.Scan(&id); err != nil {
+				return nil, err
+			}
+			ids = append(ids, id)
+		}
+		return ids, rows.Err()
+	}
+	go approvalSvc.RunSweeper(workerCtx, listWorkspaces, time.Minute)
+
+	// Actions capability layer — gated write-back (vision §6.5, arch §6)
+	actionsSvc, actionsHandler := actionsPkg.Wire(container.PG, workspaceSvc, labelEnforcer, approvalSvc, connectorRepo, notificationsSvc, log)
+	agentDefsSvc.SetProposer(actionsSvc)
+
+	// Coin charging (ADR-014): every metered operation debits the wallet
+	// billingSvc already backs. Each SetBilling is optional and additive —
+	// nothing here changes behavior until billingSvc itself has real
+	// Stripe/Paystack keys to actually sell coins with.
+	answerSvc.SetBilling(billingSvc)
+	searchHandler.SetBilling(billingSvc)
+	voiceHandler.SetBilling(billingSvc)
+	ingestionSvc.SetBilling(billingSvc)
+	agentOrch.SetBilling(billingSvc)
+	actionsSvc.SetBilling(billingSvc)
+
+	// Skills (ADR-019): versioned organizational procedures. Agents follow
+	// only approved versions.
+	skillsSvc := skillsPkg.NewService(skillsPkg.NewRepository(container.PG.Pool), skillsPkg.NewPGAudit(container.PG.Pool))
+	// Teach Breno: demonstrations → candidate skill versions (reviewed like
+	// any other draft). Video needs ffmpeg on PATH.
+	var teachModel skillsPkg.Model
+	if modelProvider != nil {
+		teachModel = &skillsModelAdapter{provider: modelProvider}
+	}
+	var teachTranscriber skillsPkg.Transcriber
+	if transcriber != nil && transcriber.SupportsLocalFile() {
+		teachTranscriber = &skillsTranscriberAdapter{t: transcriber}
+	}
+	teacher := skillsPkg.NewTeacher(skillsSvc, teachModel, teachTranscriber,
+		&skillsFrameAdapter{vision: extractor.NewImageVisionExtractor()}, log)
+	skillsHandler := skillsPkg.NewHandler(skillsSvc, teacher)
+	agentDefsSvc.SetSkills(skillsSvc)
+	// Connections through self-hosted Nango (ADR-015): auth for 1,000+ APIs,
+	// token refresh and the proxy. Actions prefer a workspace's Nango
+	// connection over native credentials.
+	var integrationsHandler *integrationsPkg.Handler
+	var mcpHandler *mcpgatewayPkg.Handler
+	{
+		nangoClient := nangoPkg.New(os.Getenv("NANGO_SERVER_URL"), os.Getenv("NANGO_SECRET_KEY")).WithPublicURL(os.Getenv("NANGO_PUBLIC_SERVER_URL"))
+		integrationRepo := integrationsPkg.NewRepository(container.PG.Pool)
+		var nangoAPI integrationsPkg.Nango
+		if nangoClient != nil {
+			nangoAPI = nangoClient
+			actionsSvc.SetNango(integrationRepo, nangoClient)
+		} else {
+			log.Warn("NANGO_SERVER_URL/NANGO_SECRET_KEY unset — third-party connections through Nango are disabled")
+		}
+		integrationsSvc := integrationsPkg.NewService(nangoAPI, integrationRepo, integrationsPkg.NewPGAudit(container.PG.Pool))
+		// Nango connections sync into knowledge through the native provider
+		// that knows the API, via Nango's proxy (ADR-015 §3).
+		integrationsSvc.SetSyncTrigger(connectorEngine)
+		if nangoClient != nil {
+			connectorEngine.SetProxyBinder(integrationsPkg.NewSyncBinder(integrationRepo, nangoClient))
+		}
+		integrationsHandler = integrationsPkg.NewHandler(integrationsSvc, func(ctx context.Context, userID, orgID uuid.UUID) (string, string, string) {
+			var email, name, orgName string
+			_ = container.PG.Pool.QueryRow(ctx, `SELECT COALESCE(u.email, ''), COALESCE(u.name, ''), COALESCE(o.name, '')
+				FROM users u, organizations o WHERE u.id = $1 AND o.id = $2`, userID, orgID).Scan(&email, &name, &orgName)
+			return email, name, orgName
+		})
+
+		// Governed MCP gateway (ADR-017): remote MCP servers for the long
+		// tail of tools. Tools run only once reviewed and enabled, through
+		// the same policy → approvals → audit path as every action. Private
+		// and local addresses are refused unless explicitly allowed for
+		// development (never in production).
+		allowPrivate := os.Getenv("MCP_ALLOW_PRIVATE_NETWORKS") == "true" && cfg.App.Env != "production"
+		var mcpTokens mcpgatewayPkg.Tokens
+		if nangoClient != nil {
+			mcpTokens = integrationsPkg.NewTokenSource(integrationRepo, nangoClient)
+		}
+		mcpSvc := mcpgatewayPkg.NewService(mcpgatewayPkg.NewRepository(container.PG.Pool),
+			mcpgatewayPkg.NewClient(mcpgatewayPkg.Options{AllowPrivate: allowPrivate}), mcpTokens, mcpgatewayPkg.NewPGAudit(container.PG.Pool))
+		actionsSvc.SetMCP(mcpSvc)
+		agentDefsSvc.SetMCP(mcpSvc)
+		mcpHandler = mcpgatewayPkg.NewHandler(mcpSvc)
+
+		// Integration maintenance every 15 minutes on the leader: reflect
+		// connections removed or broken in Nango, and re-check MCP servers so
+		// a tool changed since review is switched off without anyone asking.
+		go func() {
+			t := time.NewTicker(15 * time.Minute)
+			defer t.Stop()
+			for {
+				select {
+				case <-workerCtx.Done():
+					return
+				case <-t.C:
+				}
+				leaderElector.DoIfLeader(workerCtx, cluster.KeyIntegrations, func() {
+					orgs, err := listWorkspaces(workerCtx)
+					if err != nil {
+						log.Warn("integration maintenance: list workspaces", "error", err)
+						return
+					}
+					integrationsSvc.ReconcileAll(workerCtx, orgs)
+					for _, org := range orgs {
+						mcpSvc.RefreshAll(workerCtx, org)
+					}
+				})
+			}
+		}()
+	}
+	// Routines (ADR-018): governed agents on a schedule. Each slot is claimed
+	// once in the database; the scheduler ticks on the leader replica.
+	routinesSvc := routinesPkg.NewService(routinesPkg.NewRepository(container.PG.Pool), agentDefsSvc, agentOrch, workspaceSvc,
+		&pushPkg.NotifierWithPush{Inner: routinesPkg.NewPGNotifier(container.PG.Pool), Push: pushSvc}, routinesPkg.NewPGAudit(container.PG.Pool), log)
+	routinesHandler := routinesPkg.NewHandler(routinesSvc)
+	go routinesSvc.RunScheduler(workerCtx, listWorkspaces, leaderElector, cluster.KeyRoutines, 30*time.Second)
+
 	if modelProvider != nil {
 		actionsSvc.SetDraftService(actionsPkg.NewDraftService(&actionsModelProviderAdapter{provider: modelProvider}))
 	}
 
-	// Phase 2: Attention & Autonomy Engine — thin wiring via attention/wire.go
-	actionGate := actionsPkg.NewActionNotificationGate(notificationsSvc, log)
+	// Attention engine: how loudly to surface captured events (never an
+	// authorization decision).
 	attentionEngine := attentionPkg.Wire(attentionPkg.Config{
 		PG:            container.PG,
 		Log:           log,
 		Notifications: notificationsSvc,
-		WorkflowGate:  actionGate,
 	}, workspaceSvc)
 	attentionHandler := attentionPkg.NewHandler(attentionEngine, workspaceSvc)
 
@@ -912,7 +1122,9 @@ func Run() {
 	r.Use(middleware.SecurityHeaders)
 	r.Use(middleware.RequestLogger)
 	r.Use(middleware.Recovery)
-	r.Use(middleware.Timeout(30 * time.Second))
+	// Answers make several model calls (generate, critic, grounding audit),
+	// which routinely approach 30s; they get a longer budget than CRUD.
+	r.Use(middleware.TimeoutByPath(30*time.Second, 90*time.Second, "/api/v1/search/ask", "/api/v1/skills/teach"))
 	r.Use(middleware.ContentJSON)
 
 	// 15. Register Router Modules (grouped under /api/v1)
@@ -1014,7 +1226,7 @@ func Run() {
 		r.Group(func(r chi.Router) {
 			r.Use(authMiddleware.Authenticate)
 			r.Route("/labels", func(r chi.Router) {
-				labelsHandler.RegisterRoutes(r)
+				labelsHandler.RegisterRoutes(r, authMiddleware.RequirePermission("governance", "manage"))
 			})
 		})
 
@@ -1031,6 +1243,21 @@ func Run() {
 		r.Group(func(r chi.Router) {
 			r.Use(authMiddleware.Authenticate)
 			r.Use(auditMw.For("action"))
+			r.Route("/skills", func(r chi.Router) {
+				skillsHandler.RegisterRoutes(r)
+			})
+			r.Route("/routines", func(r chi.Router) {
+				routinesHandler.RegisterRoutes(r)
+			})
+			r.Route("/approvals", func(r chi.Router) {
+				approvalsHandler.RegisterRoutes(r)
+			})
+			r.Route("/integrations", func(r chi.Router) {
+				integrationsHandler.RegisterRoutes(r)
+				r.Route("/mcp", func(r chi.Router) {
+					mcpHandler.RegisterRoutes(r)
+				})
+			})
 			r.Route("/actions", func(r chi.Router) {
 				actionsHandler.RegisterRoutes(r)
 			})
@@ -1041,6 +1268,23 @@ func Run() {
 			r.Use(authMiddleware.Authenticate)
 			r.Route("/commitments", func(r chi.Router) {
 				commitmentHandler.RegisterRoutes(r)
+			})
+		})
+
+		// Device registry for mobile push (Phase 5 remainder) — the token
+		// belongs to whoever is signed in, not a workspace.
+		r.Group(func(r chi.Router) {
+			r.Use(authMiddleware.Authenticate)
+			r.Route("/devices", func(r chi.Router) {
+				pushHandler.RegisterRoutes(r)
+			})
+		})
+
+		// Coin wallet (ADR-014, Phase 7 billing).
+		r.Group(func(r chi.Router) {
+			r.Use(authMiddleware.Authenticate)
+			r.Route("/billing", func(r chi.Router) {
+				billingHandler.RegisterRoutes(r)
 			})
 		})
 
@@ -1107,7 +1351,19 @@ func Run() {
 			})
 		})
 
-		// P2 Reminders direct CRUD — personal & organization accounts
+		// Push-to-talk voice notes for the mobile apps: audio in, text out.
+		r.Group(func(r chi.Router) {
+			r.Use(authMiddleware.Authenticate)
+			r.Use(rateLimiter.Limit)
+			r.Route("/voice", func(r chi.Router) {
+				r.Post("/transcribe", voiceHandler.Transcribe)
+			})
+			r.Route("/photo", func(r chi.Router) {
+				r.Post("/describe", photoHandler.Describe)
+			})
+		})
+
+		// Reminders direct CRUD
 		r.Group(func(r chi.Router) {
 			r.Use(authMiddleware.Authenticate)
 			r.Route("/reminders", func(r chi.Router) {
@@ -1211,6 +1467,10 @@ func Run() {
 		// Agent Runtime
 		r.Group(func(r chi.Router) {
 			r.Use(authMiddleware.Authenticate)
+			// Governed agent definitions (ADR-013).
+			r.Route("/agents/definitions", func(r chi.Router) {
+				agentDefsHandler.RegisterRoutes(r)
+			})
 			r.Route("/agents", func(r chi.Router) {
 				agentHandler.RegisterRoutes(r)
 			})
@@ -1425,6 +1685,7 @@ func Run() {
 					r.Post("/", adminHandler.InviteUser)
 					r.Patch("/{id}", adminHandler.UpdateUserRole)
 					r.Delete("/{id}", adminHandler.DeleteUser)
+					r.Post("/{id}/transfer-ownership", adminHandler.TransferOwnership)
 				})
 			})
 
@@ -1527,6 +1788,13 @@ func Run() {
 			// registered-but-inert contract as Zoom above.
 			r.Get("/integrations/whatsapp/webhook", whatsappWebhookHandler.Verify)
 			r.Post("/integrations/whatsapp/webhook", whatsappWebhookHandler.Webhook)
+			// Stripe/Paystack (ADR-014): registered unconditionally, same
+			// registered-but-inert contract as Zoom/WhatsApp above — inert
+			// until STRIPE_*/PAYSTACK_* env vars are set, and each verifies
+			// its own request signature rather than trusting the caller.
+			r.Route("/billing/webhooks", func(r chi.Router) {
+				billingHandler.RegisterWebhookRoutes(r)
+			})
 		})
 	})
 
@@ -1542,8 +1810,9 @@ func Run() {
 	server := &http.Server{
 		Addr:         srvAddr,
 		Handler:      r,
-		ReadTimeout:  15 * time.Second,
-		WriteTimeout: 30 * time.Second,
+		ReadTimeout: 15 * time.Second,
+		// Must exceed the longest handler budget (answers: 90s).
+		WriteTimeout: 100 * time.Second,
 		IdleTimeout:  60 * time.Second,
 	}
 
@@ -1663,6 +1932,43 @@ func (a *docRepoSummaryAdapter) ListDocumentSummaries(ctx context.Context, works
 	return out, nil
 }
 
+// skillsModelAdapter drafts skills with the workspace model (longer output
+// than action drafts, low temperature: a procedure, not prose).
+type skillsModelAdapter struct{ provider aiProviders.ModelProvider }
+
+func (a *skillsModelAdapter) GenerateText(ctx context.Context, systemPrompt, userPrompt string) (string, error) {
+	resp, err := a.provider.Generate(ctx, aiProviders.GenerateRequest{
+		SystemPrompt: systemPrompt, UserPrompt: userPrompt, MaxTokens: 2500, Temperature: 0.2,
+	})
+	if err != nil {
+		return "", err
+	}
+	return resp.Content, nil
+}
+
+// skillsTranscriberAdapter transcribes Teach Breno narration.
+type skillsTranscriberAdapter struct{ t aiProviders.Transcriber }
+
+func (a *skillsTranscriberAdapter) TranscribeFile(ctx context.Context, path string) (string, error) {
+	out, err := a.t.Transcribe(ctx, aiProviders.TranscribeRequest{FilePath: path})
+	if err != nil {
+		return "", err
+	}
+	return out.Text, nil
+}
+
+// skillsFrameAdapter describes screen-recording frames with the vision
+// extractor.
+type skillsFrameAdapter struct{ vision *extractor.ImageVisionExtractor }
+
+func (a *skillsFrameAdapter) DescribeFrame(ctx context.Context, jpeg []byte) (string, error) {
+	doc, err := a.vision.Extract(ctx, bytes.NewReader(jpeg))
+	if err != nil {
+		return "", err
+	}
+	return doc.RawText, nil
+}
+
 type actionsModelProviderAdapter struct {
 	provider aiProviders.ModelProvider
 }
@@ -1681,4 +1987,13 @@ func (a *actionsModelProviderAdapter) GenerateText(ctx context.Context, systemPr
 		return "", err
 	}
 	return resp.Content, nil
+}
+
+// envOr reads an optional environment variable, falling back to a default
+// rather than leaving a caller to repeat the same "" check everywhere.
+func envOr(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
 }

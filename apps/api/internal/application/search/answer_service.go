@@ -1,6 +1,7 @@
 package search
 
 import (
+	"company-brain/api/internal/contextengine"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -85,6 +86,39 @@ type Meter interface {
 	Record(ctx context.Context, orgID, metric string, quantity int64)
 }
 
+// Billing charges the coin wallet for a delivered answer (ADR-014: 1 coin).
+// Narrow interface (satisfied structurally by *billing.Service) so this
+// package takes no dependency on billing. orgID is a string here to match
+// this package's own convention; parsed to uuid.UUID at each call site.
+type Billing interface {
+	Debit(ctx context.Context, orgID uuid.UUID, coins int64, idempotencyKey, reason string) error
+}
+
+// answerCoins is ADR-014's flat per-answer price ("An answer (Ask), briefing
+// or document summary — 1 coin, plus model cost above a threshold"). The
+// "plus model cost above a threshold" half isn't implemented yet — no
+// threshold has been set — so this is the flat floor only, same caveat as
+// the rest of the rate card ("to be tuned with real cost data").
+const answerCoins = 1
+
+// chargeForAnswer debits the flat per-answer price, best-effort — a
+// delivered answer is never un-delivered over a billing hiccup. Shared by
+// both answer-generation paths (the full pipeline and conversationalReply),
+// keyed by historyID so each is charged exactly once even if called twice
+// for the same entry.
+func (s *AnswerService) chargeForAnswer(ctx context.Context, orgID, historyID string) {
+	if s.billing == nil {
+		return
+	}
+	orgUUID, err := uuid.Parse(orgID)
+	if err != nil {
+		return
+	}
+	if err := s.billing.Debit(ctx, orgUUID, answerCoins, "answer_"+historyID, "answer delivered"); err != nil {
+		slog.Warn("search: failed to charge for an answer", "history_id", historyID, "error", err)
+	}
+}
+
 // CatalogProvider supplies a bounded listing of the org's saved items (titles
 // + one-line summaries) as a context section. It makes collection-level
 // questions ("what's in my library?", "do I have anything about X?")
@@ -127,6 +161,7 @@ type AnswerService struct {
 	trustEngine  *appTrust.TrustEngine
 	telemetry    *appTrust.TelemetryCollector
 	meter        Meter
+	billing      Billing
 	orchestrator *ContextOrchestrator // optional — P3 context orchestration (flag-gated)
 	critic       *CriticService       // optional — P4.1 verifier loop (flag-gated)
 	catalog      CatalogProvider      // optional — PE library-catalog context
@@ -152,6 +187,10 @@ func (s *AnswerService) SetContextOrchestrator(o *ContextOrchestrator) { s.orche
 
 // SetMeter enables usage metering on the answer path.
 func (s *AnswerService) SetMeter(m Meter) { s.meter = m }
+
+// SetBilling enables coin charging on the answer path — safe to never call
+// (billing stays off, same as every other optional integration).
+func (s *AnswerService) SetBilling(b Billing) { s.billing = b }
 
 // SetResolver enables per-org model selection (PE audit item 8): when an org
 // has picked a default provider in Settings, chat generation uses it instead
@@ -381,13 +420,14 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 	// orchestrator's primary use case.
 	memorySection := ""
 	memoryCount := 0
+	var packet *contextengine.Packet
 	graphSection := ""
 	graphCount := 0
 	catalogSection := ""
 	catalogCount := 0
 	if useKnowledge {
 		if s.orchestrator.Enabled(ctx, orgID) {
-			memorySection, memoryCount = s.orchestrator.MemorySection(ctx, orgID, question)
+			memorySection, memoryCount, packet = s.orchestrator.ContextPacket(ctx, orgID, question)
 			graphSection, graphCount = s.orchestrator.GraphSection(ctx, orgID, question)
 		}
 
@@ -660,7 +700,7 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 		ConfidenceBounds: audit.Score,
 	}))
 
-	answerContent := aiResp.Content
+	answerContent := stripUnknownCitations(aiResp.Content, includedChunks)
 	overallConfidence := bestScore * audit.Score
 	if audit.Score < 0.6 {
 		if disclosesGeneralKnowledge(answerContent) {
@@ -740,6 +780,11 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 		Feedback:             "",
 		TokensUsed:           aiResp.TotalTokens,
 	}
+	// Visible provenance: the remembered facts and decisions the answer used,
+	// with when each was true (docs 06 §6).
+	if packet != nil && !packet.Empty() {
+		entry.Context, _ = json.Marshal(packet)
+	}
 
 	// Record execution metrics in analytics & history DB
 	auditWrite("search_history", historyID, s.repo.SaveHistory(ctx, entry))
@@ -753,6 +798,7 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 			s.meter.Record(ctx, orgID, "llm_tokens", int64(aiResp.TotalTokens))
 		}
 	}
+	s.chargeForAnswer(ctx, orgID, historyID)
 
 	// Commit telemetry trace
 	hallucinationRate := 0.0
@@ -865,6 +911,7 @@ func (s *AnswerService) conversationalReply(
 			s.meter.Record(ctx, orgID, "llm_tokens", int64(aiResp.TotalTokens))
 		}
 	}
+	s.chargeForAnswer(ctx, orgID, historyID)
 	s.telemetry.CommitTrace(ctx, historyID, 0.0)
 	return entry, nil, nil
 }

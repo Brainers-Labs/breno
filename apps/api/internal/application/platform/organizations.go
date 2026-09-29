@@ -18,13 +18,14 @@ var ErrNotAMember = errors.New("you are not a member of that organization")
 // ErrOrgNameRequired is returned when creating an organization without a name.
 var ErrOrgNameRequired = errors.New("organization name is required")
 
-// OrgSummary is one membership in the caller's org list: the org's identity and
-// edition plus the caller's role in it and whether it is currently active.
+// OrgSummary is one membership in the caller's workspace list: the
+// workspace's identity and plan, how many people are in it, the caller's role
+// in it and whether it is currently active.
 type OrgSummary struct {
 	OrgID       string `json:"org_id"`
 	Name        string `json:"name"`
-	AccountType string `json:"account_type"`
 	Plan        string `json:"plan"`
+	MemberCount int    `json:"member_count"`
 	Role        string `json:"role"`
 	IsActive    bool   `json:"is_active"`
 }
@@ -35,7 +36,10 @@ type OrgSummary struct {
 // so this correctly sees every org the user belongs to, not just the current one.
 func (s *AuthService) ListMyOrganizations(ctx context.Context, userID uuid.UUID) ([]OrgSummary, error) {
 	rows, err := s.pg.Pool.Query(ctx, `
-		SELECT o.id, o.name, o.account_type, o.plan, m.role,
+		SELECT o.id, o.name, o.plan,
+		       (SELECT count(*) FROM organization_members mc
+		         WHERE mc.org_id = o.id AND mc.deleted_at IS NULL)::int,
+		       m.role,
 		       COALESCE(o.id = u.active_org_id, false) AS is_active
 		FROM organization_members m
 		JOIN organizations o ON o.id = m.org_id AND o.deleted_at IS NULL
@@ -50,7 +54,7 @@ func (s *AuthService) ListMyOrganizations(ctx context.Context, userID uuid.UUID)
 	orgs := make([]OrgSummary, 0)
 	for rows.Next() {
 		var o OrgSummary
-		if err := rows.Scan(&o.OrgID, &o.Name, &o.AccountType, &o.Plan, &o.Role, &o.IsActive); err != nil {
+		if err := rows.Scan(&o.OrgID, &o.Name, &o.Plan, &o.MemberCount, &o.Role, &o.IsActive); err != nil {
 			return nil, err
 		}
 		orgs = append(orgs, o)
@@ -85,20 +89,14 @@ func (s *AuthService) SwitchOrganization(ctx context.Context, userID, targetOrgI
 // the org-creation half of Register (org + Admin membership + Organization Owner
 // RBAC role) but reuses the existing user, and sets the new org active so the
 // caller lands in it. This is the personal→organization upgrade path.
-func (s *AuthService) CreateOrganizationForUser(ctx context.Context, userID uuid.UUID, name, accountType, plan, device, browser, os, ip, country string) (*LoginResult, error) {
+func (s *AuthService) CreateOrganizationForUser(ctx context.Context, userID uuid.UUID, name, plan, device, browser, os, ip, country string) (*LoginResult, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return nil, ErrOrgNameRequired
 	}
-	if accountType == "" {
-		accountType = "organization"
-	}
-	if plan == "" {
-		if accountType == "personal" {
-			plan = "free"
-		} else {
-			plan = "basic"
-		}
+	plan, err := NormalizePlan(plan)
+	if err != nil {
+		return nil, err
 	}
 
 	tx, err := s.pg.Pool.Begin(ctx)
@@ -109,26 +107,16 @@ func (s *AuthService) CreateOrganizationForUser(ctx context.Context, userID uuid
 
 	var orgID uuid.UUID
 	if err := tx.QueryRow(ctx,
-		`INSERT INTO organizations (name, account_type, plan, created_by) VALUES ($1, $2, $3, $4) RETURNING id`,
-		name, accountType, plan, userID).Scan(&orgID); err != nil {
+		`INSERT INTO organizations (name, plan, created_by) VALUES ($1, $2, $3) RETURNING id`,
+		name, plan, userID).Scan(&orgID); err != nil {
 		return nil, fmt.Errorf("failed to create organization: %w", err)
 	}
 
-	// The creator is this org's Admin (independent of their role elsewhere).
+	// The creator owns the new workspace (independent of their role elsewhere).
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO organization_members (org_id, user_id, role)
-		VALUES ($1, $2, 'Admin')`, orgID, userID); err != nil {
+		VALUES ($1, $2, 'owner')`, orgID, userID); err != nil {
 		return nil, fmt.Errorf("failed to create membership: %w", err)
-	}
-
-	// Grant the Organization Owner RBAC role (migration 009/017) so the admin
-	// isn't 403'd from its own org's admin routes. user_roles is not org-scoped
-	// today; ON CONFLICT keeps this idempotent if the user already owns one.
-	if _, err := tx.Exec(ctx, `
-		INSERT INTO user_roles (user_id, role_id)
-		VALUES ($1, '00000000-0000-0000-0000-000000000011')
-		ON CONFLICT DO NOTHING`, userID); err != nil {
-		return nil, fmt.Errorf("failed to assign owner role: %w", err)
 	}
 
 	if _, err := tx.Exec(ctx, `UPDATE users SET active_org_id = $1 WHERE id = $2`, orgID, userID); err != nil {
@@ -139,5 +127,5 @@ func (s *AuthService) CreateOrganizationForUser(ctx context.Context, userID uuid
 		return nil, err
 	}
 
-	return s.issueSession(ctx, userID, orgID, "Admin", device, browser, os, ip, country)
+	return s.issueSession(ctx, userID, orgID, RoleOwner, device, browser, os, ip, country)
 }

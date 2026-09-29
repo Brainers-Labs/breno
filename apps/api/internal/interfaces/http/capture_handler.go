@@ -73,7 +73,7 @@ func (h *CaptureHandler) Capture(w http.ResponseWriter, r *http.Request) {
 // planLimitMessage is the user-facing copy for a reached plan cap. It lives in
 // the interface layer, so the service can return a code and stay free of UI
 // wording, and both the single and bulk paths say the same thing.
-const planLimitMessage = "You have reached the upload limit for your Free plan. Please upgrade to Pro for unlimited uploads."
+const planLimitMessage = "You have reached the monthly upload limit on the Solo plan. Move to the Team plan for unlimited uploads."
 
 type BulkCaptureRequest struct {
 	URLs  []string `json:"urls"`

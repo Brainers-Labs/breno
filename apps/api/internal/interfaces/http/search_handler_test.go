@@ -21,6 +21,74 @@ type fakeFlagsAlwaysOn struct{}
 
 func (fakeFlagsAlwaysOn) IsEnabled(ctx context.Context, orgID, flagKey string) bool { return true }
 
+type fakeAskBilling struct{ balance int64 }
+
+func (f fakeAskBilling) Balance(ctx context.Context, orgID uuid.UUID) (int64, error) {
+	return f.balance, nil
+}
+
+func TestSearchHandler_Ask_RefusesWhenOutOfCoins(t *testing.T) {
+	h := newTestSearchHandler()
+	h.SetBilling(fakeAskBilling{balance: 0})
+	req := withIdentity(httptest.NewRequest(http.MethodPost, "/api/v1/search/ask", bytes.NewBufferString(`{"question":"hi"}`)), uuid.New())
+	rec := httptest.NewRecorder()
+
+	h.Ask(rec, req)
+
+	if rec.Code != http.StatusPaymentRequired {
+		t.Errorf("expected 402 for an empty wallet, got %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestSearchHandler_Ask_ProceedsWithCoinsAvailable(t *testing.T) {
+	// answerService is nil in this test handler, so reaching it panics — a
+	// panic here (rather than the 402 this test guards against) is itself
+	// proof the balance check let the request through, which recover()
+	// turns into a passing assertion instead of a failed test run.
+	h := newTestSearchHandler()
+	h.SetBilling(fakeAskBilling{balance: 500})
+	req := withIdentity(httptest.NewRequest(http.MethodPost, "/api/v1/search/ask", bytes.NewBufferString(`{"question":"hi"}`)), uuid.New())
+	rec := httptest.NewRecorder()
+
+	defer func() {
+		if recover() == nil {
+			t.Error("expected the request to reach the (nil) answer service rather than being refused")
+		}
+	}()
+	h.Ask(rec, req)
+	t.Error("expected a panic reaching the nil answerService, got none — the balance check may not be running at all")
+}
+
+func TestSearchHandler_AskStream_RefusesWhenOutOfCoins(t *testing.T) {
+	h := newTestSearchHandler()
+	h.SetFlags(fakeFlagsAlwaysOn{})
+	h.SetBilling(fakeAskBilling{balance: 0})
+	req := withIdentity(httptest.NewRequest(http.MethodGet, "/api/v1/search/ask/stream?question=hi", nil), uuid.New())
+	rec := httptest.NewRecorder()
+
+	h.AskStream(rec, req)
+
+	if rec.Code != http.StatusPaymentRequired {
+		t.Errorf("expected 402 for an empty wallet, got %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestSearchHandler_Ask_NoBillingConfiguredNeverRefuses(t *testing.T) {
+	// Billing unset entirely (nil) must behave exactly like today: never
+	// refuse on balance grounds. Same panic-as-proof pattern as above.
+	h := newTestSearchHandler()
+	req := withIdentity(httptest.NewRequest(http.MethodPost, "/api/v1/search/ask", bytes.NewBufferString(`{"question":"hi"}`)), uuid.New())
+	rec := httptest.NewRecorder()
+
+	defer func() {
+		if recover() == nil {
+			t.Error("expected the request to reach the (nil) answer service rather than being refused")
+		}
+	}()
+	h.Ask(rec, req)
+	t.Error("expected a panic reaching the nil answerService, got none")
+}
+
 func TestSearchHandler_Ask_InvalidJSONBody(t *testing.T) {
 	h := newTestSearchHandler()
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/search/ask", bytes.NewBufferString("{not json"))

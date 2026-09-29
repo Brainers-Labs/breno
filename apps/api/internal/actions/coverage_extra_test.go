@@ -3,6 +3,7 @@ package actions
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -18,7 +19,7 @@ import (
 func TestRequestActionValidationExtra(t *testing.T) {
 	orgID := mustUUID()
 	actor := mustUUID()
-	ws := workspace.Workspace{ID: orgID, Type: workspace.TypeOrganization}
+	ws := workspace.Workspace{ID: orgID}
 	members := map[string]bool{actor.String() + ":" + orgID.String(): true}
 	wsMap := map[uuid.UUID]workspace.Workspace{orgID: ws}
 	svc, _, _ := setupService(members, wsMap, false, nil, nil)
@@ -44,7 +45,7 @@ func TestRequestActionValidationExtra(t *testing.T) {
 func TestConfirmAlreadyDecidedExtra(t *testing.T) {
 	orgID := mustUUID()
 	actor := mustUUID()
-	ws := workspace.Workspace{ID: orgID, Type: workspace.TypeOrganization}
+	ws := workspace.Workspace{ID: orgID}
 	members := map[string]bool{actor.String() + ":" + orgID.String(): true}
 	wsMap := map[uuid.UUID]workspace.Workspace{orgID: ws}
 	svc, _, _ := setupService(members, wsMap, false, nil, nil)
@@ -60,7 +61,7 @@ func TestExecuteNotOwnerAndMissingExecutor(t *testing.T) {
 	orgID := mustUUID()
 	actor := mustUUID()
 	other := mustUUID()
-	ws := workspace.Workspace{ID: orgID, Type: workspace.TypeOrganization}
+	ws := workspace.Workspace{ID: orgID}
 	members := map[string]bool{
 		actor.String() + ":" + orgID.String(): true,
 		other.String() + ":" + orgID.String(): true,
@@ -82,7 +83,7 @@ func TestExecuteNotOwnerAndMissingExecutor(t *testing.T) {
 func TestExecuteUnsupportedAction(t *testing.T) {
 	orgID := mustUUID()
 	actor := mustUUID()
-	ws := workspace.Workspace{ID: orgID, Type: workspace.TypeOrganization}
+	ws := workspace.Workspace{ID: orgID}
 	members := map[string]bool{actor.String() + ":" + orgID.String(): true}
 	wsMap := map[uuid.UUID]workspace.Workspace{orgID: ws}
 	svc, _, _ := setupService(members, wsMap, false, nil, nil)
@@ -98,11 +99,11 @@ func TestExecuteUnsupportedAction(t *testing.T) {
 func TestServiceGetListExtra(t *testing.T) {
 	orgID := mustUUID()
 	actor := mustUUID()
-	ws := workspace.Workspace{ID: orgID, Type: workspace.TypeOrganization}
+	ws := workspace.Workspace{ID: orgID}
 	members := map[string]bool{actor.String() + ":" + orgID.String(): true}
 	wsMap := map[uuid.UUID]workspace.Workspace{orgID: ws}
 	svc, _, _ := setupService(members, wsMap, false, nil, nil)
-	_, err := svc.Get(context.Background(), uuid.Nil)
+	_, err := svc.GetInWorkspace(context.Background(), orgID, uuid.Nil)
 	if err == nil {
 		t.Fatal("want error for nil id")
 	}
@@ -124,7 +125,7 @@ func TestServiceGetListExtra(t *testing.T) {
 func TestHandlerInvalidWorkspaceID(t *testing.T) {
 	orgID := mustUUID()
 	actor := mustUUID()
-	ws := workspace.Workspace{ID: orgID, Type: workspace.TypeOrganization}
+	ws := workspace.Workspace{ID: orgID}
 	members := map[string]bool{actor.String() + ":" + orgID.String(): true}
 	wsMap := map[uuid.UUID]workspace.Workspace{orgID: ws}
 	svc, _, _ := setupService(members, wsMap, false, nil, nil)
@@ -142,7 +143,7 @@ func TestHandlerInvalidWorkspaceID(t *testing.T) {
 func TestHandlerInvalidConfirmID(t *testing.T) {
 	orgID := mustUUID()
 	actor := mustUUID()
-	ws := workspace.Workspace{ID: orgID, Type: workspace.TypeOrganization}
+	ws := workspace.Workspace{ID: orgID}
 	members := map[string]bool{actor.String() + ":" + orgID.String(): true}
 	wsMap := map[uuid.UUID]workspace.Workspace{orgID: ws}
 	svc, _, _ := setupService(members, wsMap, false, nil, nil)
@@ -170,12 +171,10 @@ func TestSlackProviderActions(t *testing.T) {
 	}
 	ws := mustUUID()
 	actor := mustUUID()
+	// Without a workspace connection nothing is sent — and nothing claims it was.
 	res, err := p.ExecuteAction(context.Background(), ws, actor, "slack_post", json.RawMessage(`{"text":"hello","channel":"#general"}`))
-	if err != nil {
-		t.Fatalf("stub should succeed: %v", err)
-	}
-	if !contains(string(res), "stub") {
-		t.Fatalf("stub result missing %s", string(res))
+	if !errors.Is(err, providers.ErrActionNotConnected) || res != nil {
+		t.Fatalf("unconnected Slack must fail honestly: res=%s err=%v", res, err)
 	}
 	_, err = p.ExecuteAction(context.Background(), ws, actor, "unknown", json.RawMessage(`{}`))
 	if err == nil {
@@ -195,7 +194,10 @@ func jsonBody(s string) *jsonReader2 {
 	return &jsonReader2{s: s}
 }
 
-type jsonReader2 struct{ s string; done bool }
+type jsonReader2 struct {
+	s    string
+	done bool
+}
 
 func (r *jsonReader2) Read(p []byte) (int, error) {
 	if r.done {

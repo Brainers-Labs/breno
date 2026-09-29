@@ -1,8 +1,10 @@
 package actions
 
 import (
+	"company-brain/api/internal/infrastructure/database/postgres"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -16,6 +18,9 @@ import (
 type Repository interface {
 	Create(ctx context.Context, a *Action) error
 	Get(ctx context.Context, id uuid.UUID) (*Action, error)
+	// GetInOrg returns the action only if it belongs to the workspace.
+	GetInOrg(ctx context.Context, orgID, id uuid.UUID) (*Action, error)
+	SetApproval(ctx context.Context, orgID, id, approvalID uuid.UUID) error
 	UpdateStatus(ctx context.Context, id uuid.UUID, status Status, result json.RawMessage) error
 	ListByWorkspace(ctx context.Context, workspaceID uuid.UUID) ([]*Action, error)
 	ListByActor(ctx context.Context, actorID uuid.UUID) ([]*Action, error)
@@ -39,13 +44,15 @@ func NewPGRepository(pool *pgxpool.Pool) *PGRepository {
 func NewRepositoryWithPool(pool Pool) *PGRepository { return &PGRepository{pool: pool} }
 
 func (r *PGRepository) Create(ctx context.Context, a *Action) error {
+	ctx = postgres.ScopeToOrg(ctx, a.WorkspaceID)
 	if a.ID == uuid.Nil {
 		a.ID = uuid.New()
 	}
 	_, err := r.pool.Exec(ctx, `
-		INSERT INTO actions (id, workspace_id, actor_id, connector_key, action_name, payload, status, ladder_level, result, created_at, approved_at, executed_at, updated_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
-		a.ID, a.WorkspaceID, a.ActorID, a.ConnectorKey, a.ActionName, a.Payload, string(a.Status), a.LadderLevel, a.Result, a.CreatedAt, a.ApprovedAt, a.ExecutedAt, a.UpdatedAt)
+		INSERT INTO actions (`+actionColumns+`)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
+		a.ID, a.WorkspaceID, a.ActorID, a.ConnectorKey, a.ActionName, a.Payload, string(a.Status), a.LadderLevel, a.Result, a.CreatedAt, a.ApprovedAt, a.ExecutedAt, a.UpdatedAt,
+		nullIfEmpty(a.Risk), kindOrUser(a.RequestedByKind), a.AgentDefinitionID, a.AgentVersion, a.ApprovalID, a.Reason)
 	if err != nil {
 		return fmt.Errorf("create action: %w", err)
 	}
@@ -53,26 +60,32 @@ func (r *PGRepository) Create(ctx context.Context, a *Action) error {
 }
 
 func (r *PGRepository) Get(ctx context.Context, id uuid.UUID) (*Action, error) {
-	var a Action
-	var status string
-	var payload, result []byte
-	var createdAt, updatedAt time.Time
-	var approvedAt, executedAt *time.Time
-	err := r.pool.QueryRow(ctx, `
-		SELECT id, workspace_id, actor_id, connector_key, action_name, payload, status, ladder_level, result, created_at, approved_at, executed_at, updated_at
-		FROM actions WHERE id=$1`, id).
-		Scan(&a.ID, &a.WorkspaceID, &a.ActorID, &a.ConnectorKey, &a.ActionName, &payload, &status, &a.LadderLevel, &result, &createdAt, &approvedAt, &executedAt, &updatedAt)
+	a, err := scanAction(r.pool.QueryRow(ctx, `SELECT `+actionColumns+` FROM actions WHERE id=$1`, id))
 	if err != nil {
 		return nil, fmt.Errorf("get action: %w", err)
 	}
-	a.Status = Status(status)
-	a.Payload = json.RawMessage(payload)
-	a.Result = json.RawMessage(result)
-	a.CreatedAt = createdAt
-	a.UpdatedAt = updatedAt
-	a.ApprovedAt = approvedAt
-	a.ExecutedAt = executedAt
-	return &a, nil
+	return a, nil
+}
+
+func (r *PGRepository) GetInOrg(ctx context.Context, orgID, id uuid.UUID) (*Action, error) {
+	ctx = postgres.ScopeToOrg(ctx, orgID)
+	a, err := scanAction(r.pool.QueryRow(ctx, `SELECT `+actionColumns+` FROM actions WHERE workspace_id=$1 AND id=$2`, orgID, id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrActionNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get action: %w", err)
+	}
+	return a, nil
+}
+
+func (r *PGRepository) SetApproval(ctx context.Context, orgID, id, approvalID uuid.UUID) error {
+	ctx = postgres.ScopeToOrg(ctx, orgID)
+	_, err := r.pool.Exec(ctx, `UPDATE actions SET approval_id=$3, updated_at=NOW() WHERE workspace_id=$1 AND id=$2`, orgID, id, approvalID)
+	if err != nil {
+		return fmt.Errorf("link approval: %w", err)
+	}
+	return nil
 }
 
 func (r *PGRepository) UpdateStatus(ctx context.Context, id uuid.UUID, status Status, result json.RawMessage) error {
@@ -92,8 +105,9 @@ func (r *PGRepository) UpdateStatus(ctx context.Context, id uuid.UUID, status St
 }
 
 func (r *PGRepository) ListByWorkspace(ctx context.Context, workspaceID uuid.UUID) ([]*Action, error) {
+	ctx = postgres.ScopeToOrg(ctx, workspaceID)
 	rows, err := r.pool.Query(ctx, `
-		SELECT id, workspace_id, actor_id, connector_key, action_name, payload, status, ladder_level, result, created_at, approved_at, executed_at, updated_at
+		SELECT `+actionColumns+`
 		FROM actions WHERE workspace_id=$1 ORDER BY created_at DESC`, workspaceID)
 	if err != nil {
 		return nil, fmt.Errorf("list actions: %w", err)
@@ -104,7 +118,7 @@ func (r *PGRepository) ListByWorkspace(ctx context.Context, workspaceID uuid.UUI
 
 func (r *PGRepository) ListByActor(ctx context.Context, actorID uuid.UUID) ([]*Action, error) {
 	rows, err := r.pool.Query(ctx, `
-		SELECT id, workspace_id, actor_id, connector_key, action_name, payload, status, ladder_level, result, created_at, approved_at, executed_at, updated_at
+		SELECT `+actionColumns+`
 		FROM actions WHERE actor_id=$1 ORDER BY created_at DESC`, actorID)
 	if err != nil {
 		return nil, fmt.Errorf("list actions: %w", err)
@@ -113,25 +127,51 @@ func (r *PGRepository) ListByActor(ctx context.Context, actorID uuid.UUID) ([]*A
 	return scanActions(rows)
 }
 
+const actionColumns = `id, workspace_id, actor_id, connector_key, action_name, payload, status, ladder_level, result,
+	created_at, approved_at, executed_at, updated_at, risk, requested_by_kind, agent_definition_id, agent_version, approval_id, reason`
+
+type rowScanner interface{ Scan(dest ...any) error }
+
+func scanAction(row rowScanner) (*Action, error) {
+	var a Action
+	var status string
+	var payload, result []byte
+	var risk *string
+	if err := row.Scan(&a.ID, &a.WorkspaceID, &a.ActorID, &a.ConnectorKey, &a.ActionName, &payload, &status, &a.LadderLevel, &result,
+		&a.CreatedAt, &a.ApprovedAt, &a.ExecutedAt, &a.UpdatedAt, &risk, &a.RequestedByKind, &a.AgentDefinitionID, &a.AgentVersion, &a.ApprovalID, &a.Reason); err != nil {
+		return nil, err
+	}
+	a.Status = Status(status)
+	a.Payload = json.RawMessage(payload)
+	a.Result = json.RawMessage(result)
+	if risk != nil {
+		a.Risk = *risk
+	}
+	return &a, nil
+}
+
 func scanActions(rows pgx.Rows) ([]*Action, error) {
 	var out []*Action
 	for rows.Next() {
-		var a Action
-		var status string
-		var payload, result []byte
-		var createdAt, updatedAt time.Time
-		var approvedAt, executedAt *time.Time
-		if err := rows.Scan(&a.ID, &a.WorkspaceID, &a.ActorID, &a.ConnectorKey, &a.ActionName, &payload, &status, &a.LadderLevel, &result, &createdAt, &approvedAt, &executedAt, &updatedAt); err != nil {
+		a, err := scanAction(rows)
+		if err != nil {
 			return nil, err
 		}
-		a.Status = Status(status)
-		a.Payload = json.RawMessage(payload)
-		a.Result = json.RawMessage(result)
-		a.CreatedAt = createdAt
-		a.UpdatedAt = updatedAt
-		a.ApprovedAt = approvedAt
-		a.ExecutedAt = executedAt
-		out = append(out, &a)
+		out = append(out, a)
 	}
 	return out, rows.Err()
+}
+
+func nullIfEmpty(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+func kindOrUser(k string) string {
+	if k == "" {
+		return "user"
+	}
+	return k
 }

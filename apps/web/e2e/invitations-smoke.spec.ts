@@ -5,7 +5,7 @@ import { test, expect } from '@playwright/test';
 
 const adminLogin = {
   success: true,
-  data: { access_token: 'e2e-admin-token', refresh_token: 'r', role: 'Admin', account_type: 'organization', plan: 'basic' },
+  data: { access_token: 'e2e-admin-token', refresh_token: 'r', role: 'owner', plan: 'team' },
 };
 
 async function stubSession(page: import('@playwright/test').Page) {
@@ -38,7 +38,7 @@ test('admin mints a shareable invite link', async ({ page }) => {
       return r.fulfill({
         status: 201,
         contentType: 'application/json',
-        body: JSON.stringify({ success: true, data: { id: 'i-1', invite_type: 'link', role: 'Standard User', status: 'pending', token: 'linktoken123' } }),
+        body: JSON.stringify({ success: true, data: { id: 'i-1', invite_type: 'link', role: 'member', status: 'pending', token: 'linktoken123' } }),
       });
     }
     return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: { invitations: [] } }) });
@@ -48,7 +48,7 @@ test('admin mints a shareable invite link', async ({ page }) => {
   await page.locator('input[type="email"]').fill('admin@company-brain.dev');
   await page.locator('input[type="password"]').fill('password123');
   await page.getByRole('button', { name: /sign in/i }).click();
-  await expect(page).toHaveURL(/\/dashboard/, { timeout: 15_000 });
+  await expect(page).toHaveURL(/\/library/, { timeout: 15_000 });
 
   await page.goto('/admin/users');
   await page.getByRole('button', { name: /^Link$/ }).click();
@@ -75,7 +75,7 @@ test('an invitee accepts an email invitation from the landing page', async ({ pa
       status: 200,
       headers: { 'Set-Cookie': 'token=e2e-org-token; Path=/; SameSite=Lax' },
       contentType: 'application/json',
-      body: JSON.stringify({ success: true, data: { access_token: 'e2e-org-token', refresh_token: 'r', role: 'Editor', account_type: 'organization', plan: 'basic', org_id: 'o-1' } }),
+      body: JSON.stringify({ success: true, data: { access_token: 'e2e-org-token', refresh_token: 'r', role: 'Editor', plan: 'basic', org_id: 'o-1' } }),
     })
   );
   await page.route('**/api/documents**', (r) =>
@@ -87,12 +87,12 @@ test('an invitee accepts an email invitation from the landing page', async ({ pa
   await page.locator('input[type="email"]').fill('editor@example.com');
   await page.locator('input[type="password"]').fill('password123');
   await page.getByRole('button', { name: /sign in/i }).click();
-  await expect(page).toHaveURL(/\/dashboard/, { timeout: 15_000 });
+  await expect(page).toHaveURL(/\/library/, { timeout: 15_000 });
 
   await page.goto('/invite/tok-email');
   await expect(page.getByRole('heading', { name: 'Acme Inc' })).toBeVisible({ timeout: 10_000 });
   await page.getByRole('button', { name: /Accept invitation/i }).click();
 
   // Accepting switches into the org and lands on its dashboard.
-  await expect(page).toHaveURL(/\/dashboard/, { timeout: 15_000 });
+  await expect(page).toHaveURL(/\/library/, { timeout: 15_000 });
 });

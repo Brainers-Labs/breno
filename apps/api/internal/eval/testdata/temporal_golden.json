@@ -1,0 +1,32 @@
+{
+  "now": "2026-09-25T12:00:00Z",
+  "facts": [
+    {"key": "policy:pricing", "text": "Pricing Policy A: 10% annual discount", "valid_from": "2026-01-01", "valid_until": "2026-07-01"},
+    {"key": "policy:pricing", "text": "Pricing Policy B: 20% annual discount", "valid_from": "2026-07-01"},
+    {"key": "policy:refunds", "text": "Refunds within 14 days", "valid_from": "2026-02-01", "valid_until": "2026-08-15"},
+    {"key": "policy:refunds", "text": "Refunds within 30 days", "valid_from": "2026-08-15"},
+    {"key": "owner:mobile", "text": "Priya owns the mobile app", "valid_from": "2026-05-01"},
+    {"key": "deadline:api", "text": "Ahmed agreed the API deadline is October 12", "valid_from": "2026-09-20"}
+  ],
+  "decisions": [
+    {"name": "Move annual discount to 20%", "rationale": "Annual churn was 3x monthly; a larger discount pays back in retention", "decided_at": "2026-06-20", "rejected": ["Keep 10% and add onboarding calls"]},
+    {"name": "Adopt Postgres with pgvector instead of a separate vector database", "rationale": "One system for relational data, search and RLS", "decided_at": "2026-02-10"},
+    {"name": "Extend refund window to 30 days", "rationale": "Support tickets about refunds fell 40% in the pilot", "decided_at": "2026-08-10"}
+  ],
+  "cases": [
+    {"q": "What was our pricing policy in March 2026?", "intent": "as_of", "expect": ["Policy A"], "forbid": ["Policy B"]},
+    {"q": "What is our pricing policy?", "intent": "current", "expect": ["Policy B"], "forbid": ["Policy A"]},
+    {"q": "What was the refund policy on June 3, 2026?", "intent": "as_of", "expect": ["14 days"], "forbid": ["30 days"]},
+    {"q": "What's our refund window?", "intent": "current", "expect": ["30 days"], "forbid": ["14 days"]},
+    {"q": "What was the pricing policy as of 2026-08-01?", "intent": "as_of", "expect": ["Policy B"], "forbid": ["Policy A"]},
+    {"q": "What changed since August 1?", "intent": "changes_since", "expect": ["30 days", "October 12", "Extend refund window"], "forbid": ["Priya"]},
+    {"q": "What changed with pricing since June 15, 2026?", "intent": "changes_since", "expect": ["Policy B", "Move annual discount"], "forbid": ["refund"]},
+    {"q": "Why did we decide to move the annual discount to 20%?", "intent": "why_decision", "expect": ["Annual churn was 3x monthly", "Keep 10%"], "forbid": []},
+    {"q": "Why did we choose Postgres?", "intent": "why_decision", "expect": ["One system for relational data"], "forbid": []},
+    {"q": "What was the rationale behind extending the refund window?", "intent": "why_decision", "expect": ["Support tickets"], "forbid": []},
+    {"q": "Who owns the mobile app?", "intent": "current", "expect": ["Priya"], "forbid": []},
+    {"q": "Who owned the mobile app in April 2026?", "intent": "as_of", "expect": [], "forbid": ["Priya"]},
+    {"q": "What did Ahmed agree to?", "intent": "current", "expect": ["October 12"], "forbid": []},
+    {"q": "Why did we pick Kubernetes?", "intent": "why_decision", "expect": ["No recorded decision matches"], "forbid": ["Postgres"]}
+  ]
+}

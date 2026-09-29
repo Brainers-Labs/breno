@@ -208,13 +208,13 @@ function PreferencesPane() {
               onClick={() => updateAutonomy(opt.level)}
               className={`flex flex-col text-left px-3.5 py-2 rounded-lg border text-sm transition ${
                 maxAutonomy === opt.level
-                  ? 'border-indigo-600 bg-indigo-50/50 dark:bg-indigo-950/30 text-ink-900 dark:text-paper-0 font-semibold'
+                  ? 'border-brand-emerald bg-brand-soft-mint/20 dark:bg-brand-forest text-ink-900 dark:text-paper-0 font-semibold'
                   : 'border-ink-150 dark:border-ink-700 text-ink-500 hover:border-ink-400'
               }`}
             >
               <div className="flex items-center justify-between w-full">
                 <span className="font-semibold text-xs text-ink-900 dark:text-paper-100">{opt.label}</span>
-                {maxAutonomy === opt.level && <span className="h-2 w-2 rounded-full bg-indigo-600" />}
+                {maxAutonomy === opt.level && <span className="h-2 w-2 rounded-full bg-brand-emerald" />}
               </div>
               <span className="text-[11px] text-ink-500 font-normal mt-0.5">{opt.desc}</span>
             </button>
@@ -394,7 +394,7 @@ function ModelPane() {
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="text-sm font-semibold text-ink-1000 dark:text-paper-0 truncate">{label}</span>
                   {isActive && (
-                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-violet/10 text-violet text-[10px] font-bold uppercase tracking-wide">
+                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-brand-emerald/10 text-brand-emerald dark:text-brand-mint text-[10px] font-bold uppercase tracking-wide">
                       <Check size={10} /> Active
                     </span>
                   )}

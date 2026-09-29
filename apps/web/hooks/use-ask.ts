@@ -17,12 +17,50 @@ export interface AskEvidence {
   final_score?: number;
 }
 
+// What the workspace remembered that an answer used (the context packet,
+// docs 06 §8): facts with when they were true, changes, decisions.
+export interface MemoryFact {
+  id: string;
+  key: string;
+  text: string;
+  status: string;
+  valid_from: string;
+  valid_until?: string;
+  verification: string;
+  private: boolean;
+  kind: 'fact' | 'correction' | 'previous_answer';
+}
+export interface MemoryChange {
+  kind: 'added' | 'replaced' | 'ended';
+  fact: MemoryFact;
+  previous?: MemoryFact;
+}
+export interface MemoryDecision {
+  id: string;
+  name: string;
+  rationale?: string;
+  rejected_alternatives?: string[];
+  decided_at: string;
+  status: string;
+  source_type: string;
+  evidence_refs?: string[];
+}
+export interface MemoryContext {
+  intent: { kind: 'current' | 'as_of' | 'changes_since' | 'why_decision'; as_of?: string; since?: string };
+  facts: MemoryFact[];
+  later_versions?: MemoryFact[];
+  changes?: MemoryChange[];
+  decisions?: MemoryDecision[];
+  conflicts?: MemoryFact[];
+}
+
 export interface AskAnswer {
   answer: string;
   confidence: number;
   evidence: AskEvidence[];
   history_id: string;
   suggestions?: string[];
+  context?: MemoryContext;
   // True only when the deterministic evidence-first refusal fired on a "my
   // brain" (knowledge-only) ask — never inferred from the answer text.
   insufficient_evidence?: boolean;

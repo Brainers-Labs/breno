@@ -171,14 +171,23 @@ export default function WorkflowRunPage() {
                     <span className={`text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${statusStyles[step.status] || statusStyles.pending}`}>
                       {step.status}
                     </span>
-                    {(step.status === 'suspended' || step.agent_name === 'HumanApproval') && step.status !== 'succeeded' && (
-                      <button
-                        onClick={() => act(`/api/agents/workflows/steps/${step.id}/approve`)}
-                        disabled={acting}
-                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-[11px] font-bold text-white transition"
-                      >
-                        Approve
-                      </button>
+                    {step.status === 'suspended' && (
+                      <>
+                        <button
+                          onClick={() => act(`/api/agents/workflows/steps/${step.id}/approve`)}
+                          disabled={acting}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-[11px] font-bold text-white transition"
+                        >
+                          Approve
+                        </button>
+                        <button
+                          onClick={() => act(`/api/agents/workflows/steps/${step.id}/reject`)}
+                          disabled={acting}
+                          className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 disabled:opacity-40 text-[11px] font-bold text-rose-600 dark:text-rose-400 transition"
+                        >
+                          Reject
+                        </button>
+                      </>
                     )}
                   </div>
                 </div>

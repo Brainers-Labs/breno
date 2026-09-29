@@ -172,10 +172,10 @@ func TestPGRepositoryGrantAndRevoke(t *testing.T) {
 	if g.ID == uuid.Nil {
 		t.Fatal("grant id set")
 	}
-	if err := r.RevokeGrant(context.Background(), g.ID); err != nil {
+	if err := r.RevokeGrant(context.Background(), ws, g.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.DeleteLabel(context.Background(), lbl); err != nil {
+	if err := r.DeleteLabel(context.Background(), ws, lbl); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -61,48 +61,56 @@ func TestIsEnabled_GlobalDefault(t *testing.T) {
 func TestIsEnabled_NoMinPlanIgnoresPlan(t *testing.T) {
 	s := NewServiceWithStore(planStore{
 		flags: mapStore{"ga|": {enabled: true, pct: 100}},
-		plans: map[string]string{"org1": "free"},
+		plans: map[string]string{"org1": "solo"},
 	})
 	if !s.IsEnabled(context.Background(), "org1", "ga") {
-		t.Error("a flag without a min plan must stay on for a free org")
+		t.Error("a flag without a min plan must stay on for a solo workspace")
 	}
 }
 
 func TestIsEnabled_MinPlanGates(t *testing.T) {
-	flags := mapStore{"pro_only|": {enabled: true, pct: 100, minPlan: "pro"}}
+	flags := mapStore{"org_only|": {enabled: true, pct: 100, minPlan: "organization"}}
 	s := NewServiceWithStore(planStore{
 		flags: flags,
 		plans: map[string]string{
-			"free-org":  "free",
-			"basic-org": "basic",
-			"pro-org":   "pro",
+			"s": "solo",
+			"t": "team",
+			"o": "organization",
+			"e": "enterprise",
 		},
 	})
-	for org, want := range map[string]bool{
-		"free-org":  false,
-		"basic-org": false,
-		"pro-org":   true,
-	} {
-		if got := s.IsEnabled(context.Background(), org, "pro_only"); got != want {
-			t.Errorf("pro_only for %s = %v, want %v", org, got, want)
+	for org, want := range map[string]bool{"s": false, "t": false, "o": true, "e": true} {
+		if got := s.IsEnabled(context.Background(), org, "org_only"); got != want {
+			t.Errorf("org_only for %s = %v, want %v", org, got, want)
 		}
 	}
 }
 
-// "basic" means paid: it excludes the personal free tier but admits both paid
-// tiers across editions.
-func TestIsEnabled_BasicMinPlanAdmitsPaidTiers(t *testing.T) {
+// "team" means paid: it excludes Solo and admits every plan above it.
+func TestIsEnabled_TeamMinPlanAdmitsPaidTiers(t *testing.T) {
 	s := NewServiceWithStore(planStore{
-		flags: mapStore{"paid|": {enabled: true, pct: 100, minPlan: "basic"}},
-		plans: map[string]string{"f": "free", "b": "basic", "p": "pro"},
+		flags: mapStore{"paid|": {enabled: true, pct: 100, minPlan: "team"}},
+		plans: map[string]string{"s": "solo", "t": "team", "o": "organization"},
 	})
-	if s.IsEnabled(context.Background(), "f", "paid") {
-		t.Error("free must not reach a basic-gated feature")
+	if s.IsEnabled(context.Background(), "s", "paid") {
+		t.Error("solo must not reach a team-gated feature")
 	}
-	for _, org := range []string{"b", "p"} {
+	for _, org := range []string{"t", "o"} {
 		if !s.IsEnabled(context.Background(), org, "paid") {
-			t.Errorf("%s should reach a basic-gated feature", org)
+			t.Errorf("%s should reach a team-gated feature", org)
 		}
+	}
+}
+
+// Pre-075 plan names are not on the ladder and must never unlock a gated
+// feature.
+func TestIsEnabled_LegacyPlanNamesFailClosed(t *testing.T) {
+	s := NewServiceWithStore(planStore{
+		flags: mapStore{"paid|": {enabled: true, pct: 100, minPlan: "team"}},
+		plans: map[string]string{"legacy": "pro"},
+	})
+	if s.IsEnabled(context.Background(), "legacy", "paid") {
+		t.Error("unknown plan must fail closed")
 	}
 }
 

@@ -9,13 +9,13 @@ import (
 	"github.com/google/uuid"
 )
 
-func testWorkspace(t workspace.Type) workspace.Workspace {
-	return workspace.Workspace{ID: uuid.New(), Name: "test", Type: t}
+func testWorkspace() workspace.Workspace {
+	return workspace.Workspace{ID: uuid.New(), Name: "test"}
 }
 
 func TestRuleScorer_Boundaries(t *testing.T) {
 	scorer := NewRuleScorer()
-	ws := testWorkspace(workspace.TypePersonal)
+	ws := testWorkspace()
 	actor := uuid.New()
 	ctx := context.Background()
 
@@ -121,7 +121,7 @@ func TestRuleScorer_Boundaries(t *testing.T) {
 
 func TestRuleScorer_EmptyContent(t *testing.T) {
 	scorer := NewRuleScorer()
-	ws := testWorkspace(workspace.TypePersonal)
+	ws := testWorkspace()
 	_, err := scorer.Score(context.Background(), ws, uuid.New(), CapturedEvent{
 		ID: uuid.New(), WorkspaceID: ws.ID, ActorID: uuid.New(),
 	})
@@ -132,7 +132,7 @@ func TestRuleScorer_EmptyContent(t *testing.T) {
 
 func TestRuleScorer_MissingWorkspace(t *testing.T) {
 	scorer := NewRuleScorer()
-	ws := testWorkspace(workspace.TypePersonal)
+	ws := testWorkspace()
 	_, err := scorer.Score(context.Background(), ws, uuid.New(), CapturedEvent{
 		ID: uuid.New(), ActorID: uuid.New(), Content: "hello",
 	})

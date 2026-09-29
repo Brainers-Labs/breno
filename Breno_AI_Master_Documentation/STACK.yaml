@@ -1,0 +1,47 @@
+project: breno-ai
+date: 2026-09-20
+architecture:
+  backend:
+    language: Go
+    version: "1.27.x"
+    framework: "Go standard library + chi/fiber only if needed"
+  web:
+    language: TypeScript
+    framework: Next.js App Router
+  mobile:
+    language: Swift
+    framework: SwiftUI
+    target: iOS
+  ai_workers:
+    language: Python
+  database:
+    primary: PostgreSQL 18
+    vector: pgvector
+    graph: Neo4j optional projection
+  workflows:
+    engine: Temporal
+  integrations:
+    broad: Nango
+    interoperability: MCP
+    strategic: Native Breno connectors
+  voice:
+    realtime: LiveKit Agents
+  policy:
+    engine: Open Policy Agent
+  observability:
+    framework: OpenTelemetry
+  containers:
+    runtime: Docker
+  infrastructure:
+    preferred: "managed PostgreSQL + managed object storage + simple container deployment"
+    scale_path: Kubernetes
+principles:
+  - "canonical context is vendor-independent"
+  - "authorization never depends on LLM output"
+  - "PostgreSQL is the source of truth"
+  - "graph is a projection until proven otherwise"
+  - "connectors are replaceable"
+  - "model providers are replaceable"
+  - "web is control plane"
+  - "mobile is human endpoint"
+  - "one product, three scales: solo, team, organization"

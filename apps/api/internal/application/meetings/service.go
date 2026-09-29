@@ -46,6 +46,12 @@ type docTagger interface {
 	UpdateTags(ctx context.Context, id string, orgID string, tags []string) error
 }
 
+// decisionRecorder records a meeting's decisions with their lineage (the
+// memory engine). Optional: without it decisions stay notes in memory only.
+type decisionRecorder interface {
+	RecordDecision(ctx context.Context, d *memoryDom.DecisionMemory) error
+}
+
 // memoryBridger writes meeting decisions and action items to Personal Memory taxonomy.
 type memoryBridger interface {
 	ObserveWithEnvelope(ctx context.Context, orgID uuid.UUID, layer memoryDom.MemoryLayer, key string, val json.RawMessage, prov memoryDom.Provenance, env memoryDom.Envelope) error
@@ -208,6 +214,21 @@ func (s *Service) CreateFromTranscript(ctx context.Context, orgID, userID uuid.U
 					Category:    memoryDom.CategoryWhatHappened,
 				},
 			)
+			// Decision lineage (docs 07 §2): the decision, when it was made
+			// and the meeting it came from, so "why did we…" can be traced.
+			if rec, ok := s.memEngine.(decisionRecorder); ok {
+				name := decTrimmed
+				if len([]rune(name)) > 200 {
+					name = string([]rune(name)[:200]) + "…"
+				}
+				_ = rec.RecordDecision(ctx, &memoryDom.DecisionMemory{
+					ID: uuid.New(), OrgID: orgID, DecisionName: name, DecidedBy: userID,
+					Description:  fmt.Sprintf("Decided in the meeting “%s”", title),
+					EvidenceRefs: []string{"meeting:" + meetingID.String()},
+					DecidedAt:    createdAt, CreatedAt: time.Now(), UpdatedAt: time.Now(),
+					Status: "active", SourceType: "meeting", SourceID: meetingID.String(),
+				})
+			}
 		}
 
 		for _, item := range items {
@@ -227,8 +248,9 @@ func (s *Service) CreateFromTranscript(ctx context.Context, orgID, userID uuid.U
 				memoryDom.Provenance{CreatedBy: userID, Reason: "action_item"},
 				memoryDom.Envelope{
 					WorkspaceID: orgID,
+					OwnerID:     &userID,
 					Sensitivity: "internal",
-					Scope:       "personal",
+					Scope:       memoryDom.ScopePrivate,
 					Category:    memoryDom.CategoryWhatIPromised,
 				},
 			)

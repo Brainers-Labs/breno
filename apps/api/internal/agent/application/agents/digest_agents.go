@@ -38,6 +38,9 @@ func (a *DigestResearcherAgent) Role() string { return "Researcher" }
 func (a *DigestResearcherAgent) Execute(ctx context.Context, task *domain.Task) (*domain.TaskResult, error) {
 	start := time.Now()
 	org := task.OrgID
+	// Agent tasks run off the request path: scope the connection to the
+	// task's org so row-level security admits its rows.
+	ctx = postgres.ScopeToOrg(ctx, org)
 	findings := map[string]interface{}{}
 
 	scalar := func(key, sql string) {

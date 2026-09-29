@@ -1,6 +1,9 @@
 package search
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 type RetrievalCandidate struct {
 	ChunkID         string  `json:"chunk_id"`
@@ -47,6 +50,10 @@ type SearchHistoryEntry struct {
 	// from the answer text, so the frontend can reliably offer a one-click
 	// "search the web instead?" follow-up without string-matching.
 	InsufficientEvidence bool `json:"insufficient_evidence,omitempty"`
+	// Context is the context packet (remembered facts with validity, changes,
+	// decisions) the answer drew on — returned to clients as provenance, not
+	// persisted with the history row.
+	Context json.RawMessage `json:"context,omitempty"`
 }
 
 // Conversation is one thread's summary for a chat-history sidebar — derived

@@ -9,90 +9,98 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        background: "#F8FAFC", // Slate-50 neutral background
+        background: "#F7F8F4", // Ivory neutral canvas
         surface: "#FFFFFF",    // Solid card panel surfaces
         primary: {
-          DEFAULT: "#2563EB",  // Royal brand blue
-          hover: "#1D4ED8",
-          light: "#EFF6FF",
+          DEFAULT: "#176B5B",  // Breno Emerald
+          hover: "#21816E",
+          light: "#CDEDE0",    // Soft Mint
         },
         secondary: {
-          DEFAULT: "#475569",  // Slate-600 secondary color
-          hover: "#334155",
-          light: "#F1F5F9",
+          DEFAULT: "#0D2924",  // Breno Forest
+          hover: "#112F29",
+          light: "#E8EFEB",
         },
         accent: {
-          DEFAULT: "#7C3AED",  // Purple graph highlights
-          hover: "#6D28D9",
-          light: "#F5F3FF",
+          DEFAULT: "#176B5B",  // Primary brand green
+          hover: "#21816E",
+          light: "#CDEDE0",
         },
         success: {
-          DEFAULT: "#10B981",  // emerald green
-          hover: "#059669",
-          light: "#ECFDF5",
+          DEFAULT: "#176B5B",  // Emerald
+          hover: "#21816E",
+          light: "#CDEDE0",
         },
         warning: {
-          DEFAULT: "#F59E0B",  // amber yellow
+          DEFAULT: "#F59E0B",  // Amber
           hover: "#D97706",
           light: "#FFFBEB",
         },
         error: {
-          DEFAULT: "#EF4444",  // red alert status
+          DEFAULT: "#EF4444",  // Red alert status
           hover: "#DC2626",
           light: "#FEF2F2",
         },
         info: {
-          DEFAULT: "#0EA5E9",  // sky blue
-          hover: "#0284C7",
-          light: "#F0F9FF",
+          DEFAULT: "#176B5B",  // Emerald
+          hover: "#21816E",
+          light: "#CDEDE0",
         },
         neutral: {
-          DEFAULT: "#0F172A",  // slate-900 base text
-          light: "#64748B",    // slate-500 muted text
-          border: "#E2E8F0",   // slate-200 standard border
+          DEFAULT: "#161B19",  // Graphite base text
+          light: "#7C8581",    // Stone muted text
+          border: "#E5EBE7",   // Mist standard border
         },
-        // sirmX Ink & Paper ramp (SIRMX_BRAND.md). One pure-neutral ramp, no
-        // hue: ink on paper in light mode, paper on ink in dark. New surfaces
-        // are born monochrome, so they use these rather than the slate/indigo
-        // the pre-transition pages still carry.
-        "ink-1000": "#000000",
-        "ink-900": "#111111",
+        // Breno core tokens per DESIGN.md
+        "brand-deep": "#071412",
+        "brand-forest": "#0D2924",
+        "brand-emerald": "#176B5B",
+        "brand-emerald-hover": "#21816E",
+        "brand-mint": "#8FD8BF",
+        "brand-soft-mint": "#CDEDE0",
+        "brand-ivory": "#F7F8F4",
+        "brand-white": "#FFFFFF",
+        "brand-graphite": "#161B19",
+        "brand-stone": "#7C8581",
+        "brand-mist": "#E5EBE7",
+        // Monochrome & surface ramp
+        "ink-1000": "#161B19",
+        "ink-900": "#0D2924",
         "ink-700": "#3D3D3D",
-        "ink-500": "#6F6F6F",
+        "ink-500": "#7C8581",
         "ink-300": "#B5B5B5",
-        "ink-150": "#DEDEDE",
-        "ink-075": "#EFEFEF",
-        "paper-0": "#FFFFFF",
-        // Landing page monochrome tokens
-        space: "#0A0A0F",
-        ink: "#11131A",
-        violet: "#8A5CF6",
-        "text-primary": "#ffffff",
-        "text-secondary": "#b8c2d1",
-        "text-muted": "#7a8797",
-        edge: "rgba(255, 255, 255, 0.08)",
-        "edge-strong": "rgba(255, 255, 255, 0.14)",
-        electric: "#6366F1",
-        neon: "#3D9BFF",
-        holo: "#050505",
-        "holo-card": "#0d0d0d",
-        // Breno brand system (from the official brand board; source of truth for
-        // the new landing). Additive namespace so nothing existing shifts.
-        "av-canvas": "#0A0A0F",
-        "av-surface": "#11131A",
-        "av-surface-2": "#1B1E29",
-        "av-line": "#22252F",
+        "ink-150": "#E5EBE7",
+        "ink-075": "#E8EFEB",
+        "paper-0": "#F7F8F4",
+        // Landing and dark mode surfaces
+        space: "#071412",
+        ink: "#0D2924",
+        violet: "#176B5B",
+        "text-primary": "#F7F8F4",
+        "text-secondary": "#9BA8A3",
+        "text-muted": "#7C8581",
+        edge: "rgba(205, 237, 224, 0.10)",
+        "edge-strong": "rgba(143, 216, 191, 0.25)",
+        electric: "#176B5B",
+        neon: "#8FD8BF",
+        holo: "#071412",
+        "holo-card": "#0D2924",
+        // Breno brand system namespace
+        "av-canvas": "#071412",
+        "av-surface": "#0D2924",
+        "av-surface-2": "#112F29",
+        "av-line": "rgba(205, 237, 224, 0.10)",
         "av-white": "#FFFFFF",
-        "av-fog": "#F5F6FA",
-        "av-mist": "#A6ADBB",
-        "av-faint": "#6B7180",
-        "av-grad-1": "#8A5CF6",
-        "av-grad-2": "#6366F1",
-        "av-grad-3": "#3D9BFF",
-        "av-violet": "#A78BFA",
-        "av-pink": "#FF6BDB",
-        "av-cyan": "#22D3EE",
-        "av-emerald": "#34D399",
+        "av-fog": "#F7F8F4",
+        "av-mist": "#9BA8A3",
+        "av-faint": "#7C8581",
+        "av-grad-1": "#0D2924",
+        "av-grad-2": "#176B5B",
+        "av-grad-3": "#8FD8BF",
+        "av-violet": "#176B5B",
+        "av-pink": "#8FD8BF",
+        "av-cyan": "#8FD8BF",
+        "av-emerald": "#176B5B",
         "av-amber": "#FBBF24",
       },
       fontFamily: {
@@ -101,7 +109,6 @@ const config: Config = {
         display: ["var(--font-satoshi)", "var(--font-dm-sans)", "ui-sans-serif", "system-ui", "sans-serif"],
         eightgon: ["Eightgon", "sans-serif"],
         "space-grotesk": ["var(--font-space-grotesk)", "sans-serif"],
-        // Breno landing faces: Satoshi for display, Inter for body.
         satoshi: ["var(--font-satoshi)", "ui-sans-serif", "system-ui", "sans-serif"],
         "av-body": ["var(--font-inter)", "ui-sans-serif", "system-ui", "sans-serif"],
       },
@@ -112,13 +119,13 @@ const config: Config = {
         btn: "14px", // Buttons spec
       },
       spacing: {
-        "4.5": "1.125rem", // 18px — button md horizontal padding (12/18/24 size scale)
-        grid1: "4px",   // Spacing scale base
-        grid2: "8px",   // Double spacing
-        grid3: "12px",  // Triple spacing
-        grid4: "16px",  // Standard layout gap
-        grid6: "24px",  // Large panel spacing
-        grid8: "32px",  // Container bounds
+        "4.5": "1.125rem",
+        grid1: "4px",
+        grid2: "8px",
+        grid3: "12px",
+        grid4: "16px",
+        grid6: "24px",
+        grid8: "32px",
         grid12: "48px",
       },
       zIndex: {
@@ -136,19 +143,16 @@ const config: Config = {
         smooth: "cubic-bezier(0.4, 0, 0.2, 1)",
       },
       boxShadow: {
-        // Soft, layered elevations for a premium dashboard surface.
-        card: "0 1px 2px rgba(15,23,42,0.04), 0 1px 3px rgba(15,23,42,0.06)",
-        "card-hover": "0 4px 12px rgba(15,23,42,0.08), 0 2px 4px rgba(15,23,42,0.04)",
-        elevated: "0 10px 30px -8px rgba(15,23,42,0.15), 0 4px 8px -4px rgba(15,23,42,0.06)",
-        "primary-glow": "0 8px 24px -6px rgba(37,99,235,0.35)",
+        card: "0 1px 2px rgba(7,20,18,0.04), 0 1px 3px rgba(7,20,18,0.06)",
+        "card-hover": "0 4px 12px rgba(7,20,18,0.08), 0 2px 4px rgba(7,20,18,0.04)",
+        elevated: "0 10px 30px -8px rgba(7,20,18,0.15), 0 4px 8px -4px rgba(7,20,18,0.06)",
+        "primary-glow": "0 8px 24px -6px rgba(23,107,91,0.35)",
       },
       backgroundImage: {
-        "brand-gradient": "linear-gradient(135deg, #2563EB 0%, #7C3AED 100%)",
-        "brand-soft": "linear-gradient(135deg, #EFF6FF 0%, #F5F3FF 100%)",
-        // Breno primary gradient (135°) — logomark, key CTAs, accent text.
-        "av-gradient": "linear-gradient(135deg, #8A5CF6 0%, #6366F1 50%, #3D9BFF 100%)",
-        // Ambient hero glow — a soft radial of the same hues, used sparingly.
-        "av-glow": "radial-gradient(60% 60% at 50% 40%, rgba(138,92,246,0.25) 0%, rgba(99,102,241,0.12) 40%, rgba(10,10,15,0) 75%)",
+        "brand-gradient": "linear-gradient(135deg, #0D2924 0%, #176B5B 55%, #8FD8BF 100%)",
+        "brand-soft": "linear-gradient(135deg, #F7F8F4 0%, #CDEDE0 100%)",
+        "av-gradient": "linear-gradient(135deg, #0D2924 0%, #176B5B 55%, #8FD8BF 100%)",
+        "av-glow": "radial-gradient(60% 60% at 50% 40%, rgba(23,107,91,0.25) 0%, rgba(143,216,191,0.12) 40%, rgba(7,20,18,0) 75%)",
       },
       keyframes: {
         "fade-up": {

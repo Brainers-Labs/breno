@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/csv"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -159,7 +160,7 @@ func (h *AdminHandler) InviteUser(w http.ResponseWriter, r *http.Request) {
 
 	user, err := h.userSvc.InviteUser(r.Context(), req.Email, req.Name, req.Role, reqCtx.Identity.OrganizationID, reqCtx.Identity.UserID)
 	if err != nil {
-		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		writeMembershipError(w, err)
 		return
 	}
 
@@ -194,7 +195,7 @@ func (h *AdminHandler) UpdateUserRole(w http.ResponseWriter, r *http.Request) {
 
 	err = h.userSvc.UpdateRole(r.Context(), targetID, reqCtx.Identity.OrganizationID, req.Role)
 	if err != nil {
-		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		writeMembershipError(w, err)
 		return
 	}
 
@@ -219,13 +220,49 @@ func (h *AdminHandler) DeleteUser(w http.ResponseWriter, r *http.Request) {
 
 	err = h.userSvc.DeleteUser(r.Context(), targetID, reqCtx.Identity.OrganizationID, reqCtx.Identity.UserID)
 	if err != nil {
-		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		writeMembershipError(w, err)
 		return
 	}
 
-	h.auditSvc.Log(r.Context(), "user:delete", "user", targetIDStr, nil, nil, "success", 0, r)
+	h.auditSvc.Log(r.Context(), "user:remove_member", "user", targetIDStr, nil, nil, "success", 0, r)
 
 	response.JSON(w, http.StatusOK, map[string]bool{"success": true}, nil)
+}
+
+// TransferOwnership hands the workspace to another member. Owner only.
+func (h *AdminHandler) TransferOwnership(w http.ResponseWriter, r *http.Request) {
+	reqCtx := types.FromContext(r.Context())
+	if reqCtx == nil || reqCtx.Identity == nil {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Unauthenticated request context", nil)
+		return
+	}
+	targetIDStr := chi.URLParam(r, "id")
+	targetID, err := uuid.Parse(targetIDStr)
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid target user id", nil)
+		return
+	}
+	if err := h.userSvc.TransferOwnership(r.Context(), reqCtx.Identity.OrganizationID, reqCtx.Identity.UserID, targetID); err != nil {
+		writeMembershipError(w, err)
+		return
+	}
+	h.auditSvc.Log(r.Context(), "user:transfer_ownership", "user", targetIDStr, nil, nil, "success", 0, r)
+	response.JSON(w, http.StatusOK, map[string]bool{"success": true}, nil)
+}
+
+func writeMembershipError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, platform.ErrInvalidRole):
+		response.Error(w, http.StatusBadRequest, "INVALID_ROLE", err.Error(), nil)
+	case errors.Is(err, platform.ErrOwnerImmutable):
+		response.Error(w, http.StatusConflict, "OWNER_IMMUTABLE", err.Error(), nil)
+	case errors.Is(err, platform.ErrOwnerOnly):
+		response.Error(w, http.StatusForbidden, "OWNER_ONLY", err.Error(), nil)
+	case errors.Is(err, platform.ErrNotAMember):
+		response.Error(w, http.StatusNotFound, "NOT_A_MEMBER", "that person isn't a member of this workspace", nil)
+	default:
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+	}
 }
 
 func (h *AdminHandler) ListProviders(w http.ResponseWriter, r *http.Request) {

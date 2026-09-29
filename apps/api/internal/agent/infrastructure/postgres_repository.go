@@ -22,8 +22,9 @@ func NewPostgresAgentRepository(db *pgxpool.Pool) *PostgresAgentRepository {
 func (r *PostgresAgentRepository) SaveTask(ctx context.Context, t *domain.Task) error {
 	_, err := r.db.Exec(ctx, `
 		INSERT INTO agent_tasks (
-			id, org_id, user_id, agent_name, goal, inputs, outputs, error_msg, status, duration_ms, cost, created_at, updated_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+			id, org_id, user_id, agent_name, goal, inputs, outputs, error_msg, status, duration_ms, cost, created_at, updated_at,
+			agent_definition_id, agent_version
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
 		ON CONFLICT (id) DO UPDATE SET
 			outputs = EXCLUDED.outputs,
 			error_msg = EXCLUDED.error_msg,
@@ -32,6 +33,7 @@ func (r *PostgresAgentRepository) SaveTask(ctx context.Context, t *domain.Task) 
 			cost = EXCLUDED.cost,
 			updated_at = NOW()`,
 		t.ID, t.OrgID, t.UserID, t.AgentName, t.Goal, t.Inputs, t.Outputs, t.ErrorMsg, t.Status, t.DurationMS, t.Cost, t.CreatedAt, t.UpdatedAt,
+		t.AgentDefinitionID, t.AgentVersion,
 	)
 	if err != nil {
 		return fmt.Errorf("failed to save agent task: %w", err)
@@ -41,13 +43,13 @@ func (r *PostgresAgentRepository) SaveTask(ctx context.Context, t *domain.Task) 
 
 func (r *PostgresAgentRepository) GetTask(ctx context.Context, orgID uuid.UUID, id uuid.UUID) (*domain.Task, error) {
 	row := r.db.QueryRow(ctx, `
-		SELECT id, org_id, user_id, agent_name, goal, inputs, outputs, error_msg, status, duration_ms, cost, created_at, updated_at
+		SELECT id, org_id, user_id, agent_name, goal, inputs, outputs, error_msg, status, duration_ms, cost, created_at, updated_at, agent_definition_id, agent_version
 		FROM agent_tasks
 		WHERE org_id = $1 AND id = $2`, orgID, id)
 
 	var t domain.Task
 	err := row.Scan(
-		&t.ID, &t.OrgID, &t.UserID, &t.AgentName, &t.Goal, &t.Inputs, &t.Outputs, &t.ErrorMsg, &t.Status, &t.DurationMS, &t.Cost, &t.CreatedAt, &t.UpdatedAt,
+		&t.ID, &t.OrgID, &t.UserID, &t.AgentName, &t.Goal, &t.Inputs, &t.Outputs, &t.ErrorMsg, &t.Status, &t.DurationMS, &t.Cost, &t.CreatedAt, &t.UpdatedAt, &t.AgentDefinitionID, &t.AgentVersion,
 	)
 	if err != nil {
 		return nil, err
@@ -61,13 +63,13 @@ func (r *PostgresAgentRepository) ListTasks(ctx context.Context, orgID uuid.UUID
 
 	if agentName != "" {
 		rows, err = r.db.Query(ctx, `
-			SELECT id, org_id, user_id, agent_name, goal, inputs, outputs, error_msg, status, duration_ms, cost, created_at, updated_at
+			SELECT id, org_id, user_id, agent_name, goal, inputs, outputs, error_msg, status, duration_ms, cost, created_at, updated_at, agent_definition_id, agent_version
 			FROM agent_tasks
 			WHERE org_id = $1 AND agent_name = $2
 			ORDER BY created_at DESC LIMIT 100`, orgID, agentName)
 	} else {
 		rows, err = r.db.Query(ctx, `
-			SELECT id, org_id, user_id, agent_name, goal, inputs, outputs, error_msg, status, duration_ms, cost, created_at, updated_at
+			SELECT id, org_id, user_id, agent_name, goal, inputs, outputs, error_msg, status, duration_ms, cost, created_at, updated_at, agent_definition_id, agent_version
 			FROM agent_tasks
 			WHERE org_id = $1
 			ORDER BY created_at DESC LIMIT 100`, orgID)
@@ -82,7 +84,7 @@ func (r *PostgresAgentRepository) ListTasks(ctx context.Context, orgID uuid.UUID
 	for rows.Next() {
 		var t domain.Task
 		errScan := rows.Scan(
-			&t.ID, &t.OrgID, &t.UserID, &t.AgentName, &t.Goal, &t.Inputs, &t.Outputs, &t.ErrorMsg, &t.Status, &t.DurationMS, &t.Cost, &t.CreatedAt, &t.UpdatedAt,
+			&t.ID, &t.OrgID, &t.UserID, &t.AgentName, &t.Goal, &t.Inputs, &t.Outputs, &t.ErrorMsg, &t.Status, &t.DurationMS, &t.Cost, &t.CreatedAt, &t.UpdatedAt, &t.AgentDefinitionID, &t.AgentVersion,
 		)
 		if errScan != nil {
 			return nil, errScan
@@ -348,9 +350,10 @@ func (r *PostgresAgentRepository) SaveStep(ctx context.Context, s *domain.Workfl
 	_, err := r.db.Exec(ctx, `
 		INSERT INTO workflow_steps (
 			id, run_id, node_id, agent_name, goal, input_schema, output_schema, runtime_input, runtime_output,
-			status, duration_ms, cost, error_msg, depends_on, step_order, retry_count, max_retries, created_at, updated_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+			status, duration_ms, cost, error_msg, depends_on, step_order, retry_count, max_retries, created_at, updated_at, approval_id
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
 		ON CONFLICT (run_id, node_id) DO UPDATE SET
+			approval_id = COALESCE(EXCLUDED.approval_id, workflow_steps.approval_id),
 			runtime_input = EXCLUDED.runtime_input,
 			runtime_output = EXCLUDED.runtime_output,
 			status = EXCLUDED.status,
@@ -360,7 +363,7 @@ func (r *PostgresAgentRepository) SaveStep(ctx context.Context, s *domain.Workfl
 			retry_count = EXCLUDED.retry_count,
 			updated_at = NOW()`,
 		s.ID, s.RunID, s.NodeID, s.AgentName, s.Goal, s.InputSchema, s.OutputSchema, s.RuntimeInput, s.RuntimeOutput,
-		s.Status, s.DurationMS, s.Cost, s.ErrorMsg, s.DependsOn, s.StepOrder, s.RetryCount, s.MaxRetries, s.CreatedAt, s.UpdatedAt,
+		s.Status, s.DurationMS, s.Cost, s.ErrorMsg, s.DependsOn, s.StepOrder, s.RetryCount, s.MaxRetries, s.CreatedAt, s.UpdatedAt, s.ApprovalID,
 	)
 	return err
 }
@@ -368,12 +371,12 @@ func (r *PostgresAgentRepository) SaveStep(ctx context.Context, s *domain.Workfl
 func (r *PostgresAgentRepository) GetStep(ctx context.Context, id uuid.UUID) (*domain.WorkflowStep, error) {
 	row := r.db.QueryRow(ctx, `
 		SELECT id, run_id, node_id, agent_name, goal, input_schema, output_schema, runtime_input, runtime_output,
-		       status, duration_ms, cost, error_msg, depends_on, step_order, retry_count, max_retries, created_at, updated_at
+		       status, duration_ms, cost, error_msg, depends_on, step_order, retry_count, max_retries, created_at, updated_at, approval_id
 		FROM workflow_steps
 		WHERE id = $1`, id)
 	var s domain.WorkflowStep
 	err := row.Scan(&s.ID, &s.RunID, &s.NodeID, &s.AgentName, &s.Goal, &s.InputSchema, &s.OutputSchema, &s.RuntimeInput, &s.RuntimeOutput,
-		(*string)(&s.Status), &s.DurationMS, &s.Cost, &s.ErrorMsg, &s.DependsOn, &s.StepOrder, &s.RetryCount, &s.MaxRetries, &s.CreatedAt, &s.UpdatedAt)
+		(*string)(&s.Status), &s.DurationMS, &s.Cost, &s.ErrorMsg, &s.DependsOn, &s.StepOrder, &s.RetryCount, &s.MaxRetries, &s.CreatedAt, &s.UpdatedAt, &s.ApprovalID)
 	if err != nil {
 		return nil, err
 	}
@@ -383,12 +386,12 @@ func (r *PostgresAgentRepository) GetStep(ctx context.Context, id uuid.UUID) (*d
 func (r *PostgresAgentRepository) GetStepByNode(ctx context.Context, runID uuid.UUID, nodeID string) (*domain.WorkflowStep, error) {
 	row := r.db.QueryRow(ctx, `
 		SELECT id, run_id, node_id, agent_name, goal, input_schema, output_schema, runtime_input, runtime_output,
-		       status, duration_ms, cost, error_msg, depends_on, step_order, retry_count, max_retries, created_at, updated_at
+		       status, duration_ms, cost, error_msg, depends_on, step_order, retry_count, max_retries, created_at, updated_at, approval_id
 		FROM workflow_steps
 		WHERE run_id = $1 AND node_id = $2`, runID, nodeID)
 	var s domain.WorkflowStep
 	err := row.Scan(&s.ID, &s.RunID, &s.NodeID, &s.AgentName, &s.Goal, &s.InputSchema, &s.OutputSchema, &s.RuntimeInput, &s.RuntimeOutput,
-		(*string)(&s.Status), &s.DurationMS, &s.Cost, &s.ErrorMsg, &s.DependsOn, &s.StepOrder, &s.RetryCount, &s.MaxRetries, &s.CreatedAt, &s.UpdatedAt)
+		(*string)(&s.Status), &s.DurationMS, &s.Cost, &s.ErrorMsg, &s.DependsOn, &s.StepOrder, &s.RetryCount, &s.MaxRetries, &s.CreatedAt, &s.UpdatedAt, &s.ApprovalID)
 	if err != nil {
 		return nil, err
 	}
@@ -398,7 +401,7 @@ func (r *PostgresAgentRepository) GetStepByNode(ctx context.Context, runID uuid.
 func (r *PostgresAgentRepository) ListSteps(ctx context.Context, runID uuid.UUID) ([]*domain.WorkflowStep, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT id, run_id, node_id, agent_name, goal, input_schema, output_schema, runtime_input, runtime_output,
-		       status, duration_ms, cost, error_msg, depends_on, step_order, retry_count, max_retries, created_at, updated_at
+		       status, duration_ms, cost, error_msg, depends_on, step_order, retry_count, max_retries, created_at, updated_at, approval_id
 		FROM workflow_steps
 		WHERE run_id = $1
 		ORDER BY step_order ASC`, runID)
@@ -411,7 +414,7 @@ func (r *PostgresAgentRepository) ListSteps(ctx context.Context, runID uuid.UUID
 	for rows.Next() {
 		var s domain.WorkflowStep
 		errScan := rows.Scan(&s.ID, &s.RunID, &s.NodeID, &s.AgentName, &s.Goal, &s.InputSchema, &s.OutputSchema, &s.RuntimeInput, &s.RuntimeOutput,
-			(*string)(&s.Status), &s.DurationMS, &s.Cost, &s.ErrorMsg, &s.DependsOn, &s.StepOrder, &s.RetryCount, &s.MaxRetries, &s.CreatedAt, &s.UpdatedAt)
+			(*string)(&s.Status), &s.DurationMS, &s.Cost, &s.ErrorMsg, &s.DependsOn, &s.StepOrder, &s.RetryCount, &s.MaxRetries, &s.CreatedAt, &s.UpdatedAt, &s.ApprovalID)
 		if errScan != nil {
 			return nil, errScan
 		}

@@ -24,10 +24,10 @@ func TestServiceDeleteAndGet(t *testing.T) {
 	if err != nil || got.ID != lbl.ID {
 		t.Fatal("get failed")
 	}
-	if err := svc.DeleteLabel(context.Background(), lbl.ID); err != nil {
+	if err := svc.DeleteLabel(context.Background(), lbl.WorkspaceID, lbl.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.DeleteLabel(context.Background(), uuid.Nil); err == nil {
+	if err := svc.DeleteLabel(context.Background(), uuid.New(), uuid.Nil); err == nil {
 		t.Fatal("should err nil delete")
 	}
 	if _, err := svc.ListLabels(context.Background(), uuid.Nil); err == nil {
@@ -47,7 +47,7 @@ func TestServiceGrantErrors(t *testing.T) {
 	if err == nil {
 		t.Fatal("should err nil label")
 	}
-	if err := svc.RevokeGrant(context.Background(), uuid.Nil); err == nil {
+	if err := svc.RevokeGrant(context.Background(), uuid.New(), uuid.Nil); err == nil {
 		t.Fatal("should err nil grant")
 	}
 	if _, err := svc.ListGrants(context.Background(), uuid.Nil); err == nil {

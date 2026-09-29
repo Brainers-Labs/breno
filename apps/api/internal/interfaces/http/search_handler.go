@@ -45,6 +45,14 @@ type Flags interface {
 	IsEnabled(ctx context.Context, orgID, flagKey string) bool
 }
 
+// AskBilling is the pre-check surface for refusing to even start generating
+// an answer for a workspace that can't afford one (ADR-014). The real charge
+// happens inside AnswerService once the answer actually succeeds — this is
+// only the "don't waste the model call" early-out.
+type AskBilling interface {
+	Balance(ctx context.Context, orgID uuid.UUID) (int64, error)
+}
+
 // SetLearningService wires answer-feedback learning (P4).
 func (h *SearchHandler) SetLearningService(l *search.LearningService) { h.learning = l }
 
@@ -56,11 +64,30 @@ type SearchHandler struct {
 	flags         Flags
 	meterSvc      *metering.Service
 	learning      *search.LearningService // optional — P4 learning loop
+	billing       AskBilling
 }
 
 // SetFlags wires progressive-delivery gating (optional; nil keeps every
 // gated feature off).
 func (h *SearchHandler) SetFlags(f Flags) { h.flags = f }
+
+// SetBilling wires the pre-generation balance check — safe to never call
+// (billing stays off, same as every other optional integration).
+func (h *SearchHandler) SetBilling(b AskBilling) { h.billing = b }
+
+// refuseIfBroke reports whether the workspace can't afford even the
+// cheapest answer, writing the refusal response itself when true.
+func (h *SearchHandler) refuseIfBroke(w http.ResponseWriter, r *http.Request, orgID uuid.UUID) bool {
+	if h.billing == nil {
+		return false
+	}
+	bal, err := h.billing.Balance(r.Context(), orgID)
+	if err != nil || bal >= 1 {
+		return false
+	}
+	response.Error(w, http.StatusPaymentRequired, "INSUFFICIENT_COINS", "This workspace is out of coins — buy more to keep asking Breno.", nil)
+	return true
+}
 
 func NewSearchHandler(
 	answerService *search.AnswerService,
@@ -94,11 +121,14 @@ func (h *SearchHandler) Ask(w http.ResponseWriter, r *http.Request) {
 	if allowed, _, err := h.meterSvc.CheckCap(r.Context(), orgID, "chat"); err != nil {
 		// Log and default allow
 	} else if !allowed {
-		response.Error(w, http.StatusTooManyRequests, "PLAN_LIMIT", "You have reached the daily chat limit for your Free plan. Please upgrade to Pro for unlimited chats.", nil)
+		response.Error(w, http.StatusTooManyRequests, "PLAN_LIMIT", "You have reached the daily question limit on the Solo plan. Move to the Team plan for unlimited questions.", nil)
 		return
 	}
 
-	_, userID := mustParseOrg(orgID, r)
+	orgUUID, userID := mustParseOrg(orgID, r)
+	if h.refuseIfBroke(w, r, orgUUID) {
+		return
+	}
 
 	entry, chunks, err := h.answerService.Ask(r.Context(), orgID, req.Question, req.Mode, req.Sources, req.DocumentID, userID.String(), req.ConversationID)
 	if err != nil {
@@ -154,6 +184,7 @@ func buildAnswerData(entry *domain.SearchHistoryEntry, chunks []*domain.Retrieva
 		RetrievalVersion:     entry.RetrievalVersion,
 		ProcessingTimeMs:     entry.ProcessingTimeMs,
 		InsufficientEvidence: entry.InsufficientEvidence,
+		Context:              entry.Context,
 		Evidence:             evidenceDTOs,
 		HistoryID:            entry.ID,
 		Suggestions:          suggestions,
@@ -176,7 +207,7 @@ func (h *SearchHandler) AskStream(w http.ResponseWriter, r *http.Request) {
 	if allowed, _, err := h.meterSvc.CheckCap(r.Context(), orgID, "chat"); err != nil {
 		// Log and default allow
 	} else if !allowed {
-		response.Error(w, http.StatusTooManyRequests, "PLAN_LIMIT", "You have reached the daily chat limit for your Free plan. Please upgrade to Pro for unlimited chats.", nil)
+		response.Error(w, http.StatusTooManyRequests, "PLAN_LIMIT", "You have reached the daily question limit on the Solo plan. Move to the Team plan for unlimited questions.", nil)
 		return
 	}
 
@@ -193,7 +224,10 @@ func (h *SearchHandler) AskStream(w http.ResponseWriter, r *http.Request) {
 	sources := r.URL.Query().Get("sources")
 	documentID := r.URL.Query().Get("document_id")
 	conversationID := r.URL.Query().Get("conversation_id")
-	_, userID := mustParseOrg(orgID, r)
+	orgUUID, userID := mustParseOrg(orgID, r)
+	if h.refuseIfBroke(w, r, orgUUID) {
+		return
+	}
 
 	flusher, canFlush := w.(http.Flusher)
 	if !canFlush {

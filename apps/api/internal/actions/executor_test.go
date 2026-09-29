@@ -3,6 +3,7 @@ package actions
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"company-brain/api/internal/connector/providers"
@@ -68,23 +69,17 @@ func TestAllRegisteredExecutors(t *testing.T) {
 				t.Fatalf("%s should not support unknown_action", tc.connector)
 			}
 
-			// Valid payload (stub mode without credentials returns valid receipt)
+			// A valid payload without the workspace's connection is refused
+			// honestly: no fabricated receipt.
 			res, err := tc.exec.ExecuteAction(ctx, wsID, actorID, tc.action, json.RawMessage(tc.payload))
-			if err != nil {
-				t.Fatalf("execute %s failed: %v", tc.connector, err)
-			}
-			var m map[string]any
-			if err := json.Unmarshal(res, &m); err != nil {
-				t.Fatalf("unmarshal response for %s: %v", tc.connector, err)
-			}
-			if m["ok"] != true {
-				t.Fatalf("expected ok=true for %s, got %v", tc.connector, m["ok"])
+			if !errors.Is(err, providers.ErrActionNotConnected) || res != nil {
+				t.Fatalf("%s without a connection: res=%s err=%v", tc.connector, res, err)
 			}
 
-			// Invalid payload fails validation
+			// Invalid payload fails validation before anything else.
 			_, err = tc.exec.ExecuteAction(ctx, wsID, actorID, tc.action, json.RawMessage(tc.failPayload))
-			if err == nil {
-				t.Fatalf("expected validation error for invalid payload in %s", tc.connector)
+			if err == nil || errors.Is(err, providers.ErrActionNotConnected) {
+				t.Fatalf("expected validation error for invalid payload in %s, got %v", tc.connector, err)
 			}
 		})
 	}

@@ -43,12 +43,22 @@ func (f *fakeRepo) ListLabels(_ context.Context, ws uuid.UUID) ([]*Label, error)
 	}
 	return out, nil
 }
-func (f *fakeRepo) DeleteLabel(_ context.Context, id uuid.UUID) error { delete(f.labels, id); return nil }
+func (f *fakeRepo) DeleteLabel(_ context.Context, ws, id uuid.UUID) error {
+	if l, ok := f.labels[id]; ok && l.WorkspaceID == ws {
+		delete(f.labels, id)
+	}
+	return nil
+}
 func (f *fakeRepo) GrantLabel(_ context.Context, g *Grant) error {
 	f.grants[g.ID] = g
 	return nil
 }
-func (f *fakeRepo) RevokeGrant(_ context.Context, id uuid.UUID) error { delete(f.grants, id); return nil }
+func (f *fakeRepo) RevokeGrant(_ context.Context, ws, id uuid.UUID) error {
+	if g, ok := f.grants[id]; ok && g.WorkspaceID == ws {
+		delete(f.grants, id)
+	}
+	return nil
+}
 func (f *fakeRepo) ListGrants(_ context.Context, ws uuid.UUID) ([]*Grant, error) {
 	var out []*Grant
 	for _, g := range f.grants {

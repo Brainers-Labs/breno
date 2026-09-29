@@ -126,7 +126,7 @@ func (s *AuthService) issueSession(ctx context.Context, userID, orgID uuid.UUID,
 
 	_, _ = s.pg.Pool.Exec(ctx, "UPDATE users SET last_login = NOW(), login_count = login_count + 1 WHERE id = $1", userID)
 
-	accountType, plan := s.orgEdition(ctx, orgID)
+	plan := s.orgPlan(ctx, orgID)
 	onboardingCompleted, cardTourCompleted := s.tourFlags(ctx, userID)
 
 	return &LoginResult{
@@ -135,7 +135,6 @@ func (s *AuthService) issueSession(ctx context.Context, userID, orgID uuid.UUID,
 		UserID:              userID,
 		OrgID:               orgID,
 		Role:                role,
-		AccountType:         accountType,
 		Plan:                plan,
 		OnboardingCompleted: onboardingCompleted,
 		CardTourCompleted:   cardTourCompleted,
@@ -170,18 +169,15 @@ func (s *AuthService) emailVerified(ctx context.Context, userID uuid.UUID) bool 
 	return verified
 }
 
-// orgEdition reads an org's edition and plan.
-//
-// Every session result must carry these: the web client turns account_type into
-// the sirmx_edition cookie, and the middleware's edition gate is a no-op
-// without it. A read failure falls back to the organization defaults rather
-// than empty, so a session can never be issued with no edition at all.
-func (s *AuthService) orgEdition(ctx context.Context, orgID uuid.UUID) (accountType, plan string) {
+// orgPlan reads a workspace's plan on the solo → team → organization →
+// enterprise ladder. A read failure reports Solo — the least entitled plan.
+func (s *AuthService) orgPlan(ctx context.Context, orgID uuid.UUID) string {
+	var plan string
 	if err := s.pg.Pool.QueryRow(ctx,
-		`SELECT account_type, plan FROM organizations WHERE id = $1`, orgID).Scan(&accountType, &plan); err != nil {
-		return "organization", "basic"
+		`SELECT plan FROM organizations WHERE id = $1`, orgID).Scan(&plan); err != nil {
+		return PlanSolo
 	}
-	return accountType, plan
+	return plan
 }
 
 // LoginWithOIDC verifies an SSO ID token and issues a session for the
@@ -296,7 +292,7 @@ func (s *AuthService) resolveOrCreateGoogleUser(ctx context.Context, sub, email,
 		if userID, orgID, err = s.createOAuthAccount(ctx, email, name); err != nil {
 			return uuid.Nil, uuid.Nil, "", err
 		}
-		role = "Admin"
+		role = RoleOwner
 	}
 
 	if _, linkErr := s.pg.Pool.Exec(ctx, `UPDATE users SET google_sub = $1 WHERE id = $2 AND google_sub IS NULL`, sub, userID); linkErr != nil && s.log != nil {
@@ -320,7 +316,7 @@ func (s *AuthService) resolveOrCreateGitHubUser(ctx context.Context, githubID in
 		if userID, orgID, err = s.createOAuthAccount(ctx, email, name); err != nil {
 			return uuid.Nil, uuid.Nil, "", err
 		}
-		role = "Admin"
+		role = RoleOwner
 	}
 
 	if _, linkErr := s.pg.Pool.Exec(ctx, `UPDATE users SET github_id = $1 WHERE id = $2 AND github_id IS NULL`, githubID, userID); linkErr != nil && s.log != nil {
@@ -334,9 +330,10 @@ type LoginResult struct {
 	RefreshToken string    `json:"refresh_token"`
 	UserID       uuid.UUID `json:"user_id"`
 	OrgID        uuid.UUID `json:"org_id"`
-	Role         string    `json:"role"`
-	AccountType  string    `json:"account_type"`
-	Plan         string    `json:"plan"`
+	// Role is the caller's role in this workspace: owner|admin|member|viewer.
+	Role string `json:"role"`
+	// Plan is the workspace's plan: solo|team|organization|enterprise.
+	Plan string `json:"plan"`
 	// OnboardingCompleted gates the post-registration feature tour — false
 	// (including for a brand-new registration, where the column is unset)
 	// means the frontend should show it.
@@ -354,11 +351,19 @@ type LoginResult struct {
 // ErrEmailTaken is returned by Register when the email already exists.
 var ErrEmailTaken = errors.New("an account with this email already exists")
 
-// Register performs self-serve tenant signup: it creates a new organization,
-// the first user as its Admin (bcrypt-hashed password), the membership, and
-// then issues a session — so the caller is logged in immediately. Email
+// Register performs self-serve signup: it creates the user, their first
+// workspace (they are its owner) and issues a session — so the caller is
+// logged in immediately. Every workspace is the same product; it starts on
+// the Solo plan unless another plan on the ladder is requested. Email
 // uniqueness is enforced by the users table; a collision maps to ErrEmailTaken.
-func (s *AuthService) Register(ctx context.Context, email, name, password, orgName, accountType, plan, device, browser, os, ip, country string) (*LoginResult, error) {
+func (s *AuthService) Register(ctx context.Context, email, name, password, workspaceName, plan, device, browser, os, ip, country string) (*LoginResult, error) {
+	plan, err := NormalizePlan(plan)
+	if err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(workspaceName) == "" {
+		workspaceName = defaultWorkspaceName(name, email)
+	}
 	hash, err := s.hasher.HashPassword(password)
 	if err != nil {
 		return nil, fmt.Errorf("failed to hash password: %w", err)
@@ -379,20 +384,9 @@ func (s *AuthService) Register(ctx context.Context, email, name, password, orgNa
 		return nil, ErrEmailTaken
 	}
 
-	if accountType == "" {
-		accountType = "personal"
-	}
-	if plan == "" {
-		if accountType == "personal" {
-			plan = "free"
-		} else {
-			plan = "basic"
-		}
-	}
-
 	var orgID uuid.UUID
-	if err := tx.QueryRow(ctx, `INSERT INTO organizations (name, account_type, plan) VALUES ($1, $2, $3) RETURNING id`, orgName, accountType, plan).Scan(&orgID); err != nil {
-		return nil, fmt.Errorf("failed to create organization: %w", err)
+	if err := tx.QueryRow(ctx, `INSERT INTO organizations (name, plan) VALUES ($1, $2) RETURNING id`, workspaceName, plan).Scan(&orgID); err != nil {
+		return nil, fmt.Errorf("failed to create workspace: %w", err)
 	}
 
 	var userID uuid.UUID
@@ -403,10 +397,13 @@ func (s *AuthService) Register(ctx context.Context, email, name, password, orgNa
 		return nil, fmt.Errorf("failed to create user: %w", err)
 	}
 
-	// First user of a self-serve org is its Admin.
+	if _, err := tx.Exec(ctx, `UPDATE organizations SET created_by = $1 WHERE id = $2`, userID, orgID); err != nil {
+		return nil, fmt.Errorf("failed to record workspace creator: %w", err)
+	}
+	// The person who creates a workspace owns it.
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO organization_members (org_id, user_id, role)
-		VALUES ($1, $2, 'Admin')`, orgID, userID); err != nil {
+		VALUES ($1, $2, 'owner')`, orgID, userID); err != nil {
 		return nil, fmt.Errorf("failed to create membership: %w", err)
 	}
 
@@ -414,17 +411,6 @@ func (s *AuthService) Register(ctx context.Context, email, name, password, orgNa
 	// resolves to it deterministically from the first session onward.
 	if _, err := tx.Exec(ctx, `UPDATE users SET active_org_id = $1 WHERE id = $2`, orgID, userID); err != nil {
 		return nil, fmt.Errorf("failed to set active org: %w", err)
-	}
-
-	// Grant the creator the Organization Owner RBAC role (migration 009/017).
-	// Without this, user_roles is empty and loadPermissions returns nothing,
-	// so every RequirePermission-gated route (providers, connectors, users,
-	// governance) 403s — even for the org's own admin.
-	if _, err := tx.Exec(ctx, `
-		INSERT INTO user_roles (user_id, role_id)
-		VALUES ($1, '00000000-0000-0000-0000-000000000011')
-		ON CONFLICT DO NOTHING`, userID); err != nil {
-		return nil, fmt.Errorf("failed to assign owner role: %w", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
@@ -438,7 +424,7 @@ func (s *AuthService) Register(ctx context.Context, email, name, password, orgNa
 		s.log.Error("failed to issue verification email", "error", err, "user_id", userID)
 	}
 
-	res, err := s.issueSession(ctx, userID, orgID, "Admin", device, browser, os, ip, country)
+	res, err := s.issueSession(ctx, userID, orgID, RoleOwner, device, browser, os, ip, country)
 	if err != nil {
 		return nil, err
 	}
@@ -543,10 +529,8 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken, device, browser
 	s.logAuthEvent(ctx, userID, email, "Refresh Success", ip, device)
 
 	// Refresh rotates an existing session rather than issuing a new one, so it
-	// cannot reuse issueSession — but it must still return the edition, or a
-	// refresh would blank the client's sirmx_edition cookie and disable the
-	// edition gate.
-	accountType, plan := s.orgEdition(ctx, orgID)
+	// cannot reuse issueSession — but it must still return the plan.
+	plan := s.orgPlan(ctx, orgID)
 	onboardingCompleted, cardTourCompleted := s.tourFlags(ctx, userID)
 
 	return &LoginResult{
@@ -555,7 +539,6 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken, device, browser
 		UserID:              userID,
 		OrgID:               orgID,
 		Role:                role,
-		AccountType:         accountType,
 		Plan:                plan,
 		OnboardingCompleted: onboardingCompleted,
 		CardTourCompleted:   cardTourCompleted,
@@ -759,8 +742,8 @@ func (s *AuthService) ResendVerification(ctx context.Context, userID uuid.UUID) 
 	return s.issueVerificationToken(ctx, userID, email, name)
 }
 
-// createOAuthAccount provisions a brand-new personal account + organization
-// for a first-time Google/GitHub sign-in, mirroring Register's transaction
+// createOAuthAccount provisions a brand-new user and their first (Solo)
+// workspace for a first-time Google/GitHub sign-in, mirroring Register's transaction
 // but with no password (OAuth-only login) and email_verified_at set
 // immediately, since the identity provider has already verified the
 // address — no verification email is sent for these accounts.
@@ -771,11 +754,10 @@ func (s *AuthService) createOAuthAccount(ctx context.Context, email, name string
 	}
 	defer tx.Rollback(ctx)
 
-	orgName := name + "'s Organization"
 	if err := tx.QueryRow(ctx,
-		`INSERT INTO organizations (name, account_type, plan) VALUES ($1, 'personal', 'free') RETURNING id`,
-		orgName).Scan(&orgID); err != nil {
-		return uuid.Nil, uuid.Nil, fmt.Errorf("failed to create organization: %w", err)
+		`INSERT INTO organizations (name, plan) VALUES ($1, $2) RETURNING id`,
+		defaultWorkspaceName(name, email), PlanSolo).Scan(&orgID); err != nil {
+		return uuid.Nil, uuid.Nil, fmt.Errorf("failed to create workspace: %w", err)
 	}
 
 	if err := tx.QueryRow(ctx, `
@@ -785,21 +767,18 @@ func (s *AuthService) createOAuthAccount(ctx context.Context, email, name string
 		return uuid.Nil, uuid.Nil, fmt.Errorf("failed to create user: %w", err)
 	}
 
+	if _, err := tx.Exec(ctx, `UPDATE organizations SET created_by = $1 WHERE id = $2`, userID, orgID); err != nil {
+		return uuid.Nil, uuid.Nil, fmt.Errorf("failed to record workspace creator: %w", err)
+	}
+
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO organization_members (org_id, user_id, role)
-		VALUES ($1, $2, 'Admin')`, orgID, userID); err != nil {
+		VALUES ($1, $2, 'owner')`, orgID, userID); err != nil {
 		return uuid.Nil, uuid.Nil, fmt.Errorf("failed to create membership: %w", err)
 	}
 
 	if _, err := tx.Exec(ctx, `UPDATE users SET active_org_id = $1 WHERE id = $2`, orgID, userID); err != nil {
 		return uuid.Nil, uuid.Nil, fmt.Errorf("failed to set active org: %w", err)
-	}
-
-	if _, err := tx.Exec(ctx, `
-		INSERT INTO user_roles (user_id, role_id)
-		VALUES ($1, '00000000-0000-0000-0000-000000000011')
-		ON CONFLICT DO NOTHING`, userID); err != nil {
-		return uuid.Nil, uuid.Nil, fmt.Errorf("failed to assign owner role: %w", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
@@ -844,7 +823,6 @@ type UserDTO struct {
 	Status              string     `json:"status"`
 	LastLogin           *time.Time `json:"last_login,omitempty"`
 	LoginCount          int        `json:"login_count"`
-	AccountType         string     `json:"account_type"`
 	Plan                string     `json:"plan"`
 	OnboardingCompleted bool       `json:"onboarding_completed"`
 	CardTourCompleted   bool       `json:"card_tour_completed"`
@@ -852,6 +830,12 @@ type UserDTO struct {
 }
 
 func (s *UserService) InviteUser(ctx context.Context, email, name, role string, orgID uuid.UUID, actorID uuid.UUID) (*UserDTO, error) {
+	if role == "" {
+		role = RoleMember
+	}
+	if !AssignableRole(role) {
+		return nil, ErrInvalidRole
+	}
 	tx, err := s.pg.Pool.Begin(ctx)
 	if err != nil {
 		return nil, err
@@ -911,45 +895,114 @@ func (s *UserService) ListUsers(ctx context.Context, orgID uuid.UUID) ([]*UserDT
 	return users, nil
 }
 
+// UpdateRole changes a member's role in orgID. Ownership never changes here —
+// see TransferOwnership — so the owner's role can't be changed and no one can
+// be made owner.
 func (s *UserService) UpdateRole(ctx context.Context, userID, orgID uuid.UUID, role string) error {
-	_, err := s.pg.Pool.Exec(ctx, `
-		UPDATE organization_members 
-		SET role = $1, updated_at = NOW() 
-		WHERE user_id = $2 AND org_id = $3`, role, userID, orgID)
+	if !AssignableRole(role) {
+		return ErrInvalidRole
+	}
+	current, err := s.memberRole(ctx, userID, orgID)
+	if err != nil {
+		return err
+	}
+	if current == RoleOwner {
+		return ErrOwnerImmutable
+	}
+	_, err = s.pg.Pool.Exec(ctx, `
+		UPDATE organization_members
+		SET role = $1, updated_at = NOW()
+		WHERE user_id = $2 AND org_id = $3 AND deleted_at IS NULL`, role, userID, orgID)
 	return err
 }
 
+// DeleteUser removes userID from orgID. It ends their membership only: their
+// account, and every other workspace they belong to, are untouched. The owner
+// can't be removed (transfer ownership first).
 func (s *UserService) DeleteUser(ctx context.Context, userID, orgID uuid.UUID, actorID uuid.UUID) error {
+	current, err := s.memberRole(ctx, userID, orgID)
+	if err != nil {
+		return err
+	}
+	if current == RoleOwner {
+		return ErrOwnerImmutable
+	}
 	tx, err := s.pg.Pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
 
-	_, err = tx.Exec(ctx, "UPDATE users SET deleted_at = NOW(), deleted_by = $1 WHERE id = $2", actorID, userID)
-	if err != nil {
+	if _, err := tx.Exec(ctx, `
+		UPDATE organization_members SET deleted_at = NOW(), deleted_by = $1, updated_at = NOW()
+		WHERE user_id = $2 AND org_id = $3 AND deleted_at IS NULL`, actorID, userID, orgID); err != nil {
 		return err
 	}
-
-	_, err = tx.Exec(ctx, "UPDATE organization_members SET deleted_at = NOW(), deleted_by = $1 WHERE user_id = $2 AND org_id = $3", actorID, userID, orgID)
-	if err != nil {
+	// Their next login lands in a workspace they still belong to.
+	if _, err := tx.Exec(ctx, `UPDATE users SET active_org_id = NULL WHERE id = $1 AND active_org_id = $2`, userID, orgID); err != nil {
 		return err
 	}
-
 	return tx.Commit(ctx)
+}
+
+// TransferOwnership makes newOwnerID the owner of orgID; the current owner
+// (who must be actorID) becomes an admin.
+func (s *UserService) TransferOwnership(ctx context.Context, orgID, actorID, newOwnerID uuid.UUID) error {
+	actorRole, err := s.memberRole(ctx, actorID, orgID)
+	if err != nil {
+		return err
+	}
+	if actorRole != RoleOwner {
+		return ErrOwnerOnly
+	}
+	if actorID == newOwnerID {
+		return nil
+	}
+	if _, err := s.memberRole(ctx, newOwnerID, orgID); err != nil {
+		return err
+	}
+	tx, err := s.pg.Pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	// Demote first: at most one active owner per workspace (migration 075).
+	if _, err := tx.Exec(ctx, `UPDATE organization_members SET role = 'admin', updated_at = NOW()
+		WHERE org_id = $1 AND user_id = $2 AND deleted_at IS NULL`, orgID, actorID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE organization_members SET role = 'owner', updated_at = NOW()
+		WHERE org_id = $1 AND user_id = $2 AND deleted_at IS NULL`, orgID, newOwnerID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE organizations SET created_by = COALESCE(created_by, $2) WHERE id = $1`, orgID, actorID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+func (s *UserService) memberRole(ctx context.Context, userID, orgID uuid.UUID) (string, error) {
+	var role string
+	err := s.pg.Pool.QueryRow(ctx, `
+		SELECT role FROM organization_members
+		WHERE user_id = $1 AND org_id = $2 AND deleted_at IS NULL`, userID, orgID).Scan(&role)
+	if err != nil {
+		return "", ErrNotAMember
+	}
+	return role, nil
 }
 
 // GetUser returns a single org-scoped user, or nil if not found.
 func (s *UserService) GetUser(ctx context.Context, userID, orgID uuid.UUID) (*UserDTO, error) {
 	var u UserDTO
 	err := s.pg.Pool.QueryRow(ctx, `
-		SELECT u.id, u.email, u.name, om.role, u.status, u.last_login, u.login_count, o.account_type, o.plan,
+		SELECT u.id, u.email, u.name, om.role, u.status, u.last_login, u.login_count, o.plan,
 		       u.onboarding_completed_at IS NOT NULL, u.card_tour_completed_at IS NOT NULL, u.email_verified_at IS NOT NULL
 		FROM users u
 		JOIN organization_members om ON om.user_id = u.id
 		JOIN organizations o ON o.id = om.org_id
 		WHERE u.id = $1 AND om.org_id = $2 AND u.deleted_at IS NULL AND om.deleted_at IS NULL`,
-		userID, orgID).Scan(&u.ID, &u.Email, &u.Name, &u.Role, &u.Status, &u.LastLogin, &u.LoginCount, &u.AccountType, &u.Plan, &u.OnboardingCompleted, &u.CardTourCompleted, &u.EmailVerified)
+		userID, orgID).Scan(&u.ID, &u.Email, &u.Name, &u.Role, &u.Status, &u.LastLogin, &u.LoginCount, &u.Plan, &u.OnboardingCompleted, &u.CardTourCompleted, &u.EmailVerified)
 	if err != nil {
 		return nil, err
 	}

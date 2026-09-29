@@ -20,8 +20,8 @@ const PUBLIC_ROUTES = [
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const token = request.cookies.get("token")?.value;
-  const sirmxEdition = request.cookies.get("sirmx_edition")?.value;
-  const home = sirmxEdition === "personal" ? "/library" : "/dashboard";
+  // One product: every workspace lands on the same home.
+  const home = "/library";
 
   // Root "/" always immediately routes: to home if logged in, to /login if not.
   if (pathname === "/") {
@@ -53,21 +53,6 @@ export function middleware(request: NextRequest) {
 
   if (token && isAuthRoute) {
     return NextResponse.redirect(new URL(home, request.url));
-  }
-
-  if (token && !isPublic) {
-    // A personal session has no dashboard — it is an organization operations
-    // surface. Bounce it (and the org-only admin/trust/governance areas) home to
-    // /library, so a bookmark or typed URL can't reach a surface that doesn't apply.
-    const isPersonalGatedPath =
-      pathname === "/dashboard" ||
-      pathname.startsWith("/dashboard/") ||
-      pathname.startsWith("/governance") ||
-      pathname.startsWith("/admin") ||
-      pathname.startsWith("/trust");
-    if (sirmxEdition === "personal" && isPersonalGatedPath) {
-      return NextResponse.redirect(new URL(home, request.url));
-    }
   }
 
   return NextResponse.next();

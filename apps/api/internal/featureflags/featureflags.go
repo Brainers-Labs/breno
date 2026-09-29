@@ -14,7 +14,7 @@ import (
 type Store interface {
 	// lookup returns (flag, found).
 	lookup(ctx context.Context, orgID, flagKey string) (flag, bool)
-	// orgPlan returns the org's plan ("free"|"basic"|"pro"), or "" when it
+	// orgPlan returns the org's plan ("solo"|"team"|"organization"|"enterprise"), or "" when it
 	// cannot be determined.
 	orgPlan(ctx context.Context, orgID string) string
 }
@@ -28,13 +28,13 @@ type flag struct {
 	minPlan string
 }
 
-// planRank orders the plans for gating. Personal ships free→pro and
-// organization ships basic→pro; ranking them on one scale lets a flag say
-// "paid only" (basic) or "top tier only" (pro) across both editions.
+// planRank orders the one plan ladder (migration 075): a flag's min_plan
+// switches it on for that plan and every plan above it.
 var planRank = map[string]int{
-	"free":  0,
-	"basic": 1,
-	"pro":   2,
+	"solo":         0,
+	"team":         1,
+	"organization": 2,
+	"enterprise":   3,
 }
 
 type Service struct {

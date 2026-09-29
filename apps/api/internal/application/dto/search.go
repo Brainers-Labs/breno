@@ -1,5 +1,7 @@
 package dto
 
+import "encoding/json"
+
 type SearchAskRequest struct {
 	Question string `json:"question"`
 	Mode     string `json:"mode,omitempty"`
@@ -33,6 +35,9 @@ type SearchAnswerData struct {
 	// this, not string-matching the answer, to offer a one-click "search the
 	// web instead?" follow-up.
 	InsufficientEvidence bool `json:"insufficient_evidence,omitempty"`
+	// Context is what the workspace remembered that the answer used: facts
+	// (with validity), changes and decisions — the answer's visible provenance.
+	Context json.RawMessage `json:"context,omitempty"`
 }
 
 type CandidateDTO struct {

@@ -31,7 +31,7 @@ func TestGDPR_ExportAndErase(t *testing.T) {
 	// Seed an org, a user, membership, and an auth event with PII.
 	mustExec(t, pool, `INSERT INTO organizations (id,name) VALUES ($1,'DSR Org')`, orgID)
 	mustExec(t, pool, `INSERT INTO users (id,email,name,password_hash,status) VALUES ($1,'jane@example.com','Jane Doe','hash','active')`, userID)
-	mustExec(t, pool, `INSERT INTO organization_members (org_id,user_id,role) VALUES ($1,$2,'Standard User')`, orgID, userID)
+	mustExec(t, pool, `INSERT INTO organization_members (org_id,user_id,role) VALUES ($1,$2,'member')`, orgID, userID)
 	mustExec(t, pool, `INSERT INTO authentication_events (user_id,event_type,email,ip_address) VALUES ($1,'Login Success','jane@example.com','10.0.0.1')`, userID)
 
 	// Export must include the profile.

@@ -1,6 +1,7 @@
 package contextbridge
 
 import (
+	"company-brain/api/internal/infrastructure/database/postgres"
 	"context"
 	"errors"
 	"fmt"
@@ -12,12 +13,12 @@ import (
 )
 
 var (
-	ErrNotMember     = errors.New("actor not member of workspace")
+	ErrNotMember      = errors.New("actor not member of workspace")
 	ErrAlreadyDecided = errors.New("bridge already decided")
-	ErrNotConsented  = errors.New("bridge not consented")
-	ErrNotOwner      = errors.New("only requesting actor may consent")
-	ErrExpired       = errors.New("bridge expired")
-	ErrSameWorkspace = errors.New("source and target must differ")
+	ErrNotConsented   = errors.New("bridge not consented")
+	ErrNotOwner       = errors.New("only requesting actor may consent")
+	ErrExpired        = errors.New("bridge expired")
+	ErrSameWorkspace  = errors.New("source and target must differ")
 )
 
 // MembershipChecker validates actor membership in both workspaces (arch §5).
@@ -207,7 +208,9 @@ func (s *Service) RetrieveWithBridge(ctx context.Context, bridgeID uuid.UUID, ac
 		s.auditWrite(ctx, b.SourceWorkspaceID, actorID, "bridge.retrieved", bridgeID.String(), "success")
 		return nil, nil
 	}
-	records, err := s.memory.Recall(ctx, b.TargetWorkspaceID, domain.LayerLongTerm, query)
+	// Consent and membership in both workspaces are verified above, so this
+	// read deliberately crosses into the target workspace's rows.
+	records, err := s.memory.Recall(postgres.WithOrgID(ctx, b.TargetWorkspaceID), b.TargetWorkspaceID, domain.LayerLongTerm, query)
 	if err != nil {
 		return nil, err
 	}

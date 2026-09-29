@@ -190,7 +190,7 @@ export default function KnowledgePortabilityPage() {
               <button
                 onClick={doExportZip}
                 disabled={busy !== null}
-                className="w-full py-2.5 bg-gradient-to-r from-violet via-electric to-neon text-white font-bold text-xs uppercase tracking-wider rounded-xl transition shadow-md shadow-violet/20 hover:opacity-95 disabled:opacity-50 flex items-center justify-center gap-2"
+                className="w-full py-2.5 bg-gradient-to-r from-brand-forest via-brand-emerald to-brand-mint text-white font-bold text-xs uppercase tracking-wider rounded-xl transition shadow-md shadow-brand-emerald/20 hover:opacity-95 disabled:opacity-50 flex items-center justify-center gap-2"
               >
                 {busy === 'export-zip' ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
                 Export Markdown (.zip)

@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -193,7 +192,7 @@ func (p *GitHubProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheck
 		fmt.Fprintf(&b, "Commit history for %s (%d commits)\n\n", repoMeta.FullName, len(commits))
 		for _, c := range commits {
 			fmt.Fprintf(&b, "- %s (%s, %s): %s\n",
-				c.SHA[:7], c.Commit.Author.Name,
+				shortSHA(c.SHA), c.Commit.Author.Name,
 				c.Commit.Author.Date.Format("2006-01-02"),
 				strings.SplitN(c.Commit.Message, "\n", 2)[0])
 		}
@@ -347,17 +346,8 @@ func (p *GitHubProvider) ExecuteAction(ctx context.Context, workspaceID, actorID
 	}
 
 	if p.token == "" || owner == "" || repo == "" {
-		slog.Info("github_issue_create stub", slog.String("workspace_id", workspaceID.String()), slog.String("actor_id", actorID.String()), slog.String("title", pl.Title))
-		out, _ := json.Marshal(map[string]any{
-			"ok":       true,
-			"stub":     true,
-			"issue_id": 101,
-			"html_url": fmt.Sprintf("https://github.com/%s/%s/issues/101", owner, repo),
-			"title":    pl.Title,
-			"body":     pl.Body,
-			"labels":   pl.Labels,
-		})
-		return json.RawMessage(out), nil
+		// Never report success for something that did not happen.
+		return nil, fmt.Errorf("GitHub %w", ErrActionNotConnected)
 	}
 
 	bodyMap := map[string]any{
@@ -391,4 +381,12 @@ func (p *GitHubProvider) ExecuteAction(ctx context.Context, workspaceID, actorID
 		return nil, fmt.Errorf("github: api error status %d: %s", resp.StatusCode, string(respBytes))
 	}
 	return json.RawMessage(respBytes), nil
+}
+
+// shortSHA abbreviates a commit SHA the way git does, tolerating short ones.
+func shortSHA(sha string) string {
+	if len(sha) > 7 {
+		return sha[:7]
+	}
+	return sha
 }

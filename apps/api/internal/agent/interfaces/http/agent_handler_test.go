@@ -2,7 +2,6 @@ package http
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -33,19 +32,8 @@ func newTestHandler(t *testing.T) (*AgentHandler, *fakeRepo) {
 	planning := planningApp.NewPlanningEngine(repo)
 	decision := decisionApp.NewDecisionEngine(repo)
 
-	h := NewAgentHandler(orch, workflow, reasoning, planning, decision, nil, nil, nil)
+	h := NewAgentHandler(orch, workflow, reasoning, planning, decision, nil, nil)
 	return h, repo
-}
-
-// fakeAccountTypeReader lets tests control what account_type ListAgents
-// resolves for a given org, without a real database.
-type fakeAccountTypeReader struct {
-	accountType string
-	err         error
-}
-
-func (f *fakeAccountTypeReader) AccountType(_ context.Context, _ uuid.UUID) (string, error) {
-	return f.accountType, f.err
 }
 
 func decodeSuccess(t *testing.T, rec *httptest.ResponseRecorder, out interface{}) {
@@ -96,41 +84,16 @@ func TestListAgents_ReturnsRegisteredAgents(t *testing.T) {
 	}
 }
 
-// newMixedCatalogHandler registers both a personal-curated agent (SearchAgent)
-// and an org-only one (ConnectorAgent), so filtering behavior is actually
-// observable — newTestHandler's single "researcher" fake can't distinguish
-// "filtered to nothing" from "filtered correctly."
-func newMixedCatalogHandler(t *testing.T, accountType OrgAccountTypeReader) *AgentHandler {
-	t.Helper()
+// Every workspace sees the whole agent catalog (one product).
+func TestListAgents_EveryWorkspaceSeesTheFullCatalog(t *testing.T) {
 	repo := newFakeRepo()
 	registry := application.NewAgentRegistry()
 	registry.Register(fakeAgent{name: "SearchAgent", role: "search"})
 	registry.Register(fakeAgent{name: "ConnectorAgent", role: "connector"})
-
 	orch := application.NewOrchestrator(repo, registry, nil)
 	workflow := application.NewWorkflowEngine(repo, registry, nil)
-	reasoning := reasoningApp.NewReasoningEngine(repo, nil)
-	planning := planningApp.NewPlanningEngine(repo)
-	decision := decisionApp.NewDecisionEngine(repo)
+	h := NewAgentHandler(orch, workflow, reasoningApp.NewReasoningEngine(repo, nil), planningApp.NewPlanningEngine(repo), decisionApp.NewDecisionEngine(repo), nil, nil)
 
-	return NewAgentHandler(orch, workflow, reasoning, planning, decision, nil, nil, accountType)
-}
-
-func TestListAgents_PersonalAccountSeesOnlyTheCuratedCatalog(t *testing.T) {
-	h := newMixedCatalogHandler(t, &fakeAccountTypeReader{accountType: "personal"})
-	req := withIdentity(httptest.NewRequest(http.MethodGet, "/", nil), uuid.New().String())
-	rec := httptest.NewRecorder()
-	h.ListAgents(rec, req)
-
-	var agents []struct{ Name string }
-	decodeSuccess(t, rec, &agents)
-	if len(agents) != 1 || agents[0].Name != "SearchAgent" {
-		t.Errorf("expected only SearchAgent for a personal account, got %+v", agents)
-	}
-}
-
-func TestListAgents_OrganizationAccountSeesTheFullCatalog(t *testing.T) {
-	h := newMixedCatalogHandler(t, &fakeAccountTypeReader{accountType: "organization"})
 	req := withIdentity(httptest.NewRequest(http.MethodGet, "/", nil), uuid.New().String())
 	rec := httptest.NewRecorder()
 	h.ListAgents(rec, req)
@@ -138,20 +101,7 @@ func TestListAgents_OrganizationAccountSeesTheFullCatalog(t *testing.T) {
 	var agents []struct{ Name string }
 	decodeSuccess(t, rec, &agents)
 	if len(agents) != 2 {
-		t.Errorf("expected both agents for an organization account, got %+v", agents)
-	}
-}
-
-func TestListAgents_AccountTypeLookupErrorFailsOpenToFullCatalog(t *testing.T) {
-	h := newMixedCatalogHandler(t, &fakeAccountTypeReader{err: context.DeadlineExceeded})
-	req := withIdentity(httptest.NewRequest(http.MethodGet, "/", nil), uuid.New().String())
-	rec := httptest.NewRecorder()
-	h.ListAgents(rec, req)
-
-	var agents []struct{ Name string }
-	decodeSuccess(t, rec, &agents)
-	if len(agents) != 2 {
-		t.Errorf("expected a lookup error to fail open to the full catalog, got %+v", agents)
+		t.Errorf("expected both agents, got %+v", agents)
 	}
 }
 

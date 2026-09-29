@@ -1,9 +1,9 @@
 import React from "react";
 
-// Canonical Breno logo — the official gradient "A" logomark (transparent PNG in
+// Canonical Breno logo — the official Emerald & Mint logomark (transparent PNG in
 // /public) plus the "Breno" wordmark. Shared across the site so the mark lives
 // in one place: navbar, footer, and the dashboard sidebar all render this.
-const MARK_RATIO = 177 / 153; // intrinsic width / height of breno-logo.png
+const MARK_RATIO = 158 / 191; // intrinsic width / height of breno-logo.png
 
 export function LogoMark({ size = 32, className = "" }: { size?: number; className?: string }) {
   return (

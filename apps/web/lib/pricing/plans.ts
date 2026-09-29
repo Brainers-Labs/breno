@@ -1,5 +1,6 @@
 export interface PricingPlan {
-  id: "individual" | "team" | "business" | "enterprise";
+  /** Matches the workspace plan stored by the API (migration 075). */
+  id: "solo" | "team" | "organization" | "enterprise";
   name: string;
   tagline: string;
   /** Per-seat USD price, monthly billing. null = custom/contact sales. */
@@ -13,91 +14,85 @@ export interface PricingPlan {
   features: string[];
 }
 
-// Gating logic (the "math"): each tier inherits everything above it and adds
-// the features below. Individual is single-player and free because it has no
-// team-coordination surface at all (no dashboard, no roles — see PRODUCT.md).
-// Team unlocks the org shell. Business adds the controls a growing org's IT/
-// security function actually asks for (SSO, full audit, API access, custom
-// connectors). Enterprise is everything Business has plus deployment control
-// and contractual guarantees only a dedicated infra/support org can offer.
+// One product, one ladder (Breno Master Documentation, ADR-009): a workspace
+// starts Solo and grows into a Team and an Organization. Each tier inherits
+// everything below it. Prices are unchanged from the previous Individual /
+// Team / Business / Enterprise ladder and remain a hypothesis to validate
+// (Master Documentation §15 — willingness to pay is unvalidated). Only list
+// what the product actually does today.
 export const PLANS: PricingPlan[] = [
   {
-    id: "individual",
-    name: "Individual",
-    tagline: "A second brain for one person.",
+    id: "solo",
+    name: "Solo",
+    tagline: "Breno knows you.",
     monthlyUsd: 0,
     annualUsd: 0,
-    seatNote: "free forever",
-    cta: "Get Started",
-    ctaHref: "/register",
+    seatNote: "free",
+    cta: "Get started",
+    ctaHref: "/register?plan=solo",
     featured: false,
     features: [
-      "Personal Library, Capture & Meetings",
-      "Six-layer Memory (working, long-term, decision & more)",
-      "AI Assistant grounded in your own knowledge",
-      "Augmented browsing — live web search when your own knowledge isn't enough",
-      "MCP AI Access — connect Claude, Cursor & other clients",
-      "Up to 500 documents",
-      "Community support",
+      "Library, capture and meetings",
+      "Persistent memory — private to you until you share it",
+      "Answers grounded in your own knowledge, with sources",
+      "Commitments, reminders and a daily briefing",
+      "MCP access — use your memory from Claude, Cursor and other clients",
+      "Invite people whenever you're ready",
     ],
   },
   {
     id: "team",
     name: "Team",
-    tagline: "Bring your whole team's knowledge together.",
+    tagline: "Breno knows your work.",
     monthlyUsd: 19,
     annualUsd: 15,
     seatNote: "per user / month",
-    cta: "Start Team trial",
-    ctaHref: "/register",
+    cta: "Start a team",
+    ctaHref: "/register?plan=team",
     featured: false,
     features: [
-      "Everything in Individual, for the whole org",
-      "Organization Dashboard, Decision Queue & Activity Feed",
-      "Agents & Workflows",
-      "Standard connectors (Slack, Drive, Notion & more)",
-      "Basic roles (Admin / Member)",
-      "Audit log — 30-day retention",
-      "Email support",
+      "Everything in Solo, shared across your workspace",
+      "Shared workspace memory alongside private memory",
+      "Roles: owner, admin, member, viewer",
+      "Agents, workflows and human-approved actions",
+      "Connectors (Slack, Google Drive, Notion and more)",
+      "Audit log",
     ],
   },
   {
-    id: "business",
-    name: "Business",
-    tagline: "Governance and scale for growing organizations.",
+    id: "organization",
+    name: "Organization",
+    tagline: "Breno knows how your organization works.",
     monthlyUsd: 45,
     annualUsd: 37,
     seatNote: "per user / month",
-    cta: "Start Business trial",
-    ctaHref: "/register",
+    cta: "Start an organization",
+    ctaHref: "/register?plan=organization",
     featured: true,
     features: [
       "Everything in Team",
-      "Single sign-on (SAML / OIDC)",
-      "Custom roles & fine-grained permissions",
-      "Full audit trail, unlimited retention + CSV export",
-      "API keys & programmatic access",
-      "Plugin Platform — custom connectors, BYOM",
+      "Sensitivity labels and governance policies",
+      "Single sign-on (OIDC) and SCIM provisioning",
+      "Audit export and compliance tools (export, erase)",
+      "API keys and plugins",
       "Priority support",
     ],
   },
   {
     id: "enterprise",
     name: "Enterprise",
-    tagline: "For regulated industries and global deployments.",
+    tagline: "For regulated and large deployments.",
     monthlyUsd: null,
     annualUsd: null,
     seatNote: "custom pricing",
-    cta: "Contact Sales",
+    cta: "Contact sales",
     ctaHref: "mailto:sales@breno.ai",
     featured: false,
     features: [
-      "Everything in Business",
-      "On-premises / private cloud deployment",
-      "Dedicated support & SLA guarantee",
-      "Compliance certification (SOC 2, HIPAA on request)",
-      "Custom integrations & contract terms",
-      "Unlimited usage",
+      "Everything in Organization",
+      "Private cloud or on-premises deployment options",
+      "Dedicated support and SLA",
+      "Custom integrations and contract terms",
     ],
   },
 ];

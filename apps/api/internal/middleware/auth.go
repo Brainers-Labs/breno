@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -34,16 +35,114 @@ func NewAuthMiddleware(jwtProvider *security.JWTProvider, pgClient *postgres.Cli
 	}
 }
 
-// loadPermissions resolves the effective permission set for a user through the
-// full RBAC chain: user_roles -> role_policies -> policies -> policy_permissions
-// -> permissions. A 'deny' effect on any policy wins over 'allow'.
-func (m *AuthMiddleware) loadPermissions(ctx context.Context, userID uuid.UUID) map[string]struct{} {
-	cacheKey := "perm:user:" + userID.String()
+// Seeded RBAC roles (migrations 009/017).
+var (
+	superAdminRoleID   = uuid.MustParse("00000000-0000-0000-0000-000000000010")
+	orgOwnerRoleID     = uuid.MustParse("00000000-0000-0000-0000-000000000011")
+	standardUserRoleID = uuid.MustParse("00000000-0000-0000-0000-000000000012")
+)
+
+// Workspace membership roles (migration 075).
+const (
+	RoleOwner  = "owner"
+	RoleAdmin  = "admin"
+	RoleMember = "member"
+	RoleViewer = "viewer"
+)
+
+// roleIDForMembership maps a workspace membership role to the RBAC role whose
+// policies apply inside that workspace. Owners and admins manage the
+// workspace; members and viewers get the standard policy (viewers are further
+// limited to reads by the Authenticate middleware). Unknown values — including
+// pre-075 spellings that slipped through — never escalate.
+func roleIDForMembership(role string) uuid.UUID {
+	switch strings.ToLower(strings.TrimSpace(role)) {
+	case RoleOwner, RoleAdmin, "organization owner":
+		return orgOwnerRoleID
+	default:
+		return standardUserRoleID
+	}
+}
+
+// membership is who the caller is inside the active workspace.
+type membership struct {
+	status             string
+	role               string // "" when not a member
+	platformSuperAdmin bool
+}
+
+// lookupMembership reads the caller's account status, their role in orgID and
+// whether they hold the platform Super Admin role, in one round trip. It is
+// deliberately not cached: removing a member or changing their role must take
+// effect on their next request. user_roles is not workspace-scoped (it once
+// held Organization Owner for everyone), so it only ever contributes the
+// platform Super Admin role.
+func (m *AuthMiddleware) lookupMembership(ctx context.Context, userID, orgID uuid.UUID) (membership, error) {
+	var mb membership
+	var role *string
+	err := m.pgClient.Pool.QueryRow(ctx, `
+		SELECT u.status,
+		       (SELECT role FROM organization_members
+		         WHERE org_id = $2 AND user_id = $1 AND deleted_at IS NULL),
+		       EXISTS (SELECT 1 FROM user_roles WHERE user_id = $1 AND role_id = $3)
+		FROM users u
+		WHERE u.id = $1 AND u.deleted_at IS NULL`,
+		userID, orgID, superAdminRoleID).Scan(&mb.status, &role, &mb.platformSuperAdmin)
+	if err != nil {
+		return mb, err
+	}
+	if role != nil {
+		mb.role = strings.ToLower(*role)
+	}
+	return mb, nil
+}
+
+// roleIDs returns the RBAC roles that apply for this membership.
+func (mb membership) roleIDs() []uuid.UUID {
+	var ids []uuid.UUID
+	if mb.role != "" {
+		ids = append(ids, roleIDForMembership(mb.role))
+	}
+	if mb.platformSuperAdmin {
+		ids = append(ids, superAdminRoleID)
+	}
+	return ids
+}
+
+// effectiveRoleIDs returns the RBAC roles that apply to userID inside orgID.
+// A user with no active membership in orgID gets no roles.
+func (m *AuthMiddleware) effectiveRoleIDs(ctx context.Context, userID, orgID uuid.UUID) []uuid.UUID {
+	mb, err := m.lookupMembership(ctx, userID, orgID)
+	if err != nil {
+		return nil
+	}
+	return mb.roleIDs()
+}
+
+// loadPermissions resolves the effective permission set for a user inside the
+// active workspace.
+func (m *AuthMiddleware) loadPermissions(ctx context.Context, userID, orgID uuid.UUID) map[string]struct{} {
+	return m.permissionsForRoles(ctx, m.effectiveRoleIDs(ctx, userID, orgID))
+}
+
+// permissionsForRoles resolves role -> role_policies -> policies ->
+// policy_permissions -> permissions. A 'deny' effect on any policy wins over
+// 'allow'. The result depends only on the role set, so it is cached per set.
+func (m *AuthMiddleware) permissionsForRoles(ctx context.Context, roleIDs []uuid.UUID) map[string]struct{} {
+	permissions := make(map[string]struct{})
+	if len(roleIDs) == 0 {
+		return permissions
+	}
+	ids := make([]string, len(roleIDs))
+	for i, id := range roleIDs {
+		ids[i] = id.String()
+	}
+	sort.Strings(ids)
+	cacheKey := "perm:roles:" + strings.Join(ids, ",")
 	if m.redisClient != nil && m.redisClient.Client != nil {
 		if cached, err := m.redisClient.Client.Get(ctx, cacheKey).Result(); err == nil {
 			var keys []string
 			if json.Unmarshal([]byte(cached), &keys) == nil {
-				permissions := make(map[string]struct{}, len(keys))
 				for _, k := range keys {
 					permissions[k] = struct{}{}
 				}
@@ -52,15 +151,13 @@ func (m *AuthMiddleware) loadPermissions(ctx context.Context, userID uuid.UUID) 
 		}
 	}
 
-	permissions := make(map[string]struct{})
 	rows, err := m.pgClient.Pool.Query(ctx, `
 		SELECT p.resource, p.action, pp.effect
-		FROM user_roles ur
-		JOIN role_policies rp ON rp.role_id = ur.role_id
+		FROM role_policies rp
 		JOIN policies po ON po.id = rp.policy_id AND po.deleted_at IS NULL
 		JOIN policy_permissions pp ON pp.policy_id = po.id
 		JOIN permissions p ON p.id = pp.permission_id AND p.deleted_at IS NULL
-		WHERE ur.user_id = $1`, userID)
+		WHERE rp.role_id = ANY($1)`, roleIDs)
 	if err != nil {
 		return permissions
 	}
@@ -92,8 +189,41 @@ func (m *AuthMiddleware) loadPermissions(ctx context.Context, userID uuid.UUID) 
 			m.redisClient.Client.Set(ctx, cacheKey, payload, permissionCacheTTL)
 		}
 	}
-
 	return permissions
+}
+
+// viewerMayWrite lists the non-GET endpoints a viewer may still call: reads
+// that take a request body (asking, memory recall, graph search/query), their
+// own session and profile, and their own notifications. Everything else that mutates is
+// refused for viewers.
+var viewerWriteAllowlist = []string{
+	"/api/v1/auth/",
+	"/api/v1/me",
+	"/api/v1/search/ask",
+	"/api/v1/search/query",
+	"/api/v1/search/feedback",
+	"/api/v1/intelligence/memory/recall",
+	"/api/v1/graph/search",
+	"/api/v1/graph/query",
+	"/api/v1/notifications/",
+	"/api/v1/invitations/",
+	"/api/v1/context-bridge/detect",
+}
+
+func viewerMayWrite(path string) bool {
+	// Match whole path segments only: "/api/v1/me" must not admit
+	// "/api/v1/meetings".
+	for _, p := range viewerWriteAllowlist {
+		base := strings.TrimSuffix(p, "/")
+		if path == base || strings.HasPrefix(path, base+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+func isReadMethod(method string) bool {
+	return method == http.MethodGet || method == http.MethodHead || method == http.MethodOptions
 }
 
 func (m *AuthMiddleware) Authenticate(next http.Handler) http.Handler {
@@ -109,15 +239,25 @@ func (m *AuthMiddleware) Authenticate(next http.Handler) http.Handler {
 			token := strings.TrimPrefix(authHeader, "Bearer ")
 			claims, err := m.jwtProvider.VerifyToken(token)
 			if err == nil {
-				var status string
-				err = m.pgClient.Pool.QueryRow(r.Context(), "SELECT status FROM users WHERE id = $1 AND deleted_at IS NULL", claims.UserID).Scan(&status)
-				if err == nil && status == "active" {
-					permissions := m.loadPermissions(r.Context(), claims.UserID)
+				mb, err := m.lookupMembership(r.Context(), claims.UserID, claims.OrganizationID)
+				if err == nil && mb.status == "active" {
+					superAdmin := claims.IsSuperAdmin || mb.platformSuperAdmin
+					// A token is only good for a workspace the user still
+					// belongs to: removal takes effect on the next request.
+					if mb.role == "" && !superAdmin {
+						response.Error(w, http.StatusUnauthorized, "NOT_A_MEMBER", "You are no longer a member of this workspace", nil)
+						return
+					}
+					if mb.role == RoleViewer && !isReadMethod(r.Method) && !viewerMayWrite(r.URL.Path) {
+						response.Error(w, http.StatusForbidden, "READ_ONLY_ROLE", "Viewers can't make changes in this workspace", nil)
+						return
+					}
+					permissions := m.permissionsForRoles(r.Context(), mb.roleIDs())
 
 					reqCtx.Identity = &types.Identity{
 						UserID:           claims.UserID,
 						OrganizationID:   claims.OrganizationID,
-						Roles:            []types.Role{{Name: claims.Role}},
+						Roles:            []types.Role{{Name: mb.role}},
 						Permissions:      permissions,
 						SessionID:        claims.SessionID,
 						IsSuperAdmin:     claims.IsSuperAdmin,

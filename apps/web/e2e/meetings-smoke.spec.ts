@@ -5,7 +5,7 @@ import { test, expect } from '@playwright/test';
 
 const adminLogin = {
   success: true,
-  data: { access_token: 'e2e-admin-token', refresh_token: 'r', role: 'Admin', account_type: 'organization', plan: 'basic' },
+  data: { access_token: 'e2e-admin-token', refresh_token: 'r', role: 'owner', plan: 'team' },
 };
 
 const meeting = {
@@ -53,7 +53,7 @@ test('a transcript becomes minutes with decisions and action items', async ({ pa
   await page.locator('input[type="email"]').fill('admin@company-brain.dev');
   await page.locator('input[type="password"]').fill('password123');
   await page.getByRole('button', { name: /sign in/i }).click();
-  await expect(page).toHaveURL(/\/dashboard/, { timeout: 15_000 });
+  await expect(page).toHaveURL(/\/library/, { timeout: 15_000 });
 
   await page.goto('/meetings');
   await expect(page.getByRole('heading', { name: /Meeting Minutes/i })).toBeVisible();

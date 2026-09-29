@@ -5,7 +5,7 @@ import { test, expect } from '@playwright/test';
 
 const adminLogin = {
   success: true,
-  data: { access_token: 'e2e-admin-token', refresh_token: 'r', role: 'Admin', account_type: 'organization', plan: 'basic' },
+  data: { access_token: 'e2e-admin-token', refresh_token: 'r', role: 'owner', plan: 'team' },
 };
 
 test('importing a bundle shows per-document results', async ({ page }) => {
@@ -38,7 +38,7 @@ test('importing a bundle shows per-document results', async ({ page }) => {
   await page.locator('input[type="email"]').fill('admin@company-brain.dev');
   await page.locator('input[type="password"]').fill('password123');
   await page.getByRole('button', { name: /sign in/i }).click();
-  await expect(page).toHaveURL(/\/dashboard/, { timeout: 15_000 });
+  await expect(page).toHaveURL(/\/library/, { timeout: 15_000 });
 
   await page.goto('/knowledge');
   await expect(page.getByRole('heading', { name: /Knowledge Portability/i })).toBeVisible();

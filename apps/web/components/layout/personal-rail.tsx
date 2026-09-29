@@ -5,8 +5,12 @@ import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { LogoMark } from "@/components/brand/Logo";
 import {
+  CalendarClock,
+  GraduationCap,
   Bot,
   BookOpenCheck,
+  Brain,
+  Building2,
   ChevronsLeft,
   ChevronsRight,
   Download,
@@ -19,8 +23,10 @@ import {
   Sparkles,
   User,
   Video,
-  Zap,
+  ShieldCheck,
+  Workflow,
 } from "lucide-react";
+import { getStoredUser, isWorkspaceAdmin } from "@/lib/auth";
 
 export interface PersonalRailProps {
   visible: boolean;
@@ -35,10 +41,14 @@ interface Conversation {
 
 const TOP_ITEMS = [
   { label: "Library", href: "/library", icon: LayoutGrid, tour: "library" },
-  { label: "AI Assistant", href: "/assistant", icon: Sparkles, tour: "assistant" },
-  { label: "Actions", href: "/actions", icon: Zap, tour: "actions" },
+  { label: "Intelligence Layer", href: "/assistant", icon: Sparkles, tour: "assistant" },
+  { label: "Memory", href: "/memory", icon: Brain, tour: "memory" },
+  { label: "Approvals", href: "/approvals", icon: ShieldCheck, tour: "approvals" },
   { label: "Meetings", href: "/meetings", icon: Video, tour: "meetings" },
   { label: "Agents", href: "/agents", icon: Bot, tour: "agents" },
+  { label: "Workflows", href: "/workflows", icon: Workflow, tour: "workflows" },
+  { label: "Routines", href: "/routines", icon: CalendarClock, tour: "routines" },
+  { label: "Skills", href: "/skills", icon: GraduationCap, tour: "skills" },
   { label: "Knowledge Map", href: "/graph", icon: Network, tour: "graph" },
   { label: "Review", href: "/review", icon: BookOpenCheck, tour: "review" },
 ];
@@ -46,6 +56,10 @@ const TOP_ITEMS = [
 const BOTTOM_ITEMS = [
   { label: "Portability", href: "/knowledge", icon: Download, tour: "portability" },
 ];
+
+// Owners and admins manage the workspace (members, integrations, audit…)
+// from one hub instead of a long admin menu.
+const WORKSPACE_ITEM = { label: "Workspace", href: "/workspace", icon: Building2, tour: "workspace" };
 
 const EXPANDED_KEY = "breno-rail-expanded";
 
@@ -67,9 +81,12 @@ export function PersonalRail({ visible }: PersonalRailProps) {
   const pathname = usePathname();
   const [expanded, setExpanded] = useState(false);
   const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [canManage, setCanManage] = useState(false);
 
   useEffect(() => {
     setExpanded(localStorage.getItem(EXPANDED_KEY) === "1");
+    // Read after mount: localStorage isn't available during SSR.
+    setCanManage(isWorkspaceAdmin(getStoredUser()));
   }, []);
 
   const toggleExpanded = useCallback(() => {
@@ -217,9 +234,9 @@ export function PersonalRail({ visible }: PersonalRailProps) {
             <ChevronsRight size={16} />
           </button>
         )}
-        {BOTTOM_ITEMS.map((item) => {
+        {[...(canManage ? [WORKSPACE_ITEM] : []), ...BOTTOM_ITEMS].map((item) => {
           const Icon = item.icon;
-          const isActive = pathname === item.href;
+          const isActive = pathname === item.href || pathname.startsWith(item.href + "/");
           return (
             <Link
               key={item.href}

@@ -2,7 +2,9 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
+import Link from 'next/link';
 import { Bot, Clock, Download, Loader2, Play, XCircle } from 'lucide-react';
+import { GovernedAgents } from '@/components/agents/governed-agents';
 
 interface AgentInfo {
   name: string;
@@ -18,8 +20,22 @@ interface AgentOutputs {
   // detail the download route resolves server-side, never read by the client.
   file_name?: string;
   file_type?: string;
+  // Governed agents: what happened to each action the agent proposed.
+  action_outcomes?: ActionOutcome[];
   [k: string]: unknown;
 }
+interface ActionOutcome {
+  tool: string;
+  status: 'executed' | 'waiting_for_approval' | 'denied' | 'failed' | string;
+  approval_id?: string;
+  reason?: string;
+}
+const outcomeCopy: Record<string, string> = {
+  executed: 'ran',
+  waiting_for_approval: 'waiting for approval',
+  denied: 'not allowed',
+  failed: 'failed',
+};
 interface AgentTask {
   id: string;
   agent_name: string;
@@ -153,10 +169,19 @@ export default function AgentsPage() {
     <DashboardLayout title="Agents">
       <div className="space-y-8 max-w-6xl mx-auto font-sans text-slate-700 dark:text-slate-300">
 
-        <div className="flex flex-col gap-2">
-          <h2 className="text-2xl font-bold text-slate-800 dark:text-slate-200 tracking-tight">Agent Runtime</h2>
+        <GovernedAgents
+          onLaunched={(t) => {
+            const launched = t as AgentTask;
+            setTask(launched);
+            setHistory(prev => [launched, ...prev]);
+            pollTask(launched.id);
+          }}
+        />
+
+        <div className="flex flex-col gap-2 pt-4 border-t border-slate-200 dark:border-slate-800">
+          <h2 className="text-lg font-bold text-slate-800 dark:text-slate-200 tracking-tight">Quick tasks</h2>
           <p className="text-sm text-slate-500 max-w-xl">
-            Registered autonomous agents for this organization. Submit a goal and watch the task execute.
+            Built-in runtimes for one-off, read-only jobs. Give one a goal and watch it run.
           </p>
         </div>
 
@@ -251,6 +276,20 @@ export default function AgentsPage() {
             {task.status === 'succeeded' && task.outputs?.result && (
               <div className="text-xs text-slate-700 dark:text-slate-300 whitespace-pre-wrap p-3 bg-slate-50 dark:bg-slate-950/60 rounded-xl border border-slate-200 dark:border-slate-800 max-h-72 overflow-y-auto leading-relaxed">
                 {task.outputs.result}
+              </div>
+            )}
+            {task.outputs?.action_outcomes && task.outputs.action_outcomes.length > 0 && (
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Proposed actions</p>
+                {task.outputs.action_outcomes.map((o, i) => (
+                  <div key={i} className="text-xs flex items-center gap-2 flex-wrap">
+                    <span className="font-semibold text-slate-800 dark:text-slate-200">{o.tool}</span>
+                    <span className="text-slate-500">— {outcomeCopy[o.status] || o.status}{o.reason ? `: ${o.reason}` : ''}</span>
+                    {o.status === 'waiting_for_approval' && (
+                      <Link href="/approvals" className="text-brand-emerald dark:text-brand-mint font-semibold">Review in Approvals →</Link>
+                    )}
+                  </div>
+                ))}
               </div>
             )}
             {task.status === 'succeeded' && !task.outputs?.result && task.outputs != null && (

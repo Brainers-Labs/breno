@@ -49,13 +49,13 @@ func TestInvitations_EmailAndLinkFlows(t *testing.T) {
 		_, _ = pool.Exec(ctx, `DELETE FROM users WHERE email = ANY($1)`, emails)
 	})
 
-	admin, err := auth.Register(ctx, adminEmail, "Admin", "password123", "Acme", "organization", "", "dev", "", "", "127.0.0.1", "")
+	admin, err := auth.Register(ctx, adminEmail, "Admin", "password123", "Acme", "team", "dev", "", "", "127.0.0.1", "")
 	if err != nil {
 		t.Fatalf("register admin: %v", err)
 	}
-	bob, _ := auth.Register(ctx, bobEmail, "Bob", "password123", "", "personal", "", "dev", "", "", "127.0.0.1", "")
-	carol, _ := auth.Register(ctx, carolEmail, "Carol", "password123", "", "personal", "", "dev", "", "", "127.0.0.1", "")
-	dave, _ := auth.Register(ctx, daveEmail, "Dave", "password123", "", "personal", "", "dev", "", "", "127.0.0.1", "")
+	bob, _ := auth.Register(ctx, bobEmail, "Bob", "password123", "", "", "dev", "", "", "127.0.0.1", "")
+	carol, _ := auth.Register(ctx, carolEmail, "Carol", "password123", "", "", "dev", "", "", "127.0.0.1", "")
+	dave, _ := auth.Register(ctx, daveEmail, "Dave", "password123", "", "", "dev", "", "", "127.0.0.1", "")
 	orgID := admin.OrgID
 
 	isMember := func(uid uuid.UUID) bool {
@@ -65,7 +65,7 @@ func TestInvitations_EmailAndLinkFlows(t *testing.T) {
 	}
 
 	// --- Email invite: token is never surfaced to the admin ---
-	throwaway, err := inv.CreateInvitation(ctx, orgID, admin.UserID, "email", "throwaway-"+suffix+"@example.com", "Standard User")
+	throwaway, err := inv.CreateInvitation(ctx, orgID, admin.UserID, "email", "throwaway-"+suffix+"@example.com", "member")
 	if err != nil {
 		t.Fatalf("create email invite: %v", err)
 	}
@@ -78,7 +78,7 @@ func TestInvitations_EmailAndLinkFlows(t *testing.T) {
 	rawToken := uuid.NewString() + uuid.NewString()
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO org_invitations (org_id, invite_type, email, role, token_hash, invited_by, expires_at)
-		VALUES ($1, 'email', $2, 'Standard User', $3, $4, $5)`,
+		VALUES ($1, 'email', $2, 'member', $3, $4, $5)`,
 		orgID, bobEmail, sha256Hex(rawToken), admin.UserID, time.Now().Add(24*time.Hour)); err != nil {
 		t.Fatalf("seed bob invite: %v", err)
 	}
@@ -98,12 +98,12 @@ func TestInvitations_EmailAndLinkFlows(t *testing.T) {
 	}
 
 	// Re-inviting an existing member is refused.
-	if _, err := inv.CreateInvitation(ctx, orgID, admin.UserID, "email", bobEmail, "Standard User"); err != platform.ErrAlreadyMember {
+	if _, err := inv.CreateInvitation(ctx, orgID, admin.UserID, "email", bobEmail, "member"); err != platform.ErrAlreadyMember {
 		t.Fatalf("expected ErrAlreadyMember re-inviting bob, got %v", err)
 	}
 
 	// --- Link invite: request then admin approval ---
-	linkInv, err := inv.CreateInvitation(ctx, orgID, admin.UserID, "link", "", "Standard User")
+	linkInv, err := inv.CreateInvitation(ctx, orgID, admin.UserID, "link", "", "member")
 	if err != nil {
 		t.Fatalf("create link invite: %v", err)
 	}

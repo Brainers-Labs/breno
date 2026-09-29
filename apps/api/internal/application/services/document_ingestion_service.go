@@ -26,6 +26,21 @@ type Meter interface {
 	Record(ctx context.Context, orgID, metric string, quantity int64)
 }
 
+// Billing charges the coin wallet for ingestion (ADR-014: "per page at cost
+// × margin"). Narrow interface (satisfied structurally by *billing.Service)
+// so this package takes no dependency on billing. orgID is a string here to
+// match this package's own convention (sources.DocumentSource.OrgID);
+// parsed to a uuid.UUID at the one call site below.
+type Billing interface {
+	Debit(ctx context.Context, orgID uuid.UUID, coins int64, idempotencyKey, reason string) error
+}
+
+// ingestionCoinsPerPage is provisional (ADR-014 flags the whole rate card
+// as "to be tuned with real cost data") — 1 coin/page until real usage data
+// justifies a different number. A doc with no detected page count (e.g. a
+// plain text note) is charged the 1-coin minimum.
+const ingestionCoinsPerPage = 1
+
 // DocumentIngestionService orchestrates the full document acquisition pipeline.
 // It delegates each responsibility to a focused sub-service.
 type DocumentIngestionService struct {
@@ -39,11 +54,16 @@ type DocumentIngestionService struct {
 	storageSvc    storage.Storage
 	scanner       security.Scanner
 	meter         Meter
+	billing       Billing
 	log           *slog.Logger
 }
 
 // SetMeter enables usage metering on the ingestion path.
 func (s *DocumentIngestionService) SetMeter(m Meter) { s.meter = m }
+
+// SetBilling enables coin charging on the ingestion path — safe to never
+// call (billing stays off, same as every other optional integration).
+func (s *DocumentIngestionService) SetBilling(b Billing) { s.billing = b }
 
 func NewDocumentIngestionService(
 	docRepo repositories.DocumentRepository,
@@ -227,6 +247,19 @@ func (s *DocumentIngestionService) Ingest(ctx context.Context, source sources.Do
 	// request).
 	if s.meter != nil {
 		s.meter.Record(ctx, req.OrgID, "document_ingest", 1)
+	}
+	// Charge after success, best-effort — a failed ingestion above was never
+	// persisted or charged.
+	if s.billing != nil {
+		if orgUUID, parseErr := uuid.Parse(req.OrgID); parseErr == nil {
+			coins := int64(extracted.PageCount) * ingestionCoinsPerPage
+			if coins < ingestionCoinsPerPage {
+				coins = ingestionCoinsPerPage
+			}
+			if err := s.billing.Debit(ctx, orgUUID, coins, "ingest_"+docID, "document ingestion"); err != nil {
+				s.log.Warn("ingestion: failed to charge for a document", "doc_id", docID, "error", err)
+			}
+		}
 	}
 
 	s.log.Info("ingestion completed",

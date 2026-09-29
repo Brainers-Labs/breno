@@ -10,15 +10,23 @@ import (
 // ConnectorRegistry is a thread-safe, runtime registry of connector provider adapters.
 // Registering a new connector requires only implementing domain.ConnectorProvider
 // and calling Register() — no other code changes are needed.
+//
+// Providers keep per-connection state (token, repository, site) once
+// Initialize/Authenticate run, so a registered constructor is required for
+// anything that syncs: Resolve then returns a fresh instance per use. A
+// shared instance would let two workspaces' syncs overwrite each other's
+// credentials mid-run.
 type ConnectorRegistry struct {
 	mu        sync.RWMutex
 	providers map[string]domain.ConnectorProvider
+	factories map[string]func() domain.ConnectorProvider
 }
 
 // NewConnectorRegistry creates an empty registry.
 func NewConnectorRegistry() *ConnectorRegistry {
 	return &ConnectorRegistry{
 		providers: make(map[string]domain.ConnectorProvider),
+		factories: make(map[string]func() domain.ConnectorProvider),
 	}
 }
 
@@ -35,11 +43,25 @@ func (r *ConnectorRegistry) Register(provider domain.ConnectorProvider) {
 	r.providers[name] = provider
 }
 
-// Resolve returns the provider for the given name, or an error if not found.
+// RegisterFactory registers a provider by constructor. The constructed
+// instance supplies the manifest; every Resolve builds a new one.
+func (r *ConnectorRegistry) RegisterFactory(newProvider func() domain.ConnectorProvider) {
+	proto := newProvider()
+	r.Register(proto)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.factories[proto.Manifest().ProviderName] = newProvider
+}
+
+// Resolve returns the provider for the given name — a fresh instance when it
+// was registered with a constructor — or an error if not found.
 func (r *ConnectorRegistry) Resolve(providerName string) (domain.ConnectorProvider, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
+	if f, ok := r.factories[providerName]; ok {
+		return f(), nil
+	}
 	p, ok := r.providers[providerName]
 	if !ok {
 		return nil, fmt.Errorf("connector: provider %q is not registered", providerName)

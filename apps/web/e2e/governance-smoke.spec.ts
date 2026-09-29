@@ -17,7 +17,7 @@ test.beforeEach(async ({ page }) => {
 
 test('non-admin sees the access gate, not the policy list', async ({ page }) => {
   await page.addInitScript(() => {
-    localStorage.setItem('cb_user', JSON.stringify({ id: 'u2', email: 'user@x.dev', name: 'User', role: 'Standard User' }));
+    localStorage.setItem('cb_user', JSON.stringify({ id: 'u2', email: 'user@x.dev', name: 'User', role: 'member' }));
   });
   await page.goto('/governance');
   await expect(page.getByText(/administrator access required/i).first()).toBeVisible();
@@ -25,7 +25,7 @@ test('non-admin sees the access gate, not the policy list', async ({ page }) => 
 
 test('admin lists and creates a policy', async ({ page }) => {
   await page.addInitScript(() => {
-    localStorage.setItem('cb_user', JSON.stringify({ id: 'u1', email: 'admin@x.dev', name: 'Admin', role: 'Admin' }));
+    localStorage.setItem('cb_user', JSON.stringify({ id: 'u1', email: 'admin@x.dev', name: 'Admin', role: 'owner' }));
   });
 
   const policies = [

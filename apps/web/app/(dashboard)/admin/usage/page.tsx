@@ -107,7 +107,7 @@ export default function AdminUsagePage() {
                 onClick={() => setView('org')}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[11px] font-bold transition ${
                   view === 'org'
-                    ? 'bg-white dark:bg-electric/20 shadow-sm dark:shadow-none text-slate-800 dark:text-white'
+                    ? 'bg-white dark:bg-brand-emerald/20 shadow-sm dark:shadow-none text-slate-800 dark:text-white'
                     : 'text-slate-500 dark:text-av-faint hover:text-slate-700 dark:hover:text-av-mist'
                 }`}
               >
@@ -118,7 +118,7 @@ export default function AdminUsagePage() {
                 onClick={() => setView('users')}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[11px] font-bold transition ${
                   view === 'users'
-                    ? 'bg-white dark:bg-electric/20 shadow-sm dark:shadow-none text-slate-800 dark:text-white'
+                    ? 'bg-white dark:bg-brand-emerald/20 shadow-sm dark:shadow-none text-slate-800 dark:text-white'
                     : 'text-slate-500 dark:text-av-faint hover:text-slate-700 dark:hover:text-av-mist'
                 }`}
               >
@@ -133,7 +133,7 @@ export default function AdminUsagePage() {
                 onClick={() => setDays(r)}
                 className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition border ${
                   days === r
-                    ? 'bg-electric border-electric text-white dark:shadow-[0_0_16px_rgba(99,102,241,0.4)]'
+                    ? 'bg-brand-emerald border-brand-emerald text-white dark:shadow-[0_0_16px_rgba(23,107,91,0.4)]'
                     : 'border-slate-300 dark:border-white/[0.08] text-slate-500 dark:text-av-faint hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
@@ -171,7 +171,7 @@ export default function AdminUsagePage() {
             {/* Relative consumption */}
             <Card className="p-6 space-y-4">
               <h3 className="font-display font-bold text-slate-800 dark:text-white text-sm flex items-center gap-2">
-                <BarChart3 size={16} className="text-electric" /> Relative consumption
+                <BarChart3 size={16} className="text-brand-emerald dark:text-brand-mint" /> Relative consumption
               </h3>
               {loading && <div className="h-24 rounded-xl bg-slate-200 dark:bg-white/[0.04] animate-pulse" />}
               {!loading && rollups.length === 0 && (
@@ -244,7 +244,7 @@ export default function AdminUsagePage() {
                                 </td>
                               );
                             })}
-                            <td className="px-4 py-3 text-right font-bold font-mono text-electric">
+                            <td className="px-4 py-3 text-right font-bold font-mono text-brand-emerald dark:text-brand-mint">
                               {userTotal.toLocaleString()}
                             </td>
                           </tr>

@@ -1,0 +1,189 @@
+# Self-hosted Nango, free edition (ADR-015): OAuth/API-key auth for 1,000+
+# APIs, token refresh, the Connect UI, and the proxy the API calls providers
+# through. Mirrors infra/docker/nango/docker-compose.yml.
+#
+# Nango keeps its own database (encrypted credentials) and Redis — never
+# Breno's. Like Breno's, they are managed/out-of-cluster; point the secret at
+# them. Create the secret (template in secret.example.yaml):
+#   kubectl create secret generic brainers-nango-secrets --namespace brainers-prod \
+#     --from-literal=NANGO_ENCRYPTION_KEY="$(openssl rand -base64 32)" ...
+# NANGO_ENCRYPTION_KEY encrypts stored tokens and can never change once set.
+#
+# Public hosts (both need TLS; OAuth providers redirect to the server's
+# /oauth/callback, and browsers load the Connect UI and call the server):
+#   nango.brainers.example.com    server + dashboard (dashboard is basic-auth)
+#   connect.brainers.example.com  Connect UI
+# The API reaches the server in-cluster (NANGO_SERVER_URL in
+# deployment-api.yaml) and tells browsers the public URL
+# (NANGO_PUBLIC_SERVER_URL).
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nango-server
+  namespace: brainers-prod
+  labels:
+    app: nango
+spec:
+  # One replica: the free edition's scheduler and token refresh aren't
+  # documented as safe active-active. Scale with care.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: nango
+  template:
+    metadata:
+      labels:
+        app: nango
+    spec:
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      nodeSelector:
+        # The published image is linux/amd64 only.
+        kubernetes.io/arch: amd64
+      containers:
+        - name: nango
+          # Pinned: upgrade deliberately (release notes → staging → prod).
+          image: nangohq/nango-server:hosted-0.71.10
+          ports:
+            - name: server
+              containerPort: 3003
+            - name: connect
+              containerPort: 3009
+          envFrom:
+            - secretRef:
+                name: brainers-nango-secrets
+          env:
+            - name: SERVER_PORT
+              value: "3003"
+            - name: NANGO_CONNECT_UI_PORT
+              value: "3009"
+            - name: NANGO_SERVER_URL
+              value: "https://nango.brainers.example.com"
+            - name: NANGO_PUBLIC_SERVER_URL
+              value: "https://nango.brainers.example.com"
+            - name: NANGO_PUBLIC_CONNECT_URL
+              value: "https://connect.brainers.example.com"
+            - name: FLAG_SERVE_CONNECT_UI
+              value: "true"
+            # Basic-auth dashboard (NANGO_DASHBOARD_USERNAME/PASSWORD in the
+            # secret) instead of open sign-up.
+            - name: FLAG_AUTH_ENABLED
+              value: "false"
+            - name: NANGO_LOGS_ENABLED
+              value: "false"
+            - name: CSP_REPORT_ONLY
+              value: "false"
+            - name: LOG_LEVEL
+              value: info
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: server
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: server
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          resources:
+            limits:
+              cpu: "1"
+              memory: 1536Mi
+            requests:
+              cpu: 250m
+              memory: 768Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nango-service
+  namespace: brainers-prod
+spec:
+  selector:
+    app: nango
+  ports:
+    - name: server
+      port: 3003
+      targetPort: server
+    - name: connect
+      port: 3009
+      targetPort: connect
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: nango-ingress
+  namespace: brainers-prod
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/backend-protocol: "HTTP"
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+spec:
+  tls:
+    - hosts:
+        - nango.brainers.example.com
+        - connect.brainers.example.com
+      secretName: nango-tls
+  rules:
+    - host: nango.brainers.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: nango-service
+                port:
+                  number: 3003
+    - host: connect.brainers.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: nango-service
+                port:
+                  number: 3009
+---
+# Only the API (secret-key calls, proxy) and the ingress controller (browsers,
+# OAuth callbacks) reach Nango.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: nango-ingress
+  namespace: brainers-prod
+spec:
+  podSelector:
+    matchLabels:
+      app: nango
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: api
+      ports:
+        - protocol: TCP
+          port: 3003
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 3003
+        - protocol: TCP
+          port: 3009

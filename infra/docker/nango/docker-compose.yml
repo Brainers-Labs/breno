@@ -1,0 +1,72 @@
+# Self-hosted Nango, free edition (ADR-015): OAuth/API-key auth for 1,000+
+# APIs, token refresh, Connect UI and the proxy Breno calls providers through.
+# Its own compose project, database and Redis, so it never touches Breno's.
+#
+#   cp .env.example .env   # then fill in the secrets (see comments there)
+#   docker compose -p breno-nango up -d
+#
+# Dashboard http://localhost:3013 · Connect UI http://localhost:3019
+# (host ports avoid Grafana on 3003; inside the container Nango uses 3003/3009)
+name: breno-nango
+
+services:
+  nango-db:
+    image: postgres:16.4-alpine
+    environment:
+      POSTGRES_USER: nango
+      POSTGRES_PASSWORD: ${NANGO_DB_PASSWORD:?set NANGO_DB_PASSWORD in .env}
+      POSTGRES_DB: nango
+    ports:
+      - "127.0.0.1:${NANGO_DB_HOST_PORT:-5434}:5432"
+    volumes:
+      - nango-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nango"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+  nango-redis:
+    image: redis:7.2.4
+    # Internal only: nothing outside this project needs it.
+    restart: unless-stopped
+
+  nango-server:
+    # Pinned: upgrade deliberately (release notes → staging → prod).
+    image: nangohq/nango-server:hosted-0.71.10
+    platform: linux/amd64
+    depends_on:
+      nango-db:
+        condition: service_healthy
+      nango-redis:
+        condition: service_started
+    environment:
+      NANGO_ENCRYPTION_KEY: ${NANGO_ENCRYPTION_KEY:?set NANGO_ENCRYPTION_KEY in .env}
+      NANGO_ADMIN_KEY: ${NANGO_ADMIN_KEY:?set NANGO_ADMIN_KEY in .env}
+      NANGO_DB_USER: nango
+      NANGO_DB_PASSWORD: ${NANGO_DB_PASSWORD}
+      NANGO_DB_HOST: nango-db
+      NANGO_DB_NAME: nango
+      NANGO_DB_SSL: "false"
+      RECORDS_DATABASE_URL: postgresql://nango:${NANGO_DB_PASSWORD}@nango-db:5432/nango
+      NANGO_REDIS_URL: redis://nango-redis:6379
+      SERVER_PORT: "3003"
+      NANGO_SERVER_URL: ${NANGO_SERVER_URL:-http://localhost:3013}
+      NANGO_PUBLIC_SERVER_URL: ${NANGO_SERVER_URL:-http://localhost:3013}
+      NANGO_PUBLIC_CONNECT_URL: ${NANGO_PUBLIC_CONNECT_URL:-http://localhost:3019}
+      NANGO_CONNECT_UI_PORT: "3009"
+      FLAG_SERVE_CONNECT_UI: "true"
+      # Basic-auth the dashboard instead of open sign-up.
+      FLAG_AUTH_ENABLED: "false"
+      NANGO_DASHBOARD_USERNAME: ${NANGO_DASHBOARD_USERNAME:?set NANGO_DASHBOARD_USERNAME in .env}
+      NANGO_DASHBOARD_PASSWORD: ${NANGO_DASHBOARD_PASSWORD:?set NANGO_DASHBOARD_PASSWORD in .env}
+      NANGO_LOGS_ENABLED: "false"
+      CSP_REPORT_ONLY: "false"
+      LOG_LEVEL: info
+    ports:
+      - "127.0.0.1:${NANGO_SERVER_HOST_PORT:-3013}:3003"
+      - "127.0.0.1:${NANGO_CONNECT_HOST_PORT:-3019}:3009"
+    restart: unless-stopped
+
+volumes:
+  nango-db:

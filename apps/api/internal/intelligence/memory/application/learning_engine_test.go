@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -35,9 +36,9 @@ func (m *mockMemoryRepository) GetRecord(ctx context.Context, orgID uuid.UUID, l
 	return nil, fmtError("not found")
 }
 
-func (m *mockMemoryRepository) GetRecordByID(ctx context.Context, id uuid.UUID) (*domain.MemoryRecord, error) {
+func (m *mockMemoryRepository) GetRecordByID(ctx context.Context, orgID uuid.UUID, id uuid.UUID) (*domain.MemoryRecord, error) {
 	for _, rec := range m.records {
-		if rec.ID == id {
+		if rec.OrgID == orgID && rec.ID == id {
 			return rec, nil
 		}
 	}
@@ -223,7 +224,7 @@ func TestConsolidationPromotion(t *testing.T) {
 	}
 
 	// Verify layers
-	promoted, errGet := repo.GetRecordByID(context.Background(), recToPromote.ID)
+	promoted, errGet := repo.GetRecordByID(context.Background(), recToPromote.OrgID, recToPromote.ID)
 	if errGet != nil {
 		t.Fatalf("failed to fetch promoted record: %v", errGet)
 	}
@@ -265,8 +266,8 @@ func TestAdaptiveDecay(t *testing.T) {
 		t.Fatalf("decay error: %v", err)
 	}
 
-	cDecayed, _ := repo.GetRecordByID(context.Background(), recContested.ID)
-	pDecayed, _ := repo.GetRecordByID(context.Background(), recPreferred.ID)
+	cDecayed, _ := repo.GetRecordByID(context.Background(), recContested.OrgID, recContested.ID)
+	pDecayed, _ := repo.GetRecordByID(context.Background(), recPreferred.OrgID, recPreferred.ID)
 
 	if cDecayed.Confidence >= 0.9 {
 		t.Errorf("expected contested confidence to decay, got %f", cDecayed.Confidence)
@@ -289,14 +290,51 @@ func TestReinforcementAndFeedback(t *testing.T) {
 	}
 	_ = repo.SaveRecord(context.Background(), rec)
 
-	err := engine.ProcessFeedback(context.Background(), rec.ID, "thumbs_up", "")
+	err := engine.ProcessFeedback(context.Background(), rec.OrgID, rec.ID, "thumbs_up", "")
 	if err != nil {
 		t.Fatalf("feedback error: %v", err)
 	}
 
-	updated, _ := repo.GetRecordByID(context.Background(), rec.ID)
+	updated, _ := repo.GetRecordByID(context.Background(), rec.OrgID, rec.ID)
 	if updated.Confidence <= 0.5 {
 		t.Errorf("expected confidence to increase on thumbs_up, got %f", updated.Confidence)
+	}
+}
+
+// A memory ID is not a capability: feedback naming another org's record must
+// fail and leave that record untouched.
+func TestProcessFeedbackIsTenantScoped(t *testing.T) {
+	repo := &mockMemoryRepository{}
+	engine := NewMemoryEngine(repo, nil, NewEventBus(), 30.0)
+
+	victim := &domain.MemoryRecord{ID: uuid.New(), OrgID: uuid.New(), Confidence: 0.5}
+	_ = repo.SaveRecord(context.Background(), victim)
+
+	attackerOrg := uuid.New()
+	if err := engine.ProcessFeedback(context.Background(), attackerOrg, victim.ID, "thumbs_down", "overwritten"); err == nil {
+		t.Fatal("expected cross-org feedback to fail")
+	}
+	if victim.Confidence != 0.5 {
+		t.Errorf("cross-org feedback changed confidence to %f", victim.Confidence)
+	}
+	if _, err := engine.GetRecordByID(context.Background(), attackerOrg, victim.ID); err == nil {
+		t.Error("expected cross-org GetRecordByID to report not found")
+	}
+}
+
+func TestReinforceIsTenantScoped(t *testing.T) {
+	repo := &mockMemoryRepository{}
+	engine := NewMemoryEngine(repo, nil, NewEventBus(), 30.0)
+
+	victim := &domain.MemoryRecord{ID: uuid.New(), OrgID: uuid.New(), Confidence: 0.9, Status: domain.StatusValidated}
+	_ = repo.SaveRecord(context.Background(), victim)
+
+	attackerOrg := uuid.New()
+	for i := 0; i < 3; i++ {
+		_ = engine.Reinforce(context.Background(), attackerOrg, victim.ID, domain.SignalRejected, "", nil)
+	}
+	if victim.Status != domain.StatusValidated || victim.Confidence != 0.9 {
+		t.Errorf("cross-org reinforce mutated record: status=%s confidence=%f", victim.Status, victim.Confidence)
 	}
 }
 
@@ -312,5 +350,51 @@ func TestPatternDiscovery(t *testing.T) {
 
 	if len(patterns) != 4 {
 		t.Errorf("expected 4 patterns to be discovered, got %d", len(patterns))
+	}
+}
+
+type fixedSummarizer struct{}
+
+func (fixedSummarizer) Summarize(_ context.Context, text string, _ int) (string, error) {
+	return "digest of: " + text, nil
+}
+
+// Compression must never fold one person's private memories into a digest
+// others can read: each visibility group gets its own digest.
+func TestConsolidationDigestsKeepVisibility(t *testing.T) {
+	repo := &mockMemoryRepository{}
+	engine := NewMemoryEngine(repo, nil, NewEventBus(), 30.0)
+	engine.SetSummarizer(fixedSummarizer{})
+	org, alice := uuid.New(), uuid.New()
+	past := time.Now().Add(-time.Hour)
+	for _, r := range []*domain.MemoryRecord{
+		{ID: uuid.New(), OrgID: org, Layer: domain.LayerWorking, Key: "qa:1", Value: json.RawMessage(`"alice secret"`), Scope: domain.ScopePrivate, OwnerID: &alice, ExpiresAt: &past},
+		{ID: uuid.New(), OrgID: org, Layer: domain.LayerWorking, Key: "note:2", Value: json.RawMessage(`"team fact"`), Scope: domain.ScopeWorkspace, ExpiresAt: &past},
+	} {
+		_ = repo.SaveRecord(context.Background(), r)
+	}
+
+	if _, err := engine.Consolidate(domain.AsSystem(context.Background()), org); err != nil {
+		t.Fatal(err)
+	}
+
+	var sawPrivate, sawShared bool
+	for _, r := range repo.records {
+		if r.Layer != domain.LayerLongTerm {
+			continue
+		}
+		text := string(r.Value)
+		switch {
+		case r.Scope == domain.ScopePrivate && r.OwnerID != nil && *r.OwnerID == alice:
+			sawPrivate = true
+		case r.Scope == domain.ScopeWorkspace:
+			sawShared = true
+			if strings.Contains(text, "alice secret") {
+				t.Fatal("a workspace digest contains a private memory")
+			}
+		}
+	}
+	if !sawPrivate || !sawShared {
+		t.Fatalf("want one private and one shared digest, got private=%v shared=%v", sawPrivate, sawShared)
 	}
 }

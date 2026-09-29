@@ -6,7 +6,7 @@ import { BookOpenCheck, LayoutGrid, MessageSquare, Sparkles } from 'lucide-react
 const SLIDES: { icon: ComponentType<{ size?: number; className?: string }>; title: string; body: string }[] = [
   {
     icon: Sparkles,
-    title: 'Your second brain, with receipts',
+    title: 'Your intelligence layer, with receipts',
     body: 'Breno captures, connects, and recalls what you save — and answers with real citations instead of guesses.',
   },
   {

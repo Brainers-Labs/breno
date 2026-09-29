@@ -41,7 +41,7 @@ const PERSONAL_STEPS: Step[] = [
   {
     icon: Sparkles,
     title: 'Welcome to Breno',
-    body: "Breno is your second brain — it captures, connects, and recalls what you save, and answers with real citations instead of guesses. This is a quick tour of what's here.",
+    body: "Breno is your intelligence layer — it captures, connects, and recalls what you save, and answers with real citations instead of guesses. This is a quick tour of what's here.",
   },
   {
     icon: BrainCircuit,
@@ -104,67 +104,6 @@ const PERSONAL_STEPS: Step[] = [
   },
 ];
 
-const ORG_STEPS: Step[] = [
-  {
-    icon: Sparkles,
-    title: 'Welcome to Breno',
-    body: "Breno is your organization's second brain — it captures, connects, and recalls what your team saves, and answers with real citations instead of guesses. This is a quick tour of what's here.",
-  },
-  {
-    icon: BrainCircuit,
-    title: 'Always learning in the background',
-    body: 'Breno keeps working between sessions — consolidating what the team has saved, surfacing patterns across documents and conversations, and strengthening the connections between them, so the organization\'s knowledge compounds instead of just piling up.',
-  },
-  {
-    icon: Network,
-    title: 'Knowledge Map',
-    body: 'A live graph of how your organization’s people, documents, and topics connect — built automatically as the library grows.',
-    target: '[data-tour="graph"]',
-  },
-  {
-    icon: LayoutGrid,
-    title: 'Documents',
-    body: 'Your team’s knowledge base — documents, notes, and captures, automatically summarized and made searchable across the organization.',
-    target: '[data-tour="documents"]',
-  },
-  {
-    icon: MessageSquare,
-    title: 'Ask Breno',
-    body: 'Chat grounded strictly in your organization’s saved knowledge, every claim cited back to its source — or opt into a live web search when it doesn’t have the answer.',
-    target: '[data-tour="assistant"]',
-  },
-  {
-    icon: Bot,
-    title: 'Agent Runtime',
-    body: 'Hand off real work to registered agents: grounded search, cross-document summaries, policy checks, integration advice, and downloadable reports — one-off or scheduled to run on a recurring basis.',
-    target: '[data-tour="agents"]',
-  },
-  {
-    icon: Users,
-    title: 'Admin',
-    body: 'Manage members and roles, audit activity, watch usage, and configure providers — permission-gated to the roles that need it.',
-    target: '[data-tour="admin-users"]',
-  },
-  {
-    icon: Plug,
-    title: 'Connectors',
-    body: 'Bring in Slack, Notion, GitHub, Google Drive, Jira, and more, so what your team already uses becomes part of the knowledge base.',
-    target: '[data-tour="connectors"]',
-  },
-  {
-    icon: SettingsIcon,
-    title: 'Settings',
-    body: 'Organization profile, members & access, and SSO configuration all live here.',
-    target: '[data-tour="settings"]',
-  },
-  {
-    icon: Bell,
-    title: 'Notifications',
-    body: 'Proactive alerts land here — upcoming meetings, finished agent tasks, and anything else scheduled — with a full history page behind it.',
-    target: '[data-tour="notifications"]',
-  },
-];
-
 export function OnboardingTour() {
   const { user, updateUser } = useAuth();
   const [dismissedLocally, setDismissedLocally] = useState(false);
@@ -207,7 +146,8 @@ export function OnboardingTour() {
     return () => window.removeEventListener('replay-onboarding', handleReplay);
   }, []);
 
-  const steps = user?.account_type === 'personal' ? PERSONAL_STEPS : ORG_STEPS;
+  // One product, one tour.
+  const steps = PERSONAL_STEPS;
   const current = steps[step];
 
   // Reposition on step change, and on resize/scroll so a coachmark stays

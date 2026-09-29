@@ -51,7 +51,7 @@ func TestPortability_ExportImportShare(t *testing.T) {
 	// user who belongs to B (the allowed share target) but not C.
 	mustExec(t, pool, `INSERT INTO organizations (id, name) VALUES ($1,'Org A'),($2,'Org B'),($3,'Org C')`, orgA, orgB, orgC)
 	mustExec(t, pool, `INSERT INTO users (id, email, name, status) VALUES ($1,$2,'U','active')`, userID, "port-"+uuid.NewString()[:8]+"@example.com")
-	mustExec(t, pool, `INSERT INTO organization_members (org_id, user_id, role) VALUES ($1,$2,'Admin')`, orgB, userID)
+	mustExec(t, pool, `INSERT INTO organization_members (org_id, user_id, role) VALUES ($1,$2,'admin')`, orgB, userID)
 	mustExec(t, pool, `INSERT INTO documents (id, org_id, title, content_hash, storage_path, status) VALUES ($1,$2,'Quarterly Notes','hash-port','','completed')`, docID, orgA)
 	mustExec(t, pool, `INSERT INTO evidence (doc_id, extracted_text, confidence_score) VALUES ($1,'The roadmap ships in Q3.',0.9),($1,'Budget is approved.',0.8)`, docID)
 

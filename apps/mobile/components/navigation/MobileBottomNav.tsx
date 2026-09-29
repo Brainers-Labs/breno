@@ -29,13 +29,24 @@ import {
   Mic,
   Link2,
 } from 'lucide-react-native';
-import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
+
+interface BottomTabBarProps {
+  state: {
+    index: number;
+    routes: Array<{ key: string; name: string }>;
+  };
+  descriptors?: Record<string, any>;
+  navigation: {
+    navigate: (name: string) => void;
+    emit: (event: any) => any;
+  };
+}
 
 // Adopts the exact PWA mobile bottom navigation spec from:
 // apps/web/components/mobile/mobile-bottom-nav.tsx:
 // 1. Grouped pill: primary destinations (Library/Home, Memory, Activity, More)
 // 2. Floating Add FAB (black/white with Plus icon)
-// 3. Floating Ask Breno FAB (violet gradient with Sparkles icon)
+// 3. Floating Ask Breno FAB (emerald gradient with Sparkles icon)
 export function MobileBottomNav({ state, descriptors, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const scheme = useColorScheme();
@@ -74,141 +85,130 @@ export function MobileBottomNav({ state, descriptors, navigation }: BottomTabBar
           },
         ]}
       >
-        {/* 1. Grouped pill: primary destinations */}
+        {/* Unified full-width bottom bar matching Ask Breno chat bar */}
         <View
           style={[
-            styles.pill,
+            styles.bar,
             {
-              backgroundColor: isDark ? '#111111' : '#FAFAFA',
-              borderColor: isDark ? '#3D3D3D' : '#DEDEDE',
-              shadowOpacity: isDark ? 0.4 : 0.1,
+              backgroundColor: isDark ? '#0D2924' : '#FFFFFF',
+              borderColor: isDark ? 'rgba(205, 237, 224, 0.10)' : '#E5EBE7',
+              shadowOpacity: isDark ? 0.35 : 0.08,
             },
           ]}
         >
-          {pillTabs.map((tab) => {
-            const active = currentRouteName === tab.name;
-            const Icon = tab.icon;
-
-            return (
-              <Pressable
-                key={tab.name}
-                onPress={() => {
-                  const event = navigation.emit({
-                    type: 'tabPress',
-                    target: state.routes.find((r) => r.name === tab.name)?.key || tab.name,
-                    canPreventDefault: true,
-                  });
-                  if (!active && !event.defaultPrevented) {
-                    navigation.navigate(tab.name);
-                  }
-                }}
-                style={({ pressed }) => [
-                  styles.pillItem,
-                  pressed && { opacity: 0.8 },
-                ]}
-                accessibilityLabel={tab.label}
-              >
-                <View
-                  style={[
-                    styles.pillItemInner,
-                    active && {
-                      backgroundColor: isDark ? '#FAFAFA' : '#0F0F10',
-                    },
-                  ]}
-                >
-                  <Icon
-                    size={19}
-                    color={
-                      active
-                        ? isDark
-                          ? '#0F0F10'
-                          : '#FAFAFA'
-                        : '#6F6F6F'
-                    }
-                    strokeWidth={active ? 2.3 : 1.8}
-                  />
-                </View>
-              </Pressable>
-            );
-          })}
-
-          {/* More button */}
+          {/* Tab 1: Home / Library */}
           <Pressable
-            onPress={() => setMoreOpen(true)}
-            style={({ pressed }) => [
-              styles.pillItem,
-              pressed && { opacity: 0.8 },
-            ]}
-            accessibilityLabel="More"
+            onPress={() => {
+              if (currentRouteName !== 'home') navigation.navigate('home');
+            }}
+            style={styles.tabItem}
+            accessibilityLabel="Library"
           >
             <View
               style={[
-                styles.pillItemInner,
+                styles.tabItemInner,
+                currentRouteName === 'home' && {
+                  backgroundColor: isDark ? 'rgba(23, 107, 91, 0.25)' : '#CDEDE0',
+                },
+              ]}
+            >
+              <LayoutGrid
+                size={20}
+                color={currentRouteName === 'home' ? '#176B5B' : isDark ? '#7C8581' : '#9BA8A3'}
+                strokeWidth={currentRouteName === 'home' ? 2.2 : 1.8}
+              />
+            </View>
+          </Pressable>
+
+          {/* Tab 2: Memory */}
+          <Pressable
+            onPress={() => {
+              if (currentRouteName !== 'memory') navigation.navigate('memory');
+            }}
+            style={styles.tabItem}
+            accessibilityLabel="Memory"
+          >
+            <View
+              style={[
+                styles.tabItemInner,
+                currentRouteName === 'memory' && {
+                  backgroundColor: isDark ? 'rgba(23, 107, 91, 0.25)' : '#CDEDE0',
+                },
+              ]}
+            >
+              <Brain
+                size={20}
+                color={currentRouteName === 'memory' ? '#176B5B' : isDark ? '#7C8581' : '#9BA8A3'}
+                strokeWidth={currentRouteName === 'memory' ? 2.2 : 1.8}
+              />
+            </View>
+          </Pressable>
+
+          {/* Center Action: Add */}
+          <Pressable
+            onPress={() => setAddOpen(true)}
+            style={({ pressed }) => [
+              styles.centerAddBtn,
+              pressed && { transform: [{ scale: 0.92 }] },
+            ]}
+            accessibilityLabel="Add content"
+          >
+            <LinearGradient
+              colors={['#0D2924', '#176B5B']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.centerAddInner}
+            >
+              <Plus size={20} color="#FFFFFF" strokeWidth={2.4} />
+            </LinearGradient>
+          </Pressable>
+
+          {/* Tab 3: Activity */}
+          <Pressable
+            onPress={() => {
+              if (currentRouteName !== 'activity') navigation.navigate('activity');
+            }}
+            style={styles.tabItem}
+            accessibilityLabel="Activity"
+          >
+            <View
+              style={[
+                styles.tabItemInner,
+                currentRouteName === 'activity' && {
+                  backgroundColor: isDark ? 'rgba(23, 107, 91, 0.25)' : '#CDEDE0',
+                },
+              ]}
+            >
+              <Activity
+                size={20}
+                color={currentRouteName === 'activity' ? '#176B5B' : isDark ? '#7C8581' : '#9BA8A3'}
+                strokeWidth={currentRouteName === 'activity' ? 2.2 : 1.8}
+              />
+            </View>
+          </Pressable>
+
+          {/* Tab 4: More */}
+          <Pressable
+            onPress={() => setMoreOpen(true)}
+            style={styles.tabItem}
+            accessibilityLabel="More options"
+          >
+            <View
+              style={[
+                styles.tabItemInner,
                 currentRouteName === 'you' && {
-                  backgroundColor: isDark ? '#FAFAFA' : '#0F0F10',
+                  backgroundColor: isDark ? 'rgba(23, 107, 91, 0.25)' : '#CDEDE0',
                 },
               ]}
             >
               <MoreHorizontal
-                size={19}
-                color={
-                  currentRouteName === 'you'
-                    ? isDark
-                      ? '#0F0F10'
-                      : '#FAFAFA'
-                    : '#6F6F6F'
-                }
-                strokeWidth={currentRouteName === 'you' ? 2.3 : 1.8}
+                size={20}
+                color={currentRouteName === 'you' ? '#176B5B' : isDark ? '#7C8581' : '#9BA8A3'}
+                strokeWidth={currentRouteName === 'you' ? 2.2 : 1.8}
               />
             </View>
           </Pressable>
         </View>
-
-        {/* 2. Floating add-content action button */}
-        <Pressable
-          onPress={() => setAddOpen(true)}
-          style={({ pressed }) => [
-            styles.fab,
-            pressed && { transform: [{ scale: 0.93 }] },
-          ]}
-          accessibilityLabel="Add content"
-        >
-          <View
-            style={[
-              styles.fabInner,
-              {
-                backgroundColor: isDark ? '#FAFAFA' : '#0F0F10',
-              },
-            ]}
-          >
-            <Plus
-              size={22}
-              color={isDark ? '#0F0F10' : '#FAFAFA'}
-              strokeWidth={2.4}
-            />
-          </View>
-        </Pressable>
-
-        {/* 3. Floating Ask Breno action — violet AI accent */}
-        <Pressable
-          onPress={() => {
-            navigation.navigate('home');
-          }}
-          style={({ pressed }) => [
-            styles.fab,
-            pressed && { transform: [{ scale: 0.93 }] },
-          ]}
-          accessibilityLabel="Ask Breno"
-        >
-          <LinearGradient
-            colors={['#8A5CF6', '#6C3CE9']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.fabInner}
-          >
-            <Sparkles size={22} color="#FFFFFF" strokeWidth={2} />
-          </LinearGradient>
-        </Pressable>
       </View>
 
       {/* More Bottom Sheet (PWA-style) */}
@@ -228,7 +228,7 @@ export function MobileBottomNav({ state, descriptors, navigation }: BottomTabBar
             style={[
               styles.sheetContainer,
               {
-                backgroundColor: isDark ? '#111111' : '#FAFAFA',
+                backgroundColor: isDark ? '#0D2924' : '#F7F8F4',
                 paddingBottom: Math.max(insets.bottom + 16, 24),
               },
             ]}
@@ -238,7 +238,7 @@ export function MobileBottomNav({ state, descriptors, navigation }: BottomTabBar
               <View
                 style={[
                   styles.dragHandle,
-                  { backgroundColor: isDark ? '#3D3D3D' : '#DEDEDE' },
+                  { backgroundColor: isDark ? 'rgba(205, 237, 224, 0.20)' : '#D0D8D4' },
                 ]}
               />
             </View>
@@ -248,7 +248,7 @@ export function MobileBottomNav({ state, descriptors, navigation }: BottomTabBar
               <Text
                 style={[
                   styles.sheetTitle,
-                  { color: isDark ? '#FAFAFA' : '#0F0F10' },
+                  { color: isDark ? '#F7F8F4' : '#161B19' },
                 ]}
               >
                 More
@@ -257,10 +257,10 @@ export function MobileBottomNav({ state, descriptors, navigation }: BottomTabBar
                 onPress={() => setMoreOpen(false)}
                 style={[
                   styles.closeButton,
-                  { backgroundColor: isDark ? '#1E1E1E' : '#EFEFEF' },
+                  { backgroundColor: isDark ? 'rgba(205, 237, 224, 0.10)' : '#E8EFEB' },
                 ]}
               >
-                <X size={15} color={isDark ? '#B5B5B5' : '#6F6F6F'} />
+                <X size={15} color={isDark ? '#CDEDE0' : '#4D5753'} />
               </TouchableOpacity>
             </View>
 
@@ -274,14 +274,17 @@ export function MobileBottomNav({ state, descriptors, navigation }: BottomTabBar
                     onPress={item.action}
                     style={[
                       styles.gridItem,
-                      { backgroundColor: isDark ? '#1A1A1E' : '#FFFFFF' },
+                      {
+                        backgroundColor: isDark ? '#112F29' : '#FFFFFF',
+                        borderColor: isDark ? 'rgba(205, 237, 224, 0.10)' : '#E5EBE7',
+                      },
                     ]}
                   >
-                    <ItemIcon size={20} color={isDark ? '#FAFAFA' : '#0F0F10'} />
+                    <ItemIcon size={20} color={isDark ? '#CDEDE0' : '#161B19'} />
                     <Text
                       style={[
                         styles.gridLabel,
-                        { color: isDark ? '#FAFAFA' : '#0F0F10' },
+                        { color: isDark ? '#F7F8F4' : '#161B19' },
                       ]}
                     >
                       {item.label}
@@ -294,14 +297,17 @@ export function MobileBottomNav({ state, descriptors, navigation }: BottomTabBar
                 onPress={() => setMoreOpen(false)}
                 style={[
                   styles.gridItem,
-                  { backgroundColor: isDark ? '#1A1A1E' : '#FFFFFF' },
+                  {
+                    backgroundColor: isDark ? '#112F29' : '#FFFFFF',
+                    borderColor: isDark ? 'rgba(205, 237, 224, 0.10)' : '#E5EBE7',
+                  },
                 ]}
               >
-                <Bell size={20} color={isDark ? '#FAFAFA' : '#0F0F10'} />
+                <Bell size={20} color={isDark ? '#CDEDE0' : '#161B19'} />
                 <Text
                   style={[
                     styles.gridLabel,
-                    { color: isDark ? '#FAFAFA' : '#0F0F10' },
+                    { color: isDark ? '#F7F8F4' : '#161B19' },
                   ]}
                 >
                   Alerts
@@ -329,7 +335,7 @@ export function MobileBottomNav({ state, descriptors, navigation }: BottomTabBar
             style={[
               styles.sheetContainer,
               {
-                backgroundColor: isDark ? '#111111' : '#FAFAFA',
+                backgroundColor: isDark ? '#0D2924' : '#F7F8F4',
                 paddingBottom: Math.max(insets.bottom + 16, 24),
               },
             ]}
@@ -338,7 +344,7 @@ export function MobileBottomNav({ state, descriptors, navigation }: BottomTabBar
               <View
                 style={[
                   styles.dragHandle,
-                  { backgroundColor: isDark ? '#3D3D3D' : '#DEDEDE' },
+                  { backgroundColor: isDark ? 'rgba(205, 237, 224, 0.20)' : '#D0D8D4' },
                 ]}
               />
             </View>
@@ -346,7 +352,7 @@ export function MobileBottomNav({ state, descriptors, navigation }: BottomTabBar
               <Text
                 style={[
                   styles.sheetTitle,
-                  { color: isDark ? '#FAFAFA' : '#0F0F10' },
+                  { color: isDark ? '#F7F8F4' : '#161B19' },
                 ]}
               >
                 Add Content
@@ -355,10 +361,10 @@ export function MobileBottomNav({ state, descriptors, navigation }: BottomTabBar
                 onPress={() => setAddOpen(false)}
                 style={[
                   styles.closeButton,
-                  { backgroundColor: isDark ? '#1E1E1E' : '#EFEFEF' },
+                  { backgroundColor: isDark ? 'rgba(205, 237, 224, 0.10)' : '#E8EFEB' },
                 ]}
               >
-                <X size={15} color={isDark ? '#B5B5B5' : '#6F6F6F'} />
+                <X size={15} color={isDark ? '#CDEDE0' : '#4D5753'} />
               </TouchableOpacity>
             </View>
 
@@ -376,14 +382,17 @@ export function MobileBottomNav({ state, descriptors, navigation }: BottomTabBar
                     onPress={() => setAddOpen(false)}
                     style={[
                       styles.gridItem,
-                      { backgroundColor: isDark ? '#1A1A1E' : '#FFFFFF' },
+                      {
+                        backgroundColor: isDark ? '#112F29' : '#FFFFFF',
+                        borderColor: isDark ? 'rgba(205, 237, 224, 0.10)' : '#E5EBE7',
+                      },
                     ]}
                   >
-                    <ItemIcon size={20} color={isDark ? '#FAFAFA' : '#0F0F10'} />
+                    <ItemIcon size={20} color={isDark ? '#CDEDE0' : '#161B19'} />
                     <Text
                       style={[
                         styles.gridLabel,
-                        { color: isDark ? '#FAFAFA' : '#0F0F10' },
+                        { color: isDark ? '#F7F8F4' : '#161B19' },
                       ]}
                     >
                       {item.label}
@@ -405,59 +414,58 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
     paddingHorizontal: 16,
     zIndex: 50,
   },
-  pill: {
+  bar: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     height: 56,
-    paddingHorizontal: 8,
-    gap: 4,
     borderRadius: 28,
     borderWidth: 1,
+    paddingHorizontal: 8,
+    shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowRadius: 12,
     elevation: 8,
   },
-  pillItem: {
-    width: 40,
-    height: 40,
+  tabItem: {
+    flex: 1,
+    height: 48,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  pillItemInner: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+  tabItemInner: {
+    width: 44,
+    height: 38,
+    borderRadius: 19,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  fab: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 10,
-    elevation: 8,
-  },
-  fabInner: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+  centerAddBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     alignItems: 'center',
     justifyContent: 'center',
-    overflow: 'hidden',
+    marginHorizontal: 4,
+    shadowColor: '#176B5B',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    elevation: 4,
+  },
+  centerAddInner: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 15, 16, 0.55)',
+    backgroundColor: 'rgba(7, 20, 18, 0.65)',
     justifyContent: 'flex-end',
   },
   sheetContainer: {

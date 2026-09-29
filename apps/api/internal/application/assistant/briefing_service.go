@@ -76,7 +76,7 @@ func (s *BriefingService) GetOrSynthesizeDailyBriefing(ctx context.Context, orgI
 		var payloadBytes []byte
 		err := s.pg.Pool.QueryRow(ctx, `
 			SELECT payload FROM daily_briefings
-			WHERE user_id = $1 AND briefing_date = $2`, userID, dateStr).Scan(&payloadBytes)
+			WHERE user_id = $1 AND org_id = $3 AND briefing_date = $2`, userID, dateStr, orgID).Scan(&payloadBytes)
 		if err == nil && len(payloadBytes) > 0 {
 			var cached DailyBriefing
 			if jsonErr := json.Unmarshal(payloadBytes, &cached); jsonErr == nil {
@@ -138,7 +138,8 @@ func (s *BriefingService) GetOrSynthesizeDailyBriefing(ctx context.Context, orgI
 		SELECT value FROM memory_records
 		WHERE (category = 'what_happened' OR key LIKE 'meeting:decision:%')
 		  AND org_id = $1
-		ORDER BY created_at DESC LIMIT 5`, orgID)
+		  AND (scope <> 'private' OR owner_id = $2)
+		ORDER BY created_at DESC LIMIT 5`, orgID, userID)
 	if err == nil {
 		defer decRows.Close()
 		for decRows.Next() {
@@ -159,7 +160,8 @@ func (s *BriefingService) GetOrSynthesizeDailyBriefing(ctx context.Context, orgI
 	focusRows, err := s.pg.Pool.Query(ctx, `
 		SELECT key, value FROM memory_records
 		WHERE category = 'what_im_doing' AND org_id = $1
-		ORDER BY created_at DESC LIMIT 5`, orgID)
+		  AND (scope <> 'private' OR owner_id = $2)
+		ORDER BY created_at DESC LIMIT 5`, orgID, userID)
 	if err == nil {
 		defer focusRows.Close()
 		for focusRows.Next() {
@@ -198,7 +200,7 @@ func (s *BriefingService) GetOrSynthesizeDailyBriefing(ctx context.Context, orgI
 	_, _ = s.pg.Pool.Exec(ctx, `
 		INSERT INTO daily_briefings (id, org_id, user_id, briefing_date, greeting, summary, payload, created_at, updated_at)
 		VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $7)
-		ON CONFLICT (user_id, briefing_date) DO UPDATE SET
+		ON CONFLICT (org_id, user_id, briefing_date) DO UPDATE SET
 			greeting = EXCLUDED.greeting,
 			summary = EXCLUDED.summary,
 			payload = EXCLUDED.payload,
@@ -224,7 +226,7 @@ func (s *BriefingService) synthesizeSummary(
 		timeGreeting = "Good evening"
 	}
 
-	defaultGreeting := fmt.Sprintf("%s. Here is your executive briefing for %s.", timeGreeting, date.Format("Monday, Jan 2"))
+	defaultGreeting := timeGreeting
 
 	var summaryParts []string
 	if len(events) == 0 {
@@ -246,12 +248,15 @@ func (s *BriefingService) synthesizeSummary(
 
 	fallbackSummary := strings.Join(summaryParts, " ")
 
-	if s.provider == nil {
+	// Nothing to synthesize: an LLM asked to summarize an empty day pads it
+	// with filler, so state the facts instead.
+	if s.provider == nil || (len(events) == 0 && len(obligations) == 0 && len(decisions) == 0 && len(focus) == 0) {
 		return defaultGreeting, fallbackSummary
 	}
 
 	// Prepare LLM synthesis prompt
-	sysPrompt := `You are Breno, an executive AI Chief of Staff. Synthesize the user's day into a sharp, warm, motivating 2-paragraph morning executive summary based on their schedule, due commitments, and recent context.
+	sysPrompt := `You are Breno, the person's organizational memory layer. Write today's briefing from ONLY the facts provided: schedule, due commitments, recent decisions and active focus.
+Rules: a short greeting (no emoji); an executive_summary of at most 3 plain sentences that names what matters most today and anything overdue; no motivational language, no advice that isn't grounded in the facts, and never invent meetings, people or commitments.
 Respond with ONLY JSON: {"greeting": string, "executive_summary": string}`
 
 	ingredients := map[string]interface{}{
@@ -267,8 +272,8 @@ Respond with ONLY JSON: {"greeting": string, "executive_summary": string}`
 	resp, err := s.provider.Generate(ctx, aiProviders.GenerateRequest{
 		SystemPrompt: sysPrompt,
 		UserPrompt:   string(userPromptBytes),
-		MaxTokens:    500,
-		Temperature:  0.3,
+		MaxTokens:    300,
+		Temperature:  0.2,
 		JSONMode:     true,
 	})
 	if err != nil {

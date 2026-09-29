@@ -1,6 +1,7 @@
 package application
 
 import (
+	"company-brain/api/internal/infrastructure/database/postgres"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -60,7 +61,7 @@ func (e *MemoryEngine) Observe(ctx context.Context, orgID uuid.UUID, layer domai
 	return e.ObserveWithEnvelope(ctx, orgID, layer, key, val, prov, domain.Envelope{
 		WorkspaceID: orgID,
 		Sensitivity: "internal",
-		Scope:       "organization",
+		Scope:       domain.ScopeWorkspace,
 		Permissions: json.RawMessage(`{}`),
 	})
 }
@@ -69,6 +70,11 @@ func (e *MemoryEngine) Observe(ctx context.Context, orgID uuid.UUID, layer domai
 // should use this so workspace_id/owner/permissions/source/sensitivity/
 // provenance are never implicit. Observe (legacy) delegates here with defaults.
 func (e *MemoryEngine) ObserveWithEnvelope(ctx context.Context, orgID uuid.UUID, layer domain.MemoryLayer, key string, val json.RawMessage, prov domain.Provenance, env domain.Envelope) error {
+	return e.store(ctx, e.newRecord(orgID, layer, key, val, prov, env))
+}
+
+// newRecord builds a fresh record with explicit envelope defaults.
+func (e *MemoryEngine) newRecord(orgID uuid.UUID, layer domain.MemoryLayer, key string, val json.RawMessage, prov domain.Provenance, env domain.Envelope) *domain.MemoryRecord {
 	now := time.Now()
 	if env.WorkspaceID == uuid.Nil {
 		env.WorkspaceID = orgID
@@ -83,9 +89,9 @@ func (e *MemoryEngine) ObserveWithEnvelope(ctx context.Context, orgID uuid.UUID,
 		env.Permissions = json.RawMessage(`{}`)
 	}
 	if env.Scope == "" {
-		env.Scope = "organization"
+		env.Scope = domain.ScopeWorkspace
 	}
-	rec := &domain.MemoryRecord{
+	return &domain.MemoryRecord{
 		ID:             uuid.New(),
 		OrgID:          orgID,
 		WorkspaceID:    env.WorkspaceID,
@@ -112,7 +118,34 @@ func (e *MemoryEngine) ObserveWithEnvelope(ctx context.Context, orgID uuid.UUID,
 		CreatedAt:      now,
 		UpdatedAt:      now,
 	}
+}
 
+// embedAsync writes rec's semantic embedding in the background (039).
+func (e *MemoryEngine) embedAsync(rec *domain.MemoryRecord) {
+	orgID, layer, key, val := rec.OrgID, rec.Layer, rec.Key, rec.Value
+	// 039: Async semantic embedding for long_term/organizational records (optional).
+	// Generates pgvector representation for natural-language recall (arch §3.4).
+	if e.embedder != nil && e.db != nil && (layer == domain.LayerLongTerm || layer == domain.LayerOrganizational) {
+		go func(recordID uuid.UUID, valueText string) {
+			bgCtx, cancel := context.WithTimeout(postgres.WithOrgID(context.Background(), orgID), 10*time.Second)
+			defer cancel()
+			vec, err := e.embedder.GenerateEmbedding(bgCtx, valueText)
+			if err != nil || len(vec) == 0 {
+				return
+			}
+			vecStr := pgVectorLiteral(vec)
+			_, _ = e.db.Exec(bgCtx,
+				`UPDATE memory_records SET value_embedding = $2::vector WHERE id = $1 AND org_id = $3`,
+				recordID, vecStr, orgID)
+		}(rec.ID, key+" "+string(val))
+	}
+
+}
+
+// store saves rec, embeds it for semantic recall and publishes the event.
+func (e *MemoryEngine) store(ctx context.Context, rec *domain.MemoryRecord) error {
+	now := rec.CreatedAt
+	orgID, layer := rec.OrgID, rec.Layer
 	// Automatic TTL eviction for Working Memory
 	if layer == domain.LayerWorking {
 		// Default TTL: 2 hours for Working Memory
@@ -125,22 +158,7 @@ func (e *MemoryEngine) ObserveWithEnvelope(ctx context.Context, orgID uuid.UUID,
 		return err
 	}
 
-	// 039: Async semantic embedding for long_term/organizational records (optional).
-	// Generates pgvector representation for natural-language recall (arch §3.4).
-	if e.embedder != nil && e.db != nil && (layer == domain.LayerLongTerm || layer == domain.LayerOrganizational) {
-		go func(recordID uuid.UUID, valueText string) {
-			bgCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			defer cancel()
-			vec, err := e.embedder.GenerateEmbedding(bgCtx, valueText)
-			if err != nil || len(vec) == 0 {
-				return
-			}
-			vecStr := pgVectorLiteral(vec)
-			_, _ = e.db.Exec(bgCtx,
-				`UPDATE memory_records SET value_embedding = $2::vector WHERE id = $1`,
-				recordID, vecStr)
-		}(rec.ID, key+" "+string(val))
-	}
+	e.embedAsync(rec)
 
 	// 2. Publish domain event
 	e.bus.Publish(domain.MemoryDomainEvent{
@@ -345,7 +363,7 @@ func (e *MemoryEngine) Reinforce(ctx context.Context, orgID uuid.UUID, entityID 
 	}
 
 	// Trigger Corroboration / Validation checks on records matching entityID
-	rec, errRecord := e.repo.GetRecordByID(ctx, entityID)
+	rec, errRecord := e.repo.GetRecordByID(ctx, orgID, entityID)
 	if errRecord == nil {
 		// Recalculate corroboration count
 		signals, errList := e.repo.ListSignals(ctx, orgID, entityID)
@@ -456,8 +474,8 @@ func (e *MemoryEngine) SaveConversation(ctx context.Context, c *domain.Conversat
 	return err
 }
 
-func (e *MemoryEngine) GetRecordByID(ctx context.Context, id uuid.UUID) (*domain.MemoryRecord, error) {
-	return e.repo.GetRecordByID(ctx, id)
+func (e *MemoryEngine) GetRecordByID(ctx context.Context, orgID uuid.UUID, id uuid.UUID) (*domain.MemoryRecord, error) {
+	return e.repo.GetRecordByID(ctx, orgID, id)
 }
 
 // ListOrgIDs returns every org that currently has memory records, so
@@ -476,6 +494,7 @@ func (e *MemoryEngine) Decay(ctx context.Context) error {
 // layer/status, confidence and decay averages) — replacing the hardcoded
 // numbers the learning dashboard used to receive.
 func (e *MemoryEngine) Metrics(ctx context.Context, orgID uuid.UUID) (map[string]interface{}, error) {
+	ctx = postgres.ScopeToOrg(ctx, orgID)
 	if e.db == nil {
 		return map[string]interface{}{}, nil
 	}
@@ -525,6 +544,7 @@ func stringsContainsFold(s, substr string) bool {
 // value embeddings, org+layer scoped, expired rows excluded. Falls back to
 // nothing (caller uses substring Recall) when the embedder is absent.
 func (e *MemoryEngine) RecallSemantic(ctx context.Context, orgID uuid.UUID, layer domain.MemoryLayer, query string, limit int) ([]*domain.MemoryRecord, error) {
+	ctx = postgres.ScopeToOrg(ctx, orgID)
 	if e.embedder == nil || e.db == nil {
 		return nil, nil
 	}
@@ -553,7 +573,7 @@ func (e *MemoryEngine) RecallSemantic(ctx context.Context, orgID uuid.UUID, laye
 	}
 	var out []*domain.MemoryRecord
 	for _, id := range ids {
-		if rec, err := e.repo.GetRecordByID(ctx, id); err == nil {
+		if rec, err := e.repo.GetRecordByID(ctx, orgID, id); err == nil {
 			out = append(out, rec)
 		}
 	}

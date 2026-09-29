@@ -5,7 +5,7 @@ import { test, expect } from '@playwright/test';
 
 const adminLogin = {
   success: true,
-  data: { access_token: 'e2e-admin-token', refresh_token: 'r', role: 'Admin', account_type: 'organization', plan: 'basic' },
+  data: { access_token: 'e2e-admin-token', refresh_token: 'r', role: 'owner', plan: 'team' },
 };
 
 test('minting an MCP token shows the raw token once', async ({ page }) => {
@@ -45,7 +45,7 @@ test('minting an MCP token shows the raw token once', async ({ page }) => {
   await page.locator('input[type="email"]').fill('admin@company-brain.dev');
   await page.locator('input[type="password"]').fill('password123');
   await page.getByRole('button', { name: /sign in/i }).click();
-  await expect(page).toHaveURL(/\/dashboard/, { timeout: 15_000 });
+  await expect(page).toHaveURL(/\/library/, { timeout: 15_000 });
 
   await page.goto('/ai-access');
   await expect(page.getByRole('heading', { name: /External AI Access/i })).toBeVisible();

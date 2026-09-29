@@ -2,6 +2,55 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  /* Light Theme (Default Canvas) */
+  --bg-canvas: #F7F8F4;
+  --bg-surface: #FFFFFF;
+  --bg-surface-subtle: #E8EFEB;
+  --border-default: #E5EBE7;
+  --border-hover: #D8E2DD;
+
+  --text-primary: #161B19;
+  --text-secondary: #7C8581;
+  --text-inverted: #FFFFFF;
+
+  --action-primary: #176B5B;
+  --action-primary-hover: #21816E;
+  --action-primary-text: #FFFFFF;
+
+  --intelligence-accent: #8FD8BF;
+  --intelligence-soft: #CDEDE0;
+
+  /* Gradients */
+  --gradient-intelligence: linear-gradient(135deg, #0D2924 0%, #176B5B 55%, #8FD8BF 100%);
+  --gradient-ambient-light: linear-gradient(180deg, #F7F8F4 0%, #CDEDE0 50%, #FFFFFF 100%);
+}
+
+[data-theme="dark"], .dark {
+  /* Dark Theme */
+  --bg-canvas: #071412;
+  --bg-surface: #0D2924;
+  --bg-surface-elevated: #112F29;
+  --border-default: rgba(205, 237, 224, 0.10);
+  --border-hover: rgba(143, 216, 191, 0.25);
+
+  --text-primary: #F7F8F4;
+  --text-secondary: #9BA8A3;
+  --text-muted: #7C8581;
+
+  --action-primary: #176B5B;
+  --action-primary-hover: #21816E;
+  --action-primary-text: #FFFFFF;
+
+  --intelligence-accent: #8FD8BF;
+  --intelligence-soft: rgba(205, 237, 224, 0.08);
+
+  /* Gradients */
+  --gradient-ambient-dark: radial-gradient(circle at 75% 25%, rgba(23, 107, 91, 0.28), transparent 35%),
+                          radial-gradient(circle at 90% 80%, rgba(143, 216, 191, 0.10), transparent 30%),
+                          #071412;
+}
+
 @layer base {
   html,
   body {
@@ -9,8 +58,8 @@
     margin: 0;
     font-family: -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Oxygen,
       Ubuntu, Cantarell, Fira Sans, Droid Sans, Helvetica Neue, sans-serif;
-    background-color: theme('colors.background');
-    color: theme('colors.neutral.DEFAULT');
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
   }
 
   /* Focus ring style rules for accessibility keyboard navigation */
@@ -69,16 +118,17 @@
 
   /* Tinted app backdrop so cards read as elevated surfaces */
   .app-backdrop {
-    background-color: #F8FAFC;
+    background-color: #F7F8F4;
     background-image:
-      radial-gradient(60rem 60rem at 110% -10%, rgba(124, 58, 237, 0.06), transparent 55%),
-      radial-gradient(50rem 50rem at -10% 0%, rgba(37, 99, 235, 0.06), transparent 50%);
+      radial-gradient(60rem 60rem at 110% -10%, rgba(23, 107, 91, 0.05), transparent 55%),
+      radial-gradient(50rem 50rem at -10% 0%, rgba(143, 216, 191, 0.08), transparent 50%);
   }
-  :is(.dark) .app-backdrop {
-    background-color: #0A0A0F;
+  :is(.dark) .app-backdrop, [data-theme="dark"] .app-backdrop {
+    background-color: #071412;
     background-image:
-      radial-gradient(60rem 60rem at 110% -10%, rgba(124, 58, 237, 0.16), transparent 55%),
-      radial-gradient(50rem 50rem at -10% 0%, rgba(37, 99, 235, 0.14), transparent 50%);
+      radial-gradient(circle at 75% 25%, rgba(23, 107, 91, 0.28), transparent 35%),
+      radial-gradient(circle at 90% 80%, rgba(143, 216, 191, 0.10), transparent 30%),
+      #071412;
   }
 
   /* Premium surface: soft elevation that lifts on hover */
@@ -192,15 +242,15 @@
   }
 
   .text-glow {
-    text-shadow: 0 0 40px rgba(59, 130, 246, 0.35);
+    text-shadow: 0 0 40px rgba(143, 216, 191, 0.35);
   }
 
   .electric-gradient {
-    background: linear-gradient(135deg, #8A5CF6, #6366F1 50%, #3D9BFF);
+    background: linear-gradient(135deg, #0D2924, #176B5B 50%, #8FD8BF);
   }
 
   .gradient-text {
-    background: linear-gradient(120deg, #ffffff 20%, #93b8f8 50%, #a08bff 80%);
+    background: linear-gradient(120deg, #ffffff 20%, #8FD8BF 60%, #CDEDE0 90%);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
@@ -210,8 +260,8 @@
     background: linear-gradient(
       90deg,
       transparent,
-      rgba(59, 130, 246, 0.5),
-      rgba(124, 92, 252, 0.5),
+      rgba(23, 107, 91, 0.5),
+      rgba(143, 216, 191, 0.5),
       transparent
     );
     height: 1px;

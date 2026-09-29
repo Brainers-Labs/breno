@@ -100,7 +100,46 @@ type MemoryRecord struct {
 	LastAccessedAt time.Time        `json:"last_accessed_at"`
 	CreatedAt      time.Time        `json:"created_at"`
 	UpdatedAt      time.Time        `json:"updated_at"`
+
+	// Temporal validity (docs 06 §7): when the fact became true, when it
+	// stopped being true (nil = still true), and when Breno learned it.
+	ValidFrom  time.Time  `json:"valid_from"`
+	ValidUntil *time.Time `json:"valid_until,omitempty"`
+	ObservedAt time.Time  `json:"observed_at"`
+	// Lineage: the version this one replaced, and the one that replaced it.
+	Supersedes   *uuid.UUID `json:"supersedes,omitempty"`
+	SupersededBy *uuid.UUID `json:"superseded_by,omitempty"`
+	// Verification: unverified | verified | disputed.
+	Verification string `json:"verification,omitempty"`
 }
+
+// IsCurrent reports whether the fact still holds now (not superseded,
+// archived or forgotten, and inside its validity window).
+func (r *MemoryRecord) IsCurrent(now time.Time) bool {
+	switch r.Status {
+	case StatusSuperseded, StatusArchived, StatusForgotten:
+		return false
+	}
+	return r.ValidAt(now)
+}
+
+// ValidAt reports whether the fact was true at t (whatever happened since).
+func (r *MemoryRecord) ValidAt(t time.Time) bool {
+	if r.Status == StatusForgotten {
+		return false
+	}
+	if !r.ValidFrom.IsZero() && t.Before(r.ValidFrom) {
+		return false
+	}
+	return r.ValidUntil == nil || t.Before(*r.ValidUntil)
+}
+
+// Verification states.
+const (
+	VerificationUnverified = "unverified"
+	VerificationVerified   = "verified"
+	VerificationDisputed   = "disputed"
+)
 
 // WorkspaceIDOrOrg returns the explicit workspace boundary (arch §3).
 // Before migration 069, WorkspaceID may be zero — fall back to OrgID.
@@ -111,8 +150,8 @@ func (r *MemoryRecord) WorkspaceIDOrOrg() uuid.UUID {
 	return r.OrgID
 }
 
-// IsPersonalScope reports whether this memory belongs to a personal workspace.
-func (r *MemoryRecord) IsPersonalScope() bool { return r.Scope == "personal" }
+// IsPrivate reports whether only the owner may see this memory.
+func (r *MemoryRecord) IsPrivate() bool { return r.Scope == ScopePrivate }
 
 // Envelope holds the mandatory metadata per arch §3. Every write must
 // supply these explicitly; RLS is defense-in-depth, not a substitute.
@@ -168,6 +207,14 @@ type DecisionMemory struct {
 	EvidenceRefs         []string              `json:"evidence_refs,omitempty"`
 	CreatedAt            time.Time             `json:"created_at"`
 	UpdatedAt            time.Time             `json:"updated_at"`
+
+	// Lineage (docs 07 §2: Decision SUPPORTED_BY Evidence, SUPERSEDES Decision).
+	DecidedAt    time.Time  `json:"decided_at"`
+	Status       string     `json:"status"` // active | superseded | reversed
+	Supersedes   *uuid.UUID `json:"supersedes,omitempty"`
+	SupersededBy *uuid.UUID `json:"superseded_by,omitempty"`
+	SourceType   string     `json:"source_type"` // user | meeting | …
+	SourceID     string     `json:"source_id,omitempty"`
 }
 
 type ExecutionPlanStep struct {

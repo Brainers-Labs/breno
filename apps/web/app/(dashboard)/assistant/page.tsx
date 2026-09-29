@@ -29,9 +29,10 @@ import {
   Zap,
 } from 'lucide-react';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
-import { useAsk, AskAnswer, AskEvidence } from '@/hooks/use-ask';
+import { useAsk, AskAnswer, AskEvidence, MemoryContext as MemoryContextData } from '@/hooks/use-ask';
 import { SourceToggle, AskSources } from '@/components/cards/source-toggle';
 import { CitedAnswer } from '@/components/ui/cited-answer';
+import { MemoryContext } from '@/components/ui/memory-context';
 
 // Types for Daily Briefing & Meetings
 interface BriefingEvent {
@@ -108,6 +109,7 @@ interface ChatMessage {
   evidence?: AskEvidence[];
   question?: string;
   insufficientEvidence?: boolean;
+  context?: MemoryContextData;
 }
 
 function sourceIds(evidence: AskEvidence[] | undefined): string[] {
@@ -356,6 +358,7 @@ function AssistantPageInner() {
             evidence: (ans?.evidence as AskEvidence[] | undefined) ?? msg.evidence,
             streaming: false,
             insufficientEvidence: ans?.insufficient_evidence ?? msg.insufficientEvidence,
+            context: ans?.context,
             question: trimmed,
           };
         })
@@ -380,14 +383,14 @@ function AssistantPageInner() {
   };
 
   return (
-    <DashboardLayout title="AI Assistant">
+    <DashboardLayout title="Intelligence Layer">
       <div className="max-w-6xl mx-auto space-y-6 text-slate-800 dark:text-slate-200">
         {/* Header with Navigation Pills */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
           <div>
             <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2.5">
-              <Sparkles className="w-6 h-6 text-indigo-500 animate-pulse" />
-              Breno Personal Assistant
+              <Sparkles className="w-6 h-6 text-brand-emerald dark:text-brand-mint animate-pulse" />
+              Breno Intelligence Layer
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
               Proactive synthesis of your day, context-aware reminders, and knowledge Q&A.
@@ -823,7 +826,10 @@ function AssistantPageInner() {
                       {m.role === 'user' ? (
                         m.content
                       ) : (
-                        <CitedAnswer content={m.content} evidence={m.evidence} />
+                        <>
+                          <CitedAnswer content={m.content} evidence={m.evidence} />
+                          {!m.streaming && <MemoryContext context={m.context} />}
+                        </>
                       )}
                     </div>
                   </div>

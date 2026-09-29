@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"math"
 	"math/rand"
+	"net/http"
 	"strings"
 	"time"
 
@@ -35,6 +36,29 @@ type ContentSink interface {
 	IngestText(ctx context.Context, orgID, provider, filename, content string) error
 }
 
+// ProxyBinding is a Nango-backed connection ready to sync (ADR-015): the
+// connector (ProviderName is the native provider that knows the API), an
+// HTTP client that sends that provider's calls through Nango's proxy, the
+// connection details the provider needs, and configuration defaults.
+type ProxyBinding struct {
+	Connector *domain.Connector
+	Client    *http.Client
+	Options   map[string]string
+	Defaults  map[string]interface{}
+}
+
+// ProxyBinder resolves Nango-backed connections. Bind returns (nil, nil)
+// when the connector isn't one.
+type ProxyBinder interface {
+	Bind(ctx context.Context, orgID, connectorID string) (*ProxyBinding, error)
+}
+
+// proxied is a provider that can sync through a proxy client
+// (providers.Proxied).
+type proxied interface {
+	UseProxy(client *http.Client, opts map[string]string) error
+}
+
 // SyncEngine orchestrates synchronization jobs across all connectors.
 // It supports manual, scheduled, and webhook-triggered runs.
 type SyncEngine struct {
@@ -43,8 +67,13 @@ type SyncEngine struct {
 	bus      *EventBus
 	meter    Meter
 	sink     ContentSink
+	binder   ProxyBinder
 	log      *slog.Logger
 }
+
+// SetProxyBinder lets Nango-backed connections sync through their native
+// providers.
+func (e *SyncEngine) SetProxyBinder(b ProxyBinder) { e.binder = b }
 
 // SetMeter enables usage metering of connector sync runs.
 func (e *SyncEngine) SetMeter(m Meter) { e.meter = m }
@@ -70,9 +99,21 @@ func NewSyncEngine(
 // TriggerSync starts a full synchronization for the given connector.
 // It creates a SyncJob, resolves the provider, and executes all object-type syncs.
 func (e *SyncEngine) TriggerSync(ctx context.Context, orgID, connectorID string) (*domain.SyncJob, error) {
+	var proxy *ProxyBinding
+	var cred *domain.ConnectorCredential
 	connector, err := e.repo.GetConnector(ctx, orgID, connectorID)
 	if err != nil {
-		return nil, fmt.Errorf("engine: connector not found: %w", err)
+		nativeErr := err
+		// Not a native connector: perhaps a Nango-backed connection.
+		if e.binder != nil {
+			if proxy, err = e.binder.Bind(ctx, orgID, connectorID); err != nil {
+				return nil, fmt.Errorf("engine: %w", err)
+			}
+		}
+		if proxy == nil {
+			return nil, fmt.Errorf("engine: connector not found: %w", nativeErr)
+		}
+		connector = proxy.Connector
 	}
 
 	provider, err := e.registry.Resolve(connector.ProviderName)
@@ -80,14 +121,27 @@ func (e *SyncEngine) TriggerSync(ctx context.Context, orgID, connectorID string)
 		return nil, fmt.Errorf("engine: provider not registered: %w", err)
 	}
 
-	cred, err := e.repo.GetCredential(ctx, connectorID)
-	if err != nil {
-		return nil, fmt.Errorf("engine: failed to load credentials: %w", err)
+	if proxy == nil {
+		if cred, err = e.repo.GetCredential(ctx, connectorID); err != nil {
+			return nil, fmt.Errorf("engine: failed to load credentials: %w", err)
+		}
+	} else if _, ok := provider.(proxied); !ok {
+		return nil, fmt.Errorf("engine: %s can't sync through a Nango connection yet", connector.ProviderName)
 	}
 
 	cfg, err := e.repo.GetConfiguration(ctx, connectorID)
-	if err != nil {
+	if err != nil || cfg == nil {
 		cfg = &domain.ConnectorConfiguration{ConnectorID: connectorID, Config: map[string]interface{}{}}
+	}
+	if cfg.Config == nil {
+		cfg.Config = map[string]interface{}{}
+	}
+	if proxy != nil {
+		for k, v := range proxy.Defaults {
+			if _, set := cfg.Config[k]; !set {
+				cfg.Config[k] = v
+			}
+		}
 	}
 
 	// Create job record
@@ -115,7 +169,7 @@ func (e *SyncEngine) TriggerSync(ctx context.Context, orgID, connectorID string)
 	})
 
 	// Execute synchronization asynchronously
-	go e.runSync(context.Background(), job, connector, provider, cred, cfg)
+	go e.runSync(context.Background(), job, connector, provider, cred, cfg, proxy)
 
 	return job, nil
 }
@@ -128,7 +182,16 @@ func (e *SyncEngine) runSync(
 	provider domain.ConnectorProvider,
 	cred *domain.ConnectorCredential,
 	cfg *domain.ConnectorConfiguration,
+	proxy *ProxyBinding,
 ) {
+	// A provider bug must fail its job, not crash the process (this runs in
+	// its own goroutine, where a panic would take the whole API down).
+	defer func() {
+		if r := recover(); r != nil {
+			e.log.Error("sync panicked", "connector_id", connector.ID, "provider", connector.ProviderName, "panic", r)
+			e.failJob(ctx, job, connector.ID, connector.OrgID, fmt.Errorf("the %s connector hit an internal error", connector.ProviderName))
+		}
+	}()
 	now := time.Now()
 	job.State = domain.SyncJobRunning
 	job.StartedAt = &now
@@ -139,7 +202,14 @@ func (e *SyncEngine) runSync(
 		e.failJob(ctx, job, connector.ID, connector.OrgID, err)
 		return
 	}
-	if err := provider.Authenticate(ctx, cred); err != nil {
+	if proxy != nil {
+		// Nango holds (and refreshes) the credentials; the provider calls
+		// its API through the proxy client.
+		if err := provider.(proxied).UseProxy(proxy.Client, proxy.Options); err != nil {
+			e.failJob(ctx, job, connector.ID, connector.OrgID, err)
+			return
+		}
+	} else if err := provider.Authenticate(ctx, cred); err != nil {
 		e.failJob(ctx, job, connector.ID, connector.OrgID, err)
 		return
 	}
@@ -166,7 +236,7 @@ func (e *SyncEngine) runSync(
 		}
 
 		result, err := e.syncObjectWithRetry(ctx, job, provider, objType, cp)
-		if err != nil && errors.Is(err, domain.ErrCredentialExpired) && !refreshedThisRun {
+		if err != nil && errors.Is(err, domain.ErrCredentialExpired) && !refreshedThisRun && proxy == nil {
 			refreshedThisRun = true
 			if refreshedCred, rerr := provider.RefreshCredentials(ctx, cred); rerr == nil && refreshedCred != nil {
 				cred = refreshedCred

@@ -10,7 +10,7 @@ web
 
 Two audiences share this app, on separate tracks:
 
-- **Personal users**: individuals using Breno as a private "second brain" —
+- **Personal users**: individuals using Breno as a private intelligence layer —
   library, notebook, search/ask, quiz/review.
 - **Organization members**, on a shared org deployment. Within an org, two
   levels:

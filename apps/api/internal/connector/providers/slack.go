@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -291,9 +290,8 @@ func (p *SlackProvider) ExecuteAction(ctx context.Context, workspaceID, actorID 
 		return nil, err
 	}
 	if p.botToken == "" {
-		slog.Info("slack_post stub", slog.String("workspace_id", workspaceID.String()), slog.String("actor_id", actorID.String()), slog.String("channel", channel), slog.String("text", text))
-		out, _ := json.Marshal(map[string]any{"ok": true, "stub": true, "channel": channel, "text": text})
-		return json.RawMessage(out), nil
+		// Never report success for something that did not happen.
+		return nil, fmt.Errorf("Slack %w", ErrActionNotConnected)
 	}
 	return p.postToSlack(ctx, channel, text)
 }

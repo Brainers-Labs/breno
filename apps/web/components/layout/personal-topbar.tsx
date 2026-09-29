@@ -140,7 +140,7 @@ function PersonalTopBarInner({ railVisible, onToggleRail, hideRailToggle }: Pers
         href="/assistant"
         className="hidden md:flex items-center gap-1.5 h-9 px-3 rounded-lg text-ink-700 dark:text-ink-150 text-sm font-semibold whitespace-nowrap hover:bg-ink-075 dark:hover:bg-ink-700 transition"
       >
-        <Sparkles size={14} className="text-violet shrink-0" /> Ask Breno
+        <Sparkles size={14} className="text-brand-emerald dark:text-brand-mint shrink-0" /> Ask Breno
       </Link>
 
       <div className="flex-1" />
@@ -175,6 +175,8 @@ function PersonalTopBarInner({ railVisible, onToggleRail, hideRailToggle }: Pers
       <div className="relative" ref={menuRef}>
         <button
           onClick={() => setMenuOpen((v) => !v)}
+          aria-label="Account menu"
+          aria-expanded={menuOpen}
           className="h-9 w-9 rounded-full bg-ink-075 dark:bg-ink-700 flex items-center justify-center text-xs font-bold text-ink-700 dark:text-ink-150"
         >
           {(user?.name || "U").slice(0, 1).toUpperCase()}

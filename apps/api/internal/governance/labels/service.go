@@ -52,11 +52,11 @@ func (s *Service) ListLabels(ctx context.Context, workspaceID uuid.UUID) ([]*Lab
 	return s.repo.ListLabels(ctx, workspaceID)
 }
 
-func (s *Service) DeleteLabel(ctx context.Context, id uuid.UUID) error {
-	if id == uuid.Nil {
-		return fmt.Errorf("label id required")
+func (s *Service) DeleteLabel(ctx context.Context, workspaceID, id uuid.UUID) error {
+	if workspaceID == uuid.Nil || id == uuid.Nil {
+		return fmt.Errorf("workspace_id and label id required")
 	}
-	return s.repo.DeleteLabel(ctx, id)
+	return s.repo.DeleteLabel(ctx, workspaceID, id)
 }
 
 func (s *Service) GrantToRole(ctx context.Context, workspaceID, labelID, roleID uuid.UUID, grantedBy *uuid.UUID) (*Grant, error) {
@@ -95,11 +95,11 @@ func (s *Service) GrantToUser(ctx context.Context, workspaceID, labelID, userID 
 	return g, nil
 }
 
-func (s *Service) RevokeGrant(ctx context.Context, grantID uuid.UUID) error {
-	if grantID == uuid.Nil {
-		return fmt.Errorf("grant_id required")
+func (s *Service) RevokeGrant(ctx context.Context, workspaceID, grantID uuid.UUID) error {
+	if workspaceID == uuid.Nil || grantID == uuid.Nil {
+		return fmt.Errorf("workspace_id and grant_id required")
 	}
-	return s.repo.RevokeGrant(ctx, grantID)
+	return s.repo.RevokeGrant(ctx, workspaceID, grantID)
 }
 
 func (s *Service) ListGrants(ctx context.Context, workspaceID uuid.UUID) ([]*Grant, error) {

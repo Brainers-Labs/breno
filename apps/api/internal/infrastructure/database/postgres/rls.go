@@ -33,3 +33,19 @@ func OrgIDFromContext(ctx context.Context) (uuid.UUID, bool) {
 	v, ok := ctx.Value(orgCtxKey{}).(uuid.UUID)
 	return v, ok && v != uuid.Nil
 }
+
+// ScopeToOrg returns a context whose connections are scoped to orgID for
+// row-level security — unless ctx is already scoped (an HTTP request carries
+// the caller's org), in which case the existing scope wins. That keeps RLS a
+// real second line of defense for requests (a repository asked for another
+// org's rows still sees nothing) while letting background work that carries
+// no request context reach the org it is working on.
+//
+// Code that must deliberately read another workspace after its own
+// authorization checks (e.g. a consented context bridge) uses WithOrgID.
+func ScopeToOrg(ctx context.Context, orgID uuid.UUID) context.Context {
+	if _, ok := OrgIDFromContext(ctx); ok || orgID == uuid.Nil {
+		return ctx
+	}
+	return WithOrgID(ctx, orgID)
+}

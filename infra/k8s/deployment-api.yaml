@@ -46,6 +46,13 @@ spec:
           env:
             - name: APP_PORT
               value: "8080"
+            # Integrations through self-hosted Nango (nango.yaml, ADR-015):
+            # in-cluster for API calls, public for the browser's Connect UI.
+            # NANGO_SECRET_KEY comes from brainers-api-secrets.
+            - name: NANGO_SERVER_URL
+              value: "http://nango-service:3003"
+            - name: NANGO_PUBLIC_SERVER_URL
+              value: "https://nango.brainers.example.com"
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

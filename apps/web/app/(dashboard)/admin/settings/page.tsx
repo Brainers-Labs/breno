@@ -41,7 +41,7 @@ function Field({ label, children, hint }: { label: string; children: React.React
   );
 }
 
-const inputCls = 'w-full bg-white dark:bg-av-canvas border border-slate-200 dark:border-white/[0.08] focus:border-indigo-500 dark:focus:border-electric/50 text-slate-800 dark:text-white px-3 py-2 rounded-xl text-sm outline-none transition';
+const inputCls = 'w-full bg-white dark:bg-av-canvas border border-slate-200 dark:border-white/[0.08] focus:border-brand-emerald text-slate-800 dark:text-white px-3 py-2 rounded-xl text-sm outline-none transition';
 
 function Text({ value, onChange, placeholder, type = 'text' }: { value: string; onChange: (v: string) => void; placeholder?: string; type?: string }) {
   return <input type={type} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className={inputCls} />;
@@ -56,7 +56,7 @@ function Select({ value, onChange, options }: { value: string; onChange: (v: str
 function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
     <button type="button" onClick={() => onChange(!checked)} className="flex items-center gap-3 group">
-      <span className={`relative w-10 h-6 rounded-full transition-colors ${checked ? 'bg-indigo-600 dark:bg-electric' : 'bg-slate-300 dark:bg-white/10'}`}>
+      <span className={`relative w-10 h-6 rounded-full transition-colors ${checked ? 'bg-brand-emerald' : 'bg-slate-300 dark:bg-white/10'}`}>
         <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white transition-transform ${checked ? 'translate-x-4' : ''}`} />
       </span>
       <span className="text-sm text-slate-700 dark:text-av-mist">{label}</span>
@@ -65,7 +65,7 @@ function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: 
 }
 
 const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
-  { id: 'organization', label: 'Organization', icon: <Building2 size={16} /> },
+  { id: 'organization', label: 'Workspace', icon: <Building2 size={16} /> },
   { id: 'security', label: 'Security', icon: <ShieldCheck size={16} /> },
   { id: 'ai', label: 'AI & Knowledge', icon: <Sparkles size={16} /> },
   { id: 'notifications', label: 'Notifications', icon: <Bell size={16} /> },
@@ -172,7 +172,7 @@ export default function AdminSettingsPage() {
               <button key={t.id} onClick={() => setTab(t.id)}
                 className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition-colors ${
                   tab === t.id
-                    ? 'bg-indigo-500/10 dark:bg-electric/15 text-indigo-600 dark:text-white'
+                    ? 'bg-brand-emerald/10 dark:bg-brand-emerald/20 text-brand-emerald dark:text-brand-mint'
                     : `text-slate-600 dark:text-av-faint hover:bg-slate-100 dark:hover:bg-white/[0.05] ${t.id === 'danger' ? 'hover:text-red-600 dark:hover:text-red-400' : ''}`
                 }`}>
                 {t.icon}{t.label}
@@ -184,7 +184,7 @@ export default function AdminSettingsPage() {
           <div className="flex-1 min-w-0">
             {tab === 'organization' && (
               <Card className="space-y-5">
-                <SectionHead icon={<Building2 size={18} className="text-indigo-500 dark:text-electric" />} title="Organization Profile" sub="Basic details about your company." />
+                <SectionHead icon={<Building2 size={18} className="text-brand-emerald dark:text-brand-mint" />} title="Organization Profile" sub="Basic details about your company." />
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <Field label="Display Name"><Text value={profile.display_name || ''} onChange={v => setProfile({ ...profile, display_name: v })} placeholder="Acme Inc." /></Field>
                   <Field label="Legal Name"><Text value={profile.legal_name || ''} onChange={v => setProfile({ ...profile, legal_name: v })} placeholder="Acme Corporation Ltd." /></Field>
@@ -207,7 +207,7 @@ export default function AdminSettingsPage() {
 
             {tab === 'security' && (
               <Card className="space-y-5">
-                <SectionHead icon={<ShieldCheck size={18} className="text-indigo-500 dark:text-electric" />} title="Security & Access" sub="Session, authentication, and rate-limit policy." />
+                <SectionHead icon={<ShieldCheck size={18} className="text-brand-emerald dark:text-brand-mint" />} title="Security & Access" sub="Session, authentication, and rate-limit policy." />
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <Field label="Session Timeout (minutes)"><Text type="number" value={String(security.session_timeout ?? 60)} onChange={v => setSecurity({ ...security, session_timeout: parseInt(v) || 0 })} /></Field>
                   <Field label="Min Password Length"><Text type="number" value={String(security.password_min_length ?? 8)} onChange={v => setSecurity({ ...security, password_min_length: parseInt(v) || 0 })} /></Field>
@@ -223,7 +223,7 @@ export default function AdminSettingsPage() {
 
             {tab === 'ai' && (
               <Card className="space-y-5">
-                <SectionHead icon={<Sparkles size={18} className="text-indigo-500 dark:text-electric" />} title="AI & Knowledge Base" sub="Provider credentials and retrieval tuning. Powers the assistant, ingestion, and graph extraction." />
+                <SectionHead icon={<Sparkles size={18} className="text-brand-emerald dark:text-brand-mint" />} title="AI & Knowledge Base" sub="Provider credentials and retrieval tuning. Powers the assistant, ingestion, and graph extraction." />
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <Field label="Provider"><Select value={ai.provider || 'qwen'} onChange={v => setAI({ ...ai, provider: v })} options={[['qwen', 'Qwen (DashScope)'], ['glm', 'GLM (Zhipu)'], ['openai', 'ChatGPT (OpenAI)'], ['gemini', 'Gemini (Google, OpenAI-compatible endpoint)'], ['openai-compatible', 'OpenAI-compatible (custom)']]} /></Field>
                   <Field label="Generation Model"><Text value={ai.model || ''} onChange={v => setAI({ ...ai, model: v })} placeholder="qwen-plus" /></Field>
@@ -245,7 +245,7 @@ export default function AdminSettingsPage() {
 
             {tab === 'notifications' && (
               <Card className="space-y-5">
-                <SectionHead icon={<Bell size={18} className="text-indigo-500 dark:text-electric" />} title="Notifications" sub="How and where your organization receives alerts." />
+                <SectionHead icon={<Bell size={18} className="text-brand-emerald dark:text-brand-mint" />} title="Notifications" sub="How and where your organization receives alerts." />
                 <Toggle checked={!!notifications.email_enabled} onChange={v => setNotifications({ ...notifications, email_enabled: v })} label="Enable email notifications" />
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <Field label="Digest Frequency"><Select value={notifications.digest_frequency || 'weekly'} onChange={v => setNotifications({ ...notifications, digest_frequency: v })} options={[['off', 'Off'], ['daily', 'Daily'], ['weekly', 'Weekly'], ['monthly', 'Monthly']]} /></Field>
@@ -258,19 +258,19 @@ export default function AdminSettingsPage() {
 
             {tab === 'members' && (
               <Card className="space-y-4">
-                <SectionHead icon={<Users size={18} className="text-indigo-500 dark:text-electric" />} title="Members & Access" sub="Manage who can access your organization and how they authenticate." />
+                <SectionHead icon={<Users size={18} className="text-brand-emerald dark:text-brand-mint" />} title="Members & Access" sub="Manage who can access your organization and how they authenticate." />
                 <LinkRow href="/admin/users" title="Users & Roles" desc="Invite members, assign roles, deactivate accounts." />
                 <LinkRow href="/admin/usage" title="Usage & Seats" desc="Review per-member and org-wide usage." />
                 <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] p-4 text-sm text-slate-600 dark:text-av-faint">
                   <p className="font-semibold text-slate-700 dark:text-av-mist mb-1">Single Sign-On (SSO) &amp; SCIM</p>
-                  <p>OIDC sign-in and SCIM provisioning are supported. Configure your issuer and client via the <code className="text-indigo-500 dark:text-electric">OIDC_ISSUER</code> / <code className="text-indigo-500 dark:text-electric">OIDC_CLIENT_ID</code> environment settings.</p>
+                  <p>OIDC sign-in and SCIM provisioning are supported. Configure your issuer and client via the <code className="text-brand-emerald dark:text-brand-mint">OIDC_ISSUER</code> / <code className="text-brand-emerald dark:text-brand-mint">OIDC_CLIENT_ID</code> environment settings.</p>
                 </div>
               </Card>
             )}
 
             {tab === 'data' && (
               <Card className="space-y-4">
-                <SectionHead icon={<DatabaseZap size={18} className="text-indigo-500 dark:text-electric" />} title="Data & Compliance" sub="GDPR data-subject requests, audit export, and retention." />
+                <SectionHead icon={<DatabaseZap size={18} className="text-brand-emerald dark:text-brand-mint" />} title="Data & Compliance" sub="GDPR data-subject requests, audit export, and retention." />
                 <LinkRow href="/admin/audit" title="Audit Log" desc="View and export the full audit trail." />
                 <LinkRow href="/admin/compliance" title="Data Subject Rights (DSR)" desc="Request user data export or erasure per GDPR." />
               </Card>
@@ -320,7 +320,7 @@ function SaveBar({ saving, onSave }: { saving: boolean; onSave: () => void }) {
 }
 function LinkRow({ href, title, desc }: { href: string; title: string; desc: string }) {
   return (
-    <Link href={href} className="flex items-center justify-between rounded-xl border border-slate-200 dark:border-white/[0.08] p-4 hover:border-indigo-500/40 dark:hover:border-electric/40 hover:bg-slate-50 dark:hover:bg-white/[0.04] transition-colors">
+    <Link href={href} className="flex items-center justify-between rounded-xl border border-slate-200 dark:border-white/[0.08] p-4 hover:border-brand-emerald/40 hover:bg-slate-50 dark:hover:bg-white/[0.04] transition-colors">
       <div><p className="text-sm font-semibold text-slate-800 dark:text-white">{title}</p><p className="text-xs text-slate-500 dark:text-av-faint">{desc}</p></div>
       <ExternalLink size={16} className="text-slate-400 dark:text-av-faint" />
     </Link>

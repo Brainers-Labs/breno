@@ -16,13 +16,20 @@ type Handler struct {
 
 func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
 
-func (h *Handler) RegisterRoutes(r chi.Router) {
+// RegisterRoutes mounts the label routes. Any member may read labels and
+// grants; manage (e.g. RequirePermission("governance","manage")) guards every
+// write, since a grant widens what its holder may read — a member must not be
+// able to grant themselves access to restricted knowledge.
+func (h *Handler) RegisterRoutes(r chi.Router, manage ...func(http.Handler) http.Handler) {
 	r.Get("/", h.List)
-	r.Post("/", h.Create)
-	r.Delete("/{id}", h.Delete)
 	r.Get("/grants", h.ListGrants)
-	r.Post("/grants", h.CreateGrant)
-	r.Delete("/grants/{id}", h.RevokeGrant)
+	r.Group(func(r chi.Router) {
+		r.Use(manage...)
+		r.Post("/", h.Create)
+		r.Delete("/{id}", h.Delete)
+		r.Post("/grants", h.CreateGrant)
+		r.Delete("/grants/{id}", h.RevokeGrant)
+	})
 }
 
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
@@ -68,13 +75,18 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
+	reqCtx := types.FromContext(r.Context())
+	if reqCtx == nil || reqCtx.Identity == nil {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "authenticated user required", nil)
+		return
+	}
 	idStr := chi.URLParam(r, "id")
 	id, err := uuid.Parse(idStr)
 	if err != nil {
 		response.Error(w, http.StatusBadRequest, "INVALID_ID", "invalid id", nil)
 		return
 	}
-	if err := h.svc.DeleteLabel(r.Context(), id); err != nil {
+	if err := h.svc.DeleteLabel(r.Context(), reqCtx.Identity.OrganizationID, id); err != nil {
 		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
 		return
 	}
@@ -151,13 +163,18 @@ func (h *Handler) CreateGrant(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) RevokeGrant(w http.ResponseWriter, r *http.Request) {
+	reqCtx := types.FromContext(r.Context())
+	if reqCtx == nil || reqCtx.Identity == nil {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "authenticated user required", nil)
+		return
+	}
 	idStr := chi.URLParam(r, "id")
 	id, err := uuid.Parse(idStr)
 	if err != nil {
 		response.Error(w, http.StatusBadRequest, "INVALID_ID", "invalid id", nil)
 		return
 	}
-	if err := h.svc.RevokeGrant(r.Context(), id); err != nil {
+	if err := h.svc.RevokeGrant(r.Context(), reqCtx.Identity.OrganizationID, id); err != nil {
 		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
 		return
 	}

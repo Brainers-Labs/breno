@@ -23,14 +23,20 @@ interface Invitation {
   created_at: string;
 }
 
-const ROLES = ['Organization Owner', 'Standard User', 'Read-Only Viewer'];
+// Roles that can be given (the workspace has exactly one owner; ownership is
+// transferred, not assigned).
+const ROLES = [
+  { value: 'admin', label: 'Admin' },
+  { value: 'member', label: 'Member' },
+  { value: 'viewer', label: 'Viewer (read-only)' },
+];
 
 export default function AdminUsersPage() {
   const [users, setUsers] = useState<User[]>([]);
   const [invites, setInvites] = useState<Invitation[]>([]);
   const [mode, setMode] = useState<'email' | 'link'>('email');
   const [email, setEmail] = useState('');
-  const [role, setRole] = useState('Standard User');
+  const [role, setRole] = useState('member');
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -106,8 +112,28 @@ export default function AdminUsersPage() {
   };
 
   const handleDelete = async (id: string) => {
+    setError('');
     const res = await fetch(`/api/users/${id}`, { method: 'DELETE' });
-    if (res.ok) fetchUsers();
+    if (res.ok) {
+      fetchUsers();
+      return;
+    }
+    const data = await res.json().catch(() => null);
+    setError(data?.error?.message || 'Could not remove this member.');
+  };
+
+  const handleRoleChange = async (id: string, nextRole: string) => {
+    setError('');
+    const res = await fetch(`/api/users/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ role: nextRole }),
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => null);
+      setError(data?.error?.message || 'Could not change this role.');
+    }
+    fetchUsers();
   };
 
   const copyLink = () => {
@@ -117,13 +143,13 @@ export default function AdminUsersPage() {
   };
 
   const inputClass =
-    'w-full bg-white dark:bg-av-canvas border border-slate-200 dark:border-white/[0.08] focus:border-indigo-500 text-slate-800 dark:text-white px-3 py-2 rounded-xl text-xs outline-none transition';
+    'w-full bg-white dark:bg-av-canvas border border-slate-200 dark:border-white/[0.08] focus:border-brand-emerald text-slate-800 dark:text-white px-3 py-2 rounded-xl text-xs outline-none transition';
 
   return (
-    <DashboardLayout title="User Management">
+    <DashboardLayout title="Members">
       <div className="space-y-8 max-w-6xl mx-auto select-none font-sans text-slate-700 dark:text-av-mist">
         <div className="flex flex-col gap-2">
-          <h2 className="text-2xl font-bold text-slate-800 dark:text-white tracking-tight">Organization Members</h2>
+          <h2 className="text-2xl font-bold text-slate-800 dark:text-white tracking-tight">Members</h2>
           <p className="text-sm text-slate-500 max-w-xl">
             Invite people by email or a shareable link, approve join requests, and manage roles.
           </p>
@@ -133,8 +159,8 @@ export default function AdminUsersPage() {
           {/* Invite panel */}
           <div className="p-6 bg-white/90 dark:bg-av-surface/90 border border-slate-200 dark:border-white/[0.08] rounded-2xl space-y-4 backdrop-blur-md self-start">
             <h3 className="font-bold text-slate-800 dark:text-white text-sm flex items-center gap-2">
-              <UserPlus size={16} className="text-indigo-400" />
-              Invite to Organization
+              <UserPlus size={16} className="text-brand-emerald dark:text-brand-mint" />
+              Invite to workspace
             </h3>
 
             <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 dark:bg-av-canvas rounded-xl">
@@ -142,7 +168,7 @@ export default function AdminUsersPage() {
                 type="button"
                 onClick={() => setMode('email')}
                 className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-bold transition ${
-                  mode === 'email' ? 'bg-white dark:bg-white/[0.06] text-indigo-500 shadow' : 'text-slate-500'
+                  mode === 'email' ? 'bg-white dark:bg-white/[0.06] text-brand-emerald dark:text-brand-mint shadow' : 'text-slate-500'
                 }`}
               >
                 <Mail size={13} /> Email
@@ -151,7 +177,7 @@ export default function AdminUsersPage() {
                 type="button"
                 onClick={() => setMode('link')}
                 className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-bold transition ${
-                  mode === 'link' ? 'bg-white dark:bg-white/[0.06] text-indigo-500 shadow' : 'text-slate-500'
+                  mode === 'link' ? 'bg-white dark:bg-white/[0.06] text-brand-emerald dark:text-brand-mint shadow' : 'text-slate-500'
                 }`}
               >
                 <Link2 size={13} /> Link
@@ -199,8 +225,8 @@ export default function AdminUsersPage() {
                 <label className="text-[10px] uppercase font-bold tracking-wider text-slate-500 block">Role</label>
                 <select value={role} onChange={(e) => setRole(e.target.value)} className={inputClass}>
                   {ROLES.map((r) => (
-                    <option key={r} value={r}>
-                      {r}
+                    <option key={r.value} value={r.value}>
+                      {r.label}
                     </option>
                   ))}
                 </select>
@@ -209,7 +235,7 @@ export default function AdminUsersPage() {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs uppercase tracking-wider rounded-xl transition shadow-lg disabled:opacity-50"
+                className="w-full py-2.5 bg-brand-emerald hover:bg-brand-emerald-hover text-white font-bold text-xs uppercase tracking-wider rounded-xl transition shadow-lg disabled:opacity-50"
               >
                 {loading ? 'Working…' : mode === 'email' ? 'Send Invitation' : 'Create Invite Link'}
               </button>
@@ -231,7 +257,7 @@ export default function AdminUsersPage() {
                       key={inv.id}
                       className="flex items-center gap-3 p-3 border border-slate-200 dark:border-white/[0.08] rounded-xl text-xs"
                     >
-                      <span className={`p-1.5 rounded-lg ${inv.invite_type === 'email' ? 'bg-indigo-500/10 text-indigo-400' : 'bg-sky-500/10 text-sky-400'}`}>
+                      <span className={`p-1.5 rounded-lg ${inv.invite_type === 'email' ? 'bg-brand-soft-mint/30 text-brand-emerald dark:text-brand-mint' : 'bg-sky-500/10 text-sky-400'}`}>
                         {inv.invite_type === 'email' ? <Mail size={13} /> : <Link2 size={13} />}
                       </span>
                       <div className="flex-1 min-w-0">
@@ -270,7 +296,7 @@ export default function AdminUsersPage() {
             {/* Members list */}
             <div className="p-6 bg-white/90 dark:bg-av-surface/90 border border-slate-200 dark:border-white/[0.08] rounded-2xl space-y-4 backdrop-blur-md">
               <h3 className="font-bold text-slate-800 dark:text-white text-sm flex items-center gap-2">
-                <UserCheck size={16} className="text-indigo-400" />
+                <UserCheck size={16} className="text-brand-emerald dark:text-brand-mint" />
                 Active Organization Members
               </h3>
               <div className="overflow-x-auto">
@@ -294,13 +320,29 @@ export default function AdminUsersPage() {
                           </div>
                         </td>
                         <td className="py-3.5">
-                          <span className="flex items-center gap-1.5 text-[10px] uppercase tracking-wide font-mono text-indigo-400 font-semibold bg-indigo-500/5 border border-indigo-500/10 px-2 py-0.5 rounded w-fit">
-                            <Shield size={10} />
-                            {u.role}
-                          </span>
+                          {u.role === 'owner' ? (
+                            <span className="flex items-center gap-1.5 text-[10px] uppercase tracking-wide font-mono text-brand-emerald dark:text-brand-mint font-semibold bg-brand-soft-mint/30 border border-brand-emerald/20 px-2 py-0.5 rounded w-fit">
+                              <Shield size={10} />
+                              Owner
+                            </span>
+                          ) : (
+                            <select
+                              aria-label={`Role for ${u.name}`}
+                              value={u.role}
+                              onChange={(e) => handleRoleChange(u.id, e.target.value)}
+                              className="bg-transparent border border-slate-200 dark:border-white/[0.08] rounded-lg px-2 py-1 text-[11px] font-semibold capitalize"
+                            >
+                              {ROLES.map((r) => (
+                                <option key={r.value} value={r.value}>
+                                  {r.label}
+                                </option>
+                              ))}
+                            </select>
+                          )}
                         </td>
                         <td className="py-3.5 text-center font-mono text-slate-500 dark:text-av-faint">{u.login_count}</td>
                         <td className="py-3.5 text-right">
+                          {u.role !== 'owner' && (
                           <button
                             onClick={() => handleDelete(u.id)}
                             className="p-1.5 rounded-lg border border-slate-200 dark:border-white/[0.08] hover:border-red-500/40 dark:hover:border-red-500/40 hover:bg-red-500/5 dark:hover:bg-red-500/10 text-slate-500 hover:text-red-500 dark:hover:text-red-400 transition"
@@ -308,6 +350,7 @@ export default function AdminUsersPage() {
                           >
                             <Trash2 size={12} />
                           </button>
+                          )}
                         </td>
                       </tr>
                     ))}

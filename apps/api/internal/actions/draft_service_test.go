@@ -44,7 +44,7 @@ func TestDraftServiceWithLLM(t *testing.T) {
 func TestPrepareActionServiceAndHandler(t *testing.T) {
 	orgID := uuid.New()
 	actor := uuid.New()
-	ws := workspace.Workspace{ID: orgID, Type: workspace.TypeOrganization, Name: "Acme"}
+	ws := workspace.Workspace{ID: orgID, Name: "Acme"}
 	members := map[string]bool{actor.String() + ":" + orgID.String(): true}
 	wsMap := map[uuid.UUID]workspace.Workspace{orgID: ws}
 	audit := &fakeAudit{}
@@ -74,13 +74,11 @@ func TestPrepareActionServiceAndHandler(t *testing.T) {
 	}
 
 	a := resp.Data
-	if a.LadderLevel != 2 {
-		t.Fatalf("expected ladder level 2, got %d", a.LadderLevel)
-	}
-	if a.Status != StatusRequiresApproval {
-		t.Fatalf("expected StatusRequiresApproval for prepared action, got %s", a.Status)
+	// A drafted action waits for its author's confirmation like any other.
+	if a.Status != StatusRequiresApproval || a.ApprovalID == nil {
+		t.Fatalf("expected a prepared action to wait for approval, got %s", a.Status)
 	}
 	if wf.called == 0 {
-		t.Fatalf("expected workflow gate RequestApproval to be called for Level 2 prepared action")
+		t.Fatalf("expected the approval notifier to be called for a prepared action")
 	}
 }

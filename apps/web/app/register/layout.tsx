@@ -8,10 +8,8 @@ import { IntroGate } from "@/components/pwa/intro-gate";
 // uses the shared (auth) layout untouched.
 export default function RegisterLayout({ children }: { children: React.ReactNode }) {
   return (
-    <IntroGate>
-      <div className="min-h-screen w-screen overflow-x-hidden bg-[#000110]">
-        {children}
-      </div>
-    </IntroGate>
+    <div className="min-h-screen w-screen overflow-x-hidden bg-[#000110]">
+      {children}
+    </div>
   );
 }

@@ -2,10 +2,12 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Bot,
   BookOpenCheck,
+  Brain,
+  Building2,
   Download,
   LayoutGrid,
   MoreHorizontal,
@@ -15,11 +17,14 @@ import {
   Sparkles,
   User,
   Video,
+  Workflow,
+  ShieldCheck,
 } from 'lucide-react';
+import { getStoredUser, isWorkspaceAdmin } from '@/lib/auth';
 import { NotificationBell } from '@/components/layout/notification-bell';
 import { BottomSheet } from './bottom-sheet';
 
-// Mobile nav for the personal edition — replaces PersonalRail below the `md`
+// Mobile nav for every workspace — replaces PersonalRail below the `md`
 // breakpoint. Same *shape* as the reference video's pattern (a grouped pill
 // of primary destinations + separate floating action buttons), expressed in
 // our own palette: the reference's floating accent was an orange "AI chat"
@@ -32,8 +37,11 @@ const PILL_ITEMS = [
 ];
 
 const MORE_ITEMS = [
+  { label: 'Memory', href: '/memory', icon: Brain },
+  { label: 'Approvals', href: '/approvals', icon: ShieldCheck },
   { label: 'Meetings', href: '/meetings', icon: Video },
   { label: 'Agents', href: '/agents', icon: Bot },
+  { label: 'Workflows', href: '/workflows', icon: Workflow },
   { label: 'Knowledge Map', href: '/graph', icon: Network },
   { label: 'Portability', href: '/knowledge', icon: Download },
   { label: 'Profile', href: '/profile', icon: User },
@@ -42,6 +50,11 @@ const MORE_ITEMS = [
 export function MobileBottomNav() {
   const pathname = usePathname();
   const [moreOpen, setMoreOpen] = useState(false);
+  const [canManage, setCanManage] = useState(false);
+  useEffect(() => setCanManage(isWorkspaceAdmin(getStoredUser())), []);
+  const moreItems = canManage
+    ? [...MORE_ITEMS, { label: 'Workspace', href: '/workspace', icon: Building2 }]
+    : MORE_ITEMS;
   const isActive = (href: string) => pathname === href || pathname.startsWith(href + '/');
 
   return (
@@ -97,7 +110,7 @@ export function MobileBottomNav() {
 
       <BottomSheet open={moreOpen} onClose={() => setMoreOpen(false)} title="More">
         <div className="grid grid-cols-3 gap-2 px-3">
-          {MORE_ITEMS.map(({ label, href, icon: Icon }) => (
+          {moreItems.map(({ label, href, icon: Icon }) => (
             <Link
               key={href}
               href={href}

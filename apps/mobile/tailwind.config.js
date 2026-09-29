@@ -5,25 +5,35 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        // New scheme per Image 1/2 — map to existing web tokens
-        background: '#FAFAFA', // light Ivory (Image 2) — was #F8FAFC
-        surface: '#FAFAFA',
-        paper: { 0: '#FAFAFA' },
+        background: '#F7F8F4', // Ivory
+        surface: '#FFFFFF',
+        paper: { 0: '#F7F8F4' },
         ink: {
-          1000: '#0F0F10', // dark Charcoal (Image 2) — was #000000
-          900: '#111111',
+          1000: '#161B19', // Graphite
+          900: '#0D2924',  // Forest
           700: '#3D3D3D',
-          500: '#6F6F6F',
+          500: '#7C8581',  // Stone
           300: '#B5B5B5',
-          150: '#DEDEDE',
-          75: '#EFEFEF',
+          150: '#E5EBE7',  // Mist
+          75: '#E8EFEB',
         },
-        space: '#0F0F10', // dark bg — Image 1
-        violet: '#8A5CF6',
-        electric: '#6366F1',
-        neon: '#3D9BFF',
-        primary: '#2563EB',
-        accent: '#7C3AED',
+        space: '#071412', // Deep
+        brand: {
+          deep: '#071412',
+          forest: '#0D2924',
+          emerald: '#176B5B',
+          mint: '#8FD8BF',
+          softMint: '#CDEDE0',
+          ivory: '#F7F8F4',
+          graphite: '#161B19',
+          stone: '#7C8581',
+          mist: '#E5EBE7',
+        },
+        violet: '#176B5B',
+        electric: '#176B5B',
+        neon: '#8FD8BF',
+        primary: '#176B5B',
+        accent: '#176B5B',
       },
       fontFamily: {
         satoshi: ['Satoshi'],

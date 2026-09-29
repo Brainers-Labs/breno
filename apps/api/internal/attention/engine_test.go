@@ -64,8 +64,8 @@ func newEngineWithMocks() (*Engine, *mockMembership, *mockNotification, *mockWor
 
 // Negative isolation test: Personal capture event scored with org permissions must fail.
 func TestEngine_WorkspaceBoundary_PersonalVsOrg(t *testing.T) {
-	personalWS := workspace.Workspace{ID: uuid.New(), Name: "personal", Type: workspace.TypePersonal}
-	orgWS := workspace.Workspace{ID: uuid.New(), Name: "org", Type: workspace.TypeOrganization}
+	personalWS := workspace.Workspace{ID: uuid.New(), Name: "personal"}
+	orgWS := workspace.Workspace{ID: uuid.New(), Name: "org"}
 	actor := uuid.New()
 
 	mem := &mockMembership{
@@ -109,7 +109,7 @@ func TestEngine_WorkspaceBoundary_PersonalVsOrg(t *testing.T) {
 }
 
 func TestEngine_NotMember(t *testing.T) {
-	ws := workspace.Workspace{ID: uuid.New(), Type: workspace.TypePersonal}
+	ws := workspace.Workspace{ID: uuid.New()}
 	actor := uuid.New()
 	mem := &mockMembership{members: map[uuid.UUID]map[uuid.UUID]bool{ws.ID: {actor: false}}}
 	eng := NewEngine(NewRuleScorer(), mem, nil)
@@ -121,7 +121,7 @@ func TestEngine_NotMember(t *testing.T) {
 }
 
 func TestEngine_Routing_ObserveSuggestPrepare(t *testing.T) {
-	ws := workspace.Workspace{ID: uuid.New(), Type: workspace.TypePersonal}
+	ws := workspace.Workspace{ID: uuid.New()}
 	actor := uuid.New()
 	eng, _, notif, wf := newEngineWithMocks()
 	// allow membership by default (nil members map → true)
@@ -166,7 +166,7 @@ func TestEngine_Routing_ObserveSuggestPrepare(t *testing.T) {
 }
 
 func TestEngine_Routing_AskApproval(t *testing.T) {
-	ws := workspace.Workspace{ID: uuid.New(), Type: workspace.TypeOrganization}
+	ws := workspace.Workspace{ID: uuid.New()}
 	actor := uuid.New()
 	eng, _, _, wf := newEngineWithMocks()
 	event := CapturedEvent{
@@ -192,7 +192,7 @@ func TestEngine_Routing_AskApproval(t *testing.T) {
 func TestEngine_Integration_CaptureToRouted_EndToEnd(t *testing.T) {
 	// Simulates capture → scored → routed 0-2 end-to-end via attention.Engine.Evaluate
 	// with mocked workflow/membership, no DB.
-	ws := workspace.Workspace{ID: uuid.New(), Name: "My Workspace", Type: workspace.TypePersonal}
+	ws := workspace.Workspace{ID: uuid.New(), Name: "My Workspace"}
 	actor := uuid.New()
 	eng, _, notif, wf := newEngineWithMocks()
 
@@ -221,7 +221,7 @@ func TestEngine_Integration_CaptureToRouted_EndToEnd(t *testing.T) {
 }
 
 func TestEngine_EvaluateWithPrefs(t *testing.T) {
-	ws := workspace.Workspace{ID: uuid.New(), Type: workspace.TypePersonal}
+	ws := workspace.Workspace{ID: uuid.New()}
 	actor := uuid.New()
 	eng, _, _, _ := newEngineWithMocks()
 	event := CapturedEvent{
@@ -238,7 +238,7 @@ func TestEngine_EvaluateWithPrefs(t *testing.T) {
 }
 
 func TestEngine_MissingWorkspaceID(t *testing.T) {
-	ws := workspace.Workspace{ID: uuid.New(), Type: workspace.TypePersonal}
+	ws := workspace.Workspace{ID: uuid.New()}
 	actor := uuid.New()
 	eng, _, _, _ := newEngineWithMocks()
 	event := CapturedEvent{ID: uuid.New(), ActorID: actor, Content: "hello"}

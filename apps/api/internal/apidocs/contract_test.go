@@ -100,11 +100,12 @@ func backendRoutes(t *testing.T, root string) (map[string]bool, []string) {
 	return exact, prefixes
 }
 
-// bffTargets extracts every backend path the BFF calls, from backendUrl('…')
-// and legacy `${API_BASE}/api/v1…` templates.
+// bffTargets extracts every backend path the BFF calls, from backendUrl('…'),
+// forward(request, '…', …) and legacy `${API_BASE}/api/v1…` templates.
 func bffTargets(t *testing.T, bffDir string) []string {
 	t.Helper()
 	backendURLRe := regexp.MustCompile("backendUrl\\((?:'|`)([^'`]+)(?:'|`)\\)")
+	forwardRe := regexp.MustCompile("forward\\(\\s*request,\\s*(?:'|`)([^'`]+)(?:'|`)")
 	legacyRe := regexp.MustCompile("\\$\\{API_BASE\\}/api/v1([^`\"'\\s]*)")
 
 	seen := map[string]bool{}
@@ -114,7 +115,7 @@ func bffTargets(t *testing.T, bffDir string) []string {
 		}
 		data, _ := os.ReadFile(path)
 		s := string(data)
-		for _, m := range backendURLRe.FindAllStringSubmatch(s, -1) {
+		for _, m := range append(backendURLRe.FindAllStringSubmatch(s, -1), forwardRe.FindAllStringSubmatch(s, -1)...) {
 			if p := cleanTarget(m[1]); p != "" {
 				seen[p] = true
 			}

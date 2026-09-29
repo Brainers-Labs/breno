@@ -122,6 +122,24 @@ func CORS(next http.Handler) http.Handler {
 }
 
 // 5. Timeout Middleware
+// TimeoutByPath applies long to requests whose path starts with one of
+// longPrefixes (answer generation: retrieval, generation, critic and grounding
+// audit are several model calls) and def to everything else.
+func TimeoutByPath(def, long time.Duration, longPrefixes ...string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		short, extended := Timeout(def)(next), Timeout(long)(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			for _, p := range longPrefixes {
+				if strings.HasPrefix(r.URL.Path, p) {
+					extended.ServeHTTP(w, r)
+					return
+				}
+			}
+			short.ServeHTTP(w, r)
+		})
+	}
+}
+
 func Timeout(duration time.Duration) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

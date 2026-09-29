@@ -47,22 +47,20 @@ export default function OIDCCallbackPage() {
       .then(async d => {
         if (d.success && d.data) {
           // LoginResult carries no onboarding/account fields — fetch the
-          // full profile so OnboardingTour (and the account-type-based
-          // routing everywhere else) sees the real values, not undefined.
+          // full profile so OnboardingTour sees the real values, not undefined.
           const me = await fetch('/api/auth/me').then(r => r.json()).catch(() => null);
           const profile = me?.data;
           setSessionUser({
             id: profile?.id || d.data.user?.id || '',
             email: profile?.email || d.data.user?.email || '',
             name: profile?.name || d.data.user?.name || d.data.user?.email || '',
-            role: profile?.role || d.data.user?.role || d.data.role || 'Standard User',
-            account_type: profile?.account_type || d.data.account_type || 'organization',
+            role: profile?.role || d.data.user?.role || d.data.role || 'member',
             plan: profile?.plan || d.data.plan,
             onboarding_completed: profile?.onboarding_completed ?? d.data.onboarding_completed ?? false,
             card_tour_completed: profile?.card_tour_completed ?? d.data.card_tour_completed ?? false,
             email_verified: profile?.email_verified ?? d.data.email_verified ?? true,
           });
-          router.replace('/dashboard');
+          router.replace('/library');
           return;
         }
         setError(d.error?.message || 'SSO sign-in was rejected.');

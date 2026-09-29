@@ -139,7 +139,7 @@ export default function AdminAuditPage() {
               value={searchInput}
               onChange={e => setSearchInput(e.target.value)}
               placeholder="Search actors, actions, endpoints..."
-              className="w-full pl-9 pr-4 py-2 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-av-surface/60 text-xs text-slate-700 dark:text-av-mist placeholder:text-slate-400 dark:placeholder:text-av-faint focus:outline-none focus:ring-2 focus:ring-electric/50"
+              className="w-full pl-9 pr-4 py-2 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-av-surface/60 text-xs text-slate-700 dark:text-av-mist placeholder:text-slate-400 dark:placeholder:text-av-faint focus:outline-none focus:ring-2 focus:ring-brand-emerald/50"
             />
           </form>
 
@@ -147,7 +147,7 @@ export default function AdminAuditPage() {
             onClick={() => setShowFilters(!showFilters)}
             className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border transition ${
               showFilters
-                ? 'bg-indigo-50 dark:bg-electric/15 border-indigo-300 dark:border-electric/30 text-indigo-600 dark:text-electric'
+                ? 'bg-brand-soft-mint/30 dark:bg-brand-forest border-brand-emerald/30 text-brand-emerald dark:text-brand-mint'
                 : 'border-slate-200 dark:border-white/[0.08] text-slate-500 dark:text-av-faint hover:text-slate-700 dark:hover:text-av-mist'
             }`}
           >
@@ -177,7 +177,7 @@ export default function AdminAuditPage() {
             <div className="flex items-center justify-between">
               <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-av-faint">Advanced Filters</h4>
               {hasActiveFilters && (
-                <button onClick={clearFilters} className="flex items-center gap-1 text-[11px] text-indigo-500 dark:text-electric hover:text-indigo-600 dark:hover:text-white">
+                <button onClick={clearFilters} className="flex items-center gap-1 text-[11px] text-brand-emerald dark:text-brand-mint hover:text-indigo-600 dark:hover:text-white">
                   <X size={12} />
                   Clear all
                 </button>
@@ -191,7 +191,7 @@ export default function AdminAuditPage() {
                   value={actor}
                   onChange={e => { setActor(e.target.value); setPage(1); }}
                   placeholder="e.g. User: abc-123"
-                  className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-av-surface/60 text-xs text-slate-700 dark:text-av-mist focus:outline-none focus:ring-2 focus:ring-electric/50"
+                  className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-av-surface/60 text-xs text-slate-700 dark:text-av-mist focus:outline-none focus:ring-2 focus:ring-brand-emerald/50"
                 />
               </div>
               <div className="space-y-1">
@@ -201,7 +201,7 @@ export default function AdminAuditPage() {
                   value={action}
                   onChange={e => { setAction(e.target.value); setPage(1); }}
                   placeholder="e.g. POST /api/..."
-                  className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-av-surface/60 text-xs text-slate-700 dark:text-av-mist focus:outline-none focus:ring-2 focus:ring-electric/50"
+                  className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-av-surface/60 text-xs text-slate-700 dark:text-av-mist focus:outline-none focus:ring-2 focus:ring-brand-emerald/50"
                 />
               </div>
               <div className="space-y-1">
@@ -209,7 +209,7 @@ export default function AdminAuditPage() {
                 <select
                   value={outcome}
                   onChange={e => { setOutcome(e.target.value); setPage(1); }}
-                  className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-av-surface/60 text-xs text-slate-700 dark:text-av-mist focus:outline-none focus:ring-2 focus:ring-electric/50"
+                  className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-av-surface/60 text-xs text-slate-700 dark:text-av-mist focus:outline-none focus:ring-2 focus:ring-brand-emerald/50"
                 >
                   <option value="">All</option>
                   <option value="success">Success</option>
@@ -222,7 +222,7 @@ export default function AdminAuditPage() {
                   type="date"
                   value={dateFrom}
                   onChange={e => { setDateFrom(e.target.value); setPage(1); }}
-                  className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-av-surface/60 text-xs text-slate-700 dark:text-av-mist focus:outline-none focus:ring-2 focus:ring-electric/50"
+                  className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-av-surface/60 text-xs text-slate-700 dark:text-av-mist focus:outline-none focus:ring-2 focus:ring-brand-emerald/50"
                 />
               </div>
               <div className="space-y-1">
@@ -231,7 +231,7 @@ export default function AdminAuditPage() {
                   type="date"
                   value={dateTo}
                   onChange={e => { setDateTo(e.target.value); setPage(1); }}
-                  className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-av-surface/60 text-xs text-slate-700 dark:text-av-mist focus:outline-none focus:ring-2 focus:ring-electric/50"
+                  className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-av-surface/60 text-xs text-slate-700 dark:text-av-mist focus:outline-none focus:ring-2 focus:ring-brand-emerald/50"
                 />
               </div>
             </div>
@@ -247,7 +247,7 @@ export default function AdminAuditPage() {
                 : `Showing ${start.toLocaleString()}–${end.toLocaleString()} of ${total.toLocaleString()} entries`}
             </span>
             {hasActiveFilters && (
-              <span className="flex items-center gap-1 text-indigo-500 dark:text-electric">
+              <span className="flex items-center gap-1 text-brand-emerald dark:text-brand-mint">
                 <Filter size={10} />
                 Filtered
               </span>
@@ -263,7 +263,7 @@ export default function AdminAuditPage() {
         {/* Audit Table */}
         <Card className="p-6 space-y-4">
           <h3 className="font-display font-bold text-slate-800 dark:text-white text-sm flex items-center gap-2">
-            <ShieldAlert size={16} className="text-electric" />
+            <ShieldAlert size={16} className="text-brand-emerald dark:text-brand-mint" />
             Audit Action Trails
           </h3>
 
@@ -285,7 +285,7 @@ export default function AdminAuditPage() {
                   <tr>
                     <td colSpan={7} className="py-12 text-center text-slate-400 dark:text-av-faint">
                       <div className="flex items-center justify-center gap-2">
-                        <div className="w-4 h-4 border-2 border-electric border-t-transparent rounded-full animate-spin" />
+                        <div className="w-4 h-4 border-2 border-brand-emerald border-t-transparent rounded-full animate-spin" />
                         Loading audit logs...
                       </div>
                     </td>
@@ -309,7 +309,7 @@ export default function AdminAuditPage() {
                         {l.actor_name}
                       </td>
                       <td className="py-3.5">
-                        <span className="px-2 py-0.5 rounded bg-white dark:bg-av-canvas border border-slate-200 dark:border-white/[0.08] text-[11px] font-mono text-electric">
+                        <span className="px-2 py-0.5 rounded bg-white dark:bg-av-canvas border border-slate-200 dark:border-white/[0.08] text-[11px] font-mono text-brand-emerald dark:text-brand-mint">
                           {l.action}
                         </span>
                       </td>
@@ -363,7 +363,7 @@ export default function AdminAuditPage() {
                       onClick={() => setPage(pageNum)}
                       className={`w-8 h-8 rounded-lg text-xs font-medium transition ${
                         page === pageNum
-                          ? 'bg-electric text-white'
+                          ? 'bg-brand-emerald text-white'
                           : 'text-slate-500 dark:text-av-faint hover:bg-slate-100 dark:hover:bg-white/[0.06]'
                       }`}
                     >

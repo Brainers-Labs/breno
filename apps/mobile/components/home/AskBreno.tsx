@@ -1,45 +1,167 @@
-import { View, Text, Pressable } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
-import { Mic, AudioLines } from 'lucide-react-native';
+import React from 'react';
+import { View, Text, Pressable, StyleSheet, useColorScheme } from 'react-native';
+import { Mic, Plus } from 'lucide-react-native';
 
-export function AskBreno({ onAsk, onMic }: { onAsk?: () => void; onMic?: () => void }) {
+interface AskBrenoProps {
+  onAsk?: () => void;
+  onMic?: () => void;
+}
+
+/**
+ * AskBreno — Single floating chat input strip matching the Gemini reference.
+ *
+ * Features:
+ *  - Single unified input bar (upper bar removed per user request)
+ *  - Crisp subtle border
+ *  - "+", "Ask Breno", mic trigger, and audio waveform button
+ *  - Uses system accent color (#176B5B)
+ */
+export function AskBreno({ onAsk, onMic }: AskBrenoProps) {
+  const scheme = useColorScheme();
+  const isDark = scheme === 'dark';
+
   return (
-    <View className="mx-4 mt-4">
-      <LinearGradient
-        colors={['#8A5CF6', '#6366F1', '#3D9BFF']}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={{ borderRadius: 28, padding: 1 }}
+    <View style={styles.wrapper}>
+      {/* ── Single Gemini-style input strip with subtle border ── */}
+      <View
+        style={[
+          styles.bottomStrip,
+          {
+            backgroundColor: isDark ? '#0D2924' : '#FFFFFF',
+            borderColor: isDark ? 'rgba(205, 237, 224, 0.10)' : '#E5EBE7',
+            shadowOpacity: isDark ? 0.25 : 0.06,
+          },
+        ]}
       >
+        {/* Plus (+) action */}
         <Pressable
+          style={({ pressed }) => [styles.plusBtn, pressed && { opacity: 0.6 }]}
           onPress={onAsk}
-          className="flex-row items-center justify-between bg-[#FAFAFA] dark:bg-[#0F0F10] rounded-[27px] px-4 py-3"
+          accessibilityLabel="Add attachment"
         >
-          <View className="flex-row items-center gap-3 flex-1">
-            <View className="w-9 h-9 rounded-full bg-[#0F0F10] dark:bg-[#FAFAFA] items-center justify-center">
-              <AudioLines size={16} color="#FAFAFA" />
-            </View>
-            <View className="flex-1">
-              <Text className="text-sm font-semibold text-[#0F0F10] dark:text-[#FAFAFA]" style={{ fontFamily: 'Satoshi-Bold' }}>
-                Ask Breno anything
-              </Text>
-              <Text className="text-xs text-[#6F6F6F]">“What should I focus on today?”</Text>
-            </View>
-          </View>
-          <Pressable
-            onPress={onMic}
-            className="w-10 h-10 rounded-full bg-white dark:bg-[#FAFAFA] items-center justify-center shadow"
-          >
-            <Mic size={18} color="#0F0F10" />
-          </Pressable>
+          <Plus size={20} color={isDark ? '#CDEDE0' : '#7C8581'} strokeWidth={2} />
         </Pressable>
-      </LinearGradient>
-      <View className="items-center mt-3">
-        <View className="flex-row items-center gap-2 border border-[#EFEFEF] dark:border-[#1A1A1E] rounded-full px-3 py-1.5 bg-white dark:bg-[#151518]">
-          <AudioLines size={12} color="#6F6F6F" />
-          <Text className="text-xs text-[#6F6F6F]">Talk to Breno</Text>
-        </View>
+
+        {/* Text placeholder with cursor */}
+        <Pressable
+          style={styles.ghostInput}
+          onPress={onAsk}
+          accessibilityLabel="Ask Breno"
+        >
+          <View style={styles.inputInner}>
+            <View style={[styles.cursor, { backgroundColor: '#176B5B' }]} />
+            <Text
+              style={[
+                styles.ghostInputText,
+                { color: isDark ? '#9BA8A3' : '#7C8581' },
+              ]}
+            >
+              Ask Breno
+            </Text>
+          </View>
+        </Pressable>
+
+        {/* Mic icon button */}
+        <Pressable
+          style={({ pressed }) => [styles.stripIconBtn, pressed && { opacity: 0.7 }]}
+          onPress={onMic}
+          accessibilityLabel="Voice input"
+        >
+          <Mic size={20} color={isDark ? '#CDEDE0' : '#161B19'} strokeWidth={1.9} />
+        </Pressable>
+
+        {/* Audio waveform button (opens voice mode) */}
+        <Pressable
+          style={({ pressed }) => [
+            styles.waveformBtn,
+            {
+              backgroundColor: isDark ? 'rgba(23, 107, 91, 0.25)' : '#CDEDE0',
+              opacity: pressed ? 0.8 : 1,
+            },
+          ]}
+          onPress={onMic}
+          accessibilityLabel="Start voice search"
+        >
+          <View style={styles.waveformContainer}>
+            <View style={[styles.waveBar, { height: 8, backgroundColor: isDark ? '#8FD8BF' : '#176B5B' }]} />
+            <View style={[styles.waveBar, { height: 16, backgroundColor: isDark ? '#8FD8BF' : '#176B5B' }]} />
+            <View style={[styles.waveBar, { height: 6, backgroundColor: isDark ? '#8FD8BF' : '#176B5B' }]} />
+          </View>
+        </Pressable>
       </View>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  wrapper: {
+    marginHorizontal: 16,
+    marginTop: 18,
+  },
+  bottomStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 30,
+    height: 56,
+    paddingHorizontal: 12,
+    gap: 8,
+    borderWidth: 1,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowRadius: 10,
+    elevation: 4,
+  },
+  plusBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ghostInput: {
+    flex: 1,
+    height: 40,
+    justifyContent: 'center',
+  },
+  inputInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+  },
+  cursor: {
+    width: 2,
+    height: 18,
+    borderRadius: 1,
+    marginRight: 2,
+  },
+  ghostInputText: {
+    fontSize: 16,
+    fontFamily: 'Satoshi-Regular',
+    letterSpacing: -0.2,
+  },
+  stripIconBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  waveformBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  waveformContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    height: 18,
+    justifyContent: 'center',
+  },
+  waveBar: {
+    width: 2.5,
+    borderRadius: 2,
+  },
+});

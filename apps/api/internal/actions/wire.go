@@ -3,45 +3,48 @@ package actions
 import (
 	"log/slog"
 
-	"company-brain/api/internal/attention"
+	"company-brain/api/internal/approvals"
 	"company-brain/api/internal/connector/providers"
 	"company-brain/api/internal/governance/labels"
 	"company-brain/api/internal/infrastructure/database/postgres"
 	"company-brain/api/internal/workspace"
 )
 
-// Wire builds actions service + handler in one call to keep bootstrap thin.
-func Wire(pg *postgres.Client, wsSvc *workspace.Service, enforcer *labels.Enforcer, notifications NotificationScheduler, log *slog.Logger) (*Service, *Handler) {
+// Wire builds the actions service + handler and registers actions as an
+// approval subject, so decisions made in /approvals reach them.
+func Wire(pg *postgres.Client, wsSvc *workspace.Service, enforcer *labels.Enforcer, approvalSvc *approvals.Service, conns ConnectionSource, notifications NotificationScheduler, log *slog.Logger) (*Service, *Handler) {
 	if log == nil {
 		log = slog.Default()
 	}
-	repo := NewPGRepository(pg.Pool)
-	audit := NewPGAuditWriter(pg.Pool)
-	var membership MembershipChecker
-	var wsReader WorkspaceReader
+	var roles RoleResolver
 	if wsSvc != nil {
-		membership = wsSvc
-		wsReader = wsSvc
+		roles = wsSvc
 	}
 	var labelEnforcer LabelEnforcer
 	if enforcer != nil {
 		labelEnforcer = enforcer
 	}
-	scorer := attention.NewRuleScorer()
-	var gate WorkflowGate
-	if notifications != nil {
-		gate = NewActionNotificationGate(notifications, log)
+	var gw ApprovalGateway
+	if approvalSvc != nil {
+		gw = approvalSvc
 	}
-	svc := NewService(repo, membership, wsReader, labelEnforcer, audit, gate, scorer, log)
+	svc := NewService(NewPGRepository(pg.Pool), roles, labelEnforcer, NewPGAuditWriter(pg.Pool), gw, log)
+	if notifications != nil {
+		svc.SetNotifier(NewActionNotificationGate(notifications, log))
+	}
+	if approvalSvc != nil {
+		approvalSvc.Handle(approvals.SubjectAction, svc)
+	}
 
-	// Register executors for allow-listed connectors
-	svc.RegisterExecutor("slack", providers.NewSlackProvider())
-	gmailExec := providers.NewGmailProvider()
-	svc.RegisterExecutor("gmail", gmailExec)
-	svc.RegisterExecutor("email", gmailExec)
-	svc.RegisterExecutor("calendar", providers.NewGoogleCalendarProvider())
-	svc.RegisterExecutor("github", providers.NewGitHubProvider())
-	svc.RegisterExecutor("jira", providers.NewJiraProvider())
+	// Actions execute through the workspace's own connection (fresh adapter,
+	// its credentials, opened with the credential cipher) — connections.go.
+	svc.SetConnections(conns)
+	svc.RegisterConnector("slack", "slack", "Slack", func() ConnectedExecutor { return providers.NewSlackProvider() })
+	svc.RegisterConnector("gmail", "gmail", "Gmail", func() ConnectedExecutor { return providers.NewGmailProvider() })
+	svc.RegisterConnector("email", "gmail", "Gmail", func() ConnectedExecutor { return providers.NewGmailProvider() })
+	svc.RegisterConnector("calendar", "google_calendar", "Google Calendar", func() ConnectedExecutor { return providers.NewGoogleCalendarProvider() })
+	svc.RegisterConnector("github", "github", "GitHub", func() ConnectedExecutor { return providers.NewGitHubProvider() })
+	svc.RegisterConnector("jira", "jira", "Jira", func() ConnectedExecutor { return providers.NewJiraProvider() })
 
 	return svc, NewHandler(svc, wsSvc)
 }

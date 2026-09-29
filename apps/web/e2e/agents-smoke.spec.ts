@@ -40,6 +40,10 @@ test('agents page lists the catalog and submits a task', async ({ page }) => {
   );
   let submitted: { agent_name?: string; goal?: string } = {};
   await page.route('**/api/agents/tasks', async (route) => {
+    // The page also GETs task history from this URL.
+    if (route.request().method() === 'GET') {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: [] }) });
+    }
     submitted = route.request().postDataJSON();
     await route.fulfill({
       status: 200,
@@ -61,8 +65,15 @@ test('agents page lists the catalog and submits a task', async ({ page }) => {
     });
   });
 
+  await page.route('**/api/agents/definitions', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: [] }) })
+  );
+  await page.route('**/api/agents/definitions/catalog', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: { runtimes: [], tools: [], presets: {} } }) })
+  );
+
   await page.goto('/agents');
-  await expect(page.getByText('Agent Runtime').first()).toBeVisible();
+  await expect(page.getByText('Quick tasks').first()).toBeVisible();
   await expect(page.getByText('researcher').first()).toBeVisible();
 
   await page.getByText('researcher').first().click();

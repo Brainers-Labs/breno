@@ -24,9 +24,15 @@ func TestPostgresMemoryRepository_MemoryRecords(t *testing.T) {
 	ctx := context.Background()
 	repo := meminfra.NewPostgresMemoryRepository(pool)
 
+	// Maintenance enumerates workspaces from organizations, so the record's
+	// org must exist.
 	orgID := uuid.New()
+	if _, err := pool.Exec(ctx, `INSERT INTO organizations (id, name) VALUES ($1, 'memory repo test')`, orgID); err != nil {
+		t.Fatalf("seed org: %v", err)
+	}
 	t.Cleanup(func() {
 		_, _ = pool.Exec(ctx, `DELETE FROM memory_records WHERE org_id = $1`, orgID)
+		_, _ = pool.Exec(ctx, `DELETE FROM organizations WHERE id = $1`, orgID)
 	})
 
 	now := time.Now().UTC().Truncate(time.Millisecond)
@@ -56,7 +62,7 @@ func TestPostgresMemoryRepository_MemoryRecords(t *testing.T) {
 	})
 
 	t.Run("GetRecordByID finds the same row by primary key", func(t *testing.T) {
-		got, err := repo.GetRecordByID(ctx, rec.ID)
+		got, err := repo.GetRecordByID(ctx, rec.OrgID, rec.ID)
 		if err != nil {
 			t.Fatalf("GetRecordByID: %v", err)
 		}

@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -418,7 +417,9 @@ func (p *DropboxProvider) download(ctx context.Context, path string) ([]byte, er
 // GmailProvider syncs Gmail emails and attachments.
 type GmailProvider struct {
 	baseProvider
-	token string
+	token  string
+	client *http.Client // set by UseProxy: Gmail syncs only over a Nango connection
+	query  string       // config "query": which mail becomes knowledge
 }
 
 func NewGmailProvider() *GmailProvider { return &GmailProvider{} }
@@ -451,6 +452,9 @@ func (p *GmailProvider) Capabilities() domain.ConnectorCapabilities {
 }
 
 func (p *GmailProvider) Initialize(ctx context.Context, cfg *domain.ConnectorConfiguration) error {
+	if cfg != nil && cfg.Config != nil {
+		p.query, _ = cfg.Config["query"].(string)
+	}
 	return nil
 }
 
@@ -459,16 +463,18 @@ func (p *GmailProvider) Authenticate(ctx context.Context, cred *domain.Connector
 }
 
 func (p *GmailProvider) Validate(ctx context.Context) error {
-	return NotImplementedError("gmail")
+	if p.client == nil {
+		return NotImplementedError("gmail")
+	}
+	var profile struct {
+		EmailAddress string `json:"emailAddress"`
+	}
+	return p.getJSON(ctx, gmailAPIBase+"/users/me/profile", &profile)
 }
 
+// SyncDocuments: mail syncs as messages (see gmail_sync.go).
 func (p *GmailProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
-	return nil, NotImplementedError("gmail")
-}
-
-func (p *GmailProvider) SyncMessages(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
-	// Production: GET /gmail/v1/users/me/messages?q=after:checkpoint_date
-	return &domain.SyncResult{ObjectType: "messages", NewCheckpoint: cp.CheckpointValue, ItemsTotal: 0}, nil
+	return &domain.SyncResult{ObjectType: "documents", NewCheckpoint: cp.CheckpointValue}, nil
 }
 
 // SupportsAction reports whether Gmail provider can perform the named action.
@@ -495,16 +501,8 @@ func (p *GmailProvider) ExecuteAction(ctx context.Context, workspaceID, actorID 
 	}
 
 	if p.token == "" {
-		slog.Info("email_send stub", slog.String("workspace_id", workspaceID.String()), slog.String("actor_id", actorID.String()), slog.String("to", pl.To), slog.String("subject", pl.Subject))
-		out, _ := json.Marshal(map[string]any{
-			"ok":         true,
-			"stub":       true,
-			"message_id": "stub-" + uuid.New().String(),
-			"to":         pl.To,
-			"subject":    pl.Subject,
-			"body":       pl.Body,
-		})
-		return json.RawMessage(out), nil
+		// Never report success for something that did not happen.
+		return nil, fmt.Errorf("Gmail %w", ErrActionNotConnected)
 	}
 
 	rawMsg := fmt.Sprintf("To: %s\r\nSubject: %s\r\nContent-Type: text/plain; charset=\"UTF-8\"\r\n\r\n%s", pl.To, pl.Subject, pl.Body)

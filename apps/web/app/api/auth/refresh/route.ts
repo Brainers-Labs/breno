@@ -7,7 +7,6 @@ import {
   clearAuthCookie,
   clearRefreshCookie,
   refreshTokenFromRequest,
-  setEditionCookie,
 } from '@/lib/server/backend';
 
 // Silent session refresh (P3.5). The access token hard-expires at 15 minutes;
@@ -36,9 +35,6 @@ export async function POST(request: NextRequest) {
       setAuthCookie(res, data.data.access_token);
       if (data.data.refresh_token) {
         setRefreshCookie(res, data.data.refresh_token);
-      }
-      if (data.data.account_type) {
-        setEditionCookie(res, data.data.account_type);
       }
       return res;
     }

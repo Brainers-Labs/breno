@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"sync"
 	"time"
 
 	"company-brain/api/internal/agent/domain"
+	"company-brain/api/internal/infrastructure/database/postgres"
 	memoryApp "company-brain/api/internal/intelligence/memory/application"
 	memoryDom "company-brain/api/internal/intelligence/memory/domain"
 	"company-brain/api/internal/observability/metrics"
@@ -37,11 +39,32 @@ type Meter interface {
 	Record(ctx context.Context, orgID, metric string, quantity int64)
 }
 
+// Billing charges the coin wallet for agent runs (ADR-014): reserved at
+// submit time, settled once the actual cost is known. Narrow interface
+// (satisfied structurally by *billing.Service) so this package takes no
+// dependency on the billing package.
+type Billing interface {
+	Debit(ctx context.Context, orgID uuid.UUID, coins int64, idempotencyKey, reason string) error
+	Refund(ctx context.Context, orgID uuid.UUID, coins int64, idempotencyKey, reason string) error
+}
+
+// agentRunReserveCoins is the minimum charge for an agent run (ADR-014's
+// rate card: "Model tokens at cost × margin, minimum 2 coins") — reserved
+// before the run starts, since actual cost isn't known until it finishes.
+const agentRunReserveCoins = 2
+
+// agentRunMarginMultiplier is provisional (ADR-014 flags the whole rate card
+// as "to be tuned with real cost data") — a straightforward markup on raw
+// model cost until real usage data justifies a different number.
+const agentRunMarginMultiplier = 2.0
+
 type Orchestrator struct {
 	repo     domain.Repository
 	registry *AgentRegistry
 	memory   *memoryApp.MemoryEngine
 	meter    Meter
+	billing  Billing
+	sink     ProposalSink
 
 	jobs    chan taskJob
 	workers int
@@ -52,6 +75,11 @@ type Orchestrator struct {
 
 // SetMeter enables usage metering of agent task submissions.
 func (o *Orchestrator) SetMeter(m Meter) { o.meter = m }
+
+// SetBilling enables coin charging for agent runs — safe to never call
+// (billing stays off, exactly like every other optional integration in this
+// codebase), so every existing caller keeps working unmetered.
+func (o *Orchestrator) SetBilling(b Billing) { o.billing = b }
 
 func NewOrchestrator(repo domain.Repository, registry *AgentRegistry, memory *memoryApp.MemoryEngine) *Orchestrator {
 	o := &Orchestrator{
@@ -102,6 +130,24 @@ func (o *Orchestrator) worker() {
 }
 
 func (o *Orchestrator) SubmitTask(ctx context.Context, orgID uuid.UUID, userID *uuid.UUID, agentName string, goal string, inputs json.RawMessage) (*domain.Task, error) {
+	return o.submit(ctx, orgID, userID, agentName, goal, inputs, nil, nil)
+}
+
+// SubmitGovernedTask runs a runtime under an agent definition's pinned
+// version; its proposed actions then go through the ProposalSink.
+func (o *Orchestrator) SubmitGovernedTask(ctx context.Context, orgID uuid.UUID, userID uuid.UUID, definitionID uuid.UUID, version int, runtime, goal string, inputs json.RawMessage) (*domain.Task, error) {
+	return o.submit(ctx, orgID, &userID, runtime, goal, inputs, &definitionID, &version)
+}
+
+// ProposalSink routes a governed task's proposed actions through policy.
+type ProposalSink interface {
+	HandleProposals(ctx context.Context, t *domain.Task, proposals []domain.ActionProposal) []domain.ProposalOutcome
+}
+
+// SetProposalSink wires the governed-action path.
+func (o *Orchestrator) SetProposalSink(s ProposalSink) { o.sink = s }
+
+func (o *Orchestrator) submit(ctx context.Context, orgID uuid.UUID, userID *uuid.UUID, agentName string, goal string, inputs json.RawMessage, definitionID *uuid.UUID, version *int) (*domain.Task, error) {
 	agent, err := o.registry.Get(agentName)
 	if err != nil {
 		return nil, err
@@ -109,19 +155,33 @@ func (o *Orchestrator) SubmitTask(ctx context.Context, orgID uuid.UUID, userID *
 
 	now := time.Now()
 	t := &domain.Task{
-		ID:        uuid.New(),
-		OrgID:     orgID,
-		UserID:    userID,
-		AgentName: agentName,
-		Goal:      goal,
-		Inputs:    inputs,
-		Outputs:   json.RawMessage("{}"),
-		Status:    domain.StatusPending,
-		CreatedAt: now,
-		UpdatedAt: now,
+		ID:                uuid.New(),
+		OrgID:             orgID,
+		UserID:            userID,
+		AgentDefinitionID: definitionID,
+		AgentVersion:      version,
+		AgentName:         agentName,
+		Goal:              goal,
+		Inputs:            inputs,
+		Outputs:           json.RawMessage("{}"),
+		Status:            domain.StatusPending,
+		CreatedAt:         now,
+		UpdatedAt:         now,
+	}
+
+	// Reserve before the task even exists — an insufficient-balance workspace
+	// never gets a queued task to begin with. Settled once the run's actual
+	// cost is known (runTask below settles or refunds it).
+	if o.billing != nil {
+		if err := o.billing.Debit(ctx, orgID, agentRunReserveCoins, "agent_reserve_"+t.ID.String(), "agent run reserved"); err != nil {
+			return nil, err
+		}
 	}
 
 	if errSave := o.repo.SaveTask(ctx, t); errSave != nil {
+		if o.billing != nil {
+			_ = o.billing.Refund(ctx, orgID, agentRunReserveCoins, "agent_reserve_refund_"+t.ID.String(), "task could not be saved")
+		}
 		return nil, errSave
 	}
 
@@ -138,6 +198,9 @@ func (o *Orchestrator) SubmitTask(ctx context.Context, orgID uuid.UUID, userID *
 		t.Status = domain.StatusFailed
 		t.ErrorMsg = ErrOrchestratorBusy.Error()
 		_ = o.repo.SaveTask(ctx, t)
+		if o.billing != nil {
+			_ = o.billing.Refund(ctx, orgID, agentRunReserveCoins, "agent_reserve_refund_"+t.ID.String(), "orchestrator queue full")
+		}
 		return t, ErrOrchestratorBusy
 	}
 
@@ -159,6 +222,13 @@ func (o *Orchestrator) runTask(taskID uuid.UUID, orgID uuid.UUID, agent domain.A
 	t, err := o.repo.GetTask(ctx, orgID, taskID)
 	if err != nil {
 		return
+	}
+	// Run as the task's workspace and, when known, as the person who
+	// launched it: tools then see exactly what that person may see (their
+	// private memory plus the workspace's), and RLS scopes every query.
+	ctx = postgres.WithOrgID(ctx, orgID)
+	if t.UserID != nil {
+		ctx = memoryDom.WithViewer(ctx, *t.UserID)
 	}
 
 	// Idempotency: a re-delivered job for an already-succeeded task is a no-op,
@@ -208,6 +278,7 @@ func (o *Orchestrator) runTask(taskID uuid.UUID, orgID uuid.UUID, agent domain.A
 		t.DurationMS = int(duration.Milliseconds())
 		t.UpdatedAt = time.Now()
 		_ = o.repo.SaveTask(ctx, t)
+		o.settleBilling(ctx, orgID, t, false)
 		o.recordExecution(ctx, orgID, agent, t, retries)
 		return
 	}
@@ -221,14 +292,77 @@ func (o *Orchestrator) runTask(taskID uuid.UUID, orgID uuid.UUID, agent domain.A
 	}
 	t.Cost = result.Cost
 	t.UpdatedAt = time.Now()
+	o.applyProposals(ctx, t)
 	_ = o.repo.SaveTask(ctx, t)
 
 	// Meter successful runs' cost (micro-dollars) for billing/usage.
 	if o.meter != nil && t.Status == domain.StatusSucceeded {
 		o.meter.Record(ctx, orgID.String(), "agent_cost_micro", int64(t.Cost*1e6))
 	}
+	o.settleBilling(ctx, orgID, t, t.Status == domain.StatusSucceeded)
 
 	o.recordExecution(ctx, orgID, agent, t, retries)
+}
+
+// settleBilling closes out the coin reserve taken in submit(): a failed run
+// is refunded in full ("a failed operation is not charged," ADR-014); a
+// succeeded run is charged the difference between its actual cost and the
+// reserve, if any (the reserve is already the floor, so this only ever adds
+// — never refunds — on success). Both use the same idempotency key regardless
+// of which branch runs, so a re-delivered job can never double-settle.
+func (o *Orchestrator) settleBilling(ctx context.Context, orgID uuid.UUID, t *domain.Task, succeeded bool) {
+	if o.billing == nil {
+		return
+	}
+	key := "agent_settle_" + t.ID.String()
+	if !succeeded {
+		if err := o.billing.Refund(ctx, orgID, agentRunReserveCoins, key, "agent run failed — reserve refunded"); err != nil {
+			slog.Warn("orchestrator: failed to refund a failed agent run's reserve", "task_id", t.ID, "error", err)
+		}
+		return
+	}
+	actualCoins := int64(t.Cost * agentRunMarginMultiplier * 100) // $ * margin -> coins (1 coin = $0.01)
+	if actualCoins < agentRunReserveCoins {
+		actualCoins = agentRunReserveCoins
+	}
+	if extra := actualCoins - agentRunReserveCoins; extra > 0 {
+		_ = o.billing.Debit(ctx, orgID, extra, key, "agent run settled")
+	}
+}
+
+// applyProposals hands a governed task's proposed actions to the sink and
+// records each outcome in the task output. Ungoverned tasks can't act: any
+// proposals they emit are dropped and reported as such.
+func (o *Orchestrator) applyProposals(ctx context.Context, t *domain.Task) {
+	if t.Status != domain.StatusSucceeded || len(t.Outputs) == 0 {
+		return
+	}
+	var out map[string]json.RawMessage
+	if json.Unmarshal(t.Outputs, &out) != nil {
+		return
+	}
+	raw, ok := out["proposed_actions"]
+	if !ok {
+		return
+	}
+	var proposals []domain.ActionProposal
+	if json.Unmarshal(raw, &proposals) != nil || len(proposals) == 0 {
+		return
+	}
+	var outcomes []domain.ProposalOutcome
+	if t.AgentDefinitionID == nil || o.sink == nil {
+		for _, p := range proposals {
+			outcomes = append(outcomes, domain.ProposalOutcome{Tool: p.ConnectorKey + ":" + p.Action, Status: "denied", Reason: "only governed agents can act"})
+		}
+	} else {
+		outcomes = o.sink.HandleProposals(ctx, t, proposals)
+	}
+	if b, err := json.Marshal(outcomes); err == nil {
+		out["action_outcomes"] = b
+		if merged, err := json.Marshal(out); err == nil {
+			t.Outputs = merged
+		}
+	}
 }
 
 // maxTaskRetries bounds transient-error retries per agent task.

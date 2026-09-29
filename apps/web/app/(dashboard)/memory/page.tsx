@@ -89,7 +89,7 @@ const CATEGORY_META: Record<string, { title: string; desc: string; icon: React.C
     title: 'Who I am',
     desc: 'Preferences, habits, relationships, profile',
     icon: User,
-    color: 'from-blue-500 to-indigo-600',
+    color: 'from-brand-forest to-brand-emerald',
   },
   what_im_doing: {
     title: "What I'm doing",
@@ -130,7 +130,7 @@ const CATEGORY_META: Record<string, { title: string; desc: string; icon: React.C
 };
 
 export default function MemoryPage() {
-  const [activeTab, setActiveTab] = useState<'personal' | 'organization'>('personal');
+  const [activeTab, setActiveTab] = useState<'mine' | 'workspace'>('mine');
   const [taxonomy, setTaxonomy] = useState<TaxonomySummary | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [taxonomyLoading, setTaxonomyLoading] = useState(true);
@@ -139,6 +139,8 @@ export default function MemoryPage() {
   const [showAddModal, setShowAddModal] = useState(false);
   const [rememberText, setRememberText] = useState('');
   const [rememberCategory, setRememberCategory] = useState('what_i_know');
+  // What you ask Breno to remember is private unless you share it.
+  const [shareWithWorkspace, setShareWithWorkspace] = useState(false);
   const [savingMemory, setSavingMemory] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
 
@@ -300,10 +302,10 @@ export default function MemoryPage() {
     setResults(null);
     const cat = overrideCategory !== undefined ? overrideCategory : selectedCategory;
     const body: Record<string, unknown> = {
-      layer: activeTab === 'personal' ? 'long_term' : layer,
+      layer: activeTab === 'mine' ? 'long_term' : layer,
       query: query.trim(),
     };
-    if (activeTab === 'personal' && cat) {
+    if (activeTab === 'mine' && cat) {
       body.category = cat;
     }
 
@@ -339,7 +341,7 @@ export default function MemoryPage() {
         key: `note:${Date.now()}`,
         value: { text: rememberText.trim(), source: 'web_manual' },
         category: rememberCategory,
-        scope: 'personal',
+        scope: shareWithWorkspace ? 'workspace' : 'private',
       }),
     })
       .then((r) => r.json())
@@ -378,17 +380,17 @@ export default function MemoryPage() {
   };
 
   return (
-    <DashboardLayout title="Personal & Organizational Memory">
+    <DashboardLayout title="Memory">
       <div className="space-y-8 max-w-6xl mx-auto font-sans text-slate-700 dark:text-slate-300 pb-16">
         {/* Top Header & Mode Toggle */}
         <div className="flex items-center justify-between gap-4 flex-wrap pb-4 border-b border-slate-200 dark:border-slate-800">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100 flex items-center gap-2.5">
-              <Brain className="text-indigo-500" size={26} />
+              <Brain className="text-brand-emerald dark:text-brand-mint" size={26} />
               Memory Engine & Taxonomy
             </h1>
             <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-              Multi-tier cognitive architecture: explicit 7-tier Personal Taxonomy & Organizational Memory.
+              What Breno remembers — yours privately, and what your workspace shares.
             </p>
           </div>
 
@@ -397,36 +399,36 @@ export default function MemoryPage() {
             <div className="flex p-1 bg-slate-100 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
               <button
                 onClick={() => {
-                  setActiveTab('personal');
+                  setActiveTab('mine');
                   setResults(null);
                 }}
                 className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-2 ${
-                  activeTab === 'personal'
-                    ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-sm'
+                  activeTab === 'mine'
+                    ? 'bg-white dark:bg-slate-800 text-brand-emerald dark:text-brand-mint shadow-sm'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
-                <User size={14} /> Personal Brain (7 Categories)
+                <User size={14} /> My memory
               </button>
               <button
                 onClick={() => {
-                  setActiveTab('organization');
+                  setActiveTab('workspace');
                   setResults(null);
                 }}
                 className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-2 ${
-                  activeTab === 'organization'
-                    ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-sm'
+                  activeTab === 'workspace'
+                    ? 'bg-white dark:bg-slate-800 text-brand-emerald dark:text-brand-mint shadow-sm'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
-                <Layers size={14} /> Organizational Memory
+                <Layers size={14} /> Workspace memory
               </button>
             </div>
 
-            {activeTab === 'personal' ? (
+            {activeTab === 'mine' ? (
               <button
                 onClick={() => setShowAddModal(true)}
-                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-sm transition"
+                className="px-4 py-2 bg-brand-emerald hover:bg-brand-emerald-hover text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-sm transition"
               >
                 <Plus size={14} /> Remember
               </button>
@@ -434,7 +436,7 @@ export default function MemoryPage() {
               <button
                 onClick={consolidate}
                 disabled={consolidating}
-                className="px-4 py-2 rounded-xl border border-indigo-500/40 text-xs font-bold text-indigo-500 hover:bg-indigo-500/10 disabled:opacity-40 transition flex items-center gap-2"
+                className="px-4 py-2 rounded-xl border border-indigo-500/40 text-xs font-bold text-brand-emerald dark:text-brand-mint hover:bg-indigo-500/10 disabled:opacity-40 transition flex items-center gap-2"
               >
                 {consolidating ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
                 Consolidate
@@ -455,15 +457,15 @@ export default function MemoryPage() {
         )}
 
         {/* ───────────────────────────────────────────────────────────────── */}
-        {/* PERSONAL BRAIN VIEW (7 CATEGORIES) */}
+        {/* MY MEMORY (7 CATEGORIES) */}
         {/* ───────────────────────────────────────────────────────────────── */}
-        {activeTab === 'personal' && (
+        {activeTab === 'mine' && (
           <div className="space-y-8">
             {/* Quick Metrics Bar */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <div className="p-5 bg-gradient-to-br from-indigo-500/10 via-purple-500/5 to-transparent border border-indigo-200 dark:border-indigo-900/50 rounded-2xl">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-                  Total Personal Memories
+              <div className="p-5 bg-gradient-to-br from-brand-emerald/10 via-brand-forest/30 to-transparent border border-brand-emerald/20 dark:border-brand-mint/20 rounded-2xl">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-brand-emerald dark:text-brand-mint">
+                  My memories
                 </span>
                 <div className="text-3xl font-extrabold text-slate-900 dark:text-slate-100 mt-2">
                   {taxonomy ? taxonomy.total : 0}
@@ -497,12 +499,12 @@ export default function MemoryPage() {
 
             {/* Screenshot Paste Perception Floating Notification */}
             {pasteStatus && (
-              <div className="p-4 bg-indigo-600/10 border border-indigo-500/30 rounded-2xl flex items-center justify-between gap-3 text-indigo-700 dark:text-indigo-300 animate-pulse">
+              <div className="p-4 bg-indigo-600/10 border border-indigo-500/30 rounded-2xl flex items-center justify-between gap-3 text-brand-emerald dark:text-indigo-300 animate-pulse">
                 <div className="flex items-center gap-2.5 text-xs font-semibold">
-                  <Camera className="w-4 h-4 text-indigo-500 animate-bounce" />
+                  <Camera className="w-4 h-4 text-brand-emerald dark:text-brand-mint animate-bounce" />
                   <span>{pasteStatus}</span>
                 </div>
-                <Loader2 className="w-4 h-4 animate-spin text-indigo-500" />
+                <Loader2 className="w-4 h-4 animate-spin text-brand-emerald dark:text-brand-mint" />
               </div>
             )}
 
@@ -586,7 +588,7 @@ export default function MemoryPage() {
                           {c.artifactTitle || c.artifactID ? (
                             <Link
                               href={`/documents`}
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 border border-indigo-200/50 dark:border-indigo-800/50 hover:bg-indigo-100 transition truncate max-w-[200px]"
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 text-[11px] font-semibold text-brand-emerald dark:text-brand-mint border border-indigo-200/50 dark:border-indigo-800/50 hover:bg-indigo-100 transition truncate max-w-[200px]"
                             >
                               <FileText size={12} className="shrink-0" />
                               <span className="truncate">{c.artifactTitle || 'Attached Document'}</span>
@@ -628,7 +630,7 @@ export default function MemoryPage() {
                       setSelectedCategory(null);
                       setResults(null);
                     }}
-                    className="text-xs text-indigo-500 hover:underline"
+                    className="text-xs text-brand-emerald dark:text-brand-mint hover:underline"
                   >
                     Clear Filter (Show All)
                   </button>
@@ -660,7 +662,7 @@ export default function MemoryPage() {
                       }}
                       className={`cursor-pointer p-5 rounded-2xl border transition-all duration-200 relative overflow-hidden group ${
                         isSelected
-                          ? 'border-indigo-500 bg-indigo-50/50 dark:bg-indigo-950/20 ring-2 ring-indigo-500/20 shadow-md'
+                          ? 'border-brand-emerald bg-brand-soft-mint/20 dark:bg-brand-forest ring-2 ring-brand-emerald/20 shadow-md'
                           : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/40 hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-sm'
                       }`}
                     >
@@ -674,7 +676,7 @@ export default function MemoryPage() {
                       </div>
 
                       <div className="mt-4">
-                        <h3 className="font-bold text-sm text-slate-900 dark:text-slate-100 group-hover:text-indigo-500 transition">
+                        <h3 className="font-bold text-sm text-slate-900 dark:text-slate-100 group-hover:text-brand-emerald dark:text-brand-mint transition">
                           {meta.title}
                         </h3>
                         <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">
@@ -684,7 +686,7 @@ export default function MemoryPage() {
 
                       <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between text-[11px] text-slate-400">
                         <span>{cat.recent.length} recent</span>
-                        <span className="flex items-center gap-1 group-hover:translate-x-0.5 transition-transform text-indigo-500 font-medium">
+                        <span className="flex items-center gap-1 group-hover:translate-x-0.5 transition-transform text-brand-emerald dark:text-brand-mint font-medium">
                           Inspect <ArrowRight size={11} />
                         </span>
                       </div>
@@ -698,10 +700,10 @@ export default function MemoryPage() {
             <div className="p-6 bg-white dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-2xl space-y-4">
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <h3 className="font-bold text-slate-900 dark:text-slate-100 text-sm flex items-center gap-2">
-                  <Search size={16} className="text-indigo-500" />
+                  <Search size={16} className="text-brand-emerald dark:text-brand-mint" />
                   Recall Personal Memories
                   {selectedCategory && (
-                    <span className="text-xs px-2.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-indigo-600 dark:text-indigo-400 font-medium">
+                    <span className="text-xs px-2.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-brand-emerald dark:text-brand-mint font-medium">
                       Filtering: {CATEGORY_META[selectedCategory]?.title || selectedCategory}
                     </span>
                   )}
@@ -718,12 +720,12 @@ export default function MemoryPage() {
                       ? `Search within ${CATEGORY_META[selectedCategory]?.title || selectedCategory}…`
                       : 'Search across all personal memory categories…'
                   }
-                  className="flex-1 px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs text-slate-800 dark:text-slate-200 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
+                  className="flex-1 px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs text-slate-800 dark:text-slate-200 placeholder:text-slate-400 focus:border-brand-emerald focus:outline-none"
                 />
                 <button
                   onClick={() => recall()}
                   disabled={recalling}
-                  className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-xs font-bold text-white transition flex items-center gap-2"
+                  className="px-5 py-2.5 rounded-xl bg-brand-emerald hover:bg-brand-emerald-hover disabled:opacity-40 text-xs font-bold text-white transition flex items-center gap-2"
                 >
                   {recalling ? <Loader2 size={13} className="animate-spin" /> : <Search size={13} />}
                   Recall
@@ -751,7 +753,7 @@ export default function MemoryPage() {
                               {m.key}
                             </span>
                             {m.category && (
-                              <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-indigo-100 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300">
+                              <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-indigo-100 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 text-brand-emerald dark:text-indigo-300">
                                 {CATEGORY_META[m.category]?.title || m.category}
                               </span>
                             )}
@@ -774,9 +776,9 @@ export default function MemoryPage() {
         )}
 
         {/* ───────────────────────────────────────────────────────────────── */}
-        {/* ORGANIZATIONAL MEMORY VIEW (ENTERPRISE HEALTH & CONSOLIDATION) */}
+        {/* WORKSPACE MEMORY (HEALTH & CONSOLIDATION) */}
         {/* ───────────────────────────────────────────────────────────────── */}
-        {activeTab === 'organization' && (
+        {activeTab === 'workspace' && (
           <div className="space-y-8">
             {/* Health tiles */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -803,13 +805,13 @@ export default function MemoryPage() {
             {/* Recall by Layer */}
             <div className="p-6 bg-white dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-2xl space-y-4">
               <h3 className="font-bold text-slate-800 dark:text-slate-200 text-sm flex items-center gap-2">
-                <Search size={16} className="text-indigo-400" /> Query by Engine Layer
+                <Search size={16} className="text-brand-mint" /> Query by Engine Layer
               </h3>
               <div className="flex items-center gap-2">
                 <select
                   value={layer}
                   onChange={(e) => setLayer(e.target.value)}
-                  className="px-3 py-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs text-slate-700 dark:text-slate-300 focus:border-indigo-500/50 focus:outline-none"
+                  className="px-3 py-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs text-slate-700 dark:text-slate-300 focus:border-brand-emerald focus:outline-none"
                 >
                   {BACKEND_LAYERS.map((l) => (
                     <option key={l} value={l}>
@@ -821,13 +823,13 @@ export default function MemoryPage() {
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && recall()}
-                  placeholder={`What does the organization remember in the ${layer} layer…`}
-                  className="flex-1 px-4 py-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs text-slate-700 dark:text-slate-300 placeholder:text-slate-400 focus:border-indigo-500/50 focus:outline-none"
+                  placeholder={`What does this workspace remember in the ${layer} layer…`}
+                  className="flex-1 px-4 py-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs text-slate-700 dark:text-slate-300 placeholder:text-slate-400 focus:border-brand-emerald focus:outline-none"
                 />
                 <button
                   onClick={() => recall()}
                   disabled={!query.trim() || recalling}
-                  className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-xs font-bold text-white transition"
+                  className="px-4 py-2.5 rounded-xl bg-brand-emerald hover:bg-brand-emerald-hover disabled:opacity-40 text-xs font-bold text-white transition"
                 >
                   Recall
                 </button>
@@ -850,7 +852,7 @@ export default function MemoryPage() {
                             {m.key}
                           </span>
                           <div className="flex items-center gap-2 text-[10px]">
-                            <span className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 font-mono text-indigo-400">
+                            <span className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 font-mono text-brand-mint">
                               {m.layer}
                             </span>
                             <span className="text-slate-500 font-mono">
@@ -874,7 +876,7 @@ export default function MemoryPage() {
             {/* Discovered Patterns */}
             <div className="p-6 bg-white dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-2xl space-y-4">
               <h3 className="font-bold text-slate-800 dark:text-slate-200 text-sm flex items-center gap-2">
-                <Brain size={16} className="text-indigo-400" /> Discovered Patterns
+                <Brain size={16} className="text-brand-mint" /> Discovered Patterns
               </h3>
               {patterns.length === 0 ? (
                 <p className="py-6 text-center text-sm text-slate-600 dark:text-slate-400">
@@ -912,7 +914,7 @@ export default function MemoryPage() {
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-5">
               <div className="flex items-center justify-between">
                 <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                  <Plus className="text-indigo-500" size={20} />
+                  <Plus className="text-brand-emerald dark:text-brand-mint" size={20} />
                   Remember Something New
                 </h3>
                 <button
@@ -933,7 +935,7 @@ export default function MemoryPage() {
                     value={rememberText}
                     onChange={(e) => setRememberText(e.target.value)}
                     placeholder="e.g. I prefer communicating via Slack over email, or I promised to deliver the slides tomorrow by noon..."
-                    className="w-full px-4 py-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs text-slate-800 dark:text-slate-200 focus:border-indigo-500 focus:outline-none"
+                    className="w-full px-4 py-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs text-slate-800 dark:text-slate-200 focus:border-brand-emerald focus:outline-none"
                     required
                   />
                 </div>
@@ -945,7 +947,7 @@ export default function MemoryPage() {
                   <select
                     value={rememberCategory}
                     onChange={(e) => setRememberCategory(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs text-slate-800 dark:text-slate-200 focus:border-indigo-500 focus:outline-none"
+                    className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs text-slate-800 dark:text-slate-200 focus:border-brand-emerald focus:outline-none"
                   >
                     {Object.entries(CATEGORY_META).map(([k, v]) => (
                       <option key={k} value={k}>
@@ -955,9 +957,19 @@ export default function MemoryPage() {
                   </select>
                 </div>
 
+                <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
+                  <input
+                    type="checkbox"
+                    checked={shareWithWorkspace}
+                    onChange={(e) => setShareWithWorkspace(e.target.checked)}
+                    className="rounded border-slate-300"
+                  />
+                  Share with everyone in this workspace
+                </label>
+
                 {saveSuccess && (
                   <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-xl text-xs text-emerald-600 dark:text-emerald-400 flex items-center gap-2">
-                    <Check size={14} /> Memory saved into your Personal Brain!
+                    <Check size={14} /> {shareWithWorkspace ? 'Saved and shared with your workspace.' : 'Saved — only you can see it.'}
                   </div>
                 )}
 
@@ -972,7 +984,7 @@ export default function MemoryPage() {
                   <button
                     type="submit"
                     disabled={savingMemory || !rememberText.trim()}
-                    className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white rounded-xl text-xs font-bold transition flex items-center gap-2"
+                    className="px-5 py-2.5 bg-brand-emerald hover:bg-brand-emerald-hover disabled:opacity-40 text-white rounded-xl text-xs font-bold transition flex items-center gap-2"
                   >
                     {savingMemory ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
                     Save Memory
