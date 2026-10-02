@@ -14,7 +14,9 @@ const PUBLIC_ROUTES = [
   // Share Challenge — anyone with the link takes the quiz, no session needed.
   "/quiz",
   // Library item share links (item 8) — same no-session-needed shape.
-  "/library/shared"
+  "/library/shared",
+  // Shared artifacts: the unguessable link is the access control.
+  "/a/"
 ];
 
 export function middleware(request: NextRequest) {
