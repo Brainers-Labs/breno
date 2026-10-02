@@ -47,6 +47,10 @@ type Definition struct {
 	OwnerID        *uuid.UUID `json:"owner_id,omitempty"`
 	Status         string     `json:"status"`
 	CurrentVersion int        `json:"current_version"`
+	// Avatar is an emoji or short mark shown with the agent; Visibility is
+	// "workspace" or "private" (its owner and workspace managers only).
+	Avatar     string `json:"avatar"`
+	Visibility string `json:"visibility"`
 	CreatedAt      time.Time  `json:"created_at"`
 	UpdatedAt      time.Time  `json:"updated_at"`
 	// Version is the current version (filled on reads).
@@ -93,6 +97,8 @@ type Spec struct {
 	ApproverRoles      []string          `json:"approver_roles"`
 	ApprovalTTLMinutes int               `json:"approval_ttl_minutes"`
 	SkillIDs           []uuid.UUID       `json:"skill_ids"`
+	Avatar             string            `json:"avatar"`
+	Visibility         string            `json:"visibility"`
 }
 
 // Errors.

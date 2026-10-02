@@ -1462,14 +1462,14 @@ paths:
   /agents/definitions:
     get:
       tags: [agents]
-      summary: "Governed agents in the workspace, each with its current version (instructions, tool grants, autonomy ceiling, approval policy)"
+      summary: "Governed agents the caller can see (private agents: their owner and workspace managers only), each with avatar, visibility and its current version (instructions, tool grants, autonomy ceiling, approval policy)"
       parameters:
         - { name: include_archived, in: query, required: false, schema: { type: boolean } }
       responses:
         "200": { description: Agent definitions }
     post:
       tags: [agents]
-      summary: "Define an agent (owners and admins). Body: name, description, runtime, instructions, preset (observe|supervised|trusted), tool_grants, max_risk, approval_policy, approver_roles, approval_ttl_minutes."
+      summary: "Define an agent (owners and admins). Body: name, description, runtime, instructions, preset (observe|supervised|trusted), tool_grants, max_risk, approval_policy, approver_roles, approval_ttl_minutes, skill_ids, avatar (emoji or short mark), visibility (workspace|private)."
       responses:
         "201": { description: Created (version 1) }
         "400": { description: "Invalid runtime, grants or policy" }

@@ -75,7 +75,7 @@ func (m *memRepo) List(ctx context.Context, orgID uuid.UUID, includeArchived boo
 	return out, nil
 }
 
-func (m *memRepo) AddVersion(ctx context.Context, orgID, id uuid.UUID, name, description string, v *Version) (*Definition, error) {
+func (m *memRepo) AddVersion(ctx context.Context, orgID, id uuid.UUID, name, description, avatar, visibility string, v *Version) (*Definition, error) {
 	m.mu.Lock()
 	d, ok := m.defs[id]
 	if !ok || d.OrgID != orgID || d.Status == StatusArchived {
@@ -83,7 +83,7 @@ func (m *memRepo) AddVersion(ctx context.Context, orgID, id uuid.UUID, name, des
 		return nil, ErrNotFound
 	}
 	d.CurrentVersion++
-	d.Name, d.Description = name, description
+	d.Name, d.Description, d.Avatar, d.Visibility = name, description, avatar, visibility
 	v.Version = d.CurrentVersion
 	m.vers[id] = append(m.vers[id], v)
 	m.mu.Unlock()

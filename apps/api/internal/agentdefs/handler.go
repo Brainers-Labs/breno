@@ -63,7 +63,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	defs, err := h.svc.List(r.Context(), c.org, r.URL.Query().Get("include_archived") == "true")
+	defs, err := h.svc.ListVisible(r.Context(), c.org, c.user, c.role, r.URL.Query().Get("include_archived") == "true")
 	if err != nil {
 		writeErr(w, err)
 		return

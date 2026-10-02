@@ -176,6 +176,9 @@ func (s *Service) Create(ctx context.Context, orgID, userID uuid.UUID, role stri
 		ID: uuid.New(), OrgID: orgID, Name: name, Description: strings.TrimSpace(spec.Description),
 		Runtime: spec.Runtime, OwnerID: &owner, Status: StatusActive, CurrentVersion: 1, CreatedAt: now, UpdatedAt: now,
 	}
+	if d.Avatar, d.Visibility, err = presentation(spec, "", VisibilityWorkspace); err != nil {
+		return nil, err
+	}
 	v.ID, v.DefinitionID, v.OrgID, v.Version, v.CreatedBy, v.CreatedAt = uuid.New(), d.ID, orgID, 1, &owner, now
 	if err := s.repo.Create(ctx, d, v); err != nil {
 		return nil, err
@@ -223,7 +226,11 @@ func (s *Service) Update(ctx context.Context, orgID, userID uuid.UUID, role stri
 	}
 	editor := userID
 	v.ID, v.DefinitionID, v.OrgID, v.CreatedBy, v.CreatedAt = uuid.New(), id, orgID, &editor, s.now()
-	d, err := s.repo.AddVersion(ctx, orgID, id, name, description, v)
+	avatar, visibility, err := presentation(spec, cur.Avatar, cur.Visibility)
+	if err != nil {
+		return nil, err
+	}
+	d, err := s.repo.AddVersion(ctx, orgID, id, name, description, avatar, visibility, v)
 	if err != nil {
 		return nil, err
 	}
@@ -275,6 +282,9 @@ func (s *Service) Launch(ctx context.Context, orgID, userID uuid.UUID, role stri
 	d, err := s.repo.Get(ctx, orgID, id)
 	if err != nil {
 		return nil, err
+	}
+	if !d.CanSee(userID, role) {
+		return nil, ErrNotFound
 	}
 	if d.Status != StatusActive {
 		return nil, ErrNotActive
