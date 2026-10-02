@@ -52,7 +52,7 @@ func (e *WorkflowEngine) openStepApproval(ctx context.Context, run *domain.Workf
 	}
 	roles := []string{}
 	for _, r := range cfg.ApproverRoles {
-		if r == actionpolicy.RoleOwner || r == actionpolicy.RoleAdmin || r == actionpolicy.RoleMember {
+		if r == actionpolicy.RoleOwner || r == actionpolicy.RoleSuperAdmin || r == actionpolicy.RoleAdmin || r == actionpolicy.RoleMember {
 			roles = append(roles, r)
 		}
 	}

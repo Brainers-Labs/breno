@@ -25,7 +25,7 @@ type Actor struct {
 }
 
 func (a Actor) canReview() bool {
-	return a.Role == actionpolicy.RoleOwner || a.Role == actionpolicy.RoleAdmin
+	return actionpolicy.IsManager(a.Role)
 }
 
 // Service manages skills.

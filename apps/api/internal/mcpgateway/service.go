@@ -82,7 +82,7 @@ type Actor struct {
 }
 
 func (a Actor) canManage() bool {
-	return a.Role == actionpolicy.RoleOwner || a.Role == actionpolicy.RoleAdmin
+	return actionpolicy.IsManager(a.Role)
 }
 
 // Service manages a workspace's MCP servers and runs their enabled tools.

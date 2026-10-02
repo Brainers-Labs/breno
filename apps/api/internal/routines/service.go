@@ -107,7 +107,7 @@ type Actor struct {
 }
 
 func (a Actor) isAdmin() bool {
-	return a.Role == actionpolicy.RoleOwner || a.Role == actionpolicy.RoleAdmin
+	return actionpolicy.IsManager(a.Role)
 }
 
 func (a Actor) canChange(r *Routine) bool { return a.isAdmin() || r.OwnerID == a.UserID }

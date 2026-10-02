@@ -193,6 +193,10 @@ func (h *AdminHandler) UpdateUserRole(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if err := h.userSvc.CheckRoleChange(r.Context(), reqCtx.Identity.OrganizationID, reqCtx.Identity.UserID, targetID, req.Role); err != nil && !reqCtx.Identity.IsSuperAdmin {
+		writeMembershipError(w, err)
+		return
+	}
 	err = h.userSvc.UpdateRole(r.Context(), targetID, reqCtx.Identity.OrganizationID, req.Role)
 	if err != nil {
 		writeMembershipError(w, err)
@@ -218,6 +222,10 @@ func (h *AdminHandler) DeleteUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if err := h.userSvc.CheckRoleChange(r.Context(), reqCtx.Identity.OrganizationID, reqCtx.Identity.UserID, targetID, ""); err != nil && !reqCtx.Identity.IsSuperAdmin {
+		writeMembershipError(w, err)
+		return
+	}
 	err = h.userSvc.DeleteUser(r.Context(), targetID, reqCtx.Identity.OrganizationID, reqCtx.Identity.UserID)
 	if err != nil {
 		writeMembershipError(w, err)
@@ -258,6 +266,8 @@ func writeMembershipError(w http.ResponseWriter, err error) {
 		response.Error(w, http.StatusConflict, "OWNER_IMMUTABLE", err.Error(), nil)
 	case errors.Is(err, platform.ErrOwnerOnly):
 		response.Error(w, http.StatusForbidden, "OWNER_ONLY", err.Error(), nil)
+	case errors.Is(err, platform.ErrRoleRank):
+		response.Error(w, http.StatusForbidden, "ROLE_RANK", err.Error(), nil)
 	case errors.Is(err, platform.ErrNotAMember):
 		response.Error(w, http.StatusNotFound, "NOT_A_MEMBER", "that person isn't a member of this workspace", nil)
 	default:

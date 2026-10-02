@@ -53,11 +53,29 @@ const (
 
 // Workspace roles (ADR-011).
 const (
-	RoleOwner  = "owner"
-	RoleAdmin  = "admin"
-	RoleMember = "member"
-	RoleViewer = "viewer"
+	RoleOwner = "owner"
+	// RoleSuperAdmin is everything except billing and ownership: appointed
+	// (and removed) by the owner only; may promote members to admin.
+	RoleSuperAdmin = "super_admin"
+	RoleAdmin      = "admin"
+	RoleMember     = "member"
+	RoleViewer     = "viewer"
 )
+
+// IsManager reports whether a workspace role runs the workspace (agents,
+// connected apps, workflows, team roles): owner, super admin or admin.
+func IsManager(role string) bool {
+	return role == RoleOwner || role == RoleSuperAdmin || role == RoleAdmin
+}
+
+// HasRole reports whether role is in roles. A super admin holds every
+// authority an admin does, so a list naming admin also admits super admins.
+func HasRole(roles []string, role string) bool {
+	if slices.Contains(roles, role) {
+		return true
+	}
+	return role == RoleSuperAdmin && slices.Contains(roles, RoleAdmin)
+}
 
 // DefaultTTL is how long an approval stays open unless a policy says otherwise.
 const DefaultTTL = 24 * time.Hour
@@ -138,7 +156,7 @@ func (p AgentPolicy) Validate() error {
 		}
 	}
 	for _, role := range p.ApproverRoles {
-		if role != RoleOwner && role != RoleAdmin && role != RoleMember {
+		if role != RoleOwner && role != RoleSuperAdmin && role != RoleAdmin && role != RoleMember {
 			return ErrInvalidRole
 		}
 	}
@@ -195,7 +213,7 @@ func Decide(in Input) Decision {
 		return deny(r, "the step has no registered risk level")
 	}
 	switch in.Requester.Role {
-	case RoleOwner, RoleAdmin, RoleMember:
+	case RoleOwner, RoleSuperAdmin, RoleAdmin, RoleMember:
 	case RoleViewer:
 		return deny(r, "viewers can't start actions in this workspace")
 	default:
@@ -283,5 +301,5 @@ func MayDecide(p Pending, userID, role string) bool {
 	if isRequester && p.RequesterMayApprove {
 		return true
 	}
-	return slices.Contains(p.ApproverRoles, role)
+	return HasRole(p.ApproverRoles, role)
 }

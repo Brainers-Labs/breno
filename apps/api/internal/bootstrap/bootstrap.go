@@ -86,6 +86,10 @@ import (
 	mcpgatewayPkg "company-brain/api/internal/mcpgateway"
 	pushPkg "company-brain/api/internal/push"
 	routinesPkg "company-brain/api/internal/routines"
+	workspacesecurityPkg "company-brain/api/internal/workspacesecurity"
+	artifactsPkg "company-brain/api/internal/artifacts"
+	brandsPkg "company-brain/api/internal/brands"
+	businessbrainPkg "company-brain/api/internal/businessbrain"
 	skillsPkg "company-brain/api/internal/skills"
 	commitmentPkg "company-brain/api/internal/intelligence/memory/commitment"
 	dochttp "company-brain/api/internal/interfaces/http"
@@ -799,7 +803,8 @@ func Run() {
 	// "Custom" follows a definition's instructions and may propose actions,
 	// which actionpolicy then decides one by one.
 	agentDefsSvc := agentDefsPkg.NewService(agentDefsPkg.NewPGRepository(container.PG.Pool), agentDefsPkg.NewPGAudit(container.PG.Pool), log)
-	agentRegistry.Register(agentAgents.NewCustomAgent(agentModelResolver, agentDefsSvc, agentTools.NewMemoryRecall(contextOrchestrator), knowledgeTool, graphTool))
+	customAgent := agentAgents.NewCustomAgent(agentModelResolver, agentDefsSvc, agentTools.NewMemoryRecall(contextOrchestrator), knowledgeTool, graphTool)
+	agentRegistry.Register(customAgent)
 	// P5.1: the flagship digest workflow's named roles — real agents, real
 	// data (Researcher reads the live knowledge base; Writer/Critic use the
 	// LLM; Publisher feeds the digest back into the ingestion pipeline;
@@ -1047,6 +1052,33 @@ func Run() {
 	routinesHandler := routinesPkg.NewHandler(routinesSvc)
 	go routinesSvc.RunScheduler(workerCtx, listWorkspaces, leaderElector, cluster.KeyRoutines, 30*time.Second)
 
+	// Settings → Security (087): retention + legal hold, two-factor sign-in,
+	// sessions, workspace deletion. The sweep applies retention and purges
+	// workspaces past their restore window.
+	securitySvc := workspacesecurityPkg.NewService(container.PG.Pool, credCipher, log)
+	authSvc.SetMFA(securitySvc)
+	securityHandler := workspacesecurityPkg.NewHandler(securitySvc)
+
+	// Artifacts (087): pages agents publish through the governed
+	// "breno:artifact_publish" tool; private until shared.
+	artifactsSvc := artifactsPkg.NewService(container.PG.Pool)
+	artifactsHandler := artifactsPkg.NewHandler(artifactsSvc)
+	actionsSvc.RegisterExecutor(artifactsPkg.ConnectorKey, artifactsPkg.NewExecutor(artifactsSvc, workspaceSvc))
+
+	// Brand profiles (087): extracted from a website or set by hand; the
+	// default profile is context for every governed agent run.
+	brandExtractor := brandsPkg.NewExtractor(agentModelResolver)
+	brandExtractor.SetBilling(billingSvc)
+	brandsSvc := brandsPkg.NewService(container.PG.Pool, brandExtractor)
+	brandsHandler := brandsPkg.NewHandler(brandsSvc)
+	customAgent.AddConsultant(brandsSvc)
+
+	// Business brains (087): OpenAI-compatible experts selected agents consult.
+	brainsSvc := businessbrainPkg.NewService(container.PG.Pool, credCipher, log)
+	brainsHandler := businessbrainPkg.NewHandler(brainsSvc)
+	customAgent.AddConsultant(brainsSvc)
+	go securitySvc.Run(workerCtx, leaderElector, cluster.KeySecuritySweep, 6*time.Hour)
+
 	if modelProvider != nil {
 		actionsSvc.SetDraftService(actionsPkg.NewDraftService(&actionsModelProviderAdapter{provider: modelProvider}))
 	}
@@ -1155,6 +1187,7 @@ func Run() {
 			r.Use(rateLimiter.LimitAuth(30, time.Minute))
 			r.Get("/quiz/shared/{token}", quizHandler.GetSharedQuiz)
 			r.Get("/documents/shared/{token}", documentHandler.GetSharedDocument)
+			r.Get("/artifacts/shared/{token}", artifactsHandler.Shared)
 		})
 
 		// Auth endpoints — IP-limited pre-auth to block credential brute force
@@ -1162,6 +1195,7 @@ func Run() {
 			r.Group(func(r chi.Router) {
 				r.Use(rateLimiter.LimitAuth(10, time.Minute))
 				r.Post("/login", authHandler.Login)
+				r.Post("/mfa/verify", authHandler.VerifyMFA)
 				r.Post("/register", authHandler.Register)
 				r.Post("/forgot-password", authHandler.ForgotPassword)
 				r.Post("/reset-password", authHandler.ResetPassword)
@@ -1279,6 +1313,16 @@ func Run() {
 			r.Route("/devices", func(r chi.Router) {
 				pushHandler.RegisterRoutes(r)
 			})
+		})
+
+		// Workspace surfaces (087): security settings, …
+		r.Group(func(r chi.Router) {
+			r.Use(authMiddleware.Authenticate)
+			r.Use(auditMw.For("security"))
+			r.Route("/security", securityHandler.RegisterRoutes)
+			r.Route("/artifacts", artifactsHandler.RegisterRoutes)
+			r.Route("/brands", brandsHandler.RegisterRoutes)
+			r.Route("/business-brains", brainsHandler.RegisterRoutes)
 		})
 
 		// Coin wallet (ADR-014, Phase 7 billing).

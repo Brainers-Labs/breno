@@ -16,6 +16,10 @@ security:
 tags:
   - name: health
   - name: auth
+  - name: security
+  - name: artifacts
+  - name: brands
+  - name: business-brains
   - name: organizations
   - name: invitations
   - name: knowledge
@@ -1600,6 +1604,232 @@ paths:
       summary: Export the org's audit trail (SOC 2 evidence)
       responses:
         "200": { description: Audit logs }
+  /auth/mfa/verify:
+    post:
+      tags: [auth]
+      security: []
+      summary: "Finish a two-factor password sign-in: {mfa_token (from /auth/login's mfa_required answer), code (authenticator code or one-time recovery code)}. Five tries, five minutes"
+      responses:
+        "200": { description: The session (same shape as /auth/login) }
+        "401": { description: "MFA_CODE_INVALID or MFA_CHALLENGE_EXPIRED" }
+  /security/settings:
+    get:
+      tags: [security]
+      summary: "The workspace's security posture as the caller sees it: retention_days (0 = keep forever), legal_hold, require_mfa, deletion_scheduled_for, my_mfa_enabled, can_manage, is_owner"
+      responses:
+        "200": { description: Security settings }
+  /security/retention:
+    put:
+      tags: [security]
+      summary: "Set {retention_days: 0|30|90|180|365|730, legal_hold}. Chats, agent runs and routine runs older than the window are deleted daily unless a legal hold is on. Owners, super admins and admins"
+      responses:
+        "200": { description: Security settings }
+        "403": { description: Not a workspace manager }
+  /security/mfa-requirement:
+    put:
+      tags: [security]
+      summary: "Require two-factor sign-in for every member {require_mfa}. Owner or super admin, who must have it on themselves. Members without it get 403 MFA_REQUIRED until they enroll"
+      responses:
+        "200": { description: Security settings }
+  /security/sessions:
+    get:
+      tags: [security]
+      summary: "The caller's live sessions (browser, OS, IP, last activity; current marks this one)"
+      responses:
+        "200": { description: Sessions }
+  /security/sessions/{id}/revoke:
+    post:
+      tags: [security]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Sign one of the caller's sessions out; its token stops working on the next request"
+      responses:
+        "200": { description: Revoked }
+        "404": { description: Not the caller's live session }
+  /security/mfa:
+    get:
+      tags: [security]
+      summary: "The caller's two-factor state: enabled, enabled_at, recovery_codes_left, pending"
+      responses:
+        "200": { description: MFA status }
+  /security/mfa/setup:
+    post:
+      tags: [security]
+      summary: "Start TOTP enrollment: returns {secret, otpauth_url} for an authenticator app; pending until confirmed"
+      responses:
+        "200": { description: Enrollment secret }
+        "503": { description: Server has no CREDENTIAL_ENCRYPTION_KEY }
+  /security/mfa/enable:
+    post:
+      tags: [security]
+      summary: "Confirm enrollment with {code}; returns eight one-time recovery codes (shown once)"
+      responses:
+        "200": { description: "{enabled, recovery_codes}" }
+        "400": { description: Code didn't match }
+  /security/mfa/disable:
+    post:
+      tags: [security]
+      summary: "Turn two-factor off with {code} (authenticator or recovery code)"
+      responses:
+        "200": { description: Disabled }
+  /security/workspace/delete:
+    post:
+      tags: [security]
+      summary: "Owner only. {confirm: the exact workspace name}. Access stops immediately; the workspace is erased after seven days unless restored"
+      responses:
+        "200": { description: Security settings with deletion_scheduled_for }
+        "400": { description: Name didn't match }
+        "403": { description: Not the owner }
+  /security/workspace/restore:
+    post:
+      tags: [security]
+      summary: Owner only. Cancel a scheduled deletion
+      responses:
+        "200": { description: Security settings }
+  /artifacts:
+    get:
+      tags: [artifacts]
+      parameters:
+        - { name: kind, in: query, schema: { type: string, enum: [page, report, dashboard] } }
+        - { name: q, in: query, schema: { type: string } }
+      summary: "Pages, reports and dashboards published in the workspace (agents via breno:artifact_publish, or people), newest first, without their documents"
+      responses:
+        "200": { description: Artifacts }
+    post:
+      tags: [artifacts]
+      summary: "Save an artifact {title, kind, description, html (a complete document, ≤ 2 MiB)}. Private to the workspace"
+      responses:
+        "201": { description: The artifact }
+  /artifacts/{id}:
+    get:
+      tags: [artifacts]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: One artifact with its content_html
+      responses:
+        "200": { description: The artifact }
+    put:
+      tags: [artifacts]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Edit title, kind, description or the document (its creator or a workspace manager)
+      responses:
+        "200": { description: The artifact }
+    delete:
+      tags: [artifacts]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Delete an artifact and its share link
+      responses:
+        "200": { description: Deleted }
+  /artifacts/{id}/share:
+    post:
+      tags: [artifacts]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Share: mints an unguessable read-only link (share_token)"
+      responses:
+        "200": { description: The artifact with share_token }
+    delete:
+      tags: [artifacts]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Stop sharing; the link stops working at once
+      responses:
+        "200": { description: The artifact }
+  /artifacts/shared/{token}:
+    get:
+      tags: [artifacts]
+      security: []
+      parameters: [{ name: token, in: path, required: true, schema: { type: string } }]
+      summary: "Public read of a shared artifact (title, kind, description, content_html, workspace). Rendered by the web app in a sandboxed frame"
+      responses:
+        "200": { description: The shared artifact }
+        "404": { description: Not shared or doesn't exist }
+  /brands:
+    get:
+      tags: [brands]
+      summary: "The workspace's brand profiles, default first. The default profile is given to every governed agent run"
+      responses:
+        "200": { description: Brand profiles }
+    post:
+      tags: [brands]
+      summary: "Set up a brand profile by hand {name, website_url, logo_url, colors (#RRGGBB), fonts, tagline, business, audience, voice, offerings, pricing, dos, donts}. The first profile becomes the default"
+      responses:
+        "201": { description: The profile }
+  /brands/extract:
+    post:
+      tags: [brands]
+      summary: "Create a profile from a website {url}: logo, colors and fonts read from the page and its stylesheets; business, audience, voice, offerings and pricing summarized by the workspace's model from the site's own text (3 credits)"
+      responses:
+        "201": { description: The profile }
+        "402": { description: Out of credits }
+        "502": { description: Website unreachable }
+  /brands/{id}:
+    get:
+      tags: [brands]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: One brand profile
+      responses:
+        "200": { description: The profile }
+    put:
+      tags: [brands]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Edit a brand profile (its creator or a workspace manager)
+      responses:
+        "200": { description: The profile }
+    delete:
+      tags: [brands]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Delete a brand profile
+      responses:
+        "200": { description: Deleted }
+  /brands/{id}/default:
+    post:
+      tags: [brands]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Make this the profile agents use (managers)
+      responses:
+        "200": { description: The profile }
+  /business-brains:
+    get:
+      tags: [business-brains]
+      summary: "Business brains: OpenAI-compatible experts selected agents consult during runs (keys never returned)"
+      responses:
+        "200": { description: Business brains }
+    post:
+      tags: [business-brains]
+      summary: "Connect {name, base_url (https, OpenAI-compatible), model_id, api_key, agent_ids}. Tested with a chat completion before it's saved. Managers only"
+      responses:
+        "201": { description: The connection }
+        "400": { description: Invalid input or the test failed }
+  /business-brains/models:
+    post:
+      tags: [business-brains]
+      summary: "Discover an endpoint's models {base_url, api_key} via GET /models"
+      responses:
+        "200": { description: Model IDs }
+  /business-brains/{id}:
+    put:
+      tags: [business-brains]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Edit and re-test. A new base_url needs the api_key again"
+      responses:
+        "200": { description: The connection }
+    delete:
+      tags: [business-brains]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Disconnect
+      responses:
+        "200": { description: Deleted }
+  /business-brains/{id}/agents:
+    put:
+      tags: [business-brains]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Choose which agents may consult it {agent_ids}"
+      responses:
+        "200": { description: The connection }
+  /business-brains/{id}/test:
+    post:
+      tags: [business-brains]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Run the connection test again and record the result
+      responses:
+        "200": { description: The connection with status }
 
 components:
   securitySchemes:

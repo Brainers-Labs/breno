@@ -32,7 +32,7 @@ func isOrgAdmin(r *http.Request) bool {
 	}
 	for _, role := range reqCtx.Identity.Roles {
 		switch strings.ToLower(role.Name) {
-		case "admin", "super admin", "org admin", "owner":
+		case "admin", "super admin", "super_admin", "org admin", "owner":
 			return true
 		}
 	}

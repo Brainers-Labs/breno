@@ -10,6 +10,7 @@ package push
 import (
 	"context"
 	"log/slog"
+	"slices"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -184,6 +185,10 @@ func (s *Service) NotifyRequested(ctx context.Context, orgID uuid.UUID, roles []
 func (s *Service) approversInRoles(ctx context.Context, orgID uuid.UUID, roles []string) ([]uuid.UUID, error) {
 	if len(roles) == 0 {
 		return nil, nil
+	}
+	// A super admin holds every authority an admin does.
+	if slices.Contains(roles, "admin") && !slices.Contains(roles, "super_admin") {
+		roles = append(slices.Clone(roles), "super_admin")
 	}
 	rows, err := s.pool.Query(ctx, `
 		SELECT user_id FROM organization_members

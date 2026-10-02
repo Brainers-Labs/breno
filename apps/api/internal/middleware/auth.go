@@ -57,7 +57,7 @@ const (
 // pre-075 spellings that slipped through — never escalate.
 func roleIDForMembership(role string) uuid.UUID {
 	switch strings.ToLower(strings.TrimSpace(role)) {
-	case RoleOwner, RoleAdmin, "organization owner":
+	case RoleOwner, "super_admin", RoleAdmin, "organization owner":
 		return orgOwnerRoleID
 	default:
 		return standardUserRoleID
@@ -69,6 +69,57 @@ type membership struct {
 	status             string
 	role               string // "" when not a member
 	platformSuperAdmin bool
+	// sessionRevoked: the session behind the token was revoked (signed out
+	// from Settings → Security); takes effect on the next request.
+	sessionRevoked bool
+	// requireMFA: the workspace requires two-factor sign-in; userMFA: the
+	// caller has it set up.
+	requireMFA, userMFA bool
+	// deletionScheduled: the workspace is scheduled for deletion — access
+	// stops right away except for the owner restoring it.
+	deletionScheduled bool
+}
+
+// lookupSessionState adds session, MFA and deletion state for the request's
+// token. Kept separate from lookupMembership so permission resolution keeps
+// its single cheap query.
+func (m *AuthMiddleware) lookupSessionState(ctx context.Context, mb *membership, userID, orgID, sessionID uuid.UUID) error {
+	return m.pgClient.Pool.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM sessions WHERE id = $3 AND revoked_at IS NOT NULL),
+		       COALESCE((SELECT require_mfa FROM organizations WHERE id = $2), FALSE),
+		       COALESCE((SELECT mfa_enabled_at IS NOT NULL FROM users WHERE id = $1), FALSE),
+		       COALESCE((SELECT deletion_scheduled_for IS NOT NULL FROM organizations WHERE id = $2), FALSE)`,
+		userID, orgID, sessionID).Scan(&mb.sessionRevoked, &mb.requireMFA, &mb.userMFA, &mb.deletionScheduled)
+}
+
+// mfaSetupAllowlist is what a member of an MFA-required workspace may still
+// call before enrolling: their session, profile and the enrollment itself.
+var mfaSetupAllowlist = []string{
+	"/api/v1/auth/",
+	"/api/v1/me",
+	"/api/v1/security/mfa",
+	"/api/v1/organizations",
+	"/api/v1/workspaces",
+}
+
+// deletionAllowlist is what still works in a workspace scheduled for
+// deletion: signing out, switching away, and (for the owner) restoring it.
+var deletionAllowlist = []string{
+	"/api/v1/auth/",
+	"/api/v1/me",
+	"/api/v1/organizations",
+	"/api/v1/workspaces",
+	"/api/v1/security/workspace",
+}
+
+func pathAllowed(path string, list []string) bool {
+	for _, p := range list {
+		base := strings.TrimSuffix(p, "/")
+		if path == base || strings.HasPrefix(path, base+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 // lookupMembership reads the caller's account status, their role in orgID and
@@ -246,6 +297,24 @@ func (m *AuthMiddleware) Authenticate(next http.Handler) http.Handler {
 					// belongs to: removal takes effect on the next request.
 					if mb.role == "" && !superAdmin {
 						response.Error(w, http.StatusUnauthorized, "NOT_A_MEMBER", "You are no longer a member of this workspace", nil)
+						return
+					}
+					if claims.SessionID != uuid.Nil {
+						if err := m.lookupSessionState(r.Context(), &mb, claims.UserID, claims.OrganizationID, claims.SessionID); err != nil {
+							response.Error(w, http.StatusServiceUnavailable, "AUTH_UNAVAILABLE", "Couldn't verify your session", nil)
+							return
+						}
+					}
+					if mb.sessionRevoked {
+						response.Error(w, http.StatusUnauthorized, "SESSION_REVOKED", "This session was signed out", nil)
+						return
+					}
+					if mb.deletionScheduled && !pathAllowed(r.URL.Path, deletionAllowlist) {
+						response.Error(w, http.StatusForbidden, "WORKSPACE_DELETION_SCHEDULED", "This workspace is scheduled for deletion", nil)
+						return
+					}
+					if mb.requireMFA && !mb.userMFA && !superAdmin && !pathAllowed(r.URL.Path, mfaSetupAllowlist) {
+						response.Error(w, http.StatusForbidden, "MFA_REQUIRED", "This workspace requires two-factor authentication — set it up to continue", nil)
 						return
 					}
 					if mb.role == RoleViewer && !isReadMethod(r.Method) && !viewerMayWrite(r.URL.Path) {

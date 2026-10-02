@@ -187,7 +187,7 @@ func NewService(n Nango, store Store, audit Auditor) *Service {
 func (s *Service) Configured() bool { return s != nil && s.nango != nil }
 
 func canManage(role string) bool {
-	return role == actionpolicy.RoleOwner || role == actionpolicy.RoleAdmin
+	return actionpolicy.IsManager(role)
 }
 
 // CatalogItem is one integration with this workspace's connections to it.

@@ -25,6 +25,33 @@ type LoginRequest struct {
 	Password string `json:"password"`
 }
 
+// VerifyMFA finishes a two-factor password sign-in.
+func (h *AuthHandler) VerifyMFA(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		MFAToken string `json:"mfa_token"`
+		Code     string `json:"code"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil || req.MFAToken == "" || req.Code == "" {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "mfa_token and code are required", nil)
+		return
+	}
+	result, err := h.authSvc.VerifyMFA(r.Context(), req.MFAToken, req.Code)
+	if err != nil {
+		switch {
+		case errors.Is(err, platform.ErrMFACode):
+			response.Error(w, http.StatusUnauthorized, "MFA_CODE_INVALID", err.Error(), nil)
+		case errors.Is(err, platform.ErrMFAChallenge):
+			response.Error(w, http.StatusUnauthorized, "MFA_CHALLENGE_EXPIRED", err.Error(), nil)
+		case errors.Is(err, platform.ErrMFAUnavailable):
+			response.Error(w, http.StatusServiceUnavailable, "MFA_UNAVAILABLE", err.Error(), nil)
+		default:
+			response.Error(w, http.StatusInternalServerError, "INTERNAL", "couldn't finish signing in", nil)
+		}
+		return
+	}
+	response.JSON(w, http.StatusOK, result, nil)
+}
+
 func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	var req LoginRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {

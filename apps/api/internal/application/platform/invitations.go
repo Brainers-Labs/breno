@@ -93,7 +93,7 @@ func (s *InvitationService) CreateInvitation(ctx context.Context, orgID, invited
 	if role == "" {
 		role = RoleMember
 	}
-	if !AssignableRole(role) {
+	if !InvitableRole(role) {
 		return nil, ErrInvalidRole
 	}
 	var emailPtr *string

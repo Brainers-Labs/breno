@@ -28,6 +28,7 @@ type AuthService struct {
 	verificationSender VerificationSender
 	welcomeSender      WelcomeSender
 	billing            Billing
+	mfa                MFAVerifier
 	log                *slog.Logger
 }
 
@@ -376,6 +377,10 @@ type LoginResult struct {
 	// immediately for Google/GitHub-provisioned accounts (the IdP already
 	// verified the address).
 	EmailVerified bool `json:"email_verified"`
+	// MFARequired: the password was right but the account uses two-factor
+	// sign-in — no session yet; finish with VerifyMFA(MFAToken, code).
+	MFARequired bool   `json:"mfa_required,omitempty"`
+	MFAToken    string `json:"mfa_token,omitempty"`
 }
 
 // ErrEmailTaken is returned by Register when the email already exists.
@@ -489,6 +494,16 @@ func (s *AuthService) Login(ctx context.Context, email, password, device, browse
 	if !s.hasher.CheckPasswordHash(password, passwordHash) {
 		s.logAuthEvent(ctx, userID, email, "Login Failure (Password)", ip, device)
 		return nil, errors.New("invalid credentials")
+	}
+
+	// Two-factor accounts stop here: a short-lived challenge stands in for
+	// the session until VerifyMFA checks the code.
+	var mfaOn bool
+	if err := s.pg.Pool.QueryRow(ctx, `SELECT mfa_enabled_at IS NOT NULL FROM users WHERE id = $1`, userID).Scan(&mfaOn); err != nil {
+		return nil, err
+	}
+	if mfaOn {
+		return s.startMFAChallenge(ctx, userID, orgID, role, device, browser, os, ip, country)
 	}
 
 	// Issued through the shared path rather than a second copy of it: the
@@ -865,7 +880,7 @@ func (s *UserService) InviteUser(ctx context.Context, email, name, role string, 
 	if role == "" {
 		role = RoleMember
 	}
-	if !AssignableRole(role) {
+	if !InvitableRole(role) {
 		return nil, ErrInvalidRole
 	}
 	tx, err := s.pg.Pool.Begin(ctx)

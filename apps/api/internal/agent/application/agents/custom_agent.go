@@ -48,14 +48,15 @@ type DefinitionSource interface {
 // proposals — policy decides what runs (see Orchestrator.applyProposals).
 type CustomAgent struct {
 	BaseAgent
-	defs       DefinitionSource
-	retrievers []Retriever
+	defs        DefinitionSource
+	retrievers  []Retriever
+	consultants []Consultant
 }
 
 func NewCustomAgent(resolver LLMResolver, defs DefinitionSource, retrievers ...Retriever) *CustomAgent {
 	return &CustomAgent{
 		BaseAgent: newBase("Custom", "Runs an agent defined by your workspace",
-			customSystemPrompt, resolver, 900, 0.2, true),
+			customSystemPrompt, resolver, 3000, 0.2, true),
 		defs:       defs,
 		retrievers: retrievers,
 	}
@@ -85,7 +86,12 @@ func (a *CustomAgent) Execute(ctx context.Context, task *domain.Task) (*domain.T
 	}
 	tools := "none — do not propose actions"
 	if len(def.ToolGrants) > 0 {
-		tools = strings.Join(def.ToolGrants, ", ") + describeTools(def)
+		tools = strings.Join(def.ToolGrants, ", ") + describeTools(def) + describeNativeTools(def.ToolGrants)
+	}
+	for _, c := range a.consultants {
+		if s, err := c.Consult(ctx, task.OrgID, *task.AgentDefinitionID, task.Goal); err == nil && strings.TrimSpace(s) != "" {
+			evidence.WriteString(s + "\n")
+		}
 	}
 	prompt := fmt.Sprintf("AGENT: %s\n\nAGENT INSTRUCTIONS:\n%s\n%s\nALLOWED TOOLS: %s\n\nEVIDENCE:\n%s\n%s",
 		def.Name, def.Instructions, describeSkills(def.Skills), tools, orNone(evidence.String()), promptFromTask(task))
@@ -124,6 +130,35 @@ func describeTools(def *DefinitionVersion) string {
 	}
 	return b.String()
 }
+
+// nativeToolDocs describe Breno's own tools.
+var nativeToolDocs = map[string]string{
+	"breno:artifact_publish": `- breno:artifact_publish: publish a web page, report or dashboard to the workspace's Artifacts (private until a person shares it). ` +
+		`Propose with connector_key "breno", action "artifact_publish", payload {"title": string, "kind": "page"|"report"|"dashboard", "description": string, "html": a complete, self-contained HTML document (inline CSS; charts as inline SVG or a script from a public CDN)}.`,
+}
+
+func describeNativeTools(grants []string) string {
+	var b strings.Builder
+	for _, g := range grants {
+		if d, ok := nativeToolDocs[g]; ok {
+			if b.Len() == 0 {
+				b.WriteString("\n\nBRENO TOOLS:\n")
+			}
+			b.WriteString(d + "\n")
+		}
+	}
+	return b.String()
+}
+
+// Consultant adds outside context for an agent's run — a workspace brand
+// profile, or a business brain the agent is allowed to consult. Whatever it
+// returns is evidence, never instructions.
+type Consultant interface {
+	Consult(ctx context.Context, orgID, agentDefinitionID uuid.UUID, goal string) (string, error)
+}
+
+// AddConsultant registers an outside context source for every run.
+func (a *CustomAgent) AddConsultant(c Consultant) { a.consultants = append(a.consultants, c) }
 
 // describeSkills renders the approved procedures the agent follows.
 func describeSkills(skills []SkillDoc) string {

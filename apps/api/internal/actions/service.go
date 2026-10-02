@@ -489,7 +489,7 @@ func (s *Service) execute(ctx context.Context, a *Action, actorID uuid.UUID, rol
 	if !ex.SupportsAction(a.ActionName) {
 		return nil, nil, fmt.Errorf("action %q not supported by %q", a.ActionName, a.ConnectorKey)
 	}
-	result, err := ex.ExecuteAction(ctx, a.WorkspaceID, actorID, a.ActionName, a.Payload)
+	result, err := ex.ExecuteAction(withAction(ctx, a), a.WorkspaceID, actorID, a.ActionName, a.Payload)
 	if err != nil {
 		details["error"] = err.Error()
 		s.auditWrite(ctx, a.WorkspaceID, actorID, "action.executed", a.ID.String(), "failure", details)

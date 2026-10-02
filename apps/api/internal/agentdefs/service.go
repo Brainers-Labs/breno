@@ -148,7 +148,7 @@ func (s *Service) MCPTools(ctx context.Context, orgID uuid.UUID) ([]mcpgateway.E
 
 // canManage: giving an agent authority is an administrative act.
 func canManage(role string) bool {
-	return role == actionpolicy.RoleOwner || role == actionpolicy.RoleAdmin
+	return actionpolicy.IsManager(role)
 }
 
 // Create defines a new agent with its first version.

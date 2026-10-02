@@ -110,8 +110,9 @@ func (h *Handler) Checkout(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
 		return
 	}
-	if role != actionpolicy.RoleOwner && role != actionpolicy.RoleAdmin {
-		response.Error(w, http.StatusForbidden, "FORBIDDEN", "only a workspace owner or admin can buy coins", nil)
+	// Billing changes are always owner-only (the team permission matrix).
+	if role != actionpolicy.RoleOwner {
+		response.Error(w, http.StatusForbidden, "FORBIDDEN", "only the workspace owner can buy credits", nil)
 		return
 	}
 	var req checkoutRequest

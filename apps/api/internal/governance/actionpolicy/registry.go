@@ -9,6 +9,9 @@ import (
 // Breno can execute. An action missing here cannot run (Decide denies an
 // unregistered risk).
 var toolRisk = map[string]Risk{
+	// Breno-native: publishing an artifact keeps it private to the
+	// workspace (sharing it is a separate, human step) — low risk.
+	"breno:artifact_publish": RiskLow,
 	// Posting where the team works or filing a tracker issue creates
 	// non-sensitive records (medium).
 	"slack:slack_post":           RiskMedium,

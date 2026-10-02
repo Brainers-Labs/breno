@@ -18,6 +18,8 @@ const (
 	KeyConnectorSched int64 = 0x4252_4149_0002
 	KeyRoutines       int64 = 0x4252_4149_0003
 	KeyIntegrations   int64 = 0x4252_4149_0004
+	KeySecuritySweep  int64 = 0x4252_4149_0005
+	KeyAutoTopUp      int64 = 0x4252_4149_0006
 )
 
 // Leader coordinates single-runner background work across replicas.
