@@ -1,552 +1,288 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
+import { CalendarDays, ChevronLeft, ChevronRight, Clock, List, Pause, Play, Plus, Search, Trash2, Zap } from 'lucide-react';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
-import { AlertCircle, CalendarClock, CheckCircle2, ChevronDown, ChevronRight, Loader2, Pause, Pencil, Play, Plus, Trash2, X } from 'lucide-react';
-
-// Routines (ADR-018): a governed agent on a schedule. Each run launches the
-// agent as the routine's owner under the agent's approval policy, so
-// anything it proposes still waits in Approvals.
-
-type Kind = 'weekly' | 'cron';
+import {
+  Button, Card, EmptyCard, HelpButton, Modal, Notice, PageContainer, PageHeader, Pill, PillTabs, Select, SkeletonRows, inputClass,
+} from '@/components/page/primitives';
+import { HowItWorksModal, MockLine, MockPill, MockWindow, useHowItWorks } from '@/components/page/how-it-works';
+import { Markdown } from '@/components/page/markdown';
+import { CreateRoutineModal } from '@/components/routines/create-routine';
+import { cn } from '@/lib/utils';
 
 interface Run {
   id: string;
-  trigger: 'schedule' | 'manual';
+  routine_id: string;
+  trigger: string;
   scheduled_for: string;
-  status: 'queued' | 'running' | 'succeeded' | 'failed' | 'skipped';
+  status: string;
   summary: string;
-  action_outcomes: { tool: string; status: string; reason?: string }[];
   error?: string;
   finished_at?: string;
   created_at: string;
+  routine_name?: string;
+  agent_name?: string;
 }
-
 interface Routine {
   id: string;
-  owner_id: string;
   name: string;
-  agent_definition_id: string;
   agent_name: string;
   instructions: string;
-  schedule_kind: Kind;
   days: number[];
   times: string[];
-  cron: string;
   timezone: string;
-  destination: 'notify' | 'history';
   status: 'active' | 'paused';
   pause_reason?: string;
   next_run_at?: string;
   last_run?: Run;
+  run_once: boolean;
   can_change: boolean;
 }
-
-interface Agent {
-  id: string;
-  name: string;
+interface Occurrence {
+  routine_id: string;
+  routine_name: string;
+  at: string;
+  kind: 'run' | 'scheduled';
   status: string;
-}
-
-interface Envelope<T> {
-  success: boolean;
-  data?: T;
-  error?: { code?: string; message?: string };
 }
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-function describeSchedule(r: Pick<Routine, 'schedule_kind' | 'days' | 'times' | 'cron' | 'timezone'>): string {
-  if (r.schedule_kind === 'cron') return `cron ${r.cron} · ${r.timezone}`;
-  const days = r.days.length === 7 ? 'Every day' : r.days.length === 5 && [1, 2, 3, 4, 5].every((d) => r.days.includes(d)) ? 'Weekdays' : [...r.days].sort().map((d) => DAYS[d]).join(', ');
-  return `${days} at ${r.times.join(', ')} · ${r.timezone}`;
+function scheduleText(r: Routine) {
+  const d = [...r.days].sort();
+  const when = d.length === 7 ? 'Daily' : d.join() === '1,2,3,4,5' ? 'Weekdays' : d.map((x) => DAYS[x]).join(', ');
+  return `${r.run_once ? 'Once · ' : ''}${when} at ${r.times.join(', ')}`;
 }
 
-function when(iso?: string, tz?: string): string {
-  if (!iso) return '—';
-  return new Date(iso).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: tz });
-}
+const STATUS_LABEL: Record<string, string> = { succeeded: '✓ Succeeded', failed: '! Failed', skipped: '– Skipped', running: '… Running', queued: '… Queued' };
 
-const runStyles: Record<Run['status'], string> = {
-  queued: 'text-secondary',
-  running: 'text-secondary',
-  succeeded: 'text-primary',
-  failed: 'text-primary',
-  skipped: 'text-secondary',
-};
-
-function RunList({ routine }: { routine: Routine }) {
-  const [runs, setRuns] = useState<Run[] | null>(null);
-  useEffect(() => {
-    fetch(`/api/routines/${routine.id}/runs`)
-      .then((r) => r.json())
-      .then((j: Envelope<Run[]>) => setRuns(j.data || []))
-      .catch(() => setRuns([]));
-  }, [routine.id, routine.last_run?.id, routine.last_run?.status]);
-  if (!runs) return <Loader2 size={14} className="animate-spin text-action-primary" />;
-  if (runs.length === 0) return <p className="text-xs text-secondary">No runs yet.</p>;
-  return (
-    <ul className="space-y-2">
-      {runs.map((run) => {
-        const waiting = run.action_outcomes?.filter((o) => o.status === 'waiting_for_approval').length || 0;
-        return (
-          <li key={run.id} className="text-xs border-l-2 border-hairline pl-3">
-            <p>
-              <span className={`font-semibold capitalize ${runStyles[run.status]}`}>{run.status}</span>
-              <span className="text-secondary">
-                {' '}
-                · {run.trigger === 'manual' ? 'run now' : 'scheduled'} {when(run.scheduled_for, routine.timezone)}
-              </span>
-            </p>
-            {run.summary && <p className="mt-1 whitespace-pre-wrap text-secondary line-clamp-4">{run.summary}</p>}
-            {run.error && <p className="mt-1 text-secondary">{run.error}</p>}
-            {run.action_outcomes?.length > 0 && (
-              <p className="mt-1 text-secondary">
-                {run.action_outcomes.map((o) => `${o.tool}: ${o.status.replace(/_/g, ' ')}`).join(' · ')}
-                {waiting > 0 && (
-                  <>
-                    {' '}
-                    ·{' '}
-                    <Link href="/approvals" className="font-semibold text-action-primary">
-                      Review in Approvals
-                    </Link>
-                  </>
-                )}
-              </p>
-            )}
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
-interface FormState {
-  name: string;
-  agent_definition_id: string;
-  instructions: string;
-  schedule_kind: Kind;
-  days: number[];
-  times: string[];
-  cron: string;
-  timezone: string;
-  destination: 'notify' | 'history';
-}
-
-function browserTZ(): string {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-  } catch {
-    return 'UTC';
-  }
-}
-
-function timezones(current: string): string[] {
-  let all: string[] = [];
-  try {
-    all = (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.('timeZone') || [];
-  } catch {
-    all = [];
-  }
-  return Array.from(new Set(['UTC', current, ...all]));
-}
-
-function RoutineForm({
-  agents,
-  initial,
-  onSaved,
-  onCancel,
-}: {
-  agents: Agent[];
-  initial?: Routine;
-  onSaved: (msg: string, ok: boolean) => void;
-  onCancel: () => void;
-}) {
-  const [f, setF] = useState<FormState>(() =>
-    initial
-      ? {
-          name: initial.name,
-          agent_definition_id: initial.agent_definition_id,
-          instructions: initial.instructions,
-          schedule_kind: initial.schedule_kind,
-          days: initial.days,
-          times: initial.times.length ? initial.times : ['09:00'],
-          cron: initial.cron,
-          timezone: initial.timezone,
-          destination: initial.destination,
-        }
-      : {
-          name: '',
-          agent_definition_id: agents[0]?.id || '',
-          instructions: '',
-          schedule_kind: 'weekly',
-          days: [1],
-          times: ['09:00'],
-          cron: '0 9 * * 1-5',
-          timezone: browserTZ(),
-          destination: 'notify',
-        }
-  );
-  const [busy, setBusy] = useState(false);
-  const zones = useMemo(() => timezones(f.timezone), [f.timezone]);
-  const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setF((x) => ({ ...x, [k]: v }));
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    try {
-      const body = { ...f, paused: initial?.status === 'paused', times: f.schedule_kind === 'weekly' ? f.times : [], days: f.schedule_kind === 'weekly' ? f.days : [] };
-      const res = await fetch(initial ? `/api/routines/${initial.id}` : '/api/routines', {
-        method: initial ? 'PUT' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-      const json: Envelope<Routine> = await res.json();
-      if (!res.ok || !json.data) {
-        onSaved(json.error?.message || 'Could not save the routine.', false);
-        return;
-      }
-      onSaved(`${initial ? 'Saved' : 'Created'} ${json.data.name}. Next run ${when(json.data.next_run_at, json.data.timezone)}.`, true);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const input = 'px-3 py-2 text-sm rounded-xl border border-hairline bg-surface';
-
-  return (
-    <form onSubmit={submit} className="p-5 bg-surface border border-hairline rounded-2xl space-y-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-sm font-bold text-primary">{initial ? `Edit ${initial.name}` : 'New routine'}</h2>
-        <button type="button" onClick={onCancel} aria-label="Close" className="p-1 text-secondary">
-          <X size={16} />
-        </button>
-      </div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-1 text-xs text-secondary">
-          <label htmlFor="routine-name" className="block">Name</label>
-          <input id="routine-name" value={f.name} onChange={(e) => set('name', e.target.value)} required maxLength={80} placeholder="Monday decisions digest" className={`${input} w-full`} />
-        </div>
-        <div className="space-y-1 text-xs text-secondary">
-          <label htmlFor="routine-agent" className="block">Agent</label>
-          <select id="routine-agent" value={f.agent_definition_id} onChange={(e) => set('agent_definition_id', e.target.value)} required className={`${input} w-full`}>
-            {agents.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-      <div className="block space-y-1 text-xs text-secondary">
-          <label htmlFor="routine-instructions" className="block">Instructions for each run</label>
-        <textarea
-          id="routine-instructions"
-          value={f.instructions}
-          onChange={(e) => set('instructions', e.target.value)}
-          required
-          maxLength={3500}
-          rows={3}
-          placeholder="Summarize last week's decisions and what changed, and propose a Slack post to #leadership."
-          className={`${input} w-full`}
-        />
-      </div>
-
-      <fieldset className="space-y-3">
-        <legend className="text-xs text-secondary mb-1">Schedule</legend>
-        <div className="flex p-1 bg-surface-subtle rounded-xl border border-hairline w-fit" role="tablist">
-          {(['weekly', 'cron'] as Kind[]).map((k) => (
-            <button
-              key={k}
-              type="button"
-              role="tab"
-              aria-selected={f.schedule_kind === k}
-              onClick={() => set('schedule_kind', k)}
-              className={`px-3 py-1 rounded-lg text-xs font-semibold ${f.schedule_kind === k ? 'bg-surface text-primary shadow-sm' : 'text-secondary'}`}
-            >
-              {k === 'weekly' ? 'Days and times' : 'Cron'}
-            </button>
-          ))}
-        </div>
-        {f.schedule_kind === 'weekly' ? (
-          <div className="space-y-2">
-            <div className="flex gap-1 flex-wrap">
-              {DAYS.map((d, i) => {
-                const on = f.days.includes(i);
-                return (
-                  <button
-                    key={d}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() => set('days', on ? f.days.filter((x) => x !== i) : [...f.days, i])}
-                    className={`w-11 py-1.5 rounded-lg text-xs font-semibold border ${on ? 'bg-action-primary text-action-primary-text border-action-primary' : 'border-hairline text-secondary'}`}
-                  >
-                    {d}
-                  </button>
-                );
-              })}
-            </div>
-            <div className="flex gap-2 flex-wrap items-center">
-              {f.times.map((t, i) => (
-                <span key={i} className="flex items-center gap-1">
-                  <input
-                    type="time"
-                    value={t}
-                    aria-label={`Time ${i + 1}`}
-                    onChange={(e) => set('times', f.times.map((x, j) => (j === i ? e.target.value : x)))}
-                    className={input}
-                    required
-                  />
-                  {f.times.length > 1 && (
-                    <button type="button" aria-label="Remove time" onClick={() => set('times', f.times.filter((_, j) => j !== i))} className="text-secondary">
-                      <X size={14} />
-                    </button>
-                  )}
-                </span>
-              ))}
-              <button type="button" onClick={() => set('times', [...f.times, '17:00'])} className="text-xs font-semibold text-action-primary">
-                + Add time
-              </button>
-            </div>
-          </div>
-        ) : (
-          <input
-            value={f.cron}
-            onChange={(e) => set('cron', e.target.value)}
-            aria-label="Cron expression"
-            placeholder="minute hour day-of-month month day-of-week"
-            className={`${input} font-mono w-full sm:w-80`}
-          />
-        )}
-        <div className="flex items-center gap-2 text-xs text-secondary">
-          <label htmlFor="routine-tz" className="block">Timezone</label>
-          <select id="routine-tz" value={f.timezone} onChange={(e) => set('timezone', e.target.value)} className={input}>
-            {zones.map((z) => (
-              <option key={z} value={z}>
-                {z}
-              </option>
-            ))}
-          </select>
-        </div>
-        <p className="text-[11px] text-secondary">Runs must be at least 15 minutes apart.</p>
-      </fieldset>
-
-      <fieldset className="space-y-1">
-        <legend className="text-xs text-secondary mb-1">Results</legend>
-        {(
-          [
-            ['notify', 'Send me each result in notifications'],
-            ['history', 'Keep results in the run history only (failures and approvals still notify)'],
-          ] as const
-        ).map(([v, label]) => (
-          <label key={v} className="flex items-center gap-2 text-sm">
-            <input type="radio" name="destination" checked={f.destination === v} onChange={() => set('destination', v)} />
-            {label}
-          </label>
+const STEPS = [
+  {
+    title: 'Pick a time',
+    body: 'Daily, on weekdays, or once a week — at the time that suits you, in your own time zone. Or just one time, like a reminder.',
+    art: (
+      <MockWindow label="Daily schedule" className="w-[300px]">
+        <div className="flex items-center gap-2 text-[11px] text-primary"><Clock size={12} /> Every weekday at 09:00</div>
+        <div className="mt-2 flex gap-1">{DAYS.map((d, i) => <span key={d} className={cn('rounded-full px-1.5 py-0.5 text-[9px]', i > 0 && i < 6 ? 'bg-action-primary text-action-primary-text' : 'bg-surface-subtle text-secondary')}>{d}</span>)}</div>
+      </MockWindow>
+    ),
+  },
+  {
+    title: 'Tell the agent what to do',
+    body: 'Write the job like a message to a colleague. Mention apps with @ and skills with /, so the agent knows exactly what to use.',
+    art: (
+      <MockWindow label="Routine prompt" className="w-[320px]">
+        <p className="text-[11px] text-primary">Summarize <b>@Slack</b> #sales and follow <b>/Weekly Status Report</b>.</p>
+        <div className="mt-2"><MockPill dark>Create routine</MockPill></div>
+      </MockWindow>
+    ),
+  },
+  {
+    title: 'It runs without you',
+    body: 'When the time comes, the agent runs the prompt on its own, even if nobody is signed in. The result is sent to you as a notification and kept in History; anything sensitive still waits for approval.',
+    art: (
+      <MockWindow label="History" className="w-[320px]">
+        {['Morning standup', 'Inbox triage'].map((t) => (
+          <div key={t} className="flex items-center justify-between border-b border-hairline py-1.5 text-[10px] last:border-0"><span className="text-primary">{t}</span><span className="text-secondary">✓ Succeeded</span></div>
         ))}
-      </fieldset>
+        <div className="mt-1.5"><MockLine w="w-1/2" /></div>
+      </MockWindow>
+    ),
+  },
+];
 
-      <div className="flex justify-end gap-2">
-        <button type="button" onClick={onCancel} className="px-4 py-2 rounded-xl text-xs font-semibold border border-hairline">
-          Cancel
-        </button>
-        <button type="submit" disabled={busy} className="px-4 py-2 bg-action-primary hover:bg-action-primary-hover text-action-primary-text rounded-xl text-xs font-semibold disabled:opacity-50">
-          {busy ? 'Saving…' : initial ? 'Save' : 'Create routine'}
-        </button>
-      </div>
-    </form>
-  );
-}
+function CalendarView() {
+  const [month, setMonth] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
+  const [items, setItems] = useState<Occurrence[] | null>(null);
 
-function RoutineCard({ r, onChanged, onEdit }: { r: Routine; onChanged: (msg: string, ok: boolean) => void; onEdit: () => void }) {
-  const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  useEffect(() => {
+    const from = new Date(month.getFullYear(), month.getMonth(), 1);
+    const to = new Date(month.getFullYear(), month.getMonth() + 1, 1);
+    setItems(null);
+    fetch(`/api/routines/calendar?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}`)
+      .then((r) => r.json()).then((d) => setItems(d.data ?? [])).catch(() => setItems([]));
+  }, [month]);
 
-  const act = async (kind: 'run' | 'pause' | 'resume' | 'delete') => {
-    setBusy(kind);
-    try {
-      const res = await fetch(kind === 'delete' ? `/api/routines/${r.id}` : `/api/routines/${r.id}/${kind}`, { method: kind === 'delete' ? 'DELETE' : 'POST' });
-      const json: Envelope<unknown> = await res.json();
-      const done = { run: `Started ${r.name}. Its result will appear in the history.`, pause: `Paused ${r.name}.`, resume: `Resumed ${r.name}.`, delete: `Deleted ${r.name}.` };
-      onChanged(res.ok ? done[kind] : json.error?.message || 'That did not work.', res.ok);
-      if (kind === 'run' && res.ok) setOpen(true);
-    } finally {
-      setBusy(null);
-      setConfirmDelete(false);
+  const cells = useMemo(() => {
+    const first = month.getDay();
+    const daysIn = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+    return Array.from({ length: Math.ceil((first + daysIn) / 7) * 7 }, (_, i) => {
+      const day = i - first + 1;
+      return day >= 1 && day <= daysIn ? day : null;
+    });
+  }, [month]);
+  const byDay = useMemo(() => {
+    const m: Record<number, Occurrence[]> = {};
+    for (const o of items ?? []) {
+      const d = new Date(o.at);
+      if (d.getMonth() !== month.getMonth()) continue;
+      (m[d.getDate()] ??= []).push(o);
     }
-  };
+    return m;
+  }, [items, month]);
+  const today = new Date();
 
-  const last = r.last_run;
   return (
-    <article className="p-5 bg-surface border border-hairline rounded-2xl space-y-3">
-      <header className="flex items-start justify-between gap-3 flex-wrap">
-        <div className="space-y-1 min-w-0">
-          <h3 className="text-sm font-bold text-primary flex items-center gap-2">
-            {r.name}
-            {r.status === 'paused' && <span className="px-2 py-0.5 rounded-full border border-hairline-strong text-[10px] font-bold uppercase text-secondary">Paused</span>}
-          </h3>
-          <p className="text-xs text-secondary">
-            {r.agent_name} · {describeSchedule(r)}
-          </p>
-          {r.status === 'active' ? (
-            <p className="text-xs text-secondary">Next run {when(r.next_run_at, r.timezone)}</p>
-          ) : (
-            r.pause_reason && <p className="text-xs text-secondary">{r.pause_reason}</p>
-          )}
-          {last && (
-            <p className="text-xs">
-              Last run: <span className={`font-semibold capitalize ${runStyles[last.status]}`}>{last.status}</span>
-              <span className="text-secondary"> {when(last.created_at, r.timezone)}</span>
-            </p>
-          )}
+    <Card className="p-4">
+      <div className="mb-3 flex items-center justify-between">
+        <p className="text-sm font-semibold text-primary">{month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</p>
+        <div className="flex gap-1">
+          <Button size="sm" variant="ghost" aria-label="Previous month" icon={<ChevronLeft size={14} />} onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))} />
+          <Button size="sm" variant="secondary" onClick={() => { const d = new Date(); setMonth(new Date(d.getFullYear(), d.getMonth(), 1)); }}>Today</Button>
+          <Button size="sm" variant="ghost" aria-label="Next month" icon={<ChevronRight size={14} />} onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))} />
         </div>
-        {r.can_change && (
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <button onClick={() => act('run')} disabled={busy !== null} className="px-3 py-1.5 rounded-lg border border-hairline text-xs font-semibold flex items-center gap-1 disabled:opacity-50">
-              {busy === 'run' ? <Loader2 size={12} className="animate-spin" /> : <Play size={12} />} Run now
-            </button>
-            <button
-              onClick={() => act(r.status === 'active' ? 'pause' : 'resume')}
-              disabled={busy !== null}
-              className="px-3 py-1.5 rounded-lg border border-hairline text-xs font-semibold flex items-center gap-1 disabled:opacity-50"
-            >
-              {r.status === 'active' ? <Pause size={12} /> : <Play size={12} />} {r.status === 'active' ? 'Pause' : 'Resume'}
-            </button>
-            <button onClick={onEdit} aria-label={`Edit ${r.name}`} className="p-1.5 rounded-lg text-secondary">
-              <Pencil size={14} />
-            </button>
-            {confirmDelete ? (
-              <>
-                <button onClick={() => act('delete')} disabled={busy !== null} className="px-3 py-1.5 rounded-lg bg-brand-forest text-inverted text-xs font-semibold">
-                  Delete routine
-                </button>
-                <button onClick={() => setConfirmDelete(false)} className="px-2 text-xs text-secondary">
-                  Cancel
-                </button>
-              </>
-            ) : (
-              <button onClick={() => setConfirmDelete(true)} aria-label={`Delete ${r.name}`} className="p-1.5 rounded-lg text-secondary">
-                <Trash2 size={14} />
-              </button>
-            )}
-          </div>
-        )}
-      </header>
-      <button onClick={() => setOpen(!open)} className="text-xs font-semibold text-secondary flex items-center gap-1" aria-expanded={open}>
-        {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />} Instructions and history
-      </button>
-      {open && (
-        <div className="space-y-3 pl-5">
-          <p className="text-xs whitespace-pre-wrap text-secondary">{r.instructions}</p>
-          <RunList routine={r} />
-        </div>
-      )}
-    </article>
+      </div>
+      <div className="grid grid-cols-7 border-l border-t border-hairline text-xs">
+        {DAYS.map((d) => <div key={d} className="border-b border-r border-hairline bg-surface-subtle px-2 py-1.5 font-semibold text-secondary">{d}</div>)}
+        {cells.map((day, i) => {
+          const isToday = day && today.getFullYear() === month.getFullYear() && today.getMonth() === month.getMonth() && today.getDate() === day;
+          const list = day ? byDay[day] ?? [] : [];
+          return (
+            <div key={i} className={cn('min-h-[92px] border-b border-r border-hairline p-1.5', !day && 'bg-surface-subtle')}>
+              {day && <p className={cn('mb-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px]', isToday ? 'bg-action-primary font-semibold text-action-primary-text' : 'text-secondary')}>{day}</p>}
+              <div className="space-y-0.5">
+                {list.slice(0, 3).map((o, j) => (
+                  <p key={j} title={`${o.routine_name} · ${new Date(o.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
+                    className={cn('truncate rounded px-1 py-0.5 text-[10px]', o.kind === 'run' ? 'bg-surface-subtle text-primary' : 'border border-hairline text-secondary')}>
+                    {new Date(o.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} {o.routine_name}{o.kind === 'run' && o.status === 'failed' ? ' !' : ''}
+                  </p>
+                ))}
+                {list.length > 3 && <p className="text-[10px] text-secondary">+{list.length - 3} more</p>}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      {items === null && <p className="mt-2 text-xs text-secondary">Loading…</p>}
+      <p className="mt-3 text-xs text-secondary">Filled entries ran; outlined entries are upcoming.</p>
+    </Card>
   );
 }
 
 export default function RoutinesPage() {
-  const [routines, setRoutines] = useState<Routine[]>([]);
-  const [agents, setAgents] = useState<Agent[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [editing, setEditing] = useState<Routine | 'new' | null>(null);
-  const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
+  const how = useHowItWorks('routines');
+  const [view, setView] = useState<'list' | 'calendar' | 'history'>('list');
+  const [routines, setRoutines] = useState<Routine[] | null>(null);
+  const [history, setHistory] = useState<Run[] | null>(null);
+  const [agents, setAgents] = useState<{ id: string; name: string; avatar?: string; status: string }[]>([]);
+  const [q, setQ] = useState('');
+  const [status, setStatus] = useState('all');
+  const [creating, setCreating] = useState(false);
+  const [openRun, setOpenRun] = useState<Run | null>(null);
+  const [msg, setMsg] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
 
-  const load = useCallback(async () => {
-    try {
-      const [r, a] = await Promise.all([fetch('/api/routines'), fetch('/api/agents/definitions')]);
-      const rj: Envelope<Routine[]> = await r.json();
-      const aj: Envelope<Agent[]> = await a.json();
-      setRoutines(rj.data || []);
-      setAgents((aj.data || []).filter((x) => x.status === 'active'));
-    } catch {
-      setMessage({ text: 'Could not load routines.', ok: false });
-    } finally {
-      setLoading(false);
-    }
+  const load = useCallback(() => {
+    fetch('/api/routines').then((r) => r.json()).then((d) => setRoutines(d.data ?? [])).catch(() => setRoutines([]));
+    fetch('/api/routines/history').then((r) => r.json()).then((d) => setHistory(d.data ?? [])).catch(() => setHistory([]));
+    fetch('/api/agents/definitions').then((r) => r.json()).then((d) => setAgents(d.data ?? [])).catch(() => {});
   }, []);
+  useEffect(load, [load]);
 
-  useEffect(() => {
+  const act = async (r: Routine, action: 'pause' | 'resume' | 'run' | 'delete') => {
+    const res = await fetch(action === 'delete' ? `/api/routines/${r.id}` : `/api/routines/${r.id}/${action}`, { method: action === 'delete' ? 'DELETE' : 'POST' });
+    const d = await res.json().catch(() => ({}));
+    setMsg(res.ok ? { kind: 'success', text: action === 'run' ? `“${r.name}” is running now.` : action === 'delete' ? `Deleted “${r.name}”.` : `${action === 'pause' ? 'Paused' : 'Resumed'} “${r.name}”.` } : { kind: 'error', text: d.error?.message || 'That didn’t work' });
     load();
-    // Keep next-run times and run states fresh while the page is open.
-    const t = setInterval(load, 30000);
-    return () => clearInterval(t);
-  }, [load]);
+  };
 
-  const changed = useCallback(
-    (text: string, ok: boolean) => {
-      setMessage({ text, ok });
-      if (ok) setEditing(null);
-      load();
-    },
-    [load]
-  );
+  const shown = (routines ?? []).filter((r) => (status === 'all' || r.status === status) && (!q || r.name.toLowerCase().includes(q.toLowerCase())));
+  const shownHistory = (history ?? []).filter((r) => !q || (r.routine_name ?? '').toLowerCase().includes(q.toLowerCase()));
 
   return (
-    <DashboardLayout title="Routines">
-      <div className="space-y-6 max-w-4xl mx-auto font-sans text-secondary pb-16">
-        <div className="flex items-center justify-between gap-4 flex-wrap pb-4 border-b border-hairline">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-primary flex items-center gap-2.5">
-              <CalendarClock className="text-action-primary" size={26} />
-              Routines
-            </h1>
-            <p className="text-sm text-secondary mt-1">
-              Run an agent on a schedule. Each run follows the agent&apos;s approval policy; anything it proposes waits in Approvals.
-            </p>
-          </div>
-          {editing === null && agents.length > 0 && (
-            <button onClick={() => setEditing('new')} className="px-4 py-2 bg-action-primary hover:bg-action-primary-hover text-action-primary-text rounded-xl text-xs font-semibold flex items-center gap-1.5">
-              <Plus size={14} /> New routine
-            </button>
-          )}
-        </div>
+    <DashboardLayout title="Routines" bare>
+      <PageContainer width="wide">
+        <PageHeader
+          title="Routines"
+          description="Scheduled jobs and reminders."
+          actions={
+            <>
+              <PillTabs framed value={view} onChange={setView}
+                items={[{ value: 'list', label: 'List', icon: <List size={14} /> }, { value: 'calendar', label: 'Calendar', icon: <CalendarDays size={14} /> }, { value: 'history', label: 'History', icon: <Clock size={14} /> }]} />
+              <Button icon={<Plus size={15} />} onClick={() => setCreating(true)}>Create routine</Button>
+              <HelpButton onClick={how.show} />
+            </>
+          }
+        />
+        {msg && <Notice kind={msg.kind} className="mb-4">{msg.text}</Notice>}
 
-        {message && (
-          <div
-            role="status"
-            className="p-3 rounded-2xl text-sm border border-hairline bg-surface-subtle text-secondary flex items-center gap-2"
-          >
-            {message.ok ? <CheckCircle2 size={15} className="shrink-0" /> : <AlertCircle size={15} className="shrink-0" />}
-            {message.text}
+        {view !== 'calendar' && (
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <div className="relative w-full max-w-[300px]">
+              <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-secondary" />
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search routines" aria-label="Search routines" className={cn(inputClass, 'h-9 rounded-full pl-8')} />
+            </div>
+            {view === 'list' && (
+              <Select className="w-36" ariaLabel="Status" value={status} onChange={setStatus}
+                options={[{ value: 'all', label: 'Status' }, { value: 'active', label: 'Active' }, { value: 'paused', label: 'Paused' }]} />
+            )}
+            <span className="ml-auto text-sm text-secondary">
+              {view === 'list' ? 'All routines' : 'History'} <span className="font-semibold text-primary">{view === 'list' ? shown.length : shownHistory.length}</span>
+            </span>
           </div>
         )}
 
-        {editing !== null && (
-          <RoutineForm key={editing === 'new' ? 'new' : editing.id} agents={agents} initial={editing === 'new' ? undefined : editing} onSaved={changed} onCancel={() => setEditing(null)} />
+        {view === 'list' && (
+          routines === null ? <SkeletonRows rows={3} /> : shown.length === 0 ? (
+            <EmptyCard className="min-h-[260px]" icon={<CalendarDays size={17} />} title="No routines yet"
+              description="Schedule an agent to run on its own: a daily summary, a weekly report, or a routine check-in. Create one here, or just ask your agent in chat."
+              actions={<Button icon={<Plus size={15} />} onClick={() => setCreating(true)}>Create routine</Button>} />
+          ) : (
+            <div className="space-y-2.5">
+              {shown.map((r) => (
+                <Card key={r.id} className="flex flex-wrap items-center gap-3 p-4">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-full bg-surface-subtle text-primary"><Zap size={15} /></span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-primary">{r.name}</p>
+                    <p className="text-xs text-secondary">{scheduleText(r)} · {r.agent_name} · {r.status === 'active' && r.next_run_at ? `next ${new Date(r.next_run_at).toLocaleString()}` : r.pause_reason || 'Paused'}</p>
+                  </div>
+                  <Pill>{r.status === 'active' ? 'Active' : 'Paused'}</Pill>
+                  {r.last_run && <button type="button" onClick={() => setOpenRun({ ...r.last_run!, routine_name: r.name })} className="text-xs text-secondary hover:underline">{STATUS_LABEL[r.last_run.status] ?? r.last_run.status}</button>}
+                  {r.can_change && (
+                    <div className="flex gap-1">
+                      <Button size="sm" variant="secondary" onClick={() => act(r, 'run')}>Run now</Button>
+                      <Button size="sm" variant="ghost" aria-label={r.status === 'active' ? 'Pause' : 'Resume'} icon={r.status === 'active' ? <Pause size={13} /> : <Play size={13} />} onClick={() => act(r, r.status === 'active' ? 'pause' : 'resume')} />
+                      <Button size="sm" variant="ghost" aria-label="Delete" icon={<Trash2 size={13} />} onClick={() => act(r, 'delete')} />
+                    </div>
+                  )}
+                </Card>
+              ))}
+            </div>
+          )
         )}
+        {view === 'list' && <p className="mt-4 text-xs text-secondary">Results appear here after a routine runs.</p>}
 
-        {loading ? (
-          <div className="py-16 flex justify-center">
-            <Loader2 className="animate-spin text-action-primary" />
-          </div>
-        ) : routines.length === 0 && editing === null ? (
-          <div className="py-16 text-center space-y-1">
-            <p className="text-sm font-semibold text-primary">No routines yet</p>
-            <p className="text-xs text-secondary">
-              {agents.length > 0 ? (
-                'A routine runs one of your agents on a schedule, like a Monday digest of last week’s decisions.'
-              ) : (
-                <>
-                  Routines run your workspace&apos;s agents.{' '}
-                  <Link href="/agents" className="font-semibold text-action-primary">
-                    Create an agent
-                  </Link>{' '}
-                  first.
-                </>
-              )}
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {routines.map((r) => (
-              <RoutineCard key={r.id} r={r} onChanged={changed} onEdit={() => setEditing(r)} />
-            ))}
-          </div>
+        {view === 'calendar' && <CalendarView />}
+
+        {view === 'history' && (
+          <>
+            {history === null ? <SkeletonRows rows={3} /> : shownHistory.length === 0 ? (
+              <EmptyCard className="min-h-[220px]" icon={<Clock size={17} />} title="No history yet" description="Every routine that has run shows up here with how its last run went." />
+            ) : (
+              <Card className="divide-y divide-hairline">
+                {shownHistory.map((r) => (
+                  <button key={r.id} type="button" onClick={() => setOpenRun(r)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-surface-subtle">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-primary">{r.routine_name}</p>
+                      <p className="truncate text-xs text-secondary">{r.summary || r.error || '—'}</p>
+                    </div>
+                    <span className="text-xs text-secondary">{STATUS_LABEL[r.status] ?? r.status}</span>
+                    <span className="w-36 text-right text-xs text-secondary">{new Date(r.scheduled_for).toLocaleString()}</span>
+                  </button>
+                ))}
+              </Card>
+            )}
+            <p className="mt-4 text-xs text-secondary">Open a run to read its saved result.</p>
+          </>
         )}
-      </div>
+      </PageContainer>
+
+      <CreateRoutineModal open={creating} onClose={() => setCreating(false)} agents={agents}
+        onCreated={(text) => { setCreating(false); setMsg({ kind: 'success', text }); load(); }} />
+      <Modal open={!!openRun} onClose={() => setOpenRun(null)} title={openRun?.routine_name} description={openRun ? `${STATUS_LABEL[openRun.status] ?? openRun.status} · ${new Date(openRun.scheduled_for).toLocaleString()} · ${openRun.trigger === 'manual' ? 'Run manually' : 'Scheduled'}` : ''}>
+        {openRun && (openRun.summary ? <Markdown>{openRun.summary}</Markdown> : <p className="text-sm text-secondary">{openRun.error || 'No result was saved for this run.'}</p>)}
+      </Modal>
+      <HowItWorksModal open={how.open} onClose={how.close} title="How routines work" subtitle="Scheduled work your agent runs even when you are away." steps={STEPS} />
     </DashboardLayout>
   );
 }

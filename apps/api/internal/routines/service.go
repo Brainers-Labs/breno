@@ -127,8 +127,8 @@ type Input struct {
 // validate checks the input and returns the compiled schedule.
 func (s *Service) validate(ctx context.Context, orgID uuid.UUID, in *Input) (*compiled, error) {
 	in.Name = strings.TrimSpace(in.Name)
-	if in.Name == "" || utf8.RuneCountInString(in.Name) > 80 {
-		return nil, invalid("name must be 1–80 characters")
+	if in.Name == "" || utf8.RuneCountInString(in.Name) > 120 {
+		return nil, invalid("name must be 1–120 characters")
 	}
 	in.Instructions = strings.TrimSpace(in.Instructions)
 	if in.Instructions == "" || len(in.Instructions) > 3500 {
