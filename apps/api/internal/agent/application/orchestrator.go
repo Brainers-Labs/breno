@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"company-brain/api/internal/agent/domain"
+	aiProviders "company-brain/api/internal/ai/providers"
 	"company-brain/api/internal/infrastructure/database/postgres"
 	memoryApp "company-brain/api/internal/intelligence/memory/application"
 	memoryDom "company-brain/api/internal/intelligence/memory/domain"
@@ -230,6 +231,9 @@ func (o *Orchestrator) runTask(taskID uuid.UUID, orgID uuid.UUID, agent domain.A
 	if t.UserID != nil {
 		ctx = memoryDom.WithViewer(ctx, *t.UserID)
 	}
+	// Record who serves the run's model calls: a run served entirely by the
+	// workspace's own AI accounts isn't charged credits.
+	ctx, served := aiProviders.TrackServed(ctx)
 
 	// Idempotency: a re-delivered job for an already-succeeded task is a no-op,
 	// so a duplicate enqueue never re-runs (and re-bills) completed work.
@@ -278,7 +282,7 @@ func (o *Orchestrator) runTask(taskID uuid.UUID, orgID uuid.UUID, agent domain.A
 		t.DurationMS = int(duration.Milliseconds())
 		t.UpdatedAt = time.Now()
 		_ = o.repo.SaveTask(ctx, t)
-		o.settleBilling(ctx, orgID, t, false)
+		o.settleBilling(ctx, orgID, t, false, served)
 		o.recordExecution(ctx, orgID, agent, t, retries)
 		return
 	}
@@ -299,7 +303,7 @@ func (o *Orchestrator) runTask(taskID uuid.UUID, orgID uuid.UUID, agent domain.A
 	if o.meter != nil && t.Status == domain.StatusSucceeded {
 		o.meter.Record(ctx, orgID.String(), "agent_cost_micro", int64(t.Cost*1e6))
 	}
-	o.settleBilling(ctx, orgID, t, t.Status == domain.StatusSucceeded)
+	o.settleBilling(ctx, orgID, t, t.Status == domain.StatusSucceeded, served)
 
 	o.recordExecution(ctx, orgID, agent, t, retries)
 }
@@ -310,11 +314,15 @@ func (o *Orchestrator) runTask(taskID uuid.UUID, orgID uuid.UUID, agent domain.A
 // reserve, if any (the reserve is already the floor, so this only ever adds
 // — never refunds — on success). Both use the same idempotency key regardless
 // of which branch runs, so a re-delivered job can never double-settle.
-func (o *Orchestrator) settleBilling(ctx context.Context, orgID uuid.UUID, t *domain.Task, succeeded bool) {
+func (o *Orchestrator) settleBilling(ctx context.Context, orgID uuid.UUID, t *domain.Task, succeeded bool, served *aiProviders.Served) {
 	if o.billing == nil {
 		return
 	}
 	key := "agent_settle_" + t.ID.String()
+	if succeeded && served.OwnOnly() {
+		_ = o.billing.Refund(ctx, orgID, agentRunReserveCoins, key, "agent run served by your AI account — no credits charged")
+		return
+	}
 	if !succeeded {
 		if err := o.billing.Refund(ctx, orgID, agentRunReserveCoins, key, "agent run failed — reserve refunded"); err != nil {
 			slog.Warn("orchestrator: failed to refund a failed agent run's reserve", "task_id", t.ID, "error", err)

@@ -20,6 +20,7 @@ tags:
   - name: artifacts
   - name: brands
   - name: business-brains
+  - name: ai-accounts
   - name: organizations
   - name: invitations
   - name: knowledge
@@ -1830,6 +1831,38 @@ paths:
       summary: Run the connection test again and record the result
       responses:
         "200": { description: The connection with status }
+  /ai-accounts:
+    get:
+      tags: [ai-accounts]
+      summary: "Your AI accounts, in the order agents try them before workspace credits (key_hint only; keys are never returned)"
+      responses:
+        "200": { description: Accounts }
+    post:
+      tags: [ai-accounts]
+      summary: "Connect {provider: anthropic|openai|openai_compatible, label, api_key, base_url (compatible only), model}. The key is tested before it's stored. A run served entirely by own accounts isn't charged credits. Managers only"
+      responses:
+        "201": { description: The account }
+        "400": { description: Invalid input or the key didn't work }
+  /ai-accounts/order:
+    put:
+      tags: [ai-accounts]
+      summary: "Set the try order {ids} (every account once)"
+      responses:
+        "200": { description: Accounts }
+  /ai-accounts/{id}/enabled:
+    put:
+      tags: [ai-accounts]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Pause or resume an account {enabled}"
+      responses:
+        "200": { description: The account }
+  /ai-accounts/{id}:
+    delete:
+      tags: [ai-accounts]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Remove an account and its stored key
+      responses:
+        "200": { description: Deleted }
 
 components:
   securitySchemes:

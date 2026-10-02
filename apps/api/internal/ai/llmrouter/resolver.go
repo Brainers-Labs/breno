@@ -25,6 +25,7 @@ type Resolver struct {
 	pg       *postgres.Client
 	cipher   *security.Cipher // may be nil if no encryption key configured
 	fallback providers.ModelProvider
+	accounts AccountSource
 
 	mu    sync.Mutex
 	cache map[string]providers.ModelProvider
@@ -45,6 +46,26 @@ type resolved struct {
 // per-agent binding → org default provider → env fallback. The chosen provider
 // is fronted by the env fallback (RoutingProvider) for resilience.
 func (r *Resolver) For(ctx context.Context, orgID uuid.UUID, agentName string) providers.ModelProvider {
+	base := r.forBase(ctx, orgID, agentName)
+	// "Your AI accounts": the workspace's own keys are tried first, in
+	// order; Breno's resolution (and its credits) only when they all fail.
+	if r.accounts != nil {
+		if chain := r.accounts.Chain(ctx, orgID); len(chain) > 0 {
+			return providers.NewAccountRouter(chain, base)
+		}
+	}
+	return base
+}
+
+// AccountSource lists a workspace's own model accounts (aiaccounts).
+type AccountSource interface {
+	Chain(ctx context.Context, orgID uuid.UUID) []providers.Account
+}
+
+// SetAccounts fronts every resolution with the workspace's own accounts.
+func (r *Resolver) SetAccounts(src AccountSource) { r.accounts = src }
+
+func (r *Resolver) forBase(ctx context.Context, orgID uuid.UUID, agentName string) providers.ModelProvider {
 	res := r.resolve(ctx, orgID, agentName)
 	if res == nil || res.apiKey == "" {
 		return r.fallback

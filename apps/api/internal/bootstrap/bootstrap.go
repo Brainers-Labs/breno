@@ -90,6 +90,7 @@ import (
 	artifactsPkg "company-brain/api/internal/artifacts"
 	brandsPkg "company-brain/api/internal/brands"
 	businessbrainPkg "company-brain/api/internal/businessbrain"
+	aiaccountsPkg "company-brain/api/internal/aiaccounts"
 	skillsPkg "company-brain/api/internal/skills"
 	commitmentPkg "company-brain/api/internal/intelligence/memory/commitment"
 	dochttp "company-brain/api/internal/interfaces/http"
@@ -610,6 +611,10 @@ func Run() {
 	// provider through this (Phase 3+); the credential manager invalidates its
 	// cache on registry changes.
 	agentModelResolver := llmrouter.NewResolver(container.PG, credCipher, modelProvider)
+	// Your AI accounts (087): the workspace's own keys, tried in order before credits.
+	aiAccountsSvc := aiaccountsPkg.NewService(container.PG.Pool, credCipher)
+	agentModelResolver.SetAccounts(aiAccountsSvc)
+	aiAccountsHandler := aiaccountsPkg.NewHandler(aiAccountsSvc)
 	adminHandler.SetAIManager(&aiCredentialManager{gen: primaryLLM, emb: glmEmbedder, resolver: agentModelResolver})
 	// PE audit item 8 ("Model selection"): chat now respects an org's chosen
 	// default provider the same way Agent Runtime agents already do, reusing
@@ -1323,6 +1328,7 @@ func Run() {
 			r.Route("/artifacts", artifactsHandler.RegisterRoutes)
 			r.Route("/brands", brandsHandler.RegisterRoutes)
 			r.Route("/business-brains", brainsHandler.RegisterRoutes)
+			r.Route("/ai-accounts", aiAccountsHandler.RegisterRoutes)
 		})
 
 		// Coin wallet (ADR-014, Phase 7 billing).
