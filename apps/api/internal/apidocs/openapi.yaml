@@ -900,7 +900,7 @@ paths:
       summary: "Owner only. {enabled, threshold (credits), pack_id (a USD pack)}. When the balance drops below the threshold the saved card is charged off-session for the pack (at most every 30 minutes); credits arrive via the payment_intent.succeeded webhook"
       responses:
         "200": { description: Settings }
-        "400": { description: No saved card, or not a USD pack }
+        "400": { description: "No saved card, or not a USD pack" }
   /billing/card/setup:
     post:
       tags: [billing]
