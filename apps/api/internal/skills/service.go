@@ -42,7 +42,12 @@ func NewService(repo *Repository, audit Auditor) *Service {
 // DraftInput is a new draft: a new skill (Name) or the next version of one.
 type DraftInput struct {
 	Name string `json:"name"`
+	// Category and Description list the skill in the library (SKILL.md's
+	// front matter); optional.
+	Category    string `json:"category"`
+	Description string `json:"description"`
 	Content
+	LibraryKey string `json:"-"`
 	Source    string         `json:"-"`
 	SourceRef map[string]any `json:"-"`
 }
@@ -69,7 +74,11 @@ func (s *Service) Draft(ctx context.Context, a Actor, skillID *uuid.UUID, in Dra
 		if name == "" || utf8.RuneCountInString(name) > 100 {
 			return nil, invalid("name must be 1–100 characters")
 		}
-		sk, err := s.repo.CreateWithDraft(ctx, a.OrgID, name, a.UserID, v)
+		meta, err := cleanMeta(in)
+		if err != nil {
+			return nil, err
+		}
+		sk, err := s.repo.CreateWithDraft(ctx, a.OrgID, name, a.UserID, meta, v)
 		if err != nil {
 			return nil, err
 		}
@@ -78,6 +87,15 @@ func (s *Service) Draft(ctx context.Context, a Actor, skillID *uuid.UUID, in Dra
 		id = *skillID
 		if err := s.repo.AddVersion(ctx, a.OrgID, id, v); err != nil {
 			return nil, err
+		}
+		if in.Category != "" || in.Description != "" {
+			meta, err := cleanMeta(in)
+			if err != nil {
+				return nil, err
+			}
+			if err := s.repo.SetMeta(ctx, a.OrgID, id, meta); err != nil {
+				return nil, err
+			}
 		}
 	}
 	s.write(ctx, a, "skill.drafted", id, map[string]any{"version": v.Version, "source": source})

@@ -27,11 +27,11 @@ type Repository struct{ pool Pool }
 
 func NewRepository(pool Pool) *Repository { return &Repository{pool: pool} }
 
-const skillCols = `id, org_id, name, owner_id, status, approved_version, latest_version, created_at, updated_at`
+const skillCols = `id, org_id, name, owner_id, status, approved_version, latest_version, created_at, updated_at, category, description, library_key`
 
 func scanSkill(row interface{ Scan(...any) error }) (*Skill, error) {
 	var s Skill
-	err := row.Scan(&s.ID, &s.OrgID, &s.Name, &s.OwnerID, &s.Status, &s.ApprovedVersion, &s.LatestVersion, &s.CreatedAt, &s.UpdatedAt)
+	err := row.Scan(&s.ID, &s.OrgID, &s.Name, &s.OwnerID, &s.Status, &s.ApprovedVersion, &s.LatestVersion, &s.CreatedAt, &s.UpdatedAt, &s.Category, &s.Description, &s.LibraryKey)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -41,14 +41,14 @@ func scanSkill(row interface{ Scan(...any) error }) (*Skill, error) {
 
 const versionCols = `id, skill_id, version, state, purpose, trigger, required_context, required_tools, steps,
 	decision_rules, exceptions, approval_points, expected_output, evidence_requirements, success_metrics,
-	source, source_ref, based_on_version, created_by, created_at, reviewed_by, reviewed_at, review_note, last_validated_at`
+	source, source_ref, based_on_version, created_by, created_at, reviewed_by, reviewed_at, review_note, last_validated_at, body_md`
 
 func scanVersion(row interface{ Scan(...any) error }) (*Version, error) {
 	var v Version
 	var steps, ref []byte
 	err := row.Scan(&v.ID, &v.SkillID, &v.Version, &v.State, &v.Purpose, &v.Trigger, &v.RequiredContext, &v.RequiredTools, &steps,
 		&v.DecisionRules, &v.Exceptions, &v.ApprovalPoints, &v.ExpectedOutput, &v.EvidenceRequirements, &v.SuccessMetrics,
-		&v.Source, &ref, &v.BasedOn, &v.CreatedBy, &v.CreatedAt, &v.ReviewedBy, &v.ReviewedAt, &v.ReviewNote, &v.LastValidated)
+		&v.Source, &ref, &v.BasedOn, &v.CreatedBy, &v.CreatedAt, &v.ReviewedBy, &v.ReviewedAt, &v.ReviewNote, &v.LastValidated, &v.BodyMD)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -73,24 +73,30 @@ func insertVersion(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, v *Version) 
 	}
 	return tx.QueryRow(ctx, `INSERT INTO skill_versions (skill_id, org_id, version, state, purpose, trigger, required_context,
 		required_tools, steps, decision_rules, exceptions, approval_points, expected_output, evidence_requirements,
-		success_metrics, source, source_ref, based_on_version, created_by, reviewed_by, reviewed_at, review_note, last_validated_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)
+		success_metrics, source, source_ref, based_on_version, created_by, reviewed_by, reviewed_at, review_note, last_validated_at, body_md)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)
 		RETURNING id, created_at`,
 		v.SkillID, orgID, v.Version, v.State, v.Purpose, v.Trigger, v.RequiredContext, v.RequiredTools, steps,
 		v.DecisionRules, v.Exceptions, v.ApprovalPoints, v.ExpectedOutput, v.EvidenceRequirements, v.SuccessMetrics,
-		v.Source, ref, v.BasedOn, v.CreatedBy, v.ReviewedBy, v.ReviewedAt, v.ReviewNote, v.LastValidated).Scan(&v.ID, &v.CreatedAt)
+		v.Source, ref, v.BasedOn, v.CreatedBy, v.ReviewedBy, v.ReviewedAt, v.ReviewNote, v.LastValidated, v.BodyMD).Scan(&v.ID, &v.CreatedAt)
 }
 
 // CreateWithDraft creates a skill and its first (candidate) version.
-func (r *Repository) CreateWithDraft(ctx context.Context, orgID uuid.UUID, name string, owner uuid.UUID, v *Version) (*Skill, error) {
+// SkillMeta is a skill's library listing: category, description, and the
+// library entry it came from.
+type SkillMeta struct {
+	Category, Description, LibraryKey string
+}
+
+func (r *Repository) CreateWithDraft(ctx context.Context, orgID uuid.UUID, name string, owner uuid.UUID, meta SkillMeta, v *Version) (*Skill, error) {
 	ctx = postgres.ScopeToOrg(ctx, orgID)
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	s, err := scanSkill(tx.QueryRow(ctx, `INSERT INTO skills (org_id, name, owner_id, latest_version) VALUES ($1,$2,$3,1)
-		RETURNING `+skillCols, orgID, name, owner))
+	s, err := scanSkill(tx.QueryRow(ctx, `INSERT INTO skills (org_id, name, owner_id, latest_version, category, description, library_key) VALUES ($1,$2,$3,1,$4,$5,$6)
+		RETURNING `+skillCols, orgID, name, owner, meta.Category, meta.Description, meta.LibraryKey))
 	if isUnique(err) {
 		return nil, ErrNameTaken
 	}

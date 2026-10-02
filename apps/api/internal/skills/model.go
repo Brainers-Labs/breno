@@ -27,6 +27,10 @@ const (
 	SourceManual = "manual"
 	SourceTeach  = "teach"
 	SourceRevert = "revert"
+	// SourceLibrary: installed from the skill library; SourceUpload: written
+	// as SKILL.md (typed or uploaded) in the web app.
+	SourceLibrary = "library"
+	SourceUpload  = "upload"
 
 	StatusActive   = "active"
 	StatusArchived = "archived"
@@ -51,6 +55,9 @@ type Content struct {
 	ExpectedOutput       string   `json:"expected_output"`
 	EvidenceRequirements []string `json:"evidence_requirements"`
 	SuccessMetrics       []string `json:"success_metrics"`
+	// BodyMD is a SKILL.md body: a version written as markdown instead of
+	// structured steps (steps are then optional).
+	BodyMD string `json:"body_md"`
 }
 
 // Version is one version of a skill.
@@ -77,6 +84,9 @@ type Skill struct {
 	OrgID           uuid.UUID  `json:"-"`
 	Name            string     `json:"name"`
 	OwnerID         *uuid.UUID `json:"owner_id,omitempty"`
+	Category        string     `json:"category"`
+	Description     string     `json:"description"`
+	LibraryKey      string     `json:"library_key,omitempty"`
 	Status          string     `json:"status"`
 	ApprovedVersion *int       `json:"approved_version,omitempty"`
 	LatestVersion   int        `json:"latest_version"`
@@ -180,8 +190,12 @@ func (c *Content) Normalize() error {
 		}
 		steps = append(steps, s)
 	}
-	if len(steps) == 0 || len(steps) > 50 {
-		return invalid("a skill needs 1–50 steps")
+	c.BodyMD = strings.TrimSpace(c.BodyMD)
+	if utf8.RuneCountInString(c.BodyMD) > 64000 {
+		return invalid("SKILL.md must be at most 64,000 characters")
+	}
+	if (c.BodyMD == "" && len(steps) == 0) || len(steps) > 50 {
+		return invalid("a skill needs 1–50 steps, or a SKILL.md body")
 	}
 	c.Steps = steps
 	for _, t := range c.RequiredTools {
@@ -216,6 +230,12 @@ func (c *Content) Render(name string, version int) string {
 		for _, it := range items {
 			b.WriteString("- " + it + "\n")
 		}
+	}
+	if c.BodyMD != "" {
+		section("Required context", c.RequiredContext)
+		b.WriteString(c.BodyMD + "\n")
+		section("Approval points (stop and propose; never act past these on your own)", c.ApprovalPoints)
+		return b.String()
 	}
 	section("Required context", c.RequiredContext)
 	b.WriteString("Procedure:\n")
