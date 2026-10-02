@@ -21,6 +21,8 @@ tags:
   - name: brands
   - name: business-brains
   - name: ai-accounts
+  - name: requests
+  - name: team
   - name: organizations
   - name: invitations
   - name: knowledge
@@ -1863,6 +1865,41 @@ paths:
       summary: Remove an account and its stored key
       responses:
         "200": { description: Deleted }
+  /integrations/providers:
+    get:
+      tags: [integrations]
+      summary: "The browsable app catalog: Nango's provider list (live from the configured Nango server, else the bundled snapshot), each with category, logo and status connected | available (this server has a Nango integration) | setup_required"
+      responses:
+        "200": { description: "{providers, source, nango_configured, total, can_manage}" }
+  /requests/integrations:
+    get:
+      tags: [requests]
+      summary: The workspace's integration requests
+      responses:
+        "200": { description: Requests }
+    post:
+      tags: [requests]
+      summary: "Ask for an app Breno doesn't connect yet {app_name, app_url, use_case, provider_key}"
+      responses:
+        "201": { description: The request (status open) }
+  /requests/white-label:
+    get:
+      tags: [requests]
+      summary: "The workspace's latest white label application (null if none) and whether the caller may apply"
+      responses:
+        "200": { description: "{application, can_apply}" }
+    post:
+      tags: [requests]
+      summary: "Apply for white label access {company_name, website, contact_name, contact_email, expected_clients, use_case, custom_domain}. Owner or super admin; reviewed by Breno staff"
+      responses:
+        "201": { description: The application (status submitted) }
+        "409": { description: An application is already under review }
+  /team/roles:
+    get:
+      tags: [team]
+      summary: "What each role can do: roles with descriptions and the permission matrix (all | some | none per group) — a description of the server-side rules"
+      responses:
+        "200": { description: "{roles, matrix, notes, my_role}" }
 
 components:
   securitySchemes:

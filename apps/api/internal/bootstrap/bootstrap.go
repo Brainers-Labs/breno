@@ -91,6 +91,8 @@ import (
 	brandsPkg "company-brain/api/internal/brands"
 	businessbrainPkg "company-brain/api/internal/businessbrain"
 	aiaccountsPkg "company-brain/api/internal/aiaccounts"
+	requestsPkg "company-brain/api/internal/requests"
+	teamPkg "company-brain/api/internal/team"
 	skillsPkg "company-brain/api/internal/skills"
 	commitmentPkg "company-brain/api/internal/intelligence/memory/commitment"
 	dochttp "company-brain/api/internal/interfaces/http"
@@ -1329,6 +1331,8 @@ func Run() {
 			r.Route("/brands", brandsHandler.RegisterRoutes)
 			r.Route("/business-brains", brainsHandler.RegisterRoutes)
 			r.Route("/ai-accounts", aiAccountsHandler.RegisterRoutes)
+			r.Route("/requests", requestsPkg.NewHandler(requestsPkg.NewService(container.PG.Pool)).RegisterRoutes)
+			r.Route("/team", teamPkg.NewHandler().RegisterRoutes)
 		})
 
 		// Coin wallet (ADR-014, Phase 7 billing).

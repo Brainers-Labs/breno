@@ -151,6 +151,27 @@ func (c *Client) ListIntegrations(ctx context.Context) ([]Integration, error) {
 	return out.Data, nil
 }
 
+// Provider is an API Nango knows how to connect (its providers catalog,
+// ~1,000 entries), whether or not this server has an integration for it.
+type Provider struct {
+	Name        string   `json:"name"`
+	DisplayName string   `json:"display_name"`
+	Categories  []string `json:"categories"`
+	AuthMode    string   `json:"auth_mode"`
+	LogoURL     string   `json:"logo_url"`
+}
+
+// ListProviders returns Nango's provider catalog.
+func (c *Client) ListProviders(ctx context.Context) ([]Provider, error) {
+	var out struct {
+		Data []Provider `json:"data"`
+	}
+	if err := c.call(ctx, http.MethodGet, "/providers", nil, nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Data, nil
+}
+
 // EndUser identifies who is connecting, and for which workspace.
 type EndUser struct {
 	ID          string

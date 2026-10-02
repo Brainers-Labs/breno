@@ -31,6 +31,7 @@ func NewHandler(svc *Service, profile ProfileLookup) *Handler {
 
 func (h *Handler) RegisterRoutes(r chi.Router) {
 	r.Get("/", h.Catalog)
+	r.Get("/providers", h.Providers)
 	r.Post("/sync", h.Sync)
 	r.Post("/{key}/connect", h.Connect)
 	r.Delete("/connections/{id}", h.Disconnect)
@@ -112,6 +113,24 @@ func (h *Handler) Catalog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.JSON(w, http.StatusOK, map[string]any{"integrations": items, "can_manage": canManage(a.Role)}, nil)
+}
+
+// Providers is the browsable catalog (Nango's provider list) with this
+// workspace's status per app.
+func (h *Handler) Providers(w http.ResponseWriter, r *http.Request) {
+	a, ok := h.actor(w, r)
+	if !ok {
+		return
+	}
+	res, err := h.svc.Providers(r.Context(), a.OrgID)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, map[string]any{
+		"providers": res.Providers, "source": res.Source, "nango_configured": res.NangoConfigured,
+		"total": res.Total, "can_manage": canManage(a.Role),
+	}, nil)
 }
 
 func (h *Handler) Connect(w http.ResponseWriter, r *http.Request) {
