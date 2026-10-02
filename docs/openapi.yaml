@@ -698,6 +698,33 @@ paths:
         "201": { description: The routine with its next run }
         "400": { description: "Invalid name, instructions, schedule or agent" }
         "403": { description: Viewers can't create routines }
+  /skills/library:
+    get:
+      tags: [skills]
+      summary: "The skill library shipped with Breno (SKILL.md entries with category and tag) and toolkits, with this workspace's install state"
+      responses:
+        "200": { description: "{skills, toolkits, can_review}" }
+  /skills/library/{key}:
+    get:
+      tags: [skills]
+      parameters: [{ name: key, in: path, required: true, schema: { type: string } }]
+      summary: One library skill with its SKILL.md body
+      responses:
+        "200": { description: The library skill }
+  /skills/library/{key}/install:
+    post:
+      tags: [skills]
+      parameters: [{ name: key, in: path, required: true, schema: { type: string } }]
+      summary: "Install a library skill into the workspace (idempotent). Approved immediately when a manager installs it; otherwise a draft awaiting review. Only approved skills reach agents"
+      responses:
+        "200": { description: The workspace skill }
+  /skills/toolkits/{key}/install:
+    post:
+      tags: [skills]
+      parameters: [{ name: key, in: path, required: true, schema: { type: string } }]
+      summary: Install every skill in a toolkit
+      responses:
+        "200": { description: The workspace skills }
   /routines/history:
     get:
       tags: [routines]
