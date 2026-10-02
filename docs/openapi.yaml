@@ -888,6 +888,67 @@ paths:
       summary: Purchasable coin packs — only currencies with a configured payment provider are listed (usd via Stripe, ngn via Paystack)
       responses:
         "200": { description: Pack list }
+  /billing/settings:
+    get:
+      tags: [billing]
+      summary: "Auto top-up settings (enabled, threshold, pack, saved card label) and whether the caller can change them (owner only)"
+      responses:
+        "200": { description: "{settings, can_change}" }
+  /billing/auto-topup:
+    put:
+      tags: [billing]
+      summary: "Owner only. {enabled, threshold (credits), pack_id (a USD pack)}. When the balance drops below the threshold the saved card is charged off-session for the pack (at most every 30 minutes); credits arrive via the payment_intent.succeeded webhook"
+      responses:
+        "200": { description: Settings }
+        "400": { description: No saved card, or not a USD pack }
+  /billing/card/setup:
+    post:
+      tags: [billing]
+      summary: "Owner only. Start a Stripe Checkout setup session to save a card for auto top-up; returns {setup_url}. The checkout.session.completed (mode setup) webhook stores the card"
+      responses:
+        "200": { description: "{setup_url}" }
+        "503": { description: Stripe isn't configured }
+  /billing/card:
+    delete:
+      tags: [billing]
+      summary: Owner only. Forget the saved card (auto top-up turns off)
+      responses:
+        "200": { description: Settings }
+  /billing/invoices:
+    get:
+      tags: [billing]
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      summary: "Credit purchases in the range (default: the last year), each with a receipt number"
+      responses:
+        "200": { description: Invoices }
+  /billing/invoices/export:
+    get:
+      tags: [billing]
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      summary: "A zip of PDF receipts for every purchase in the range (bulk download)"
+      responses:
+        "200": { description: application/zip }
+        "404": { description: No invoices in the range }
+  /billing/invoices/{id}/pdf:
+    get:
+      tags: [billing]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: One receipt as PDF
+      responses:
+        "200": { description: application/pdf }
+  /billing/usage:
+    get:
+      tags: [billing]
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      summary: "Credit spend for the range (default 30 days): daily series, per member (every member listed, with role), per agent and per category. Agent runs, answers and app actions are attributed through their ledger keys; other usage is workspace-level"
+      responses:
+        "200": { description: Usage }
   /billing/checkout:
     post:
       tags: [billing]

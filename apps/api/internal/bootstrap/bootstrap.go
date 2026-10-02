@@ -927,6 +927,7 @@ func Run() {
 		envOr("PAYSTACK_CALLBACK_URL", "http://localhost:3000/billing?checkout=paystack"),
 	)
 	billingHandler := billingPkg.NewHandler(billingSvc, workspaceSvc, stripeProvider, paystackProvider, log)
+	go billingSvc.RunAutoTopUp(workerCtx, stripeProvider, leaderElector, cluster.KeyAutoTopUp, 5*time.Minute, log)
 
 	// listWorkspaces feeds the per-workspace background loops (approval
 	// sweeper, routines, integration maintenance).

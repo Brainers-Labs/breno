@@ -43,6 +43,14 @@ func (h *Handler) RegisterRoutes(r chi.Router) {
 	r.Get("/wallet", h.Wallet)
 	r.Get("/packs", h.Packs)
 	r.Post("/checkout", h.Checkout)
+	r.Get("/settings", h.Settings)
+	r.Put("/auto-topup", h.SaveAutoTopUp)
+	r.Post("/card/setup", h.CardSetup)
+	r.Delete("/card", h.RemoveCard)
+	r.Get("/invoices", h.Invoices)
+	r.Get("/invoices/export", h.ExportInvoices)
+	r.Get("/invoices/{id}/pdf", h.InvoicePDFHandler)
+	r.Get("/usage", h.UsageHandler)
 }
 
 // RegisterWebhookRoutes wires the provider callback endpoints — these carry
@@ -172,17 +180,64 @@ func (h *Handler) StripeWebhook(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusBadRequest, "INVALID_SIGNATURE", "webhook signature verification failed", nil)
 		return
 	}
+	if event.Type == "payment_intent.succeeded" {
+		// Auto top-up charges (one-time checkout purchases arrive as
+		// checkout.session.completed and carry no "purpose").
+		var pi struct {
+			ID       string            `json:"id"`
+			Amount   int64             `json:"amount"`
+			Currency string            `json:"currency"`
+			Metadata map[string]string `json:"metadata"`
+		}
+		if err := json.Unmarshal(event.Data.Raw, &pi); err != nil || pi.Metadata["purpose"] != "auto_topup" {
+			response.JSON(w, http.StatusOK, map[string]any{"ignored": true}, nil)
+			return
+		}
+		orgID, parseErr := uuid.Parse(pi.Metadata["org_id"])
+		pack, foundPack := FindPack(pi.Metadata["pack_id"])
+		if parseErr != nil || !foundPack {
+			response.Error(w, http.StatusBadRequest, "BAD_REQUEST", "missing or invalid payment metadata", nil)
+			return
+		}
+		if err := h.wallet.Purchase(r.Context(), orgID, pack.Coins, "stripe_pi_"+pi.ID, "stripe", pi.Currency, pi.Amount); err != nil {
+			response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+			return
+		}
+		response.JSON(w, http.StatusOK, map[string]any{"received": true}, nil)
+		return
+	}
 	if event.Type != "checkout.session.completed" {
 		response.JSON(w, http.StatusOK, map[string]any{"ignored": true}, nil)
 		return
 	}
 	var sess struct {
+		Mode        string            `json:"mode"`
+		Customer    string            `json:"customer"`
+		SetupIntent string            `json:"setup_intent"`
 		Metadata    map[string]string `json:"metadata"`
 		Currency    string            `json:"currency"`
 		AmountTotal int64             `json:"amount_total"`
 	}
 	if err := json.Unmarshal(event.Data.Raw, &sess); err != nil {
 		response.Error(w, http.StatusBadRequest, "BAD_REQUEST", err.Error(), nil)
+		return
+	}
+	if sess.Mode == "setup" {
+		orgID, err := uuid.Parse(sess.Metadata["org_id"])
+		if err != nil || sess.SetupIntent == "" {
+			response.Error(w, http.StatusBadRequest, "BAD_REQUEST", "missing setup metadata", nil)
+			return
+		}
+		pm, label, err := h.stripe.CardFromSetupIntent(r.Context(), sess.SetupIntent)
+		if err != nil {
+			response.Error(w, http.StatusBadGateway, "STRIPE_ERROR", err.Error(), nil)
+			return
+		}
+		if err := h.wallet.SaveCard(r.Context(), orgID, sess.Customer, pm, label); err != nil {
+			response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+			return
+		}
+		response.JSON(w, http.StatusOK, map[string]any{"received": true}, nil)
 		return
 	}
 	orgID, parseErr := uuid.Parse(sess.Metadata["org_id"])
