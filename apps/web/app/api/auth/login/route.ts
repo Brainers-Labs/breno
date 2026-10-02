@@ -12,6 +12,13 @@ export async function POST(request: NextRequest) {
     });
     const data = await response.json();
 
+    // Two-factor accounts get a challenge, not a session: no cookies yet.
+    if (response.ok && data.data?.mfa_required) {
+      return NextResponse.json(
+        { success: true, data: { mfa_required: true, mfa_token: data.data.mfa_token } },
+        { status: 200 }
+      );
+    }
     if (response.ok && data.data) {
       const res = NextResponse.json(data, { status: 200 });
       setAuthCookie(res, data.data.access_token);

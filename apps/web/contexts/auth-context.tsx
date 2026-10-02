@@ -7,7 +7,9 @@ import { AuthUser, getStoredUser, storeUser, clearUser } from '@/lib/auth';
 interface AuthContextType {
   user: AuthUser | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
+  login: (email: string, password: string) => Promise<{ success: boolean; error?: string; mfaToken?: string }>;
+  // Finish a two-factor sign-in started by login (which returned mfaToken).
+  verifyMFA: (mfaToken: string, code: string, email: string) => Promise<{ success: boolean; error?: string }>;
   register: (name: string, email: string, password: string, workspaceName?: string, plan?: string) => Promise<{ success: boolean; home?: string; error?: string }>;
   logout: () => Promise<void>;
   // Merge a change (e.g. an updated display name) into the current user and
@@ -143,6 +145,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
       const data = await res.json();
 
+      if (res.ok && data.data?.mfa_required) {
+        return { success: false, mfaToken: data.data.mfa_token as string };
+      }
       if (res.ok && data.success && data.data) {
         // The BFF already set the httpOnly session cookie; we only persist the
         // display profile for the client UI.
@@ -158,6 +163,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       return { success: false, error: data.error?.message || 'Authentication failed' };
+    } catch {
+      return { success: false, error: 'Network error. Please try again.' };
+    }
+  }, [applySession]);
+
+  const verifyMFA = useCallback(async (mfaToken: string, code: string, email: string) => {
+    try {
+      const res = await fetch('/api/auth/mfa/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mfa_token: mfaToken, code }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success && data.data?.access_token) {
+        applySession(data.data, email);
+        return { success: true };
+      }
+      return { success: false, error: data.error?.message || 'That code didn’t work' };
     } catch {
       return { success: false, error: 'Network error. Please try again.' };
     }
@@ -281,7 +304,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, updateUser, setSessionUser, switchOrg, createOrg, isAuthenticated: !!user }}>
+    <AuthContext.Provider value={{ user, loading, login, verifyMFA, register, logout, updateUser, setSessionUser, switchOrg, createOrg, isAuthenticated: !!user }}>
       {children}
     </AuthContext.Provider>
   );

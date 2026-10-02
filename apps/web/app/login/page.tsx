@@ -36,7 +36,9 @@ export default function LoginPage() {
 function LoginPageInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { login } = useAuth();
+  const { login, verifyMFA } = useAuth();
+  const [mfaToken, setMfaToken] = useState<string | null>(null);
+  const [mfaCode, setMfaCode] = useState('');
 
   const [email, setEmail] = useState(() => searchParams.get('email') || '');
   const [password, setPassword] = useState(() => searchParams.get('password') || '');
@@ -75,9 +77,15 @@ function LoginPageInner() {
     try {
       const result = await login(targetEmail.trim(), targetPass);
 
+      if (result.mfaToken) {
+        setMfaToken(result.mfaToken);
+        setEmail(targetEmail.trim());
+        setLoading(false);
+        return;
+      }
       if (result.success) {
         const requested = searchParams.get('redirect');
-        const redirect = requested && requested.startsWith('/') && !requested.startsWith('//') ? requested : '/dashboard';
+        const redirect = requested && requested.startsWith('/') && !requested.startsWith('//') ? requested : '/agents';
         window.location.replace(redirect);
       } else {
         setError(result.error || 'Invalid credentials. Please verify your email and password.');
@@ -119,6 +127,59 @@ function LoginPageInner() {
     });
     window.location.href = `${sso.authorization_endpoint}?${params.toString()}`;
   };
+
+  const finishMFA = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!mfaToken) return;
+    setLoading(true);
+    setError('');
+    const res = await verifyMFA(mfaToken, mfaCode.trim(), email.trim());
+    if (res.success) {
+      const requested = searchParams.get('redirect');
+      window.location.replace(requested && requested.startsWith('/') && !requested.startsWith('//') ? requested : '/agents');
+      return;
+    }
+    setError(res.error || 'That code didn’t work');
+    if (res.error?.toLowerCase().includes('expired')) setMfaToken(null);
+    setLoading(false);
+  };
+
+  if (mfaToken) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-canvas p-4">
+        <form onSubmit={finishMFA} className="w-full max-w-sm rounded-[16px] border border-hairline bg-surface p-6 shadow-elevated">
+          <h1 className="text-xl font-semibold text-primary">Two-factor authentication</h1>
+          <p className="mt-1 text-sm text-secondary">Enter the 6-digit code from your authenticator app, or one of your recovery codes.</p>
+          <input
+            autoFocus
+            inputMode="text"
+            autoComplete="one-time-code"
+            value={mfaCode}
+            onChange={(e) => setMfaCode(e.target.value)}
+            placeholder="123 456"
+            aria-label="Authentication code"
+            className="mt-5 w-full rounded-[10px] border border-hairline bg-surface px-3 py-2.5 text-center text-lg tracking-[0.3em] text-primary outline-none focus:border-action-primary"
+          />
+          {error && (
+            <p role="alert" className="mt-3 text-sm text-primary">
+              <span className="font-semibold">Error: </span>
+              {error}
+            </p>
+          )}
+          <button
+            type="submit"
+            disabled={loading || mfaCode.trim().length < 6}
+            className="mt-5 h-10 w-full rounded-full bg-action-primary text-sm font-semibold text-action-primary-text hover:bg-action-primary-hover disabled:opacity-50"
+          >
+            {loading ? 'Checking…' : 'Verify and sign in'}
+          </button>
+          <button type="button" onClick={() => { setMfaToken(null); setMfaCode(''); setError(''); }} className="mt-3 w-full text-center text-xs font-semibold text-secondary hover:text-primary">
+            Back to sign in
+          </button>
+        </form>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col lg:flex-row min-h-screen w-full overflow-x-hidden bg-canvas">
