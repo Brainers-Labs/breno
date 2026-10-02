@@ -31,7 +31,7 @@ function timeAgo(iso: string): string {
 // — a notification (e.g. a NotificationAgent reminder firing) isn't specific
 // to either edition, so this renders identically in both rather than having
 // two near-duplicate implementations.
-export function NotificationBell() {
+export function NotificationBell({ placement = 'down' }: { placement?: 'down' | 'up' } = {}) {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [open, setOpen] = useState(false);
@@ -137,7 +137,7 @@ export function NotificationBell() {
         aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : 'Notifications'}
         title="Notifications"
         data-tour="notifications"
-        className="relative h-9 w-9 flex items-center justify-center rounded-full text-secondary hover:bg-surface-subtle transition-colors duration-150"
+        className={`relative ${placement === 'up' ? 'h-8 w-8' : 'h-9 w-9'} flex items-center justify-center rounded-full text-secondary hover:bg-surface-subtle hover:text-primary transition-colors duration-150`}
       >
         <Bell size={16} />
         {unreadCount > 0 && (
@@ -148,7 +148,7 @@ export function NotificationBell() {
       </button>
 
       {open && (
-        <div className="absolute right-0 top-11 w-80 max-w-[90vw] bg-surface border border-hairline rounded-xl shadow-lg z-modal overflow-hidden">
+        <div className={`absolute ${placement === 'up' ? 'bottom-10 -left-16' : 'right-0 top-11'} w-80 max-w-[90vw] bg-surface border border-hairline rounded-xl shadow-lg z-modal overflow-hidden`}>
           <div className="flex items-center justify-between px-4 py-2.5 border-b border-hairline">
             <span className="text-xs font-bold text-primary">Notifications</span>
             {unreadCount > 0 && (
