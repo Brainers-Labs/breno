@@ -698,6 +698,21 @@ paths:
         "201": { description: The routine with its next run }
         "400": { description: "Invalid name, instructions, schedule or agent" }
         "403": { description: Viewers can't create routines }
+  /routines/history:
+    get:
+      tags: [routines]
+      summary: "Every routine run in the workspace, newest first, with its routine and agent names (History view)"
+      responses:
+        "200": { description: Runs }
+  /routines/calendar:
+    get:
+      tags: [routines]
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+      summary: "Calendar entries between from and to (at most 100 days): past runs (kind run, with status) and upcoming slots of active routines (kind scheduled). Routines also accept run_once to run at their next slot and then pause"
+      responses:
+        "200": { description: Occurrences }
   /routines/{id}:
     get:
       tags: [routines]

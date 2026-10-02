@@ -230,6 +230,9 @@ ALTER TABLE skill_versions ADD CONSTRAINT chk_skill_version_source
     CHECK (source IN ('manual', 'teach', 'revert', 'library', 'upload'));
 
 -- ── 10. Agents ──────────────────────────────────────────────────────────────
+-- One-time routines run at their next slot, then pause themselves.
+ALTER TABLE routines ADD COLUMN IF NOT EXISTS run_once BOOLEAN NOT NULL DEFAULT FALSE;
+
 ALTER TABLE agent_definitions ADD COLUMN IF NOT EXISTS avatar TEXT NOT NULL DEFAULT '';
 -- private: only its owner (and workspace managers) see and run it.
 ALTER TABLE agent_definitions ADD COLUMN IF NOT EXISTS visibility TEXT NOT NULL DEFAULT 'workspace';

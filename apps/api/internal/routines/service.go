@@ -120,6 +120,8 @@ type Input struct {
 	Schedule
 	Destination string `json:"destination"`
 	Paused      bool   `json:"paused"`
+	// RunOnce: run at the next slot only, then pause.
+	RunOnce bool `json:"run_once"`
 }
 
 // validate checks the input and returns the compiled schedule.
@@ -168,7 +170,7 @@ func (s *Service) Create(ctx context.Context, a Actor, in Input) (*Routine, erro
 		return nil, err
 	}
 	r := &Routine{OrgID: a.OrgID, OwnerID: a.UserID, Name: in.Name, AgentDefinitionID: in.AgentDefinitionID,
-		Instructions: in.Instructions, Schedule: in.Schedule, Destination: in.Destination, Status: StatusActive}
+		Instructions: in.Instructions, Schedule: in.Schedule, Destination: in.Destination, Status: StatusActive, RunOnce: in.RunOnce}
 	if in.Paused {
 		r.Status = StatusPaused
 	}
@@ -195,6 +197,7 @@ func (s *Service) Update(ctx context.Context, a Actor, id uuid.UUID, in Input) (
 		return nil, err
 	}
 	r.Name, r.AgentDefinitionID, r.Instructions, r.Schedule, r.Destination = in.Name, in.AgentDefinitionID, in.Instructions, in.Schedule, in.Destination
+	r.RunOnce = in.RunOnce
 	r.Status, r.PauseReason = StatusActive, ""
 	if in.Paused {
 		r.Status = StatusPaused
@@ -322,6 +325,9 @@ func (s *Service) fire(ctx context.Context, r *Routine, now time.Time) {
 	}
 	if claimed && !late {
 		s.start(ctx, r, run)
+	}
+	if claimed && r.RunOnce {
+		_ = s.store.Pause(ctx, r.OrgID, r.ID, "one-time routine — it has run")
 	}
 }
 

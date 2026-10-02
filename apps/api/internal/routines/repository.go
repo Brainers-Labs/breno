@@ -24,6 +24,7 @@ type Routine struct {
 	Instructions      string     `json:"instructions"`
 	Schedule                     // flattened: schedule_kind, days, times, cron, timezone
 	Destination       string     `json:"destination"`
+	RunOnce           bool       `json:"run_once"`
 	Status            string     `json:"status"`
 	PauseReason       string     `json:"pause_reason,omitempty"`
 	NextRunAt         *time.Time `json:"next_run_at,omitempty"`
@@ -84,7 +85,7 @@ func NewRepository(pool Pool) *Repository { return &Repository{pool: pool} }
 
 const routineCols = `r.id, r.org_id, r.owner_id, r.name, r.agent_definition_id, COALESCE(a.name, ''), r.instructions,
 	r.schedule_kind, r.days, r.times, r.cron, r.timezone, r.destination, r.status, r.pause_reason,
-	r.next_run_at, r.last_run_at, r.created_at, r.updated_at`
+	r.next_run_at, r.last_run_at, r.created_at, r.updated_at, r.run_once`
 
 const routineFrom = ` FROM routines r LEFT JOIN agent_definitions a ON a.id = r.agent_definition_id`
 
@@ -93,7 +94,7 @@ func scanRoutine(row interface{ Scan(...any) error }) (*Routine, error) {
 	var days []int16
 	err := row.Scan(&r.ID, &r.OrgID, &r.OwnerID, &r.Name, &r.AgentDefinitionID, &r.AgentName, &r.Instructions,
 		&r.Kind, &days, &r.Times, &r.Cron, &r.Timezone, &r.Destination, &r.Status, &r.PauseReason,
-		&r.NextRunAt, &r.LastRunAt, &r.CreatedAt, &r.UpdatedAt)
+		&r.NextRunAt, &r.LastRunAt, &r.CreatedAt, &r.UpdatedAt, &r.RunOnce)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -118,10 +119,10 @@ func days16(days []int) []int16 {
 func (r *Repository) Create(ctx context.Context, x *Routine) error {
 	ctx = postgres.ScopeToOrg(ctx, x.OrgID)
 	return r.pool.QueryRow(ctx, `INSERT INTO routines (org_id, owner_id, name, agent_definition_id, instructions,
-		schedule_kind, days, times, cron, timezone, destination, status, next_run_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id, created_at, updated_at`,
+		schedule_kind, days, times, cron, timezone, destination, status, next_run_at, run_once)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id, created_at, updated_at`,
 		x.OrgID, x.OwnerID, x.Name, x.AgentDefinitionID, x.Instructions, x.Kind, days16(x.Days), nonNil(x.Times), x.Cron,
-		x.Timezone, x.Destination, x.Status, x.NextRunAt).Scan(&x.ID, &x.CreatedAt, &x.UpdatedAt)
+		x.Timezone, x.Destination, x.Status, x.NextRunAt, x.RunOnce).Scan(&x.ID, &x.CreatedAt, &x.UpdatedAt)
 }
 
 func nonNil(s []string) []string {
@@ -135,10 +136,10 @@ func (r *Repository) Update(ctx context.Context, x *Routine) error {
 	ctx = postgres.ScopeToOrg(ctx, x.OrgID)
 	tag, err := r.pool.Exec(ctx, `UPDATE routines SET name = $3, agent_definition_id = $4, instructions = $5,
 		schedule_kind = $6, days = $7, times = $8, cron = $9, timezone = $10, destination = $11, status = $12,
-		pause_reason = $13, next_run_at = $14, updated_at = NOW()
+		pause_reason = $13, next_run_at = $14, run_once = $15, updated_at = NOW()
 		WHERE org_id = $1 AND id = $2`,
 		x.OrgID, x.ID, x.Name, x.AgentDefinitionID, x.Instructions, x.Kind, days16(x.Days), nonNil(x.Times), x.Cron,
-		x.Timezone, x.Destination, x.Status, x.PauseReason, x.NextRunAt)
+		x.Timezone, x.Destination, x.Status, x.PauseReason, x.NextRunAt, x.RunOnce)
 	if err == nil && tag.RowsAffected() == 0 {
 		return ErrNotFound
 	}
