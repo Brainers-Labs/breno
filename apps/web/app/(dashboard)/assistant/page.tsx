@@ -384,28 +384,28 @@ function AssistantPageInner() {
 
   return (
     <DashboardLayout title="Intelligence Layer">
-      <div className="max-w-6xl mx-auto space-y-6 text-slate-800 dark:text-slate-200">
+      <div className="max-w-6xl mx-auto space-y-6 text-primary">
         {/* Header with Navigation Pills */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-hairline pb-4">
           <div>
             <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2.5">
               <Sparkles className="w-6 h-6 text-brand-emerald dark:text-brand-mint animate-pulse" />
               Breno Intelligence Layer
             </h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+            <p className="text-xs text-secondary mt-1">
               Proactive synthesis of your day, context-aware reminders, and knowledge Q&A.
             </p>
           </div>
 
-          <div className="flex items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl">
+          <div className="flex items-center gap-1.5 p-1 bg-surface-subtle border border-hairline rounded-xl">
             <button
               id="tab-briefing"
               type="button"
               onClick={() => setActiveTab('briefing')}
               className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${
                 activeTab === 'briefing'
-                  ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-sm'
-                  : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+                  ? 'bg-surface text-action-primary shadow-sm'
+                  : 'text-secondary hover:text-primary'
               }`}
             >
               <Sun className="w-3.5 h-3.5" />
@@ -417,14 +417,14 @@ function AssistantPageInner() {
               onClick={() => setActiveTab('reminders')}
               className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${
                 activeTab === 'reminders'
-                  ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-sm'
-                  : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+                  ? 'bg-surface text-action-primary shadow-sm'
+                  : 'text-secondary hover:text-primary'
               }`}
             >
               <Clock className="w-3.5 h-3.5" />
               Reminders & Obligations
               {reminders.length > 0 && (
-                <span className="w-4 h-4 text-[10px] bg-indigo-500 text-white rounded-full flex items-center justify-center font-bold">
+                <span className="w-4 h-4 text-[10px] bg-action-primary text-white rounded-full flex items-center justify-center font-bold">
                   {reminders.length}
                 </span>
               )}
@@ -435,8 +435,8 @@ function AssistantPageInner() {
               onClick={() => setActiveTab('ask')}
               className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${
                 activeTab === 'ask'
-                  ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-sm'
-                  : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+                  ? 'bg-surface text-action-primary shadow-sm'
+                  : 'text-secondary hover:text-primary'
               }`}
             >
               <MessageSquare className="w-3.5 h-3.5" />
@@ -449,17 +449,17 @@ function AssistantPageInner() {
         {activeTab === 'briefing' && (
           <div className="space-y-6">
             {/* Morning Executive Hero Card */}
-            <div className="relative overflow-hidden rounded-2xl border border-indigo-200/60 dark:border-indigo-900/40 bg-gradient-to-br from-indigo-50/70 via-white to-purple-50/40 dark:from-indigo-950/20 dark:via-slate-900/60 dark:to-purple-950/10 p-6 md:p-8 shadow-sm">
+            <div className="relative overflow-hidden rounded-2xl border border-hairline bg-gradient-aurora-purple p-6 md:p-8 shadow-sm">
               <div className="flex items-start justify-between gap-4">
                 <div className="space-y-2 max-w-3xl">
-                  <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60">
-                    <Sun className="w-3.5 h-3.5 text-amber-500" />
+                  <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-xs font-semibold bg-intelligence-soft text-intelligence-accent border border-hairline">
+                    <Sun className="w-3.5 h-3.5 text-intelligence-accent" />
                     Today's Executive Synthesis
                   </div>
-                  <h2 className="text-xl md:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+                  <h2 className="text-xl md:text-2xl font-bold tracking-tight text-primary">
                     {loadingBriefing ? 'Synthesizing your daily briefing…' : briefing?.greeting || 'Good morning. Here is your day at a glance.'}
                   </h2>
-                  <p className="text-sm md:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
+                  <p className="text-sm md:text-base text-secondary leading-relaxed">
                     {loadingBriefing
                       ? 'Analyzing schedule, pending commitments, recent meeting minutes, and active project focus…'
                       : briefing?.executive_summary || 'Your schedule and obligations are all set.'}
@@ -471,30 +471,30 @@ function AssistantPageInner() {
                   type="button"
                   onClick={() => loadBriefing(true)}
                   disabled={refreshingBriefing || loadingBriefing}
-                  className="flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-400 bg-white/80 dark:bg-slate-800/80 hover:bg-white dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 px-3 py-1.5 rounded-lg shadow-sm transition"
+                  className="flex items-center gap-1.5 text-xs font-medium text-secondary bg-surface hover:bg-surface-subtle border border-hairline px-3 py-1.5 rounded-lg shadow-sm transition"
                 >
-                  <RefreshCw className={`w-3.5 h-3.5 ${refreshingBriefing ? 'animate-spin text-indigo-500' : ''}`} />
+                  <RefreshCw className={`w-3.5 h-3.5 ${refreshingBriefing ? 'animate-spin text-action-primary' : ''}`} />
                   {refreshingBriefing ? 'Refreshing…' : 'Refresh'}
                 </button>
               </div>
 
               {/* Quick Metrics Bar */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6 pt-6 border-t border-indigo-100 dark:border-indigo-900/40">
-                <div className="bg-white/60 dark:bg-slate-900/40 rounded-xl p-3 border border-slate-100 dark:border-slate-800/60">
-                  <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Meetings Today</span>
-                  <p className="text-lg font-bold text-slate-900 dark:text-slate-100 mt-0.5">{briefing?.schedule?.length || 0}</p>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6 pt-6 border-t border-hairline">
+                <div className="bg-surface rounded-xl p-3 border border-hairline">
+                  <span className="text-[11px] font-semibold text-secondary uppercase tracking-wider">Meetings Today</span>
+                  <p className="text-lg font-bold text-primary mt-0.5">{briefing?.schedule?.length || 0}</p>
                 </div>
-                <div className="bg-white/60 dark:bg-slate-900/40 rounded-xl p-3 border border-slate-100 dark:border-slate-800/60">
-                  <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Due Commitments</span>
-                  <p className="text-lg font-bold text-amber-600 dark:text-amber-400 mt-0.5">{briefing?.obligations?.length || 0}</p>
+                <div className="bg-surface rounded-xl p-3 border border-hairline">
+                  <span className="text-[11px] font-semibold text-secondary uppercase tracking-wider">Due Commitments</span>
+                  <p className="text-lg font-bold text-primary mt-0.5">{briefing?.obligations?.length || 0}</p>
                 </div>
-                <div className="bg-white/60 dark:bg-slate-900/40 rounded-xl p-3 border border-slate-100 dark:border-slate-800/60">
-                  <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Recent Decisions</span>
-                  <p className="text-lg font-bold text-slate-900 dark:text-slate-100 mt-0.5">{briefing?.recent_decisions?.length || 0}</p>
+                <div className="bg-surface rounded-xl p-3 border border-hairline">
+                  <span className="text-[11px] font-semibold text-secondary uppercase tracking-wider">Recent Decisions</span>
+                  <p className="text-lg font-bold text-primary mt-0.5">{briefing?.recent_decisions?.length || 0}</p>
                 </div>
-                <div className="bg-white/60 dark:bg-slate-900/40 rounded-xl p-3 border border-slate-100 dark:border-slate-800/60">
-                  <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Focus Goals</span>
-                  <p className="text-lg font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">{briefing?.active_focus?.length || 0}</p>
+                <div className="bg-surface rounded-xl p-3 border border-hairline">
+                  <span className="text-[11px] font-semibold text-secondary uppercase tracking-wider">Focus Goals</span>
+                  <p className="text-lg font-bold text-primary mt-0.5">{briefing?.active_focus?.length || 0}</p>
                 </div>
               </div>
             </div>
@@ -505,31 +505,31 @@ function AssistantPageInner() {
               <div className="lg:col-span-7 space-y-4">
                 <div className="flex items-center justify-between">
                   <h3 className="text-base font-bold flex items-center gap-2">
-                    <CalendarIcon className="w-4 h-4 text-indigo-500" />
+                    <CalendarIcon className="w-4 h-4 text-action-primary" />
                     Today's Schedule & Agenda
                   </h3>
                   <button
                     id="btn-add-event"
                     type="button"
                     onClick={() => setShowEventModal(true)}
-                    className="flex items-center gap-1 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
+                    className="flex items-center gap-1 text-xs font-semibold text-action-primary hover:underline"
                   >
                     <Plus className="w-3.5 h-3.5" /> Add Event
                   </button>
                 </div>
 
                 {loadingBriefing ? (
-                  <div className="p-8 text-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white/50 dark:bg-slate-900/20 text-xs text-slate-500">
+                  <div className="p-8 text-center rounded-xl border border-hairline bg-surface text-xs text-secondary">
                     Loading schedule…
                   </div>
                 ) : !briefing?.schedule || briefing.schedule.length === 0 ? (
-                  <div className="p-8 text-center rounded-xl border border-dashed border-slate-200 dark:border-slate-800 bg-white/40 dark:bg-slate-900/20 space-y-2">
-                    <CalendarIcon className="w-8 h-8 text-slate-300 mx-auto" />
-                    <p className="text-xs font-medium text-slate-500">No calendar events scheduled for today.</p>
+                  <div className="p-8 text-center rounded-xl border border-dashed border-hairline bg-surface space-y-2">
+                    <CalendarIcon className="w-8 h-8 text-secondary mx-auto" />
+                    <p className="text-xs font-medium text-secondary">No calendar events scheduled for today.</p>
                     <button
                       type="button"
                       onClick={() => setShowEventModal(true)}
-                      className="text-xs font-semibold text-indigo-600 dark:text-indigo-400"
+                      className="text-xs font-semibold text-action-primary"
                     >
                       Schedule a meeting or sync calendar
                     </button>
@@ -539,12 +539,12 @@ function AssistantPageInner() {
                     {briefing.schedule.map((event) => (
                       <div
                         key={event.id}
-                        className="group p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/40 hover:border-indigo-400 dark:hover:border-indigo-600 transition shadow-sm"
+                        className="group p-4 rounded-xl border border-hairline bg-surface hover:border-hairline-strong transition shadow-sm"
                       >
                         <div className="flex items-start justify-between gap-3">
                           <div className="space-y-1">
                             <div className="flex items-center gap-2">
-                              <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 px-2 py-0.5 rounded">
+                              <span className="text-xs font-bold text-action-primary bg-action-primary/10 px-2 py-0.5 rounded">
                                 {formatTime(event.start_time)} – {formatTime(event.end_time)}
                               </span>
                               {event.meeting_url && (
@@ -552,21 +552,21 @@ function AssistantPageInner() {
                                   href={event.meeting_url}
                                   target="_blank"
                                   rel="noreferrer"
-                                  className="inline-flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400 font-medium hover:underline"
+                                  className="inline-flex items-center gap-1 text-[11px] text-secondary font-medium hover:underline"
                                 >
                                   <Video className="w-3 h-3" /> Join Link
                                 </a>
                               )}
                             </div>
-                            <h4 className="font-semibold text-sm text-slate-900 dark:text-slate-100">{event.title}</h4>
+                            <h4 className="font-semibold text-sm text-primary">{event.title}</h4>
                             {event.location && (
-                              <p className="text-xs text-slate-500 flex items-center gap-1">
+                              <p className="text-xs text-secondary flex items-center gap-1">
                                 <MapPin className="w-3 h-3" /> {event.location}
                               </p>
                             )}
                             {event.attendees && event.attendees.length > 0 && (
-                              <div className="flex items-center gap-1 text-xs text-slate-500 pt-1">
-                                <Users className="w-3 h-3 text-slate-400" />
+                              <div className="flex items-center gap-1 text-xs text-secondary pt-1">
+                                <Users className="w-3 h-3 text-secondary" />
                                 <span className="truncate max-w-sm">{event.attendees.join(', ')}</span>
                               </div>
                             )}
@@ -575,7 +575,7 @@ function AssistantPageInner() {
                           <button
                             type="button"
                             onClick={() => openMeetingPrep(event.title, event.attendees)}
-                            className="shrink-0 flex items-center gap-1 text-xs font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 px-2.5 py-1.5 rounded-lg transition"
+                            className="shrink-0 flex items-center gap-1 text-xs font-semibold text-intelligence-accent bg-intelligence-soft hover:bg-intelligence-soft/70 px-2.5 py-1.5 rounded-lg transition"
                           >
                             <Sparkles className="w-3 h-3" /> Prep Brief
                           </button>
@@ -590,49 +590,45 @@ function AssistantPageInner() {
               <div className="lg:col-span-5 space-y-4">
                 <div className="flex items-center justify-between">
                   <h3 className="text-base font-bold flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4 text-amber-500" />
+                    <AlertCircle className="w-4 h-4 text-secondary" />
                     Pending Obligations Due
                   </h3>
-                  <Link href="/memory" className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">
+                  <Link href="/memory" className="text-xs font-semibold text-action-primary hover:underline">
                     View All
                   </Link>
                 </div>
 
                 {loadingBriefing ? (
-                  <div className="p-8 text-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white/50 dark:bg-slate-900/20 text-xs text-slate-500">
+                  <div className="p-8 text-center rounded-xl border border-hairline bg-surface text-xs text-secondary">
                     Loading commitments…
                   </div>
                 ) : !briefing?.obligations || briefing.obligations.length === 0 ? (
-                  <div className="p-8 text-center rounded-xl border border-dashed border-slate-200 dark:border-slate-800 bg-white/40 dark:bg-slate-900/20 space-y-2">
-                    <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto" />
-                    <p className="text-xs font-medium text-slate-500">All commitments fulfilled! No pending obligations.</p>
+                  <div className="p-8 text-center rounded-xl border border-dashed border-hairline bg-surface space-y-2">
+                    <CheckCircle2 className="w-8 h-8 text-secondary mx-auto" />
+                    <p className="text-xs font-medium text-secondary">All commitments fulfilled! No pending obligations.</p>
                   </div>
                 ) : (
                   <div className="space-y-3">
                     {briefing.obligations.map((item) => (
                       <div
                         key={item.id}
-                        className={`p-4 rounded-xl border bg-white/80 dark:bg-slate-900/40 space-y-2 transition ${
-                          item.overdue
-                            ? 'border-rose-300 dark:border-rose-900/60 bg-rose-50/20 dark:bg-rose-950/10'
-                            : 'border-slate-200 dark:border-slate-800'
-                        }`}
+                        className="p-4 rounded-xl border border-hairline bg-surface space-y-2 transition"
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <p className="text-xs font-medium text-slate-900 dark:text-slate-100">{item.text}</p>
+                          <p className="text-xs font-medium text-primary">{item.text}</p>
                           {item.overdue ? (
-                            <span className="shrink-0 text-[10px] font-bold text-rose-600 bg-rose-100 dark:bg-rose-950/60 px-2 py-0.5 rounded">
+                            <span className="shrink-0 text-[10px] font-bold text-secondary bg-surface-subtle px-2 py-0.5 rounded">
                               Overdue
                             </span>
                           ) : (
-                            <span className="shrink-0 text-[10px] font-bold text-amber-600 bg-amber-100 dark:bg-amber-950/60 px-2 py-0.5 rounded">
+                            <span className="shrink-0 text-[10px] font-bold text-secondary bg-surface-subtle px-2 py-0.5 rounded">
                               Due Today
                             </span>
                           )}
                         </div>
 
                         {item.artifact_id && (
-                          <div className="flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30 px-2 py-1 rounded">
+                          <div className="flex items-center gap-1 text-[11px] text-secondary bg-surface-subtle px-2 py-1 rounded">
                             <FileText className="w-3 h-3" />
                             <span>Matched Artifact: {item.artifact_id}</span>
                           </div>
@@ -645,11 +641,11 @@ function AssistantPageInner() {
                 {/* Key Decisions from Recent Meetings */}
                 {briefing?.recent_decisions && briefing.recent_decisions.length > 0 && (
                   <div className="pt-2 space-y-2">
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">Recent Decisions from Minutes</h4>
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-secondary">Recent Decisions from Minutes</h4>
                     <ul className="space-y-1.5">
                       {briefing.recent_decisions.map((dec, i) => (
-                        <li key={i} className="text-xs text-slate-600 dark:text-slate-400 flex items-start gap-1.5">
-                          <Check className="w-3.5 h-3.5 text-indigo-500 shrink-0 mt-0.5" />
+                        <li key={i} className="text-xs text-secondary flex items-start gap-1.5">
+                          <Check className="w-3.5 h-3.5 text-action-primary shrink-0 mt-0.5" />
                           <span>{dec}</span>
                         </li>
                       ))}
@@ -666,19 +662,19 @@ function AssistantPageInner() {
           <div className="space-y-6">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
               {/* Creator Card (5 cols) */}
-              <div className="lg:col-span-5 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/50 space-y-4">
+              <div className="lg:col-span-5 p-6 rounded-2xl border border-hairline bg-surface space-y-4">
                 <div>
                   <h3 className="text-base font-bold flex items-center gap-2">
-                    <Bell className="w-4 h-4 text-indigo-500" /> Set a Scheduled Reminder
+                    <Bell className="w-4 h-4 text-action-primary" /> Set a Scheduled Reminder
                   </h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
+                  <p className="text-xs text-secondary mt-0.5">
                     Breno will alert you proactively via notification and delivery channels when it's due.
                   </p>
                 </div>
 
                 <form onSubmit={handleCreateReminder} className="space-y-3">
                   <div>
-                    <label className="text-xs font-semibold text-slate-600 dark:text-slate-400 block mb-1">
+                    <label className="text-xs font-semibold text-secondary block mb-1">
                       Reminder Title
                     </label>
                     <input
@@ -687,13 +683,13 @@ function AssistantPageInner() {
                       placeholder="e.g. Send updated pricing deck to Ahmed"
                       value={reminderTitle}
                       onChange={(e) => setReminderTitle(e.target.value)}
-                      className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-xs outline-none focus:border-indigo-500"
+                      className="w-full bg-surface-subtle border border-hairline rounded-xl px-3 py-2 text-xs outline-none focus:border-action-primary"
                       required
                     />
                   </div>
 
                   <div>
-                    <label className="text-xs font-semibold text-slate-600 dark:text-slate-400 block mb-1">
+                    <label className="text-xs font-semibold text-secondary block mb-1">
                       Due Date & Time
                     </label>
                     <input
@@ -701,12 +697,12 @@ function AssistantPageInner() {
                       type="datetime-local"
                       value={reminderDue}
                       onChange={(e) => setReminderDue(e.target.value)}
-                      className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-xs outline-none focus:border-indigo-500"
+                      className="w-full bg-surface-subtle border border-hairline rounded-xl px-3 py-2 text-xs outline-none focus:border-action-primary"
                     />
                   </div>
 
                   <div>
-                    <label className="text-xs font-semibold text-slate-600 dark:text-slate-400 block mb-1">
+                    <label className="text-xs font-semibold text-secondary block mb-1">
                       Optional Context / Note
                     </label>
                     <textarea
@@ -715,7 +711,7 @@ function AssistantPageInner() {
                       rows={3}
                       value={reminderNote}
                       onChange={(e) => setReminderNote(e.target.value)}
-                      className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-xs outline-none focus:border-indigo-500"
+                      className="w-full bg-surface-subtle border border-hairline rounded-xl px-3 py-2 text-xs outline-none focus:border-action-primary"
                     />
                   </div>
 
@@ -723,7 +719,7 @@ function AssistantPageInner() {
                     id="btn-submit-reminder"
                     type="submit"
                     disabled={creatingReminder}
-                    className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs py-2 rounded-xl transition flex items-center justify-center gap-1.5"
+                    className="w-full bg-action-primary hover:bg-action-primary-hover text-white font-semibold text-xs py-2 rounded-xl transition flex items-center justify-center gap-1.5"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     {creatingReminder ? 'Scheduling…' : 'Schedule Reminder'}
@@ -735,50 +731,50 @@ function AssistantPageInner() {
               <div className="lg:col-span-7 space-y-4">
                 <div className="flex items-center justify-between">
                   <h3 className="text-base font-bold flex items-center gap-2">
-                    <Clock className="w-4 h-4 text-indigo-500" />
+                    <Clock className="w-4 h-4 text-action-primary" />
                     Active Pending Reminders ({reminders.length})
                   </h3>
                   <button
                     type="button"
                     onClick={loadReminders}
-                    className="text-xs text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                    className="text-xs text-secondary hover:text-primary"
                   >
                     Refresh
                   </button>
                 </div>
 
                 {loadingReminders ? (
-                  <div className="p-8 text-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white/40 dark:bg-slate-900/20 text-xs text-slate-500">
+                  <div className="p-8 text-center rounded-xl border border-hairline bg-surface text-xs text-secondary">
                     Loading reminders…
                   </div>
                 ) : reminders.length === 0 ? (
-                  <div className="p-8 text-center rounded-xl border border-dashed border-slate-200 dark:border-slate-800 bg-white/40 dark:bg-slate-900/20 space-y-2">
-                    <Clock className="w-8 h-8 text-slate-300 mx-auto" />
-                    <p className="text-xs font-medium text-slate-500">No scheduled reminders pending.</p>
+                  <div className="p-8 text-center rounded-xl border border-dashed border-hairline bg-surface space-y-2">
+                    <Clock className="w-8 h-8 text-secondary mx-auto" />
+                    <p className="text-xs font-medium text-secondary">No scheduled reminders pending.</p>
                   </div>
                 ) : (
                   <div className="space-y-3">
                     {reminders.map((r) => (
                       <div
                         key={r.id}
-                        className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/40 flex items-start justify-between gap-3 shadow-sm"
+                        className="p-4 rounded-xl border border-hairline bg-surface flex items-start justify-between gap-3 shadow-sm"
                       >
                         <div className="space-y-1">
                           <div className="flex items-center gap-2">
-                            <span className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 px-2 py-0.5 rounded">
+                            <span className="text-[11px] font-bold text-action-primary bg-action-primary/10 px-2 py-0.5 rounded">
                               Due {new Date(r.due_at).toLocaleString()}
                             </span>
                           </div>
-                          <h4 className="font-semibold text-sm text-slate-900 dark:text-slate-100">{r.title}</h4>
+                          <h4 className="font-semibold text-sm text-primary">{r.title}</h4>
                           {r.message && r.message !== r.title && (
-                            <p className="text-xs text-slate-500 dark:text-slate-400">{r.message}</p>
+                            <p className="text-xs text-secondary">{r.message}</p>
                           )}
                         </div>
 
                         <button
                           type="button"
                           onClick={() => handleCancelReminder(r.id)}
-                          className="text-slate-400 hover:text-rose-500 p-1.5 rounded-lg transition"
+                          className="text-secondary hover:text-primary p-1.5 rounded-lg transition"
                           title="Cancel Reminder"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -795,8 +791,8 @@ function AssistantPageInner() {
         {/* TAB 3: ASK BRENO (ORIGINAL CHAT) */}
         {activeTab === 'ask' && (
           <div className="space-y-4">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-800">
-              <span className="text-xs text-slate-500">Ground-truth answers with citations</span>
+            <div className="flex items-center justify-between pb-2 border-b border-hairline">
+              <span className="text-xs text-secondary">Ground-truth answers with citations</span>
               <SourceToggle value={sources} onChange={setSources} />
             </div>
 
@@ -804,9 +800,9 @@ function AssistantPageInner() {
             <div className="space-y-4 min-h-[350px]">
               {messages.length === 0 ? (
                 <div className="text-center py-16 space-y-3">
-                  <Sparkles className="w-10 h-10 text-indigo-400 mx-auto animate-pulse" />
-                  <h3 className="font-bold text-lg text-slate-800 dark:text-slate-200">Ask Breno anything</h3>
-                  <p className="text-xs text-slate-500 max-w-sm mx-auto">
+                  <Sparkles className="w-10 h-10 text-action-primary mx-auto animate-pulse" />
+                  <h3 className="font-bold text-lg text-primary">Ask Breno anything</h3>
+                  <p className="text-xs text-secondary max-w-sm mx-auto">
                     Query across connected drives, meeting minutes, bookmarks, notes, and commitments.
                   </p>
                 </div>
@@ -819,8 +815,8 @@ function AssistantPageInner() {
                     <div
                       className={`max-w-2xl px-4 py-3 rounded-2xl text-xs leading-relaxed ${
                         m.role === 'user'
-                          ? 'bg-indigo-600 text-white font-medium'
-                          : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 shadow-sm'
+                          ? 'bg-action-primary text-white font-medium'
+                          : 'bg-surface border border-hairline text-primary shadow-sm'
                       }`}
                     >
                       {m.role === 'user' ? (
@@ -853,13 +849,13 @@ function AssistantPageInner() {
                 placeholder="Ask about meetings, promises, research, or decisions…"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-2xl px-4 py-3 text-xs outline-none focus:border-indigo-500 pr-12 shadow-sm"
+                className="w-full bg-surface border border-hairline rounded-2xl px-4 py-3 text-xs outline-none focus:border-action-primary pr-12 shadow-sm"
               />
               <button
                 id="btn-ask-submit"
                 type="submit"
                 disabled={asking || !input.trim()}
-                className="absolute right-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white p-2 rounded-xl transition"
+                className="absolute right-2 bg-action-primary hover:bg-action-primary-hover disabled:opacity-40 text-white p-2 rounded-xl transition"
               >
                 <ArrowUp className="w-4 h-4" />
               </button>
@@ -871,34 +867,34 @@ function AssistantPageInner() {
       {/* MODAL: PRE-MEETING CONTEXT DOSSIER */}
       {prepModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-xl w-full p-6 space-y-5 shadow-2xl max-h-[85vh] overflow-y-auto">
-            <div className="flex items-start justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
+          <div className="bg-surface border border-hairline rounded-2xl max-w-xl w-full p-6 space-y-5 shadow-2xl max-h-[85vh] overflow-y-auto">
+            <div className="flex items-start justify-between gap-2 border-b border-hairline pb-3">
               <div>
-                <span className="text-[10px] uppercase font-bold text-indigo-500 tracking-wider">
+                <span className="text-[10px] uppercase font-bold text-action-primary tracking-wider">
                   Pre-Meeting Dossier
                 </span>
-                <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100 mt-0.5">
+                <h3 className="text-lg font-bold text-primary mt-0.5">
                   {prepData?.event_title || 'Meeting Prep'}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setPrepModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 text-xs font-bold"
+                className="text-secondary hover:text-primary text-xs font-bold"
               >
                 ✕
               </button>
             </div>
 
             {prepLoading ? (
-              <div className="py-8 text-center text-xs text-slate-500">Assembling context and past minutes…</div>
+              <div className="py-8 text-center text-xs text-secondary">Assembling context and past minutes…</div>
             ) : (
               <div className="space-y-4 text-xs">
                 {/* Talking Points */}
                 {prepData?.talking_points && prepData.talking_points.length > 0 && (
-                  <div className="space-y-1.5 bg-indigo-50/50 dark:bg-indigo-950/30 p-3 rounded-xl border border-indigo-100 dark:border-indigo-900/40">
-                    <span className="font-bold text-indigo-700 dark:text-indigo-300">Suggested Focus & Objectives:</span>
-                    <ul className="list-disc list-inside space-y-1 text-slate-700 dark:text-slate-300">
+                  <div className="space-y-1.5 bg-intelligence-soft p-3 rounded-xl border border-hairline">
+                    <span className="font-bold text-action-primary">Suggested Focus & Objectives:</span>
+                    <ul className="list-disc list-inside space-y-1 text-primary">
                       {prepData.talking_points.map((tp, idx) => (
                         <li key={idx}>{tp}</li>
                       ))}
@@ -909,12 +905,12 @@ function AssistantPageInner() {
                 {/* Open Action Items */}
                 {prepData?.open_action_items && prepData.open_action_items.length > 0 && (
                   <div className="space-y-1.5">
-                    <span className="font-bold text-slate-800 dark:text-slate-200">Open Action Items to Review:</span>
+                    <span className="font-bold text-primary">Open Action Items to Review:</span>
                     <div className="space-y-1">
                       {prepData.open_action_items.map((ai) => (
-                        <div key={ai.id} className="p-2 rounded bg-slate-50 dark:bg-slate-950 border text-slate-600 dark:text-slate-300 flex items-center justify-between">
+                        <div key={ai.id} className="p-2 rounded bg-surface-subtle border text-secondary flex items-center justify-between">
                           <span>{ai.text}</span>
-                          {ai.owner && <span className="text-[10px] font-bold text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded">{ai.owner}</span>}
+                          {ai.owner && <span className="text-[10px] font-bold text-action-primary bg-action-primary/10 px-1.5 py-0.5 rounded">{ai.owner}</span>}
                         </div>
                       ))}
                     </div>
@@ -924,16 +920,16 @@ function AssistantPageInner() {
                 {/* Relevant Past Meetings */}
                 {prepData?.relevant_meetings && prepData.relevant_meetings.length > 0 && (
                   <div className="space-y-2">
-                    <span className="font-bold text-slate-800 dark:text-slate-200">Past Related Meetings & Decisions:</span>
+                    <span className="font-bold text-primary">Past Related Meetings & Decisions:</span>
                     {prepData.relevant_meetings.map((pm) => (
-                      <div key={pm.id} className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 space-y-1.5">
+                      <div key={pm.id} className="p-3 rounded-xl border border-hairline space-y-1.5">
                         <div className="flex justify-between items-center">
-                          <span className="font-semibold text-slate-800 dark:text-slate-200">{pm.title}</span>
-                          <span className="text-[10px] text-slate-400">{new Date(pm.created_at).toLocaleDateString()}</span>
+                          <span className="font-semibold text-primary">{pm.title}</span>
+                          <span className="text-[10px] text-secondary">{new Date(pm.created_at).toLocaleDateString()}</span>
                         </div>
-                        {pm.summary && <p className="text-slate-500 text-[11px] line-clamp-2">{pm.summary}</p>}
+                        {pm.summary && <p className="text-secondary text-[11px] line-clamp-2">{pm.summary}</p>}
                         {pm.decisions && pm.decisions.length > 0 && (
-                          <div className="text-[11px] text-emerald-600 dark:text-emerald-400">
+                          <div className="text-[11px] text-secondary">
                             <strong>Key Decision:</strong> {pm.decisions[0]}
                           </div>
                         )}
@@ -950,10 +946,10 @@ function AssistantPageInner() {
       {/* MODAL: ADD CALENDAR EVENT */}
       {showEventModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+          <div className="bg-surface border border-hairline rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between border-b pb-3">
               <h3 className="font-bold text-sm">Add Calendar Event</h3>
-              <button type="button" onClick={() => setShowEventModal(false)} className="text-xs text-slate-400">✕</button>
+              <button type="button" onClick={() => setShowEventModal(false)} className="text-xs text-secondary">✕</button>
             </div>
             <form onSubmit={handleCreateEvent} className="space-y-3">
               <div>
@@ -963,7 +959,7 @@ function AssistantPageInner() {
                   placeholder="e.g. Q3 Architecture Review"
                   value={eventTitle}
                   onChange={(e) => setEventTitle(e.target.value)}
-                  className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-xs outline-none"
+                  className="w-full bg-surface-subtle border border-hairline rounded-xl px-3 py-2 text-xs outline-none"
                   required
                 />
               </div>
@@ -974,7 +970,7 @@ function AssistantPageInner() {
                     type="datetime-local"
                     value={eventStartTime}
                     onChange={(e) => setEventStartTime(e.target.value)}
-                    className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-xs outline-none"
+                    className="w-full bg-surface-subtle border border-hairline rounded-xl px-3 py-2 text-xs outline-none"
                     required
                   />
                 </div>
@@ -984,7 +980,7 @@ function AssistantPageInner() {
                     type="datetime-local"
                     value={eventEndTime}
                     onChange={(e) => setEventEndTime(e.target.value)}
-                    className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-xs outline-none"
+                    className="w-full bg-surface-subtle border border-hairline rounded-xl px-3 py-2 text-xs outline-none"
                     required
                   />
                 </div>
@@ -996,13 +992,13 @@ function AssistantPageInner() {
                   placeholder="https://zoom.us/j/..."
                   value={eventUrl}
                   onChange={(e) => setEventUrl(e.target.value)}
-                  className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-xs outline-none"
+                  className="w-full bg-surface-subtle border border-hairline rounded-xl px-3 py-2 text-xs outline-none"
                 />
               </div>
               <button
                 type="submit"
                 disabled={creatingEvent}
-                className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs py-2 rounded-xl transition"
+                className="w-full bg-action-primary hover:bg-action-primary-hover text-white font-semibold text-xs py-2 rounded-xl transition"
               >
                 {creatingEvent ? 'Saving…' : 'Save Event'}
               </button>

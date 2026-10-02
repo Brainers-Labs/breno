@@ -10,8 +10,8 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
-// Breno design tokens (DESIGN.md): 70% neutral (Ivory / Deep, Graphite),
-// 20% structural green (Forest), 10% accent (Emerald for actions, Mint for
+// Breno design tokens (DESIGN.md): 70% neutral (Warm Cream / Obsidian, Zinc),
+// 20% structural & atmosphere (Deep Zinc, Amber/Lavender Aurora), 10% accent (Sunset Flame for actions, Amber for
 // intelligence indicators).
 @Immutable
 data class BrenoColors(
@@ -21,28 +21,29 @@ data class BrenoColors(
     val border: Color,
     val textPrimary: Color,
     val textSecondary: Color,
-    val action: Color = Color(0xFF176B5B),
-    val intelligence: Color = Color(0xFF8FD8BF),
-    val forest: Color = Color(0xFF0D2924),
+    val action: Color = Color(0xFFEA580C),
+    val intelligence: Color = Color(0xFFF59E0B),
+    val lavender: Color = Color(0xFFC4B5FD),
+    val forest: Color = Color(0xFF18181B),
     val danger: Color = Color(0xFFD64545),
 )
 
 private val Light = BrenoColors(
-    canvas = Color(0xFFF7F8F4),
+    canvas = Color(0xFFFFFDF7),
     surface = Color(0xFFFFFFFF),
-    surfaceSubtle = Color(0xFFE8EFEB),
-    border = Color(0xFFE5EBE7),
-    textPrimary = Color(0xFF161B19),
-    textSecondary = Color(0xFF7C8581),
+    surfaceSubtle = Color(0xFFF4F4F5),
+    border = Color(0xFFE4E4E7),
+    textPrimary = Color(0xFF18181B),
+    textSecondary = Color(0xFF71717A),
 )
 
 private val Dark = BrenoColors(
-    canvas = Color(0xFF071412),
-    surface = Color(0xFF0D2924),
-    surfaceSubtle = Color(0xFF112F29),
-    border = Color(0xFF1D3A34),
-    textPrimary = Color(0xFFF7F8F4),
-    textSecondary = Color(0xFF9BA8A3),
+    canvas = Color(0xFF09090B),
+    surface = Color(0xFF18181B),
+    surfaceSubtle = Color(0xFF27272A),
+    border = Color(0xFF27272A),
+    textPrimary = Color(0xFFFAFAFA),
+    textSecondary = Color(0xFFA1A1AA),
 )
 
 val LocalBreno = staticCompositionLocalOf { Light }

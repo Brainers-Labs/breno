@@ -53,21 +53,21 @@ export const CommandPalette: React.FC = () => {
   );
 
   return (
-    <div className="fixed inset-0 bg-[#071412]/60 backdrop-blur-sm z-modal flex items-start justify-center pt-24 select-none">
+    <div className="fixed inset-0 bg-brand-deep/60 backdrop-blur-sm z-modal flex items-start justify-center pt-24 select-none">
       {/* Modal Box */}
-      <div className="bg-white dark:bg-brand-forest border border-[#E5EBE7] dark:border-[rgba(205,237,224,0.10)] w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden animate-fade-in">
+      <div className="bg-surface border border-hairline w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden animate-fade-in">
         {/* Search input header */}
-        <div className="flex items-center gap-3 px-4 border-b border-[#E5EBE7] dark:border-[rgba(205,237,224,0.10)] h-14">
-          <Search size={18} className="text-brand-graphite-text dark:text-brand-mist-text" />
+        <div className="flex items-center gap-3 px-4 border-b border-hairline h-14">
+          <Search size={18} className="text-secondary" />
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Type a command or query search..."
-            className="flex-1 text-sm bg-transparent border-none outline-none text-[#161B19] dark:text-[#F7F8F4] placeholder-brand-graphite-text dark:placeholder-brand-mist-text"
+            className="flex-1 text-sm bg-transparent border-none outline-none text-primary placeholder:text-secondary"
             autoFocus
           />
-          <kbd className="text-[10px] bg-[#F7F8F4] dark:bg-[#071412] border border-[#E5EBE7] dark:border-[rgba(205,237,224,0.12)] px-1.5 py-0.5 rounded text-[#4D5753] dark:text-[#9BA8A3] font-semibold inline-flex items-center gap-0.5">
+          <kbd className="text-[10px] bg-surface-subtle border border-hairline px-1.5 py-0.5 rounded text-secondary font-semibold inline-flex items-center gap-0.5">
             ESC
           </kbd>
         </div>
@@ -82,27 +82,27 @@ export const CommandPalette: React.FC = () => {
                   key={idx}
                   href={item.href}
                   onClick={() => setIsOpen(false)}
-                  className="flex items-center justify-between px-3 py-2.5 rounded-lg hover:bg-[#F7F8F4] dark:hover:bg-[#112F29] text-[#161B19] dark:text-[#F7F8F4] transition-colors duration-150"
+                  className="flex items-center justify-between px-3 py-2.5 rounded-lg hover:bg-surface-subtle text-primary transition-colors duration-150"
                 >
                   <div className="flex items-center gap-3">
                     <Icon size={16} className="text-brand-emerald dark:text-brand-mint" />
                     <span className="text-xs font-semibold">{item.label}</span>
                   </div>
-                  <kbd className="text-[10px] bg-[#F7F8F4] dark:bg-[#071412] border border-[#E5EBE7] dark:border-[rgba(205,237,224,0.12)] px-1 py-0.5 rounded text-[#4D5753] dark:text-[#9BA8A3]">
+                  <kbd className="text-[10px] bg-surface-subtle border border-hairline px-1 py-0.5 rounded text-secondary">
                     Enter
                   </kbd>
                 </Link>
               );
             })
           ) : (
-            <div className="p-8 text-center text-xs text-brand-graphite-text dark:text-brand-mist-text">
+            <div className="p-8 text-center text-xs text-secondary">
               No commands matched "{query}"
             </div>
           )}
         </div>
 
         {/* Info footer */}
-        <div className="border-t border-[#E5EBE7] dark:border-[rgba(205,237,224,0.10)] px-4 py-3 bg-[#F7F8F4] dark:bg-[#071412] flex items-center justify-between text-[10px] text-[#4D5753] dark:text-[#9BA8A3] font-medium">
+        <div className="border-t border-hairline px-4 py-3 bg-surface-subtle flex items-center justify-between text-[10px] text-secondary font-medium">
           <div className="flex items-center gap-1.5">
             <Keyboard size={12} />
             <span>Use arrow keys to navigate</span>

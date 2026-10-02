@@ -50,13 +50,9 @@ interface AgentTask {
 
 // Canonical lowercase statuses emitted by the API (agent/domain TaskStatus
 // marshals lowercase): pending | running | succeeded | failed | cancelled.
-const statusStyles: Record<string, string> = {
-  succeeded: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
-  failed: 'border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400',
-  cancelled: 'border-slate-400/30 bg-slate-500/10 text-slate-600 dark:text-slate-400',
-  running: 'border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400',
-  pending: 'border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400',
-};
+// Status is conveyed by the label text (and the spinner for pending/running)
+// only now — no per-status color-coding.
+const STATUS_PILL = 'border-hairline bg-surface-subtle text-secondary';
 
 const TERMINAL_STATUSES = ['succeeded', 'failed', 'cancelled'];
 
@@ -167,7 +163,7 @@ export default function AgentsPage() {
 
   return (
     <DashboardLayout title="Agents">
-      <div className="space-y-8 max-w-6xl mx-auto font-sans text-slate-700 dark:text-slate-300">
+      <div className="space-y-8 max-w-6xl mx-auto font-sans text-primary">
 
         <GovernedAgents
           onLaunched={(t) => {
@@ -178,22 +174,22 @@ export default function AgentsPage() {
           }}
         />
 
-        <div className="flex flex-col gap-2 pt-4 border-t border-slate-200 dark:border-slate-800">
-          <h2 className="text-lg font-bold text-slate-800 dark:text-slate-200 tracking-tight">Quick tasks</h2>
-          <p className="text-sm text-slate-500 max-w-xl">
+        <div className="flex flex-col gap-2 pt-4 border-t border-hairline">
+          <h2 className="text-lg font-bold text-primary tracking-tight">Quick tasks</h2>
+          <p className="text-sm text-secondary max-w-xl">
             Built-in runtimes for one-off, read-only jobs. Give one a goal and watch it run.
           </p>
         </div>
 
         {error && (
-          <div className="p-4 border border-rose-500/30 bg-rose-500/10 rounded-xl text-sm text-rose-300">{error}</div>
+          <div className="p-4 border border-hairline bg-surface-subtle rounded-xl text-sm text-secondary">{error}</div>
         )}
 
         {/* Agent catalog */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {loading && [0, 1, 2].map(i => <div key={i} className="h-28 rounded-2xl bg-slate-200 dark:bg-slate-800/60 animate-pulse" />)}
+          {loading && [0, 1, 2].map(i => <div key={i} className="h-28 rounded-2xl bg-surface-subtle animate-pulse" />)}
           {!loading && agents.length === 0 && (
-            <p className="col-span-3 py-8 text-center text-sm text-slate-600 dark:text-slate-400">No agents are registered for this organization.</p>
+            <p className="col-span-3 py-8 text-center text-sm text-secondary">No agents are registered for this organization.</p>
           )}
           {agents.map(a => (
             <button
@@ -201,36 +197,36 @@ export default function AgentsPage() {
               onClick={() => setSelected(a.name)}
               className={`text-left p-5 rounded-2xl border transition backdrop-blur-sm ${
                 selected === a.name
-                  ? 'bg-indigo-500/10 border-indigo-500/50'
-                  : 'bg-white/90 dark:bg-slate-900/40 border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-700'
+                  ? 'bg-action-primary/10 border-action-primary/50'
+                  : 'bg-surface border-hairline hover:border-hairline-strong'
               }`}
             >
               <div className="flex items-center gap-2 mb-2">
-                <Bot size={16} className="text-indigo-400" />
-                <span className="text-sm font-bold text-slate-800 dark:text-slate-200">{a.name}</span>
+                <Bot size={16} className="text-intelligence-accent" />
+                <span className="text-sm font-bold text-primary">{a.name}</span>
               </div>
-              <p className="text-xs text-slate-500">{a.role}</p>
+              <p className="text-xs text-secondary">{a.role}</p>
             </button>
           ))}
         </div>
 
         {/* Run-task form */}
-        <div className="p-6 bg-white/90 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-2xl space-y-4 backdrop-blur-md">
-          <h3 className="font-bold text-slate-800 dark:text-slate-200 text-sm flex items-center gap-2">
-            <Play size={16} className="text-indigo-400" />
-            Run a task {selected ? <span className="text-indigo-400 font-mono text-xs">→ {selected}</span> : <span className="text-slate-600 dark:text-slate-400 text-xs">(select an agent above)</span>}
+        <div className="p-6 bg-surface border border-hairline rounded-2xl space-y-4 backdrop-blur-md">
+          <h3 className="font-bold text-primary text-sm flex items-center gap-2">
+            <Play size={16} className="text-action-primary" />
+            Run a task {selected ? <span className="text-action-primary font-mono text-xs">→ {selected}</span> : <span className="text-secondary text-xs">(select an agent above)</span>}
           </h3>
           <div className="flex items-center gap-2">
             <input
               value={goal}
               onChange={e => setGoal(e.target.value)}
               placeholder="Describe the goal, e.g. 'Summarize this week's new documents'"
-              className="flex-1 px-3 py-2.5 rounded-lg bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs text-slate-700 dark:text-slate-300 placeholder:text-slate-400 dark:placeholder:text-slate-600 focus:border-indigo-500/50 focus:outline-none"
+              className="flex-1 px-3 py-2.5 rounded-lg bg-surface border border-hairline text-xs text-primary placeholder:text-secondary focus:border-action-primary/50 focus:outline-none"
             />
             <button
               onClick={submit}
               disabled={!selected || goal.trim().length === 0 || submitting}
-              className="px-4 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-xs font-bold text-white transition flex items-center gap-2"
+              className="px-4 py-2.5 rounded-lg bg-action-primary hover:bg-action-primary-hover disabled:opacity-40 text-xs font-bold text-white transition flex items-center gap-2"
             >
               {submitting && <Loader2 size={12} className="animate-spin" />}
               Submit task
@@ -240,17 +236,17 @@ export default function AgentsPage() {
 
         {/* Task status */}
         {task && (
-          <div className="p-6 bg-white/90 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-2xl space-y-3 backdrop-blur-md">
+          <div className="p-6 bg-surface border border-hairline rounded-2xl space-y-3 backdrop-blur-md">
             <div className="flex items-center justify-between">
-              <h3 className="font-bold text-slate-800 dark:text-slate-200 text-sm">
-                Task <span className="font-mono text-xs text-slate-500">{task.id.slice(0, 8)}</span>
+              <h3 className="font-bold text-primary text-sm">
+                Task <span className="font-mono text-xs text-secondary">{task.id.slice(0, 8)}</span>
               </h3>
-              <span className={`text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${statusStyles[task.status] || statusStyles.pending}`}>
+              <span className={`text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${STATUS_PILL}`}>
                 {['pending', 'running'].includes(task.status) && <Loader2 size={9} className="animate-spin inline mr-1" />}
                 {task.status}
               </span>
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400">{task.goal}</p>
+            <p className="text-xs text-secondary">{task.goal}</p>
 
             {/* Execution trace: model routed to, tokens, cost, duration */}
             {(task.status === 'succeeded' || task.status === 'failed') && (
@@ -263,28 +259,28 @@ export default function AgentsPage() {
             )}
 
             {task.error_msg && (
-              <p className="text-xs text-rose-600 dark:text-rose-400 flex items-start gap-1.5"><XCircle size={12} className="mt-0.5 flex-shrink-0" /> <span className="break-all">{task.error_msg}</span></p>
+              <p className="text-xs text-secondary flex items-start gap-1.5"><XCircle size={12} className="mt-0.5 flex-shrink-0" /> <span className="break-all">{task.error_msg}</span></p>
             )}
             {task.status === 'succeeded' && task.outputs?.file_name && (
               <a
                 href={`/api/agents/tasks/${task.id}/download`}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-bold text-white transition w-fit"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-action-primary hover:bg-action-primary-hover text-xs font-bold text-white transition w-fit"
               >
                 <Download size={12} /> Download {task.outputs.file_name}
               </a>
             )}
             {task.status === 'succeeded' && task.outputs?.result && (
-              <div className="text-xs text-slate-700 dark:text-slate-300 whitespace-pre-wrap p-3 bg-slate-50 dark:bg-slate-950/60 rounded-xl border border-slate-200 dark:border-slate-800 max-h-72 overflow-y-auto leading-relaxed">
+              <div className="text-xs text-primary whitespace-pre-wrap p-3 bg-surface-subtle rounded-xl border border-hairline max-h-72 overflow-y-auto leading-relaxed">
                 {task.outputs.result}
               </div>
             )}
             {task.outputs?.action_outcomes && task.outputs.action_outcomes.length > 0 && (
               <div className="space-y-1.5">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Proposed actions</p>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-secondary">Proposed actions</p>
                 {task.outputs.action_outcomes.map((o, i) => (
                   <div key={i} className="text-xs flex items-center gap-2 flex-wrap">
-                    <span className="font-semibold text-slate-800 dark:text-slate-200">{o.tool}</span>
-                    <span className="text-slate-500">— {outcomeCopy[o.status] || o.status}{o.reason ? `: ${o.reason}` : ''}</span>
+                    <span className="font-semibold text-primary">{o.tool}</span>
+                    <span className="text-secondary">— {outcomeCopy[o.status] || o.status}{o.reason ? `: ${o.reason}` : ''}</span>
                     {o.status === 'waiting_for_approval' && (
                       <Link href="/approvals" className="text-brand-emerald dark:text-brand-mint font-semibold">Review in Approvals →</Link>
                     )}
@@ -293,7 +289,7 @@ export default function AgentsPage() {
               </div>
             )}
             {task.status === 'succeeded' && !task.outputs?.result && task.outputs != null && (
-              <pre className="text-[11px] text-slate-500 dark:text-slate-400 whitespace-pre-wrap font-mono p-3 bg-slate-50 dark:bg-slate-950/60 rounded-xl border border-slate-200 dark:border-slate-800 max-h-64 overflow-y-auto">
+              <pre className="text-[11px] text-secondary whitespace-pre-wrap font-mono p-3 bg-surface-subtle rounded-xl border border-hairline max-h-64 overflow-y-auto">
                 {JSON.stringify(task.outputs, null, 2)}
               </pre>
             )}
@@ -302,30 +298,30 @@ export default function AgentsPage() {
 
         {/* Task history — survives a refresh, unlike the single in-memory task above */}
         <div className="space-y-2">
-          <h3 className="font-bold text-slate-800 dark:text-slate-200 text-sm flex items-center gap-2">
-            <Clock size={16} className="text-indigo-400" /> Recent tasks
+          <h3 className="font-bold text-primary text-sm flex items-center gap-2">
+            <Clock size={16} className="text-action-primary" /> Recent tasks
           </h3>
           {historyLoading ? (
-            <div className="h-16 rounded-2xl bg-slate-200 dark:bg-slate-800/60 animate-pulse" />
+            <div className="h-16 rounded-2xl bg-surface-subtle animate-pulse" />
           ) : history.length === 0 ? (
-            <p className="text-xs text-slate-500 py-4">No tasks submitted yet.</p>
+            <p className="text-xs text-secondary py-4">No tasks submitted yet.</p>
           ) : (
-            <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden bg-white/90 dark:bg-slate-900/40">
+            <div className="divide-y divide-hairline border border-hairline rounded-2xl overflow-hidden bg-surface">
               {history.map(t => (
                 <button
                   key={t.id}
                   onClick={() => selectHistoryTask(t)}
-                  className={`w-full text-left px-4 py-3 flex items-center gap-3 transition hover:bg-slate-50 dark:hover:bg-slate-800/40 ${
-                    task?.id === t.id ? 'bg-indigo-500/5' : ''
+                  className={`w-full text-left px-4 py-3 flex items-center gap-3 transition hover:bg-surface-subtle ${
+                    task?.id === t.id ? 'bg-action-primary/5' : ''
                   }`}
                 >
-                  <span className={`shrink-0 text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${statusStyles[t.status] || statusStyles.pending}`}>
+                  <span className={`shrink-0 text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${STATUS_PILL}`}>
                     {['pending', 'running'].includes(t.status) && <Loader2 size={9} className="animate-spin inline mr-1" />}
                     {t.status}
                   </span>
-                  <span className="text-xs font-mono text-indigo-400 shrink-0">{t.agent_name}</span>
-                  <span className="text-xs text-slate-600 dark:text-slate-400 truncate flex-1">{t.goal}</span>
-                  <span className="text-[10px] text-slate-400 dark:text-slate-500 shrink-0">{timeAgo(t.created_at)}</span>
+                  <span className="text-xs font-mono text-action-primary shrink-0">{t.agent_name}</span>
+                  <span className="text-xs text-secondary truncate flex-1">{t.goal}</span>
+                  <span className="text-[10px] text-secondary shrink-0">{timeAgo(t.created_at)}</span>
                 </button>
               ))}
             </div>
@@ -339,9 +335,9 @@ export default function AgentsPage() {
 
 function Meta({ label, value }: { label: string; value: string }) {
   return (
-    <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-      <span className="text-slate-400 dark:text-slate-500">{label}</span>
-      <span className="font-semibold text-slate-600 dark:text-slate-300">{value}</span>
+    <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-surface-subtle border border-hairline">
+      <span className="text-secondary">{label}</span>
+      <span className="font-semibold text-secondary">{value}</span>
     </span>
   );
 }

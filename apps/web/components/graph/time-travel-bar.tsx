@@ -51,9 +51,9 @@ export function TimeTravelBar() {
   const isNow = step === STEPS;
 
   return (
-    <div className="flex flex-col sm:flex-row sm:items-center gap-3 px-4 py-3 bg-white/90 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 rounded-xl backdrop-blur-sm">
-      <span className="flex items-center gap-2 text-xs font-medium text-slate-500 whitespace-nowrap">
-        <History size={14} className="text-indigo-500" />
+    <div className="flex flex-col sm:flex-row sm:items-center gap-3 px-4 py-3 bg-surface/90 border border-hairline rounded-xl backdrop-blur-sm">
+      <span className="flex items-center gap-2 text-xs font-medium text-secondary whitespace-nowrap">
+        <History size={14} className="text-action-primary" />
         Time travel
       </span>
       <input
@@ -63,10 +63,10 @@ export function TimeTravelBar() {
         step={1}
         value={step}
         onChange={(e) => onSlide(parseInt(e.target.value, 10))}
-        className="flex-1 accent-indigo-500 cursor-pointer"
+        className="flex-1 accent-action-primary cursor-pointer"
         aria-label="Graph as-of time"
       />
-      <div className="text-xs text-slate-600 dark:text-slate-300 whitespace-nowrap sm:w-72 sm:text-right">
+      <div className="text-xs text-secondary whitespace-nowrap sm:w-72 sm:text-right">
         {isNow ? (
           <span>
             <b>Now</b>

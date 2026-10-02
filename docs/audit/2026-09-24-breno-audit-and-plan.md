@@ -949,3 +949,42 @@ Pricing itself remains provisional (ADR-014 flagged the whole rate card as "to b
 ### Backlog status
 
 `docs/backlog.md` updated: metering→ledger wiring, reserve/settle and zero-balance enforcement all removed from the Phase 7 remainder list. Still open: web/mobile wallet UI, ADR-014's remaining open questions, custom roles + permission-matrix UI, 2FA enforcement, sessions UI, outcome analytics, OpenTelemetry tracing, credential re-seal job, load tests, threat-model refresh.
+
+## 34. Frontend-backend wiring audit, and closing what it found (2026‑09‑29)
+
+Per the product owner ("check what is wired and what is not.. trace all the backend end points"), every documented route group (49 groups, ~236 paths in `docs/openapi.yaml`) was cross-referenced against the web app's BFF proxy routes (`apps/web/app/api/**/route.ts`) and actual page usage, using the original Cyndra UX-comparison table from §1–§19 as the bar for what a competitive knowledge-work product surfaces. Two genuine gaps were found — backend and BFF-capable, but with no UI ever built — plus one documentation-drift item and one real backend bug, both caught only by testing this pass rather than by the existing automated checks.
+
+### Gaps found and closed
+
+| Gap | Backend state before | Closed by |
+|---|---|---|
+| **Sensitivity labels** | `internal/governance/labels` fully implemented (create/list/delete labels, grant/revoke, enforcement middleware) since an earlier phase; zero UI, zero BFF routes | New BFF routes (`/api/labels`, `/api/labels/[id]`, `/api/labels/grants`, `/api/labels/grants/[id]`) and two new sections on `/governance`: "Sensitivity labels" (one per tier: public/internal/confidential/restricted) and "Who can read what" (grant creation/revocation) |
+| **Knowledge spaces** | `internal/application/spaces` + `spaces_handler.go` fully implemented (CRUD, membership, document assignment/sharing) per ADR-010; no BFF, no UI, no workspace-hub entry | New BFF routes (`/api/spaces`, `/api/spaces/[id]/members`, `/api/spaces/[id]/members/[user_id]`) and a new `/spaces` page (create space, per-space member list/add/remove); linked from the Workspace hub |
+
+**Deliberate scoping decision**: the labels UI supports only **user-level** grants, not role-level, because `label_grants.role_id` references a legacy global `roles` table (Super Admin/Organization Owner/Standard User) predating Phase 1's role canonicalization (owner/admin/member/viewer) — the two vocabularies don't map cleanly, and exposing a role picker that doesn't match the roles shown everywhere else in the product would be actively misleading. Reconciling the two role systems is a backend decision, not a UI one — left open, not hidden.
+
+**Deliberate scoping decision**: space membership uses a user-ID text field rather than a picker, since a proper picker needs the same people-search component used on the Members page — noted inline in the UI as a follow-up, not silently shipped as if finished.
+
+### Documentation drift found and fixed
+
+`GET /me` and `PUT /me` (the caller's own profile) were live, implemented, and used by the web app, but **undocumented in `docs/openapi.yaml`** — missed by `TestOpenAPI_NoUndocumentedRouteGroups` because that test only asserts route *groups* exist in the spec, not that every path within a documented group is itself present. Added both to `docs/openapi.yaml` and the embedded copy; `TestEmbeddedSpecMatchesRepo` and the full `internal/apidocs` suite confirmed both stay byte-identical.
+
+### Real bug found and fixed
+
+Live-testing label creation (`POST /labels`) as part of closing the gap above surfaced a pre-existing bug, not something introduced this pass: `CreateLabel` and `GrantLabel` in `internal/governance/labels/repository.go` used a plain `Exec` with no `RETURNING`, so the `created_at` field on the returned object — and therefore in the API response — was always the Go zero-value (`0001-01-01T00:00:00Z`), never the real timestamp. No existing test asserted on the actual value, so it went undetected until this pass's live curl check. Fixed by switching both to `QueryRow(...).Scan(&CreatedAt)` with `RETURNING created_at`; the two unit tests that mocked the old `Exec` path (`TestPGRepositoryCreateLabel`, `TestPGRepositoryGrantAndRevoke`) were updated to mock `QueryRow` instead, matching the corrected implementation rather than the bug.
+
+### Testing
+
+| Suite | Result |
+|---|---|
+| Go unit | `internal/governance/labels/...`: 18/18 tests pass on a fresh throwaway DB, including the two updated for the `created_at` fix. Full backend suite: 93/93 packages pass, `go vet ./...` clean, `gofmt -l` clean |
+| Live (real binary, real DB, real curl) | Registered a user, created a `confidential` label (`created_at` confirmed as a real timestamp, not the zero-value), created and listed a user-level grant, revoked it, deleted the label. Created a `restricted` space, listed it, invited a second user into the org, added them to the space as `contributor` (member_count 1→2), listed members, removed them (member_count 2→1). Every response shape matched the handler/service contracts read beforehand |
+| BFF proxy | Not independently curled beyond the pattern already established for every other route in this codebase (`backendUrl()` + `authHeaders()` passthrough) — the pages themselves are client-rendered (`'use client'` + `useEffect`), so pixel-level confirmation would need a connected browser, which wasn't available this pass |
+
+### Cleanup
+
+Live API process killed, both throwaway databases (`breno_gap_check_*`, `breno_labels_test_*`) dropped, temp binaries and logs removed — no state left running or on disk beyond the source changes.
+
+### Backlog status
+
+No `docs/backlog.md` changes needed: Labels UI and Spaces UI weren't tracked as backlog items before this pass — they were undiscovered gaps until this audit found them, and are now closed rather than deferred.

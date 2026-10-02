@@ -62,8 +62,8 @@ export function InstallPrompt() {
   if (dismissed || (!deferred && !showIOSHint)) return null;
 
   return (
-    <div className="fixed top-3 left-3 right-3 z-modal mx-auto max-w-md flex items-center gap-3 px-4 py-3 rounded-2xl bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 shadow-xl">
-      <span className="h-9 w-9 shrink-0 flex items-center justify-center rounded-xl bg-paper-0/10 dark:bg-ink-1000/10">
+    <div className="fixed top-3 left-3 right-3 z-modal mx-auto max-w-md flex items-center gap-3 px-4 py-3 rounded-2xl bg-primary text-canvas shadow-xl">
+      <span className="h-9 w-9 shrink-0 flex items-center justify-center rounded-xl bg-canvas/10">
         {showIOSHint ? <Share size={16} /> : <Download size={16} />}
       </span>
       <div className="min-w-0 flex-1 text-xs leading-snug">
@@ -76,7 +76,7 @@ export function InstallPrompt() {
       {!showIOSHint && (
         <button
           onClick={install}
-          className="shrink-0 px-3 py-1.5 rounded-lg bg-paper-0 dark:bg-ink-1000 text-ink-1000 dark:text-paper-0 text-xs font-bold"
+          className="shrink-0 px-3 py-1.5 rounded-lg bg-canvas text-primary text-xs font-bold"
         >
           Install
         </button>

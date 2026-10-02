@@ -14,7 +14,7 @@ const OPTIONS: { value: AskSources; label: string; icon: LucideIcon; title: stri
 // toggle — shared by the full assistant page and the per-document chat tab.
 export function SourceToggle({ value, onChange }: { value: AskSources; onChange: (v: AskSources) => void }) {
   return (
-    <div className="inline-flex items-center gap-0.5 rounded-full bg-ink-075 dark:bg-ink-700/60 p-0.5">
+    <div className="inline-flex items-center gap-0.5 rounded-full bg-surface-subtle p-0.5">
       {OPTIONS.map((opt) => {
         const Icon = opt.icon;
         const active = value === opt.value;
@@ -28,8 +28,8 @@ export function SourceToggle({ value, onChange }: { value: AskSources; onChange:
             aria-pressed={active}
             className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold transition ${
               active
-                ? 'bg-paper-0 dark:bg-ink-900 text-ink-1000 dark:text-paper-0 shadow-sm'
-                : 'text-ink-500 hover:text-ink-1000 dark:hover:text-paper-0'
+                ? 'bg-surface text-primary shadow-sm'
+                : 'text-secondary hover:text-primary'
             }`}
           >
             <Icon size={12} /> {opt.label}

@@ -34,14 +34,14 @@ interface AIConfig {
 function Field({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
   return (
     <label className="flex flex-col gap-1.5">
-      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-av-faint">{label}</span>
+      <span className="text-[11px] font-bold uppercase tracking-wider text-secondary">{label}</span>
       {children}
-      {hint && <span className="text-[11px] text-slate-400 dark:text-av-faint">{hint}</span>}
+      {hint && <span className="text-[11px] text-secondary">{hint}</span>}
     </label>
   );
 }
 
-const inputCls = 'w-full bg-white dark:bg-av-canvas border border-slate-200 dark:border-white/[0.08] focus:border-brand-emerald text-slate-800 dark:text-white px-3 py-2 rounded-xl text-sm outline-none transition';
+const inputCls = 'w-full bg-surface border border-hairline focus:border-brand-emerald text-primary px-3 py-2 rounded-xl text-sm outline-none transition';
 
 function Text({ value, onChange, placeholder, type = 'text' }: { value: string; onChange: (v: string) => void; placeholder?: string; type?: string }) {
   return <input type={type} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className={inputCls} />;
@@ -56,10 +56,10 @@ function Select({ value, onChange, options }: { value: string; onChange: (v: str
 function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
     <button type="button" onClick={() => onChange(!checked)} className="flex items-center gap-3 group">
-      <span className={`relative w-10 h-6 rounded-full transition-colors ${checked ? 'bg-brand-emerald' : 'bg-slate-300 dark:bg-white/10'}`}>
+      <span className={`relative w-10 h-6 rounded-full transition-colors ${checked ? 'bg-brand-emerald' : 'bg-surface-subtle'}`}>
         <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white transition-transform ${checked ? 'translate-x-4' : ''}`} />
       </span>
-      <span className="text-sm text-slate-700 dark:text-av-mist">{label}</span>
+      <span className="text-sm text-secondary">{label}</span>
     </button>
   );
 }
@@ -161,8 +161,8 @@ export default function AdminSettingsPage() {
     <DashboardLayout title="Settings">
       <div className="max-w-5xl mx-auto">
         <div className="mb-6">
-          <h2 className="font-display text-2xl font-bold text-slate-800 dark:text-white tracking-tight">Organization Settings</h2>
-          <p className="text-sm text-slate-500 dark:text-av-faint mt-1">Configure your organization profile, security, AI, and data controls.</p>
+          <h2 className="font-display text-2xl font-bold text-primary tracking-tight">Organization Settings</h2>
+          <p className="text-sm text-secondary mt-1">Configure your organization profile, security, AI, and data controls.</p>
         </div>
 
         <div className="flex flex-col lg:flex-row gap-6">
@@ -173,7 +173,7 @@ export default function AdminSettingsPage() {
                 className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition-colors ${
                   tab === t.id
                     ? 'bg-brand-emerald/10 dark:bg-brand-emerald/20 text-brand-emerald dark:text-brand-mint'
-                    : `text-slate-600 dark:text-av-faint hover:bg-slate-100 dark:hover:bg-white/[0.05] ${t.id === 'danger' ? 'hover:text-red-600 dark:hover:text-red-400' : ''}`
+                    : `text-secondary hover:bg-surface-subtle ${t.id === 'danger' ? 'hover:text-primary' : ''}`
                 }`}>
                 {t.icon}{t.label}
               </button>
@@ -235,10 +235,10 @@ export default function AdminSettingsPage() {
                     <Text type="password" value={aiKey} onChange={setAIKey} placeholder={ai.api_key_set ? '•••••••••• (saved)' : 'sk-…'} />
                   </Field>
                 </div>
-                <div className="flex flex-wrap items-center gap-3 pt-3 border-t border-slate-100 dark:border-white/[0.08]">
+                <div className="flex flex-wrap items-center gap-3 pt-3 border-t border-hairline">
                   <Button variant="primary" loading={saving === 'ai'} onClick={saveAI}>Save &amp; Apply</Button>
                   <Button variant="outline" loading={testing} onClick={testAI}>Test Connection</Button>
-                  <span className="text-xs text-slate-400 dark:text-av-faint">Saving applies the key immediately — no restart.</span>
+                  <span className="text-xs text-secondary">Saving applies the key immediately — no restart.</span>
                 </div>
               </Card>
             )}
@@ -261,8 +261,8 @@ export default function AdminSettingsPage() {
                 <SectionHead icon={<Users size={18} className="text-brand-emerald dark:text-brand-mint" />} title="Members & Access" sub="Manage who can access your organization and how they authenticate." />
                 <LinkRow href="/admin/users" title="Users & Roles" desc="Invite members, assign roles, deactivate accounts." />
                 <LinkRow href="/admin/usage" title="Usage & Seats" desc="Review per-member and org-wide usage." />
-                <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] p-4 text-sm text-slate-600 dark:text-av-faint">
-                  <p className="font-semibold text-slate-700 dark:text-av-mist mb-1">Single Sign-On (SSO) &amp; SCIM</p>
+                <div className="rounded-xl border border-hairline p-4 text-sm text-secondary">
+                  <p className="font-semibold text-primary mb-1">Single Sign-On (SSO) &amp; SCIM</p>
                   <p>OIDC sign-in and SCIM provisioning are supported. Configure your issuer and client via the <code className="text-brand-emerald dark:text-brand-mint">OIDC_ISSUER</code> / <code className="text-brand-emerald dark:text-brand-mint">OIDC_CLIENT_ID</code> environment settings.</p>
                 </div>
               </Card>
@@ -277,11 +277,11 @@ export default function AdminSettingsPage() {
             )}
 
             {tab === 'danger' && (
-              <Card className="space-y-4 border-red-500/30">
-                <SectionHead icon={<AlertTriangle size={18} className="text-red-500 dark:text-red-400" />} title="Danger Zone" sub="Irreversible and destructive actions." />
-                <div className="flex items-center justify-between rounded-xl border border-red-500/30 bg-red-500/[0.04] p-4">
-                  <div><p className="text-sm font-semibold text-slate-800 dark:text-white">Delete Organization</p><p className="text-xs text-slate-500 dark:text-av-faint">Permanently removes all data. This cannot be undone.</p></div>
-                  <button disabled className="px-4 py-2 rounded-xl text-sm font-medium bg-red-600/50 text-white cursor-not-allowed" title="Contact support to delete your organization">Delete</button>
+              <Card className="space-y-4 border-hairline">
+                <SectionHead icon={<AlertTriangle size={18} className="text-secondary" />} title="Danger Zone" sub="Irreversible and destructive actions." />
+                <div className="flex items-center justify-between rounded-xl border border-hairline bg-surface-subtle p-4">
+                  <div><p className="text-sm font-semibold text-primary">Delete Organization</p><p className="text-xs text-secondary">Permanently removes all data. This cannot be undone.</p></div>
+                  <button disabled className="px-4 py-2 rounded-xl text-sm font-medium bg-surface-elevated text-secondary cursor-not-allowed" title="Contact support to delete your organization">Delete</button>
                 </div>
               </Card>
             )}
@@ -290,9 +290,9 @@ export default function AdminSettingsPage() {
       </div>
 
       {toast && (
-        <div className={`fixed bottom-6 right-6 z-50 flex items-center gap-2 px-5 py-3.5 rounded-xl border shadow-2xl text-sm font-medium ${
-          toast.ok ? 'bg-emerald-50 dark:bg-av-surface-2 dark:backdrop-blur-xl border-emerald-500/30 dark:border-av-emerald/30 text-emerald-700 dark:text-av-emerald'
-                   : 'bg-red-50 dark:bg-av-surface-2 dark:backdrop-blur-xl border-red-500/30 dark:border-red-500/30 text-red-700 dark:text-red-400'}`}>
+        <div className={`fixed bottom-6 right-6 z-50 flex items-center gap-2 px-5 py-3.5 rounded-xl border shadow-elevated text-sm font-medium ${
+          toast.ok ? 'bg-surface-elevated dark:backdrop-blur-xl border-hairline text-primary'
+                   : 'bg-surface-elevated dark:backdrop-blur-xl border-hairline text-primary'}`}>
           {toast.ok ? <CheckCircle2 size={16} /> : <XCircle size={16} />}{toast.text}
         </div>
       )}
@@ -305,24 +305,24 @@ function SectionHead({ icon, title, sub }: { icon: React.ReactNode; title: strin
     <div className="flex items-start gap-3 pb-1">
       <div className="mt-0.5">{icon}</div>
       <div>
-        <h3 className="font-display text-base font-bold text-slate-800 dark:text-white">{title}</h3>
-        <p className="text-xs text-slate-500 dark:text-av-faint mt-0.5">{sub}</p>
+        <h3 className="font-display text-base font-bold text-primary">{title}</h3>
+        <p className="text-xs text-secondary mt-0.5">{sub}</p>
       </div>
     </div>
   );
 }
 function SaveBar({ saving, onSave }: { saving: boolean; onSave: () => void }) {
   return (
-    <div className="flex justify-end pt-3 border-t border-slate-100 dark:border-white/[0.08]">
+    <div className="flex justify-end pt-3 border-t border-hairline">
       <Button variant="primary" loading={saving} onClick={onSave}>Save Changes</Button>
     </div>
   );
 }
 function LinkRow({ href, title, desc }: { href: string; title: string; desc: string }) {
   return (
-    <Link href={href} className="flex items-center justify-between rounded-xl border border-slate-200 dark:border-white/[0.08] p-4 hover:border-brand-emerald/40 hover:bg-slate-50 dark:hover:bg-white/[0.04] transition-colors">
-      <div><p className="text-sm font-semibold text-slate-800 dark:text-white">{title}</p><p className="text-xs text-slate-500 dark:text-av-faint">{desc}</p></div>
-      <ExternalLink size={16} className="text-slate-400 dark:text-av-faint" />
+    <Link href={href} className="flex items-center justify-between rounded-xl border border-hairline p-4 hover:border-brand-emerald/40 hover:bg-surface-subtle transition-colors">
+      <div><p className="text-sm font-semibold text-primary">{title}</p><p className="text-xs text-secondary">{desc}</p></div>
+      <ExternalLink size={16} className="text-secondary" />
     </Link>
   );
 }

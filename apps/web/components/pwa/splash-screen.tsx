@@ -45,7 +45,7 @@ export function SplashScreen({ ready }: { ready: boolean }) {
     <AnimatePresence>
       {!done && (
         <motion.div
-          className="fixed inset-0 z-[200] flex flex-col items-center justify-center gap-8 bg-space"
+          className="fixed inset-0 z-[200] flex flex-col items-center justify-center gap-8 bg-brand-deep"
           exit={{ opacity: 0, filter: 'blur(8px)' }}
           transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
           aria-hidden
@@ -58,7 +58,7 @@ export function SplashScreen({ ready }: { ready: boolean }) {
               filter: 'brightness(1) blur(0px)',
             }}
             transition={{ duration: 1.4, ease: [0.25, 1, 0.5, 1] }}
-            className="rounded-2xl overflow-hidden border border-white/10 bg-[#0A0A0F] p-1.5 shadow-[0_0_40px_rgba(61,123,255,0.25)]"
+            className="rounded-2xl overflow-hidden border border-brand-white/10 bg-brand-deep p-1.5 shadow-[0_0_40px_rgba(249,115,22,0.25)]"
           >
             <Image
               src="/favicon.png"
@@ -69,9 +69,9 @@ export function SplashScreen({ ready }: { ready: boolean }) {
               priority
             />
           </motion.div>
-          <div className="relative h-px w-40 overflow-hidden rounded-full bg-white/10">
+          <div className="relative h-px w-40 overflow-hidden rounded-full bg-brand-white/10">
             <motion.div
-              className="absolute inset-y-0 left-0 bg-gradient-to-r from-accent to-violet"
+              className="absolute inset-y-0 left-0 bg-gradient-intelligence"
               initial={{ width: '0%' }}
               animate={{ width: done ? '100%' : ['0%', '70%'] }}
               transition={{ duration: done ? 0.3 : 1.6, ease: [0.65, 0, 0.35, 1] }}
@@ -81,7 +81,7 @@ export function SplashScreen({ ready }: { ready: boolean }) {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ delay: 0.3, duration: 0.6 }}
-            className="text-xs font-medium uppercase tracking-[0.3em] text-text-muted"
+            className="text-xs font-medium uppercase tracking-[0.3em] text-brand-mist"
           >
             Breno
           </motion.p>

@@ -55,21 +55,21 @@ export function BottomSheet({
 
   return (
     <div className="fixed inset-0 z-modal">
-      <div className="absolute inset-0 bg-ink-1000/50 backdrop-blur-sm" onClick={onClose} />
+      <div className="absolute inset-0 bg-brand-deep/50 backdrop-blur-sm" onClick={onClose} />
       <div
-        className="absolute bottom-0 left-0 right-0 max-h-[80vh] flex flex-col rounded-t-3xl bg-paper-0 dark:bg-ink-900 shadow-2xl pb-[env(safe-area-inset-bottom)] transition-transform"
+        className="absolute bottom-0 left-0 right-0 max-h-[80vh] flex flex-col rounded-t-3xl bg-surface shadow-2xl pb-[env(safe-area-inset-bottom)] transition-transform"
         style={{ transform: `translateY(${dragY}px)`, transitionDuration: dragging.current ? '0ms' : '200ms' }}
         onTouchStart={onTouchStart}
         onTouchMove={onTouchMove}
         onTouchEnd={onTouchEnd}
       >
         <div className="flex justify-center pt-2.5 pb-1.5" aria-hidden>
-          <span className="h-1 w-9 rounded-full bg-ink-150 dark:bg-ink-700" />
+          <span className="h-1 w-9 rounded-full bg-surface-subtle" />
         </div>
         {title && (
           <div className="flex items-center justify-between px-5 pb-2">
-            <h2 className="text-sm font-bold text-ink-1000 dark:text-paper-0">{title}</h2>
-            <button onClick={onClose} aria-label="Close" className="h-7 w-7 flex items-center justify-center rounded-full text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 transition">
+            <h2 className="text-sm font-bold text-primary">{title}</h2>
+            <button onClick={onClose} aria-label="Close" className="h-7 w-7 flex items-center justify-center rounded-full text-secondary hover:bg-surface-subtle transition">
               <X size={15} />
             </button>
           </div>

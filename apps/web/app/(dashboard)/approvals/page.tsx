@@ -3,7 +3,7 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
-import { Bot, Check, Clock, GitBranch, Loader2, Play, RefreshCw, ShieldCheck, User, X } from 'lucide-react';
+import { AlertCircle, Bot, Check, CheckCircle2, Clock, GitBranch, Loader2, Play, RefreshCw, ShieldCheck, User, X } from 'lucide-react';
 import { getStoredUser } from '@/lib/auth';
 
 type Risk = 'low' | 'medium' | 'high' | 'critical';
@@ -56,11 +56,13 @@ interface Envelope<T> {
 
 type Tab = 'waiting' | 'decided' | 'actions';
 
+// Risk level is conveyed by the "{risk} risk" label text alone now — no
+// per-level color-coding.
 const riskStyles: Record<Risk, string> = {
-  low: 'border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400',
-  medium: 'border-amber-500/40 text-amber-700 dark:text-amber-400',
-  high: 'border-rose-500/40 text-rose-700 dark:text-rose-400',
-  critical: 'border-rose-700/60 bg-rose-500/10 text-rose-800 dark:text-rose-300',
+  low: 'border-hairline text-secondary',
+  medium: 'border-hairline text-secondary',
+  high: 'border-hairline-strong text-primary',
+  critical: 'border-hairline-strong bg-surface-subtle text-primary',
 };
 
 function RiskPill({ risk }: { risk?: Risk }) {
@@ -97,13 +99,13 @@ function PayloadFields({ payload }: { payload: unknown }) {
     return <pre className="text-xs whitespace-pre-wrap">{display(payload)}</pre>;
   }
   const entries = Object.entries(payload as Record<string, unknown>);
-  if (entries.length === 0) return <p className="text-xs text-slate-500">No details.</p>;
+  if (entries.length === 0) return <p className="text-xs text-secondary">No details.</p>;
   return (
     <dl className="space-y-2">
       {entries.map(([k, v]) => (
         <div key={k}>
-          <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{titleCase(k)}</dt>
-          <dd className="text-sm text-slate-800 dark:text-slate-200 whitespace-pre-wrap break-words">{display(v)}</dd>
+          <dt className="text-[11px] font-semibold uppercase tracking-wide text-secondary">{titleCase(k)}</dt>
+          <dd className="text-sm text-primary whitespace-pre-wrap break-words">{display(v)}</dd>
         </div>
       ))}
     </dl>
@@ -170,11 +172,11 @@ function ApprovalCard({ a, onDecided }: { a: Approval; onDecided: (msg: string, 
   };
 
   return (
-    <article className="p-5 bg-white dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-2xl space-y-4">
+    <article className="p-5 bg-surface border border-hairline rounded-2xl space-y-4">
       <header className="flex items-start justify-between gap-3 flex-wrap">
         <div className="space-y-1">
-          <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">{a.title}</h3>
-          <div className="flex items-center gap-3 text-xs text-slate-500 flex-wrap">
+          <h3 className="text-sm font-bold text-primary">{a.title}</h3>
+          <div className="flex items-center gap-3 text-xs text-secondary flex-wrap">
             <Requester a={a} />
             <span>{relative(a.created_at)}</span>
             {!decided && (
@@ -187,17 +189,17 @@ function ApprovalCard({ a, onDecided }: { a: Approval; onDecided: (msg: string, 
         <RiskPill risk={a.risk} />
       </header>
 
-      {a.reason && <p className="text-sm text-slate-600 dark:text-slate-300">{a.reason}</p>}
+      {a.reason && <p className="text-sm text-secondary">{a.reason}</p>}
 
-      <section className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-800">
-        <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-3">
+      <section className="p-4 rounded-xl bg-surface-subtle border border-hairline">
+        <h4 className="text-[11px] font-bold uppercase tracking-wider text-secondary mb-3">
           {a.subject_type === 'workflow_step' ? 'What the workflow will continue with' : 'Exactly what will be sent'}
         </h4>
         <PayloadFields payload={a.payload} />
       </section>
 
       {Array.isArray(a.evidence) && a.evidence.length > 0 && (
-        <details className="text-xs text-slate-500">
+        <details className="text-xs text-secondary">
           <summary className="cursor-pointer font-semibold text-brand-emerald dark:text-brand-mint">
             Why this was proposed · {a.evidence.length} item{a.evidence.length === 1 ? '' : 's'}
           </summary>
@@ -206,7 +208,7 @@ function ApprovalCard({ a, onDecided }: { a: Approval; onDecided: (msg: string, 
       )}
 
       {decided ? (
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-secondary">
           {titleCase(a.status)}
           {a.decided_at ? ` ${relative(a.decided_at)}` : ''}
           {a.decision_note ? ` — “${a.decision_note}”` : ''}
@@ -218,7 +220,7 @@ function ApprovalCard({ a, onDecided }: { a: Approval; onDecided: (msg: string, 
             onChange={(e) => setNote(e.target.value)}
             maxLength={2000}
             placeholder="Add a note (optional)"
-            className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 focus:outline-none focus:ring-2 focus:ring-brand-emerald/40"
+            className="w-full px-3 py-2 text-sm rounded-xl border border-hairline bg-surface focus:outline-none focus:ring-2 focus:ring-brand-emerald/40"
           />
           <div className="flex gap-2">
             <button
@@ -232,7 +234,7 @@ function ApprovalCard({ a, onDecided }: { a: Approval; onDecided: (msg: string, 
             <button
               onClick={() => decide('reject')}
               disabled={busy !== null}
-              className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-rose-600 dark:text-rose-400 flex items-center gap-1.5 disabled:opacity-50"
+              className="px-4 py-2 rounded-xl border border-hairline text-xs font-semibold text-secondary flex items-center gap-1.5 disabled:opacity-50"
             >
               {busy === 'reject' ? <Loader2 size={12} className="animate-spin" /> : <X size={12} />}
               Reject
@@ -240,7 +242,7 @@ function ApprovalCard({ a, onDecided }: { a: Approval; onDecided: (msg: string, 
           </div>
         </div>
       ) : (
-        <p className="text-xs text-slate-500">{whoCanDecide(a)} can decide this.</p>
+        <p className="text-xs text-secondary">{whoCanDecide(a)} can decide this.</p>
       )}
     </article>
   );
@@ -327,14 +329,14 @@ function YourActions({ onMessage }: { onMessage: (msg: string, ok: boolean) => v
 
   return (
     <div className="space-y-6">
-      <form onSubmit={draft} className="p-5 bg-white dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-2xl space-y-3">
-        <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Draft an action</h3>
-        <p className="text-xs text-slate-500">Breno drafts it from your request; nothing is sent until you approve it.</p>
+      <form onSubmit={draft} className="p-5 bg-surface border border-hairline rounded-2xl space-y-3">
+        <h3 className="text-sm font-bold text-primary">Draft an action</h3>
+        <p className="text-xs text-secondary">Breno drafts it from your request; nothing is sent until you approve it.</p>
         <div className="flex gap-2 flex-wrap">
           <select
             value={tool}
             onChange={(e) => setTool(e.target.value)}
-            className="px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950"
+            className="px-3 py-2 text-sm rounded-xl border border-hairline bg-surface"
           >
             {tools.map((t) => {
               const [c, a] = t.key.split(':');
@@ -349,7 +351,7 @@ function YourActions({ onMessage }: { onMessage: (msg: string, ok: boolean) => v
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
             placeholder="e.g. Tell #team the API deadline is October 12"
-            className="flex-1 min-w-[16rem] px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950"
+            className="flex-1 min-w-[16rem] px-3 py-2 text-sm rounded-xl border border-hairline bg-surface"
           />
           <button
             type="submit"
@@ -366,22 +368,22 @@ function YourActions({ onMessage }: { onMessage: (msg: string, ok: boolean) => v
           <Loader2 className="animate-spin text-brand-emerald" />
         </div>
       ) : items.length === 0 ? (
-        <p className="text-sm text-slate-500 text-center py-10">No actions yet.</p>
+        <p className="text-sm text-secondary text-center py-10">No actions yet.</p>
       ) : (
-        <ul className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-2xl bg-white dark:bg-slate-900/40">
+        <ul className="divide-y divide-hairline border border-hairline rounded-2xl bg-surface">
           {items.map((a) => (
             <li key={a.id} className="p-4 flex items-center justify-between gap-3 flex-wrap">
               <div className="space-y-1">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">{actionTitle(a)}</span>
+                  <span className="text-sm font-semibold text-primary">{actionTitle(a)}</span>
                   <RiskPill risk={a.risk} />
                   {a.requested_by_kind === 'agent' && (
-                    <span className="text-[10px] font-semibold text-slate-500 inline-flex items-center gap-1">
+                    <span className="text-[10px] font-semibold text-secondary inline-flex items-center gap-1">
                       <Bot size={11} /> agent
                     </span>
                   )}
                 </div>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-secondary">
                   {titleCase(a.status === 'requires_approval' ? 'waiting for approval' : a.status)} · {relative(a.created_at)}
                 </p>
               </div>
@@ -441,27 +443,27 @@ function ApprovalsInbox() {
 
   return (
     <DashboardLayout title="Approvals">
-      <div className="space-y-6 max-w-4xl mx-auto font-sans text-slate-700 dark:text-slate-300 pb-16">
-        <div className="flex items-center justify-between gap-4 flex-wrap pb-4 border-b border-slate-200 dark:border-slate-800">
+      <div className="space-y-6 max-w-4xl mx-auto font-sans text-primary pb-16">
+        <div className="flex items-center justify-between gap-4 flex-wrap pb-4 border-b border-hairline">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100 flex items-center gap-2.5">
+            <h1 className="text-2xl font-bold tracking-tight text-primary flex items-center gap-2.5">
               <ShieldCheck className="text-brand-emerald dark:text-brand-mint" size={26} />
               Approvals
             </h1>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+            <p className="text-sm text-secondary mt-1">
               Nothing you or your agents prepare is sent until someone with authority approves it here.
             </p>
           </div>
           <button
             onClick={() => load()}
-            className="p-2 rounded-xl border border-slate-200 dark:border-slate-800"
+            className="p-2 rounded-xl border border-hairline"
             aria-label="Refresh"
           >
             <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
           </button>
         </div>
 
-        <div className="flex p-1 bg-slate-100 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 w-fit" role="tablist">
+        <div className="flex p-1 bg-surface-subtle rounded-xl border border-hairline w-fit" role="tablist">
           {(
             [
               ['waiting', tab === 'waiting' && mine ? `Waiting · ${mine} for you` : 'Waiting'],
@@ -478,7 +480,7 @@ function ApprovalsInbox() {
                 setTab(id);
               }}
               className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition ${
-                tab === id ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-sm' : 'text-slate-500'
+                tab === id ? 'bg-surface text-primary shadow-sm' : 'text-secondary'
               }`}
             >
               {label}
@@ -489,13 +491,10 @@ function ApprovalsInbox() {
         {message && (
           <div
             role="status"
-            className={`p-3 rounded-2xl text-sm border ${
-              message.ok
-                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                : 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300'
-            }`}
+            className="p-3 rounded-2xl text-sm border border-hairline bg-surface-subtle text-secondary flex items-center gap-2"
           >
-            {message.text}
+            {message.ok ? <CheckCircle2 size={15} className="shrink-0" /> : <AlertCircle size={15} className="shrink-0" />}
+            <span>{message.text}</span>
           </div>
         )}
 
@@ -507,10 +506,10 @@ function ApprovalsInbox() {
           </div>
         ) : items.length === 0 ? (
           <div className="py-16 text-center space-y-1">
-            <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            <p className="text-sm font-semibold text-primary">
               {tab === 'waiting' ? 'Nothing waiting' : 'No decisions yet'}
             </p>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-secondary">
               {tab === 'waiting'
                 ? 'When Breno or an agent prepares a message, an issue or a workflow step, it waits here for your go-ahead.'
                 : 'Approved, rejected and expired requests appear here.'}

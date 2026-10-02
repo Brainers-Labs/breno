@@ -122,7 +122,7 @@ services:
       dockerfile: infra/docker/backend/Dockerfile
     container_name: cb-backend
     restart: always
-    mem_limit: 768m
+    mem_limit: 2048m
     env_file:
       - .env
     environment:
@@ -131,7 +131,7 @@ services:
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - NEO4J_URI=bolt://neo4j:7687
-      - GOMEMLIMIT=512MiB
+      - GOMEMLIMIT=1536MiB
     ports:
       - "${APP_PORT:-8080}:8080"
     volumes:

@@ -1,6 +1,7 @@
 -- Seed data for Auth & Tenancy settings: set default admin password and roles
+-- Default credentials: admin@company-brain.dev / password123
 UPDATE users 
-SET password_hash = '$2a$10$tZ27b.T7vT9u/wTqE7sIqu0c2mKx.hClyD7N7hPsz93Z6tX7iYc3G', status = 'active'
+SET password_hash = '$2a$10$f4kEX1tGAFn7o49jl75AietssE1LafYJFzjp8l0Vx5U9qyuAs.coa', status = 'active'
 WHERE email = 'admin@company-brain.dev';
 
 -- Seed default roles

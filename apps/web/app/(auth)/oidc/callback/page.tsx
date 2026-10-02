@@ -72,18 +72,18 @@ export default function OIDCCallbackPage() {
     <div className="space-y-6 select-none font-sans text-center">
       {error ? (
         <div className="space-y-3">
-          <ShieldAlert size={28} className="mx-auto text-rose-400" />
-          <p className="text-sm text-rose-300">{error}</p>
+          <ShieldAlert size={28} className="mx-auto text-secondary" />
+          <p className="text-sm text-secondary">{error}</p>
           <button
             onClick={() => router.replace('/login')}
-            className="text-xs text-indigo-400 hover:text-indigo-300 font-semibold underline underline-offset-2"
+            className="text-xs text-action-primary hover:text-action-primary-hover font-semibold underline underline-offset-2"
           >
             Back to sign in
           </button>
         </div>
       ) : (
-        <div className="space-y-3 text-slate-400">
-          <Loader2 size={28} className="mx-auto animate-spin text-indigo-400" />
+        <div className="space-y-3 text-secondary">
+          <Loader2 size={28} className="mx-auto animate-spin" />
           <p className="text-sm">Completing single sign-on…</p>
         </div>
       )}

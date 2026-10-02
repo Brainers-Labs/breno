@@ -77,41 +77,41 @@ export function WorkspaceSwitcher() {
         type="button"
         onClick={() => setOpen((v) => !v)}
         title={displayName(active)}
-        className="flex items-center gap-2 h-9 px-2.5 rounded-lg text-sm whitespace-nowrap hover:bg-ink-075 dark:hover:bg-ink-700 transition"
+        className="flex items-center gap-2 h-9 px-2.5 rounded-lg text-sm whitespace-nowrap hover:bg-surface-subtle transition"
       >
-        <span className="h-6 w-6 shrink-0 rounded-md bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 flex items-center justify-center">
+        <span className="h-6 w-6 shrink-0 rounded-md bg-primary text-canvas flex items-center justify-center">
           {busy ? <Loader2 size={13} className="animate-spin" /> : <Building2 size={13} />}
         </span>
-        <span className="max-w-32 truncate font-semibold text-ink-1000 dark:text-paper-0">{displayName(active)}</span>
-        <ChevronsUpDown size={13} className="shrink-0 text-ink-500" />
+        <span className="max-w-32 truncate font-semibold text-primary">{displayName(active)}</span>
+        <ChevronsUpDown size={13} className="shrink-0 text-secondary" />
       </button>
 
       {open && (
-        <div className="absolute left-0 top-11 w-64 rounded-xl border border-ink-150 dark:border-ink-700 bg-paper-0 dark:bg-ink-900 shadow-lg z-modal p-1.5">
-          <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest text-ink-500">Workspaces</p>
+        <div className="absolute left-0 top-11 w-64 rounded-xl border border-hairline bg-surface shadow-lg z-modal p-1.5">
+          <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest text-secondary">Workspaces</p>
           <div className="max-h-64 overflow-y-auto">
             {orgs.map((o) => (
               <button
                 key={o.org_id}
                 type="button"
                 onClick={() => handleSwitch(o.org_id)}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs hover:bg-ink-075 dark:hover:bg-ink-700 transition"
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs hover:bg-surface-subtle transition"
               >
-                <span className="h-6 w-6 shrink-0 rounded-md bg-ink-075 dark:bg-ink-700 text-ink-700 dark:text-ink-150 flex items-center justify-center text-[10px] font-bold">
+                <span className="h-6 w-6 shrink-0 rounded-md bg-surface-subtle text-primary flex items-center justify-center text-[10px] font-bold">
                   {displayName(o).slice(0, 1).toUpperCase()}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold text-ink-1000 dark:text-paper-0">{displayName(o)}</span>
-                  <span className="block truncate text-[10px] capitalize text-ink-500">{subtitle(o)}</span>
+                  <span className="block truncate font-semibold text-primary">{displayName(o)}</span>
+                  <span className="block truncate text-[10px] capitalize text-secondary">{subtitle(o)}</span>
                 </span>
-                {o.is_active && <Check size={13} className="shrink-0 text-ink-1000 dark:text-paper-0" />}
+                {o.is_active && <Check size={13} className="shrink-0 text-primary" />}
               </button>
             ))}
           </div>
           <Link
             href="/organizations/new"
             onClick={() => setOpen(false)}
-            className="mt-1 flex w-full items-center gap-2 rounded-lg border-t border-ink-150 dark:border-ink-700 px-2.5 py-2 text-xs font-semibold text-ink-700 dark:text-ink-150 hover:bg-ink-075 dark:hover:bg-ink-700 transition"
+            className="mt-1 flex w-full items-center gap-2 rounded-lg border-t border-hairline px-2.5 py-2 text-xs font-semibold text-primary hover:bg-surface-subtle transition"
           >
             <Plus size={13} /> New workspace
           </Link>

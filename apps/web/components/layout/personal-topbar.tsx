@@ -89,13 +89,13 @@ function PersonalTopBarInner({ railVisible, onToggleRail, hideRailToggle }: Pers
   };
 
   return (
-    <header className="h-16 bg-paper-0 dark:bg-ink-900 border-b border-ink-150 dark:border-ink-700 px-4 md:px-6 flex items-center gap-3 select-none z-header pt-[env(safe-area-inset-top)]">
+    <header className="h-16 bg-surface border-b border-hairline px-4 md:px-6 flex items-center gap-3 select-none z-header pt-[env(safe-area-inset-top)]">
       {!hideRailToggle && (
         <button
           onClick={onToggleRail}
           aria-label={railVisible ? "Hide panel" : "Show panel"}
           title={railVisible ? "Hide panel" : "Show panel"}
-          className="h-8 w-8 flex items-center justify-center rounded-md text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 transition"
+          className="h-8 w-8 flex items-center justify-center rounded-md text-secondary hover:bg-surface-subtle transition"
         >
           <PanelLeft size={16} />
         </button>
@@ -105,14 +105,14 @@ function PersonalTopBarInner({ railVisible, onToggleRail, hideRailToggle }: Pers
         <button
           onClick={() => router.back()}
           aria-label="Back"
-          className="h-8 w-8 flex items-center justify-center rounded-full text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 transition"
+          className="h-8 w-8 flex items-center justify-center rounded-full text-secondary hover:bg-surface-subtle transition"
         >
           <ChevronLeft size={15} />
         </button>
         <button
           onClick={() => router.forward()}
           aria-label="Forward"
-          className="h-8 w-8 flex items-center justify-center rounded-full text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 transition"
+          className="h-8 w-8 flex items-center justify-center rounded-full text-secondary hover:bg-surface-subtle transition"
         >
           <ChevronRight size={15} />
         </button>
@@ -120,7 +120,7 @@ function PersonalTopBarInner({ railVisible, onToggleRail, hideRailToggle }: Pers
 
       <WorkspaceSwitcher />
 
-      <div className="flex items-center gap-2 h-9 px-3 rounded-lg bg-ink-075 dark:bg-ink-700/60 text-ink-500 text-sm min-w-0 w-48 md:w-72 focus-within:ring-1 focus-within:ring-ink-500 transition">
+      <div className="flex items-center gap-2 h-9 px-3 rounded-lg bg-surface-subtle text-secondary text-sm min-w-0 w-48 md:w-72 focus-within:ring-1 focus-within:ring-hairline-strong transition">
         <Search size={14} className="shrink-0" />
         <input
           ref={searchRef}
@@ -129,16 +129,16 @@ function PersonalTopBarInner({ railVisible, onToggleRail, hideRailToggle }: Pers
           onChange={(e) => handleSearchChange(e.target.value)}
           onKeyDown={handleSearchKeyDown}
           placeholder="Search your knowledge base"
-          className="flex-1 min-w-0 bg-transparent outline-none placeholder:text-ink-500 text-ink-1000 dark:text-paper-0"
+          className="flex-1 min-w-0 bg-transparent outline-none placeholder:text-secondary text-primary"
         />
-        <kbd className="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-paper-0 dark:bg-ink-900 border border-ink-150 dark:border-ink-700 text-ink-500">
+        <kbd className="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-surface border border-hairline text-secondary">
           Ctrl+/
         </kbd>
       </div>
 
       <Link
         href="/assistant"
-        className="hidden md:flex items-center gap-1.5 h-9 px-3 rounded-lg text-ink-700 dark:text-ink-150 text-sm font-semibold whitespace-nowrap hover:bg-ink-075 dark:hover:bg-ink-700 transition"
+        className="hidden md:flex items-center gap-1.5 h-9 px-3 rounded-lg text-primary text-sm font-semibold whitespace-nowrap hover:bg-surface-subtle transition"
       >
         <Sparkles size={14} className="text-brand-emerald dark:text-brand-mint shrink-0" /> Ask Breno
       </Link>
@@ -148,7 +148,7 @@ function PersonalTopBarInner({ railVisible, onToggleRail, hideRailToggle }: Pers
       <button
         aria-label="Filter"
         title="Filter"
-        className="h-8 w-8 hidden sm:flex items-center justify-center rounded-full text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 transition"
+        className="h-8 w-8 hidden sm:flex items-center justify-center rounded-full text-secondary hover:bg-surface-subtle transition"
       >
         <Filter size={15} />
       </button>
@@ -156,7 +156,7 @@ function PersonalTopBarInner({ railVisible, onToggleRail, hideRailToggle }: Pers
         href="/graph"
         aria-label="Connections"
         title="Connections"
-        className="h-8 w-8 hidden sm:flex items-center justify-center rounded-full text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 transition"
+        className="h-8 w-8 hidden sm:flex items-center justify-center rounded-full text-secondary hover:bg-surface-subtle transition"
       >
         <Network size={15} />
       </Link>
@@ -164,7 +164,7 @@ function PersonalTopBarInner({ railVisible, onToggleRail, hideRailToggle }: Pers
         onClick={() => window.dispatchEvent(new CustomEvent('open-add-content', { detail: { type: 'note' } }))}
         aria-label="Write a note"
         title="Write a note"
-        className="h-8 w-8 hidden sm:flex items-center justify-center rounded-full text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 transition"
+        className="h-8 w-8 hidden sm:flex items-center justify-center rounded-full text-secondary hover:bg-surface-subtle transition"
       >
         <PenSquare size={15} />
       </button>
@@ -177,25 +177,25 @@ function PersonalTopBarInner({ railVisible, onToggleRail, hideRailToggle }: Pers
           onClick={() => setMenuOpen((v) => !v)}
           aria-label="Account menu"
           aria-expanded={menuOpen}
-          className="h-9 w-9 rounded-full bg-ink-075 dark:bg-ink-700 flex items-center justify-center text-xs font-bold text-ink-700 dark:text-ink-150"
+          className="h-9 w-9 rounded-full bg-surface-subtle flex items-center justify-center text-xs font-bold text-primary"
         >
           {(user?.name || "U").slice(0, 1).toUpperCase()}
         </button>
         {menuOpen && (
-          <div className="absolute right-0 top-11 w-48 bg-paper-0 dark:bg-ink-900 border border-ink-150 dark:border-ink-700 rounded-xl shadow-lg py-1.5 z-modal">
-            <div className="px-4 py-2 border-b border-ink-075 dark:border-ink-700">
-              <p className="text-xs font-semibold text-ink-1000 dark:text-paper-0 truncate">{user?.name || "You"}</p>
-              <p className="text-[10px] text-ink-500 truncate">{user?.email || ""}</p>
+          <div className="absolute right-0 top-11 w-48 bg-surface border border-hairline rounded-xl shadow-lg py-1.5 z-modal">
+            <div className="px-4 py-2 border-b border-hairline">
+              <p className="text-xs font-semibold text-primary truncate">{user?.name || "You"}</p>
+              <p className="text-[10px] text-secondary truncate">{user?.email || ""}</p>
             </div>
             <button
               onClick={() => { setMenuOpen(false); window.dispatchEvent(new Event('open-settings')); }}
-              className="block w-full text-left px-4 py-2 text-xs text-ink-700 dark:text-ink-150 hover:bg-ink-075 dark:hover:bg-ink-700 transition"
+              className="block w-full text-left px-4 py-2 text-xs text-primary hover:bg-surface-subtle transition"
             >
               Profile & Settings
             </button>
             <button
               onClick={() => { setMenuOpen(false); logout(); }}
-              className="flex items-center gap-2 w-full px-4 py-2 text-xs text-error hover:bg-ink-075 dark:hover:bg-ink-700 transition"
+              className="flex items-center gap-2 w-full px-4 py-2 text-xs text-primary hover:bg-surface-subtle transition"
             >
               <LogOut size={13} /> Sign Out
             </button>

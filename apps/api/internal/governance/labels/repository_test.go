@@ -24,9 +24,9 @@ type fakeRows struct {
 	err  error
 }
 
-func (f *fakeRows) Close() {}
-func (f *fakeRows) Err() error { return f.err }
-func (f *fakeRows) CommandTag() pgconn.CommandTag { return pgconn.NewCommandTag("") }
+func (f *fakeRows) Close()                                       {}
+func (f *fakeRows) Err() error                                   { return f.err }
+func (f *fakeRows) CommandTag() pgconn.CommandTag                { return pgconn.NewCommandTag("") }
 func (f *fakeRows) FieldDescriptions() []pgconn.FieldDescription { return nil }
 func (f *fakeRows) Next() bool {
 	f.idx++
@@ -68,13 +68,13 @@ func (f *fakeRows) Scan(dest ...any) error {
 	return nil
 }
 func (f *fakeRows) Values() ([]any, error) { return nil, nil }
-func (f *fakeRows) RawValues() [][]byte { return nil }
-func (f *fakeRows) Conn() *pgx.Conn { return nil }
+func (f *fakeRows) RawValues() [][]byte    { return nil }
+func (f *fakeRows) Conn() *pgx.Conn        { return nil }
 
 type fakePool struct {
-	execFn      func(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
-	queryFn     func(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
-	queryRowFn  func(ctx context.Context, sql string, args ...any) pgx.Row
+	execFn     func(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+	queryFn    func(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	queryRowFn func(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
 func (p *fakePool) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
@@ -98,8 +98,11 @@ func (p *fakePool) QueryRow(ctx context.Context, sql string, args ...any) pgx.Ro
 
 func TestPGRepositoryCreateLabel(t *testing.T) {
 	pool := &fakePool{
-		execFn: func(_ context.Context, _ string, args ...any) (pgconn.CommandTag, error) {
-			return pgconn.NewCommandTag("INSERT 1"), nil
+		queryRowFn: func(_ context.Context, _ string, _ ...any) pgx.Row {
+			return fakeRow{scan: func(dest ...any) error {
+				*dest[0].(*time.Time) = time.Now()
+				return nil
+			}}
 		},
 	}
 	r := NewRepositoryWithPool(pool)
@@ -160,7 +163,14 @@ func TestPGRepositoryListLabels(t *testing.T) {
 }
 
 func TestPGRepositoryGrantAndRevoke(t *testing.T) {
-	pool := &fakePool{}
+	pool := &fakePool{
+		queryRowFn: func(_ context.Context, _ string, _ ...any) pgx.Row {
+			return fakeRow{scan: func(dest ...any) error {
+				*dest[0].(*time.Time) = time.Now()
+				return nil
+			}}
+		},
+	}
 	r := NewRepositoryWithPool(pool)
 	ws := uuid.New()
 	lbl := uuid.New()

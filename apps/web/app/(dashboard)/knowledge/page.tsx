@@ -157,40 +157,40 @@ export default function KnowledgePortabilityPage() {
   };
 
   const others = orgs.filter((o) => !o.is_active);
-  const card = 'p-6 bg-white/90 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-2xl space-y-4';
+  const card = 'p-6 bg-surface border border-hairline rounded-2xl space-y-4';
 
   return (
     <DashboardLayout title="Knowledge Portability">
-      <div className="space-y-8 max-w-4xl mx-auto font-sans text-slate-700 dark:text-slate-300">
+      <div className="space-y-8 max-w-4xl mx-auto font-sans text-primary">
         <div>
-          <h2 className="text-2xl font-bold text-slate-800 dark:text-slate-200 tracking-tight">Knowledge Portability</h2>
-          <p className="text-sm text-slate-500 max-w-xl mt-1">
+          <h2 className="text-2xl font-bold text-primary tracking-tight">Knowledge Portability</h2>
+          <p className="text-sm text-secondary max-w-xl mt-1">
             Take your knowledge with you — export a portable bundle, bring one back in, or share it into another organization you belong to.
           </p>
         </div>
 
         {msg && (
-          <div className="p-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-xs text-emerald-500 flex items-center gap-2">
+          <div className="p-3 rounded-lg border border-hairline bg-surface-subtle text-xs text-secondary flex items-center gap-2">
             <CheckCircle2 size={14} /> <span>{msg}</span>
           </div>
         )}
         {err && (
-          <div className="p-3 rounded-lg border border-rose-500/30 bg-rose-500/10 text-xs text-rose-500 flex items-center gap-2">
+          <div className="p-3 rounded-lg border border-hairline bg-surface-subtle text-xs text-secondary flex items-center gap-2">
             <AlertCircle size={14} /> <span>{err}</span>
           </div>
         )}
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <div className={card}>
-            <div className="flex items-center gap-2 font-bold text-slate-800 dark:text-slate-200 text-sm">
+            <div className="flex items-center gap-2 font-bold text-primary text-sm">
               <Download size={16} /> Export
             </div>
-            <p className="text-xs text-slate-500">Download all your knowledge as a portable JSON bundle or Markdown archive.</p>
+            <p className="text-xs text-secondary">Download all your knowledge as a portable JSON bundle or Markdown archive.</p>
             <div className="flex flex-col gap-2 w-full">
               <button
                 onClick={doExportZip}
                 disabled={busy !== null}
-                className="w-full py-2.5 bg-gradient-to-r from-brand-forest via-brand-emerald to-brand-mint text-white font-bold text-xs uppercase tracking-wider rounded-xl transition shadow-md shadow-brand-emerald/20 hover:opacity-95 disabled:opacity-50 flex items-center justify-center gap-2"
+                className="w-full py-2.5 bg-gradient-intelligence text-white font-bold text-xs uppercase tracking-wider rounded-xl transition shadow-action-glow hover:opacity-95 disabled:opacity-50 flex items-center justify-center gap-2"
               >
                 {busy === 'export-zip' ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
                 Export Markdown (.zip)
@@ -198,7 +198,7 @@ export default function KnowledgePortabilityPage() {
               <button
                 onClick={doExport}
                 disabled={busy !== null}
-                className="w-full py-2.5 bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 font-bold text-xs uppercase tracking-wider rounded-xl transition disabled:opacity-50 flex items-center justify-center gap-2"
+                className="w-full py-2.5 bg-brand-forest dark:bg-brand-white text-inverted font-bold text-xs uppercase tracking-wider rounded-xl transition disabled:opacity-50 flex items-center justify-center gap-2"
               >
                 {busy === 'export' ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
                 Export JSON bundle
@@ -208,10 +208,10 @@ export default function KnowledgePortabilityPage() {
 
 
           <div className={card}>
-            <div className="flex items-center gap-2 font-bold text-slate-800 dark:text-slate-200 text-sm">
+            <div className="flex items-center gap-2 font-bold text-primary text-sm">
               <Upload size={16} /> Import
             </div>
-            <p className="text-xs text-slate-500">Bring a bundle into this workspace — documents are re-analyzed here.</p>
+            <p className="text-xs text-secondary">Bring a bundle into this workspace — documents are re-analyzed here.</p>
             <input
               ref={fileRef}
               type="file"
@@ -222,7 +222,7 @@ export default function KnowledgePortabilityPage() {
             <button
               onClick={() => fileRef.current?.click()}
               disabled={busy !== null}
-              className="w-full py-2.5 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs uppercase tracking-wider rounded-xl transition disabled:opacity-50 flex items-center justify-center gap-2"
+              className="w-full py-2.5 border border-hairline-strong text-primary font-bold text-xs uppercase tracking-wider rounded-xl transition disabled:opacity-50 flex items-center justify-center gap-2"
             >
               {busy === 'import' ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
               Choose bundle…
@@ -230,16 +230,16 @@ export default function KnowledgePortabilityPage() {
           </div>
 
           <div className={card}>
-            <div className="flex items-center gap-2 font-bold text-slate-800 dark:text-slate-200 text-sm">
+            <div className="flex items-center gap-2 font-bold text-primary text-sm">
               <Share2 size={16} /> Share to org
             </div>
-            <p className="text-xs text-slate-500">Copy your knowledge into another organization you belong to.</p>
+            <p className="text-xs text-secondary">Copy your knowledge into another organization you belong to.</p>
             <div className="relative">
-              <Building2 size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              <Building2 size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-secondary" />
               <select
                 value={target}
                 onChange={(e) => setTarget(e.target.value)}
-                className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 pl-8 pr-3 py-2 rounded-xl text-xs outline-none"
+                className="w-full bg-surface border border-hairline pl-8 pr-3 py-2 rounded-xl text-xs outline-none"
               >
                 <option value="">Select organization…</option>
                 {others.map((o) => (
@@ -252,24 +252,24 @@ export default function KnowledgePortabilityPage() {
             <button
               onClick={doShare}
               disabled={busy !== null || others.length === 0}
-              className="w-full py-2.5 bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 font-bold text-xs uppercase tracking-wider rounded-xl transition disabled:opacity-50 flex items-center justify-center gap-2"
+              className="w-full py-2.5 bg-brand-forest dark:bg-brand-white text-inverted font-bold text-xs uppercase tracking-wider rounded-xl transition disabled:opacity-50 flex items-center justify-center gap-2"
             >
               {busy === 'share' ? <Loader2 size={14} className="animate-spin" /> : <Share2 size={14} />}
               Share knowledge
             </button>
-            {others.length === 0 && <p className="text-[10px] text-slate-400">Join or create another organization to share into it.</p>}
+            {others.length === 0 && <p className="text-[10px] text-secondary">Join or create another organization to share into it.</p>}
           </div>
         </div>
 
         {results && (
           <div className={card}>
-            <div className="font-bold text-slate-800 dark:text-slate-200 text-sm">Results</div>
+            <div className="font-bold text-primary text-sm">Results</div>
             <div className="space-y-1.5">
               {results.map((r, i) => (
                 <div key={i} className="flex items-center gap-2 text-xs">
-                  {r.ok ? <CheckCircle2 size={13} className="text-emerald-500" /> : <AlertCircle size={13} className="text-rose-500" />}
-                  <span className="font-semibold text-slate-700 dark:text-slate-200">{r.title}</span>
-                  {!r.ok && <span className="text-slate-400">— {r.error}</span>}
+                  {r.ok ? <CheckCircle2 size={13} className="text-secondary" /> : <AlertCircle size={13} className="text-secondary" />}
+                  <span className="font-semibold text-primary">{r.title}</span>
+                  {!r.ok && <span className="text-secondary">— {r.error}</span>}
                 </div>
               ))}
             </div>

@@ -23,12 +23,15 @@ Fully built. Realtime voice (LiveKit) is deliberately deferred by the plan itsel
 - Bulk teaching: draft one skill from several recordings/sessions together.
 - Detect overlapping or conflicting skills (two procedures for the same trigger).
 
-## Phase 7 (enterprise/billing) remainder
+## Phase 7 (enterprise/billing) — closed 2026-09-29
 
-- Web/mobile wallet UI — the backend (`GET /billing/wallet`, `GET /billing/packs`, `POST /billing/checkout`) is ready to build against.
-- The rate card's actual prices (1 coin/answer, 2-coin-minimum agent runs at a provisional 2× margin, 1 coin/action, 1 coin/minute transcription, 1 coin/page ingestion) need tuning with real cost data — the wiring is done (report §33) but every number in it is still a placeholder.
-- Voice transcription charges have no real idempotency key (no persisted record to anchor one to) — a client retry after a lost response can double-charge. Low priority (single-minute charges) unless it becomes a real support cost.
-- Custom roles + permission-matrix UI, 2FA enforcement, sessions UI, outcome analytics, OpenTelemetry end-to-end traces, credential re-seal job and rotation, load tests, threat-model refresh.
+The billing core is built and tested: coin wallet, ledger, Stripe + Paystack rails, and real rate-card metering with reserve/settle and zero-balance enforcement (reports §32–33). Closed at that scope deliberately — the rest of Phase 7 is either blocked on the product owner or genuinely separate feature work, not a gap in what shipped:
+
+- Web/mobile wallet UI — backend's ready (`GET /billing/wallet`, `GET /billing/packs`, `POST /billing/checkout`), no page or screen calls it yet.
+- Rate card tuning (every price is still a provisional placeholder) — needs real cost data, not more wiring.
+- Voice transcription has no real idempotency key (no persisted record to anchor one to) — a lost-response client retry can double-charge. Low priority.
+- Real payment delivery and the remaining ADR-014 product questions — see "Needs the product owner" above.
+- Custom roles + permission-matrix UI, 2FA enforcement, sessions UI, outcome analytics, OpenTelemetry end-to-end traces, credential re-seal job and rotation, load tests, threat-model refresh — none of this is started; pick it up as its own effort when it's next.
 
 ## Engineering follow-ups
 

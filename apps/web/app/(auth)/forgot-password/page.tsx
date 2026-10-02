@@ -43,24 +43,24 @@ export default function ForgotPasswordPage() {
   return (
     <div className="space-y-6 select-none font-sans">
       <div className="flex flex-col items-center justify-center text-center">
-        <div className="h-12 w-12 rounded-sm bg-indigo-600 flex items-center justify-center text-white mb-3 shadow-md">
+        <div className="h-12 w-12 rounded-sm bg-action-primary flex items-center justify-center text-action-primary-text mb-3 shadow-md">
           <Share2 size={24} />
         </div>
-        <h2 className="text-lg font-bold tracking-tight text-slate-900 leading-tight">Reset Password</h2>
-        <p className="text-xs text-slate-500 mt-1">
+        <h2 className="text-lg font-bold tracking-tight text-primary leading-tight">Reset Password</h2>
+        <p className="text-xs text-secondary mt-1">
           Enter your email to receive reset instructions
         </p>
       </div>
 
       {error && (
-        <div className="flex items-center gap-2 p-3 rounded-lg border border-rose-200 bg-rose-50 text-xs text-rose-600">
+        <div className="flex items-center gap-2 p-3 rounded-lg border border-hairline bg-surface-subtle text-xs text-secondary">
           <AlertCircle size={14} />
           <span>{error}</span>
         </div>
       )}
 
       {success && (
-        <div className="flex items-center gap-2 p-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-xs text-emerald-400">
+        <div className="flex items-center gap-2 p-3 rounded-lg border border-hairline bg-surface-subtle text-xs text-secondary">
           <CheckCircle2 size={14} />
           <span>{success}</span>
         </div>
@@ -81,14 +81,14 @@ export default function ForgotPasswordPage() {
           variant="primary"
           type="submit"
           disabled={loading}
-          className="w-full justify-center bg-indigo-600 hover:bg-indigo-500 text-white font-bold"
+          className="w-full justify-center bg-action-primary hover:bg-action-primary-hover text-action-primary-text font-bold"
         >
           {loading ? 'Sending...' : 'Send Reset Instructions'}
         </Button>
       </form>
 
       <div className="flex justify-center">
-        <Link href="/login" className="flex items-center gap-1.5 text-xs text-indigo-600 hover:text-indigo-700 font-semibold">
+        <Link href="/login" className="flex items-center gap-1.5 text-xs text-action-primary hover:text-action-primary-hover font-semibold">
           <ArrowLeft size={14} />
           Back to Sign In
         </Link>

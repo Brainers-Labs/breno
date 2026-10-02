@@ -6,7 +6,7 @@ import { KpiTile } from '@/components/dashboard/kpi-tile';
 import { ProgressBar } from '@/components/ui/progress-bar';
 import { Card } from '@/components/ui/card';
 import {
-  BarChart3, Users, Building2, Loader2, Search, Cpu, FileText, Bot, Workflow, Plug,
+  BarChart3, Users, Building2, Loader2, Search, Cpu, FileText, Bot, Workflow, Plug, AlertCircle,
 } from 'lucide-react';
 
 interface Rollup {
@@ -90,25 +90,25 @@ export default function AdminUsagePage() {
 
   return (
     <DashboardLayout title="Usage & Billing">
-      <div className="space-y-8 max-w-6xl mx-auto font-sans text-slate-700 dark:text-av-mist">
+      <div className="space-y-8 max-w-6xl mx-auto font-sans text-secondary">
 
         {/* Header */}
         <div className="flex items-end justify-between gap-4 flex-wrap">
           <div className="flex flex-col gap-2">
-            <h2 className="font-display text-2xl font-bold text-slate-800 dark:text-white tracking-tight">Organization Usage</h2>
-            <p className="text-sm text-slate-500 dark:text-av-faint max-w-xl">
+            <h2 className="font-display text-2xl font-bold text-primary tracking-tight">Organization Usage</h2>
+            <p className="text-sm text-secondary max-w-xl">
               Metered consumption for this organization{since ? ` since ${new Date(since).toLocaleDateString()}` : ''}.
             </p>
           </div>
           <div className="flex items-center gap-3">
             {/* View toggle */}
-            <div className="flex items-center gap-1 p-0.5 rounded-lg bg-slate-100 dark:bg-white/[0.04] dark:border dark:border-white/[0.08]">
+            <div className="flex items-center gap-1 p-0.5 rounded-lg bg-surface-subtle dark:border dark:border-hairline">
               <button
                 onClick={() => setView('org')}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[11px] font-bold transition ${
                   view === 'org'
-                    ? 'bg-white dark:bg-brand-emerald/20 shadow-sm dark:shadow-none text-slate-800 dark:text-white'
-                    : 'text-slate-500 dark:text-av-faint hover:text-slate-700 dark:hover:text-av-mist'
+                    ? 'bg-surface dark:bg-brand-emerald/20 shadow-sm dark:shadow-none text-primary'
+                    : 'text-secondary hover:text-primary'
                 }`}
               >
                 <Building2 size={13} />
@@ -118,8 +118,8 @@ export default function AdminUsagePage() {
                 onClick={() => setView('users')}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[11px] font-bold transition ${
                   view === 'users'
-                    ? 'bg-white dark:bg-brand-emerald/20 shadow-sm dark:shadow-none text-slate-800 dark:text-white'
-                    : 'text-slate-500 dark:text-av-faint hover:text-slate-700 dark:hover:text-av-mist'
+                    ? 'bg-surface dark:bg-brand-emerald/20 shadow-sm dark:shadow-none text-primary'
+                    : 'text-secondary hover:text-primary'
                 }`}
               >
                 <Users size={13} />
@@ -133,8 +133,8 @@ export default function AdminUsagePage() {
                 onClick={() => setDays(r)}
                 className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition border ${
                   days === r
-                    ? 'bg-brand-emerald border-brand-emerald text-white dark:shadow-[0_0_16px_rgba(23,107,91,0.4)]'
-                    : 'border-slate-300 dark:border-white/[0.08] text-slate-500 dark:text-av-faint hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-brand-emerald border-brand-emerald text-action-primary-text dark:shadow-action-glow'
+                    : 'border-hairline text-secondary hover:text-primary'
                 }`}
               >
                 {r}d
@@ -144,7 +144,10 @@ export default function AdminUsagePage() {
         </div>
 
         {error && (
-          <div className="p-4 border border-red-500/30 bg-red-500/10 rounded-xl text-sm text-red-400">{error}</div>
+          <div className="p-4 border border-hairline bg-surface-subtle rounded-xl text-sm text-secondary flex items-start gap-2">
+            <AlertCircle size={16} className="mt-0.5 shrink-0" />
+            <span>{error}</span>
+          </div>
         )}
 
         {/* ─── Org Total View ─── */}
@@ -170,12 +173,12 @@ export default function AdminUsagePage() {
 
             {/* Relative consumption */}
             <Card className="p-6 space-y-4">
-              <h3 className="font-display font-bold text-slate-800 dark:text-white text-sm flex items-center gap-2">
+              <h3 className="font-display font-bold text-primary text-sm flex items-center gap-2">
                 <BarChart3 size={16} className="text-brand-emerald dark:text-brand-mint" /> Relative consumption
               </h3>
-              {loading && <div className="h-24 rounded-xl bg-slate-200 dark:bg-white/[0.04] animate-pulse" />}
+              {loading && <div className="h-24 rounded-xl bg-surface-subtle animate-pulse" />}
               {!loading && rollups.length === 0 && (
-                <p className="py-8 text-center text-sm text-slate-600 dark:text-av-faint">No usage recorded in this window.</p>
+                <p className="py-8 text-center text-sm text-secondary">No usage recorded in this window.</p>
               )}
               <div className="space-y-3">
                 {rollups.map(r => (
@@ -184,7 +187,7 @@ export default function AdminUsagePage() {
                     label={METRIC_LABELS[r.metric] || r.metric}
                     value={r.total}
                     max={max}
-                    color="#6366F1"
+                    color="#EA580C"
                   />
                 ))}
               </div>
@@ -197,7 +200,7 @@ export default function AdminUsagePage() {
           <>
             {/* Loading state */}
             {userLoading && (
-              <div className="flex items-center justify-center py-12 text-slate-400 dark:text-av-faint">
+              <div className="flex items-center justify-center py-12 text-secondary">
                 <Loader2 size={20} className="animate-spin mr-2" />
                 Loading per-member usage...
               </div>
@@ -205,10 +208,10 @@ export default function AdminUsagePage() {
 
             {/* Empty state */}
             {!userLoading && userIds.length === 0 && (
-              <div className="py-12 text-center text-sm text-slate-500 dark:text-av-faint">
-                <Users size={32} className="mx-auto mb-3 text-slate-300 dark:text-white/20" />
+              <div className="py-12 text-center text-sm text-secondary">
+                <Users size={32} className="mx-auto mb-3 text-secondary/50" />
                 <p>No per-member usage data available yet.</p>
-                <p className="text-xs text-slate-400 dark:text-av-faint/70 mt-1">Per-member tracking is enabled for new usage events.</p>
+                <p className="text-xs text-secondary/70 mt-1">Per-member tracking is enabled for new usage events.</p>
               </div>
             )}
 
@@ -218,7 +221,7 @@ export default function AdminUsagePage() {
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
                     <thead>
-                      <tr className="border-b border-slate-200 dark:border-white/[0.08] text-[11px] uppercase font-bold tracking-wider text-slate-500 dark:text-av-faint bg-slate-50 dark:bg-white/[0.02]">
+                      <tr className="border-b border-hairline text-[11px] uppercase font-bold tracking-wider text-secondary bg-surface-subtle">
                         <th className="px-5 py-3">User ID</th>
                         {METRICS.map(({ key, label }) => (
                           <th key={key} className="px-4 py-3 text-right">{label}</th>
@@ -231,15 +234,15 @@ export default function AdminUsagePage() {
                         const metrics = userMap.get(uid)!;
                         let userTotal = 0;
                         return (
-                          <tr key={uid} className="border-b border-slate-200 dark:border-white/[0.06] last:border-0 hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors">
-                            <td className="px-5 py-3 font-mono text-slate-700 dark:text-av-mist font-semibold text-[11px]">
+                          <tr key={uid} className="border-b border-hairline last:border-0 hover:bg-surface-subtle transition-colors">
+                            <td className="px-5 py-3 font-mono text-primary font-semibold text-[11px]">
                               {uid === 'unknown' ? '— (legacy)' : uid.slice(0, 12) + '...'}
                             </td>
                             {METRICS.map(({ key }) => {
                               const val = metrics.get(key) ?? 0;
                               userTotal += val;
                               return (
-                                <td key={key} className="px-4 py-3 text-right font-mono text-slate-600 dark:text-av-mist/80">
+                                <td key={key} className="px-4 py-3 text-right font-mono text-secondary">
                                   {val.toLocaleString()}
                                 </td>
                               );

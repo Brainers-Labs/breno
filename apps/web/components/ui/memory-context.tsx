@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Brain, ChevronDown, ChevronRight, GitCommitHorizontal, Lock } from 'lucide-react';
+import { AlertTriangle, Brain, ChevronDown, ChevronRight, GitCommitHorizontal, Lock } from 'lucide-react';
 import type { MemoryContext as Ctx, MemoryFact } from '@/hooks/use-ask';
 
 // Visible provenance for an answer (docs 06 §6): what the workspace
@@ -38,28 +38,28 @@ export function MemoryContext({ context }: { context?: Ctx }) {
   if (context.intent.kind === 'changes_since' && context.intent.since) heading += ` · since ${day(context.intent.since)}`;
 
   return (
-    <div className="mt-3 pt-3 border-t border-slate-200 dark:border-slate-800 text-xs" data-testid="memory-context">
+    <div className="mt-3 pt-3 border-t border-hairline text-xs" data-testid="memory-context">
       <button
         onClick={() => setOpen((o) => !o)}
-        className="flex items-center gap-1.5 font-semibold text-brand-emerald dark:text-brand-mint"
+        className="flex items-center gap-1.5 font-semibold text-intelligence-accent"
         aria-expanded={open}
       >
         {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
         <Brain size={12} /> {heading}
       </button>
       {open && (
-        <div className="mt-2 space-y-3 text-slate-600 dark:text-slate-300">
+        <div className="mt-2 space-y-3 text-secondary">
           {decisions.length > 0 && (
             <section>
-              <h4 className="font-bold uppercase tracking-wider text-[10px] text-slate-500 mb-1">Decisions</h4>
+              <h4 className="font-bold uppercase tracking-wider text-[10px] text-secondary mb-1">Decisions</h4>
               <ul className="space-y-1.5">
                 {decisions.map((d) => (
                   <li key={d.id}>
-                    <span className="font-semibold text-slate-800 dark:text-slate-100">{d.name}</span>
-                    <span className="text-slate-500"> · decided {day(d.decided_at)}{d.source_type === 'meeting' ? ' in a meeting' : ''}{d.status !== 'active' ? ` · ${d.status}` : ''}</span>
-                    {d.rationale ? <p>Why: {d.rationale}</p> : <p className="text-slate-500">No rationale was recorded.</p>}
+                    <span className="font-semibold text-primary">{d.name}</span>
+                    <span className="text-secondary"> · decided {day(d.decided_at)}{d.source_type === 'meeting' ? ' in a meeting' : ''}{d.status !== 'active' ? ` · ${d.status}` : ''}</span>
+                    {d.rationale ? <p>Why: {d.rationale}</p> : <p className="text-secondary">No rationale was recorded.</p>}
                     {d.rejected_alternatives && d.rejected_alternatives.length > 0 && (
-                      <p className="text-slate-500">Rejected: {d.rejected_alternatives.join(', ')}</p>
+                      <p className="text-secondary">Rejected: {d.rejected_alternatives.join(', ')}</p>
                     )}
                   </li>
                 ))}
@@ -68,7 +68,7 @@ export function MemoryContext({ context }: { context?: Ctx }) {
           )}
           {facts.length > 0 && (
             <section>
-              <h4 className="font-bold uppercase tracking-wider text-[10px] text-slate-500 mb-1">
+              <h4 className="font-bold uppercase tracking-wider text-[10px] text-secondary mb-1">
                 {context.intent.kind === 'as_of' ? 'True at the time' : 'Remembered'}
               </h4>
               <ul className="space-y-1">
@@ -76,7 +76,7 @@ export function MemoryContext({ context }: { context?: Ctx }) {
                   <li key={f.id} className="flex items-start gap-1.5">
                     {f.private && <Lock size={11} className="mt-0.5 shrink-0" aria-label="Only you can see this" />}
                     <span>
-                      {f.text} <span className="text-slate-500">({f.kind === 'correction' ? 'your correction' : validity(f)}{f.verification === 'disputed' ? ', disputed' : ''})</span>
+                      {f.text} <span className="text-secondary">({f.kind === 'correction' ? 'your correction' : validity(f)}{f.verification === 'disputed' ? ', disputed' : ''})</span>
                     </span>
                   </li>
                 ))}
@@ -85,28 +85,28 @@ export function MemoryContext({ context }: { context?: Ctx }) {
           )}
           {later.length > 0 && (
             <section>
-              <h4 className="font-bold uppercase tracking-wider text-[10px] text-slate-500 mb-1">Changed later</h4>
+              <h4 className="font-bold uppercase tracking-wider text-[10px] text-secondary mb-1">Changed later</h4>
               <ul className="space-y-1">
                 {later.map((f) => (
-                  <li key={f.id}>{f.text} <span className="text-slate-500">({validity(f)})</span></li>
+                  <li key={f.id}>{f.text} <span className="text-secondary">({validity(f)})</span></li>
                 ))}
               </ul>
             </section>
           )}
           {changes.length > 0 && (
             <section>
-              <h4 className="font-bold uppercase tracking-wider text-[10px] text-slate-500 mb-1">Changes</h4>
+              <h4 className="font-bold uppercase tracking-wider text-[10px] text-secondary mb-1">Changes</h4>
               <ul className="space-y-1">
                 {changes.map((c) => (
                   <li key={c.fact.id} className="flex items-start gap-1.5">
                     <GitCommitHorizontal size={12} className="mt-0.5 shrink-0" />
                     <span>
                       {c.kind === 'replaced' && c.previous ? (
-                        <>“{c.fact.text}” replaced “{c.previous.text}” <span className="text-slate-500">on {day(c.fact.valid_from)}</span></>
+                        <>“{c.fact.text}” replaced “{c.previous.text}” <span className="text-secondary">on {day(c.fact.valid_from)}</span></>
                       ) : c.kind === 'ended' ? (
-                        <>“{c.fact.text}” stopped being true <span className="text-slate-500">on {day(c.fact.valid_until)}</span></>
+                        <>“{c.fact.text}” stopped being true <span className="text-secondary">on {day(c.fact.valid_until)}</span></>
                       ) : (
-                        <>New: “{c.fact.text}” <span className="text-slate-500">on {day(c.fact.valid_from)}</span></>
+                        <>New: “{c.fact.text}” <span className="text-secondary">on {day(c.fact.valid_from)}</span></>
                       )}
                     </span>
                   </li>
@@ -116,7 +116,9 @@ export function MemoryContext({ context }: { context?: Ctx }) {
           )}
           {conflicts.length > 0 && (
             <section>
-              <h4 className="font-bold uppercase tracking-wider text-[10px] text-rose-500 mb-1">Sources disagree</h4>
+              <h4 className="flex items-center gap-1 font-bold uppercase tracking-wider text-[10px] text-secondary mb-1">
+                <AlertTriangle size={10} /> Sources disagree
+              </h4>
               <ul className="space-y-1">
                 {conflicts.map((f) => (
                   <li key={f.id}>{f.text}</li>

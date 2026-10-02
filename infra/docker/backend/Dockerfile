@@ -10,5 +10,5 @@ WORKDIR /app
 # Set Go runtime GC memory limit
 ENV GOMEMLIMIT=512MiB
 
-# Run the Go application from the root to allow workspace package resolution
-CMD ["go", "run", "apps/api/cmd/server/main.go"]
+# Run the Go application from the pre-built binary if available, or fall back to go run
+CMD ["sh", "-c", "if [ -f /tmp/server ]; then exec /tmp/server; elif [ -f bin/api ]; then exec bin/api; else exec go run apps/api/cmd/server/main.go; fi"]

@@ -20,11 +20,6 @@ interface JobStatus {
   last_error?: string;
 }
 
-const STATUS_COLORS: Record<string, string> = {
-  queued: '#6366f1', processing: '#f59e0b', completed: '#22c55e',
-  failed: '#ef4444', text_extracted: '#8b5cf6', stored: '#06b6d4',
-};
-
 export default function DocumentDetailPage() {
   const params = useParams();
   const docId = params.id as string;
@@ -100,13 +95,11 @@ export default function DocumentDetailPage() {
     return (
       <DashboardLayout title="Document">
         <div className="doc-detail-page">
-          <p style={{ color: '#ef4444' }}>Document not found or failed to load.</p>
+          <p style={{ color: 'var(--text-secondary)' }}>Document not found or failed to load.</p>
         </div>
       </DashboardLayout>
     );
   }
-
-  const statusColor = STATUS_COLORS[doc.status] || '#64748b';
 
   return (
     <DashboardLayout title="Document">
@@ -123,7 +116,10 @@ export default function DocumentDetailPage() {
         <div>
           <h1 className="doc-detail-title">{doc.title}</h1>
           <div className="doc-detail-meta">
-            <span className="doc-detail-status" style={{ color: statusColor, background: `${statusColor}15`, border: `1px solid ${statusColor}30` }}>
+            <span
+              className="doc-detail-status"
+              style={{ color: 'var(--text-secondary)', background: 'var(--bg-surface-subtle)', border: '1px solid var(--border-default)' }}
+            >
               {doc.status}
             </span>
             <span className="doc-detail-hash">
@@ -168,39 +164,39 @@ export default function DocumentDetailPage() {
       </div>
 
       <style jsx>{`
-        /* Light theme, aligned with the app shell (bg #F8FAFC, slate text). */
+        /* Theme-aware via the app's CSS custom properties (globals.css). */
         .doc-detail-page { max-width: 960px; }
         .doc-detail-loading {
-          display: flex; align-items: center; gap: 12px; color: #64748b; padding: 48px;
+          display: flex; align-items: center; gap: 12px; color: var(--text-secondary); padding: 48px;
         }
         .doc-detail-spinner {
-          width: 24px; height: 24px; border: 2px solid #e2e8f0; border-top-color: #6366f1;
+          width: 24px; height: 24px; border: 2px solid var(--border-default); border-top-color: var(--action-primary);
           border-radius: 50%; animation: spin 0.7s linear infinite;
         }
         @keyframes spin { to { transform: rotate(360deg); } }
 
         .doc-detail-breadcrumb { display: flex; align-items: center; gap: 8px; margin-bottom: 24px; }
-        .doc-detail-breadcrumb__link { color: #6366f1; font-size: 0.85rem; text-decoration: none; }
+        .doc-detail-breadcrumb__link { color: var(--action-primary); font-size: 0.85rem; text-decoration: none; }
         .doc-detail-breadcrumb__link:hover { text-decoration: underline; }
-        .doc-detail-breadcrumb__sep { color: #94a3b8; font-size: 0.85rem; }
-        .doc-detail-breadcrumb__current { color: #64748b; font-size: 0.85rem; }
+        .doc-detail-breadcrumb__sep { color: var(--text-secondary); font-size: 0.85rem; }
+        .doc-detail-breadcrumb__current { color: var(--text-secondary); font-size: 0.85rem; }
 
         .doc-detail-header {
           display: flex; justify-content: space-between; align-items: flex-start;
           margin-bottom: 24px; gap: 16px;
         }
-        .doc-detail-title { font-size: 1.6rem; font-weight: 700; color: #0f172a; margin: 0 0 10px; }
+        .doc-detail-title { font-size: 1.6rem; font-weight: 700; color: var(--text-primary); margin: 0 0 10px; }
         .doc-detail-meta { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
         .doc-detail-status {
           border-radius: 6px; padding: 3px 10px; font-size: 0.75rem; font-weight: 600;
           letter-spacing: 0.04em; text-transform: uppercase;
         }
-        .doc-detail-hash code { font-size: 0.8rem; color: #64748b; font-family: monospace; }
-        .doc-detail-date { font-size: 0.8rem; color: #64748b; }
+        .doc-detail-hash code { font-size: 0.8rem; color: var(--text-secondary); font-family: monospace; }
+        .doc-detail-date { font-size: 0.8rem; color: var(--text-secondary); }
 
         .doc-detail-process-btn {
           display: flex; align-items: center; gap: 8px;
-          background: linear-gradient(135deg, #6366f1, #8b5cf6);
+          background: var(--gradient-intelligence);
           color: white; border: none; border-radius: 12px;
           padding: 10px 20px; font-size: 0.875rem; font-weight: 500;
           cursor: pointer; transition: all 0.15s; white-space: nowrap;
@@ -213,8 +209,8 @@ export default function DocumentDetailPage() {
         }
 
         .doc-detail-trigger-msg {
-          background: rgba(99,102,241,0.08); border: 1px solid rgba(99,102,241,0.2);
-          border-radius: 10px; padding: 10px 16px; color: #a5b4fc; font-size: 0.875rem;
+          background: var(--intelligence-soft); border: 1px solid var(--border-default);
+          border-radius: 10px; padding: 10px 16px; color: var(--intelligence-accent); font-size: 0.875rem;
           margin-bottom: 20px;
         }
 

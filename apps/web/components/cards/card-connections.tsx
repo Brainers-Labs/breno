@@ -147,7 +147,7 @@ export function CardConnections({ docId }: { docId: string }) {
 
   if (state === 'loading') {
     return (
-      <div className="py-16 flex flex-col items-center gap-3 text-ink-500">
+      <div className="py-16 flex flex-col items-center gap-3 text-secondary">
         <Loader2 size={24} className="animate-spin" />
         <p className="text-sm">Loading connections…</p>
       </div>
@@ -161,37 +161,37 @@ export function CardConnections({ docId }: { docId: string }) {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-xl border border-ink-150 dark:border-ink-700 bg-paper-0 dark:bg-ink-900 p-4">
+      <div className="rounded-xl border border-hairline bg-surface p-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Link2 size={15} className="text-ink-500" />
-            <p className="text-sm font-semibold text-ink-1000 dark:text-paper-0">Linked by you</p>
+            <Link2 size={15} className="text-secondary" />
+            <p className="text-sm font-semibold text-primary">Linked by you</p>
           </div>
           <div className="relative" ref={pickerRef}>
             <button
               onClick={() => setPickerOpen(v => !v)}
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-ink-150 dark:border-ink-700 text-xs font-semibold text-ink-700 dark:text-ink-150 hover:border-ink-500 transition"
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-hairline text-xs font-semibold text-secondary hover:border-hairline-strong transition"
             >
               <Plus size={13} /> Add link
             </button>
             {pickerOpen && (
-              <div className="absolute right-0 top-9 w-64 bg-paper-0 dark:bg-ink-900 border border-ink-150 dark:border-ink-700 rounded-xl shadow-lg p-2 z-modal">
+              <div className="absolute right-0 top-9 w-64 bg-surface border border-hairline rounded-xl shadow-lg p-2 z-modal">
                 <input
                   autoFocus
                   value={pickerQuery}
                   onChange={e => setPickerQuery(e.target.value)}
                   placeholder="Search your library…"
-                  className="w-full px-2.5 py-1.5 rounded-lg border border-ink-150 dark:border-ink-700 bg-transparent text-xs outline-none text-ink-1000 dark:text-paper-0"
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-hairline bg-transparent text-xs outline-none text-primary"
                 />
                 <div className="mt-1.5 max-h-56 overflow-y-auto">
                   {pickerOptions.length === 0 ? (
-                    <p className="px-2 py-2 text-xs text-ink-500">No matches.</p>
+                    <p className="px-2 py-2 text-xs text-secondary">No matches.</p>
                   ) : (
                     pickerOptions.map(opt => (
                       <button
                         key={opt.id}
                         onClick={() => addLink(opt)}
-                        className="block w-full text-left px-2 py-1.5 rounded-lg text-xs text-ink-700 dark:text-ink-150 hover:bg-ink-075 dark:hover:bg-ink-700 truncate"
+                        className="block w-full text-left px-2 py-1.5 rounded-lg text-xs text-secondary hover:bg-surface-subtle truncate"
                       >
                         {opt.title}
                       </button>
@@ -203,16 +203,16 @@ export function CardConnections({ docId }: { docId: string }) {
           </div>
         </div>
         {!linksLoading && links.length === 0 ? (
-          <p className="text-xs text-ink-500 mt-2">No manual links yet — add one to connect this to any other item in your library.</p>
+          <p className="text-xs text-secondary mt-2">No manual links yet — add one to connect this to any other item in your library.</p>
         ) : (
           <div className="flex flex-wrap gap-2 mt-3">
             {links.map(l => (
               <span
                 key={l.id}
-                className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-full border border-ink-150 dark:border-ink-700 bg-paper-0 dark:bg-ink-900 text-xs font-medium text-ink-700 dark:text-ink-150"
+                className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-full border border-hairline bg-surface text-xs font-medium text-secondary"
               >
                 {l.title}
-                <button onClick={() => removeLink(l.id)} aria-label={`Remove link to ${l.title}`} className="text-ink-500 hover:text-ink-1000 dark:hover:text-paper-0 transition">
+                <button onClick={() => removeLink(l.id)} aria-label={`Remove link to ${l.title}`} className="text-secondary hover:text-primary transition">
                   <X size={12} />
                 </button>
               </span>
@@ -221,18 +221,18 @@ export function CardConnections({ docId }: { docId: string }) {
         )}
       </div>
 
-      <div className="rounded-xl border border-ink-150 dark:border-ink-700 bg-paper-0 dark:bg-ink-900 p-4">
+      <div className="rounded-xl border border-hairline bg-surface p-4">
         <div className="flex items-center gap-2">
-          <Network size={15} className="text-ink-500" />
-          <p className="text-sm font-semibold text-ink-1000 dark:text-paper-0">Connect your content</p>
+          <Network size={15} className="text-secondary" />
+          <p className="text-sm font-semibold text-primary">Connect your content</p>
         </div>
-        <p className="text-xs text-ink-500 mt-1">
+        <p className="text-xs text-secondary mt-1">
           Entities extracted from this item. Generate more to pull in what they connect to elsewhere.
         </p>
         <button
           onClick={generateMore}
           disabled={generating || nodes.length === 0}
-          className="mt-3 flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-ink-150 dark:border-ink-700 text-xs font-semibold text-ink-700 dark:text-ink-150 hover:border-ink-500 disabled:opacity-40 transition"
+          className="mt-3 flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-hairline text-xs font-semibold text-secondary hover:border-hairline-strong disabled:opacity-40 transition"
         >
           {generating ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
           Generate More Connections
@@ -240,26 +240,26 @@ export function CardConnections({ docId }: { docId: string }) {
       </div>
 
       {nodes.length === 0 ? (
-        <div className="py-16 flex flex-col items-center gap-2 text-center text-ink-500">
-          <p className="text-sm font-semibold text-ink-1000 dark:text-paper-0">No connections yet</p>
+        <div className="py-16 flex flex-col items-center gap-2 text-center text-secondary">
+          <p className="text-sm font-semibold text-primary">No connections yet</p>
           <p className="text-xs max-w-xs">Once this item finishes processing, entities it mentions will show up here.</p>
         </div>
       ) : (
         <div className="space-y-4">
-          <p className="text-xs font-semibold text-ink-500">
+          <p className="text-xs font-semibold text-secondary">
             <Network size={12} className="inline mr-1.5 -mt-0.5" />
             {nodes.length} Outbound Connection{nodes.length === 1 ? '' : 's'}
           </p>
           {Object.entries(groups).map(([type, items]) => (
             <div key={type}>
-              <p className="text-[10px] font-bold uppercase tracking-wider text-ink-500 mb-2">{titleCase(type)}</p>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-secondary mb-2">{titleCase(type)}</p>
               <div className="flex flex-wrap gap-2">
                 {items.map(n => {
                   const style = getEntityStyle(n.type);
                   return (
                     <span
                       key={n.id}
-                      className="inline-flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-full border border-ink-150 dark:border-ink-700 bg-paper-0 dark:bg-ink-900 text-xs font-medium text-ink-700 dark:text-ink-150"
+                      className="inline-flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-full border border-hairline bg-surface text-xs font-medium text-secondary"
                     >
                       <span
                         className="h-5 w-5 rounded-full flex items-center justify-center text-[9px] font-bold"
@@ -268,7 +268,7 @@ export function CardConnections({ docId }: { docId: string }) {
                         {initials(n.name)}
                       </span>
                       {n.name}
-                      {n.doc_count > 0 && <span className="text-ink-500">{n.doc_count}</span>}
+                      {n.doc_count > 0 && <span className="text-secondary">{n.doc_count}</span>}
                     </span>
                   );
                 })}
@@ -279,7 +279,7 @@ export function CardConnections({ docId }: { docId: string }) {
       )}
 
       {toast && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 flex items-center gap-3 px-4 py-2.5 rounded-xl bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 text-xs font-semibold shadow-xl z-modal">
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 flex items-center gap-3 px-4 py-2.5 rounded-xl bg-brand-forest text-brand-white text-xs font-semibold shadow-xl z-modal">
           {toast}
           <button onClick={() => setToast(null)} aria-label="Dismiss"><X size={13} /></button>
         </div>

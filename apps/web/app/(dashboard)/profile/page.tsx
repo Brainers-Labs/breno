@@ -53,7 +53,7 @@ export default function ProfilePage() {
     return (
       <DashboardLayout title="Profile">
         <div className="flex items-center justify-center h-64">
-          <div className="animate-spin h-8 w-8 border-2 border-indigo-500 border-t-transparent rounded-full" />
+          <div className="animate-spin h-8 w-8 border-2 border-action-primary border-t-transparent rounded-full" />
         </div>
       </DashboardLayout>
     );
@@ -68,11 +68,7 @@ export default function ProfilePage() {
         </div>
 
         {message && (
-          <div className={`flex items-center gap-2 p-3 rounded-lg border text-xs ${
-            message.type === 'success'
-              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
-              : 'border-rose-500/30 bg-rose-500/10 text-rose-400'
-          }`}>
+          <div className="flex items-center gap-2 p-3 rounded-lg border border-hairline bg-surface-subtle text-xs text-secondary">
             {message.type === 'success' ? <CheckCircle2 size={14} /> : <AlertCircle size={14} />}
             <span>{message.text}</span>
           </div>
@@ -81,7 +77,7 @@ export default function ProfilePage() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <User size={18} className="text-indigo-400" />
+              <User size={18} className="text-action-primary" />
               Account Information
             </CardTitle>
             <CardDescription>Your personal account details</CardDescription>
@@ -106,13 +102,13 @@ export default function ProfilePage() {
               </div>
 
               <div className="flex items-center gap-6 text-sm">
-                <div className="flex items-center gap-2 text-slate-500">
+                <div className="flex items-center gap-2 text-secondary">
                   <Shield size={14} />
-                  <span className="text-xs">Role: <span className="font-semibold text-slate-300">{user?.role || 'member'}</span></span>
+                  <span className="text-xs">Role: <span className="font-semibold text-secondary">{user?.role || 'member'}</span></span>
                 </div>
               </div>
 
-              <div className="flex justify-end pt-4 border-t border-slate-100">
+              <div className="flex justify-end pt-4 border-t border-hairline">
                 <Button type="submit" loading={saving} variant="primary" size="md">
                   <Save size={16} />
                   Save Changes

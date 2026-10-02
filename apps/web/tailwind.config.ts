@@ -9,99 +9,41 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        background: "#F7F8F4", // Ivory neutral canvas
-        surface: "#FFFFFF",    // Solid card panel surfaces
-        primary: {
-          DEFAULT: "#176B5B",  // Breno Emerald
-          hover: "#21816E",
-          light: "#CDEDE0",    // Soft Mint
-        },
-        secondary: {
-          DEFAULT: "#0D2924",  // Breno Forest
-          hover: "#112F29",
-          light: "#E8EFEB",
-        },
-        accent: {
-          DEFAULT: "#176B5B",  // Primary brand green
-          hover: "#21816E",
-          light: "#CDEDE0",
-        },
-        success: {
-          DEFAULT: "#176B5B",  // Emerald
-          hover: "#21816E",
-          light: "#CDEDE0",
-        },
-        warning: {
-          DEFAULT: "#F59E0B",  // Amber
-          hover: "#D97706",
-          light: "#FFFBEB",
-        },
-        error: {
-          DEFAULT: "#EF4444",  // Red alert status
-          hover: "#DC2626",
-          light: "#FEF2F2",
-        },
-        info: {
-          DEFAULT: "#176B5B",  // Emerald
-          hover: "#21816E",
-          light: "#CDEDE0",
-        },
-        neutral: {
-          DEFAULT: "#161B19",  // Graphite base text
-          light: "#7C8581",    // Stone muted text
-          border: "#E5EBE7",   // Mist standard border
-        },
-        // Breno core tokens per DESIGN.md
-        "brand-deep": "#071412",
-        "brand-forest": "#0D2924",
-        "brand-emerald": "#176B5B",
-        "brand-emerald-hover": "#21816E",
-        "brand-mint": "#8FD8BF",
-        "brand-soft-mint": "#CDEDE0",
-        "brand-ivory": "#F7F8F4",
+        // === Raw brand tokens — DESIGN.md §2 "Raw Hex Tokens", exact names, theme-invariant ===
+        "brand-deep": "#09090B",
+        "brand-forest": "#18181B",
+        "brand-emerald": "#EA580C",
+        "brand-emerald-hover": "#C2410C",
+        "brand-mint": "#F59E0B",
+        "brand-soft-mint": "#FEF3C7",
+        "brand-lavender": "#C4B5FD",
+        "brand-lavender-soft": "#DDD6FE",
+        "brand-ivory": "#FFFDF7",
         "brand-white": "#FFFFFF",
-        "brand-graphite": "#161B19",
-        "brand-stone": "#7C8581",
-        "brand-mist": "#E5EBE7",
-        // Monochrome & surface ramp
-        "ink-1000": "#161B19",
-        "ink-900": "#0D2924",
-        "ink-700": "#3D3D3D",
-        "ink-500": "#7C8581",
-        "ink-300": "#B5B5B5",
-        "ink-150": "#E5EBE7",
-        "ink-075": "#E8EFEB",
-        "paper-0": "#F7F8F4",
-        // Landing and dark mode surfaces
-        space: "#071412",
-        ink: "#0D2924",
-        violet: "#176B5B",
-        "text-primary": "#F7F8F4",
-        "text-secondary": "#9BA8A3",
-        "text-muted": "#7C8581",
-        edge: "rgba(205, 237, 224, 0.10)",
-        "edge-strong": "rgba(143, 216, 191, 0.25)",
-        electric: "#176B5B",
-        neon: "#8FD8BF",
-        holo: "#071412",
-        "holo-card": "#0D2924",
-        // Breno brand system namespace
-        "av-canvas": "#071412",
-        "av-surface": "#0D2924",
-        "av-surface-2": "#112F29",
-        "av-line": "rgba(205, 237, 224, 0.10)",
-        "av-white": "#FFFFFF",
-        "av-fog": "#F7F8F4",
-        "av-mist": "#9BA8A3",
-        "av-faint": "#7C8581",
-        "av-grad-1": "#0D2924",
-        "av-grad-2": "#176B5B",
-        "av-grad-3": "#8FD8BF",
-        "av-violet": "#176B5B",
-        "av-pink": "#8FD8BF",
-        "av-cyan": "#8FD8BF",
-        "av-emerald": "#176B5B",
-        "av-amber": "#FBBF24",
+        "brand-graphite": "#18181B",
+        "brand-stone": "#71717A",
+        "brand-mist": "#E4E4E7",
+
+        // === DESIGN.md §2 "CSS Variables" — theme-aware, defined in globals.css ===
+        canvas: "var(--bg-canvas)",
+        surface: "var(--bg-surface)",
+        "surface-subtle": "var(--bg-surface-subtle)",
+        "surface-elevated": "var(--bg-surface-elevated)",
+        hairline: "var(--border-default)",
+        "hairline-strong": "var(--border-hover)",
+        primary: "var(--text-primary)",
+        secondary: "var(--text-secondary)",
+        muted: "var(--text-muted)",
+        inverted: "var(--text-inverted)",
+        "action-primary": "var(--action-primary)",
+        "action-primary-hover": "var(--action-primary-hover)",
+        "action-primary-text": "var(--action-primary-text)",
+        "intelligence-accent": "var(--intelligence-accent)",
+        "intelligence-soft": "var(--intelligence-soft)",
+      },
+      borderColor: {
+        hairline: "var(--border-default)",
+        "hairline-strong": "var(--border-hover)",
       },
       fontFamily: {
         sans: ["var(--font-geist-sans)", "ui-sans-serif", "system-ui", "sans-serif"],
@@ -143,16 +85,20 @@ const config: Config = {
         smooth: "cubic-bezier(0.4, 0, 0.2, 1)",
       },
       boxShadow: {
-        card: "0 1px 2px rgba(7,20,18,0.04), 0 1px 3px rgba(7,20,18,0.06)",
-        "card-hover": "0 4px 12px rgba(7,20,18,0.08), 0 2px 4px rgba(7,20,18,0.04)",
-        elevated: "0 10px 30px -8px rgba(7,20,18,0.15), 0 4px 8px -4px rgba(7,20,18,0.06)",
-        "primary-glow": "0 8px 24px -6px rgba(23,107,91,0.35)",
+        card: "0 1px 2px rgba(24,24,27,0.04), 0 1px 3px rgba(24,24,27,0.06)",
+        "card-hover": "0 4px 12px rgba(24,24,27,0.08), 0 2px 4px rgba(24,24,27,0.04)",
+        elevated: "0 10px 30px -8px rgba(24,24,27,0.15), 0 4px 8px -4px rgba(24,24,27,0.06)",
+        "action-glow": "0 8px 24px -6px rgba(234,88,12,0.35)",
+        "intelligence-glow": "0 8px 24px -6px rgba(245,158,11,0.35)",
+        "aurora-glow": "0 12px 36px -8px rgba(196,181,253,0.3)",
       },
       backgroundImage: {
-        "brand-gradient": "linear-gradient(135deg, #0D2924 0%, #176B5B 55%, #8FD8BF 100%)",
-        "brand-soft": "linear-gradient(135deg, #F7F8F4 0%, #CDEDE0 100%)",
-        "av-gradient": "linear-gradient(135deg, #0D2924 0%, #176B5B 55%, #8FD8BF 100%)",
-        "av-glow": "radial-gradient(60% 60% at 50% 40%, rgba(23,107,91,0.25) 0%, rgba(143,216,191,0.12) 40%, rgba(7,20,18,0) 75%)",
+        // === DESIGN.md §2 "Gradients" — exact names and stops ===
+        "gradient-intelligence": "var(--gradient-intelligence)",
+        "gradient-ambient-light": "var(--gradient-ambient-light)",
+        "gradient-aurora-amber": "var(--gradient-aurora-amber)",
+        "gradient-aurora-purple": "var(--gradient-aurora-purple)",
+        "gradient-ambient-dark": "var(--gradient-ambient-dark)",
       },
       keyframes: {
         "fade-up": {
@@ -175,6 +121,30 @@ const config: Config = {
           from: { transform: "rotate(0deg)" },
           to: { transform: "rotate(360deg)" },
         },
+        "spin-slow": {
+          from: { transform: "rotate(0deg)" },
+          to: { transform: "rotate(360deg)" },
+        },
+        "aurora-amber": {
+          "0%, 100%": {
+            opacity: "0.85",
+            transform: "translate(-50%, -20%) scale(1)",
+          },
+          "50%": {
+            opacity: "0.3",
+            transform: "translate(-50%, -35%) scale(0.85)",
+          },
+        },
+        "aurora-purple": {
+          "0%, 100%": {
+            opacity: "0.25",
+            transform: "translate(-50%, 0%) scale(0.9)",
+          },
+          "50%": {
+            opacity: "0.8",
+            transform: "translate(-50%, 15%) scale(1.15)",
+          },
+        },
         "gradient-spin": {
           from: { transform: "rotate(0deg)" },
           to: { transform: "rotate(360deg)" },
@@ -183,9 +153,12 @@ const config: Config = {
       animation: {
         "fade-up": "fade-up 0.4s cubic-bezier(0.4, 0, 0.2, 1) both",
         "fade-in": "fade-in 0.3s ease-out both",
-        marquee: "marquee 42s linear infinite",
+        marquee: "marquee 18s linear infinite",
         "pulse-soft": "pulse-soft 4s ease-in-out infinite",
         orbit: "orbit 24s linear infinite",
+        "spin-slow": "spin-slow 22s linear infinite",
+        "aurora-amber": "aurora-amber 8s ease-in-out infinite",
+        "aurora-purple": "aurora-purple 8s ease-in-out infinite",
         "gradient-spin": "gradient-spin 4s linear infinite",
       },
     },

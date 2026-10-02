@@ -107,12 +107,12 @@ export function CitedAnswer({
                   </span>
                 )}
                 {score != null && (
-                  <span className="block mt-1 not-italic text-emerald-400">{Math.round(score * 100)}% match</span>
+                  <span className="block mt-1 not-italic text-intelligence-accent">{Math.round(score * 100)}% match</span>
                 )}
               </>
             }
           >
-            <sup className="mx-0.5 inline-flex h-3.5 min-w-[0.9rem] items-center justify-center rounded-full bg-indigo-500/15 px-0.5 align-super text-[9px] font-bold leading-none text-indigo-500 transition-colors hover:bg-indigo-500/25 cursor-help dark:text-indigo-300">
+            <sup className="mx-0.5 inline-flex h-3.5 min-w-[0.9rem] items-center justify-center rounded-full bg-intelligence-accent/15 px-0.5 align-super text-[9px] font-bold leading-none text-intelligence-accent transition-colors hover:bg-intelligence-accent/25 cursor-help">
               {num}
             </sup>
           </Tooltip>

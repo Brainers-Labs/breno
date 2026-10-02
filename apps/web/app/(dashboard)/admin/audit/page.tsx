@@ -4,7 +4,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
 import { Card } from '@/components/ui/card';
 import { SEVERITY_STYLES, normalizeSeverity } from '@/components/ui/severity';
-import { ShieldAlert, Search, Download, ChevronLeft, ChevronRight, Filter, X } from 'lucide-react';
+import { ShieldAlert, Search, Download, ChevronLeft, ChevronRight, Filter, X, XCircle } from 'lucide-react';
 
 interface AuditLog {
   id: string;
@@ -120,12 +120,12 @@ export default function AdminAuditPage() {
 
   return (
     <DashboardLayout title="Immutable Audit Trails">
-      <div className="space-y-6 max-w-7xl mx-auto select-none font-sans text-slate-700 dark:text-av-mist">
+      <div className="space-y-6 max-w-7xl mx-auto select-none font-sans text-secondary">
 
         {/* Header */}
         <div className="flex flex-col gap-2">
-          <h2 className="font-display text-2xl font-bold text-slate-800 dark:text-white tracking-tight">Audit Logging Registry</h2>
-          <p className="text-sm text-slate-500 dark:text-av-faint max-w-xl">
+          <h2 className="font-display text-2xl font-bold text-primary tracking-tight">Audit Logging Registry</h2>
+          <p className="text-sm text-secondary max-w-xl">
             Immutable forensic logs capturing actors, endpoints, latencies, and transaction outcomes.
           </p>
         </div>
@@ -133,13 +133,13 @@ export default function AdminAuditPage() {
         {/* Search & Actions Bar */}
         <div className="flex items-center gap-3 flex-wrap">
           <form onSubmit={handleSearch} className="flex-1 min-w-[240px] max-w-md relative">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-av-faint" />
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-secondary" />
             <input
               type="text"
               value={searchInput}
               onChange={e => setSearchInput(e.target.value)}
               placeholder="Search actors, actions, endpoints..."
-              className="w-full pl-9 pr-4 py-2 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-av-surface/60 text-xs text-slate-700 dark:text-av-mist placeholder:text-slate-400 dark:placeholder:text-av-faint focus:outline-none focus:ring-2 focus:ring-brand-emerald/50"
+              className="w-full pl-9 pr-4 py-2 rounded-lg border border-hairline bg-surface text-xs text-secondary placeholder:text-secondary focus:outline-none focus:ring-2 focus:ring-brand-emerald/50"
             />
           </form>
 
@@ -148,7 +148,7 @@ export default function AdminAuditPage() {
             className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border transition ${
               showFilters
                 ? 'bg-brand-soft-mint/30 dark:bg-brand-forest border-brand-emerald/30 text-brand-emerald dark:text-brand-mint'
-                : 'border-slate-200 dark:border-white/[0.08] text-slate-500 dark:text-av-faint hover:text-slate-700 dark:hover:text-av-mist'
+                : 'border-hairline text-secondary hover:text-primary'
             }`}
           >
             <Filter size={14} />
@@ -156,15 +156,15 @@ export default function AdminAuditPage() {
           </button>
 
           <div className="relative group">
-            <button className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.08] text-slate-500 dark:text-av-faint hover:text-slate-700 dark:hover:text-av-mist transition">
+            <button className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-hairline text-secondary hover:text-primary transition">
               <Download size={14} />
               Export
             </button>
-            <div className="absolute right-0 top-full mt-1 w-36 bg-white dark:bg-av-surface-2 dark:backdrop-blur-xl border border-slate-200 dark:border-white/[0.08] rounded-lg shadow-lg dark:shadow-[0_4px_16px_rgba(0,0,0,0.35)] opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto transition z-10">
-              <button onClick={handleExportCsv} className="w-full px-3 py-2 text-xs text-left text-slate-700 dark:text-av-mist hover:bg-slate-50 dark:hover:bg-white/[0.06] rounded-t-lg">
+            <div className="absolute right-0 top-full mt-1 w-36 bg-surface-elevated border border-hairline rounded-lg shadow-elevated opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto transition z-10">
+              <button onClick={handleExportCsv} className="w-full px-3 py-2 text-xs text-left text-secondary hover:bg-surface-subtle rounded-t-lg">
                 Export as CSV
               </button>
-              <button onClick={handleExportJson} className="w-full px-3 py-2 text-xs text-left text-slate-700 dark:text-av-mist hover:bg-slate-50 dark:hover:bg-white/[0.06] rounded-b-lg border-t border-slate-100 dark:border-white/[0.08]">
+              <button onClick={handleExportJson} className="w-full px-3 py-2 text-xs text-left text-secondary hover:bg-surface-subtle rounded-b-lg border-t border-hairline">
                 Export as JSON
               </button>
             </div>
@@ -175,9 +175,9 @@ export default function AdminAuditPage() {
         {showFilters && (
           <Card className="p-4 space-y-4">
             <div className="flex items-center justify-between">
-              <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-av-faint">Advanced Filters</h4>
+              <h4 className="text-[11px] font-bold uppercase tracking-wider text-secondary">Advanced Filters</h4>
               {hasActiveFilters && (
-                <button onClick={clearFilters} className="flex items-center gap-1 text-[11px] text-brand-emerald dark:text-brand-mint hover:text-indigo-600 dark:hover:text-white">
+                <button onClick={clearFilters} className="flex items-center gap-1 text-[11px] text-brand-emerald dark:text-brand-mint hover:text-primary">
                   <X size={12} />
                   Clear all
                 </button>
@@ -185,31 +185,31 @@ export default function AdminAuditPage() {
             </div>
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
               <div className="space-y-1">
-                <label className="text-[11px] font-bold uppercase text-slate-400 dark:text-av-faint">Actor</label>
+                <label className="text-[11px] font-bold uppercase text-secondary">Actor</label>
                 <input
                   type="text"
                   value={actor}
                   onChange={e => { setActor(e.target.value); setPage(1); }}
                   placeholder="e.g. User: abc-123"
-                  className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-av-surface/60 text-xs text-slate-700 dark:text-av-mist focus:outline-none focus:ring-2 focus:ring-brand-emerald/50"
+                  className="w-full px-3 py-1.5 rounded-lg border border-hairline bg-surface text-xs text-secondary focus:outline-none focus:ring-2 focus:ring-brand-emerald/50"
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-[11px] font-bold uppercase text-slate-400 dark:text-av-faint">Action</label>
+                <label className="text-[11px] font-bold uppercase text-secondary">Action</label>
                 <input
                   type="text"
                   value={action}
                   onChange={e => { setAction(e.target.value); setPage(1); }}
                   placeholder="e.g. POST /api/..."
-                  className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-av-surface/60 text-xs text-slate-700 dark:text-av-mist focus:outline-none focus:ring-2 focus:ring-brand-emerald/50"
+                  className="w-full px-3 py-1.5 rounded-lg border border-hairline bg-surface text-xs text-secondary focus:outline-none focus:ring-2 focus:ring-brand-emerald/50"
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-[11px] font-bold uppercase text-slate-400 dark:text-av-faint">Outcome</label>
+                <label className="text-[11px] font-bold uppercase text-secondary">Outcome</label>
                 <select
                   value={outcome}
                   onChange={e => { setOutcome(e.target.value); setPage(1); }}
-                  className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-av-surface/60 text-xs text-slate-700 dark:text-av-mist focus:outline-none focus:ring-2 focus:ring-brand-emerald/50"
+                  className="w-full px-3 py-1.5 rounded-lg border border-hairline bg-surface text-xs text-secondary focus:outline-none focus:ring-2 focus:ring-brand-emerald/50"
                 >
                   <option value="">All</option>
                   <option value="success">Success</option>
@@ -217,21 +217,21 @@ export default function AdminAuditPage() {
                 </select>
               </div>
               <div className="space-y-1">
-                <label className="text-[11px] font-bold uppercase text-slate-400 dark:text-av-faint">From</label>
+                <label className="text-[11px] font-bold uppercase text-secondary">From</label>
                 <input
                   type="date"
                   value={dateFrom}
                   onChange={e => { setDateFrom(e.target.value); setPage(1); }}
-                  className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-av-surface/60 text-xs text-slate-700 dark:text-av-mist focus:outline-none focus:ring-2 focus:ring-brand-emerald/50"
+                  className="w-full px-3 py-1.5 rounded-lg border border-hairline bg-surface text-xs text-secondary focus:outline-none focus:ring-2 focus:ring-brand-emerald/50"
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-[11px] font-bold uppercase text-slate-400 dark:text-av-faint">To</label>
+                <label className="text-[11px] font-bold uppercase text-secondary">To</label>
                 <input
                   type="date"
                   value={dateTo}
                   onChange={e => { setDateTo(e.target.value); setPage(1); }}
-                  className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-av-surface/60 text-xs text-slate-700 dark:text-av-mist focus:outline-none focus:ring-2 focus:ring-brand-emerald/50"
+                  className="w-full px-3 py-1.5 rounded-lg border border-hairline bg-surface text-xs text-secondary focus:outline-none focus:ring-2 focus:ring-brand-emerald/50"
                 />
               </div>
             </div>
@@ -240,7 +240,7 @@ export default function AdminAuditPage() {
 
         {/* Results Summary */}
         {data && (
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-av-faint">
+          <div className="flex items-center justify-between text-xs text-secondary">
             <span>
               {total === 0
                 ? 'No entries found'
@@ -257,12 +257,15 @@ export default function AdminAuditPage() {
 
         {/* Error State */}
         {error && (
-          <div className="p-4 border border-red-500/30 bg-red-500/10 rounded-xl text-sm text-red-400">{error}</div>
+          <div className="p-4 border border-hairline bg-surface-subtle rounded-xl text-sm text-secondary flex items-start gap-2">
+            <XCircle size={16} className="mt-0.5 shrink-0" />
+            <span>{error}</span>
+          </div>
         )}
 
         {/* Audit Table */}
         <Card className="p-6 space-y-4">
-          <h3 className="font-display font-bold text-slate-800 dark:text-white text-sm flex items-center gap-2">
+          <h3 className="font-display font-bold text-primary text-sm flex items-center gap-2">
             <ShieldAlert size={16} className="text-brand-emerald dark:text-brand-mint" />
             Audit Action Trails
           </h3>
@@ -270,7 +273,7 @@ export default function AdminAuditPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-slate-200 dark:border-white/[0.08] text-[11px] uppercase font-bold tracking-wider text-slate-500 dark:text-av-faint">
+                <tr className="border-b border-hairline text-[11px] uppercase font-bold tracking-wider text-secondary">
                   <th className="pb-3">Timestamp</th>
                   <th className="pb-3">Actor</th>
                   <th className="pb-3">Action</th>
@@ -283,7 +286,7 @@ export default function AdminAuditPage() {
               <tbody>
                 {loading && (
                   <tr>
-                    <td colSpan={7} className="py-12 text-center text-slate-400 dark:text-av-faint">
+                    <td colSpan={7} className="py-12 text-center text-secondary">
                       <div className="flex items-center justify-center gap-2">
                         <div className="w-4 h-4 border-2 border-brand-emerald border-t-transparent rounded-full animate-spin" />
                         Loading audit logs...
@@ -293,7 +296,7 @@ export default function AdminAuditPage() {
                 )}
                 {!loading && data && data.logs.length === 0 && (
                   <tr>
-                    <td colSpan={7} className="py-12 text-center text-slate-600 dark:text-av-faint">
+                    <td colSpan={7} className="py-12 text-center text-secondary">
                       {hasActiveFilters ? 'No logs match your filters.' : 'No audit logs captured yet in this tenant.'}
                     </td>
                   </tr>
@@ -301,26 +304,26 @@ export default function AdminAuditPage() {
                 {!loading && data && data.logs.map(l => {
                   const outcomeStyle = SEVERITY_STYLES[l.outcome === 'success' ? 'success' : normalizeSeverity(l.outcome)];
                   return (
-                    <tr key={l.id} className="border-b border-slate-200 dark:border-white/[0.06] hover:bg-slate-100 dark:hover:bg-white/[0.03] transition">
-                      <td className="py-3.5 pr-4 text-slate-500 dark:text-av-faint font-mono text-[11px]">
+                    <tr key={l.id} className="border-b border-hairline hover:bg-surface-subtle transition">
+                      <td className="py-3.5 pr-4 text-secondary font-mono text-[11px]">
                         {new Date(l.created_at).toLocaleString()}
                       </td>
-                      <td className="py-3.5 text-slate-800 dark:text-white font-semibold max-w-[160px] truncate" title={l.actor_name}>
+                      <td className="py-3.5 text-primary font-semibold max-w-[160px] truncate" title={l.actor_name}>
                         {l.actor_name}
                       </td>
                       <td className="py-3.5">
-                        <span className="px-2 py-0.5 rounded bg-white dark:bg-av-canvas border border-slate-200 dark:border-white/[0.08] text-[11px] font-mono text-brand-emerald dark:text-brand-mint">
+                        <span className="px-2 py-0.5 rounded bg-surface border border-hairline text-[11px] font-mono text-brand-emerald dark:text-brand-mint">
                           {l.action}
                         </span>
                       </td>
-                      <td className="py-3.5 font-mono text-[11px] text-slate-500 dark:text-av-faint max-w-[120px] truncate" title={l.resource_id}>
+                      <td className="py-3.5 font-mono text-[11px] text-secondary max-w-[120px] truncate" title={l.resource_id}>
                         {l.resource_type} ({l.resource_id ? l.resource_id.slice(0, 8) : '—'})
                       </td>
                       <td className="py-3.5">
-                        <span className="text-slate-500 dark:text-av-mist font-bold font-mono mr-1.5">{l.http_method}</span>
-                        <span className="text-slate-500 dark:text-av-faint font-mono text-[11px]">{l.endpoint}</span>
+                        <span className="text-secondary font-bold font-mono mr-1.5">{l.http_method}</span>
+                        <span className="text-secondary font-mono text-[11px]">{l.endpoint}</span>
                       </td>
-                      <td className="py-3.5 text-center font-mono dark:text-av-mist">{l.duration_ms}ms</td>
+                      <td className="py-3.5 text-center font-mono">{l.duration_ms}ms</td>
                       <td className="py-3.5 text-right">
                         <span className={`text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${outcomeStyle.chip}`}>
                           {l.outcome}
@@ -339,7 +342,7 @@ export default function AdminAuditPage() {
               <button
                 onClick={() => setPage(p => Math.max(1, p - 1))}
                 disabled={page <= 1}
-                className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.08] text-slate-500 dark:text-av-faint hover:text-slate-700 dark:hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition"
+                className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium border border-hairline text-secondary hover:text-primary disabled:opacity-30 disabled:cursor-not-allowed transition"
               >
                 <ChevronLeft size={14} />
                 Previous
@@ -363,8 +366,8 @@ export default function AdminAuditPage() {
                       onClick={() => setPage(pageNum)}
                       className={`w-8 h-8 rounded-lg text-xs font-medium transition ${
                         page === pageNum
-                          ? 'bg-brand-emerald text-white'
-                          : 'text-slate-500 dark:text-av-faint hover:bg-slate-100 dark:hover:bg-white/[0.06]'
+                          ? 'bg-brand-emerald text-action-primary-text'
+                          : 'text-secondary hover:bg-surface-subtle'
                       }`}
                     >
                       {pageNum}
@@ -376,7 +379,7 @@ export default function AdminAuditPage() {
               <button
                 onClick={() => setPage(p => Math.min(totalPages, p + 1))}
                 disabled={page >= totalPages}
-                className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/[0.08] text-slate-500 dark:text-av-faint hover:text-slate-700 dark:hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition"
+                className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium border border-hairline text-secondary hover:text-primary disabled:opacity-30 disabled:cursor-not-allowed transition"
               >
                 Next
                 <ChevronRight size={14} />

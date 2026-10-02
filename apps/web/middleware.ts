@@ -21,7 +21,7 @@ export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const token = request.cookies.get("token")?.value;
   // One product: every workspace lands on the same home.
-  const home = "/library";
+  const home = "/dashboard";
 
   // Root "/" always immediately routes: to home if logged in, to /login if not.
   if (pathname === "/") {
@@ -71,6 +71,6 @@ export const config = {
     // extension — a browser fetches these before/without any login, so
     // gating them behind auth breaks installability and service-worker
     // registration entirely for a logged-out visitor.
-    "/((?!api|_next/static|_next/image|favicon.ico|manifest\\.webmanifest|sw\\.js|offline\\.html|.*\\.(?:png|jpg|jpeg|gif|svg|webp|ico|avif|webm|mp4|ttf|otf|woff|woff2|txt|xml)$).*)",
+    "/((?!api|_next/static|_next/image|favicon.ico|manifest\\.webmanifest|sw\\.js|offline\\.html|.*\\.(?:png|jpg|jpeg|gif|svg|webp|ico|avif|webm|mp4|ttf|otf|woff|woff2|txt|xml|css|js|map)$).*)",
   ],
 };

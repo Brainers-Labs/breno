@@ -950,6 +950,7 @@ func Run() {
 	ingestionSvc.SetBilling(billingSvc)
 	agentOrch.SetBilling(billingSvc)
 	actionsSvc.SetBilling(billingSvc)
+	authSvc.SetBilling(billingSvc) // starter coins on workspace creation (ADR-014)
 
 	// Skills (ADR-019): versioned organizational procedures. Agents follow
 	// only approved versions.

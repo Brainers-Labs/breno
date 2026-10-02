@@ -73,7 +73,7 @@ export function CardReader({ docId }: { docId: string }) {
 
   if (state === 'loading') {
     return (
-      <div className="py-16 flex flex-col items-center gap-3 text-ink-500">
+      <div className="py-16 flex flex-col items-center gap-3 text-secondary">
         <Loader2 size={24} className="animate-spin" />
         <p className="text-sm">Loading the source text…</p>
       </div>
@@ -82,25 +82,25 @@ export function CardReader({ docId }: { docId: string }) {
 
   if (state === 'error' || !text) {
     return (
-      <div className="py-16 flex flex-col items-center gap-2 text-center text-ink-500">
-        <p className="text-sm font-semibold text-ink-1000 dark:text-paper-0">No text extracted yet</p>
+      <div className="py-16 flex flex-col items-center gap-2 text-center text-secondary">
+        <p className="text-sm font-semibold text-primary">No text extracted yet</p>
         <p className="text-xs max-w-xs">This item's source is still being processed, or extraction hasn't started.</p>
       </div>
     );
   }
 
   return (
-    <div className="rounded-xl border border-ink-150 dark:border-ink-700 bg-paper-0 dark:bg-ink-900 overflow-hidden">
-      <div className="flex items-center justify-end gap-3 px-4 py-2 border-b border-ink-075 dark:border-ink-700 h-8">
+    <div className="rounded-xl border border-hairline bg-surface overflow-hidden">
+      <div className="flex items-center justify-end gap-3 px-4 py-2 border-b border-hairline h-8">
         <button
           onClick={toggleListen}
-          className="flex items-center gap-1.5 text-xs font-semibold text-ink-700 dark:text-ink-150 hover:text-ink-1000 dark:hover:text-paper-0 transition"
+          className="flex items-center gap-1.5 text-xs font-semibold text-secondary hover:text-primary transition"
         >
           {speaking ? <VolumeX size={13} /> : <Volume2 size={13} />} {speaking ? 'Stop' : 'Listen'}
         </button>
         <button
           onClick={copy}
-          className="flex items-center gap-1.5 text-xs font-semibold text-ink-700 dark:text-ink-150 hover:text-ink-1000 dark:hover:text-paper-0 transition"
+          className="flex items-center gap-1.5 text-xs font-semibold text-secondary hover:text-primary transition"
         >
           {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? 'Copied' : 'Copy'}
         </button>
@@ -115,29 +115,29 @@ export function CardReader({ docId }: { docId: string }) {
           so it responds correctly. Ratios below preserve the original
           14/16/18/20px relationships at the menu's 100% setting.
         */}
-        <div className="max-w-[70ch] space-y-3 leading-relaxed text-ink-700 dark:text-ink-150 [&_strong]:font-bold [&_strong]:text-ink-1000 dark:[&_strong]:text-paper-0" style={{ fontSize: '0.875em' }}>
+        <div className="max-w-[70ch] space-y-3 leading-relaxed text-secondary [&_strong]:font-bold [&_strong]:text-primary" style={{ fontSize: '0.875em' }}>
           <ReactMarkdown
             remarkPlugins={[remarkGfm]}
             components={{
-              h1: ({ children }) => <h1 className="font-bold text-ink-1000 dark:text-paper-0 mt-4 first:mt-0" style={{ fontSize: '1.43em' }}>{children}</h1>,
-              h2: ({ children }) => <h2 className="font-bold text-ink-1000 dark:text-paper-0 mt-4 first:mt-0" style={{ fontSize: '1.29em' }}>{children}</h2>,
-              h3: ({ children }) => <h3 className="font-bold text-ink-1000 dark:text-paper-0 mt-3 first:mt-0" style={{ fontSize: '1.14em' }}>{children}</h3>,
+              h1: ({ children }) => <h1 className="font-bold text-primary mt-4 first:mt-0" style={{ fontSize: '1.43em' }}>{children}</h1>,
+              h2: ({ children }) => <h2 className="font-bold text-primary mt-4 first:mt-0" style={{ fontSize: '1.29em' }}>{children}</h2>,
+              h3: ({ children }) => <h3 className="font-bold text-primary mt-3 first:mt-0" style={{ fontSize: '1.14em' }}>{children}</h3>,
               p: ({ children }) => <p className="whitespace-pre-line">{children}</p>,
               ul: ({ children }) => <ul className="list-disc pl-5 space-y-1">{children}</ul>,
               ol: ({ children }) => <ol className="list-decimal pl-5 space-y-1">{children}</ol>,
               a: ({ children, href }) => (
-                <a href={href} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-ink-1000 dark:hover:text-paper-0">
+                <a href={href} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-primary">
                   {children}
                 </a>
               ),
               blockquote: ({ children }) => (
-                <blockquote className="border-l-2 border-ink-150 dark:border-ink-700 pl-3 italic text-ink-500">{children}</blockquote>
+                <blockquote className="border-l-2 border-hairline pl-3 italic text-secondary">{children}</blockquote>
               ),
               table: ({ children }) => (
                 <div className="overflow-x-auto"><table className="w-full text-left border-collapse">{children}</table></div>
               ),
-              th: ({ children }) => <th className="border-b border-ink-150 dark:border-ink-700 px-2 py-1.5 font-semibold text-ink-1000 dark:text-paper-0">{children}</th>,
-              td: ({ children }) => <td className="border-b border-ink-075 dark:border-ink-700 px-2 py-1.5">{children}</td>,
+              th: ({ children }) => <th className="border-b border-hairline px-2 py-1.5 font-semibold text-primary">{children}</th>,
+              td: ({ children }) => <td className="border-b border-hairline px-2 py-1.5">{children}</td>,
             }}
           >
             {text}

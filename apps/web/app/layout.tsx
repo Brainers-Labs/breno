@@ -38,7 +38,7 @@ export const metadata: Metadata = {
 // out of Metadata in 14→15) — same dark tone the manifest and the existing
 // marketing Preloader boot into.
 export const viewport: Viewport = {
-  themeColor: "#0A0A0F",
+  themeColor: "#09090B",
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
@@ -52,7 +52,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className={`${dmSans.variable} ${spaceGrotesk.variable} ${satoshi.variable} bg-background dark:bg-space text-slate-800 dark:text-slate-200 antialiased`}>
+      <body className={`${dmSans.variable} ${spaceGrotesk.variable} ${satoshi.variable} bg-canvas text-primary antialiased`}>
         <ServiceWorkerRegistration />
         <ThemeProvider>
           <UIProvider>

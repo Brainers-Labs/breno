@@ -13,14 +13,14 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       "inline-flex items-center justify-center font-semibold transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed rounded-btn";
 
     const variantStyles = {
-      primary: "bg-brand-emerald text-white hover:bg-brand-emerald-hover shadow-sm",
-      secondary: "bg-brand-forest text-brand-ivory hover:bg-[#112F29] shadow-sm",
-      accent: "bg-brand-emerald text-white hover:bg-brand-emerald-hover shadow-sm",
-      danger: "bg-error text-white hover:bg-error-hover shadow-sm",
-      outline:
-        "border border-[#E5EBE7] text-brand-graphite bg-white hover:bg-[#E8EFEB] dark:bg-brand-forest dark:text-brand-ivory dark:border-[rgba(205,237,224,0.10)] dark:hover:border-[rgba(143,216,191,0.25)]",
-      ghost:
-        "text-brand-graphite hover:bg-[#E8EFEB] dark:text-brand-ivory dark:hover:bg-brand-forest",
+      primary: "bg-action-primary text-action-primary-text hover:bg-action-primary-hover shadow-sm",
+      secondary: "bg-brand-forest text-brand-ivory hover:bg-brand-deep shadow-sm",
+      accent: "bg-action-primary text-action-primary-text hover:bg-action-primary-hover shadow-sm",
+      // No red button — a destructive action is conveyed by its label (e.g. "Delete"),
+      // not by color, per the no-color-for-status rule.
+      danger: "bg-surface-subtle text-secondary border border-hairline hover:border-hairline-strong shadow-sm",
+      outline: "border border-hairline text-primary bg-surface hover:bg-surface-subtle hover:border-hairline-strong",
+      ghost: "text-primary hover:bg-surface-subtle",
     };
 
     const sizeStyles = {

@@ -148,10 +148,10 @@ export default function CapturePage() {
       <div className="max-w-4xl mx-auto space-y-8 py-4">
         {/* Title Section */}
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
+          <h1 className="text-2xl font-semibold tracking-tight text-primary">
             sirmX Content Capture
           </h1>
-          <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-1">
+          <p className="text-sm text-secondary mt-1">
             Capture, transcribe, and ingest articles, Wikipedia articles, YouTube videos, and podcasts.
           </p>
         </div>
@@ -160,8 +160,8 @@ export default function CapturePage() {
         {message && (
           <div className={`p-4 rounded-md border flex items-start gap-3 ${
             message.type === 'success' 
-              ? 'bg-neutral-50 border-neutral-200 text-neutral-900 dark:bg-neutral-900 dark:border-neutral-800 dark:text-neutral-100'
-              : 'bg-red-50 border-red-200 text-red-800 dark:bg-red-950/20 dark:border-red-900/50 dark:text-red-400'
+              ? 'bg-surface-subtle border-hairline text-primary dark:border-hairline'
+              : 'bg-surface-subtle border-hairline text-primary dark:bg-surface-elevated dark:border-hairline dark:text-primary'
           }`}>
             {message.type === 'success' ? <CheckCircle2 className="h-5 w-5 shrink-0" /> : <AlertCircle className="h-5 w-5 shrink-0" />}
             <span className="text-sm font-medium">{message.text}</span>
@@ -169,17 +169,17 @@ export default function CapturePage() {
         )}
 
         {/* Capture Form */}
-        <Card className="border border-neutral-200 dark:border-neutral-800 shadow-none rounded-lg overflow-hidden bg-white dark:bg-neutral-950">
-          <CardHeader className="border-b border-neutral-200 dark:border-neutral-800">
-            <CardTitle className="text-lg font-medium text-neutral-900 dark:text-neutral-100">Capture Single URL</CardTitle>
-            <CardDescription className="text-neutral-500 dark:text-neutral-400">
+        <Card className="border border-hairline shadow-none rounded-lg overflow-hidden bg-white dark:bg-surface-elevated">
+          <CardHeader className="border-b border-hairline">
+            <CardTitle className="text-lg font-medium text-primary">Capture Single URL</CardTitle>
+            <CardDescription className="text-secondary">
               Provide any URL to fetch text or media. Audio content will be automatically transcribed.
             </CardDescription>
           </CardHeader>
           <CardContent className="pt-6">
             <form onSubmit={handleCapture} className="space-y-4">
               <div className="flex flex-col gap-2">
-                <label className="text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">URL</label>
+                <label className="text-xs font-semibold uppercase tracking-wider text-secondary">URL</label>
                 <div className="flex gap-2">
                   <div className="relative flex-grow">
                     <input
@@ -187,7 +187,7 @@ export default function CapturePage() {
                       placeholder="https://en.wikipedia.org/wiki/Artificial_intelligence"
                       value={urlInput}
                       onChange={(e) => setUrlInput(e.target.value)}
-                      className="w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-md px-4 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-neutral-900 dark:focus:ring-neutral-100 text-neutral-900 dark:text-neutral-100"
+                      className="w-full bg-surface-subtle border border-hairline rounded-md px-4 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-hairline-strong dark:focus:ring-hairline-strong text-primary"
                       disabled={loading}
                     />
                   </div>
@@ -200,17 +200,17 @@ export default function CapturePage() {
 
               {/* Depth Selector */}
               <div className="flex flex-col gap-2">
-                <label className="text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Summary Depth</label>
+                <label className="text-xs font-semibold uppercase tracking-wider text-secondary">Summary Depth</label>
                 <div className="flex gap-4">
                   {['concise', 'detailed', 'full-notes'].map(opt => (
-                    <label key={opt} className="inline-flex items-center gap-2 text-sm text-neutral-700 dark:text-neutral-300 cursor-pointer">
+                    <label key={opt} className="inline-flex items-center gap-2 text-sm text-primary cursor-pointer">
                       <input
                         type="radio"
                         name="depth"
                         value={opt}
                         checked={depth === opt}
                         onChange={() => setDepth(opt)}
-                        className="accent-neutral-900 dark:accent-neutral-100"
+                        className="accent-action-primary"
                       />
                       <span className="capitalize">{opt.replace('-', ' ')}</span>
                     </label>
@@ -220,31 +220,31 @@ export default function CapturePage() {
 
               {/* Tags */}
               <div className="flex flex-col gap-2">
-                <label className="text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Tags (optional)</label>
+                <label className="text-xs font-semibold uppercase tracking-wider text-secondary">Tags (optional)</label>
                 <input
                   type="text"
                   placeholder="health, sedentary lifestyle"
                   value={tagsInput}
                   onChange={(e) => setTagsInput(e.target.value)}
-                  className="w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-md px-4 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-neutral-900 dark:focus:ring-neutral-100 text-neutral-900 dark:text-neutral-100"
+                  className="w-full bg-surface-subtle border border-hairline rounded-md px-4 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-hairline-strong dark:focus:ring-hairline-strong text-primary"
                   disabled={loading}
                 />
-                <span className="text-xs text-neutral-400">Comma-separated. Shows up as chips on the card.</span>
+                <span className="text-xs text-secondary">Comma-separated. Shows up as chips on the card.</span>
               </div>
             </form>
           </CardContent>
         </Card>
 
         {/* Bulk Bookmarks Import */}
-        <Card className="border border-neutral-200 dark:border-neutral-800 shadow-none rounded-lg overflow-hidden bg-white dark:bg-neutral-950">
-          <CardHeader className="border-b border-neutral-200 dark:border-neutral-800">
-            <CardTitle className="text-lg font-medium text-neutral-900 dark:text-neutral-100">Bulk Bookmark Import</CardTitle>
-            <CardDescription className="text-neutral-500 dark:text-neutral-400">
+        <Card className="border border-hairline shadow-none rounded-lg overflow-hidden bg-white dark:bg-surface-elevated">
+          <CardHeader className="border-b border-hairline">
+            <CardTitle className="text-lg font-medium text-primary">Bulk Bookmark Import</CardTitle>
+            <CardDescription className="text-secondary">
               Upload a standard Netscape HTML bookmarks file. Links will be queued with progressive rate limiting.
             </CardDescription>
           </CardHeader>
           <CardContent className="pt-6 space-y-6">
-            <div className="flex items-center justify-center border-2 border-dashed border-neutral-200 dark:border-neutral-800 rounded-lg p-6 hover:bg-neutral-50 dark:hover:bg-neutral-900 transition-colors relative cursor-pointer">
+            <div className="flex items-center justify-center border-2 border-dashed border-hairline rounded-lg p-6 hover:bg-surface-subtle transition-colors relative cursor-pointer">
               <input
                 type="file"
                 accept=".html"
@@ -253,16 +253,16 @@ export default function CapturePage() {
                 disabled={isProcessingBulk}
               />
               <div className="flex flex-col items-center gap-2 text-center">
-                <Upload className="h-8 w-8 text-neutral-400" />
-                <span className="text-sm font-medium text-neutral-900 dark:text-neutral-100">Upload bookmarks.html</span>
-                <span className="text-xs text-neutral-500 dark:text-neutral-400">Drag & drop or click to choose file</span>
+                <Upload className="h-8 w-8 text-secondary" />
+                <span className="text-sm font-medium text-primary">Upload bookmarks.html</span>
+                <span className="text-xs text-secondary">Drag & drop or click to choose file</span>
               </div>
             </div>
 
             {parsedLinks.length > 0 && (
-              <div className="space-y-4 pt-4 border-t border-neutral-200 dark:border-neutral-800">
+              <div className="space-y-4 pt-4 border-t border-hairline">
                 <div className="flex items-center justify-between">
-                  <span className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">{parsedLinks.length} URLs Loaded</span>
+                  <span className="text-sm font-semibold text-primary">{parsedLinks.length} URLs Loaded</span>
                   <Button onClick={processBulkCaptures} disabled={isProcessingBulk} variant="primary">
                     {isProcessingBulk ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
                     Start Bulk Capture
@@ -271,29 +271,29 @@ export default function CapturePage() {
 
                 {isProcessingBulk && (
                   <div className="space-y-2">
-                    <div className="flex justify-between text-xs font-semibold text-neutral-500 dark:text-neutral-400">
+                    <div className="flex justify-between text-xs font-semibold text-secondary">
                       <span>Progress</span>
                       <span>{progress}%</span>
                     </div>
-                    <div className="w-full bg-neutral-100 dark:bg-neutral-900 h-2 rounded-full overflow-hidden">
-                      <div className="bg-neutral-900 dark:bg-neutral-100 h-full transition-all duration-300" style={{ width: `${progress}%` }}></div>
+                    <div className="w-full bg-surface-subtle h-2 rounded-full overflow-hidden">
+                      <div className="bg-surface-elevated h-full transition-all duration-300" style={{ width: `${progress}%` }}></div>
                     </div>
                   </div>
                 )}
 
                 {/* Scrolled list of items */}
-                <div className="max-h-60 overflow-y-auto border border-neutral-200 dark:border-neutral-800 rounded-md divide-y divide-neutral-200 dark:divide-neutral-800">
+                <div className="max-h-60 overflow-y-auto border border-hairline rounded-md divide-y divide-hairline">
                   {parsedLinks.map((item, idx) => (
-                    <div key={idx} className="flex items-center justify-between p-3 text-xs bg-neutral-50 dark:bg-neutral-950">
+                    <div key={idx} className="flex items-center justify-between p-3 text-xs bg-surface-subtle">
                       <div className="flex flex-col max-w-[80%]">
-                        <span className="font-semibold truncate text-neutral-900 dark:text-neutral-100">{item.title}</span>
-                        <span className="text-neutral-500 dark:text-neutral-400 truncate">{item.url}</span>
+                        <span className="font-semibold truncate text-primary">{item.title}</span>
+                        <span className="text-secondary truncate">{item.url}</span>
                       </div>
                       <div>
-                        {item.status === 'pending' && <span className="text-neutral-400">Pending</span>}
-                        {item.status === 'queued' && <span className="text-neutral-900 dark:text-neutral-100 font-semibold">Queued</span>}
+                        {item.status === 'pending' && <span className="text-secondary">Pending</span>}
+                        {item.status === 'queued' && <span className="text-primary font-semibold">Queued</span>}
                         {item.status === 'error' && (
-                          <span className="text-red-500 font-medium" title={item.errorMsg}>
+                          <span className="text-secondary font-medium" title={item.errorMsg}>
                             Error
                           </span>
                         )}

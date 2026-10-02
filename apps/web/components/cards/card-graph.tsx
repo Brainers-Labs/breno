@@ -70,8 +70,8 @@ export function CardGraph({ docId, docTitle }: { docId: string; docTitle: string
           data: { label: docTitle },
           position: { x: 0, y: 0 },
           style: {
-            background: dark ? '#f2f1f5' : '#0a0a0c',
-            color: dark ? '#0a0a0c' : '#f2f1f5',
+            background: 'var(--text-primary)',
+            color: 'var(--bg-canvas)',
             border: 'none',
             borderRadius: '12px',
             padding: '10px 14px',
@@ -95,7 +95,7 @@ export function CardGraph({ docId, docTitle }: { docId: string; docTitle: string
             borderRadius: '10px', padding: '6px 10px', fontSize: '11px', fontWeight: 600,
           },
         });
-        rfEdges.push({ id: `${CARD_NODE_ID}-${n.id}`, source: CARD_NODE_ID, target: n.id, style: { stroke: dark ? '#3d3d3d' : '#dedee3' } });
+        rfEdges.push({ id: `${CARD_NODE_ID}-${n.id}`, source: CARD_NODE_ID, target: n.id, style: { stroke: 'var(--border-hover)' } });
       });
 
       const extendedPositions = radialPositions(extended.length, 340, Math.PI / 6);
@@ -118,7 +118,7 @@ export function CardGraph({ docId, docTitle }: { docId: string; docTitle: string
             id: rel.id,
             source: rel.source_node_id,
             target: rel.target_node_id,
-            style: { stroke: dark ? '#2a2a30' : '#efeff3' },
+            style: { stroke: 'var(--border-default)' },
           });
         }
       }
@@ -134,22 +134,22 @@ export function CardGraph({ docId, docTitle }: { docId: string; docTitle: string
   useEffect(() => { load(); }, [load]);
 
   return (
-    <div className={`rounded-xl border border-ink-150 dark:border-ink-700 bg-paper-0 dark:bg-ink-900 relative ${fullscreen ? 'fixed inset-4 z-modal' : ''}`}>
+    <div className={`rounded-xl border border-hairline bg-surface relative ${fullscreen ? 'fixed inset-4 z-modal' : ''}`}>
       <div className="absolute right-3 top-3 z-10 flex items-center gap-1.5">
-        <button aria-label="Settings" className="h-7 w-7 flex items-center justify-center rounded-full text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 transition">
+        <button aria-label="Settings" className="h-7 w-7 flex items-center justify-center rounded-full text-secondary hover:bg-surface-subtle transition">
           <Settings size={13} />
         </button>
         <button
           onClick={() => setFullscreen(v => !v)}
           aria-label={fullscreen ? 'Exit fullscreen' : 'Fullscreen'}
-          className="h-7 w-7 flex items-center justify-center rounded-full text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 transition"
+          className="h-7 w-7 flex items-center justify-center rounded-full text-secondary hover:bg-surface-subtle transition"
         >
           {fullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
         </button>
       </div>
 
       {loading ? (
-        <div className="h-[420px] flex items-center justify-center text-ink-500">
+        <div className="h-[420px] flex items-center justify-center text-secondary">
           <Loader2 size={22} className="animate-spin" />
         </div>
       ) : (
@@ -163,13 +163,13 @@ export function CardGraph({ docId, docTitle }: { docId: string; docTitle: string
             nodesDraggable={false}
           >
             <Controls showInteractive={false} />
-            <Background color={dark ? '#2a2a30' : '#dedee3'} gap={20} size={1} />
+            <Background color="var(--border-default)" gap={20} size={1} />
           </ReactFlow>
         </div>
       )}
 
-      <div className="flex items-center gap-3 px-4 py-3 border-t border-ink-075 dark:border-ink-700">
-        <span className="text-xs font-semibold text-ink-500">Connection Depth</span>
+      <div className="flex items-center gap-3 px-4 py-3 border-t border-hairline">
+        <span className="text-xs font-semibold text-secondary">Connection Depth</span>
         <input
           type="range"
           min={1}
@@ -177,9 +177,9 @@ export function CardGraph({ docId, docTitle }: { docId: string; docTitle: string
           step={1}
           value={depth}
           onChange={(e) => setDepth(Number(e.target.value))}
-          className="w-32 accent-ink-1000 dark:accent-paper-0"
+          className="w-32 accent-action-primary"
         />
-        <span className="text-xs font-bold text-ink-1000 dark:text-paper-0">{depth}</span>
+        <span className="text-xs font-bold text-primary">{depth}</span>
       </div>
     </div>
   );

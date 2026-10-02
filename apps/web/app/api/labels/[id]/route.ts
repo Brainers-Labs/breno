@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
+
 import { backendUrl, authHeaders } from '@/lib/server/backend';
 
-export async function DELETE(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
   try {
-    const { id } = await props.params;
-    const response = await fetch(backendUrl(`/labels/${id}`), {
+    const response = await fetch(backendUrl(`/labels/${encodeURIComponent(id)}`), {
       method: 'DELETE',
       headers: authHeaders(request),
     });

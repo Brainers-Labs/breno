@@ -69,24 +69,24 @@ export default function ReviewPage() {
     <DashboardLayout title="Review">
       <div className="max-w-2xl mx-auto">
         <div className="mb-6">
-          <h1 className="text-2xl font-bold text-ink-1000 dark:text-paper-0">Review</h1>
-          <p className="text-sm text-ink-500 mt-1">
+          <h1 className="text-2xl font-bold text-primary">Review</h1>
+          <p className="text-sm text-secondary mt-1">
             Questions come back right before you&rsquo;d forget them — answer them to push them further out.
           </p>
         </div>
 
         {state === 'loading' && (
-          <div className="py-16 flex flex-col items-center gap-3 text-ink-500">
+          <div className="py-16 flex flex-col items-center gap-3 text-secondary">
             <Loader2 size={24} className="animate-spin" />
             <p className="text-sm">Checking what&rsquo;s due&hellip;</p>
           </div>
         )}
 
         {state === 'empty' && (
-          <div className="rounded-xl border border-ink-150 dark:border-ink-700 bg-paper-0 dark:bg-ink-900 py-16 flex flex-col items-center gap-3 text-center">
-            <BookOpenCheck size={22} className="text-success" />
-            <p className="text-sm font-semibold text-ink-1000 dark:text-paper-0">Nothing due today</p>
-            <p className="text-xs text-ink-500 max-w-xs">
+          <div className="rounded-xl border border-hairline bg-surface py-16 flex flex-col items-center gap-3 text-center">
+            <BookOpenCheck size={22} className="text-secondary" />
+            <p className="text-sm font-semibold text-primary">Nothing due today</p>
+            <p className="text-xs text-secondary max-w-xs">
               Take a quiz on any item in your <Link href="/library" className="underline">library</Link> and its questions
               enter the review rotation automatically.
             </p>
@@ -95,37 +95,37 @@ export default function ReviewPage() {
 
         {state === 'ready' && (
           <div className="space-y-4">
-            <div className="rounded-xl border border-ink-150 dark:border-ink-700 bg-paper-0 dark:bg-ink-900 p-5">
-              <p className="text-sm font-bold text-ink-1000 dark:text-paper-0">
+            <div className="rounded-xl border border-hairline bg-surface p-5">
+              <p className="text-sm font-bold text-primary">
                 {questions.length} question{questions.length === 1 ? '' : 's'} due
               </p>
-              <p className="text-xs text-ink-500 mt-0.5">
+              <p className="text-xs text-secondary mt-0.5">
                 From {docs.length} item{docs.length === 1 ? '' : 's'} in your library
               </p>
               <button
                 onClick={() => setState('running')}
-                className="mt-3 flex items-center gap-1.5 px-4 py-2 rounded-lg bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 text-sm font-bold hover:opacity-90 transition"
+                className="mt-3 flex items-center gap-1.5 px-4 py-2 rounded-lg bg-action-primary hover:bg-action-primary-hover text-action-primary-text text-sm font-bold transition"
               >
                 <Play size={14} /> Start Review
               </button>
             </div>
 
-            <div className="rounded-xl border border-ink-150 dark:border-ink-700 bg-paper-0 dark:bg-ink-900 overflow-hidden">
+            <div className="rounded-xl border border-hairline bg-surface overflow-hidden">
               {docs.map(d => (
                 <Link
                   key={d.id}
                   href={`/library/${d.id}`}
-                  className="flex items-center justify-between px-4 py-2.5 border-b border-ink-075 dark:border-ink-700 last:border-0 hover:bg-ink-075/50 dark:hover:bg-ink-700/50 transition"
+                  className="flex items-center justify-between px-4 py-2.5 border-b border-hairline last:border-0 hover:bg-surface-subtle transition"
                 >
                   <span className="flex items-center gap-2 min-w-0">
-                    <span className="text-sm text-ink-1000 dark:text-paper-0 truncate">{d.title}</span>
+                    <span className="text-sm text-primary truncate">{d.title}</span>
                     {d.avgEase < WEAK_EASE_THRESHOLD && (
-                      <span title="You've been getting these wrong more often" className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-error/10 text-error text-[10px] font-bold shrink-0">
+                      <span title="You've been getting these wrong more often" className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-surface-subtle border border-hairline text-secondary text-[10px] font-bold shrink-0">
                         <TrendingDown size={10} /> Weak
                       </span>
                     )}
                   </span>
-                  <span className="text-xs text-ink-500 shrink-0 ml-3">{d.count} due</span>
+                  <span className="text-xs text-secondary shrink-0 ml-3">{d.count} due</span>
                 </Link>
               ))}
             </div>
@@ -150,15 +150,15 @@ export default function ReviewPage() {
         )}
 
         {state === 'done' && (
-          <div className="rounded-xl border border-ink-150 dark:border-ink-700 bg-paper-0 dark:bg-ink-900 py-16 flex flex-col items-center gap-3 text-center">
-            <BookOpenCheck size={22} className="text-success" />
-            <p className="text-sm font-semibold text-ink-1000 dark:text-paper-0">Session complete</p>
-            <p className="text-xs text-ink-500 max-w-xs">
+          <div className="rounded-xl border border-hairline bg-surface py-16 flex flex-col items-center gap-3 text-center">
+            <BookOpenCheck size={22} className="text-secondary" />
+            <p className="text-sm font-semibold text-primary">Session complete</p>
+            <p className="text-xs text-secondary max-w-xs">
               Every answer updated its schedule — these questions will come back when it&rsquo;s time.
             </p>
             <button
               onClick={load}
-              className="mt-1 px-4 py-2 rounded-lg border border-ink-150 dark:border-ink-700 text-sm font-semibold text-ink-700 dark:text-ink-150 hover:border-ink-500 transition"
+              className="mt-1 px-4 py-2 rounded-lg border border-hairline text-sm font-semibold text-secondary hover:border-hairline-strong transition"
             >
               Check for more
             </button>

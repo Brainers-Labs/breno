@@ -51,10 +51,10 @@ interface Envelope<T> {
 const risks: Risk[] = ['low', 'medium', 'high', 'critical'];
 
 const riskStyles: Record<Risk, string> = {
-  low: 'border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400',
-  medium: 'border-amber-500/40 text-amber-700 dark:text-amber-400',
-  high: 'border-rose-500/40 text-rose-700 dark:text-rose-400',
-  critical: 'border-rose-700/60 bg-rose-500/10 text-rose-800 dark:text-rose-300',
+  low: 'border-hairline-strong text-secondary',
+  medium: 'border-hairline-strong text-secondary',
+  high: 'border-hairline-strong text-primary font-bold',
+  critical: 'border-hairline-strong bg-surface-subtle text-primary font-bold',
 };
 
 function ToolRow({
@@ -103,23 +103,23 @@ function ToolRow({
         <button onClick={() => setOpen(!open)} className="flex items-start gap-2 text-left min-w-0 flex-1" aria-expanded={open}>
           {open ? <ChevronDown size={14} className="mt-0.5 shrink-0" /> : <ChevronRight size={14} className="mt-0.5 shrink-0" />}
           <span className="min-w-0">
-            <span className="text-sm font-semibold text-slate-900 dark:text-slate-100 font-mono">{tool.name}</span>
-            <span className="block text-xs text-slate-500 line-clamp-2">{tool.description || 'No description.'}</span>
+            <span className="text-sm font-semibold text-primary font-mono">{tool.name}</span>
+            <span className="block text-xs text-secondary line-clamp-2">{tool.description || 'No description.'}</span>
           </span>
         </button>
         <div className="flex items-center gap-2 flex-wrap">
           {removed ? (
-            <span className="text-[11px] font-semibold text-slate-500">No longer offered</span>
+            <span className="text-[11px] font-semibold text-secondary">No longer offered</span>
           ) : tool.enabled ? (
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 dark:text-brand-mint">
-              <span className="w-1.5 h-1.5 rounded-full bg-brand-mint" aria-hidden /> On
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-intelligence-accent">
+              <span className="w-1.5 h-1.5 rounded-full bg-intelligence-accent" aria-hidden /> On
             </span>
           ) : tool.changed_since_review ? (
-            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 dark:text-amber-400">
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary">
               <AlertTriangle size={12} /> Changed since review
             </span>
           ) : (
-            <span className="text-[11px] font-semibold text-slate-500">Off</span>
+            <span className="text-[11px] font-semibold text-secondary">Off</span>
           )}
           {canManage && !removed ? (
             <>
@@ -127,7 +127,7 @@ function ToolRow({
                 value={risk}
                 onChange={(e) => setRisk(e.target.value as Risk)}
                 aria-label={`Risk for ${tool.name}`}
-                className="px-2 py-1 text-xs rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950"
+                className="px-2 py-1 text-xs rounded-lg border border-hairline bg-surface"
               >
                 {risks.map((r) => (
                   <option key={r} value={r}>
@@ -141,7 +141,7 @@ function ToolRow({
                     <button
                       onClick={() => save(true)}
                       disabled={busy}
-                      className="px-3 py-1 rounded-lg text-xs font-semibold bg-brand-emerald hover:bg-brand-emerald-hover text-white disabled:opacity-50"
+                      className="px-3 py-1 rounded-lg text-xs font-semibold bg-brand-emerald hover:bg-brand-emerald-hover text-action-primary-text disabled:opacity-50"
                     >
                       Save
                     </button>
@@ -149,7 +149,7 @@ function ToolRow({
                   <button
                     onClick={() => save(false)}
                     disabled={busy}
-                    className="px-3 py-1 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 disabled:opacity-50"
+                    className="px-3 py-1 rounded-lg text-xs font-semibold border border-hairline disabled:opacity-50"
                   >
                     Turn off
                   </button>
@@ -170,13 +170,13 @@ function ToolRow({
         </div>
       </div>
       {open && (
-        <div className="ml-6 p-3 rounded-xl bg-slate-50 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-800 space-y-2 text-xs">
-          <p className="text-slate-500">
+        <div className="ml-6 p-3 rounded-xl bg-surface-subtle border border-hairline space-y-2 text-xs">
+          <p className="text-secondary">
             Runs as <span className="font-mono">mcp:{slug}/{tool.name}</span> — every call goes through Approvals and is audited.
             {hints.length > 0 && <> The server describes it as {hints.join(', ')} (its own claim, not verified).</>}
           </p>
-          <p className="whitespace-pre-wrap text-slate-700 dark:text-slate-300">{tool.description || 'No description.'}</p>
-          <pre className="overflow-x-auto whitespace-pre text-[11px] text-slate-600 dark:text-slate-400">{JSON.stringify(tool.input_schema, null, 2)}</pre>
+          <p className="whitespace-pre-wrap text-primary">{tool.description || 'No description.'}</p>
+          <pre className="overflow-x-auto whitespace-pre text-[11px] text-secondary">{JSON.stringify(tool.input_schema, null, 2)}</pre>
         </div>
       )}
     </li>
@@ -220,8 +220,8 @@ function AddServerForm({ connections, onAdded }: { connections: SignInConnection
   };
 
   return (
-    <form onSubmit={submit} className="p-4 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 space-y-3">
-      <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">Add an MCP server</p>
+    <form onSubmit={submit} className="p-4 rounded-2xl border border-dashed border-hairline-strong space-y-3">
+      <p className="text-xs font-semibold text-primary">Add an MCP server</p>
       <div className="grid gap-2 sm:grid-cols-[1fr_2fr]">
         <input
           value={name}
@@ -229,7 +229,7 @@ function AddServerForm({ connections, onAdded }: { connections: SignInConnection
           placeholder="Name, e.g. Linear"
           required
           maxLength={80}
-          className="px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950"
+          className="px-3 py-2 text-sm rounded-xl border border-hairline bg-surface"
         />
         <input
           value={url}
@@ -237,18 +237,18 @@ function AddServerForm({ connections, onAdded }: { connections: SignInConnection
           placeholder="https://mcp.example.com/mcp"
           required
           type="url"
-          className="px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950"
+          className="px-3 py-2 text-sm rounded-xl border border-hairline bg-surface"
         />
       </div>
       <div className="flex items-center gap-2 flex-wrap">
-        <label className="text-xs text-slate-500" htmlFor="mcp-signin">
+        <label className="text-xs text-secondary" htmlFor="mcp-signin">
           Sign in with
         </label>
         <select
           id="mcp-signin"
           value={signIn}
           onChange={(e) => setSignIn(e.target.value)}
-          className="px-2 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950"
+          className="px-2 py-1.5 text-xs rounded-lg border border-hairline bg-surface"
         >
           <option value="none">No sign-in (public server)</option>
           {connections.map((c) => (
@@ -260,7 +260,7 @@ function AddServerForm({ connections, onAdded }: { connections: SignInConnection
         <button
           type="submit"
           disabled={busy || !name.trim() || !url.trim()}
-          className="ml-auto px-4 py-2 bg-brand-emerald hover:bg-brand-emerald-hover text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
+          className="ml-auto px-4 py-2 bg-brand-emerald hover:bg-brand-emerald-hover text-action-primary-text rounded-xl text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
         >
           {busy ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />} Add and discover tools
         </button>
@@ -338,10 +338,10 @@ export function McpServers({ connections, onMessage }: { connections: SignInConn
   return (
     <section className="space-y-4" aria-labelledby="mcp-heading">
       <div>
-        <h2 id="mcp-heading" className="text-lg font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+        <h2 id="mcp-heading" className="text-lg font-bold text-primary flex items-center gap-2">
           <Server size={18} className="text-brand-emerald dark:text-brand-mint" /> MCP servers
         </h2>
-        <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+        <p className="text-sm text-secondary mt-1">
           Tools from other apps&apos; MCP servers. Nothing is on by default: review each tool, then enable it with a risk level. Enabled tools can
           be granted to custom agents.
         </p>
@@ -353,23 +353,23 @@ export function McpServers({ connections, onMessage }: { connections: SignInConn
         </div>
       ) : (
         <>
-          {servers.length === 0 && <p className="text-sm text-slate-500">No MCP servers yet.</p>}
+          {servers.length === 0 && <p className="text-sm text-secondary">No MCP servers yet.</p>}
           {servers.map((s) => {
             const on = s.tools.filter((t) => t.enabled).length;
             const current = s.tools.filter((t) => !t.removed_at);
             return (
-              <article key={s.id} className="p-4 bg-white dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-2xl space-y-2">
+              <article key={s.id} className="p-4 bg-surface border border-hairline rounded-2xl space-y-2">
                 <header className="flex items-start justify-between gap-3 flex-wrap">
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    <p className="text-sm font-semibold text-primary">
                       {s.name}
-                      {s.server_info?.version && <span className="ml-2 text-xs font-normal text-slate-500">v{s.server_info.version}</span>}
+                      {s.server_info?.version && <span className="ml-2 text-xs font-normal text-secondary">v{s.server_info.version}</span>}
                     </p>
-                    <p className="text-xs text-slate-500 break-all">
+                    <p className="text-xs text-secondary break-all">
                       {s.url} · {s.auth_mode === 'nango' ? 'signs in with a connection' : 'no sign-in'} · {on} of {current.length} tools on
                     </p>
                     {s.status === 'error' && (
-                      <p className="mt-1 text-xs text-rose-600 dark:text-rose-400 flex items-center gap-1">
+                      <p className="mt-1 text-xs text-primary font-semibold flex items-center gap-1">
                         <AlertTriangle size={12} /> {s.last_error}
                       </p>
                     )}
@@ -379,7 +379,7 @@ export function McpServers({ connections, onMessage }: { connections: SignInConn
                       <button
                         onClick={() => refresh(s)}
                         disabled={busy !== null}
-                        className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
+                        className="px-3 py-1.5 rounded-lg border border-hairline text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
                       >
                         <RefreshCw size={12} className={busy === s.id ? 'animate-spin' : ''} /> Refresh tools
                       </button>
@@ -388,11 +388,11 @@ export function McpServers({ connections, onMessage }: { connections: SignInConn
                           <button
                             onClick={() => remove(s)}
                             disabled={busy !== null}
-                            className="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold disabled:opacity-50"
+                            className="px-3 py-1.5 rounded-lg border border-hairline-strong text-primary font-bold text-xs disabled:opacity-50"
                           >
                             Remove server
                           </button>
-                          <button onClick={() => setConfirmRemove(null)} className="px-2 py-1.5 text-xs text-slate-500">
+                          <button onClick={() => setConfirmRemove(null)} className="px-2 py-1.5 text-xs text-secondary">
                             Cancel
                           </button>
                         </>
@@ -400,7 +400,7 @@ export function McpServers({ connections, onMessage }: { connections: SignInConn
                         <button
                           onClick={() => setConfirmRemove(s.id)}
                           aria-label={`Remove ${s.name}`}
-                          className="p-1.5 rounded-lg text-rose-600 dark:text-rose-400"
+                          className="p-1.5 rounded-lg text-secondary"
                         >
                           <Trash2 size={14} />
                         </button>
@@ -409,7 +409,7 @@ export function McpServers({ connections, onMessage }: { connections: SignInConn
                   )}
                 </header>
                 {s.tools.length > 0 && (
-                  <ul className="divide-y divide-slate-200 dark:divide-slate-800">
+                  <ul className="divide-y divide-hairline">
                     {s.tools.map((t) => (
                       <ToolRow key={t.id} tool={t} slug={s.slug} canManage={canManage} onChanged={changed} />
                     ))}

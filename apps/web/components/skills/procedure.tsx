@@ -8,9 +8,11 @@ import { Content, listFields } from './types';
 
 type Mark = 'added' | 'removed' | undefined;
 
+// Added/removed is conveyed by shape (underline vs. strikethrough), not color —
+// both marks render on the same neutral surface.
 const markClass: Record<string, string> = {
-  added: 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 rounded px-1',
-  removed: 'bg-rose-500/10 text-rose-700 dark:text-rose-300 line-through rounded px-1',
+  added: 'bg-surface-subtle text-primary underline decoration-2 underline-offset-2 rounded px-1',
+  removed: 'bg-surface-subtle text-secondary line-through rounded px-1',
 };
 
 function diffList(next: string[], prev?: string[]): { text: string; mark: Mark }[] {
@@ -25,8 +27,8 @@ function Field({ label, value, prev }: { label: string; value: string; prev?: st
   const changed = prev !== undefined && prev !== value;
   return (
     <div>
-      <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{label}</dt>
-      <dd className="text-sm text-slate-800 dark:text-slate-200 whitespace-pre-wrap">
+      <dt className="text-[11px] font-semibold uppercase tracking-wide text-secondary">{label}</dt>
+      <dd className="text-sm text-primary whitespace-pre-wrap">
         {changed && prev && <span className={`${markClass.removed} block mb-1`}>{prev}</span>}
         <span className={changed ? markClass.added : ''}>{value}</span>
       </dd>
@@ -42,9 +44,9 @@ export function Procedure({ content, compare }: { content: Content; compare?: Co
       <Field label="Purpose" value={content.purpose} prev={compare?.purpose} />
       <Field label="When" value={content.trigger} prev={compare?.trigger} />
       <div>
-        <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Steps</dt>
+        <dt className="text-[11px] font-semibold uppercase tracking-wide text-secondary">Steps</dt>
         <dd>
-          <ol className="list-decimal pl-5 space-y-1 text-sm text-slate-800 dark:text-slate-200">
+          <ol className="list-decimal pl-5 space-y-1 text-sm text-primary">
             {diffList(stepTexts, prevSteps).map((s, i) => (
               <li key={i}>
                 <span className={s.mark ? markClass[s.mark] : ''}>{s.text}</span>
@@ -58,9 +60,9 @@ export function Procedure({ content, compare }: { content: Content; compare?: Co
         if (items.length === 0) return null;
         return (
           <div key={key}>
-            <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{label}</dt>
+            <dt className="text-[11px] font-semibold uppercase tracking-wide text-secondary">{label}</dt>
             <dd>
-              <ul className="list-disc pl-5 space-y-0.5 text-sm text-slate-800 dark:text-slate-200">
+              <ul className="list-disc pl-5 space-y-0.5 text-sm text-primary">
                 {items.map((it, i) => (
                   <li key={i}>
                     <span className={it.mark ? markClass[it.mark] : ''}>{it.text}</span>
@@ -73,7 +75,7 @@ export function Procedure({ content, compare }: { content: Content; compare?: Co
       })}
       <Field label="Expected output" value={content.expected_output} prev={compare?.expected_output} />
       {content.required_tools.length > 0 && (
-        <p className="text-[11px] text-slate-500">Uses tools: {content.required_tools.join(', ')} — an agent must be granted them to follow this skill.</p>
+        <p className="text-[11px] text-secondary">Uses tools: {content.required_tools.join(', ')} — an agent must be granted them to follow this skill.</p>
       )}
     </dl>
   );

@@ -9,9 +9,9 @@ import { normalizeSeverity, SEVERITY_STYLES } from '@/components/ui/severity';
 import { timeAgo, cn } from '@/lib/utils';
 
 const KIND_META: Record<ActivityKind, { icon: LucideIcon; chip: string; label: string }> = {
-  document: { icon: FileText, chip: 'bg-info-light text-info dark:bg-neon/15 dark:text-neon', label: 'Documents' },
-  conflict: { icon: GitMerge, chip: 'bg-accent-light text-accent dark:bg-violet/15 dark:text-violet', label: 'Conflicts' },
-  alert: { icon: AlertTriangle, chip: 'bg-warning-light text-warning dark:bg-av-amber/15 dark:text-av-amber', label: 'Alerts' },
+  document: { icon: FileText, chip: 'bg-surface-subtle text-secondary', label: 'Documents' },
+  conflict: { icon: GitMerge, chip: 'bg-intelligence-soft text-brand-lavender', label: 'Conflicts' },
+  alert: { icon: AlertTriangle, chip: 'bg-surface-subtle text-secondary', label: 'Alerts' },
 };
 
 const TABS: Array<{ key: 'all' | ActivityKind; label: string }> = [
@@ -49,8 +49,8 @@ export const ActivityFeed: React.FC = () => {
             className={cn(
               'shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors',
               tab === key
-                ? 'bg-electric/15 text-electric dark:bg-electric/20 dark:text-white'
-                : 'text-slate-400 dark:text-av-faint hover:text-slate-700 dark:hover:text-av-mist'
+                ? 'bg-action-primary/15 text-action-primary'
+                : 'text-secondary hover:text-primary'
             )}
           >
             {label}
@@ -62,10 +62,10 @@ export const ActivityFeed: React.FC = () => {
           <div className="space-y-4">
             {Array.from({ length: 4 }).map((_, i) => (
               <div key={i} className="flex gap-3 items-center">
-                <div className="h-8 w-8 rounded-full bg-slate-100 dark:bg-white/[0.06] animate-pulse flex-shrink-0" />
+                <div className="h-8 w-8 rounded-full bg-surface-subtle animate-pulse flex-shrink-0" />
                 <div className="flex-1 space-y-1.5">
-                  <div className="h-3 w-2/3 bg-slate-100 dark:bg-white/[0.06] rounded animate-pulse" />
-                  <div className="h-2.5 w-1/3 bg-slate-100 dark:bg-white/[0.06] rounded animate-pulse" />
+                  <div className="h-3 w-2/3 bg-surface-subtle rounded animate-pulse" />
+                  <div className="h-2.5 w-1/3 bg-surface-subtle rounded animate-pulse" />
                 </div>
               </div>
             ))}
@@ -74,7 +74,7 @@ export const ActivityFeed: React.FC = () => {
           <EmptyState
             title={items.length === 0 ? 'No recent activity' : 'Nothing in this category yet'}
             description="Ingest documents or run queries to start populating the activity stream."
-            icon={<Activity size={30} className="text-slate-300 dark:text-white/20" />}
+            icon={<Activity size={30} className="text-secondary" />}
           />
         ) : (
           <ul className="space-y-4">
@@ -88,8 +88,8 @@ export const ActivityFeed: React.FC = () => {
                     <Icon size={15} />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm text-slate-800 dark:text-white font-medium truncate">{item.title}</p>
-                    <p className="text-[11px] text-slate-400 dark:text-av-faint font-medium flex items-center gap-1.5">
+                    <p className="text-sm text-primary font-medium truncate">{item.title}</p>
+                    <p className="text-[11px] text-secondary font-medium flex items-center gap-1.5">
                       {severityChip ? (
                         <span className={cn('px-1.5 py-0.5 rounded-full font-bold uppercase tracking-wide', severityChip.chip)}>
                           {item.subtitle}
@@ -97,7 +97,7 @@ export const ActivityFeed: React.FC = () => {
                       ) : (
                         <span>{item.subtitle}</span>
                       )}
-                      <span className="text-slate-300 dark:text-white/20">·</span>
+                      <span className="text-secondary">·</span>
                       {timeAgo(item.createdAt)}
                     </p>
                   </div>

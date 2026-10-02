@@ -61,10 +61,10 @@ export const DistributionDonut: React.FC<Props> = ({ data, ariaLabel }) => {
           </PieChart>
         </ResponsiveContainer>
         <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-          <span className="text-2xl font-extrabold text-slate-900 dark:text-slate-100 tabular-nums leading-none">
+          <span className="text-2xl font-extrabold text-primary tabular-nums leading-none">
             {nf.format(total)}
           </span>
-          <span className="text-[10px] text-slate-400 dark:text-slate-500 font-medium mt-0.5">entities</span>
+          <span className="text-[10px] text-secondary font-medium mt-0.5">entities</span>
         </div>
       </div>
 
@@ -74,9 +74,9 @@ export const DistributionDonut: React.FC<Props> = ({ data, ariaLabel }) => {
           return (
             <li key={s.type} className="flex items-center gap-2 text-xs">
               <span className="h-2.5 w-2.5 rounded-sm flex-shrink-0" style={{ background: COLORS[i % COLORS.length] }} />
-              <span className="text-slate-600 dark:text-slate-300 capitalize truncate flex-1">{s.type}</span>
-              <span className="text-slate-400 dark:text-slate-500 font-medium tabular-nums">{nf.format(s.count)}</span>
-              <span className="text-slate-300 dark:text-slate-600 tabular-nums w-9 text-right">{pct}%</span>
+              <span className="text-secondary capitalize truncate flex-1">{s.type}</span>
+              <span className="text-secondary font-medium tabular-nums">{nf.format(s.count)}</span>
+              <span className="text-secondary tabular-nums w-9 text-right">{pct}%</span>
             </li>
           );
         })}

@@ -123,7 +123,7 @@ export function PersonalRail({ visible }: PersonalRailProps) {
 
   return (
     <aside
-      className={`h-screen border-r border-ink-150 dark:border-ink-700 bg-paper-0 dark:bg-ink-900 flex flex-col z-sidebar transition-all duration-200 overflow-hidden ${
+      className={`h-screen border-r border-hairline bg-surface flex flex-col z-sidebar transition-all duration-200 overflow-hidden ${
         !visible ? "w-0 border-r-0 py-0" : expanded ? "w-64 py-4" : "w-16 py-4"
       }`}
     >
@@ -137,7 +137,7 @@ export function PersonalRail({ visible }: PersonalRailProps) {
               onClick={toggleExpanded}
               aria-label="Collapse sidebar"
               title="Collapse sidebar"
-              className="h-8 w-8 flex items-center justify-center rounded-lg text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 transition"
+              className="h-8 w-8 flex items-center justify-center rounded-lg text-secondary hover:bg-surface-subtle transition"
             >
               <ChevronsLeft size={16} />
             </button>
@@ -149,7 +149,7 @@ export function PersonalRail({ visible }: PersonalRailProps) {
           aria-label="Add content"
           title="Add content"
           data-tour="add-content"
-          className={`flex items-center gap-2 h-9 rounded-full bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 hover:opacity-90 transition mb-3 shrink-0 ${
+          className={`flex items-center gap-2 h-9 rounded-full bg-primary text-canvas hover:opacity-90 transition mb-3 shrink-0 ${
             expanded ? "px-3.5 justify-start" : "w-9 justify-center"
           }`}
         >
@@ -170,8 +170,8 @@ export function PersonalRail({ visible }: PersonalRailProps) {
                 data-tour={item.tour}
                 className={`flex items-center gap-3 h-10 rounded-lg transition shrink-0 ${expanded ? "px-3" : "w-10 justify-center"} ${
                   isActive
-                    ? "bg-ink-075 dark:bg-ink-700 text-ink-1000 dark:text-paper-0"
-                    : "text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 hover:text-ink-1000 dark:hover:text-paper-0"
+                    ? "bg-surface-subtle text-primary"
+                    : "text-secondary hover:bg-surface-subtle hover:text-primary"
                 }`}
               >
                 <Icon size={18} className="shrink-0" />
@@ -187,19 +187,19 @@ export function PersonalRail({ visible }: PersonalRailProps) {
       {expanded && visible && (
         <div className="flex-1 min-h-0 flex flex-col mt-4 px-3">
           <div className="flex items-center justify-between px-1 mb-1.5 shrink-0">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-ink-500">Chats</span>
+            <span className="text-[10px] font-bold uppercase tracking-wider text-secondary">Chats</span>
             <Link
               href="/assistant"
               aria-label="New chat"
               title="New chat"
-              className="h-6 w-6 flex items-center justify-center rounded-md text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 hover:text-ink-1000 dark:hover:text-paper-0 transition"
+              className="h-6 w-6 flex items-center justify-center rounded-md text-secondary hover:bg-surface-subtle hover:text-primary transition"
             >
               <SquarePen size={13} />
             </Link>
           </div>
           <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar space-y-0.5 pb-2">
             {conversations.length === 0 ? (
-              <p className="px-2 py-3 text-xs text-ink-500">No chats yet.</p>
+              <p className="px-2 py-3 text-xs text-secondary">No chats yet.</p>
             ) : (
               conversations.map((c) => (
                 <Link
@@ -207,14 +207,14 @@ export function PersonalRail({ visible }: PersonalRailProps) {
                   href={`/assistant?conversation=${c.id}`}
                   className={`flex items-start gap-2 px-2 py-2 rounded-lg transition ${
                     activeConversationId === c.id
-                      ? "bg-ink-075 dark:bg-ink-700 text-ink-1000 dark:text-paper-0"
-                      : "text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 hover:text-ink-1000 dark:hover:text-paper-0"
+                      ? "bg-surface-subtle text-primary"
+                      : "text-secondary hover:bg-surface-subtle hover:text-primary"
                   }`}
                 >
                   <MessageSquare size={13} className="shrink-0 mt-0.5" />
                   <div className="min-w-0 flex-1">
                     <p className="text-xs font-medium truncate leading-snug">{c.title}</p>
-                    <p className="text-[10px] text-ink-500">{timeAgo(c.last_activity)} ago</p>
+                    <p className="text-[10px] text-secondary">{timeAgo(c.last_activity)} ago</p>
                   </div>
                 </Link>
               ))
@@ -229,7 +229,7 @@ export function PersonalRail({ visible }: PersonalRailProps) {
             onClick={toggleExpanded}
             aria-label="Expand sidebar"
             title="Expand sidebar"
-            className="h-10 w-10 flex items-center justify-center rounded-lg text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 hover:text-ink-1000 dark:hover:text-paper-0 transition shrink-0"
+            className="h-10 w-10 flex items-center justify-center rounded-lg text-secondary hover:bg-surface-subtle hover:text-primary transition shrink-0"
           >
             <ChevronsRight size={16} />
           </button>
@@ -246,8 +246,8 @@ export function PersonalRail({ visible }: PersonalRailProps) {
               data-tour={item.tour}
               className={`flex items-center gap-3 h-10 rounded-lg transition shrink-0 ${expanded ? "px-3" : "w-10 justify-center"} ${
                 isActive
-                  ? "bg-ink-075 dark:bg-ink-700 text-ink-1000 dark:text-paper-0"
-                  : "text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 hover:text-ink-1000 dark:hover:text-paper-0"
+                  ? "bg-surface-subtle text-primary"
+                  : "text-secondary hover:bg-surface-subtle hover:text-primary"
               }`}
             >
               <Icon size={18} className="shrink-0" />
@@ -260,7 +260,7 @@ export function PersonalRail({ visible }: PersonalRailProps) {
           title="Settings"
           aria-label="Settings"
           data-tour="settings"
-          className={`flex items-center gap-3 h-10 rounded-lg text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 hover:text-ink-1000 dark:hover:text-paper-0 transition shrink-0 ${
+          className={`flex items-center gap-3 h-10 rounded-lg text-secondary hover:bg-surface-subtle hover:text-primary transition shrink-0 ${
             expanded ? "px-3" : "w-10 justify-center"
           }`}
         >
@@ -271,11 +271,11 @@ export function PersonalRail({ visible }: PersonalRailProps) {
           href="/profile"
           title="Profile"
           aria-label="Profile"
-          className={`flex items-center gap-3 h-10 rounded-lg text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 hover:text-ink-1000 dark:hover:text-paper-0 transition mt-1 shrink-0 ${
+          className={`flex items-center gap-3 h-10 rounded-lg text-secondary hover:bg-surface-subtle hover:text-primary transition mt-1 shrink-0 ${
             expanded ? "px-3" : "w-10 justify-center"
           }`}
         >
-          <span className="h-6 w-6 flex items-center justify-center rounded-full bg-ink-075 dark:bg-ink-700 shrink-0">
+          <span className="h-6 w-6 flex items-center justify-center rounded-full bg-surface-subtle shrink-0">
             <User size={13} />
           </span>
           {expanded && <span className="text-sm font-medium">Profile</span>}

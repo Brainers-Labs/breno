@@ -61,7 +61,7 @@ export function ConnectionSync({
   const [busy, setBusy] = useState<'save' | 'sync' | null>(null);
 
   if (!sync) return null;
-  if (!sync.syncable) return <p className="text-[11px] text-slate-500">Used for actions; syncing this app into knowledge isn&apos;t available yet.</p>;
+  if (!sync.syncable) return <p className="text-[11px] text-secondary">Used for actions; syncing this app into knowledge isn&apos;t available yet.</p>;
 
   const missing = sync.settings.filter((s) => s.required && !asText(sync.config?.[s.key]));
   const last = sync.last;
@@ -94,14 +94,14 @@ export function ConnectionSync({
     }
   };
 
-  const input = 'px-2 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950';
+  const input = 'px-2 py-1.5 text-xs rounded-lg border border-hairline bg-surface';
 
   return (
     <div className="space-y-2">
-      <div className="flex items-center gap-3 flex-wrap text-[11px] text-slate-500">
+      <div className="flex items-center gap-3 flex-wrap text-[11px] text-secondary">
         <span>Syncs into knowledge: {policyLabels[sync.policy] || sync.policy}</span>
         {last ? (
-          <span className={last.state === 'Failed' ? 'text-rose-600 dark:text-rose-400' : ''}>
+          <span className={last.state === 'Failed' ? 'text-primary font-semibold' : ''}>
             Last sync {last.state.toLowerCase()} {ago(last.finished_at || last.started_at)}
             {last.state === 'Completed' && ` · ${last.items_processed} item${last.items_processed === 1 ? '' : 's'}`}
             {last.error && ` · ${last.error}`}
@@ -109,10 +109,10 @@ export function ConnectionSync({
         ) : (
           <span>Not synced yet</span>
         )}
-        {missing.length > 0 && <span className="text-amber-700 dark:text-amber-400">Needs: {missing.map((m) => m.label).join(', ')}</span>}
+        {missing.length > 0 && <span className="text-secondary font-semibold">Needs: {missing.map((m) => m.label).join(', ')}</span>}
         {canManage && (
           <span className="flex items-center gap-2">
-            <button onClick={() => setOpen(!open)} className="flex items-center gap-1 font-semibold text-slate-600 dark:text-slate-300" aria-expanded={open}>
+            <button onClick={() => setOpen(!open)} className="flex items-center gap-1 font-semibold text-secondary" aria-expanded={open}>
               <Settings2 size={12} /> Sync settings
             </button>
             <button
@@ -126,9 +126,9 @@ export function ConnectionSync({
         )}
       </div>
       {open && canManage && (
-        <form onSubmit={save} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-800 space-y-2">
+        <form onSubmit={save} className="p-3 rounded-xl bg-surface-subtle border border-hairline space-y-2">
           <div className="flex items-center gap-2">
-            <label htmlFor={`policy-${connectionId}`} className="text-xs text-slate-500">
+            <label htmlFor={`policy-${connectionId}`} className="text-xs text-secondary">
               Sync
             </label>
             <select id={`policy-${connectionId}`} value={policy} onChange={(e) => setPolicy(e.target.value)} className={input}>
@@ -141,7 +141,7 @@ export function ConnectionSync({
           </div>
           {sync.settings.map((s) => (
             <div key={s.key} className="space-y-1">
-              <label htmlFor={`${connectionId}-${s.key}`} className="block text-xs text-slate-600 dark:text-slate-300">
+              <label htmlFor={`${connectionId}-${s.key}`} className="block text-xs text-secondary">
                 {s.label}
                 {s.required && ' *'}
               </label>
@@ -152,10 +152,10 @@ export function ConnectionSync({
                 required={s.required}
                 className={`${input} w-full`}
               />
-              <p className="text-[11px] text-slate-500">{s.help}</p>
+              <p className="text-[11px] text-secondary">{s.help}</p>
             </div>
           ))}
-          <button type="submit" disabled={busy !== null} className="px-3 py-1.5 bg-brand-emerald hover:bg-brand-emerald-hover text-white rounded-lg text-xs font-semibold disabled:opacity-50">
+          <button type="submit" disabled={busy !== null} className="px-3 py-1.5 bg-brand-emerald hover:bg-brand-emerald-hover text-action-primary-text rounded-lg text-xs font-semibold disabled:opacity-50">
             {busy === 'save' ? 'Saving…' : 'Save'}
           </button>
         </form>

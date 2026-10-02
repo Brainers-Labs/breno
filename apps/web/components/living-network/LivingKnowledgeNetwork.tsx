@@ -58,14 +58,14 @@ const MailIcon = () => (
 
 const ZoomIcon = () => (
   <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none">
-    <rect width="24" height="24" rx="6" fill="#7C5CFC" />
+    <rect width="24" height="24" rx="6" fill="#C4B5FD" />
     <path d="M7 10h6v4H7zm7 1l3-2.2v6.4L14 13z" fill="#FFFFFF" />
   </svg>
 );
 
 const DbIcon = () => (
   <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none">
-    <rect width="24" height="24" rx="6" fill="#3B82F6" />
+    <rect width="24" height="24" rx="6" fill="#F59E0B" />
     <ellipse cx="12" cy="7" rx="5" ry="2" fill="#FFFFFF" />
     <path d="M7 7v4c0 1.1 2.2 2 5 2s5-.9 5-2V7" stroke="#FFFFFF" strokeWidth="1.5" />
     <path d="M7 12v4c0 1.1 2.2 2 5 2s5-.9 5-2v-4" stroke="#FFFFFF" strokeWidth="1.5" />
@@ -87,8 +87,8 @@ const TOOLS: ToolData[] = [
   { label: "Drive", x: 68, y: 12, color: "#4285F4", icon: <DriveIcon /> },
   { label: "Jira", x: 10, y: 70, color: "#2684FF", icon: <JiraIcon /> },
   { label: "Email", x: 35, y: 85, color: "#EA4335", icon: <MailIcon /> },
-  { label: "Meetings", x: 68, y: 85, color: "#7C5CFC", icon: <ZoomIcon /> },
-  { label: "Databases", x: 88, y: 68, color: "#3B82F6", icon: <DbIcon /> },
+  { label: "Meetings", x: 68, y: 85, color: "#C4B5FD", icon: <ZoomIcon /> },
+  { label: "Databases", x: 88, y: 68, color: "#F59E0B", icon: <DbIcon /> },
 ];
 
 const LABELS = [
@@ -107,11 +107,11 @@ function AmbientGrid() {
         className="absolute inset-0 opacity-[0.03]"
         style={{
           backgroundImage:
-            "linear-gradient(to right, #000 1px, transparent 1px), linear-gradient(to bottom, #000 1px, transparent 1px)",
+            "linear-gradient(to right, #18181B 1px, transparent 1px), linear-gradient(to bottom, #18181B 1px, transparent 1px)",
           backgroundSize: "70px 70px",
         }}
       />
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_0%,rgba(0,0,0,0.04)_100%)]" />
+      <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_0%,rgba(24,24,27,0.04)_100%)]" />
     </>
   );
 }
@@ -167,11 +167,11 @@ function ToolOrb({
           ease: "easeInOut",
         }}
         data-cursor="hover"
-        className="flex h-[56px] w-[56px] items-center justify-center rounded-full border border-white/50 bg-white/70 backdrop-blur-2xl shadow-[0_10px_40px_rgba(0,0,0,0.08)] transition-shadow duration-500 hover:shadow-[0_14px_50px_rgba(0,0,0,0.12)]"
+        className="flex h-[56px] w-[56px] items-center justify-center rounded-full border border-brand-white/50 bg-brand-white/70 backdrop-blur-2xl shadow-[0_10px_40px_rgba(24,24,27,0.08)] transition-shadow duration-500 hover:shadow-[0_14px_50px_rgba(24,24,27,0.12)]"
       >
         <div className="opacity-85">{tool.icon}</div>
       </motion.div>
-      <span className="absolute left-1/2 top-full mt-3 -translate-x-1/2 whitespace-nowrap text-[10px] font-semibold uppercase tracking-[0.15em] text-black/45">
+      <span className="absolute left-1/2 top-full mt-3 -translate-x-1/2 whitespace-nowrap text-[10px] font-semibold uppercase tracking-[0.15em] text-brand-forest/45">
         {tool.label}
       </span>
     </motion.div>
@@ -190,10 +190,10 @@ function InformationStreams() {
         const d = `M ${tool.x} ${tool.y} Q 50 ${tool.y} ${CENTER.x} ${CENTER.y}`;
         return (
           <g key={tool.label}>
-            <path d={d} stroke="rgba(0,0,0,0.03)" strokeWidth={0.6} fill="none" />
+            <path d={d} stroke="rgba(24,24,27,0.03)" strokeWidth={0.6} fill="none" />
             <motion.circle
               r="0.8"
-              fill="#ef4444"
+              fill="#F59E0B"
               style={{ offsetPath: `path("${d}")` }}
               animate={{ offsetDistance: ["0%", "100%"] }}
               transition={{
@@ -235,7 +235,7 @@ function NeuralCore({ label, mouseX, mouseY }: { label: string; mouseX: SpringVa
       {[0, 1, 2, 3].map((i) => (
         <motion.div
           key={i}
-          className="absolute left-1/2 top-1/2 h-[60px] w-[60px] rounded-full border border-red-500/15"
+          className="absolute left-1/2 top-1/2 h-[60px] w-[60px] rounded-full border border-intelligence-accent/15"
           style={{ x: "-50%", y: "-50%" }}
           animate={{
             scale: [1, 3.5 - i * 0.4],
@@ -251,13 +251,13 @@ function NeuralCore({ label, mouseX, mouseY }: { label: string; mouseX: SpringVa
       ))}
 
       <motion.div
-        className="relative flex h-[88px] w-[88px] items-center justify-center rounded-full border border-red-500/20 bg-white"
+        className="relative flex h-[88px] w-[88px] items-center justify-center rounded-full border border-intelligence-accent/20 bg-brand-white"
         animate={{
           scale: [1, 1.08, 1],
           boxShadow: [
-            "0 0 30px rgba(239,68,68,0.08)",
-            "0 0 90px rgba(239,68,68,0.18)",
-            "0 0 30px rgba(239,68,68,0.08)",
+            "0 0 30px rgba(245,158,11,0.08)",
+            "0 0 90px rgba(245,158,11,0.18)",
+            "0 0 30px rgba(245,158,11,0.08)",
           ],
         }}
         transition={{
@@ -269,16 +269,16 @@ function NeuralCore({ label, mouseX, mouseY }: { label: string; mouseX: SpringVa
         <motion.div
           animate={{ rotate: 360 }}
           transition={{ duration: 14, repeat: Infinity, ease: "linear" }}
-          className="absolute inset-[5px] rounded-full border border-dashed border-red-500/15"
+          className="absolute inset-[5px] rounded-full border border-dashed border-intelligence-accent/15"
         />
 
         <motion.div
           animate={{ rotate: -360 }}
           transition={{ duration: 20, repeat: Infinity, ease: "linear" }}
-          className="absolute inset-[12px] rounded-full border border-dashed border-red-500/10"
+          className="absolute inset-[12px] rounded-full border border-dashed border-intelligence-accent/10"
         />
 
-        <GitMerge size={26} className="text-red-500" />
+        <GitMerge size={26} className="text-intelligence-accent" />
       </motion.div>
 
       <motion.div
@@ -290,7 +290,7 @@ function NeuralCore({ label, mouseX, mouseY }: { label: string; mouseX: SpringVa
         className="absolute left-1/2 top-full mt-5"
         style={{ x: "-50%" }}
       >
-        <span className="whitespace-nowrap rounded-full border border-red-500/15 bg-red-500/[0.03] px-4 py-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-red-500/70">
+        <span className="whitespace-nowrap rounded-full border border-intelligence-accent/15 bg-intelligence-accent/[0.03] px-4 py-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-intelligence-accent/70">
           {label}
         </span>
       </motion.div>
@@ -363,7 +363,7 @@ function ParticleField({ mouseX, mouseY }: { mouseX: SpringValue; mouseY: Spring
 
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(0,0,0,${p.opacity})`;
+      ctx.fillStyle = `rgba(24,24,27,${p.opacity})`;
       ctx.fill();
     });
   });
@@ -404,7 +404,7 @@ export function LivingKnowledgeNetwork() {
       ref={containerRef}
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
-      className="relative h-full w-full overflow-hidden rounded-2xl border border-black/[0.04] bg-black/[0.015] lg:rounded-3xl"
+      className="relative h-full w-full overflow-hidden rounded-2xl border border-brand-forest/[0.04] bg-brand-forest/[0.015] lg:rounded-3xl"
     >
       <AmbientGrid />
       <ParticleField mouseX={springX} mouseY={springY} />

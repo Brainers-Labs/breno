@@ -35,7 +35,7 @@ export function Logo({
     <span className={`inline-flex items-center gap-2.5 ${className}`}>
       <LogoMark size={size} />
       {showWordmark && (
-        <span className={`font-display font-bold leading-none tracking-tight text-white ${wordmarkClassName || "text-[1.35rem]"}`}>
+        <span className={`font-display font-bold leading-none tracking-tight text-brand-white ${wordmarkClassName || "text-[1.35rem]"}`}>
           Breno
         </span>
       )}

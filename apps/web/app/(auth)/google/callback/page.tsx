@@ -71,17 +71,17 @@ export default function GoogleCallbackPage() {
     <div className="space-y-6 select-none font-sans text-center">
       {error ? (
         <div className="space-y-3">
-          <ShieldAlert size={28} className="mx-auto text-error" />
-          <p className="text-sm text-error">{error}</p>
+          <ShieldAlert size={28} className="mx-auto text-secondary" />
+          <p className="text-sm text-secondary">{error}</p>
           <button
             onClick={() => router.replace('/login')}
-            className="text-xs text-ink-1000 dark:text-paper-0 font-semibold underline underline-offset-2"
+            className="text-xs text-primary font-semibold underline underline-offset-2"
           >
             Back to sign in
           </button>
         </div>
       ) : (
-        <div className="space-y-3 text-ink-500">
+        <div className="space-y-3 text-secondary">
           <Loader2 size={28} className="mx-auto animate-spin" />
           <p className="text-sm">Completing sign-in with Google…</p>
         </div>

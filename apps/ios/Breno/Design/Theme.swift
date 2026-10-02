@@ -1,19 +1,20 @@
 import SwiftUI
 import UIKit
 
-// Breno design tokens (DESIGN.md): 70% neutral (Ivory / Deep, Graphite),
-// 20% structural green (Forest), 10% accent (Emerald for actions, Mint for
+// Breno design tokens (DESIGN.md): 70% neutral (Warm Cream / Obsidian, Zinc),
+// 20% structural & atmosphere (Deep Zinc, Amber/Lavender Aurora), 10% accent (Sunset Flame for actions, Amber for
 // intelligence indicators).
 enum Theme {
-    static let canvas = dynamic(light: 0xF7F8F4, dark: 0x071412)
-    static let surface = dynamic(light: 0xFFFFFF, dark: 0x0D2924)
-    static let surfaceSubtle = dynamic(light: 0xE8EFEB, dark: 0x112F29)
-    static let border = dynamic(light: 0xE5EBE7, dark: 0x1D3A34)
-    static let textPrimary = dynamic(light: 0x161B19, dark: 0xF7F8F4)
-    static let textSecondary = dynamic(light: 0x7C8581, dark: 0x9BA8A3)
-    static let action = Color(hex: 0x176B5B)
-    static let intelligence = Color(hex: 0x8FD8BF)
-    static let forest = Color(hex: 0x0D2924)
+    static let canvas = dynamic(light: 0xFFFDF7, dark: 0x09090B)
+    static let surface = dynamic(light: 0xFFFFFF, dark: 0x18181B)
+    static let surfaceSubtle = dynamic(light: 0xF4F4F5, dark: 0x27272A)
+    static let border = dynamic(light: 0xE4E4E7, dark: 0x27272A)
+    static let textPrimary = dynamic(light: 0x18181B, dark: 0xFAFAFA)
+    static let textSecondary = dynamic(light: 0x71717A, dark: 0xA1A1AA)
+    static let action = Color(hex: 0xEA580C)
+    static let intelligence = Color(hex: 0xF59E0B)
+    static let lavender = Color(hex: 0xC4B5FD)
+    static let forest = Color(hex: 0x18181B)
 
     private static func dynamic(light: UInt32, dark: UInt32) -> Color {
         Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: dark) : UIColor(hex: light) })

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Bot, Loader2, Pause, Pencil, Play, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
+import { AlertCircle, Bot, CheckCircle2, Loader2, Pause, Pencil, Play, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
 import { getStoredUser, isWorkspaceAdmin } from '@/lib/auth';
 
 type Risk = 'low' | 'medium' | 'high' | 'critical';
@@ -217,17 +217,17 @@ export function GovernedAgents({ onLaunched }: { onLaunched: (t: LaunchedTask) =
     <section className="space-y-4">
       <div className="flex items-end justify-between gap-3 flex-wrap">
         <div>
-          <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-            <ShieldCheck size={18} className="text-brand-emerald dark:text-brand-mint" /> Your agents
+          <h2 className="text-lg font-bold text-primary flex items-center gap-2">
+            <ShieldCheck size={18} className="text-intelligence-accent" /> Your agents
           </h2>
-          <p className="text-xs text-slate-500 max-w-xl">
+          <p className="text-xs text-secondary max-w-xl">
             Each agent has an owner, instructions, the tools it may use and an approval policy. Every change is a new version.
           </p>
         </div>
         {canManage && (
           <button
             onClick={() => setForm({ ...emptyForm })}
-            className="px-4 py-2 bg-brand-emerald hover:bg-brand-emerald-hover text-white rounded-xl text-xs font-semibold flex items-center gap-1.5"
+            className="px-4 py-2 bg-action-primary hover:bg-action-primary-hover text-action-primary-text rounded-xl text-xs font-semibold flex items-center gap-1.5"
           >
             <Plus size={12} /> New agent
           </button>
@@ -235,27 +235,28 @@ export function GovernedAgents({ onLaunched }: { onLaunched: (t: LaunchedTask) =
       </div>
 
       {message && (
-        <div className={`p-3 rounded-2xl text-sm border ${message.ok ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300'}`}>
+        <div className="p-3 rounded-2xl text-sm border border-hairline bg-surface-subtle text-secondary flex items-center gap-2">
+          {message.ok ? <CheckCircle2 size={14} className="shrink-0" /> : <AlertCircle size={14} className="shrink-0" />}
           {message.text}
         </div>
       )}
 
       {form && catalog && (
-        <form onSubmit={save} className="p-5 bg-white dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-2xl space-y-4">
+        <form onSubmit={save} className="p-5 bg-surface border border-hairline rounded-2xl space-y-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">{form.id ? `Edit ${form.name}` : 'New agent'}</h3>
+            <h3 className="text-sm font-bold text-primary">{form.id ? `Edit ${form.name}` : 'New agent'}</h3>
             <button type="button" onClick={() => setForm(null)} aria-label="Close"><X size={16} /></button>
           </div>
           <div className="grid md:grid-cols-2 gap-3">
             <label className="text-xs space-y-1">
               <span className="font-semibold">Name</span>
               <input required maxLength={80} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })}
-                className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950" />
+                className="w-full px-3 py-2 text-sm rounded-xl border border-hairline bg-surface" />
             </label>
             <label className="text-xs space-y-1">
               <span className="font-semibold">Runs on</span>
               <select disabled={!!form.id} value={form.runtime} onChange={(e) => setForm({ ...form, runtime: e.target.value })}
-                className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 disabled:opacity-60">
+                className="w-full px-3 py-2 text-sm rounded-xl border border-hairline bg-surface disabled:opacity-60">
                 {catalog.runtimes.map((r) => (
                   <option key={r.name} value={r.name}>{r.name === 'Custom' ? 'Your instructions (can propose actions)' : r.name}</option>
                 ))}
@@ -265,13 +266,13 @@ export function GovernedAgents({ onLaunched }: { onLaunched: (t: LaunchedTask) =
           <label className="text-xs space-y-1 block">
             <span className="font-semibold">What it’s for</span>
             <input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })}
-              className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950" />
+              className="w-full px-3 py-2 text-sm rounded-xl border border-hairline bg-surface" />
           </label>
           <label className="text-xs space-y-1 block">
             <span className="font-semibold">Instructions</span>
             <textarea rows={4} maxLength={8000} value={form.instructions} onChange={(e) => setForm({ ...form, instructions: e.target.value })}
               placeholder="e.g. Every Friday, summarize decisions and promises from this week and propose one post to #team."
-              className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950" />
+              className="w-full px-3 py-2 text-sm rounded-xl border border-hairline bg-surface" />
           </label>
 
           <fieldset className="space-y-2">
@@ -282,7 +283,7 @@ export function GovernedAgents({ onLaunched }: { onLaunched: (t: LaunchedTask) =
                 <span><span className="font-semibold capitalize">{name}</span> — {PRESET_COPY[name]}</span>
               </label>
             ))}
-            <p className="text-[11px] text-slate-500">Critical steps are never allowed for agents.</p>
+            <p className="text-[11px] text-secondary">Critical steps are never allowed for agents.</p>
           </fieldset>
 
           {form.runtime === 'Custom' && (
@@ -294,7 +295,7 @@ export function GovernedAgents({ onLaunched }: { onLaunched: (t: LaunchedTask) =
                   return (
                     <button type="button" key={t.key}
                       onClick={() => setForm({ ...form, tool_grants: on ? form.tool_grants.filter((k) => k !== t.key) : [...form.tool_grants, t.key] })}
-                      className={`px-3 py-1.5 rounded-full border text-xs ${on ? 'border-brand-emerald bg-brand-emerald/10 text-brand-emerald dark:text-brand-mint' : 'border-slate-200 dark:border-slate-700 text-slate-500'}`}>
+                      className={`px-3 py-1.5 rounded-full border text-xs ${on ? 'border-action-primary bg-action-primary/10 text-action-primary' : 'border-hairline text-secondary'}`}>
                       {toolLabel(t.key)} · {t.risk}
                     </button>
                   );
@@ -307,7 +308,7 @@ export function GovernedAgents({ onLaunched }: { onLaunched: (t: LaunchedTask) =
             <fieldset>
               <legend className="text-xs font-semibold mb-2">Skills it follows</legend>
               {skills.length === 0 ? (
-                <p className="text-[11px] text-slate-500">No approved skills yet. Teach or write one under Skills.</p>
+                <p className="text-[11px] text-secondary">No approved skills yet. Teach or write one under Skills.</p>
               ) : (
                 <div className="flex flex-wrap gap-2">
                   {skills.map((k) => {
@@ -316,7 +317,7 @@ export function GovernedAgents({ onLaunched }: { onLaunched: (t: LaunchedTask) =
                     return (
                       <button type="button" key={k.id} title={missing.length ? `Needs tools: ${missing.join(', ')}` : undefined}
                         onClick={() => setForm({ ...form, skill_ids: on ? form.skill_ids.filter((x) => x !== k.id) : [...form.skill_ids, k.id] })}
-                        className={`px-3 py-1.5 rounded-full border text-xs ${on ? 'border-brand-emerald bg-brand-emerald/10 text-brand-emerald dark:text-brand-mint' : 'border-slate-200 dark:border-slate-700 text-slate-500'}`}>
+                        className={`px-3 py-1.5 rounded-full border text-xs ${on ? 'border-action-primary bg-action-primary/10 text-action-primary' : 'border-hairline text-secondary'}`}>
                         {k.name} · v{k.approved_version}{on && missing.length > 0 ? ' · needs tools' : ''}
                       </button>
                     );
@@ -342,57 +343,57 @@ export function GovernedAgents({ onLaunched }: { onLaunched: (t: LaunchedTask) =
             <label className="text-xs space-y-1">
               <span className="font-semibold">Approvals expire after (hours)</span>
               <input type="number" min={1} max={168} value={form.ttl_hours} onChange={(e) => setForm({ ...form, ttl_hours: Number(e.target.value) })}
-                className="w-28 px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950" />
+                className="w-28 px-3 py-2 text-sm rounded-xl border border-hairline bg-surface" />
             </label>
           </div>
 
           <button type="submit" disabled={saving}
-            className="px-4 py-2 bg-brand-emerald hover:bg-brand-emerald-hover text-white rounded-xl text-xs font-semibold disabled:opacity-50">
+            className="px-4 py-2 bg-action-primary hover:bg-action-primary-hover text-action-primary-text rounded-xl text-xs font-semibold disabled:opacity-50">
             {saving ? 'Saving…' : form.id ? 'Save new version' : 'Create agent'}
           </button>
         </form>
       )}
 
       {loading ? (
-        <div className="h-24 rounded-2xl bg-slate-200 dark:bg-slate-800/60 animate-pulse" />
+        <div className="h-24 rounded-2xl bg-surface-subtle animate-pulse" />
       ) : defs.length === 0 ? (
-        <p className="text-sm text-slate-500 py-6 text-center">
+        <p className="text-sm text-secondary py-6 text-center">
           No agents yet.{canManage ? ' Create one to give Breno a job with clear limits.' : ' Ask a workspace admin to create one.'}
         </p>
       ) : (
         <div className="grid md:grid-cols-2 gap-4">
           {defs.map((d) => (
-            <article key={d.id} className="p-5 bg-white dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-2xl space-y-3">
+            <article key={d.id} className="p-5 bg-surface border border-hairline rounded-2xl space-y-3">
               <header className="flex items-start justify-between gap-2">
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-                    <Bot size={14} className="text-brand-emerald dark:text-brand-mint" /> {d.name}
+                  <h3 className="text-sm font-bold text-primary flex items-center gap-1.5">
+                    <Bot size={14} className="text-intelligence-accent" /> {d.name}
                   </h3>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[11px] text-secondary">
                     v{d.current_version} · {presetOf(d.version, catalog)} · {d.status}
                   </p>
                 </div>
                 {canManage && (
                   <div className="flex gap-1">
-                    <button onClick={() => edit(d)} aria-label={`Edit ${d.name}`} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"><Pencil size={13} /></button>
+                    <button onClick={() => edit(d)} aria-label={`Edit ${d.name}`} className="p-1.5 rounded-lg hover:bg-surface-subtle"><Pencil size={13} /></button>
                     <button onClick={() => act(d, d.status === 'active' ? 'pause' : 'resume')} aria-label={d.status === 'active' ? 'Pause' : 'Resume'} disabled={busy === d.id}
-                      className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">{d.status === 'active' ? <Pause size={13} /> : <Play size={13} />}</button>
+                      className="p-1.5 rounded-lg hover:bg-surface-subtle">{d.status === 'active' ? <Pause size={13} /> : <Play size={13} />}</button>
                     <button onClick={() => act(d, 'archive')} aria-label={`Archive ${d.name}`} disabled={busy === d.id}
-                      className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-rose-500"><Trash2 size={13} /></button>
+                      className="p-1.5 rounded-lg hover:bg-surface-subtle text-secondary"><Trash2 size={13} /></button>
                   </div>
                 )}
               </header>
-              {d.description && <p className="text-xs text-slate-600 dark:text-slate-300">{d.description}</p>}
-              <p className="text-[11px] text-slate-500">{policySummary(d.version)}</p>
+              {d.description && <p className="text-xs text-secondary">{d.description}</p>}
+              <p className="text-[11px] text-secondary">{policySummary(d.version)}</p>
               {d.version && d.version.tool_grants.length > 0 && (
                 <div className="flex flex-wrap gap-1">
                   {d.version.tool_grants.map((t) => (
-                    <span key={t} className="px-2 py-0.5 rounded-full border border-slate-200 dark:border-slate-700 text-[10px]">{toolLabel(t)}</span>
+                    <span key={t} className="px-2 py-0.5 rounded-full border border-hairline text-[10px]">{toolLabel(t)}</span>
                   ))}
                 </div>
               )}
               {d.version?.skill_ids && d.version.skill_ids.length > 0 && (
-                <p className="text-[11px] text-slate-500">
+                <p className="text-[11px] text-secondary">
                   Follows: {d.version.skill_ids.map((id) => skills.find((k) => k.id === id)?.name || 'a skill no longer approved').join(', ')}
                 </p>
               )}
@@ -401,9 +402,9 @@ export function GovernedAgents({ onLaunched }: { onLaunched: (t: LaunchedTask) =
                   <input value={goals[d.id] || ''} onChange={(e) => setGoals((g) => ({ ...g, [d.id]: e.target.value }))}
                     onKeyDown={(e) => { if (e.key === 'Enter') run(d); }}
                     placeholder="Give it a goal"
-                    className="flex-1 px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950" />
+                    className="flex-1 px-3 py-2 text-xs rounded-xl border border-hairline bg-surface" />
                   <button onClick={() => run(d)} disabled={busy === d.id || !(goals[d.id] || '').trim()}
-                    className="px-3 py-2 rounded-xl bg-brand-emerald hover:bg-brand-emerald-hover text-white text-xs font-semibold disabled:opacity-50 flex items-center gap-1">
+                    className="px-3 py-2 rounded-xl bg-action-primary hover:bg-action-primary-hover text-action-primary-text text-xs font-semibold disabled:opacity-50 flex items-center gap-1">
                     {busy === d.id ? <Loader2 size={12} className="animate-spin" /> : <Play size={12} />} Run
                   </button>
                 </div>

@@ -31,11 +31,14 @@ export const GraphCanvas: React.FC = () => {
   // ReactFlow's MiniMap/Background render to SVG and can't read CSS variables,
   // so resolve concrete colours from the active theme (same approach as the
   // chart wrappers) instead of hardcoding a dark palette that persists in light mode.
+  // Concrete hex/rgba values below are the on-palette DESIGN.md tokens
+  // (brand-deep/brand-forest/brand-mist/hairline) resolved by hand, since
+  // this SVG layer can't consume the CSS custom properties directly.
   const { theme } = useTheme();
   const dark = theme === 'dark';
   const miniMapStyle = dark
-    ? { background: '#090d16', border: '1px solid #1e293b', borderRadius: '12px' }
-    : { background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px' };
+    ? { background: '#09090B', border: '1px solid rgba(255,255,255,0.18)', borderRadius: '12px' }
+    : { background: '#F4F4F5', border: '1px solid #D4D4D8', borderRadius: '12px' };
 
   const [rawNodes, setRawNodes] = useState<NodeData[]>([]);
   const [rawEdges, setRawEdges] = useState<EdgeData[]>([]);
@@ -114,12 +117,12 @@ export const GraphCanvas: React.FC = () => {
         style: {
           background: style.bg,
           color: style.color,
-          border: `2px solid ${isSelected ? '#e0f2fe' : style.border}`,
+          border: `2px solid ${isSelected ? (dark ? '#F97316' : '#EA580C') : style.border}`,
           borderRadius: '12px',
           padding: '10px 14px',
           fontWeight: 600,
           fontSize: '13px',
-          boxShadow: isSelected ? '0 0 15px rgba(99, 102, 241, 0.4)' : 'none',
+          boxShadow: isSelected ? (dark ? '0 0 15px rgba(249, 115, 22, 0.4)' : '0 0 15px rgba(234, 88, 12, 0.4)') : 'none',
           opacity: selectedNode && !isSelected && !rawEdges.some(e =>
             (e.source_node_id === selectedNode.id && e.target_node_id === node.id) ||
             (e.target_node_id === selectedNode.id && e.source_node_id === node.id)
@@ -139,11 +142,11 @@ export const GraphCanvas: React.FC = () => {
         label: edge.type,
         animated: edge.confidence > 0.8 || !!connectsSelected,
         style: {
-          stroke: connectsSelected ? '#6366f1' : '#334155',
+          stroke: connectsSelected ? (dark ? '#F97316' : '#EA580C') : '#71717A',
           strokeWidth: connectsSelected ? 3.0 : 1.5,
           opacity: selectedNode && !connectsSelected ? 0.2 : 1.0,
         },
-        labelStyle: { fill: connectsSelected ? '#818cf8' : '#64748b', fontSize: 10, fontWeight: 600 },
+        labelStyle: { fill: connectsSelected ? (dark ? '#F97316' : '#EA580C') : '#71717A', fontSize: 10, fontWeight: 600 },
       };
     });
 
@@ -152,7 +155,7 @@ export const GraphCanvas: React.FC = () => {
 
     setNodes(positionedNodes);
     setEdges(rfEdges);
-  }, [rawNodes, rawEdges, activeLayout, searchQuery, filterType, minConfidence, selectedNode, setNodes, setEdges]);
+  }, [rawNodes, rawEdges, activeLayout, searchQuery, filterType, minConfidence, selectedNode, setNodes, setEdges, dark]);
 
   const onNodeClick = useCallback((_: React.MouseEvent, node: Node) => {
     const original = rawNodes.find(n => n.id === node.id);
@@ -172,9 +175,9 @@ export const GraphCanvas: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="w-full h-full flex items-center justify-center bg-slate-50 dark:bg-slate-950/20 text-slate-500 dark:text-slate-400">
+      <div className="w-full h-full flex items-center justify-center bg-surface-subtle text-secondary">
         <div className="flex flex-col items-center gap-2">
-          <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-indigo-500 border-r-2" />
+          <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-action-primary border-r-2" />
           <span>Building knowledge canvas...</span>
         </div>
       </div>
@@ -189,7 +192,7 @@ export const GraphCanvas: React.FC = () => {
           <button
             key={layout}
             onClick={() => setActiveLayout(layout)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold uppercase tracking-wider transition ${activeLayout === layout ? 'bg-indigo-600 text-white shadow-md' : 'bg-white/90 dark:bg-slate-900/80 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-800'}`}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold uppercase tracking-wider transition ${activeLayout === layout ? 'bg-action-primary text-action-primary-text shadow-md' : 'bg-surface/90 hover:bg-surface-subtle text-secondary border border-hairline'}`}
           >
             {layout}
           </button>
@@ -198,7 +201,7 @@ export const GraphCanvas: React.FC = () => {
           <button
             onClick={expandNeighborhood}
             disabled={expanding}
-            className="px-3 py-1.5 rounded-lg text-xs font-semibold uppercase tracking-wider transition bg-emerald-50 dark:bg-emerald-900/60 hover:bg-emerald-100 dark:hover:bg-emerald-800/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700/50 disabled:opacity-50"
+            className="px-3 py-1.5 rounded-lg text-xs font-semibold uppercase tracking-wider transition bg-action-primary/10 hover:bg-action-primary/20 text-action-primary border border-action-primary/40 disabled:opacity-50"
           >
             {expanding ? 'Expanding…' : 'Expand ×2'}
           </button>
@@ -216,11 +219,11 @@ export const GraphCanvas: React.FC = () => {
       >
         <MiniMap
           style={miniMapStyle}
-          maskColor={dark ? 'rgba(0, 0, 0, 0.6)' : 'rgba(148, 163, 184, 0.25)'}
-          nodeColor={() => (dark ? '#1e293b' : '#cbd5e1')}
+          maskColor={dark ? 'rgba(9, 9, 11, 0.6)' : 'rgba(113, 113, 122, 0.25)'}
+          nodeColor={() => (dark ? '#18181B' : '#E4E4E7')}
         />
         <Controls showInteractive={false} />
-        <Background color={dark ? '#334155' : '#cbd5e1'} gap={16} size={1} />
+        <Background color={dark ? 'rgba(255,255,255,0.18)' : '#D4D4D8'} gap={16} size={1} />
       </ReactFlow>
     </div>
   );

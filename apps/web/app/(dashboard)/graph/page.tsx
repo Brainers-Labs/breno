@@ -8,9 +8,9 @@ import dynamic from 'next/dynamic';
 const GraphCanvas = dynamic(() => import('@/components/graph/graph-canvas'), {
   ssr: false,
   loading: () => (
-    <div className="w-full h-full flex items-center justify-center bg-slate-50 dark:bg-slate-950/20 text-slate-500 dark:text-slate-400" style={{ height: '520px' }}>
+    <div className="w-full h-full flex items-center justify-center bg-surface-subtle text-secondary" style={{ height: '520px' }}>
       <div className="flex flex-col items-center gap-2">
-        <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-indigo-500 border-r-2" />
+        <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-action-primary border-r-2" />
         <span>Loading knowledge canvas...</span>
       </div>
     </div>
@@ -41,26 +41,26 @@ function GraphToolbar() {
   } = useGraph();
 
   return (
-    <div className="flex flex-col md:flex-row gap-4 p-4 bg-white/90 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 rounded-xl backdrop-blur-sm">
+    <div className="flex flex-col md:flex-row gap-4 p-4 bg-surface border border-hairline rounded-xl backdrop-blur-sm">
       {/* Search Input */}
       <div className="flex-1 relative">
-        <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
+        <Search className="absolute left-3 top-2.5 h-4 w-4 text-secondary" />
         <input
           type="text"
           placeholder="Search entities by name or description..."
           value={searchQuery}
           onChange={e => setSearchQuery(e.target.value)}
-          className="w-full bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 focus:border-indigo-500 text-slate-800 dark:text-slate-200 pl-10 pr-4 py-2 rounded-lg text-sm outline-none transition"
+          className="w-full bg-surface-subtle border border-hairline focus:border-action-primary text-primary pl-10 pr-4 py-2 rounded-lg text-sm outline-none transition"
         />
       </div>
 
       {/* Filter Dropdown */}
       <div className="flex items-center gap-2">
-        <Filter size={16} className="text-slate-500" />
+        <Filter size={16} className="text-secondary" />
         <select
           value={filterType}
           onChange={e => setFilterType(e.target.value)}
-          className="bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 focus:border-indigo-500 text-slate-500 dark:text-slate-400 focus:text-slate-900 dark:focus:text-slate-200 px-3 py-2 rounded-lg text-sm outline-none transition"
+          className="bg-surface-subtle border border-hairline focus:border-action-primary text-secondary focus:text-primary px-3 py-2 rounded-lg text-sm outline-none transition"
         >
           <option value="">All Entity Types</option>
           {ENTITY_TYPES.map(t => (
@@ -70,8 +70,8 @@ function GraphToolbar() {
       </div>
 
       {/* Minimum Confidence Slider */}
-      <div className="flex items-center gap-4 bg-slate-50 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-800/40 px-3 py-2 rounded-lg">
-        <span className="text-xs text-slate-500 font-medium whitespace-nowrap">Min Confidence: {Math.round(minConfidence * 100)}%</span>
+      <div className="flex items-center gap-4 bg-surface-subtle border border-hairline px-3 py-2 rounded-lg">
+        <span className="text-xs text-secondary font-medium whitespace-nowrap">Min Confidence: {Math.round(minConfidence * 100)}%</span>
         <input
           type="range"
           min="0"
@@ -79,7 +79,7 @@ function GraphToolbar() {
           step="0.05"
           value={minConfidence}
           onChange={e => setMinConfidence(parseFloat(e.target.value))}
-          className="w-24 accent-indigo-500 cursor-pointer"
+          className="w-24 accent-action-primary cursor-pointer"
         />
       </div>
     </div>
@@ -92,10 +92,10 @@ function ExplorerContent() {
     <div className="space-y-6">
       {/* Page Title & Summary */}
       <div className="flex flex-col gap-2">
-        <h2 className="text-2xl font-bold text-slate-800 dark:text-slate-200">
+        <h2 className="text-2xl font-bold text-primary">
           Knowledge Map
         </h2>
-        <p className="text-sm text-slate-500 max-w-3xl leading-relaxed">
+        <p className="text-sm text-secondary max-w-3xl leading-relaxed">
           Navigate everything this workspace knows, connected. Drill down into entities, trace
           multi-hop connections, and follow every link back to its source.
         </p>
@@ -114,7 +114,7 @@ function ExplorerContent() {
       <ReviewQueue />
 
       {/* Interactive Visual Canvas Container */}
-      <div className="bg-slate-50 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-900 rounded-2xl overflow-hidden relative shadow-inner">
+      <div className="bg-surface-subtle border border-hairline rounded-2xl overflow-hidden relative shadow-inner">
         <GraphCanvas />
       </div>
 

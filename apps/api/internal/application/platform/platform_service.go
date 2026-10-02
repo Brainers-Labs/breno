@@ -27,6 +27,7 @@ type AuthService struct {
 	resetSender        PasswordResetSender
 	verificationSender VerificationSender
 	welcomeSender      WelcomeSender
+	billing            Billing
 	log                *slog.Logger
 }
 
@@ -61,6 +62,35 @@ type VerificationSender interface {
 // WelcomeSender delivers the post-verification welcome email.
 type WelcomeSender interface {
 	SendWelcome(ctx context.Context, email, name string) error
+}
+
+// Billing grants starter coins to a newly-created workspace (ADR-014).
+// Narrow interface (satisfied structurally by *billing.Service) so this
+// package takes no dependency on billing.
+type Billing interface {
+	Grant(ctx context.Context, orgID uuid.UUID, coins int64, idempotencyKey, reason string, grantedBy uuid.UUID) error
+}
+
+// starterCoins is every new workspace's free grant (product decision,
+// 2026-09-29) — enough for roughly 100 free answers, or a couple of small
+// agent runs, to try Breno for real before paying anything.
+const starterCoins = 100
+
+// SetBilling enables starter-coin grants on workspace creation — safe to
+// never call (no starter coins, same as every other optional integration).
+func (s *AuthService) SetBilling(b Billing) { s.billing = b }
+
+// grantStarterCoins is best-effort and never blocks account creation on a
+// billing hiccup — a missing welcome grant is a support ticket, not a
+// reason to fail someone's signup. Idempotent by org ID, so it can never be
+// double-granted even if this were ever called twice for the same org.
+func (s *AuthService) grantStarterCoins(ctx context.Context, orgID, grantedBy uuid.UUID) {
+	if s.billing == nil || starterCoins <= 0 {
+		return
+	}
+	if err := s.billing.Grant(ctx, orgID, starterCoins, "starter_"+orgID.String(), "starter coins", grantedBy); err != nil {
+		s.log.Warn("auth: failed to grant starter coins", "org_id", orgID, "error", err)
+	}
 }
 
 // SetVerificationSender wires the delivery channel for verification links.
@@ -416,6 +446,7 @@ func (s *AuthService) Register(ctx context.Context, email, name, password, works
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
+	s.grantStarterCoins(ctx, orgID, userID)
 
 	// Best-effort: a delivery failure must never block registration itself —
 	// the user is already created and logged in either way (soft reminder
@@ -784,6 +815,7 @@ func (s *AuthService) createOAuthAccount(ctx context.Context, email, name string
 	if err := tx.Commit(ctx); err != nil {
 		return uuid.Nil, uuid.Nil, err
 	}
+	s.grantStarterCoins(ctx, orgID, userID)
 	return userID, orgID, nil
 }
 

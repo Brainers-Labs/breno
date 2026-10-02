@@ -126,6 +126,7 @@ func (s *AuthService) CreateOrganizationForUser(ctx context.Context, userID uuid
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
+	s.grantStarterCoins(ctx, orgID, userID)
 
 	return s.issueSession(ctx, userID, orgID, RoleOwner, device, browser, os, ip, country)
 }

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
+  CheckCircle2,
   ChevronDown,
   FileText,
   Globe,
@@ -15,6 +16,7 @@ import {
   UploadCloud,
   Upload,
   X,
+  XCircle,
 } from 'lucide-react';
 import { useCreateBlockNote } from '@blocknote/react';
 import { BlockNoteView } from '@blocknote/mantine';
@@ -285,30 +287,30 @@ export function AddContentModal() {
   };
 
   return (
-    <div className="fixed inset-0 z-modal bg-ink-1000/40 backdrop-blur-sm flex items-start justify-center pt-20 px-4" onClick={close}>
+    <div className="fixed inset-0 z-modal bg-brand-deep/40 backdrop-blur-sm flex items-start justify-center pt-20 px-4" onClick={close}>
       <div
-        className="w-full max-w-xl bg-paper-0 dark:bg-ink-900 border border-ink-150 dark:border-ink-700 rounded-2xl shadow-2xl overflow-hidden"
+        className="w-full max-w-xl bg-surface border border-hairline rounded-2xl shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-6 pt-5 pb-3">
-          <h2 className="text-xl font-bold text-ink-1000 dark:text-paper-0">Add Content</h2>
-          <button onClick={close} aria-label="Close" className="h-8 w-8 flex items-center justify-center rounded-full text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 transition">
+          <h2 className="text-xl font-bold text-primary">Add Content</h2>
+          <button onClick={close} aria-label="Close" className="h-8 w-8 flex items-center justify-center rounded-full text-secondary hover:bg-surface-subtle transition">
             <X size={16} />
           </button>
         </div>
 
         {mode !== 'note' ? (
           <div className="px-6">
-            <p className="text-sm text-ink-500 mb-3">Paste a link or upload a file. We&rsquo;ll summarise it, organise it, and make it chat-ready.</p>
+            <p className="text-sm text-secondary mb-3">Paste a link or upload a file. We&rsquo;ll summarise it, organise it, and make it chat-ready.</p>
 
             <div className={`flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 transition ${
-              url ? 'border-violet/50' : 'border-ink-150 dark:border-ink-700'
+              url ? 'border-brand-lavender/50' : 'border-hairline'
             }`}>
-              {type === 'youtube' && <PlaySquare size={16} className="text-ink-500 shrink-0" />}
-              {type === 'podcast' && <Podcast size={16} className="text-ink-500 shrink-0" />}
-              {type === 'wikipedia' && <BookOpen size={16} className="text-ink-500 shrink-0" />}
-              {type === 'pdf' && <FileText size={16} className="text-ink-500 shrink-0" />}
-              {(type === 'article' || !type) && <Globe size={16} className="text-ink-500 shrink-0" />}
+              {type === 'youtube' && <PlaySquare size={16} className="text-secondary shrink-0" />}
+              {type === 'podcast' && <Podcast size={16} className="text-secondary shrink-0" />}
+              {type === 'wikipedia' && <BookOpen size={16} className="text-secondary shrink-0" />}
+              {type === 'pdf' && <FileText size={16} className="text-secondary shrink-0" />}
+              {(type === 'article' || !type) && <Globe size={16} className="text-secondary shrink-0" />}
               <input
                 ref={urlInputRef}
                 type="text"
@@ -316,24 +318,24 @@ export function AddContentModal() {
                 onChange={(e) => setUrl(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submitUrl(); } }}
                 placeholder="Paste a URL — article, video, podcast, PDF…"
-                className="flex-1 bg-transparent text-sm outline-none text-ink-1000 dark:text-paper-0 placeholder:text-ink-500"
+                className="flex-1 bg-transparent text-sm outline-none text-primary placeholder:text-secondary"
               />
               {url && (
-                <button onClick={() => setUrl('')} aria-label="Clear" className="text-ink-500 hover:text-ink-1000 dark:hover:text-paper-0 transition">
+                <button onClick={() => setUrl('')} aria-label="Clear" className="text-secondary hover:text-primary transition">
                   <X size={14} />
                 </button>
               )}
             </div>
             {type && (
-              <div className="mt-2 rounded-lg bg-ink-075 dark:bg-ink-700/60 px-3.5 py-2 text-xs text-ink-700 dark:text-ink-150">
-                {TYPE_HINT[type]} Press <kbd className="px-1 py-0.5 rounded bg-paper-0 dark:bg-ink-900 border border-ink-150 dark:border-ink-700">↵</kbd> to add it.
+              <div className="mt-2 rounded-lg bg-surface-subtle px-3.5 py-2 text-xs text-secondary">
+                {TYPE_HINT[type]} Press <kbd className="px-1 py-0.5 rounded bg-surface border border-hairline">↵</kbd> to add it.
               </div>
             )}
 
-            <p className="mt-4 text-[10px] font-bold uppercase tracking-wider text-ink-500">Examples</p>
+            <p className="mt-4 text-[10px] font-bold uppercase tracking-wider text-secondary">Examples</p>
             <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2">
               {EXAMPLES.map(({ label, icon: Icon }) => (
-                <span key={label} className="inline-flex items-center gap-1.5 text-xs text-ink-500">
+                <span key={label} className="inline-flex items-center gap-1.5 text-xs text-secondary">
                   <Icon size={13} /> {label}
                 </span>
               ))}
@@ -350,19 +352,19 @@ export function AddContentModal() {
               }}
               onClick={() => fileInputRef.current?.click()}
               className={`mt-4 rounded-xl border-2 border-dashed px-4 py-7 flex flex-col items-center gap-2 text-center cursor-pointer transition ${
-                dragOver ? 'border-violet bg-violet/5' : 'border-ink-150 dark:border-ink-700 hover:border-ink-500'
+                dragOver ? 'border-brand-lavender bg-intelligence-soft' : 'border-hairline hover:border-hairline-strong'
               }`}
             >
-              <UploadCloud size={22} className="text-ink-500" />
-              <p className="text-sm text-ink-700 dark:text-ink-150">
+              <UploadCloud size={22} className="text-secondary" />
+              <p className="text-sm text-secondary">
                 Drop a file here, or <span className="font-semibold underline">browse</span>
               </p>
               {dragOver && (
                 <div className="flex items-center gap-2 mt-1">
                   {['PDF', 'TXT', 'MD'].map(ext => (
-                    <span key={ext} className="px-2 py-0.5 rounded-md bg-paper-0 dark:bg-ink-900 border border-ink-150 dark:border-ink-700 text-[10px] font-bold text-ink-700 dark:text-ink-150">{ext}</span>
+                    <span key={ext} className="px-2 py-0.5 rounded-md bg-surface border border-hairline text-[10px] font-bold text-secondary">{ext}</span>
                   ))}
-                  <span className="text-[10px] font-bold text-ink-500">Bulk upload</span>
+                  <span className="text-[10px] font-bold text-secondary">Bulk upload</span>
                 </div>
               )}
               <input
@@ -381,7 +383,7 @@ export function AddContentModal() {
               value={noteTitle}
               onChange={(e) => setNoteTitle(e.target.value)}
               placeholder="Note title"
-              className="w-full bg-transparent text-base font-semibold outline-none text-ink-1000 dark:text-paper-0 placeholder:text-ink-500 border-b border-ink-150 dark:border-ink-700 pb-2"
+              className="w-full bg-transparent text-base font-semibold outline-none text-primary placeholder:text-secondary border-b border-hairline pb-2"
             />
             <NoteComposer
               onReady={(editor) => { noteEditorRef.current = editor; }}
@@ -391,9 +393,8 @@ export function AddContentModal() {
         )}
 
         {message && (
-          <div className={`mx-6 mt-3 px-3.5 py-2 rounded-lg text-xs font-medium ${
-            message.type === 'success' ? 'bg-success/10 text-success' : 'bg-error/10 text-error'
-          }`}>
+          <div className="mx-6 mt-3 flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium bg-surface-subtle border border-hairline text-secondary">
+            {message.type === 'success' ? <CheckCircle2 size={14} className="shrink-0" /> : <XCircle size={14} className="shrink-0" />}
             {message.text}
           </div>
         )}
@@ -407,25 +408,25 @@ export function AddContentModal() {
           onChange={(e) => { const fs = e.target.files; if (fs && fs.length > 0) submitBulk(fs); e.target.value = ''; }}
         />
 
-        <div className="mt-4 flex items-center justify-between gap-3 border-t border-ink-075 dark:border-ink-700 px-6 py-3.5">
+        <div className="mt-4 flex items-center justify-between gap-3 border-t border-hairline px-6 py-3.5">
           <div className="flex items-center gap-1">
             <button
               onClick={() => setMode('note')}
               className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition ${
-                mode === 'note' ? 'bg-ink-075 dark:bg-ink-700 text-ink-1000 dark:text-paper-0' : 'text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700'
+                mode === 'note' ? 'bg-surface-subtle text-primary' : 'text-secondary hover:bg-surface-subtle'
               }`}
             >
               <PenLine size={13} /> Note
             </button>
             <button
               onClick={() => { setMode('url'); setUrl('https://en.wikipedia.org/wiki/'); setTimeout(() => urlInputRef.current?.focus(), 30); }}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 transition"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-secondary hover:bg-surface-subtle transition"
             >
               <BookOpen size={13} /> Wiki
             </button>
             <button
               onClick={() => bulkInputRef.current?.click()}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 transition"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-secondary hover:bg-surface-subtle transition"
             >
               <Upload size={13} /> Bulk import
             </button>
@@ -435,18 +436,18 @@ export function AddContentModal() {
             <div className="relative" ref={depthMenuRef}>
               <button
                 onClick={() => setDepthMenuOpen(v => !v)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-ink-150 dark:border-ink-700 text-xs font-semibold text-ink-700 dark:text-ink-150"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-hairline text-xs font-semibold text-secondary"
               >
                 {DEPTH_OPTIONS.find(d => d.value === depth)?.label} <ChevronDown size={12} />
               </button>
               {depthMenuOpen && (
-                <div className="absolute right-0 bottom-9 w-40 bg-paper-0 dark:bg-ink-900 border border-ink-150 dark:border-ink-700 rounded-lg shadow-lg py-1 z-modal">
+                <div className="absolute right-0 bottom-9 w-40 bg-surface border border-hairline rounded-lg shadow-lg py-1 z-modal">
                   {DEPTH_OPTIONS.map(opt => (
                     <button
                       key={opt.value}
                       onClick={() => { setDepth(opt.value); setDepthMenuOpen(false); }}
-                      className={`w-full text-left px-3 py-1.5 text-xs font-medium hover:bg-ink-075 dark:hover:bg-ink-700 transition ${
-                        depth === opt.value ? 'text-ink-1000 dark:text-paper-0' : 'text-ink-500'
+                      className={`w-full text-left px-3 py-1.5 text-xs font-medium hover:bg-surface-subtle transition ${
+                        depth === opt.value ? 'text-primary' : 'text-secondary'
                       }`}
                     >
                       {opt.label}
@@ -458,7 +459,7 @@ export function AddContentModal() {
             <button
               onClick={handleCreate}
               disabled={submitting || (mode === 'url' ? !url.trim() : !noteHasContent && !noteTitle.trim())}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 text-sm font-bold disabled:opacity-40 hover:opacity-90 transition"
+              className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-action-primary text-action-primary-text text-sm font-bold disabled:opacity-40 hover:bg-action-primary-hover transition"
             >
               {submitting ? <Loader2 size={14} className="animate-spin" /> : <Link2 size={14} />} Create
             </button>

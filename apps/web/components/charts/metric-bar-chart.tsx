@@ -19,12 +19,13 @@ export interface MetricDatum {
 }
 
 // Status thresholds shared with the meter colouring: >=75 healthy, >=50
-// watch, below that at-risk. Colour is paired with the always-visible numeric
-// label so meaning never rests on colour alone.
+// watch, below that at-risk. Bar length + the tooltip/sr-only numeric value
+// already carry the status — every tier renders the same brand fill so
+// meaning never rests on colour alone.
 function statusColor(value: number): string {
-  if (value >= 75) return '#10B981'; // success
-  if (value >= 50) return '#F59E0B'; // warning
-  return '#EF4444'; // error
+  if (value >= 75) return 'var(--intelligence-accent)';
+  if (value >= 50) return 'var(--intelligence-accent)';
+  return 'var(--intelligence-accent)';
 }
 
 interface Props {
@@ -57,7 +58,7 @@ export const MetricBarChart: React.FC<Props> = ({ data, ariaLabel }) => {
               tick={{ fontSize: 12, fill: ct.axis }}
             />
             <Tooltip
-              cursor={{ fill: 'rgba(148,163,184,0.12)' }}
+              cursor={{ fill: 'rgba(113,113,122,0.12)' }}
               formatter={(value) => [`${Math.round(Number(value))}%`, 'Score']}
               contentStyle={{
                 borderRadius: 12,
@@ -65,7 +66,7 @@ export const MetricBarChart: React.FC<Props> = ({ data, ariaLabel }) => {
                 background: ct.tooltipBg,
                 color: ct.tooltipText,
                 fontSize: 12,
-                boxShadow: '0 4px 12px rgba(15,23,42,0.08)',
+                boxShadow: '0 4px 12px rgba(9,9,11,0.08)',
               }}
             />
             <Bar dataKey="value" radius={[4, 4, 4, 4]} barSize={14} isAnimationActive={false}>

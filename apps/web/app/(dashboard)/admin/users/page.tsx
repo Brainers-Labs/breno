@@ -143,32 +143,32 @@ export default function AdminUsersPage() {
   };
 
   const inputClass =
-    'w-full bg-white dark:bg-av-canvas border border-slate-200 dark:border-white/[0.08] focus:border-brand-emerald text-slate-800 dark:text-white px-3 py-2 rounded-xl text-xs outline-none transition';
+    'w-full bg-surface border border-hairline focus:border-brand-emerald text-primary px-3 py-2 rounded-xl text-xs outline-none transition';
 
   return (
     <DashboardLayout title="Members">
-      <div className="space-y-8 max-w-6xl mx-auto select-none font-sans text-slate-700 dark:text-av-mist">
+      <div className="space-y-8 max-w-6xl mx-auto select-none font-sans text-secondary">
         <div className="flex flex-col gap-2">
-          <h2 className="text-2xl font-bold text-slate-800 dark:text-white tracking-tight">Members</h2>
-          <p className="text-sm text-slate-500 max-w-xl">
+          <h2 className="text-2xl font-bold text-primary tracking-tight">Members</h2>
+          <p className="text-sm text-secondary max-w-xl">
             Invite people by email or a shareable link, approve join requests, and manage roles.
           </p>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* Invite panel */}
-          <div className="p-6 bg-white/90 dark:bg-av-surface/90 border border-slate-200 dark:border-white/[0.08] rounded-2xl space-y-4 backdrop-blur-md self-start">
-            <h3 className="font-bold text-slate-800 dark:text-white text-sm flex items-center gap-2">
+          <div className="p-6 bg-surface border border-hairline rounded-2xl space-y-4 backdrop-blur-md self-start">
+            <h3 className="font-bold text-primary text-sm flex items-center gap-2">
               <UserPlus size={16} className="text-brand-emerald dark:text-brand-mint" />
               Invite to workspace
             </h3>
 
-            <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 dark:bg-av-canvas rounded-xl">
+            <div className="grid grid-cols-2 gap-2 p-1 bg-surface-subtle rounded-xl">
               <button
                 type="button"
                 onClick={() => setMode('email')}
                 className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-bold transition ${
-                  mode === 'email' ? 'bg-white dark:bg-white/[0.06] text-brand-emerald dark:text-brand-mint shadow' : 'text-slate-500'
+                  mode === 'email' ? 'bg-surface text-brand-emerald dark:text-brand-mint shadow' : 'text-secondary'
                 }`}
               >
                 <Mail size={13} /> Email
@@ -177,7 +177,7 @@ export default function AdminUsersPage() {
                 type="button"
                 onClick={() => setMode('link')}
                 className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-bold transition ${
-                  mode === 'link' ? 'bg-white dark:bg-white/[0.06] text-brand-emerald dark:text-brand-mint shadow' : 'text-slate-500'
+                  mode === 'link' ? 'bg-surface text-brand-emerald dark:text-brand-mint shadow' : 'text-secondary'
                 }`}
               >
                 <Link2 size={13} /> Link
@@ -185,22 +185,22 @@ export default function AdminUsersPage() {
             </div>
 
             {message && (
-              <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-lg text-xs text-emerald-500 flex items-center gap-2">
+              <div className="p-3 bg-surface-subtle border border-hairline rounded-lg text-xs text-secondary flex items-center gap-2">
                 <CheckCircle2 size={14} />
                 <span>{message}</span>
               </div>
             )}
             {error && (
-              <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-lg text-xs text-rose-500 flex items-center gap-2">
+              <div className="p-3 bg-surface-subtle border border-hairline rounded-lg text-xs text-secondary flex items-center gap-2">
                 <X size={14} />
                 <span>{error}</span>
               </div>
             )}
             {linkUrl && (
-              <div className="flex items-center gap-2 p-2 bg-slate-100 dark:bg-av-canvas border border-slate-200 dark:border-white/[0.08] rounded-lg">
-                <span className="flex-1 truncate text-[11px] font-mono text-slate-500">{linkUrl}</span>
-                <button onClick={copyLink} className="p-1.5 rounded-md hover:bg-slate-200 dark:hover:bg-white/[0.08] text-slate-500">
-                  {copied ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}
+              <div className="flex items-center gap-2 p-2 bg-surface-subtle border border-hairline rounded-lg">
+                <span className="flex-1 truncate text-[11px] font-mono text-secondary">{linkUrl}</span>
+                <button onClick={copyLink} className="p-1.5 rounded-md hover:bg-surface-elevated text-secondary">
+                  {copied ? <Check size={13} className="text-secondary" /> : <Copy size={13} />}
                 </button>
               </div>
             )}
@@ -208,7 +208,7 @@ export default function AdminUsersPage() {
             <form onSubmit={handleInvite} className="space-y-4">
               {mode === 'email' && (
                 <div className="space-y-1.5">
-                  <label className="text-[10px] uppercase font-bold tracking-wider text-slate-500 block">Email Address</label>
+                  <label className="text-[10px] uppercase font-bold tracking-wider text-secondary block">Email Address</label>
                   <input
                     type="email"
                     value={email}
@@ -217,12 +217,12 @@ export default function AdminUsersPage() {
                     className={inputClass}
                     required
                   />
-                  <p className="text-[10px] text-slate-400">They must sign in with this email to accept.</p>
+                  <p className="text-[10px] text-secondary">They must sign in with this email to accept.</p>
                 </div>
               )}
 
               <div className="space-y-1.5">
-                <label className="text-[10px] uppercase font-bold tracking-wider text-slate-500 block">Role</label>
+                <label className="text-[10px] uppercase font-bold tracking-wider text-secondary block">Role</label>
                 <select value={role} onChange={(e) => setRole(e.target.value)} className={inputClass}>
                   {ROLES.map((r) => (
                     <option key={r.value} value={r.value}>
@@ -235,7 +235,7 @@ export default function AdminUsersPage() {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full py-2.5 bg-brand-emerald hover:bg-brand-emerald-hover text-white font-bold text-xs uppercase tracking-wider rounded-xl transition shadow-lg disabled:opacity-50"
+                className="w-full py-2.5 bg-brand-emerald hover:bg-brand-emerald-hover text-action-primary-text font-bold text-xs uppercase tracking-wider rounded-xl transition shadow-lg disabled:opacity-50"
               >
                 {loading ? 'Working…' : mode === 'email' ? 'Send Invitation' : 'Create Invite Link'}
               </button>
@@ -246,43 +246,43 @@ export default function AdminUsersPage() {
           <div className="lg:col-span-2 space-y-6">
             {/* Pending invitations & requests */}
             {invites.length > 0 && (
-              <div className="p-6 bg-white/90 dark:bg-av-surface/90 border border-slate-200 dark:border-white/[0.08] rounded-2xl space-y-3 backdrop-blur-md">
-                <h3 className="font-bold text-slate-800 dark:text-white text-sm flex items-center gap-2">
-                  <Clock size={16} className="text-amber-400" />
+              <div className="p-6 bg-surface border border-hairline rounded-2xl space-y-3 backdrop-blur-md">
+                <h3 className="font-bold text-primary text-sm flex items-center gap-2">
+                  <Clock size={16} className="text-secondary" />
                   Pending Invitations &amp; Requests
                 </h3>
                 <div className="space-y-2">
                   {invites.map((inv) => (
                     <div
                       key={inv.id}
-                      className="flex items-center gap-3 p-3 border border-slate-200 dark:border-white/[0.08] rounded-xl text-xs"
+                      className="flex items-center gap-3 p-3 border border-hairline rounded-xl text-xs"
                     >
-                      <span className={`p-1.5 rounded-lg ${inv.invite_type === 'email' ? 'bg-brand-soft-mint/30 text-brand-emerald dark:text-brand-mint' : 'bg-sky-500/10 text-sky-400'}`}>
+                      <span className={`p-1.5 rounded-lg ${inv.invite_type === 'email' ? 'bg-brand-soft-mint/30 text-brand-emerald dark:text-brand-mint' : 'bg-surface-subtle text-secondary'}`}>
                         {inv.invite_type === 'email' ? <Mail size={13} /> : <Link2 size={13} />}
                       </span>
                       <div className="flex-1 min-w-0">
-                        <div className="font-bold text-slate-700 dark:text-white truncate">
+                        <div className="font-bold text-primary truncate">
                           {inv.invite_type === 'email'
                             ? inv.email
                             : inv.status === 'requested'
                             ? `${inv.requester_email} wants to join`
                             : 'Invite link (awaiting a request)'}
                         </div>
-                        <div className="text-[10px] text-slate-400 uppercase tracking-wide">
+                        <div className="text-[10px] text-secondary uppercase tracking-wide">
                           {inv.role} · {inv.status}
                         </div>
                       </div>
                       {inv.invite_type === 'link' && inv.status === 'requested' && (
                         <button
                           onClick={() => approve(inv.id)}
-                          className="px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-500 font-bold hover:bg-emerald-500/20 transition"
+                          className="px-2.5 py-1 rounded-lg bg-brand-soft-mint/30 border border-brand-emerald/30 text-brand-emerald dark:text-brand-mint font-bold hover:bg-brand-soft-mint/50 transition"
                         >
                           Approve
                         </button>
                       )}
                       <button
                         onClick={() => revoke(inv.id)}
-                        className="p-1.5 rounded-lg border border-slate-200 dark:border-white/[0.08] hover:border-red-500/40 dark:hover:border-red-500/40 hover:text-red-500 dark:hover:text-red-400 text-slate-400 transition"
+                        className="p-1.5 rounded-lg border border-hairline hover:border-hairline-strong hover:text-primary text-secondary transition"
                         title="Revoke"
                       >
                         <X size={13} />
@@ -294,15 +294,15 @@ export default function AdminUsersPage() {
             )}
 
             {/* Members list */}
-            <div className="p-6 bg-white/90 dark:bg-av-surface/90 border border-slate-200 dark:border-white/[0.08] rounded-2xl space-y-4 backdrop-blur-md">
-              <h3 className="font-bold text-slate-800 dark:text-white text-sm flex items-center gap-2">
+            <div className="p-6 bg-surface border border-hairline rounded-2xl space-y-4 backdrop-blur-md">
+              <h3 className="font-bold text-primary text-sm flex items-center gap-2">
                 <UserCheck size={16} className="text-brand-emerald dark:text-brand-mint" />
                 Active Organization Members
               </h3>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead>
-                    <tr className="border-b border-slate-200 dark:border-white/[0.08] text-[10px] uppercase font-bold tracking-wider text-slate-500">
+                    <tr className="border-b border-hairline text-[10px] uppercase font-bold tracking-wider text-secondary">
                       <th className="pb-3">Name / Email</th>
                       <th className="pb-3">Role</th>
                       <th className="pb-3 text-center">Logins</th>
@@ -311,10 +311,10 @@ export default function AdminUsersPage() {
                   </thead>
                   <tbody>
                     {users.map((u) => (
-                      <tr key={u.id} className="border-b border-slate-200 dark:border-white/[0.06] hover:bg-slate-100 dark:hover:bg-white/[0.03] transition">
+                      <tr key={u.id} className="border-b border-hairline hover:bg-surface-subtle transition">
                         <td className="py-3.5 pr-4">
-                          <div className="font-bold text-slate-800 dark:text-white">{u.name}</div>
-                          <div className="text-[10px] text-slate-500 flex items-center gap-1 mt-0.5">
+                          <div className="font-bold text-primary">{u.name}</div>
+                          <div className="text-[10px] text-secondary flex items-center gap-1 mt-0.5">
                             <Mail size={10} />
                             {u.email}
                           </div>
@@ -330,7 +330,7 @@ export default function AdminUsersPage() {
                               aria-label={`Role for ${u.name}`}
                               value={u.role}
                               onChange={(e) => handleRoleChange(u.id, e.target.value)}
-                              className="bg-transparent border border-slate-200 dark:border-white/[0.08] rounded-lg px-2 py-1 text-[11px] font-semibold capitalize"
+                              className="bg-transparent border border-hairline rounded-lg px-2 py-1 text-[11px] font-semibold capitalize"
                             >
                               {ROLES.map((r) => (
                                 <option key={r.value} value={r.value}>
@@ -340,12 +340,12 @@ export default function AdminUsersPage() {
                             </select>
                           )}
                         </td>
-                        <td className="py-3.5 text-center font-mono text-slate-500 dark:text-av-faint">{u.login_count}</td>
+                        <td className="py-3.5 text-center font-mono text-secondary">{u.login_count}</td>
                         <td className="py-3.5 text-right">
                           {u.role !== 'owner' && (
                           <button
                             onClick={() => handleDelete(u.id)}
-                            className="p-1.5 rounded-lg border border-slate-200 dark:border-white/[0.08] hover:border-red-500/40 dark:hover:border-red-500/40 hover:bg-red-500/5 dark:hover:bg-red-500/10 text-slate-500 hover:text-red-500 dark:hover:text-red-400 transition"
+                            className="p-1.5 rounded-lg border border-hairline hover:border-hairline-strong hover:bg-surface-subtle text-secondary hover:text-primary transition"
                             title="Remove member"
                           >
                             <Trash2 size={12} />

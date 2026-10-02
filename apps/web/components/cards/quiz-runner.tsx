@@ -62,10 +62,10 @@ export function QuizRunner({ questions, onDone, onAnswer, coach }: {
 
   if (finished) {
     return (
-      <div className="rounded-xl border border-ink-150 dark:border-ink-700 bg-paper-0 dark:bg-ink-900 py-16 flex flex-col items-center gap-3 text-center">
-        <p className="text-2xl font-bold text-ink-1000 dark:text-paper-0">{score} / {questions.length}</p>
-        <p className="text-sm text-ink-500">Quiz complete.</p>
-        <button onClick={onDone} className="mt-2 px-4 py-2 rounded-lg bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 text-sm font-semibold">
+      <div className="rounded-xl border border-hairline bg-surface py-16 flex flex-col items-center gap-3 text-center">
+        <p className="text-2xl font-bold text-primary">{score} / {questions.length}</p>
+        <p className="text-sm text-secondary">Quiz complete.</p>
+        <button onClick={onDone} className="mt-2 px-4 py-2 rounded-lg bg-action-primary text-action-primary-text text-sm font-semibold">
           Done
         </button>
       </div>
@@ -73,9 +73,9 @@ export function QuizRunner({ questions, onDone, onAnswer, coach }: {
   }
 
   return (
-    <div className="rounded-xl border border-ink-150 dark:border-ink-700 bg-paper-0 dark:bg-ink-900 p-6 space-y-5">
-      <p className="text-xs font-semibold text-ink-500">Question {index + 1} of {questions.length}</p>
-      <p className="text-base font-semibold text-ink-1000 dark:text-paper-0">{q.question}</p>
+    <div className="rounded-xl border border-hairline bg-surface p-6 space-y-5">
+      <p className="text-xs font-semibold text-secondary">Question {index + 1} of {questions.length}</p>
+      <p className="text-base font-semibold text-primary">{q.question}</p>
       <div className="space-y-2">
         {q.options.map((opt, i) => {
           const isCorrect = revealed && i === q.correct_index;
@@ -87,31 +87,31 @@ export function QuizRunner({ questions, onDone, onAnswer, coach }: {
               disabled={revealed}
               className={`w-full flex items-center justify-between gap-2 text-left px-4 py-2.5 rounded-lg border text-sm transition ${
                 isCorrect
-                  ? 'border-success bg-success/10 text-ink-1000 dark:text-paper-0 font-semibold'
+                  ? 'border-hairline-strong bg-surface-subtle text-primary font-semibold'
                   : isWrongPick
-                  ? 'border-error bg-error/10 text-ink-1000 dark:text-paper-0 font-semibold'
+                  ? 'border-hairline-strong bg-surface-subtle text-primary font-semibold'
                   : picked === i
-                  ? 'border-ink-1000 dark:border-paper-0 bg-ink-075 dark:bg-ink-700 text-ink-1000 dark:text-paper-0 font-semibold'
-                  : 'border-ink-150 dark:border-ink-700 text-ink-700 dark:text-ink-150 hover:border-ink-500'
+                  ? 'border-action-primary bg-surface-subtle text-primary font-semibold'
+                  : 'border-hairline text-secondary hover:border-hairline-strong'
               }`}
             >
               {opt}
-              {isCorrect && <Check size={15} className="text-success shrink-0" />}
-              {isWrongPick && <X size={15} className="text-error shrink-0" />}
+              {isCorrect && <Check size={15} className="text-primary shrink-0" />}
+              {isWrongPick && <X size={15} className="text-primary shrink-0" />}
             </button>
           );
         })}
       </div>
 
       {revealed && (
-        <div className="rounded-lg border border-ink-075 dark:border-ink-700 bg-ink-075/50 dark:bg-ink-700/30 p-3.5 flex gap-2.5">
-          <Sparkles size={14} className="text-violet shrink-0 mt-0.5" />
+        <div className="rounded-lg border border-hairline bg-surface-subtle p-3.5 flex gap-2.5">
+          <Sparkles size={14} className="text-brand-lavender shrink-0 mt-0.5" />
           {feedbackLoading ? (
-            <span className="flex items-center gap-2 text-xs text-ink-500">
+            <span className="flex items-center gap-2 text-xs text-secondary">
               <Loader2 size={12} className="animate-spin" /> Thinking…
             </span>
           ) : (
-            <p className="text-xs leading-relaxed text-ink-700 dark:text-ink-150">
+            <p className="text-xs leading-relaxed text-secondary">
               {feedback || (picked === q.correct_index ? 'Correct!' : 'Not quite — check the highlighted answer above.')}
             </p>
           )}
@@ -123,14 +123,14 @@ export function QuizRunner({ questions, onDone, onAnswer, coach }: {
           <button
             onClick={submit}
             disabled={picked === null}
-            className="px-4 py-2 rounded-lg bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 text-sm font-bold disabled:opacity-40 transition"
+            className="px-4 py-2 rounded-lg bg-action-primary text-action-primary-text text-sm font-bold disabled:opacity-40 transition"
           >
             Submit
           </button>
         ) : (
           <button
             onClick={next}
-            className="px-4 py-2 rounded-lg bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 text-sm font-bold transition"
+            className="px-4 py-2 rounded-lg bg-action-primary text-action-primary-text text-sm font-bold transition"
           >
             {index + 1 < questions.length ? 'Next' : 'Finish'}
           </button>

@@ -10,70 +10,82 @@ Breno is a neutral organizational and personal intelligence layer. It preserves 
 ## 2. Core Color System & Tokens
 
 ### Palette Distribution Rule (70 / 20 / 10)
-* **70% Neutral:** Ivory (`#F7F8F4`) in light mode; Deep (`#071412`) and Graphite (`#161B19`) in dark mode.
-* **20% Structural Green:** Forest (`#0D2924`) for cards, secondary containers, and structural surfaces.
-* **10% Accent:** Emerald (`#176B5B`) for active states/primary buttons; Mint (`#8FD8BF`) for intelligence indicators.
+* **70% Neutral:** Warm Cream (`#FFFDF7`) and Surface White (`#FFFFFF`) in light mode; Obsidian (`#09090B`) and Deep Zinc (`#18181B`) in dark mode.
+* **20% Structural & Atmosphere:** Grounding Zinc (`#18181B` / `#27272A`) for containers, cards, and structural surfaces; Dual-cycle Living Aurora in Amber (`#F59E0B`) and Lavender (`#C4B5FD`) for contextual ambience.
+* **10% Accent:** High-energy Sunset Flame (`#EA580C` / `#F97316`) for active states and primary conversion actions; Amber Spark (`#D97706` / `#F59E0B`) for intelligence status.
 
 ### Raw Hex Tokens
-* `brand-deep`: `#071412` (Almost-black green; canvas base for dark mode, footers, splash screens)
-* `brand-forest`: `#0D2924` (Deep green; dark-mode card surfaces, panels, elevated navigation)
-* `brand-emerald`: `#176B5B` (Primary brand green; primary actions, active states, key focus rings)
-* `brand-mint`: `#8FD8BF` (Intelligence indicator; waveform states, subtle gradients, live AI badges)
-* `brand-soft-mint`: `#CDEDE0` (Tint accent; notification badges, light-mode active fills)
-* `brand-ivory`: `#F7F8F4` (Primary light canvas; editorial background replacing raw white)
+* `brand-deep`: `#09090B` (Obsidian canvas base for dark mode, footers, deep backgrounds)
+* `brand-forest`: `#18181B` (Deep Zinc; structural cards, pills, high-contrast anchors)
+* `brand-emerald`: `#EA580C` (Sunset Flame; primary actions, active states, key focus rings)
+* `brand-emerald-hover`: `#C2410C` (Deep sunset hover state)
+* `brand-mint`: `#F59E0B` (Amber intelligence indicator; spark states, glowing waveform indicators)
+* `brand-soft-mint`: `#FEF3C7` (Warm amber tint accent; notification badges, light-mode active fills)
+* `brand-lavender`: `#C4B5FD` (Soft lavender aura; counter-phase intelligence depth)
+* `brand-lavender-soft`: `#DDD6FE` (Gentle violet highlight)
+* `brand-ivory`: `#FFFDF7` (Warm cream primary canvas; editorial background replacing sterile gray)
 * `brand-white`: `#FFFFFF` (Surface card background in light mode; high-contrast typography in dark mode)
-* `brand-graphite`: `#161B19` (Primary typography in light mode; secondary dark surface)
-* `brand-stone`: `#7C8581` (Muted/tertiary typography, disabled states)
-* `brand-mist`: `#E5EBE7` (Borders, subtle dividers in light mode)
+* `brand-graphite`: `#18181B` (Primary typography in light mode; secondary dark surface)
+* `brand-stone`: `#71717A` (Muted/tertiary typography, disabled states)
+* `brand-mist`: `#E4E4E7` (Borders, subtle dividers in light mode)
 
 ### CSS Variables
 ```css
 :root {
-  /* Light Theme (Default Canvas) */
-  --bg-canvas: #F7F8F4;
+  /* Light Theme (Default Warm Cream Canvas) */
+  --bg-canvas: #FFFDF7;
   --bg-surface: #FFFFFF;
-  --bg-surface-subtle: #E8EFEB;
-  --border-default: #E5EBE7;
-  --border-hover: #D8E2DD;
+  --bg-surface-subtle: #F4F4F5;
+  --border-default: #E4E4E7;
+  --border-hover: #D4D4D8;
 
-  --text-primary: #161B19;
-  --text-secondary: #7C8581;
+  --text-primary: #18181B;
+  --text-secondary: #71717A;
   --text-inverted: #FFFFFF;
 
-  --action-primary: #176B5B;
-  --action-primary-hover: #21816E;
+  --action-primary: #EA580C;
+  --action-primary-hover: #C2410C;
   --action-primary-text: #FFFFFF;
 
-  --intelligence-accent: #8FD8BF;
-  --intelligence-soft: #CDEDE0;
+  --intelligence-accent: #F59E0B;
+  --intelligence-soft: #C4B5FD;
 
   /* Gradients */
-  --gradient-intelligence: linear-gradient(135deg, #0D2924 0%, #176B5B 55%, #8FD8BF 100%);
-  --gradient-ambient-light: linear-gradient(180deg, #F7F8F4 0%, #CDEDE0 50%, #FFFFFF 100%);
+  --gradient-intelligence: linear-gradient(135deg, #F97316 0%, #EA580C 50%, #C2410C 100%);
+  --gradient-ambient-light: linear-gradient(180deg, #FFFDF7 0%, #FFFFFF 100%);
+  --gradient-aurora-amber: radial-gradient(circle, rgba(245, 158, 11, 0.6) 0%, rgba(251, 191, 36, 0.35) 45%, transparent 70%);
+  --gradient-aurora-purple: radial-gradient(circle, rgba(196, 181, 253, 0.65) 0%, rgba(221, 214, 254, 0.45) 50%, transparent 75%);
 }
 
 [data-theme="dark"] {
   /* Dark Theme */
-  --bg-canvas: #071412;
-  --bg-surface: #0D2924;
-  --bg-surface-elevated: #112F29;
-  --border-default: rgba(205, 237, 224, 0.10);
-  --border-hover: rgba(143, 216, 191, 0.25);
+  --bg-canvas: #09090B;
+  --bg-surface: #18181B;
+  --bg-surface-elevated: #27272A;
+  --border-default: rgba(255, 255, 255, 0.10);
+  --border-hover: rgba(255, 255, 255, 0.18);
 
-  --text-primary: #F7F8F4;
-  --text-secondary: #9BA8A3;
-  --text-muted: #7C8581;
+  --text-primary: #FAFAFA;
+  --text-secondary: #A1A1AA;
+  --text-muted: #71717A;
 
-  --action-primary: #176B5B;
-  --action-primary-hover: #21816E;
+  --action-primary: #F97316;
+  --action-primary-hover: #EA580C;
   --action-primary-text: #FFFFFF;
 
-  --intelligence-accent: #8FD8BF;
-  --intelligence-soft: rgba(205, 237, 224, 0.08);
+  --intelligence-accent: #FBBF24;
+  --intelligence-soft: rgba(196, 181, 253, 0.15);
 
   /* Gradients */
-  --gradient-ambient-dark: radial-gradient(circle at 75% 25%, rgba(23, 107, 91, 0.28), transparent 35%),
-                          radial-gradient(circle at 90% 80%, rgba(143, 216, 191, 0.10), transparent 30%),
-                          #071412;
+  --gradient-ambient-dark: radial-gradient(circle at 75% 25%, rgba(234, 88, 12, 0.22), transparent 40%),
+                          radial-gradient(circle at 90% 80%, rgba(196, 181, 253, 0.14), transparent 35%),
+                          #09090B;
 }
 ```
+
+---
+
+## 3. Motion & Atmosphere Specifications
+* **Dual-Aurora Oscillation:** Two counter-phase blurred ambient radials (Amber at 8–9s ease-in-out, Lavender at 8–9s with inverse scale and opacity).
+* **Marquee Carousel Edge Dissolve:** CSS horizontal mask `linear-gradient(to right, transparent, black 16%, black 84%, transparent)`.
+* **Action Shadows:** Primary buttons utilize tinted drop shadows matching the action hue (`box-shadow: 0 10px 25px -5px rgba(234, 88, 12, 0.25)`).

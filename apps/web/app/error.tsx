@@ -17,15 +17,15 @@ export default function ErrorBoundary({
   }, [error]);
 
   return (
-    <div className="h-screen w-screen flex flex-col items-center justify-center bg-background p-6 text-center select-none">
-      <div className="h-16 w-16 rounded-full bg-error-light border border-error/20 flex items-center justify-center text-error mb-6 shadow-sm animate-pulse">
+    <div className="h-screen w-screen flex flex-col items-center justify-center bg-canvas p-6 text-center select-none">
+      <div className="h-16 w-16 rounded-full bg-surface-subtle border border-hairline flex items-center justify-center text-secondary mb-6 shadow-sm animate-pulse">
         <AlertTriangle size={28} />
       </div>
-      
-      <h2 className="text-xl font-extrabold tracking-tight text-slate-900 mb-2">
+
+      <h2 className="text-xl font-extrabold tracking-tight text-primary mb-2">
         An Unexpected UI Error Occurred
       </h2>
-      <p className="text-sm text-slate-500 max-w-md leading-relaxed mb-8">
+      <p className="text-sm text-secondary max-w-md leading-relaxed mb-8">
         The layout engine failed to render this component frame safely. If the error persists, please check your network connection logs.
       </p>
 

@@ -7,10 +7,12 @@ import { HeartPulse } from 'lucide-react';
 import { MetricBarChart, MetricDatum } from '@/components/charts/metric-bar-chart';
 import { GraphHealth } from '@/hooks/use-dashboard-data';
 
+// Dash length already encodes the score; every tier draws in the single
+// brand "intelligence" accent so meaning never rests on colour alone.
 function ringColor(score: number): string {
-  if (score >= 75) return '#10B981';
-  if (score >= 50) return '#F59E0B';
-  return '#EF4444';
+  if (score >= 75) return 'var(--intelligence-accent)';
+  if (score >= 50) return 'var(--intelligence-accent)';
+  return 'var(--intelligence-accent)';
 }
 
 // ScoreRing draws the overall 0..100 health score as an SVG gauge.
@@ -28,7 +30,7 @@ const ScoreRing: React.FC<{ score: number }> = ({ score }) => {
         r={radius}
         fill="none"
         strokeWidth="8"
-        className="stroke-slate-200 dark:stroke-slate-800"
+        className="stroke-hairline"
       />
       <circle
         cx="46"
@@ -45,7 +47,7 @@ const ScoreRing: React.FC<{ score: number }> = ({ score }) => {
         x="46"
         y="44"
         textAnchor="middle"
-        className="fill-slate-900 dark:fill-slate-100"
+        className="fill-primary"
         fontSize="22"
         fontWeight="800"
       >
@@ -55,7 +57,7 @@ const ScoreRing: React.FC<{ score: number }> = ({ score }) => {
         x="46"
         y="60"
         textAnchor="middle"
-        className="fill-slate-400 dark:fill-slate-500"
+        className="fill-secondary"
         fontSize="10"
         fontWeight="600"
       >
@@ -96,14 +98,14 @@ export const GraphHealthPanel: React.FC<Props> = ({ health, loading }) => {
         {loading ? (
           <div className="space-y-3">
             {Array.from({ length: 5 }).map((_, i) => (
-              <div key={i} className="h-6 bg-slate-100 dark:bg-white/[0.06] rounded animate-pulse" />
+              <div key={i} className="h-6 bg-surface-subtle rounded animate-pulse" />
             ))}
           </div>
         ) : hasData ? (
           <div className="flex flex-col sm:flex-row sm:items-center gap-6">
             <div className="flex flex-col items-center gap-1 flex-shrink-0 self-center">
               <ScoreRing score={health!.overallScore} />
-              <span className="text-[11px] text-slate-400 dark:text-av-faint font-medium">Overall</span>
+              <span className="text-[11px] text-secondary font-medium">Overall</span>
             </div>
             {/* w-full keeps the chart's width when the row stacks; min-w-0 stops
                 the flex child from overflowing and starving ResponsiveContainer. */}
@@ -115,7 +117,7 @@ export const GraphHealthPanel: React.FC<Props> = ({ health, loading }) => {
           <EmptyState
             title="Not enough data yet"
             description="Ingest documents to populate knowledge density, coverage, freshness, and compliance signals."
-            icon={<HeartPulse size={32} className="text-slate-300" />}
+            icon={<HeartPulse size={32} className="text-secondary" />}
           />
         )}
       </CardContent>

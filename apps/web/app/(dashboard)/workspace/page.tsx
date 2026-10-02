@@ -5,7 +5,9 @@ import Link from 'next/link';
 import {
   Activity,
   BarChart3,
+  Coins,
   Cpu,
+  FolderKanban,
   Key,
   Landmark,
   Plug,
@@ -35,6 +37,7 @@ interface WorkspaceSummary {
 const SECTIONS = [
   { href: '/admin/users', label: 'Members', desc: 'Invite people and set their roles', icon: Users },
   { href: '/admin/integrations', label: 'Integrations', desc: 'Connect the tools this workspace works in', icon: Plug },
+  { href: '/spaces', label: 'Spaces', desc: 'Department or project partitions with their own membership', icon: FolderKanban },
   { href: '/admin/connectors', label: 'Sync sources', desc: 'Sources Breno reads and indexes on a schedule', icon: RefreshCw },
   { href: '/admin/providers', label: 'AI providers', desc: 'Choose and configure the models Breno uses', icon: Cpu },
   { href: '/ai-access', label: 'AI access', desc: 'Let Claude, Cursor and other clients use this workspace over MCP', icon: Key },
@@ -42,6 +45,7 @@ const SECTIONS = [
   { href: '/trust', label: 'Trust', desc: 'Provenance, conflicts and answer quality', icon: ShieldCheck },
   { href: '/admin/audit', label: 'Audit', desc: 'Who did what, and when', icon: ScrollText },
   { href: '/admin/usage', label: 'Usage', desc: 'Activity and consumption', icon: BarChart3 },
+  { href: '/billing', label: 'Billing', desc: 'Coin balance, purchases and usage history', icon: Coins },
   { href: '/admin/events', label: 'Events', desc: 'Event stream, triggers and dead letters', icon: Activity },
   { href: '/admin/plugins', label: 'Plugins', desc: 'Sandboxed extensions', icon: Puzzle },
   { href: '/admin/settings', label: 'Settings', desc: 'Workspace name, security and data', icon: Settings },
@@ -80,8 +84,8 @@ export default function WorkspacePage() {
     return (
       <DashboardLayout title="Workspace">
         <div className="max-w-xl mx-auto py-16 text-center">
-          <h2 className="text-lg font-semibold text-ink-1000 dark:text-paper-0">Only owners and admins manage this workspace</h2>
-          <p className="mt-2 text-sm text-ink-500">Ask the workspace owner if you need something changed.</p>
+          <h2 className="text-lg font-semibold text-primary">Only owners and admins manage this workspace</h2>
+          <p className="mt-2 text-sm text-secondary">Ask the workspace owner if you need something changed.</p>
         </div>
       </DashboardLayout>
     );
@@ -94,10 +98,10 @@ export default function WorkspacePage() {
       <div className="max-w-5xl mx-auto space-y-8">
         <header className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h2 className="text-2xl font-bold tracking-tight text-ink-1000 dark:text-paper-0">
+            <h2 className="text-2xl font-bold tracking-tight text-primary">
               {active?.name ?? 'Workspace'}
             </h2>
-            <p className="mt-1 text-sm text-ink-500">
+            <p className="mt-1 text-sm text-secondary">
               {PLAN_LABEL[active?.plan ?? ''] ?? 'Solo'} plan · {people <= 1 ? 'Just you' : `${people} people`} · you&apos;re{' '}
               {user?.role === 'owner' ? 'the owner' : 'an admin'}
             </p>
@@ -105,7 +109,7 @@ export default function WorkspacePage() {
           {people <= 1 && (
             <Link
               href="/admin/users"
-              className="inline-flex items-center gap-2 h-9 px-3.5 rounded-full bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 text-sm font-semibold hover:opacity-90 transition"
+              className="inline-flex items-center gap-2 h-9 px-3.5 rounded-full bg-action-primary hover:bg-action-primary-hover text-action-primary-text text-sm font-semibold transition"
             >
               <Users size={15} /> Invite people
             </Link>
@@ -117,14 +121,14 @@ export default function WorkspacePage() {
             <Link
               key={href}
               href={href}
-              className="group flex items-start gap-3 rounded-2xl border border-ink-150 dark:border-ink-700 bg-paper-0 dark:bg-ink-900 p-4 hover:border-ink-300 dark:hover:border-ink-500 transition"
+              className="group flex items-start gap-3 rounded-2xl border border-hairline bg-surface p-4 hover:border-hairline-strong transition"
             >
-              <span className="h-9 w-9 shrink-0 rounded-lg bg-ink-075 dark:bg-ink-700 text-ink-700 dark:text-ink-150 flex items-center justify-center">
+              <span className="h-9 w-9 shrink-0 rounded-lg bg-surface-subtle text-secondary flex items-center justify-center">
                 <Icon size={17} />
               </span>
               <span className="min-w-0">
-                <span className="block text-sm font-semibold text-ink-1000 dark:text-paper-0">{label}</span>
-                <span className="block text-xs text-ink-500 mt-0.5">{desc}</span>
+                <span className="block text-sm font-semibold text-primary">{label}</span>
+                <span className="block text-xs text-secondary mt-0.5">{desc}</span>
               </span>
             </Link>
           ))}

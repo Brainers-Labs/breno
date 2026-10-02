@@ -1,10 +1,10 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Loader2, Plus, Upload, X } from 'lucide-react';
+import { AlertCircle, Loader2, Plus, Upload, X } from 'lucide-react';
 import { Content, Envelope, Skill, emptyContent, listFields } from './types';
 
-const input = 'w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950';
+const input = 'w-full px-3 py-2 text-sm rounded-xl border border-hairline bg-surface';
 
 // SkillEditor drafts a new skill or the next version of one. Drafts are
 // candidates: nothing uses them until an owner or admin approves.
@@ -48,32 +48,32 @@ export function SkillEditor({
   };
 
   return (
-    <form onSubmit={submit} className="p-5 bg-white dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-2xl space-y-4">
+    <form onSubmit={submit} className="p-5 bg-surface border border-hairline rounded-2xl space-y-4">
       <div className="flex items-center justify-between">
-        <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">{skill ? `Draft a new version of ${skill.name}` : 'Write a skill'}</h2>
-        <button type="button" onClick={onCancel} aria-label="Close" className="p-1 text-slate-500">
+        <h2 className="text-sm font-bold text-primary">{skill ? `Draft a new version of ${skill.name}` : 'Write a skill'}</h2>
+        <button type="button" onClick={onCancel} aria-label="Close" className="p-1 text-secondary">
           <X size={16} />
         </button>
       </div>
       {!skill && (
         <div className="space-y-1">
-          <label htmlFor="skill-name" className="block text-xs text-slate-500">Name</label>
+          <label htmlFor="skill-name" className="block text-xs text-secondary">Name</label>
           <input id="skill-name" value={name} onChange={(e) => setName(e.target.value)} required maxLength={100} placeholder="Handle refund requests" className={input} />
         </div>
       )}
       <div className="space-y-1">
-        <label htmlFor="skill-purpose" className="block text-xs text-slate-500">Purpose</label>
+        <label htmlFor="skill-purpose" className="block text-xs text-secondary">Purpose</label>
         <input id="skill-purpose" value={c.purpose} onChange={(e) => set('purpose', e.target.value)} required maxLength={1000} className={input} />
       </div>
       <div className="space-y-1">
-        <label htmlFor="skill-trigger" className="block text-xs text-slate-500">When it applies</label>
+        <label htmlFor="skill-trigger" className="block text-xs text-secondary">When it applies</label>
         <input id="skill-trigger" value={c.trigger} onChange={(e) => set('trigger', e.target.value)} maxLength={1000} placeholder="A customer asks for a refund" className={input} />
       </div>
       <fieldset className="space-y-2">
-        <legend className="text-xs text-slate-500 mb-1">Steps</legend>
+        <legend className="text-xs text-secondary mb-1">Steps</legend>
         {c.steps.map((s, i) => (
           <div key={i} className="flex gap-2 items-start">
-            <span className="text-xs text-slate-400 pt-2.5 w-4">{i + 1}.</span>
+            <span className="text-xs text-secondary pt-2.5 w-4">{i + 1}.</span>
             <input
               value={s.text}
               aria-label={`Step ${i + 1}`}
@@ -84,7 +84,7 @@ export function SkillEditor({
               value={s.tool || ''}
               aria-label={`Tool for step ${i + 1}`}
               onChange={(e) => set('steps', c.steps.map((x, j) => (j === i ? { ...x, tool: e.target.value || undefined } : x)))}
-              className="px-2 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 max-w-[12rem]"
+              className="px-2 py-2 text-xs rounded-xl border border-hairline bg-surface max-w-[12rem]"
             >
               <option value="">No tool</option>
               {tools.map((t) => (
@@ -94,21 +94,21 @@ export function SkillEditor({
               ))}
             </select>
             {c.steps.length > 1 && (
-              <button type="button" aria-label={`Remove step ${i + 1}`} onClick={() => set('steps', c.steps.filter((_, j) => j !== i))} className="pt-2 text-slate-400">
+              <button type="button" aria-label={`Remove step ${i + 1}`} onClick={() => set('steps', c.steps.filter((_, j) => j !== i))} className="pt-2 text-secondary">
                 <X size={14} />
               </button>
             )}
           </div>
         ))}
-        <button type="button" onClick={() => set('steps', [...c.steps, { text: '' }])} className="text-xs font-semibold text-brand-emerald dark:text-brand-mint flex items-center gap-1">
+        <button type="button" onClick={() => set('steps', [...c.steps, { text: '' }])} className="text-xs font-semibold text-action-primary flex items-center gap-1">
           <Plus size={12} /> Add step
         </button>
       </fieldset>
       <div className="grid gap-3 sm:grid-cols-2">
         {listFields.map(({ key, label }) => (
           <div key={key} className="space-y-1">
-            <label htmlFor={`skill-${key}`} className="block text-xs text-slate-500">
-              {label} <span className="text-slate-400">(one per line)</span>
+            <label htmlFor={`skill-${key}`} className="block text-xs text-secondary">
+              {label} <span className="text-secondary">(one per line)</span>
             </label>
             <textarea
               id={`skill-${key}`}
@@ -121,14 +121,14 @@ export function SkillEditor({
         ))}
       </div>
       <div className="space-y-1">
-        <label htmlFor="skill-output" className="block text-xs text-slate-500">Expected output</label>
+        <label htmlFor="skill-output" className="block text-xs text-secondary">Expected output</label>
         <input id="skill-output" value={c.expected_output} onChange={(e) => set('expected_output', e.target.value)} maxLength={2000} className={input} />
       </div>
       <div className="flex justify-end gap-2">
-        <button type="button" onClick={onCancel} className="px-4 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700">
+        <button type="button" onClick={onCancel} className="px-4 py-2 rounded-xl text-xs font-semibold border border-hairline">
           Cancel
         </button>
-        <button type="submit" disabled={busy} className="px-4 py-2 bg-brand-emerald hover:bg-brand-emerald-hover text-white rounded-xl text-xs font-semibold disabled:opacity-50">
+        <button type="submit" disabled={busy} className="px-4 py-2 bg-action-primary hover:bg-action-primary-hover text-action-primary-text rounded-xl text-xs font-semibold disabled:opacity-50">
           {busy ? 'Saving…' : 'Save draft'}
         </button>
       </div>
@@ -197,22 +197,22 @@ export function TeachForm({ skills, onDone, onCancel }: { skills: Skill[]; onDon
   };
 
   return (
-    <form onSubmit={submit} className="p-5 bg-white dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-2xl space-y-4">
+    <form onSubmit={submit} className="p-5 bg-surface border border-hairline rounded-2xl space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Teach Breno</h2>
-          <p className="text-xs text-slate-500">
+          <h2 className="text-sm font-bold text-primary">Teach Breno</h2>
+          <p className="text-xs text-secondary">
             Show how a task is done: describe it, record yourself explaining it, or upload a screen recording with narration. Breno drafts a skill from
             what you show; you review it before anything uses it. Recordings are deleted after processing.
           </p>
         </div>
-        <button type="button" onClick={onCancel} aria-label="Close" className="p-1 text-slate-500">
+        <button type="button" onClick={onCancel} aria-label="Close" className="p-1 text-secondary">
           <X size={16} />
         </button>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1">
-          <label htmlFor="teach-target" className="block text-xs text-slate-500">This is</label>
+          <label htmlFor="teach-target" className="block text-xs text-secondary">This is</label>
           <select id="teach-target" value={target} onChange={(e) => setTarget(e.target.value)} className={input}>
             <option value="new">A new skill</option>
             {skills.map((s) => (
@@ -224,33 +224,34 @@ export function TeachForm({ skills, onDone, onCancel }: { skills: Skill[]; onDon
         </div>
         {target === 'new' && (
           <div className="space-y-1">
-            <label htmlFor="teach-name" className="block text-xs text-slate-500">Skill name</label>
+            <label htmlFor="teach-name" className="block text-xs text-secondary">Skill name</label>
             <input id="teach-name" value={name} onChange={(e) => setName(e.target.value)} required maxLength={100} placeholder="Onboard a new supplier" className={input} />
           </div>
         )}
       </div>
       <div className="space-y-1">
-        <label htmlFor="teach-notes" className="block text-xs text-slate-500">Notes</label>
+        <label htmlFor="teach-notes" className="block text-xs text-secondary">Notes</label>
         <textarea id="teach-notes" rows={4} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={20000} placeholder="Walk through how you do it, including the exceptions and who signs off." className={input} />
       </div>
       <div className="space-y-1">
-        <label htmlFor="teach-file" className="block text-xs text-slate-500">Recording (optional): audio, or a screen recording up to 30 minutes</label>
-        <label htmlFor="teach-file" className="flex items-center gap-2 px-3 py-2 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 text-xs cursor-pointer">
+        <label htmlFor="teach-file" className="block text-xs text-secondary">Recording (optional): audio, or a screen recording up to 30 minutes</label>
+        <label htmlFor="teach-file" className="flex items-center gap-2 px-3 py-2 rounded-xl border border-dashed border-hairline text-xs cursor-pointer">
           <Upload size={14} /> {file ? `${file.name} (${Math.round(file.size / 1e6)} MB)` : 'Choose a file'}
         </label>
         <input id="teach-file" type="file" accept="audio/*,video/*" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] || null)} />
       </div>
       {session && (
-        <p role="status" className={`text-xs ${session.status === 'failed' ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500'} flex items-center gap-2`}>
+        <p role="status" className="text-xs text-secondary flex items-center gap-2">
           {session.status === 'processing' && <Loader2 size={12} className="animate-spin" />}
+          {session.status === 'failed' && <AlertCircle size={12} />}
           {session.status === 'processing' ? `Working: ${session.stage || 'starting'}…` : session.status === 'failed' ? session.error : 'Drafted.'}
         </p>
       )}
       <div className="flex justify-end gap-2">
-        <button type="button" onClick={onCancel} className="px-4 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700">
+        <button type="button" onClick={onCancel} className="px-4 py-2 rounded-xl text-xs font-semibold border border-hairline">
           Cancel
         </button>
-        <button type="submit" disabled={busy || (!notes.trim() && !file)} className="px-4 py-2 bg-brand-emerald hover:bg-brand-emerald-hover text-white rounded-xl text-xs font-semibold disabled:opacity-50">
+        <button type="submit" disabled={busy || (!notes.trim() && !file)} className="px-4 py-2 bg-action-primary hover:bg-action-primary-hover text-action-primary-text rounded-xl text-xs font-semibold disabled:opacity-50">
           {busy ? 'Drafting…' : 'Draft the skill'}
         </button>
       </div>

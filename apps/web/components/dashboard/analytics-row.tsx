@@ -14,7 +14,7 @@ const ChartSkeleton: React.FC = () => (
     {Array.from({ length: 8 }).map((_, i) => (
       <div
         key={i}
-        className="flex-1 bg-slate-100 dark:bg-white/[0.06] rounded animate-pulse"
+        className="flex-1 bg-surface-subtle rounded animate-pulse"
         style={{ height: `${30 + ((i * 37) % 60)}%` }}
       />
     ))}
@@ -26,7 +26,7 @@ const ExportButton: React.FC<{ onClick: () => void; label: string }> = ({ onClic
     onClick={onClick}
     aria-label={label}
     title={label}
-    className="flex-shrink-0 inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1.5 rounded-md text-slate-500 dark:text-av-faint border border-slate-200 dark:border-white/[0.08] hover:bg-slate-50 dark:hover:bg-white/[0.05] hover:text-slate-700 dark:hover:text-white transition-colors duration-150"
+    className="flex-shrink-0 inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1.5 rounded-md text-secondary border border-hairline hover:bg-surface-subtle hover:text-primary transition-colors duration-150"
   >
     <Download size={13} />
     CSV
@@ -80,7 +80,7 @@ export const AnalyticsRow: React.FC = () => {
               <EmptyState
                 title="Not enough history yet"
                 description="Health scores accumulate over time. Check back after the graph has been active for a while."
-                icon={<TrendingUp size={30} className="text-slate-300" />}
+                icon={<TrendingUp size={30} className="text-secondary" />}
               />
             )}
           </CardContent>
@@ -101,7 +101,7 @@ export const AnalyticsRow: React.FC = () => {
           <CardContent>
             {loading ? (
               <div className="h-[160px] flex items-center justify-center">
-                <div className="h-32 w-32 rounded-full border-8 border-slate-100 dark:border-white/[0.06] animate-pulse" />
+                <div className="h-32 w-32 rounded-full border-8 border-surface-subtle animate-pulse" />
               </div>
             ) : distribution.length > 0 ? (
               <DistributionDonut data={distribution} ariaLabel="Entity counts by type" />
@@ -109,7 +109,7 @@ export const AnalyticsRow: React.FC = () => {
               <EmptyState
                 title="No entities yet"
                 description="Ingest documents to extract entities into the knowledge graph."
-                icon={<PieIcon size={30} className="text-slate-300" />}
+                icon={<PieIcon size={30} className="text-secondary" />}
               />
             )}
           </CardContent>

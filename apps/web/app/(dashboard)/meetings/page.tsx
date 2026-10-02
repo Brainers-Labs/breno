@@ -182,22 +182,22 @@ export default function MeetingsPage() {
     loadList();
   };
 
-  const card = 'p-6 bg-white/90 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-2xl';
+  const card = 'p-6 bg-surface border border-hairline rounded-2xl';
   const input =
-    'w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:border-indigo-500 text-slate-800 dark:text-slate-200 px-3 py-2 rounded-xl text-xs outline-none transition';
+    'w-full bg-surface border border-hairline focus:border-action-primary text-primary px-3 py-2 rounded-xl text-xs outline-none transition';
 
   return (
     <DashboardLayout title="Meeting Minutes">
-      <div className="space-y-8 max-w-6xl mx-auto font-sans text-slate-700 dark:text-slate-300">
+      <div className="space-y-8 max-w-6xl mx-auto font-sans text-secondary">
         <div>
-          <h2 className="text-2xl font-bold text-slate-800 dark:text-slate-200 tracking-tight flex items-center gap-2">
+          <h2 className="text-2xl font-bold text-primary tracking-tight flex items-center gap-2">
             <ClipboardList size={22} /> Meeting Minutes
           </h2>
-          <p className="text-sm text-slate-500 max-w-2xl mt-1">
+          <p className="text-sm text-secondary max-w-2xl mt-1">
             Turn a transcript or a recording into a summary, the decisions made, and action items with owners.
           </p>
           {zoomStatus?.linked_to_this_org && (
-            <div className="mt-3 inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+            <div className="mt-3 inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-hairline bg-surface-subtle text-xs font-semibold text-primary">
               <Video size={13} /> Zoom Cloud Recordings sync automatically for this workspace
             </div>
           )}
@@ -207,32 +207,32 @@ export default function MeetingsPage() {
           {/* Create + list */}
           <div className="lg:col-span-2 space-y-6">
             <div className={`${card} space-y-4`}>
-              <div className="grid grid-cols-3 gap-2 p-1 bg-slate-100 dark:bg-slate-950 rounded-xl">
+              <div className="grid grid-cols-3 gap-2 p-1 bg-surface-subtle rounded-xl">
                 <button
                   type="button"
                   onClick={() => setMode('transcript')}
-                  className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-bold transition ${mode === 'transcript' ? 'bg-white dark:bg-slate-800 text-indigo-500 shadow' : 'text-slate-500'}`}
+                  className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-bold transition ${mode === 'transcript' ? 'bg-surface text-action-primary shadow' : 'text-secondary'}`}
                 >
                   <FileText size={13} /> Transcript
                 </button>
                 <button
                   type="button"
                   onClick={() => setMode('audio')}
-                  className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-bold transition ${mode === 'audio' ? 'bg-white dark:bg-slate-800 text-indigo-500 shadow' : 'text-slate-500'}`}
+                  className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-bold transition ${mode === 'audio' ? 'bg-surface text-action-primary shadow' : 'text-secondary'}`}
                 >
                   <Mic size={13} /> Audio
                 </button>
                 <button
                   type="button"
                   onClick={() => setMode('record')}
-                  className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-bold transition ${mode === 'record' ? 'bg-white dark:bg-slate-800 text-indigo-500 shadow' : 'text-slate-500'}`}
+                  className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-bold transition ${mode === 'record' ? 'bg-surface text-action-primary shadow' : 'text-secondary'}`}
                 >
                   <Radio size={13} /> Record
                 </button>
               </div>
 
               {err && (
-                <div className="p-2.5 rounded-lg border border-rose-500/30 bg-rose-500/10 text-xs text-rose-500 flex items-center gap-2">
+                <div className="p-2.5 rounded-lg border border-hairline bg-surface-subtle text-xs text-secondary flex items-center gap-2">
                   <AlertCircle size={13} /> <span>{err}</span>
                 </div>
               )}
@@ -253,9 +253,9 @@ export default function MeetingsPage() {
                       type="file"
                       accept="audio/*"
                       onChange={(e) => setFile(e.target.files?.[0] || null)}
-                      className="text-xs text-slate-500"
+                      className="text-xs text-secondary"
                     />
-                    <p className="text-[10px] text-slate-400 mt-1">Audio is transcribed, then summarized. Requires transcription to be configured.</p>
+                    <p className="text-[10px] text-secondary mt-1">Audio is transcribed, then summarized. Requires transcription to be configured.</p>
                   </div>
                 ) : (
                   <div className="flex flex-col items-center gap-3 py-4">
@@ -263,7 +263,7 @@ export default function MeetingsPage() {
                       <button
                         type="button"
                         onClick={stopRecording}
-                        className="flex items-center gap-2 px-5 py-3 rounded-full bg-rose-500 text-white font-bold text-sm animate-pulse"
+                        className="flex items-center gap-2 px-5 py-3 rounded-full bg-action-primary text-action-primary-text font-bold text-sm animate-pulse"
                       >
                         <Square size={14} /> Stop &middot; {formatSeconds(recordSeconds)}
                       </button>
@@ -271,7 +271,7 @@ export default function MeetingsPage() {
                       <button
                         type="button"
                         onClick={startRecording}
-                        className="flex items-center gap-2 px-5 py-3 rounded-full border-2 border-indigo-500 text-indigo-500 font-bold text-sm hover:bg-indigo-500/10 transition"
+                        className="flex items-center gap-2 px-5 py-3 rounded-full border-2 border-action-primary text-action-primary font-bold text-sm hover:bg-action-primary/10 transition"
                       >
                         <Mic size={14} /> {recordedBlob ? 'Record again' : 'Start recording'}
                       </button>
@@ -279,7 +279,7 @@ export default function MeetingsPage() {
                     {recordedBlob && !recording && (
                       <audio controls src={URL.createObjectURL(recordedBlob)} className="w-full h-9" />
                     )}
-                    <p className="text-[10px] text-slate-400 text-center">
+                    <p className="text-[10px] text-secondary text-center">
                       Records straight from this device&rsquo;s microphone — for a physical, in-room meeting. Requires transcription to be configured.
                     </p>
                   </div>
@@ -287,7 +287,7 @@ export default function MeetingsPage() {
                 <button
                   type="submit"
                   disabled={busy || recording}
-                  className="w-full py-2.5 bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 font-bold text-xs uppercase tracking-wider rounded-xl transition disabled:opacity-50 flex items-center justify-center gap-2"
+                  className="w-full py-2.5 bg-brand-forest text-inverted font-bold text-xs uppercase tracking-wider rounded-xl transition disabled:opacity-50 flex items-center justify-center gap-2"
                 >
                   {busy ? <Loader2 size={14} className="animate-spin" /> : <ClipboardList size={14} />}
                   {busy ? 'Generating minutes…' : 'Generate minutes'}
@@ -296,18 +296,18 @@ export default function MeetingsPage() {
             </div>
 
             <div className={`${card} space-y-2`}>
-              <div className="text-sm font-bold text-slate-800 dark:text-slate-200">Recent meetings</div>
+              <div className="text-sm font-bold text-primary">Recent meetings</div>
               {meetings.length === 0 ? (
-                <p className="text-xs text-slate-400">No meetings yet.</p>
+                <p className="text-xs text-secondary">No meetings yet.</p>
               ) : (
                 meetings.map((m) => (
                   <button
                     key={m.id}
                     onClick={() => openMeeting(m.id)}
-                    className={`w-full text-left p-3 rounded-xl border transition ${selected?.id === m.id ? 'border-indigo-500/40 bg-indigo-500/5' : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/40'}`}
+                    className={`w-full text-left p-3 rounded-xl border transition ${selected?.id === m.id ? 'border-action-primary/40 bg-action-primary/5' : 'border-hairline hover:bg-surface-subtle'}`}
                   >
-                    <div className="font-bold text-xs text-slate-700 dark:text-slate-200 truncate">{m.title}</div>
-                    <div className="text-[10px] text-slate-400 mt-0.5">
+                    <div className="font-bold text-xs text-primary truncate">{m.title}</div>
+                    <div className="text-[10px] text-secondary mt-0.5">
                       {new Date(m.created_at).toLocaleDateString()}
                       {typeof m.open_items === 'number' && m.open_items > 0 && ` · ${m.open_items} open`}
                     </div>
@@ -320,32 +320,32 @@ export default function MeetingsPage() {
           {/* Detail */}
           <div className="lg:col-span-3">
             {!selected ? (
-              <div className={`${card} text-center text-sm text-slate-400 py-16`}>
+              <div className={`${card} text-center text-sm text-secondary py-16`}>
                 Select or create a meeting to see its minutes.
               </div>
             ) : (
               <div className={`${card} space-y-6`}>
                 <div>
-                  <h3 className="text-lg font-bold text-slate-800 dark:text-slate-200">{selected.title}</h3>
-                  <p className="text-[11px] text-slate-400">{new Date(selected.created_at).toLocaleString()}</p>
+                  <h3 className="text-lg font-bold text-primary">{selected.title}</h3>
+                  <p className="text-[11px] text-secondary">{new Date(selected.created_at).toLocaleString()}</p>
                 </div>
 
                 {selected.summary && (
                   <div>
-                    <div className="text-[10px] uppercase font-bold tracking-wider text-slate-400 mb-1">Summary</div>
+                    <div className="text-[10px] uppercase font-bold tracking-wider text-secondary mb-1">Summary</div>
                     <p className="text-sm leading-relaxed">{selected.summary}</p>
                   </div>
                 )}
 
                 {selected.decisions?.length > 0 && (
                   <div>
-                    <div className="text-[10px] uppercase font-bold tracking-wider text-slate-400 mb-2 flex items-center gap-1.5">
+                    <div className="text-[10px] uppercase font-bold tracking-wider text-secondary mb-2 flex items-center gap-1.5">
                       <Gavel size={12} /> Decisions
                     </div>
                     <ul className="space-y-1.5">
                       {selected.decisions.map((d, i) => (
                         <li key={i} className="text-sm flex gap-2">
-                          <span className="text-indigo-400">•</span>
+                          <span className="text-action-primary">•</span>
                           <span>{d}</span>
                         </li>
                       ))}
@@ -355,7 +355,7 @@ export default function MeetingsPage() {
 
                 {selected.action_items && selected.action_items.length > 0 && (
                   <div>
-                    <div className="text-[10px] uppercase font-bold tracking-wider text-slate-400 mb-2 flex items-center gap-1.5">
+                    <div className="text-[10px] uppercase font-bold tracking-wider text-secondary mb-2 flex items-center gap-1.5">
                       <ListChecks size={12} /> Action items
                     </div>
                     <div className="space-y-1.5">
@@ -363,16 +363,16 @@ export default function MeetingsPage() {
                         <button
                           key={a.id}
                           onClick={() => toggleItem(a)}
-                          className="w-full flex items-start gap-2 text-left p-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/40 transition"
+                          className="w-full flex items-start gap-2 text-left p-2 rounded-lg hover:bg-surface-subtle transition"
                         >
                           {a.status === 'done' ? (
-                            <CheckCircle2 size={15} className="text-emerald-500 flex-shrink-0 mt-0.5" />
+                            <CheckCircle2 size={15} className="text-action-primary flex-shrink-0 mt-0.5" />
                           ) : (
-                            <Circle size={15} className="text-slate-300 dark:text-slate-600 flex-shrink-0 mt-0.5" />
+                            <Circle size={15} className="text-secondary flex-shrink-0 mt-0.5" />
                           )}
-                          <span className={`text-sm ${a.status === 'done' ? 'line-through text-slate-400' : ''}`}>
+                          <span className={`text-sm ${a.status === 'done' ? 'line-through text-secondary' : ''}`}>
                             {a.text}
-                            {a.owner && <span className="text-[11px] text-indigo-400 font-semibold ml-1.5">@{a.owner}</span>}
+                            {a.owner && <span className="text-[11px] text-action-primary font-semibold ml-1.5">@{a.owner}</span>}
                           </span>
                         </button>
                       ))}
@@ -382,8 +382,8 @@ export default function MeetingsPage() {
 
                 {selected.transcript && (
                   <details className="text-xs">
-                    <summary className="cursor-pointer text-slate-400 font-semibold">Transcript</summary>
-                    <pre className="mt-2 whitespace-pre-wrap font-mono text-[11px] text-slate-500 leading-relaxed max-h-72 overflow-y-auto">{selected.transcript}</pre>
+                    <summary className="cursor-pointer text-secondary font-semibold">Transcript</summary>
+                    <pre className="mt-2 whitespace-pre-wrap font-mono text-[11px] text-secondary leading-relaxed max-h-72 overflow-y-auto">{selected.transcript}</pre>
                   </details>
                 )}
               </div>

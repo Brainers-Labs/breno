@@ -45,8 +45,8 @@ export function MagneticButton({
     "relative inline-flex items-center justify-center gap-2 rounded-full px-7 py-3.5 text-sm font-medium tracking-wide transition-colors duration-300 select-none";
   const styles =
     variant === "primary"
-      ? `${base} bg-accent text-white shadow-[0_0_32px_rgba(59,130,246,0.45)] hover:bg-[#4b8ef7] hover:shadow-[0_0_48px_rgba(59,130,246,0.65)]`
-      : `${base} glass text-text-secondary hover:text-white hover:border-edge-strong`;
+      ? `${base} bg-action-primary text-action-primary-text shadow-[0_0_32px_rgba(234,88,12,0.45)] hover:bg-action-primary-hover hover:shadow-[0_0_48px_rgba(234,88,12,0.65)]`
+      : `${base} glass text-secondary hover:text-primary hover:border-hairline-strong`;
 
   const inner = href ? (
     <a href={href} className={styles} data-cursor="hover" onClick={onClick}>

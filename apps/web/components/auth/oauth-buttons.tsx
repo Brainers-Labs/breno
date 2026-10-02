@@ -63,15 +63,15 @@ export function OAuthButtons() {
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-3">
-        <div className="flex-1 h-px bg-ink-075 dark:bg-ink-700" />
-        <span className="text-[10px] uppercase font-bold tracking-wider text-ink-500">or</span>
-        <div className="flex-1 h-px bg-ink-075 dark:bg-ink-700" />
+        <div className="flex-1 h-px bg-hairline" />
+        <span className="text-[10px] uppercase font-bold tracking-wider text-secondary">or</span>
+        <div className="flex-1 h-px bg-hairline" />
       </div>
       {google?.enabled && (
         <button
           type="button"
           onClick={startGoogle}
-          className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-ink-150 dark:border-ink-700 text-ink-1000 dark:text-paper-0 text-sm font-semibold hover:bg-ink-075 dark:hover:bg-ink-900 transition"
+          className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-hairline text-primary text-sm font-semibold hover:bg-surface-subtle transition"
         >
           <GoogleIcon />
           Continue with Google
@@ -81,7 +81,7 @@ export function OAuthButtons() {
         <button
           type="button"
           onClick={startGitHub}
-          className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-ink-150 dark:border-ink-700 text-ink-1000 dark:text-paper-0 text-sm font-semibold hover:bg-ink-075 dark:hover:bg-ink-900 transition"
+          className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-hairline text-primary text-sm font-semibold hover:bg-surface-subtle transition"
         >
           <GitHubIcon />
           Continue with GitHub

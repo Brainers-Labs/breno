@@ -80,7 +80,7 @@ export default function TimelinePage() {
         </div>
 
         <Card className="min-h-[400px]">
-          <CardHeader className="border-b border-slate-100 pb-4">
+          <CardHeader className="border-b border-hairline pb-4">
             <CardTitle>History List</CardTitle>
             <CardDescription>
               Chronological log stream of all extracted organizational memory items.
@@ -89,14 +89,14 @@ export default function TimelinePage() {
           <CardContent className="p-0">
             {loading ? (
               <div className="flex items-center justify-center py-16">
-                <div className="animate-spin h-6 w-6 border-2 border-indigo-500 border-t-transparent rounded-full" />
+                <div className="animate-spin h-6 w-6 border-2 border-action-primary border-t-transparent rounded-full" />
               </div>
             ) : error || entries.length === 0 ? (
-              <div className="flex-1 flex items-center justify-center py-16 bg-slate-50/50">
+              <div className="flex-1 flex items-center justify-center py-16 bg-surface-subtle">
                 <EmptyState
                   title="No Timeline Entries Found"
                   description={error || "Upload files to begin mapping dates and extraction timestamps."}
-                  icon={<History size={36} className="text-slate-300" />}
+                  icon={<History size={36} className="text-secondary" />}
                   action={
                     entries.length === 0 ? (
                       <Button variant="primary" size="sm" onClick={fetchTimeline} loading={loading}>
@@ -108,23 +108,23 @@ export default function TimelinePage() {
                 />
               </div>
             ) : (
-              <div className="divide-y divide-slate-100">
+              <div className="divide-y divide-hairline">
                 {entries.map((entry) => (
-                  <div key={entry.id} className="flex items-start gap-4 px-6 py-4 hover:bg-slate-50 transition">
-                    <div className="mt-0.5 text-slate-400">
+                  <div key={entry.id} className="flex items-start gap-4 px-6 py-4 hover:bg-surface-subtle transition">
+                    <div className="mt-0.5 text-secondary">
                       {getIcon(entry.type)}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-slate-700 truncate">
+                      <p className="text-sm font-medium text-secondary truncate">
                         {entry.description}
                       </p>
                       {entry.entity_type && (
-                        <span className="text-[10px] text-slate-400 font-medium uppercase tracking-wider">
+                        <span className="text-[10px] text-secondary font-medium uppercase tracking-wider">
                           {entry.entity_type}
                         </span>
                       )}
                     </div>
-                    <div className="text-xs text-slate-400 whitespace-nowrap">
+                    <div className="text-xs text-secondary whitespace-nowrap">
                       {new Date(entry.created_at).toLocaleDateString('en-GB', {
                         day: 'numeric', month: 'short', year: 'numeric',
                       })}

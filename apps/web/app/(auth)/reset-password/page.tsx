@@ -59,9 +59,9 @@ function ResetPasswordForm() {
   if (!token) {
     return (
       <div className="flex flex-col items-center gap-4 text-center">
-        <AlertCircle size={32} className="text-rose-600" />
-        <p className="text-sm text-slate-400">Invalid or missing reset token.</p>
-        <Link href="/forgot-password" className="text-xs text-indigo-600 hover:text-indigo-700 font-semibold">
+        <AlertCircle size={32} className="text-secondary" />
+        <p className="text-sm text-secondary">Invalid or missing reset token.</p>
+        <Link href="/forgot-password" className="text-xs text-action-primary hover:text-action-primary-hover font-semibold">
           Request a new reset link
         </Link>
       </div>
@@ -71,24 +71,24 @@ function ResetPasswordForm() {
   return (
     <div className="space-y-6 select-none font-sans">
       <div className="flex flex-col items-center justify-center text-center">
-        <div className="h-12 w-12 rounded-sm bg-indigo-600 flex items-center justify-center text-white mb-3 shadow-md">
+        <div className="h-12 w-12 rounded-sm bg-action-primary flex items-center justify-center text-action-primary-text mb-3 shadow-md">
           <Share2 size={24} />
         </div>
-        <h2 className="text-lg font-bold tracking-tight text-slate-900 leading-tight">Set New Password</h2>
-        <p className="text-xs text-slate-500 mt-1">
+        <h2 className="text-lg font-bold tracking-tight text-primary leading-tight">Set New Password</h2>
+        <p className="text-xs text-secondary mt-1">
           Enter your new password below
         </p>
       </div>
 
       {error && (
-        <div className="flex items-center gap-2 p-3 rounded-lg border border-rose-200 bg-rose-50 text-xs text-rose-600">
+        <div className="flex items-center gap-2 p-3 rounded-lg border border-hairline bg-surface-subtle text-xs text-secondary">
           <AlertCircle size={14} />
           <span>{error}</span>
         </div>
       )}
 
       {success && (
-        <div className="flex items-center gap-2 p-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-xs text-emerald-400">
+        <div className="flex items-center gap-2 p-3 rounded-lg border border-hairline bg-surface-subtle text-xs text-secondary">
           <CheckCircle2 size={14} />
           <span>{success}</span>
         </div>
@@ -119,14 +119,14 @@ function ResetPasswordForm() {
           variant="primary"
           type="submit"
           disabled={loading}
-          className="w-full justify-center bg-indigo-600 hover:bg-indigo-500 text-white font-bold"
+          className="w-full justify-center bg-action-primary hover:bg-action-primary-hover text-action-primary-text font-bold"
         >
           {loading ? 'Resetting...' : 'Reset Password'}
         </Button>
       </form>
 
       <div className="flex justify-center">
-        <Link href="/login" className="text-xs text-indigo-600 hover:text-indigo-700 font-semibold">
+        <Link href="/login" className="text-xs text-action-primary hover:text-action-primary-hover font-semibold">
           Back to Sign In
         </Link>
       </div>
@@ -136,7 +136,7 @@ function ResetPasswordForm() {
 
 export default function ResetPasswordPage() {
   return (
-    <Suspense fallback={<div className="text-center text-slate-500">Loading...</div>}>
+    <Suspense fallback={<div className="text-center text-secondary">Loading...</div>}>
       <ResetPasswordForm />
     </Suspense>
   );

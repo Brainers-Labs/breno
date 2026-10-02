@@ -19,18 +19,18 @@ export const DashboardHeader: React.FC = () => {
   const firstName = user?.name?.split(' ')[0];
 
   return (
-    <div className="relative overflow-hidden rounded-lg bg-av-gradient text-white shadow-[0_0_28px_rgba(99,102,241,0.3)] p-7 animate-fade-up">
-      <div className="absolute -right-16 -top-20 h-60 w-60 rounded-full bg-white/10" aria-hidden="true" />
-      <div className="absolute right-10 top-16 h-28 w-28 rounded-full bg-white/10" aria-hidden="true" />
+    <div className="relative overflow-hidden rounded-lg bg-gradient-intelligence text-action-primary-text shadow-action-glow p-7 animate-fade-up">
+      <div className="absolute -right-16 -top-20 h-60 w-60 rounded-full bg-brand-white/10" aria-hidden="true" />
+      <div className="absolute right-10 top-16 h-28 w-28 rounded-full bg-brand-white/10" aria-hidden="true" />
 
       <div className="relative flex flex-col md:flex-row md:items-center md:justify-between gap-5">
         <div className="min-w-0">
-          <p className="text-[11px] font-bold uppercase tracking-widest text-white/70">Command center</p>
+          <p className="text-[11px] font-bold uppercase tracking-widest text-action-primary-text/70">Command center</p>
           <h2 className="text-2xl font-extrabold tracking-tight mt-1">
             {greeting()}
             {firstName ? `, ${firstName}` : ''}
           </h2>
-          <p className="text-sm text-white/80 mt-1.5 max-w-xl">
+          <p className="text-sm text-action-primary-text/80 mt-1.5 max-w-xl">
             Your organization&apos;s knowledge graph at a glance — health, activity, and grounded answers.
           </p>
         </div>
@@ -38,7 +38,7 @@ export const DashboardHeader: React.FC = () => {
         <div className="flex flex-wrap items-center gap-3 flex-shrink-0">
           <Link
             href="/graph"
-            className="inline-flex items-center gap-2 bg-white/15 text-white text-sm font-semibold px-4 py-2.5 rounded-btn border border-white/25 hover:bg-white/25 transition-colors duration-150"
+            className="inline-flex items-center gap-2 bg-brand-white/15 text-action-primary-text text-sm font-semibold px-4 py-2.5 rounded-btn border border-brand-white/25 hover:bg-brand-white/25 transition-colors duration-150"
           >
             <Network size={15} />
             Explore graph

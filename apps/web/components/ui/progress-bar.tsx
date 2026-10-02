@@ -4,7 +4,7 @@ interface ProgressBarProps {
   label: string;
   value: number;
   max: number;
-  /** Solid hex fill color. Defaults to the brand primary (Electric Indigo). */
+  /** Solid hex fill color. Defaults to the brand action color (Sunset Flame). */
   color?: string;
   /** Formatted value shown on the right (defaults to value.toLocaleString()). */
   displayValue?: string;
@@ -18,7 +18,7 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
   label,
   value,
   max,
-  color = "#6366F1",
+  color = "var(--action-primary)",
   displayValue,
   className = "",
 }) => {
@@ -26,12 +26,12 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
   return (
     <div className={`space-y-1.5 ${className}`}>
       <div className="flex items-center justify-between text-[11px]">
-        <span className="font-semibold text-slate-500 dark:text-av-mist">{label}</span>
-        <span className="font-mono text-slate-500 dark:text-av-faint">
+        <span className="font-semibold text-secondary">{label}</span>
+        <span className="font-mono text-secondary">
           {displayValue ?? value.toLocaleString()}
         </span>
       </div>
-      <div className="h-2 rounded-full bg-slate-100 dark:bg-white/[0.06] overflow-hidden">
+      <div className="h-2 rounded-full bg-surface-subtle overflow-hidden">
         <div
           className="h-full rounded-full transition-all duration-500"
           style={{ width: `${pct}%`, backgroundColor: color }}

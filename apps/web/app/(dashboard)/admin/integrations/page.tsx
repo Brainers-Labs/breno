@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
-import { Loader2, Plug, RefreshCw, Search, Unplug } from 'lucide-react';
+import { Loader2, Plug, RefreshCw, Search, Unplug, CheckCircle2, XCircle } from 'lucide-react';
 import { McpServers, SignInConnection } from '@/components/integrations/mcp-servers';
 import { ConnectionSync, SyncInfo } from '@/components/integrations/connection-sync';
 
@@ -163,14 +163,14 @@ export default function IntegrationsPage() {
 
   return (
     <DashboardLayout title="Integrations">
-      <div className="space-y-6 max-w-4xl mx-auto font-sans text-slate-700 dark:text-slate-300 pb-16">
-        <div className="flex items-center justify-between gap-4 flex-wrap pb-4 border-b border-slate-200 dark:border-slate-800">
+      <div className="space-y-6 max-w-4xl mx-auto font-sans text-secondary pb-16">
+        <div className="flex items-center justify-between gap-4 flex-wrap pb-4 border-b border-hairline">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100 flex items-center gap-2.5">
+            <h1 className="text-2xl font-bold tracking-tight text-primary flex items-center gap-2.5">
               <Plug className="text-brand-emerald dark:text-brand-mint" size={26} />
               Integrations
             </h1>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+            <p className="text-sm text-secondary mt-1">
               Connect the tools this workspace works in. Anything Breno or an agent does in them goes through Approvals first.
             </p>
           </div>
@@ -178,7 +178,7 @@ export default function IntegrationsPage() {
             <button
               // Recording changes from Nango is a write; others just reload.
               onClick={() => (canManage ? sync() : load())}
-              className="p-2 rounded-xl border border-slate-200 dark:border-slate-800"
+              className="p-2 rounded-xl border border-hairline"
               aria-label="Refresh"
               title="Refresh"
             >
@@ -190,20 +190,17 @@ export default function IntegrationsPage() {
         {message && (
           <div
             role="status"
-            className={`p-3 rounded-2xl text-sm border ${
-              message.ok
-                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                : 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300'
-            }`}
+            className="p-3 rounded-2xl text-sm border border-hairline bg-surface-subtle text-secondary flex items-start gap-2"
           >
-            {message.text}
+            {message.ok ? <CheckCircle2 size={14} className="mt-0.5 shrink-0" /> : <XCircle size={14} className="mt-0.5 shrink-0" />}
+            <span>{message.text}</span>
           </div>
         )}
 
         {unavailable ? (
           <div className="py-16 text-center space-y-1">
-            <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Integrations aren&apos;t available yet</p>
-            <p className="text-xs text-slate-500">{unavailable} An operator needs to set NANGO_SERVER_URL and NANGO_SECRET_KEY.</p>
+            <p className="text-sm font-semibold text-primary">Integrations aren&apos;t available yet</p>
+            <p className="text-xs text-secondary">{unavailable} An operator needs to set NANGO_SERVER_URL and NANGO_SECRET_KEY.</p>
           </div>
         ) : loading && items.length === 0 ? (
           <div className="py-16 flex justify-center">
@@ -211,14 +208,14 @@ export default function IntegrationsPage() {
           </div>
         ) : items.length === 0 ? (
           <div className="py-16 text-center space-y-1">
-            <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">No integrations set up</p>
-            <p className="text-xs text-slate-500">An operator adds integrations (and their OAuth apps) in Nango; they appear here to connect.</p>
+            <p className="text-sm font-semibold text-primary">No integrations set up</p>
+            <p className="text-xs text-secondary">An operator adds integrations (and their OAuth apps) in Nango; they appear here to connect.</p>
           </div>
         ) : (
           <>
             {items.length > 8 && (
-              <label className="flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950">
-                <Search size={14} className="text-slate-400" />
+              <label className="flex items-center gap-2 px-3 py-2 rounded-xl border border-hairline bg-surface">
+                <Search size={14} className="text-secondary" />
                 <input
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
@@ -227,7 +224,7 @@ export default function IntegrationsPage() {
                 />
               </label>
             )}
-            <ul className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-2xl bg-white dark:bg-slate-900/40">
+            <ul className="divide-y divide-hairline border border-hairline rounded-2xl bg-surface">
               {shown.map((i) => {
                 const conns = i.connections.filter(live);
                 return (
@@ -236,13 +233,13 @@ export default function IntegrationsPage() {
                       <div className="flex items-center gap-3 min-w-0">
                         {i.logo ? (
                           // eslint-disable-next-line @next/next/no-img-element
-                          <img src={i.logo} alt="" className="w-8 h-8 rounded-lg object-contain bg-white p-1 border border-slate-200 dark:border-slate-700" />
+                          <img src={i.logo} alt="" className="w-8 h-8 rounded-lg object-contain bg-white p-1 border border-hairline" />
                         ) : (
-                          <Plug size={20} className="text-slate-400" />
+                          <Plug size={20} className="text-secondary" />
                         )}
                         <div className="min-w-0">
-                          <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">{i.display_name}</p>
-                          <p className="text-xs text-slate-500">
+                          <p className="text-sm font-semibold text-primary truncate">{i.display_name}</p>
+                          <p className="text-xs text-secondary">
                             {conns.length ? `${conns.length} connected account${conns.length === 1 ? '' : 's'}` : 'Not connected'}
                           </p>
                         </div>
@@ -253,8 +250,8 @@ export default function IntegrationsPage() {
                           disabled={busy !== null}
                           className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50 ${
                             conns.length
-                              ? 'border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
-                              : 'bg-brand-emerald hover:bg-brand-emerald-hover text-white'
+                              ? 'border border-hairline text-secondary'
+                              : 'bg-brand-emerald hover:bg-brand-emerald-hover text-action-primary-text'
                           }`}
                         >
                           {busy === i.unique_key && <Loader2 size={12} className="animate-spin" />}
@@ -268,14 +265,14 @@ export default function IntegrationsPage() {
                           <li key={c.id} className="space-y-1.5">
                             <div className="flex items-center justify-between gap-3 text-xs">
                               <span className="flex items-center gap-2">
-                                <span className={`w-1.5 h-1.5 rounded-full ${c.state === 'Expired' ? 'bg-amber-500' : 'bg-brand-mint'}`} aria-hidden />
+                                <span className="w-1.5 h-1.5 rounded-full bg-secondary" aria-hidden />
                                 {c.state === 'Expired' ? 'Needs reconnecting (its sign-in expired)' : `Connected · since ${when(c.created_at)}`}
                               </span>
                               {canManage && (
                                 <button
                                   onClick={() => disconnect(c)}
                                   disabled={busy !== null}
-                                  className="flex items-center gap-1 text-rose-600 dark:text-rose-400 font-semibold disabled:opacity-50"
+                                  className="flex items-center gap-1 text-secondary font-semibold disabled:opacity-50"
                                 >
                                   {busy === c.id ? <Loader2 size={12} className="animate-spin" /> : <Unplug size={12} />} Disconnect
                                 </button>
@@ -299,15 +296,15 @@ export default function IntegrationsPage() {
                 );
               })}
             </ul>
-            {!canManage && <p className="text-xs text-slate-500">Workspace owners and admins can connect and disconnect integrations.</p>}
+            {!canManage && <p className="text-xs text-secondary">Workspace owners and admins can connect and disconnect integrations.</p>}
           </>
         )}
 
-        <div className="pt-4 border-t border-slate-200 dark:border-slate-800">
+        <div className="pt-4 border-t border-hairline">
           <McpServers connections={signIns} onMessage={onMcpMessage} />
         </div>
 
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-secondary">
           Sources Breno reads and indexes on a schedule are managed under{' '}
           <Link href="/admin/connectors" className="font-semibold text-brand-emerald dark:text-brand-mint">
             Sync sources

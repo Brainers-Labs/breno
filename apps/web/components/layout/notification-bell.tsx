@@ -137,24 +137,24 @@ export function NotificationBell() {
         aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : 'Notifications'}
         title="Notifications"
         data-tour="notifications"
-        className="relative h-9 w-9 flex items-center justify-center rounded-full text-slate-500 dark:text-av-mist hover:bg-slate-100 dark:hover:bg-white/[0.08] transition-colors duration-150"
+        className="relative h-9 w-9 flex items-center justify-center rounded-full text-secondary hover:bg-surface-subtle transition-colors duration-150"
       >
         <Bell size={16} />
         {unreadCount > 0 && (
-          <span className="absolute top-1 right-1 h-4 min-w-[16px] px-0.5 flex items-center justify-center rounded-full bg-rose-500 text-white text-[9px] font-bold leading-none">
+          <span className="absolute top-1 right-1 h-4 min-w-[16px] px-0.5 flex items-center justify-center rounded-full bg-action-primary text-action-primary-text text-[9px] font-bold leading-none">
             {unreadCount > 9 ? '9+' : unreadCount}
           </span>
         )}
       </button>
 
       {open && (
-        <div className="absolute right-0 top-11 w-80 max-w-[90vw] bg-white dark:bg-av-surface border border-slate-200 dark:border-white/[0.08] rounded-xl shadow-lg z-modal overflow-hidden">
-          <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-100 dark:border-white/[0.08]">
-            <span className="text-xs font-bold text-slate-700 dark:text-white">Notifications</span>
+        <div className="absolute right-0 top-11 w-80 max-w-[90vw] bg-surface border border-hairline rounded-xl shadow-lg z-modal overflow-hidden">
+          <div className="flex items-center justify-between px-4 py-2.5 border-b border-hairline">
+            <span className="text-xs font-bold text-primary">Notifications</span>
             {unreadCount > 0 && (
               <button
                 onClick={markAllRead}
-                className="text-[11px] font-semibold text-indigo-500 hover:text-indigo-400 transition"
+                className="text-[11px] font-semibold text-action-primary hover:text-action-primary-hover transition"
               >
                 Mark all read
               </button>
@@ -162,7 +162,7 @@ export function NotificationBell() {
           </div>
           <div className="max-h-80 overflow-y-auto custom-scrollbar">
             {notifications.length === 0 ? (
-              <p className="px-4 py-6 text-xs text-center text-slate-400 dark:text-av-faint">
+              <p className="px-4 py-6 text-xs text-center text-secondary">
                 Nothing yet — reminders you schedule will show up here when they're due.
               </p>
             ) : (
@@ -170,16 +170,16 @@ export function NotificationBell() {
                 <button
                   key={n.id}
                   onClick={() => !n.read_at && markRead(n.id)}
-                  className={`block w-full text-left px-4 py-2.5 border-b border-slate-50 dark:border-white/[0.05] last:border-0 transition ${
-                    n.read_at ? 'opacity-60' : 'hover:bg-slate-50 dark:hover:bg-white/[0.05]'
+                  className={`block w-full text-left px-4 py-2.5 border-b border-hairline last:border-0 transition ${
+                    n.read_at ? 'opacity-60' : 'hover:bg-surface-subtle'
                   }`}
                 >
                   <div className="flex items-start gap-2">
-                    {!n.read_at && <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-indigo-500 shrink-0" />}
+                    {!n.read_at && <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-action-primary shrink-0" />}
                     <div className="min-w-0 flex-1">
-                      <p className="text-xs font-semibold text-slate-800 dark:text-white truncate">{n.title}</p>
-                      <p className="text-[11px] text-slate-500 dark:text-av-faint line-clamp-2">{n.message}</p>
-                      <p className="text-[10px] text-slate-400 dark:text-av-faint mt-0.5">{timeAgo(n.created_at)}</p>
+                      <p className="text-xs font-semibold text-primary truncate">{n.title}</p>
+                      <p className="text-[11px] text-secondary line-clamp-2">{n.message}</p>
+                      <p className="text-[10px] text-secondary mt-0.5">{timeAgo(n.created_at)}</p>
                     </div>
                   </div>
                 </button>
@@ -189,7 +189,7 @@ export function NotificationBell() {
           <Link
             href="/notifications"
             onClick={() => setOpen(false)}
-            className="block px-4 py-2.5 text-center text-[11px] font-semibold text-indigo-500 hover:text-indigo-400 border-t border-slate-100 dark:border-white/[0.08] transition"
+            className="block px-4 py-2.5 text-center text-[11px] font-semibold text-action-primary hover:text-action-primary-hover border-t border-hairline transition"
           >
             View all
           </Link>

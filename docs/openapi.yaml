@@ -316,6 +316,17 @@ paths:
       responses:
         "200": { description: Marked read }
 
+  /me:
+    get:
+      tags: [workspaces]
+      summary: The caller's own profile (id, email, name, role, plan)
+      responses:
+        "200": { description: Profile }
+    put:
+      tags: [workspaces]
+      summary: Update the caller's own profile (name, etc.)
+      responses:
+        "200": { description: Updated profile }
   /workspaces:
     get:
       tags: [workspaces]

@@ -36,7 +36,7 @@ export function VerifyEmailBanner() {
   };
 
   return (
-    <div className="flex items-center justify-center gap-3 px-4 py-2 text-xs bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-300 border-b border-amber-200/60 dark:border-amber-500/20">
+    <div className="flex items-center justify-center gap-3 px-4 py-2 text-xs bg-surface-subtle text-primary border-b border-hairline">
       <MailWarning size={14} className="shrink-0" />
       <span>
         {sent ? 'Verification email sent — check your inbox.' : 'Verify your email to secure your account.'}

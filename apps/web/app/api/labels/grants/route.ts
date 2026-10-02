@@ -1,17 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
+
 import { backendUrl, authHeaders } from '@/lib/server/backend';
 
 export async function GET(request: NextRequest) {
   try {
     const response = await fetch(backendUrl('/labels/grants'), {
-      method: 'GET',
       headers: authHeaders(request),
     });
     const data = await response.json();
     return NextResponse.json(data, { status: response.status });
   } catch {
     return NextResponse.json(
-      { success: false, error: { code: 'PROXY_ERROR', message: 'Failed to list grants' } },
+      { success: false, error: { code: 'PROXY_ERROR', message: 'Failed to fetch label grants' } },
       { status: 502 }
     );
   }
@@ -22,7 +22,10 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const response = await fetch(backendUrl('/labels/grants'), {
       method: 'POST',
-      headers: authHeaders(request),
+      headers: {
+        'Content-Type': 'application/json',
+        ...authHeaders(request),
+      },
       body: JSON.stringify(body),
     });
     const data = await response.json();

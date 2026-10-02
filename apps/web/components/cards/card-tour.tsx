@@ -139,23 +139,23 @@ export function CardTour() {
 
   return (
     <div className="fixed inset-0 z-modal">
-      <div className={`absolute inset-0 ${placement.highlight ? '' : 'bg-ink-1000/50 backdrop-blur-sm'}`} />
+      <div className={`absolute inset-0 ${placement.highlight ? '' : 'bg-brand-deep/50 backdrop-blur-sm'}`} />
 
       {placement.highlight && (
         <div
-          className="absolute rounded-xl border-2 border-violet transition-all duration-300 pointer-events-none"
+          className="absolute rounded-xl border-2 border-brand-lavender transition-all duration-300 pointer-events-none"
           style={{
             top: placement.highlight.top,
             left: placement.highlight.left,
             width: placement.highlight.width,
             height: placement.highlight.height,
-            boxShadow: '0 0 0 9999px rgba(17,17,17,0.55)',
+            boxShadow: '0 0 0 9999px rgba(9,9,11,0.55)',
           }}
         />
       )}
 
       <div
-        className="absolute w-fit max-w-[320px] min-w-[240px] bg-paper-0 dark:bg-ink-900 border border-ink-150 dark:border-ink-700 rounded-2xl shadow-2xl overflow-hidden transition-all duration-300"
+        className="absolute w-fit max-w-[320px] min-w-[240px] bg-surface border border-hairline rounded-2xl shadow-2xl overflow-hidden transition-all duration-300"
         style={{
           top: placement.top,
           left: placement.left,
@@ -168,7 +168,7 @@ export function CardTour() {
               <span
                 key={i}
                 className={`h-1.5 rounded-full transition-all ${
-                  i === step ? 'w-5 bg-violet' : i < step ? 'w-1.5 bg-violet/50' : 'w-1.5 bg-ink-150 dark:bg-ink-700'
+                  i === step ? 'w-5 bg-brand-lavender' : i < step ? 'w-1.5 bg-brand-lavender/50' : 'w-1.5 bg-surface-subtle'
                 }`}
               />
             ))}
@@ -176,19 +176,19 @@ export function CardTour() {
           <button
             onClick={finish}
             aria-label="Skip tour"
-            className="h-6 w-6 flex items-center justify-center rounded-full text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 transition shrink-0"
+            className="h-6 w-6 flex items-center justify-center rounded-full text-secondary hover:bg-surface-subtle transition shrink-0"
           >
             <X size={13} />
           </button>
         </div>
 
         <div className="px-5 py-5 flex items-start gap-3">
-          <span className="h-9 w-9 shrink-0 flex items-center justify-center rounded-xl bg-violet/10 text-violet">
+          <span className="h-9 w-9 shrink-0 flex items-center justify-center rounded-xl bg-intelligence-soft text-brand-lavender">
             <Icon size={18} />
           </span>
           <div className="space-y-1 min-w-0">
-            <h2 className="text-sm font-bold text-ink-1000 dark:text-paper-0">{current.title}</h2>
-            <p className="text-xs text-ink-500 leading-relaxed">{current.body}</p>
+            <h2 className="text-sm font-bold text-primary">{current.title}</h2>
+            <p className="text-xs text-secondary leading-relaxed">{current.body}</p>
           </div>
         </div>
 
@@ -196,19 +196,19 @@ export function CardTour() {
           <button
             onClick={() => setStep((s) => Math.max(0, s - 1))}
             disabled={step === 0}
-            className="flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-semibold text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 disabled:opacity-0 transition"
+            className="flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-semibold text-secondary hover:bg-surface-subtle disabled:opacity-0 transition"
           >
             <ChevronLeft size={13} /> Back
           </button>
           <button
             onClick={finish}
-            className="text-xs font-semibold text-ink-500 hover:text-ink-1000 dark:hover:text-paper-0 transition"
+            className="text-xs font-semibold text-secondary hover:text-primary transition"
           >
             Skip
           </button>
           <button
             onClick={() => (isLast ? finish() : setStep((s) => s + 1))}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 text-xs font-bold hover:opacity-90 transition"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-action-primary text-action-primary-text text-xs font-bold hover:bg-action-primary-hover transition"
           >
             {isLast ? (
               <>

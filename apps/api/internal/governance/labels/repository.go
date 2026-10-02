@@ -44,9 +44,10 @@ func (r *PGRepository) CreateLabel(ctx context.Context, l *Label) error {
 	if l.ID == uuid.Nil {
 		l.ID = uuid.New()
 	}
-	_, err := r.pool.Exec(ctx, `
+	err := r.pool.QueryRow(ctx, `
 		INSERT INTO knowledge_labels (id, workspace_id, name, sensitivity, description, created_by)
-		VALUES ($1,$2,$3,$4,$5,$6)`, l.ID, l.WorkspaceID, l.Name, l.Sensitivity, l.Description, l.CreatedBy)
+		VALUES ($1,$2,$3,$4,$5,$6)
+		RETURNING created_at`, l.ID, l.WorkspaceID, l.Name, l.Sensitivity, l.Description, l.CreatedBy).Scan(&l.CreatedAt)
 	if err != nil {
 		return fmt.Errorf("create label: %w", err)
 	}
@@ -108,9 +109,10 @@ func (r *PGRepository) GrantLabel(ctx context.Context, g *Grant) error {
 	if g.ID == uuid.Nil {
 		g.ID = uuid.New()
 	}
-	_, err := r.pool.Exec(ctx, `
+	err := r.pool.QueryRow(ctx, `
 		INSERT INTO label_grants (id, workspace_id, label_id, role_id, user_id, granted_by)
-		VALUES ($1,$2,$3,$4,$5,$6)`, g.ID, g.WorkspaceID, g.LabelID, g.RoleID, g.UserID, g.GrantedBy)
+		VALUES ($1,$2,$3,$4,$5,$6)
+		RETURNING created_at`, g.ID, g.WorkspaceID, g.LabelID, g.RoleID, g.UserID, g.GrantedBy).Scan(&g.CreatedAt)
 	if err != nil {
 		return fmt.Errorf("grant label: %w", err)
 	}
