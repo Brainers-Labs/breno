@@ -26,7 +26,7 @@ const MOVED: { source: string; destination: string }[] = [
   { source: "/admin/plugins", destination: "/settings?tab=developers" },
   { source: "/admin/compliance", destination: "/settings?tab=compliance" },
   { source: "/admin/integrations", destination: "/integrations" },
-  { source: "/admin/connectors", destination: "/integrations?tab=installed" },
+  { source: "/admin/connectors", destination: "/integrations/sources" },
   { source: "/scheduled-tasks", destination: "/routines" },
 ];
 
