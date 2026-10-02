@@ -347,7 +347,11 @@ func (h *AgentHandler) SubmitWorkflowRun(w http.ResponseWriter, r *http.Request)
 		Context map[string]interface{} `json:"context"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
-	run, err := h.workflow.SubmitRun(r.Context(), orgID, versionID, body.Context, map[string]interface{}{"source": "api"})
+	source := map[string]interface{}{"source": "api"}
+	if rc := types.FromContext(r.Context()); rc != nil && rc.Identity != nil {
+		source["user_id"] = rc.Identity.UserID.String()
+	}
+	run, err := h.workflow.SubmitRun(r.Context(), orgID, versionID, body.Context, source)
 	if err != nil {
 		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
 		return
@@ -615,6 +619,9 @@ func (h *AgentHandler) CreateWorkflow(w http.ResponseWriter, r *http.Request) {
 		registered[a.Name()] = true
 	}
 	for _, s := range req.Steps {
+		if _, governed := application.GovernedDefinitionID(s.AgentName); governed {
+			continue // resolved (and checked) when the step runs
+		}
 		if !registered[s.AgentName] {
 			response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "unknown agent in step: "+s.AgentName, nil)
 			return
@@ -653,5 +660,20 @@ func (h *AgentHandler) ListTemplates(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
 		return
 	}
-	response.JSON(w, http.StatusOK, tmpls, nil)
+	// Each template with its active version: its steps and, for workflows
+	// that run a workspace agent, which one.
+	type item struct {
+		*domain.WorkflowTemplate
+		VersionID  *uuid.UUID      `json:"version_id,omitempty"`
+		Definition json.RawMessage `json:"definition,omitempty"`
+	}
+	out := make([]item, 0, len(tmpls))
+	for _, t := range tmpls {
+		it := item{WorkflowTemplate: t}
+		if v, err := h.workflow.GetRepo().GetActiveVersion(r.Context(), t.ID); err == nil && v != nil {
+			it.VersionID, it.Definition = &v.ID, v.Definition
+		}
+		out = append(out, it)
+	}
+	response.JSON(w, http.StatusOK, out, nil)
 }

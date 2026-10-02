@@ -857,6 +857,8 @@ func Run() {
 	agentOrch := agentApp.NewOrchestrator(agentRepo, agentRegistry, memoryEngine)
 	agentDefsSvc.SetLauncher(agentOrch)
 	agentOrch.SetProposalSink(agentDefsSvc)
+	// Workflows run workspace agents ("agent:<id>" steps) under the same policy.
+	workflowEngine.SetGovernedAgents(governedAgentsAdapter{svc: agentDefsSvc}, agentDefsSvc)
 	agentDefsHandler := agentDefsPkg.NewHandler(agentDefsSvc)
 	agentOrch.SetMeter(meterSvc)
 	defer agentOrch.Stop() // drain the bounded worker pool on shutdown

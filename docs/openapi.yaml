@@ -1439,6 +1439,18 @@ paths:
 
   /agents:
     get: { tags: [agents], summary: "Agent runtime (see /agents sub-routes)", responses: { "200": { description: OK } } }
+  /agents/workflows:
+    post:
+      tags: [agents]
+      summary: "Create a workflow {name, description, steps[{node_id, agent_name, goal, depends_on}]}. agent_name is a runtime, HumanApproval (a gate), or agent:<definition id> — a workspace agent run under its current version and approval policy; the person who starts the run is the requester for its approvals"
+      responses:
+        "201": { description: "{template, version_id}" }
+  /agents/workflows/templates:
+    get:
+      tags: [agents]
+      summary: "The workspace's workflows, each with its active version_id and definition (steps)"
+      responses:
+        "200": { description: Workflows }
   /agents/workflows/steps/{step_id}/approve:
     post:
       tags: [agents]

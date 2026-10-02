@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"company-brain/api/internal/agent/domain"
+	"company-brain/api/internal/infrastructure/database/postgres"
 	memoryApp "company-brain/api/internal/intelligence/memory/application"
 	memoryDom "company-brain/api/internal/intelligence/memory/domain"
 	reflectionApp "company-brain/api/internal/intelligence/reflection"
@@ -39,6 +40,8 @@ type WorkflowEngine struct {
 	publisher  OutcomePublisher
 	meter      Meter
 	approvals  StepApprovals
+	governed   GovernedAgents
+	sink       ProposalSink
 	mu         sync.Mutex
 }
 
@@ -363,7 +366,32 @@ func (e *WorkflowEngine) executeStep(runID uuid.UUID, stepID uuid.UUID) {
 		return
 	}
 
-	agent, errAgent := e.registry.Get(s.AgentName)
+	runtimeName := s.AgentName
+	var govID *uuid.UUID
+	var govVersion *int
+	if id, ok := GovernedDefinitionID(s.AgentName); ok {
+		if e.governed == nil {
+			s.Status = domain.StepFailed
+			s.ErrorMsg = "workspace agents aren't available to workflows on this server"
+			_ = e.repo.SaveStep(ctx, s)
+			go e.executeRun(runID)
+			return
+		}
+		orgForAgent := uuid.Nil
+		if run, errRun := e.repo.GetRunByID(ctx, s.RunID); errRun == nil && run != nil {
+			orgForAgent = run.OrgID
+		}
+		runtime, version, errDef := e.governed.Current(ctx, orgForAgent, id)
+		if errDef != nil {
+			s.Status = domain.StepFailed
+			s.ErrorMsg = "agent unavailable: " + errDef.Error()
+			_ = e.repo.SaveStep(ctx, s)
+			go e.executeRun(runID)
+			return
+		}
+		runtimeName, govID, govVersion = runtime, &id, &version
+	}
+	agent, errAgent := e.registry.Get(runtimeName)
 	if errAgent != nil {
 		s.Status = domain.StepFailed
 		s.ErrorMsg = errAgent.Error()
@@ -412,8 +440,10 @@ func (e *WorkflowEngine) executeStep(runID uuid.UUID, stepID uuid.UUID) {
 		// real org — uuid.Nil starved every agent of tenant scope.
 		taskInputs := s.RuntimeInput
 		taskOrg := uuid.Nil
+		var taskUser *uuid.UUID
 		if run, errRun := e.repo.GetRunByID(ctx, s.RunID); errRun == nil && run != nil {
 			taskOrg = run.OrgID
+			taskUser = triggeredBy(run)
 			if len(run.Context) > 0 && string(run.Context) != "{}" {
 				taskInputs = run.Context
 			}
@@ -425,8 +455,15 @@ func (e *WorkflowEngine) executeStep(runID uuid.UUID, stepID uuid.UUID) {
 			Inputs:    taskInputs,
 			CreatedAt: time.Now(),
 		}
+		task.UserID, task.AgentDefinitionID, task.AgentVersion, task.AgentName = taskUser, govID, govVersion, runtimeName
+		if taskOrg != uuid.Nil {
+			ctx = postgres.WithOrgID(ctx, taskOrg)
+		}
 
 		result, execErr = agent.Execute(ctx, task)
+		if execErr == nil && result != nil && result.Status == domain.StatusSucceeded && govID != nil {
+			e.applyStepProposals(ctx, task, result)
+		}
 		if execErr == nil && result.Status == domain.StatusSucceeded {
 			break
 		}
