@@ -49,8 +49,8 @@ const (
 		FROM document_shares s JOIN documents d ON d.id = s.doc_id
 		WHERE s.token = $1 AND d.deleted_at IS NULL;
 	`
-	DocShareExisting  = `SELECT token FROM document_shares WHERE doc_id = $1 ORDER BY created_at LIMIT 1;`
-	DocShareInsert    = `INSERT INTO document_shares (token, doc_id) VALUES ($1, $2);`
+	DocShareExisting = `SELECT token FROM document_shares WHERE doc_id = $1 ORDER BY created_at LIMIT 1;`
+	DocShareInsert   = `INSERT INTO document_shares (token, doc_id) VALUES ($1, $2);`
 
 	// Manual document-to-document links (PE audit item 1a). doc_id_a/doc_id_b
 	// are always canonically ordered by the caller before these run, so a

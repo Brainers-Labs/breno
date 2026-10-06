@@ -213,4 +213,3 @@ func (s *Service) ReschedulePending(ctx context.Context, id, userID uuid.UUID, n
 		WHERE id = $4 AND user_id = $5 AND status = 'pending'`, newDue, title, message, id, userID)
 	return err
 }
-

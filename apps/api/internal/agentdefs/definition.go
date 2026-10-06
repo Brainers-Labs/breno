@@ -49,10 +49,10 @@ type Definition struct {
 	CurrentVersion int        `json:"current_version"`
 	// Avatar is an emoji or short mark shown with the agent; Visibility is
 	// "workspace" or "private" (its owner and workspace managers only).
-	Avatar     string `json:"avatar"`
-	Visibility string `json:"visibility"`
-	CreatedAt      time.Time  `json:"created_at"`
-	UpdatedAt      time.Time  `json:"updated_at"`
+	Avatar     string    `json:"avatar"`
+	Visibility string    `json:"visibility"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
 	// Version is the current version (filled on reads).
 	Version *Version `json:"version,omitempty"`
 }

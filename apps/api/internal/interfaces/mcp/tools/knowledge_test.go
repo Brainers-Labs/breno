@@ -30,7 +30,9 @@ func (f *fakeDocRepo) GetByIDForOrg(_ context.Context, id, orgID string) (*entit
 	}
 	return d, nil
 }
-func (f *fakeDocRepo) GetByHash(_ context.Context, _ string) (*entities.Document, error) { return nil, nil }
+func (f *fakeDocRepo) GetByHash(_ context.Context, _ string) (*entities.Document, error) {
+	return nil, nil
+}
 func (f *fakeDocRepo) GetBySourceURL(_ context.Context, _, _ string) (*entities.Document, error) {
 	return nil, nil
 }
@@ -50,15 +52,15 @@ func (f *fakeDocRepo) ListByOrgPaginated(_ context.Context, orgID, _ string, _ i
 	docs, _ := f.ListByOrg(context.Background(), orgID)
 	return docs, "", nil
 }
-func (f *fakeDocRepo) Update(_ context.Context, _ *entities.Document) error { return nil }
+func (f *fakeDocRepo) Update(_ context.Context, _ *entities.Document) error        { return nil }
 func (f *fakeDocRepo) UpdateTags(_ context.Context, _, _ string, _ []string) error { return nil }
-func (f *fakeDocRepo) Delete(_ context.Context, _ string) error { return nil }
-func (f *fakeDocRepo) CreateShare(_ context.Context, _ string) (string, error) { return "", nil }
+func (f *fakeDocRepo) Delete(_ context.Context, _ string) error                    { return nil }
+func (f *fakeDocRepo) CreateShare(_ context.Context, _ string) (string, error)     { return "", nil }
 func (f *fakeDocRepo) GetByShareToken(_ context.Context, _ string) (*entities.Document, error) {
 	return nil, nil
 }
 func (f *fakeDocRepo) CreateLink(_ context.Context, _, _, _, _ string) error { return nil }
-func (f *fakeDocRepo) DeleteLink(_ context.Context, _, _, _ string) error { return nil }
+func (f *fakeDocRepo) DeleteLink(_ context.Context, _, _, _ string) error    { return nil }
 func (f *fakeDocRepo) LinkedDocumentIDs(_ context.Context, _, _ string) ([]string, error) {
 	return nil, nil
 }
@@ -82,7 +84,9 @@ func (f *fakeEnforcer) EnforceRead(_ context.Context, _, actorID uuid.UUID, _ []
 
 type enforcerDenied struct{ sens string }
 
-func (e *enforcerDenied) Error() string { return "forbidden: sensitivity \"" + e.sens + "\" not granted" }
+func (e *enforcerDenied) Error() string {
+	return "forbidden: sensitivity \"" + e.sens + "\" not granted"
+}
 
 func ctxWithSession(orgID, userID uuid.UUID) context.Context {
 	sess := server.NewSession(orgID, userID)

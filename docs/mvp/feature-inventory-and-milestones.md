@@ -279,4 +279,6 @@ Sidebar, in order:
 - **Export** — export, import, download my data.
 - **More** — Team, Spaces, Permissions (labels), Provenance, Audit, Usage, Billing, Settings.
 
-Hidden routes redirect to `/knowledge`. The mobile apps' Approvals tab is hidden the same way.
+Hidden routes redirect to `/knowledge`. The mobile apps' Approvals tab and the approvals/commitments cards on
+their Home screens are hidden in Phase 3, together with routing mobile captures into Knowledge, so both native
+apps are rebuilt and re-tested once.

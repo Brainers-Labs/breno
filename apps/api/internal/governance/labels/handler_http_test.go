@@ -76,7 +76,9 @@ func TestHandlerListAndCreate(t *testing.T) {
 	}
 
 	// Revoke grant
-	var gEnv struct{ Data Grant `json:"data"` }
+	var gEnv struct {
+		Data Grant `json:"data"`
+	}
 	_ = json.Unmarshal(w3.Body.Bytes(), &gEnv)
 	g := gEnv.Data
 	req5 := httptest.NewRequest("DELETE", "/labels/grants/"+g.ID.String(), nil)

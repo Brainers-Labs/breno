@@ -85,7 +85,7 @@ function LoginPageInner() {
       }
       if (result.success) {
         const requested = searchParams.get('redirect');
-        const redirect = requested && requested.startsWith('/') && !requested.startsWith('//') ? requested : '/agents';
+        const redirect = requested && requested.startsWith('/') && !requested.startsWith('//') ? requested : '/knowledge';
         window.location.replace(redirect);
       } else {
         setError(result.error || 'Invalid credentials. Please verify your email and password.');
@@ -136,7 +136,7 @@ function LoginPageInner() {
     const res = await verifyMFA(mfaToken, mfaCode.trim(), email.trim());
     if (res.success) {
       const requested = searchParams.get('redirect');
-      window.location.replace(requested && requested.startsWith('/') && !requested.startsWith('//') ? requested : '/agents');
+      window.location.replace(requested && requested.startsWith('/') && !requested.startsWith('//') ? requested : '/knowledge');
       return;
     }
     setError(res.error || 'That code didn’t work');
@@ -229,11 +229,11 @@ function LoginPageInner() {
           </div>
 
           <h1 className="text-primary text-[42px] xl:text-[48px] font-extrabold leading-[1.12] tracking-tight text-left">
-            Institutional memory that works wherever you do.
+            Your knowledge stays with you.
           </h1>
 
           <p className="text-secondary text-[16px] xl:text-[17px] font-normal leading-relaxed text-left max-w-[520px]">
-            Unify your team&apos;s documents, conversations, and decisions into a living intelligence repository with verifiable citations and enterprise-grade privacy.
+            Capture what matters from your documents, tools and conversations. Breno keeps it with its sources, answers from it with citations, and lets you carry it into any AI tool — or take all of it out.
           </p>
 
           {/* Value Badges */}

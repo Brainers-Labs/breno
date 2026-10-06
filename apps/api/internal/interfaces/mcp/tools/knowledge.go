@@ -20,13 +20,13 @@ import (
 // caller's actual org data — which is exactly why these are the ONLY tools the
 // scope allow-list (server/scopes.go) lets an external token reach.
 type KnowledgeDeps struct {
-	Docs           repositories.DocumentRepository
-	Evidence       repositories.EvidenceRepository
-	Analysis       repositories.AIAnalysisResultRepository
-	Answer         *appsearch.AnswerService
-	Portability    *portability.Service
-	LabelEnforcer  LabelEnforcer
-	Log            *slog.Logger
+	Docs          repositories.DocumentRepository
+	Evidence      repositories.EvidenceRepository
+	Analysis      repositories.AIAnalysisResultRepository
+	Answer        *appsearch.AnswerService
+	Portability   *portability.Service
+	LabelEnforcer LabelEnforcer
+	Log           *slog.Logger
 }
 
 // LabelEnforcer is the minimal sensitivity gate used by MCP tools.

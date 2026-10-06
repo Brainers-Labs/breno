@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Camera, ChevronDown, CloudUpload, Download, FileText, Globe, Link2, Mic, Plus, Search, StickyNote, Type, Video,
+  ChevronDown, CloudUpload, Download, FileText, Globe, Link2, Plus, Search, StickyNote, Type, Video,
 } from 'lucide-react';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
 import {
@@ -31,7 +31,7 @@ const KIND_ICON = { file: FileText, link: Globe, note: StickyNote };
 const STEPS = [
   {
     title: 'Everything you add lands in one place',
-    body: 'Upload documents, spreadsheets, images and videos, paste a link to a page or a whole site, or type a note straight in. It all goes into your knowledge base, so your agents can answer from it instead of you repeating yourself in every chat.',
+    body: 'Upload documents and images, paste a link, or type a note straight in. It all lands in one knowledge base that belongs to you — searchable, cited, and exportable whenever you want it.',
     art: (
       <div className="flex gap-3">
         {[[FileText, 'Policy.pdf'], [Globe, 'help.site.com'], [StickyNote, 'Pricing note']].map(([Icon, t]) => {
@@ -58,7 +58,7 @@ const STEPS = [
   },
   {
     title: 'You decide who sees what',
-    body: 'Put sensitive material in a space or give it a sensitivity label: agents and people only get answers from what they’re allowed to read.',
+    body: 'Put sensitive material in a space or give it a sensitivity label: people and connected AI tools only get answers from what they’re allowed to read.',
     art: <MockWindow label="Contract.pdf" className="w-[300px]"><MockPill>Confidential · Legal space</MockPill></MockWindow>,
   },
 ];
@@ -150,8 +150,6 @@ export default function KnowledgePage() {
     { label: 'Upload files', icon: CloudUpload, act: () => picker.current?.click() },
     { label: 'Add link', icon: Link2, act: () => setDialog('link') },
     { label: 'Add text', icon: Type, act: () => setDialog('text') },
-    { label: 'Record voice', icon: Mic, act: () => {}, href: '/knowledge/capture?mode=voice' },
-    { label: 'Photo', icon: Camera, act: () => {}, href: '/knowledge/capture?mode=photo' },
     { label: 'Meeting', icon: Video, act: () => {}, href: '/meetings' },
   ];
 
@@ -172,7 +170,7 @@ export default function KnowledgePage() {
           <input ref={picker} type="file" multiple hidden onChange={(e) => e.target.files && upload(e.target.files)} />
           <PageHeader
             title="Knowledge"
-            description="Upload your company documents so your agents can answer from them."
+            description="Everything you’ve captured, in one place. Your knowledge stays with you."
             actions={
               <>
                 <div ref={menuRef} className="relative">
@@ -191,7 +189,7 @@ export default function KnowledgePage() {
                         );
                       })}
                       <div className="my-1 border-t border-hairline" />
-                      <Link href="/knowledge/portability" className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] text-primary hover:bg-surface-subtle"><Download size={14} /> Import or export</Link>
+                      <Link href="/export" className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] text-primary hover:bg-surface-subtle"><Download size={14} /> Import or export</Link>
                     </div>
                   )}
                 </div>
@@ -205,7 +203,7 @@ export default function KnowledgePage() {
             <Card className="flex flex-col items-center px-6 py-14 text-center">
               <span className="flex h-11 w-11 items-center justify-center rounded-full border border-hairline bg-surface-subtle text-primary"><CloudUpload size={18} /></span>
               <p className="mt-4 text-sm font-semibold text-primary">Nothing here yet</p>
-              <p className="mt-1.5 max-w-[400px] text-[13px] leading-relaxed text-secondary">Add the documents, spreadsheets, images, or links your team already relies on, and your agents will answer from them.</p>
+              <p className="mt-1.5 max-w-[400px] text-[13px] leading-relaxed text-secondary">Add the documents, images, links and notes you rely on. Breno keeps them, answers from them with citations, and lets you take them anywhere.</p>
               <div className="mt-5 flex flex-wrap justify-center gap-2">
                 <Button icon={<CloudUpload size={14} />} onClick={() => picker.current?.click()}>Upload files</Button>
                 <Button variant="secondary" icon={<Link2 size={14} />} onClick={() => setDialog('link')}>Add link</Button>
@@ -263,7 +261,7 @@ export default function KnowledgePage() {
           </Field>
         </div>
       </Modal>
-      <Modal open={dialog === 'text'} onClose={() => setDialog(null)} title="Add text" description="Type or paste anything your agents should know."
+      <Modal open={dialog === 'text'} onClose={() => setDialog(null)} title="Add text" description="Type or paste anything worth keeping."
         footer={<><Button variant="ghost" onClick={() => setDialog(null)}>Cancel</Button><Button onClick={addText} loading={busy} disabled={!text.trim()}>Add to knowledge</Button></>}>
         <div className="space-y-4">
           <Field label="Title"><input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Refund policy" className={inputClass} /></Field>

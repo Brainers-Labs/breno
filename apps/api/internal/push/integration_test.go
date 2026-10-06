@@ -14,9 +14,9 @@ import (
 // mirroring internal/routines/service_pg_test.go's setup pattern.
 
 type pushEnv struct {
-	pool           *pgxpool.Pool
-	svc            *Service
-	org            uuid.UUID
+	pool                 *pgxpool.Pool
+	svc                  *Service
+	org                  uuid.UUID
 	owner, admin, member uuid.UUID
 }
 

@@ -11,12 +11,12 @@ import (
 )
 
 type PreMeetingDossier struct {
-	EventTitle         string                   `json:"event_title"`
-	StartTime          *time.Time               `json:"start_time,omitempty"`
-	Attendees          []string                 `json:"attendees"`
-	RelevantMeetings   []RelevantMeetingSummary `json:"relevant_meetings"`
-	OpenActionItems    []ActionItem             `json:"open_action_items"`
-	TalkingPoints      []string                 `json:"talking_points"`
+	EventTitle       string                   `json:"event_title"`
+	StartTime        *time.Time               `json:"start_time,omitempty"`
+	Attendees        []string                 `json:"attendees"`
+	RelevantMeetings []RelevantMeetingSummary `json:"relevant_meetings"`
+	OpenActionItems  []ActionItem             `json:"open_action_items"`
+	TalkingPoints    []string                 `json:"talking_points"`
 }
 
 type RelevantMeetingSummary struct {

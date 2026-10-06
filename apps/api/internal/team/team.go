@@ -31,8 +31,8 @@ type Row struct {
 var roles = []Role{
 	{"owner", "Owner", "Full control, including billing, plans, and ownership transfer. One per workspace."},
 	{"super_admin", "Super admin", "Everything except billing — appointed by the owner. Can promote members to admin."},
-	{"admin", "Admin", "Runs the workspace: agents, apps, workflows, and team roles below admin."},
-	{"member", "Member", "Works with agents and routines, and sees billing activity."},
+	{"admin", "Admin", "Runs the workspace: sources, settings, and team roles below admin."},
+	{"member", "Member", "Adds, organizes and searches knowledge, and sees billing activity."},
 	{"viewer", "Viewer", "Read-only access to the workspace."},
 }
 
@@ -41,8 +41,9 @@ func row(group, detail, owner, super, admin, member, viewer string) Row {
 }
 
 var matrix = []Row{
+	row("Knowledge", "Add, edit, organize and delete items; viewers search, read and ask", "all", "all", "all", "all", "some"),
 	row("Agents", "Members run agents and launch their own tasks; managers create, change and pause them", "all", "all", "all", "some", "none"),
-	row("Connected apps", "Connect and disconnect integrations, MCP servers and business brains", "all", "all", "all", "none", "none"),
+	row("Sources", "Connect and disconnect sources and change how they sync", "all", "all", "all", "none", "none"),
 	row("Workflows", "Build workflows and decide approvals routed to managers", "all", "all", "all", "none", "none"),
 	row("Team", "Invite and remove people; admins manage roles below admin, super admins up to admin", "all", "all", "all", "none", "none"),
 	row("Billing", "Buy credits and change auto top-up (owner); everyone else sees balance and activity", "all", "some", "some", "some", "some"),

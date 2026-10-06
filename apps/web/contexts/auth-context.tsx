@@ -30,7 +30,7 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 // One product: every workspace lands on the same home.
-const HOME_PATH = '/dashboard';
+const HOME_PATH = '/knowledge';
 
 // Session-mutating requests must not overlap. The silent refresh ROTATES the
 // refresh token and re-sets the session cookies; if one is in flight while a

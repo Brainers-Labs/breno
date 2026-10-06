@@ -402,9 +402,9 @@ func (s *Service) Consult(ctx context.Context, orgID, agentID uuid.UUID, goal st
 		return "", err
 	}
 	type brain struct {
-		id                   uuid.UUID
-		name, base, model    string
-		enc                  []byte
+		id                uuid.UUID
+		name, base, model string
+		enc               []byte
 	}
 	var list []brain
 	for rows.Next() {

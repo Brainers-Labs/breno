@@ -146,4 +146,3 @@ func TestBrowsingHandler_Capture_UnconfiguredCaptureService(t *testing.T) {
 		t.Errorf("status = %d, want 503 when capture service is nil", w.Code)
 	}
 }
-

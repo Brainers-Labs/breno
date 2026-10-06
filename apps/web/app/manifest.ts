@@ -6,11 +6,11 @@ import type { MetadataRoute } from "next";
 // experience feels continuous with the brand's existing boot screen.
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Breno — The Operating System for Human Intelligence",
+    name: "Breno — Your knowledge stays with you",
     short_name: "Breno",
     description:
       "Your intelligence layer with receipts — capture, connect, and recall what you save, answered with real citations.",
-    start_url: "/library",
+    start_url: "/knowledge",
     display: "standalone",
     orientation: "portrait",
     background_color: "#09090B",

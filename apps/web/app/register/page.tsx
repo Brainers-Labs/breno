@@ -106,7 +106,7 @@ function RegisterPageInner() {
       );
 
       if (result.success) {
-        const dest = result.home || '/dashboard';
+        const dest = result.home || '/knowledge';
         setSuccess('Account created! Redirecting…');
         window.location.replace(dest);
       } else {
@@ -169,15 +169,15 @@ function RegisterPageInner() {
         <div className="relative z-10 max-w-[620px] my-auto space-y-6">
           <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-brand-forest text-inverted text-[11px] font-bold tracking-wider uppercase shadow-md">
             <Sparkles size={12} className="text-intelligence-accent" />
-            Enterprise & Personal Intelligence
+            Personal & Team Knowledge
           </div>
 
           <h1 className="text-primary text-[42px] lg:text-[50px] font-extrabold leading-[1.12] tracking-tight text-left">
-            Never start from scratch again.
+            Your knowledge stays with you.
           </h1>
 
           <p className="text-secondary text-[16px] lg:text-[18px] font-normal leading-relaxed text-left max-w-[540px]">
-            Set up your organization&apos;s workspace in seconds. Connect Slack, Notion, GitHub, and documents to build an actionable knowledge repository.
+            Bring in your documents, links and notes, connect the tools your knowledge lives in, and take it anywhere — Claude, ChatGPT, Cursor, or a plain export you own.
           </p>
 
           <div className="flex flex-wrap gap-2.5 pt-2">

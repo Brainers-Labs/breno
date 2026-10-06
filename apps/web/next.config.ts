@@ -1,34 +1,51 @@
 import type { NextConfig } from "next";
 
-// Screens that moved when the app adopted the Agents-first layout keep
-// working: every old route lands on its new home instead of 404ing.
+// Every old route lands on its new home instead of 404ing.
 const MOVED: { source: string; destination: string }[] = [
-  { source: "/dashboard", destination: "/agents" },
+  { source: "/dashboard", destination: "/knowledge" },
   { source: "/assistant", destination: "/chat" },
   { source: "/search", destination: "/chat" },
   { source: "/library", destination: "/knowledge" },
   { source: "/documents", destination: "/knowledge" },
-  { source: "/capture", destination: "/knowledge/capture" },
+  { source: "/capture", destination: "/knowledge" },
   { source: "/timeline", destination: "/memory?tab=timeline" },
   { source: "/graph", destination: "/memory?tab=graph" },
   { source: "/review", destination: "/memory?tab=review" },
-  { source: "/approvals", destination: "/workflows?tab=approvals" },
-  { source: "/actions", destination: "/workflows?tab=approvals" },
   { source: "/workspace", destination: "/settings" },
   { source: "/admin/users", destination: "/team" },
   { source: "/admin/audit", destination: "/audit" },
   { source: "/admin/usage", destination: "/analytics" },
   { source: "/admin/settings", destination: "/settings" },
   { source: "/admin/providers", destination: "/settings?tab=ai" },
-  { source: "/admin/api-keys", destination: "/settings?tab=developers" },
-  { source: "/ai-access", destination: "/settings?tab=developers" },
-  { source: "/admin/events", destination: "/settings?tab=developers" },
-  { source: "/admin/plugins", destination: "/settings?tab=developers" },
   { source: "/admin/compliance", destination: "/settings?tab=compliance" },
+  { source: "/admin/api-keys", destination: "/connect-ai" },
+  { source: "/ai-access", destination: "/connect-ai" },
   { source: "/admin/integrations", destination: "/integrations" },
   { source: "/admin/connectors", destination: "/integrations/sources" },
-  { source: "/scheduled-tasks", destination: "/routines" },
+  { source: "/knowledge/portability", destination: "/export" },
 ];
+
+// The MVP is knowledge preservation and portability. These surfaces stay in
+// the codebase (and their APIs keep working) but are hidden from the product.
+const HIDDEN = [
+  "/agents",
+  "/routines",
+  "/scheduled-tasks",
+  "/workflows",
+  "/approvals",
+  "/actions",
+  "/skills",
+  "/teach",
+  "/artifacts",
+  "/brands",
+  "/admin/events",
+  "/admin/plugins",
+];
+
+const HIDDEN_REDIRECTS = HIDDEN.flatMap((path) => [
+  { source: path, destination: "/knowledge" },
+  { source: `${path}/:rest*`, destination: "/knowledge" },
+]);
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
@@ -41,7 +58,7 @@ const nextConfig: NextConfig = {
   // (404s → unstyled page). Defaults to .next for dev and prod image builds.
   distDir: process.env.NEXT_DIST_DIR || ".next",
   async redirects() {
-    return MOVED.map((m) => ({ ...m, permanent: false }));
+    return [...MOVED, ...HIDDEN_REDIRECTS].map((m) => ({ ...m, permanent: false }));
   },
 };
 

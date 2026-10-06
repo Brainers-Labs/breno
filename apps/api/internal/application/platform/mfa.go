@@ -28,8 +28,8 @@ var (
 )
 
 const (
-	mfaChallengeTTL     = 5 * time.Minute
-	mfaChallengeTries   = 5
+	mfaChallengeTTL   = 5 * time.Minute
+	mfaChallengeTries = 5
 )
 
 func hashChallenge(token string) string {

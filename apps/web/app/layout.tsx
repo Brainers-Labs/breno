@@ -19,8 +19,8 @@ const spaceGrotesk = Space_Grotesk({
 });
 
 export const metadata: Metadata = {
-  title: "Breno — The Operating System for Human Intelligence",
-  description: "Breno is your intelligence layer — an Intelligence OS that captures, connects, and activates knowledge for individuals, teams, and organizations.",
+  title: "Breno — Your knowledge stays with you",
+  description: "Breno preserves your knowledge with its sources and lets you carry it across tools — the foundation of a persistent intelligence layer for people and organizations.",
   icons: {
     icon: "/favicon.png",
     apple: "/apple-touch-icon.png",

@@ -47,9 +47,9 @@ type DraftInput struct {
 	Category    string `json:"category"`
 	Description string `json:"description"`
 	Content
-	LibraryKey string `json:"-"`
-	Source    string         `json:"-"`
-	SourceRef map[string]any `json:"-"`
+	LibraryKey string         `json:"-"`
+	Source     string         `json:"-"`
+	SourceRef  map[string]any `json:"-"`
 }
 
 // Draft stores a candidate version. Anyone above viewer can propose how the

@@ -9,12 +9,12 @@ import {
   Button, Card, Chip, EmptyCard, IconBubble, Modal, Notice, PageContainer, PageHeader, PillTabs, Select, SkeletonRows, inputClass,
 } from '@/components/page/primitives';
 import { Logo, LogoBanner, Provider, ProviderRow, RequestIntegrationModal } from '@/components/integrations/catalog';
-import { BusinessBrains } from '@/components/integrations/business-brain';
-import { McpServers, SignInConnection } from '@/components/integrations/mcp-servers';
 import { ConnectionSync, SyncInfo } from '@/components/integrations/connection-sync';
 import { cn } from '@/lib/utils';
 
-type Tab = 'browse' | 'installed' | 'mcps' | 'brain';
+// MCP tool servers and business brains feed agents, which the MVP hides; their
+// components stay in components/integrations for when agents return.
+type Tab = 'browse' | 'installed';
 
 interface Connection {
   id: string;
@@ -39,7 +39,7 @@ const MORE = ['Support', 'HR', 'E-commerce', 'Design', 'Legal', 'Security', 'Oth
 function IntegrationsInner() {
   const params = useSearchParams();
   const initialTab = (params?.get('tab') as Tab) || 'browse';
-  const [tab, setTab] = useState<Tab>(['browse', 'installed', 'mcps', 'brain'].includes(initialTab) ? initialTab : 'browse');
+  const [tab, setTab] = useState<Tab>(initialTab === 'installed' ? 'installed' : 'browse');
   const [providers, setProviders] = useState<Provider[] | null>(null);
   const [nangoReady, setNangoReady] = useState(true);
   const [canManage, setCanManage] = useState(false);
@@ -86,7 +86,6 @@ function IntegrationsInner() {
   }, [filtered, providers]);
 
   const connections = integrations.flatMap((i) => i.connections.filter((c) => c.state !== 'Disconnected').map((c) => ({ ...c, display: i.display_name, logo: i.logo })));
-  const signIns: SignInConnection[] = connections.map((c) => ({ id: c.id, label: `${c.display} · connected ${new Date(c.created_at).toLocaleDateString()}` }));
 
   const connect = async (p: Provider) => {
     if (!p.integration_key) return;
@@ -150,18 +149,18 @@ function IntegrationsInner() {
   return (
     <PageContainer width="wide">
       <PageHeader
-        title="Integrations"
-        description="Connect apps your agents can read from or act in."
+        title="Sources"
+        description="Connect the tools where your knowledge lives. Breno keeps it, with a record of where every piece came from."
         actions={
           <div className="relative w-[300px] max-w-full">
             <Search size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-secondary" />
             <input value={q} onChange={(e) => { setQ(e.target.value); if (tab !== 'browse' && tab !== 'installed') setTab('browse'); }}
-              placeholder={`Search ${total.toLocaleString()} integrations…`} aria-label="Search integrations" className={cn(inputClass, 'h-11 rounded-[12px] pl-9')} />
+              placeholder={`Search ${total.toLocaleString()} sources…`} aria-label="Search sources" className={cn(inputClass, 'h-11 rounded-[12px] pl-9')} />
           </div>
         }
       />
       <PillTabs className="mb-5" value={tab} onChange={setTab}
-        items={[{ value: 'browse', label: 'Browse' }, { value: 'installed', label: 'Installed' }, { value: 'mcps', label: 'MCPs' }, { value: 'brain', label: 'Business brain' }]} />
+        items={[{ value: 'browse', label: 'Browse' }, { value: 'installed', label: 'Connected' }]} />
       {msg && <Notice kind={msg.kind} className="mb-4">{msg.text}</Notice>}
       {!nangoReady && tab === 'browse' && (
         <Notice kind="info" className="mb-4">This server’s connection service (Nango) isn’t configured yet, so apps can be browsed and requested but not connected.</Notice>
@@ -174,7 +173,7 @@ function IntegrationsInner() {
           {providers === null ? (
             <SkeletonRows rows={4} />
           ) : filtered.length === 0 ? (
-            <EmptyCard icon={<Search size={17} />} title="No integrations found"
+            <EmptyCard icon={<Search size={17} />} title="No sources found"
               description={`Nothing matches “${q}”. Try a shorter word, or clear the search to see every app.`}
               actions={<Button variant="secondary" onClick={() => { setQ(''); setCategory('All'); setStatus('all'); }}>Clear search</Button>} />
           ) : (
@@ -203,9 +202,9 @@ function IntegrationsInner() {
           {filters}
           <LogoBanner providers={bannerPool} />
           {connections.length === 0 ? (
-            <EmptyCard icon={<Link2 size={17} />} title="No connected apps yet"
-              description="Nothing is connected to this workspace. Open Browse, pick an app, and connect the account your agents should use."
-              actions={<Button variant="secondary" onClick={() => setTab('browse')}>Browse integrations</Button>} />
+            <EmptyCard icon={<Link2 size={17} />} title="No connected sources yet"
+              description="Nothing is connected to this workspace. Open Browse, pick an app, and connect the account whose knowledge Breno should keep."
+              actions={<Button variant="secondary" onClick={() => setTab('browse')}>Browse sources</Button>} />
           ) : (
             <div className="space-y-3">
               {connections.map((c) => (
@@ -236,28 +235,6 @@ function IntegrationsInner() {
         </>
       )}
 
-      {tab === 'mcps' && (
-        <>
-          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-hairline pb-3">
-            <div>
-              <p className="text-[15px] font-semibold text-primary">Your MCPs</p>
-              <p className="text-xs text-secondary">Connect a tool from its secure website, then choose which agents can use it.</p>
-            </div>
-          </div>
-          <div className="mt-3">
-            <McpServers connections={signIns} onMessage={(text, ok) => setMsg({ kind: ok ? 'success' : 'error', text })} />
-          </div>
-          {requestCard}
-        </>
-      )}
-
-      {tab === 'brain' && (
-        <>
-          <BusinessBrains canManage={canManage} />
-          {requestCard}
-        </>
-      )}
-
       <Modal open={!!open} onClose={() => setOpen(null)} title={open?.name} width="max-w-[520px]"
         footer={
           open && (open.status === 'connected' ? (
@@ -278,7 +255,7 @@ function IntegrationsInner() {
               </p>
               <p className="text-xs text-secondary">
                 {open.status === 'connected'
-                  ? '✓ Connected to this workspace. Agents act through it under each agent’s approval policy.'
+                  ? '✓ Connected to this workspace. Sync settings and status are on the Connected tab.'
                   : open.status === 'available'
                     ? 'Ready to connect. You’ll sign in to the app in a secure window; Breno never sees your password.'
                     : 'Not set up on this server yet. Request it and we’ll add it — usually within a few days.'}
@@ -294,7 +271,7 @@ function IntegrationsInner() {
 
 export default function IntegrationsPage() {
   return (
-    <DashboardLayout title="Integrations" bare>
+    <DashboardLayout title="Sources" bare>
       <Suspense fallback={<PageContainer><SkeletonRows rows={4} /></PageContainer>}>
         <IntegrationsInner />
       </Suspense>

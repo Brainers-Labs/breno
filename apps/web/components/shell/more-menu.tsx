@@ -7,16 +7,16 @@ import { BarChart3, CreditCard, FolderLock, Scale, ScrollText, Settings, ShieldC
 const PRIMARY = [
   { label: 'Team', href: '/team', icon: Users },
   { label: 'Audit', href: '/audit', icon: ScrollText },
-  { label: 'Analytics', href: '/analytics', icon: BarChart3 },
+  { label: 'Usage', href: '/analytics', icon: BarChart3 },
   { label: 'Billing', href: '/billing', icon: CreditCard },
   { label: 'Settings', href: '/settings', icon: Settings },
 ];
 
-// Breno's governance surfaces live under More, after the reference's items.
+// Who can see what, and where every answer came from.
 const BRENO = [
   { label: 'Spaces', href: '/spaces', icon: FolderLock },
-  { label: 'Governance', href: '/governance', icon: Scale },
-  { label: 'Trust', href: '/trust', icon: ShieldCheck },
+  { label: 'Permissions', href: '/governance', icon: Scale },
+  { label: 'Provenance', href: '/trust', icon: ShieldCheck },
 ];
 
 export const MORE_PATHS = [...PRIMARY, ...BRENO].map((i) => i.href).concat(['/profile', '/notifications']);

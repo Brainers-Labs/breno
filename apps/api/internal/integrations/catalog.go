@@ -107,7 +107,7 @@ var groupBlurb = map[string]string{
 }
 
 func describe(name, group string) string {
-	return "Connect " + name + " so your agents can read and act on " + groupBlurb[group] + "."
+	return "Connect " + name + " to your workspace: " + groupBlurb[group] + "."
 }
 
 // NangoLogo is Nango's public logo for a provider.

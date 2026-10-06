@@ -718,4 +718,3 @@ func (p *OutlookProvider) FetchCalendarEvents(ctx context.Context, start, end ti
 	}
 	return result.Value, nil
 }
-

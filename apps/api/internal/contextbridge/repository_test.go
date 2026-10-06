@@ -20,11 +20,11 @@ type fakeRows2 struct {
 	err  error
 }
 
-func (f *fakeRows2) Close() {}
-func (f *fakeRows2) Err() error { return f.err }
-func (f *fakeRows2) CommandTag() pgconn.CommandTag { return pgconn.NewCommandTag("") }
+func (f *fakeRows2) Close()                                       {}
+func (f *fakeRows2) Err() error                                   { return f.err }
+func (f *fakeRows2) CommandTag() pgconn.CommandTag                { return pgconn.NewCommandTag("") }
 func (f *fakeRows2) FieldDescriptions() []pgconn.FieldDescription { return nil }
-func (f *fakeRows2) Next() bool { f.idx++; return f.idx <= len(f.rows) }
+func (f *fakeRows2) Next() bool                                   { f.idx++; return f.idx <= len(f.rows) }
 func (f *fakeRows2) Scan(dest ...any) error {
 	row := f.rows[f.idx-1]
 	for i, v := range row {

@@ -17,7 +17,7 @@ export default function NotFound() {
         The route path you are looking for does not exist or has been relocated to another workspace panel.
       </p>
 
-      <Link href="/dashboard">
+      <Link href="/knowledge">
         <Button variant="primary" size="sm">
           Return to Dashboard
         </Button>

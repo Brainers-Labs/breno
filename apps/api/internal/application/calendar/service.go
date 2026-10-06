@@ -14,8 +14,8 @@ import (
 
 var (
 	ErrEventNotFound = errors.New("calendar event not found")
-	ErrInvalidTimes = errors.New("end time must be after start time")
-	ErrMissingTitle = errors.New("event title is required")
+	ErrInvalidTimes  = errors.New("end time must be after start time")
+	ErrMissingTitle  = errors.New("event title is required")
 )
 
 type CalendarEvent struct {

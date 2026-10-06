@@ -70,8 +70,8 @@ func TestParseInboundMessages_InvalidJSON(t *testing.T) {
 func TestNormalizePhone(t *testing.T) {
 	cases := map[string]string{
 		"+1 (555) 123-4567": "15551234567",
-		"15551234567":        "15551234567",
-		"":                   "",
+		"15551234567":       "15551234567",
+		"":                  "",
 	}
 	for in, want := range cases {
 		if got := NormalizePhone(in); got != want {

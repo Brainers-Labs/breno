@@ -8,21 +8,18 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Bot,
   Brain,
-  CalendarDays,
+  Cable,
   Check,
   ChevronDown,
   ChevronsUpDown,
-  Clapperboard,
-  FileText,
   Grip,
   Hash,
   Library,
   Loader2,
   LogOut,
   Moon,
-  Palette,
+  PackageOpen,
   PanelLeft,
   PencilLine,
   Plus,
@@ -30,8 +27,6 @@ import {
   Sun,
   User as UserIcon,
   Bell as BellIcon,
-  Wand2,
-  Zap,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/auth-context';
 import { useTheme } from '@/components/providers/theme-provider';
@@ -55,17 +50,15 @@ interface Org {
   is_active: boolean;
 }
 
+// MVP navigation (knowledge preservation & portability). Agents, routines,
+// workflows, skills, Teach, artifacts and brands still exist in code but are
+// hidden: next.config.ts redirects their routes to /knowledge.
 export const NAV = [
-  { label: 'Agents', href: '/agents', icon: Bot },
-  { label: 'Integrations', href: '/integrations', icon: Hash },
-  { label: 'Routines', href: '/routines', icon: CalendarDays },
-  { label: 'Workflows', href: '/workflows', icon: Zap },
-  { label: 'Skills', href: '/skills', icon: Wand2 },
-  { label: 'Teach Breno', href: '/teach', icon: Clapperboard, badge: true },
   { label: 'Knowledge', href: '/knowledge', icon: Library },
+  { label: 'Sources', href: '/integrations', icon: Hash },
   { label: 'Memory', href: '/memory', icon: Brain },
-  { label: 'Artifacts', href: '/artifacts', icon: FileText, badge: true },
-  { label: 'Brands', href: '/brands', icon: Palette },
+  { label: 'Connect AI', href: '/connect-ai', icon: Cable, badge: true },
+  { label: 'Export', href: '/export', icon: PackageOpen },
 ] as const;
 
 const COLLAPSED_KEY = 'breno-sidebar-collapsed';
@@ -438,7 +431,7 @@ function FooterRow({ wide }: { wide: boolean }) {
           <Link href="/notifications" className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs text-primary hover:bg-surface-subtle">
             <BellIcon size={13} /> All notifications
           </Link>
-          <Link href="/settings?tab=developers" className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs text-primary hover:bg-surface-subtle">
+          <Link href="/connect-ai" className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs text-primary hover:bg-surface-subtle">
             <Sparkles size={13} /> Connect your AI tools
           </Link>
           <button

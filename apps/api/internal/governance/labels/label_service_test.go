@@ -129,10 +129,10 @@ func TestCanRead(t *testing.T) {
 	allowedStaff := map[string]struct{}{SensitivityPublic: {}, SensitivityInternal: {}}
 
 	cases := []struct {
-		name   string
+		name    string
 		allowed map[string]struct{}
-		sens   string
-		want   bool
+		sens    string
+		want    bool
 	}{
 		{"hr can read confidential", allowedHR, SensitivityConfidential, true},
 		{"staff cannot read confidential", allowedStaff, SensitivityConfidential, false},

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Search, Sparkles, Network, FileText, Keyboard, LayoutGrid, Download, Video, Bot, Brain, Building2, Workflow } from "lucide-react";
+import { Search, Sparkles, Network, FileText, Keyboard, LayoutGrid, Download, Video, Brain, Building2, Workflow } from "lucide-react";
 import Link from "next/link";
 import { getStoredUser, isWorkspaceAdmin } from "@/lib/auth";
 
@@ -36,16 +36,15 @@ export const CommandPalette: React.FC = () => {
   // One product: the same destinations in every workspace; workspace
   // administration only for owners and admins.
   const suggestions = [
-    { label: "Go to Library", href: "/library", icon: LayoutGrid },
-    { label: "Ask Intelligence Layer", href: "/assistant", icon: Sparkles },
+    { label: "Knowledge", href: "/knowledge", icon: LayoutGrid },
+    { label: "Ask your knowledge", href: "/chat", icon: Sparkles },
+    { label: "Add to knowledge", href: "/knowledge", icon: FileText },
+    { label: "Sources", href: "/integrations", icon: Network },
     { label: "Memory", href: "/memory", icon: Brain },
-    { label: "Add content", href: "/capture", icon: FileText },
     { label: "Meetings", href: "/meetings", icon: Video },
-    { label: "Agents", href: "/agents", icon: Bot },
-    { label: "Workflows & Approvals", href: "/workflows", icon: Workflow },
-    { label: "Explore Knowledge Map", href: "/graph", icon: Network },
-    { label: "Portability", href: "/knowledge", icon: Download },
-    ...(canManage ? [{ label: "Workspace", href: "/workspace", icon: Building2 }] : []),
+    { label: "Connect AI tools", href: "/connect-ai", icon: Workflow },
+    { label: "Export", href: "/export", icon: Download },
+    ...(canManage ? [{ label: "Settings", href: "/settings", icon: Building2 }] : []),
   ];
 
   const filtered = suggestions.filter((item) =>

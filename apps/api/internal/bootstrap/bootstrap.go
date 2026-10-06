@@ -12,11 +12,13 @@ import (
 	"syscall"
 	"time"
 
+	actionsPkg "company-brain/api/internal/actions"
 	agentApp "company-brain/api/internal/agent/application"
 	agentAgents "company-brain/api/internal/agent/application/agents"
 	agentTools "company-brain/api/internal/agent/application/tools"
 	agentInfra "company-brain/api/internal/agent/infrastructure"
 	agentHttp "company-brain/api/internal/agent/interfaces/http"
+	agentDefsPkg "company-brain/api/internal/agentdefs"
 	"company-brain/api/internal/ai/chunking"
 	"company-brain/api/internal/ai/llmrouter"
 	aiProviders "company-brain/api/internal/ai/providers"
@@ -24,12 +26,13 @@ import (
 	geminiProvider "company-brain/api/internal/ai/providers/gemini"
 	openaiProvider "company-brain/api/internal/ai/providers/openai"
 	"company-brain/api/internal/ai/providers/qwen"
+	aiaccountsPkg "company-brain/api/internal/aiaccounts"
 	"company-brain/api/internal/apidocs"
+	assistantApp "company-brain/api/internal/application/assistant"
+	calendarApp "company-brain/api/internal/application/calendar"
 	appCollections "company-brain/api/internal/application/collections"
 	appGraph "company-brain/api/internal/application/graph"
 	appHygiene "company-brain/api/internal/application/hygiene"
-	assistantApp "company-brain/api/internal/application/assistant"
-	calendarApp "company-brain/api/internal/application/calendar"
 	meetingsApp "company-brain/api/internal/application/meetings"
 	notificationsApp "company-brain/api/internal/application/notifications"
 	"company-brain/api/internal/application/platform"
@@ -39,20 +42,30 @@ import (
 	"company-brain/api/internal/application/services"
 	appSpaces "company-brain/api/internal/application/spaces"
 	whatsappApp "company-brain/api/internal/application/whatsapp"
+	approvalsPkg "company-brain/api/internal/approvals"
+	artifactsPkg "company-brain/api/internal/artifacts"
+	attentionPkg "company-brain/api/internal/attention"
+	billingPkg "company-brain/api/internal/billing"
+	brandsPkg "company-brain/api/internal/brands"
+	businessbrainPkg "company-brain/api/internal/businessbrain"
 	"company-brain/api/internal/cluster"
 	"company-brain/api/internal/compliance"
 	"company-brain/api/internal/config"
 	connApp "company-brain/api/internal/connector/application"
+	connectorDomain "company-brain/api/internal/connector/domain"
 	connInfra "company-brain/api/internal/connector/infrastructure"
 	connIface "company-brain/api/internal/connector/interfaces"
+	nangoPkg "company-brain/api/internal/connector/nango"
 	connOAuth "company-brain/api/internal/connector/oauth"
 	"company-brain/api/internal/connector/providers"
 	connSched "company-brain/api/internal/connector/scheduler"
 	connWebhooks "company-brain/api/internal/connector/webhooks"
-	domainSearch "company-brain/api/internal/domain/search"
+	bridgePkg "company-brain/api/internal/contextbridge"
 	"company-brain/api/internal/domain/repositories"
+	domainSearch "company-brain/api/internal/domain/search"
 	"company-brain/api/internal/events"
 	"company-brain/api/internal/featureflags"
+	labelsPkg "company-brain/api/internal/governance/labels"
 	"company-brain/api/internal/health"
 	"company-brain/api/internal/infrastructure/email"
 	"company-brain/api/internal/infrastructure/extractor"
@@ -61,8 +74,10 @@ import (
 	"company-brain/api/internal/infrastructure/storage"
 	"company-brain/api/internal/infrastructure/storage/local"
 	"company-brain/api/internal/infrastructure/storage/s3"
+	integrationsPkg "company-brain/api/internal/integrations"
 	decisionApp "company-brain/api/internal/intelligence/decision"
 	memoryApp "company-brain/api/internal/intelligence/memory/application"
+	commitmentPkg "company-brain/api/internal/intelligence/memory/commitment"
 	memoryInfra "company-brain/api/internal/intelligence/memory/infrastructure"
 	memoryHttp "company-brain/api/internal/intelligence/memory/interfaces/http"
 	planningApp "company-brain/api/internal/intelligence/planning"
@@ -72,29 +87,6 @@ import (
 	policyHttp "company-brain/api/internal/intelligence/policy/interfaces/http"
 	reasoningApp "company-brain/api/internal/intelligence/reasoning"
 	reflectionApp "company-brain/api/internal/intelligence/reflection"
-	workspacePkg "company-brain/api/internal/workspace"
-	attentionPkg "company-brain/api/internal/attention"
-	labelsPkg "company-brain/api/internal/governance/labels"
-	bridgePkg "company-brain/api/internal/contextbridge"
-	actionsPkg "company-brain/api/internal/actions"
-	agentDefsPkg "company-brain/api/internal/agentdefs"
-	approvalsPkg "company-brain/api/internal/approvals"
-	billingPkg "company-brain/api/internal/billing"
-	nangoPkg "company-brain/api/internal/connector/nango"
-	connectorDomain "company-brain/api/internal/connector/domain"
-	integrationsPkg "company-brain/api/internal/integrations"
-	mcpgatewayPkg "company-brain/api/internal/mcpgateway"
-	pushPkg "company-brain/api/internal/push"
-	routinesPkg "company-brain/api/internal/routines"
-	workspacesecurityPkg "company-brain/api/internal/workspacesecurity"
-	artifactsPkg "company-brain/api/internal/artifacts"
-	brandsPkg "company-brain/api/internal/brands"
-	businessbrainPkg "company-brain/api/internal/businessbrain"
-	aiaccountsPkg "company-brain/api/internal/aiaccounts"
-	requestsPkg "company-brain/api/internal/requests"
-	teamPkg "company-brain/api/internal/team"
-	skillsPkg "company-brain/api/internal/skills"
-	commitmentPkg "company-brain/api/internal/intelligence/memory/commitment"
 	dochttp "company-brain/api/internal/interfaces/http"
 	mcpPrompts "company-brain/api/internal/interfaces/mcp/prompts"
 	mcpRegistry "company-brain/api/internal/interfaces/mcp/registry"
@@ -103,15 +95,23 @@ import (
 	mcpTools "company-brain/api/internal/interfaces/mcp/tools"
 	mcpTransport "company-brain/api/internal/interfaces/mcp/transport"
 	"company-brain/api/internal/logger"
+	mcpgatewayPkg "company-brain/api/internal/mcpgateway"
 	"company-brain/api/internal/metering"
 	"company-brain/api/internal/middleware"
 	"company-brain/api/internal/observability/metrics"
 	"company-brain/api/internal/observability/sentryhook"
 	"company-brain/api/internal/observability/tracing"
 	"company-brain/api/internal/plugin/manager"
+	pushPkg "company-brain/api/internal/push"
+	requestsPkg "company-brain/api/internal/requests"
+	routinesPkg "company-brain/api/internal/routines"
 	"company-brain/api/internal/security"
+	skillsPkg "company-brain/api/internal/skills"
+	teamPkg "company-brain/api/internal/team"
 	"company-brain/api/internal/trust"
 	"company-brain/api/internal/websearch/tavily"
+	workspacePkg "company-brain/api/internal/workspace"
+	workspacesecurityPkg "company-brain/api/internal/workspacesecurity"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -1866,8 +1866,8 @@ func Run() {
 	// 16. Bind Server Listener
 	srvAddr := fmt.Sprintf(":%s", cfg.App.Port)
 	server := &http.Server{
-		Addr:         srvAddr,
-		Handler:      r,
+		Addr:        srvAddr,
+		Handler:     r,
 		ReadTimeout: 15 * time.Second,
 		// Must exceed the longest handler budget (answers: 90s).
 		WriteTimeout: 100 * time.Second,
@@ -2017,7 +2017,9 @@ func (a *skillsTranscriberAdapter) TranscribeFile(ctx context.Context, path stri
 
 // skillsFrameAdapter describes screen-recording frames with the vision
 // extractor.
-type skillsFrameAdapter struct{ vision *extractor.ImageVisionExtractor }
+type skillsFrameAdapter struct {
+	vision *extractor.ImageVisionExtractor
+}
 
 func (a *skillsFrameAdapter) DescribeFrame(ctx context.Context, jpeg []byte) (string, error) {
 	doc, err := a.vision.Extract(ctx, bytes.NewReader(jpeg))

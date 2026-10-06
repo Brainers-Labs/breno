@@ -2,45 +2,44 @@ package attention
 
 import (
 	"testing"
-
 )
 
 func TestDecide_Levels(t *testing.T) {
 	cases := []struct {
-		name  string
-		score ScoreResult
-		want  LadderLevel
+		name    string
+		score   ScoreResult
+		want    LadderLevel
 		approve bool
 	}{
 		{
-			name: "observe low score",
+			name:  "observe low score",
 			score: ScoreResult{OverallScore: 0.2, WorthRemembering: false},
-			want: LevelObserve, approve: false,
+			want:  LevelObserve, approve: false,
 		},
 		{
-			name: "suggest worth remembering",
+			name:  "suggest worth remembering",
 			score: ScoreResult{OverallScore: 0.35, WorthRemembering: true},
-			want: LevelSuggest, approve: false,
+			want:  LevelSuggest, approve: false,
 		},
 		{
-			name: "prepare actionable",
+			name:  "prepare actionable",
 			score: ScoreResult{OverallScore: 0.5, WorthReminding: true},
-			want: LevelPrepare, approve: true,
+			want:  LevelPrepare, approve: true,
 		},
 		{
-			name: "ask approval highly actionable",
+			name:  "ask approval highly actionable",
 			score: ScoreResult{OverallScore: 0.7, WorthActing: true, WorthReminding: true},
-			want: LevelAskApproval, approve: true,
+			want:  LevelAskApproval, approve: true,
 		},
 		{
-			name: "suggest boundary exactly 0.3",
+			name:  "suggest boundary exactly 0.3",
 			score: ScoreResult{OverallScore: 0.3, WorthRemembering: true},
-			want: LevelSuggest,
+			want:  LevelSuggest,
 		},
 		{
-			name: "observe just below threshold",
+			name:  "observe just below threshold",
 			score: ScoreResult{OverallScore: 0.29, WorthRemembering: true},
-			want: LevelObserve,
+			want:  LevelObserve,
 		},
 	}
 	for _, tc := range cases {

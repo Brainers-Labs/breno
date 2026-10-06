@@ -98,4 +98,3 @@ func TestPortabilityHandler_ExportZip_RequiresIdentity(t *testing.T) {
 		t.Errorf("expected 401 without identity, got %d", rec.Code)
 	}
 }
-

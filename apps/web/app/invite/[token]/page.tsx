@@ -113,7 +113,7 @@ export default function InviteAcceptPage() {
             <p className="text-sm text-secondary">
               You&apos;ve joined <span className="font-semibold">{preview?.org_name}</span>.
             </p>
-            <button onClick={() => router.push('/dashboard')} className="text-xs font-semibold text-secondary underline">
+            <button onClick={() => router.push('/knowledge')} className="text-xs font-semibold text-secondary underline">
               Go to the organization
             </button>
           </div>

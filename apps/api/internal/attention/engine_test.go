@@ -30,7 +30,7 @@ func (m *mockMembership) IsMember(_ context.Context, userID, workspaceID uuid.UU
 }
 
 type mockNotification struct {
-	calls int
+	calls     int
 	lastTitle string
 }
 
@@ -41,9 +41,9 @@ func (m *mockNotification) Schedule(_ context.Context, _, _ uuid.UUID, title, _ 
 }
 
 type mockWorkflow struct {
-	calls int
+	calls     int
 	lastLevel LadderLevel
-	err error
+	err       error
 }
 
 func (m *mockWorkflow) RequestApproval(_ context.Context, _, _ uuid.UUID, _ CapturedEvent, d AutonomyDecision) error {
@@ -128,12 +128,12 @@ func TestEngine_Routing_ObserveSuggestPrepare(t *testing.T) {
 	_ = wf
 
 	cases := []struct {
-		name       string
-		content    string
-		wantRouted string
-		wantLevel  LadderLevel
+		name        string
+		content     string
+		wantRouted  string
+		wantLevel   LadderLevel
 		expectNotif int
-		expectWF   int
+		expectWF    int
 	}{
 		{"observe", "the weather is nice", "observe", LevelObserve, 0, 0},
 		{"suggest", "important personal meeting about project", "suggest", LevelSuggest, 1, 0},
@@ -171,7 +171,7 @@ func TestEngine_Routing_AskApproval(t *testing.T) {
 	eng, _, _, wf := newEngineWithMocks()
 	event := CapturedEvent{
 		ID: uuid.New(), WorkspaceID: ws.ID, ActorID: actor,
-		Title: "urgent approval needed",
+		Title:   "urgent approval needed",
 		Content: "Important urgent: please review and approve the critical budget proposal and send it asap",
 	}
 	res, err := eng.Evaluate(context.Background(), ws, actor, event)

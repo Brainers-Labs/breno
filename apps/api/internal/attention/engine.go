@@ -27,8 +27,8 @@ type WorkflowGate interface {
 
 // Engine ties Scorer + Ladder + workspace boundary + optional approval gate.
 type Engine struct {
-	scorer      Scorer
-	membership  MembershipChecker
+	scorer        Scorer
+	membership    MembershipChecker
 	notifications NotificationSink
 	workflowGate  WorkflowGate
 	log           *slog.Logger

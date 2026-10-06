@@ -145,7 +145,9 @@ func (f *fakeJobRepoForContent) GetByDocumentID(_ context.Context, docID string)
 func (f *fakeJobRepoForContent) GetByJobID(context.Context, string) (*entities.ProcessingJob, error) {
 	return nil, errNotFound
 }
-func (f *fakeJobRepoForContent) UpdateStatus(context.Context, string, string, string) error { return nil }
+func (f *fakeJobRepoForContent) UpdateStatus(context.Context, string, string, string) error {
+	return nil
+}
 func (f *fakeJobRepoForContent) ListQueued(context.Context, int) ([]*entities.ProcessingJob, error) {
 	return nil, nil
 }

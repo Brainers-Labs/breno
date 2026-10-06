@@ -148,7 +148,6 @@ func (h *PortabilityHandler) ExportZip(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(buf.Bytes())
 }
 
-
 // Import re-ingests a bundle into the caller's current org.
 func (h *PortabilityHandler) Import(w http.ResponseWriter, r *http.Request) {
 	id := identity(r)

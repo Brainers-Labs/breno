@@ -44,11 +44,11 @@ type DailyBriefing struct {
 }
 
 type BriefingService struct {
-	pg          *postgres.Client
-	calSvc      *calendar.Service
-	recaller    commitment.Recaller
-	finder      commitment.ArtifactFinder
-	provider    aiProviders.ModelProvider
+	pg       *postgres.Client
+	calSvc   *calendar.Service
+	recaller commitment.Recaller
+	finder   commitment.ArtifactFinder
+	provider aiProviders.ModelProvider
 }
 
 func NewBriefingService(
@@ -260,12 +260,12 @@ Rules: a short greeting (no emoji); an executive_summary of at most 3 plain sent
 Respond with ONLY JSON: {"greeting": string, "executive_summary": string}`
 
 	ingredients := map[string]interface{}{
-		"date":            date.Format("Monday, January 2, 2006"),
+		"date":           date.Format("Monday, January 2, 2006"),
 		"meetings_count": len(events),
-		"meetings":        events,
-		"commitments":     obligations,
-		"recent_context":  decisions,
-		"active_focus":    focus,
+		"meetings":       events,
+		"commitments":    obligations,
+		"recent_context": decisions,
+		"active_focus":   focus,
 	}
 	userPromptBytes, _ := json.Marshal(ingredients)
 
