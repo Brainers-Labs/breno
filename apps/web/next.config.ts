@@ -8,7 +8,7 @@ const MOVED: { source: string; destination: string }[] = [
   { source: "/search", destination: "/chat" },
   { source: "/library", destination: "/knowledge" },
   { source: "/documents", destination: "/knowledge" },
-  { source: "/capture", destination: "/knowledge?add=voice" },
+  { source: "/capture", destination: "/knowledge/capture" },
   { source: "/timeline", destination: "/memory?tab=timeline" },
   { source: "/graph", destination: "/memory?tab=graph" },
   { source: "/review", destination: "/memory?tab=review" },
