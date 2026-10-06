@@ -22,6 +22,8 @@ The broader vision appears only in positioning copy.
 - **Phase 1 — Focus (done, 2026-10-06, `48369d7`).** MVP navigation and positioning; hidden surfaces redirect to `/knowledge`; built the missing `/chat`, `/team`, `/audit`, `/analytics`, tabbed `/settings`, `/connect-ai` (token screen reachable for the first time) and `/export`; Memory tabs; CI format check green.
 - **Phase 2 — Stop the leaks (done, 2026-10-06).** One shared read rule (spaces + sensitivity labels, role grants included) enforced in every retrieval arm, the graph arm, memory recall, citations, MCP list/read/ask/export, REST export/share and bulk actions; MCP tokens die with membership, erasure, revocation or workspace deletion; hash dedupe scoped to the workspace (duplicate flagged, failed duplicate reprocessed); role + space checks on every knowledge mutation and managers-only source management; production refuses to boot without RLS enforcement, a non-superuser DB role and a credential encryption key. Proven by integration tests against Postgres (each fails when its rule is removed) and live checks.
 
+- **Phase 3 — Reliable capture (done, 2026-10-06).** Unicode filenames and titles (storage paths generated server-side); PPTX, XLSX, CSV, HTML, audio (transcribed) and scanned-PDF (OCR) uploads up to 25 MB with limits shown in the UI; links branch on what they serve (PDF/Office/audio links extracted, unsupported types refused before queuing) and are normalised for dedupe; jobs claimed with SKIP LOCKED by a bounded worker pool, automatic retry with backoff, a lease reaper, manual retry that re-fetches links; items are searchable even when enrichment fails, re-indexing leaves no stale chunks; real status, failure reasons and Retry on the Knowledge page; web voice and photo capture page; extension screenshots work and are scoped to the token's workspace; Zoom meetings routed per workspace; iOS and Android save captures into Knowledge and no longer show Approvals or commitments. Verified with the full Go suite (95 packages) on a fresh DB, web build, iOS (24) and Android (40) unit tests, and a live upload.
+
 Items fixed in a phase are marked ✅ with the phase number below; the milestone acceptance criteria still govern whether a milestone is complete.
 
 **Status legend:** ✅ Working (end to end via API *and* UI) · 🟡 Partial · ❌ Missing · 🐞 Bug that breaks the
@@ -50,18 +52,18 @@ No milestone meets its acceptance criteria today. Honest standing:
 
 | Feature | Status | Working today | Remaining | Dependencies |
 |---|---|---|---|---|
-| File upload | 🟡 | PDF, DOCX, TXT, MD, PNG, JPG, WEBP via `/documents/upload`; 10 MB limit | 🐞 `FilenameValidator` rejects names with `( ) , '` or non-ASCII; add PPTX, XLSX/CSV, HTML, audio files (M4A/MP3/WAV → transcript); OCR fallback for scanned PDFs; show limits in UI | vision/transcription provider keys |
-| Paste text / notes | 🟡 | "Add text" saves a Markdown note; notes editable | title is used as filename → punctuation fails; identical text silently dedupes | filename fix |
-| Links | 🟡 | `/documents/capture` with SSRF guards, readability, Wikipedia, YouTube captions, podcasts | branch on content type (PDF links stored as garbage); URL normalisation for dedupe; clear 422 for unsupported | — |
+| File upload | ✅ P3 | PDF (text + scanned via OCR), DOCX, PPTX, XLSX, CSV, HTML, TXT, MD, PNG, JPG, WEBP, M4A/MP3/WAV/OGG (transcribed); any Unicode filename; 25 MB; limits shown in UI | scanned PDFs read embedded page images (no JBIG2/JPEG 2000, 30 pages max); audio/OCR run inside the upload request; per-format fixture tests exist, a live test per format against real providers does not | vision/transcription provider keys |
+| Paste text / notes | ✅ P3 | "Add text" saves a Markdown note with any title; notes editable; duplicates reported | — | — |
+| Links | ✅ P3 | SSRF guards, readability, YouTube, podcasts; PDF/Office/CSV/image/audio links extracted by type; unsupported types refused with 422 before queuing; URLs normalised; duplicates reported | no JS rendering; bulk import skips the pre-queue type check | — |
 | Bulk import | 🟡 | Markdown/text zip (200 files), bookmarks | other formats via the same path as single upload | extractors |
-| Voice / photo (web) | 🐞 | — | "Record voice"/"Photo" link to `/knowledge/capture?mode=…` which 404s; build the page on existing `/voice/transcribe` + `/photo/describe` | — |
-| Voice / photo (iOS, Android) | 🟡 | records/describes and saves | saves to `memory_records`, not the Knowledge library; no share extension/intent | M2 unified item model |
-| Meetings | 🟡 | `POST /meetings` (transcript or audio) + page | 🐞 Zoom webhook routes every meeting to one hardcoded org; transcript re-ingest fails on `:` titles | per-org Zoom mapping |
+| Voice / photo (web) | ✅ P3 | `/knowledge/capture` records voice (MediaRecorder) or reads a photo, lets you edit, saves into Knowledge | — | transcription/vision keys |
+| Voice / photo (iOS, Android) | 🟡 P3 | records/describes and saves into Knowledge (text, links, voice transcript, photo description); duplicates reported | no share extension / share intent; no item detail screen | — |
+| Meetings | ✅ P3 | `POST /meetings` + page; Zoom webhook routed by account to the linked workspace (Settings → Workspace), unlinked accounts refused; any title | not exercised against a live Zoom webhook | Zoom app |
 | Email / WhatsApp | 🟡 | Gmail via Nango sync; WhatsApp text/links/audio | WhatsApp images/docs; optional forward-to-address | Nango, Meta app |
-| Browser extension | 🟡 | snippet/URL capture via `/browsing/capture` | 🐞 screenshot always 401 (sends MCP token to a session-only route) | — |
+| Browser extension | ✅ P3 | snippet, URL and screenshot capture via `/browsing/capture`, scoped to the token's workspace | — | vision key for screenshots |
 | Dedupe | ✅ P2 | per-workspace hash + URL lookup; duplicate flagged "Already in your knowledge"; failed duplicate reprocessed | URL normalisation (M1 links) | — |
-| Failure & retry | 🐞 | manual retry button on item page | retry never re-fetches URLs; no auto-retry/backoff; no stuck-job reaper; jobs can run twice; one sequential worker; list polls the wrong status names | job claim with SKIP LOCKED |
-| Chunk + embed | 🟡 | recursive chunker → pgvector HNSW | embeddings only written if LLM entity extraction succeeds (no key ⇒ unsearchable); edits leave stale tail chunks | — |
+| Failure & retry | ✅ P3 | SKIP LOCKED claiming with leases, bounded worker pool, automatic retry with backoff, permanent failures with reasons, lease reaper, manual Retry that re-fetches links, real status + polling in UI | entities/relationships accumulate across re-runs (non-cascading FKs from migration 038) | — |
+| Chunk + embed | ✅ P3 | chunk + embed before enrichment (searchable even if enrichment fails, flagged); stale chunks pruned on re-index | — | — |
 
 **M1 acceptance criteria**
 1. PDF (text and scanned), DOCX, PPTX, XLSX/CSV, TXT/MD, PNG/JPG/WEBP and M4A/MP3/WAV upload from the web with any Unicode filename up to 25 MB and reach `completed` with embeddings — one automated fixture test per format.
@@ -86,7 +88,7 @@ No milestone meets its acceptance criteria today. Honest standing:
 | Owner / author | ❌ | — | `created_by` on documents; show on item page; private-by-owner option | migration |
 | Sensitivity on items | 🟡 | column + read enforcement on item pages | no way to set it (every item is `internal`) | M8 enforcement in search |
 | Lifecycle | 🟡 | soft-delete API; manual hygiene purge | delete button, trash, 30-day restore, rename, purge of derived data (chunks, graph, memory mirror) | — |
-| One item model | ❌ | — | mobile/memory captures appear in Knowledge; decisions link back to sources | — |
+| One item model | 🟡 P3 | mobile captures land in Knowledge | memory records and decisions still a separate store; decisions link back only via source refs | — |
 
 **M2 acceptance criteria**
 1. Every item shows owner, source type, original file metadata, created/updated time, space and sensitivity.

@@ -57,6 +57,11 @@ func NewImageVisionExtractor(cfg ...ImageVisionConfig) *ImageVisionExtractor {
 	return &ImageVisionExtractor{cfg: c}
 }
 
+// Configured reports whether a vision provider is set up (or a test stub).
+func (e *ImageVisionExtractor) Configured() bool {
+	return e.cfg.MockResponseFn != nil || e.cfg.QwenAPIKey != "" || e.cfg.OpenAIAPIKey != ""
+}
+
 func (e *ImageVisionExtractor) Supports(mime string) bool {
 	m := strings.ToLower(strings.TrimSpace(mime))
 	return m == "image/png" || m == "image/jpeg" || m == "image/jpg" || m == "image/webp"

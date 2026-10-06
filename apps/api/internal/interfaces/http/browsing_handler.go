@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"mime"
 	"net/http"
 	"sort"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	domainSearch "company-brain/api/internal/domain/search"
 	"company-brain/api/internal/featureflags"
 	"company-brain/api/internal/governance/access"
+	"company-brain/api/internal/infrastructure/database/postgres"
 	infraSearch "company-brain/api/internal/infrastructure/search"
 	memoryApp "company-brain/api/internal/intelligence/memory/application"
 	memoryDom "company-brain/api/internal/intelligence/memory/domain"
@@ -66,6 +68,12 @@ func RequireExtensionToken(verifier browsingTokenVerifier) func(http.Handler) ht
 				return
 			}
 			ctx := context.WithValue(r.Context(), browsingIdentityKey{}, ident)
+			// Scope the request's database connections to the token's org,
+			// as the session middleware does for JWTs — under row-level
+			// security a capture with no org context sees and writes nothing.
+			if orgUUID, err := uuid.Parse(ident.OrgID); err == nil {
+				ctx = postgres.WithOrgID(ctx, orgUUID)
+			}
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
@@ -107,7 +115,12 @@ type BrowsingHandler struct {
 	ingestionSvc *services.DocumentIngestionService
 	memEngine    *memoryApp.MemoryEngine
 	access       *access.Checker // optional — resolves role ids so role-based label grants apply
+	retrier      FailedCaptureRetrier
+	visionReady  bool // a vision provider can read screenshots (browsing_screenshot.go)
 }
+
+// SetRetrier re-queues a failed URL when the extension captures it again.
+func (h *BrowsingHandler) SetRetrier(r FailedCaptureRetrier) { h.retrier = r }
 
 // SetAccess lets similarity matches honour role-based sensitivity grants.
 func (h *BrowsingHandler) SetAccess(c *access.Checker) { h.access = c }
@@ -142,14 +155,23 @@ type BrowsingCaptureRequest struct {
 }
 
 // Capture handles POST /api/v1/browsing/capture — invoked by the browser
-// extension to save either the current page or a highlighted text snippet.
-// Authenticated via RequireExtensionToken (sirmx_mcp_* token).
+// extension to save the current page or a highlighted text snippet (JSON),
+// or a screenshot of the visible tab (multipart, field "file").
+// Authenticated via RequireExtensionToken (sirmx_mcp_* token); everything is
+// saved into the token's org. Explicit captures are deliberately not gated
+// by the augmented_browsing flag — it covers only Match's passive page
+// matching — and every capture kind follows that same rule.
 func (h *BrowsingHandler) Capture(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
 	ident, ok := browsingIdentityFromRequest(r)
 	if !ok {
 		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing tenant identity", nil)
+		return
+	}
+
+	if mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mt == "multipart/form-data" {
+		h.captureScreenshot(w, r, ident)
 		return
 	}
 
@@ -240,7 +262,7 @@ func (h *BrowsingHandler) Capture(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case errors.Is(err, services.ErrUploadLimitReached):
 			response.Error(w, http.StatusTooManyRequests, "PLAN_LIMIT", planLimitMessage, nil)
-		case errors.Is(err, services.ErrSpotifyUnresolved), errors.Is(err, services.ErrTranscriptionUnavailable):
+		case errors.Is(err, services.ErrSpotifyUnresolved), errors.Is(err, services.ErrTranscriptionUnavailable), services.IsUnsupportedContent(err):
 			response.Error(w, http.StatusUnprocessableEntity, "SOURCE_UNSUPPORTED", err.Error(), nil)
 		default:
 			response.Error(w, http.StatusInternalServerError, "CAPTURE_FAILED", err.Error(), nil)
@@ -248,10 +270,15 @@ func (h *BrowsingHandler) Capture(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	job, status := requeueIfFailed(ctx, h.retrier, ident.OrgID, doc, job)
+	jobID := ""
+	if job != nil {
+		jobID = job.ID
+	}
 	response.JSON(w, http.StatusAccepted, map[string]interface{}{
 		"document_id": doc.ID,
-		"job_id":      job.ID,
-		"status":      doc.Status,
+		"job_id":      jobID,
+		"status":      status,
 		"type":        "url",
 	}, nil)
 }

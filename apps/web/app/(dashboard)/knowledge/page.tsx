@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ChevronDown, CloudUpload, Download, FileText, Globe, Link2, Plus, Search, StickyNote, Type, Video,
+  AlertCircle, Camera, ChevronDown, CircleDashed, CloudUpload, Download, FileText, Globe, Link2, Loader2, Mic, Plus, RotateCcw, Search, StickyNote, Type, Video,
 } from 'lucide-react';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
 import {
@@ -22,7 +22,27 @@ interface Doc {
   word_count?: number;
   tags?: string[];
   sensitivity?: string;
+  // Processing detail (dto.ProcessingInfo on the API).
+  failure_reason?: string;
+  enrichment_warning?: string;
+  last_error?: string;
+  retry_at?: string;
 }
+
+// Backend document statuses (migration 005): everything before `completed`
+// is still in flight. `failed` carries failure_reason; `completed` with an
+// enrichment_warning is searchable but not (fully) enriched.
+type Phase = 'reading' | 'failed' | 'not-enriched' | 'ready';
+const IN_FLIGHT = new Set([
+  'uploading', 'uploaded', 'validating', 'validated', 'storing', 'stored',
+  'extracting', 'text_extracted', 'queued', 'processing',
+]);
+const phaseOf = (d: Doc): Phase => {
+  if (d.status === 'failed') return 'failed';
+  if (IN_FLIGHT.has(d.status)) return 'reading';
+  if (d.status === 'completed' && d.enrichment_warning) return 'not-enriched';
+  return 'ready';
+};
 
 type Kind = 'file' | 'link' | 'note';
 const kindOf = (d: Doc): Kind => (d.source_url ? 'link' : /\.md$/i.test(d.title) || d.title.startsWith('# ') ? 'note' : 'file');
@@ -79,6 +99,11 @@ export default function KnowledgePage() {
   const [msg, setMsg] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const [limits, setLimits] = useState<{ max_file_mb: number; extensions: string[]; formats: { label: string }[] } | null>(null);
+
+  useEffect(() => {
+    fetch('/api/documents/upload/limits').then((r) => r.json()).then((d) => setLimits(d.data ?? null)).catch(() => setLimits(null));
+  }, []);
 
   const load = useCallback(() => {
     fetch('/api/documents/cards?limit=200').then((r) => r.json()).then((d) => setDocs(Array.isArray(d.data) ? d.data : [])).catch(() => setDocs([]));
@@ -92,12 +117,23 @@ export default function KnowledgePage() {
     return () => { window.removeEventListener('cards-changed', onChange); document.removeEventListener('mousedown', onClick); };
   }, [load]);
 
-  // Poll while sources are still being read.
+  // Poll while anything is still being read (including scheduled retries).
   useEffect(() => {
-    if (!docs?.some((d) => d.status === 'processing' || d.status === 'pending')) return;
+    if (!docs?.some((d) => phaseOf(d) === 'reading')) return;
     const h = setTimeout(load, 4000);
     return () => clearTimeout(h);
   }, [docs, load]);
+
+  const [retrying, setRetrying] = useState<string | null>(null);
+  const retry = async (d: Doc) => {
+    setRetrying(d.id);
+    const res = await fetch(`/api/processing/run/${d.id}`, { method: 'POST' });
+    const body = await res.json().catch(() => ({}));
+    setRetrying(null);
+    if (!res.ok) setMsg({ kind: 'error', text: body.error?.message || `Couldn’t retry “${d.title.replace(/\.md$/i, '')}”` });
+    else setMsg({ kind: 'success', text: `Breno is reading “${d.title.replace(/\.md$/i, '')}” again.` });
+    load();
+  };
 
   const upload = async (files: FileList | File[]) => {
     const list = Array.from(files);
@@ -135,14 +171,16 @@ export default function KnowledgePage() {
     if (!res.ok || !d.data?.status) return setMsg({ kind: 'error', text: d.error?.message || 'Couldn’t add that link' });
     setDialog(null);
     setLink('');
-    setMsg({ kind: 'success', text: 'Link added. Breno is reading the page now.' });
+    setMsg({ kind: 'success', text: d.data?.duplicate ? 'That link is already in your knowledge.' : 'Link added. Breno is reading the page now.' });
     load();
   };
 
   const addText = async () => {
     const t = title.trim() || 'Untitled note';
     const blob = new Blob([`# ${t}\n\n${text.trim()}`], { type: 'text/markdown' });
-    await upload([new File([blob], `${t}.md`, { type: 'text/markdown' })]);
+    // Any punctuation or script is fine in the title; only path separators
+    // are swapped, since browsers drop everything before a '/' in a filename.
+    await upload([new File([blob], `${t.replace(/[\\/]/g, '-')}.md`, { type: 'text/markdown' })]);
     setDialog(null);
     setTitle('');
     setText('');
@@ -157,6 +195,8 @@ export default function KnowledgePage() {
     { label: 'Upload files', icon: CloudUpload, act: () => picker.current?.click() },
     { label: 'Add link', icon: Link2, act: () => setDialog('link') },
     { label: 'Add text', icon: Type, act: () => setDialog('text') },
+    { label: 'Record voice', icon: Mic, act: () => {}, href: '/knowledge/capture?mode=voice' },
+    { label: 'Photo', icon: Camera, act: () => {}, href: '/knowledge/capture?mode=photo' },
     { label: 'Meeting', icon: Video, act: () => {}, href: '/meetings' },
   ];
 
@@ -174,7 +214,7 @@ export default function KnowledgePage() {
           </div>
         )}
         <PageContainer width="wide">
-          <input ref={picker} type="file" multiple hidden onChange={(e) => e.target.files && upload(e.target.files)} />
+          <input ref={picker} type="file" multiple hidden accept={limits?.extensions?.join(',')} onChange={(e) => e.target.files && upload(e.target.files)} />
           <PageHeader
             title="Knowledge"
             description="Everything you’ve captured, in one place. Your knowledge stays with you."
@@ -217,6 +257,11 @@ export default function KnowledgePage() {
                 <Button variant="secondary" icon={<Type size={14} />} onClick={() => setDialog('text')}>Add text</Button>
               </div>
               <p className="mt-4 text-xs text-secondary">You can also drag and drop files anywhere on this page.</p>
+              {limits && (
+                <p className="mt-1.5 max-w-[440px] text-xs text-secondary">
+                  {limits.formats.map((f) => f.label).join(', ')} · up to {limits.max_file_mb} MB each
+                </p>
+              )}
             </Card>
           ) : (
             <>
@@ -234,18 +279,41 @@ export default function KnowledgePage() {
               <Card className="divide-y divide-hairline">
                 {shown.map((d) => {
                   const I = KIND_ICON[kindOf(d)];
+                  const phase = phaseOf(d);
+                  const sub =
+                    phase === 'failed' ? (d.failure_reason || 'Breno couldn’t read this.')
+                      : phase === 'not-enriched' ? `Searchable. ${d.enrichment_warning}`
+                        : phase === 'reading' && d.retry_at ? `Retrying after a problem: ${d.last_error || 'temporary error'}`
+                          : d.summary || d.source_url || (d.word_count ? `${d.word_count.toLocaleString()} words` : '');
                   return (
-                    <Link key={d.id} href={`/library/${d.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-surface-subtle">
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-surface-subtle text-primary"><I size={15} /></span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium text-primary">{d.title.replace(/\.md$/i, '')}</span>
-                        <span className="block truncate text-xs text-secondary">{d.summary || d.source_url || (d.word_count ? `${d.word_count.toLocaleString()} words` : '')}</span>
-                      </span>
+                    <div key={d.id} className="flex items-center gap-3 px-4 py-3 hover:bg-surface-subtle">
+                      <Link href={`/library/${d.id}`} className="flex min-w-0 flex-1 items-center gap-3">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-surface-subtle text-primary"><I size={15} /></span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-medium text-primary">{d.title.replace(/\.md$/i, '')}</span>
+                          <span className="block truncate text-xs text-secondary" title={phase === 'failed' || phase === 'not-enriched' ? sub : undefined}>{sub}</span>
+                        </span>
+                      </Link>
                       {d.sensitivity && d.sensitivity !== 'internal' && <Pill>{d.sensitivity}</Pill>}
-                      {(d.status === 'processing' || d.status === 'pending') && <Pill>… Reading</Pill>}
-                      {d.status === 'failed' && <Pill>! Failed</Pill>}
+                      {phase === 'reading' && (
+                        <Pill><Loader2 size={11} className="animate-spin" aria-hidden /> {d.retry_at ? 'Retrying' : 'Reading'}</Pill>
+                      )}
+                      {phase === 'failed' && <Pill><AlertCircle size={11} aria-hidden /> Failed</Pill>}
+                      {phase === 'not-enriched' && <Pill><CircleDashed size={11} aria-hidden /> Not enriched</Pill>}
+                      {(phase === 'failed' || phase === 'not-enriched') && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          icon={<RotateCcw size={12} />}
+                          loading={retrying === d.id}
+                          onClick={() => retry(d)}
+                          aria-label={`Retry ${d.title.replace(/\.md$/i, '')}`}
+                        >
+                          Retry
+                        </Button>
+                      )}
                       <span className="w-24 shrink-0 text-right text-xs text-secondary">{new Date(d.created_at).toLocaleDateString()}</span>
-                    </Link>
+                    </div>
                   );
                 })}
                 {shown.length === 0 && <p className="px-4 py-10 text-center text-sm text-secondary">Nothing matches.</p>}

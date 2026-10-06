@@ -14,7 +14,9 @@
 		0B48620678CB2DCFC31F29E7 /* PhotoButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A4D185EA4E92A221ED7A12F /* PhotoButton.swift */; };
 		248323AC526067DD401F1375 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A02918D9233FA7201FE48A51 /* HomeView.swift */; };
 		2DD49E3D1FE8E777D2B2B68C /* VoiceRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B01727C4DE20FD5B772670C /* VoiceRecorder.swift */; };
+		3CF32432C9C637C541C7BF2D /* KnowledgeCaptureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 137A533EFEDF41BC315E092D /* KnowledgeCaptureTests.swift */; };
 		4374100878250F823340F3CE /* MicButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = D22AFA74E5AE33CD15BDA664 /* MicButton.swift */; };
+		5B632DD900CEF66A3A7F5632 /* KnowledgeCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF1481676019525ABA4D08F0 /* KnowledgeCapture.swift */; };
 		5CD2A7C77032D87F91250157 /* CommitmentsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3440CFCF3BF811013C9FDACE /* CommitmentsView.swift */; };
 		5CE9334525B1EF9C723898C1 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1113D8EA21739946324AF9A /* Theme.swift */; };
 		8C0351390C37A15C83FF8146 /* YouView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3253149A6399B169AE2F50C6 /* YouView.swift */; };
@@ -46,6 +48,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		137A533EFEDF41BC315E092D /* KnowledgeCaptureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KnowledgeCaptureTests.swift; sourceTree = "<group>"; };
 		2A4D185EA4E92A221ED7A12F /* PhotoButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoButton.swift; sourceTree = "<group>"; };
 		2CBC69694540B1DED26414F3 /* APIContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIContractTests.swift; sourceTree = "<group>"; };
 		3253149A6399B169AE2F50C6 /* YouView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YouView.swift; sourceTree = "<group>"; };
@@ -70,6 +73,7 @@
 		E3464FADD99ABCC1D0EA7553 /* Breno.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Breno.entitlements; sourceTree = "<group>"; };
 		F1113D8EA21739946324AF9A /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		FD0E8BECE5C6960477879487 /* AskView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AskView.swift; sourceTree = "<group>"; };
+		FF1481676019525ABA4D08F0 /* KnowledgeCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KnowledgeCapture.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -79,6 +83,7 @@
 				55DE0909BCE08F68F0B2EE32 /* APIClient.swift */,
 				CD96D5FD8C0D363FDE600093 /* AppModel.swift */,
 				DEDC639FFF453C2117DF49C7 /* Keychain.swift */,
+				FF1481676019525ABA4D08F0 /* KnowledgeCapture.swift */,
 				D22AFA74E5AE33CD15BDA664 /* MicButton.swift */,
 				338D3297A7000213E7FCC405 /* Models.swift */,
 				2A4D185EA4E92A221ED7A12F /* PhotoButton.swift */,
@@ -132,6 +137,7 @@
 			isa = PBXGroup;
 			children = (
 				2CBC69694540B1DED26414F3 /* APIContractTests.swift */,
+				137A533EFEDF41BC315E092D /* KnowledgeCaptureTests.swift */,
 			);
 			path = BrenoTests;
 			sourceTree = "<group>";
@@ -335,6 +341,7 @@
 				5CD2A7C77032D87F91250157 /* CommitmentsView.swift in Sources */,
 				248323AC526067DD401F1375 /* HomeView.swift in Sources */,
 				B1ACC4EFA3C7CB5350ED5BDE /* Keychain.swift in Sources */,
+				5B632DD900CEF66A3A7F5632 /* KnowledgeCapture.swift in Sources */,
 				4374100878250F823340F3CE /* MicButton.swift in Sources */,
 				035BCBF9A0BB44C76437D20C /* Models.swift in Sources */,
 				0B48620678CB2DCFC31F29E7 /* PhotoButton.swift in Sources */,
@@ -351,6 +358,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				B2372EE5B4984A71A1EA8632 /* APIContractTests.swift in Sources */,
+				3CF32432C9C637C541C7BF2D /* KnowledgeCaptureTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

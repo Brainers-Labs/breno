@@ -23,5 +23,5 @@ Chrome MV3 extension for **Breno Personal & Enterprise Capture**:
 
 ## Auth & Security
 
-Uses the long-lived `sirmx_mcp_*` token model. Requests hit `POST /api/v1/browsing/capture` authenticated via `RequireExtensionToken`. No web session cookies or account passwords are stored in the extension.
+Uses the long-lived `sirmx_mcp_*` token model. Requests hit `POST /api/v1/browsing/capture` authenticated via `RequireExtensionToken`. Pages, links and snippets are sent as JSON; **Save screenshot** sends the visible tab as a multipart PNG to the same endpoint, which saves it into the token's workspace and reads its text with the server's vision provider (the server answers 503 when none is configured). Captures are not gated by the `augmented_browsing` flag; that flag only controls the passive related-items banner (`/browsing/match`). No web session cookies or account passwords are stored in the extension.
 

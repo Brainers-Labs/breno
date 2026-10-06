@@ -49,6 +49,9 @@ final class LiveJourneyUITests: XCTestCase {
             host.buttons["Not Now"].tap()
         }
         sleep(3)
+        // Approvals are hidden for the knowledge MVP: Home is about knowledge.
+        XCTAssertFalse(tabs.buttons["Approvals"].exists)
+        XCTAssertTrue(app.staticTexts["QUICK CAPTURE"].waitForExistence(timeout: 10))
         snap(app, "02-home")
 
         tabs.buttons["Capture"].tap()
@@ -56,8 +59,12 @@ final class LiveJourneyUITests: XCTestCase {
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
         editor.tap()
         editor.typeText("Ahmed agreed the API deadline is October 12.")
-        app.buttons["Remember this"].tap()
-        XCTAssertTrue(app.staticTexts["Remembered — only you can see it."].waitForExistence(timeout: 15))
+        app.buttons["Save to knowledge"].tap()
+        // A rerun against the same server captures identical bytes, so either
+        // outcome proves the note reached the Knowledge library.
+        let status = app.staticTexts["capture.status"]
+        XCTAssertTrue(status.waitForExistence(timeout: 15))
+        XCTAssertTrue(["Added to your knowledge.", "Already in your knowledge."].contains(status.label), status.label)
         snap(app, "03-capture-saved")
 
         tabs.buttons["Ask"].tap()
@@ -71,18 +78,10 @@ final class LiveJourneyUITests: XCTestCase {
         for host in [app, springboard] where host.buttons["Not Now"].exists { host.buttons["Not Now"].tap() }
         snap(app, "04-ask")
 
-        tabs.buttons["Approvals"].tap()
-        XCTAssertTrue(app.navigationBars["Approvals"].waitForExistence(timeout: 5))
-        sleep(2)
-        snap(app, "05-approvals")
-        // When something is waiting, its detail shows exactly what would be sent.
-        let firstApproval = app.collectionViews.buttons.firstMatch
-        if firstApproval.exists {
-            firstApproval.tap()
-            XCTAssertTrue(app.staticTexts["EXACTLY WHAT WILL BE SENT"].waitForExistence(timeout: 5))
-            snap(app, "05b-approval-detail")
-            app.buttons["Close"].tap()
-        }
+        // The capture shows up on Home under "Recently added".
+        tabs.buttons["Home"].tap()
+        XCTAssertTrue(app.staticTexts["RECENTLY ADDED"].waitForExistence(timeout: 10))
+        snap(app, "05-home-recent")
 
         tabs.buttons["You"].tap()
         XCTAssertTrue(app.staticTexts["Maya Okafor's workspace"].waitForExistence(timeout: 5))

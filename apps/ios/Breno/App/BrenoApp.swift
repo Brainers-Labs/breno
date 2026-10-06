@@ -19,7 +19,9 @@ struct RootView: View {
     @Environment(AppModel.self) private var model
     @State private var tab: Tab = .home
 
-    enum Tab: Hashable { case home, ask, capture, approvals, you }
+    // Approvals (ApprovalsView) is hidden for the knowledge-preservation
+    // MVP; the screen stays in the codebase, just not in the tab bar.
+    enum Tab: Hashable { case home, ask, capture, you }
 
     var body: some View {
         switch model.phase {
@@ -29,14 +31,12 @@ struct RootView: View {
             SignInView()
         case .signedIn:
             TabView(selection: $tab) {
-                HomeView(openApprovals: { tab = .approvals })
+                HomeView(openCapture: { tab = .capture })
                     .tabItem { Label("Home", systemImage: "sun.horizon") }.tag(Tab.home)
                 AskView()
                     .tabItem { Label("Ask", systemImage: "sparkles") }.tag(Tab.ask)
                 CaptureView()
                     .tabItem { Label("Capture", systemImage: "plus.circle") }.tag(Tab.capture)
-                ApprovalsView()
-                    .tabItem { Label("Approvals", systemImage: "checkmark.seal") }.tag(Tab.approvals)
                 YouView()
                     .tabItem { Label("You", systemImage: "person.crop.circle") }.tag(Tab.you)
             }

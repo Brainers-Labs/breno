@@ -137,16 +137,16 @@ type LogConfig struct {
 // an uploaded audio file. Inert (routes registered but no-op) until all four
 // are set — same unset-key-degrades-quietly contract as Storage/Sentry.
 //
-// MeetingOrgID is a deliberate single-tenant simplification: a Server-to-
-// Server OAuth app is registered against one Zoom account, so this pass maps
-// that one account's recordings to one configured org rather than building a
-// full per-org Zoom account-linking flow (out of scope for this pass).
+// Recordings are routed per workspace: each workspace links its Zoom account
+// id (Settings → Workspace; zoom_accounts, migration 089) and the webhook
+// routes by the payload's account_id, rejecting unlinked accounts. The former
+// ZOOM_MEETING_ORG_ID (every recording to one hardcoded org) was removed and
+// is ignored if still set.
 type ZoomConfig struct {
 	AccountID     string
 	ClientID      string
 	ClientSecret  string
 	WebhookSecret string
-	MeetingOrgID  string
 }
 
 // WhatsAppConfig wires the WhatsApp Business Cloud API webhook (PE Phase G):
@@ -286,7 +286,6 @@ func LoadConfig() (*Config, error) {
 	zoomClientID := getEnv("ZOOM_CLIENT_ID", "")
 	zoomClientSecret := getEnv("ZOOM_CLIENT_SECRET", "")
 	zoomWebhookSecret := getEnv("ZOOM_WEBHOOK_SECRET", "")
-	zoomMeetingOrgID := getEnv("ZOOM_MEETING_ORG_ID", "")
 
 	// 9. WhatsApp Cloud API webhook (unset -> inert).
 	whatsappVerifyToken := getEnv("WHATSAPP_VERIFY_TOKEN", "")
@@ -358,7 +357,6 @@ func LoadConfig() (*Config, error) {
 			ClientID:      zoomClientID,
 			ClientSecret:  zoomClientSecret,
 			WebhookSecret: zoomWebhookSecret,
-			MeetingOrgID:  zoomMeetingOrgID,
 		},
 		WhatsApp: WhatsAppConfig{
 			VerifyToken:   whatsappVerifyToken,

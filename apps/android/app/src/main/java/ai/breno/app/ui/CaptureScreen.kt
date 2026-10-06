@@ -14,8 +14,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -26,26 +24,23 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import ai.breno.app.core.AppModel
-import ai.breno.app.core.Ignored
-import ai.breno.app.core.RememberRequest
+import ai.breno.app.core.KnowledgeCapture
 import ai.breno.app.core.userMessage
 import kotlinx.coroutines.launch
-import java.util.UUID
 
 /**
- * Hear something → capture it → Breno remembers. Text, voice or a photo;
- * private to you unless you choose to share it with the workspace.
+ * Hear something → capture it → it lands in your knowledge. Type a note,
+ * hold to speak, read a photo, or paste a link; every capture becomes an
+ * item in the Knowledge library (see [KnowledgeCapture]).
  */
 @Composable
 fun CaptureScreen(model: AppModel) {
     var text by rememberSaveable { mutableStateOf("") }
-    var share by rememberSaveable { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     var failed by remember { mutableStateOf(false) }
@@ -60,17 +55,10 @@ fun CaptureScreen(model: AppModel) {
         saving = true
         scope.launch {
             try {
-                model.api.post<RememberRequest, Ignored>(
-                    "intelligence/memory/remember",
-                    RememberRequest(
-                        key = "note:${UUID.randomUUID()}",
-                        value = mapOf("text" to note, "source" to "android_capture"),
-                        scope = if (share) "workspace" else "private",
-                    ),
-                )
+                val outcome = KnowledgeCapture.save(note, model.api)
                 text = ""
                 failed = false
-                status = if (share) "Remembered and shared with your workspace." else "Remembered — only you can see it."
+                status = outcome.message
             } catch (e: Exception) {
                 model.handle(e)
                 failed = true
@@ -86,7 +74,7 @@ fun CaptureScreen(model: AppModel) {
             Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text("Tell Breno something worth remembering — a decision, a promise, a fact.", color = Breno.colors.textSecondary)
+            Text("Add something to your knowledge — a note, a decision, a fact, or a link.", color = Breno.colors.textSecondary)
 
             OutlinedTextField(
                 value = text, onValueChange = { text = it },
@@ -110,31 +98,25 @@ fun CaptureScreen(model: AppModel) {
                 )
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "Share with everyone in ${model.activeWorkspace?.name ?: "this workspace"}",
-                    style = MaterialTheme.typography.bodyMedium, color = Breno.colors.textPrimary, modifier = Modifier.weight(1f),
-                )
-                Switch(
-                    checked = share, onCheckedChange = { share = it },
-                    colors = SwitchDefaults.colors(
-                        checkedTrackColor = Breno.colors.action, checkedThumbColor = Color.White,
-                        uncheckedTrackColor = Breno.colors.surfaceSubtle, uncheckedThumbColor = Breno.colors.textSecondary,
-                        uncheckedBorderColor = Breno.colors.border,
-                    ),
-                    modifier = Modifier.testTag("capture.share"),
-                )
-            }
-
             if (model.isReadOnly) {
                 Text(
-                    "You have view-only access to this workspace, so you can't add to its memory.",
+                    "You have view-only access to this workspace, so you can't add to its knowledge.",
+                    style = MaterialTheme.typography.bodySmall, color = Breno.colors.textSecondary,
+                )
+            } else {
+                // Captures land in the workspace's library, which everyone in
+                // the workspace can read — say so rather than implying privacy.
+                val ws = model.activeWorkspace
+                val name = ws?.name ?: "this workspace"
+                Text(
+                    if ((ws?.memberCount ?: 1) > 1) "Saved to $name's knowledge, where everyone in the workspace can find it."
+                    else "Saved to $name's knowledge.",
                     style = MaterialTheme.typography.bodySmall, color = Breno.colors.textSecondary,
                 )
             }
 
             PrimaryButton(
-                "Remember this", onClick = ::save, busy = saving,
+                "Save to knowledge", onClick = ::save, busy = saving,
                 enabled = !model.isReadOnly && text.isNotBlank(), modifier = Modifier.testTag("capture.save"),
             )
 

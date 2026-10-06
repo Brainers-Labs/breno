@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -34,6 +35,7 @@ import (
 	appGraph "company-brain/api/internal/application/graph"
 	appHygiene "company-brain/api/internal/application/hygiene"
 	meetingsApp "company-brain/api/internal/application/meetings"
+	zoomApp "company-brain/api/internal/application/meetings/zoom"
 	notificationsApp "company-brain/api/internal/application/notifications"
 	"company-brain/api/internal/application/platform"
 	"company-brain/api/internal/application/portability"
@@ -180,8 +182,16 @@ func Run() {
 	extractorRegistry := extractor.NewRegistry()
 	extractorRegistry.Register(extractor.NewTextExtractor())
 	extractorRegistry.Register(extractor.NewDocxExtractor())
-	extractorRegistry.Register(extractor.NewPdfExtractor())
-	extractorRegistry.Register(extractor.NewImageVisionExtractor())
+	extractorRegistry.Register(extractor.NewPPTXExtractor())
+	extractorRegistry.Register(extractor.NewXLSXExtractor())
+	extractorRegistry.Register(extractor.NewCSVExtractor())
+	extractorRegistry.Register(extractor.NewHTMLExtractor())
+	// The image extractor doubles as the OCR provider for scanned PDFs
+	// (pages with no text layer are rendered to images and read by it).
+	visionExtractor := extractor.NewImageVisionExtractor()
+	extractorRegistry.Register(extractor.NewPdfExtractorWithOCR(visionExtractor))
+	extractorRegistry.Register(visionExtractor)
+	// Audio files are registered once the transcriber is built (below).
 
 	// 5. Initialize Storage Provider — "local" (default) keeps files on disk;
 	// "s3" targets any S3-compatible store (AWS S3, Cloudflare R2, MinIO).
@@ -278,17 +288,23 @@ func Run() {
 		log,
 	)
 
-	// 11. Initialize and Start Background AI Worker.
-	// Leader election makes the background singletons (AI worker, connector
-	// scheduler) safe to run on every replica — only the lock holder acts
-	// (H2.6), which is what makes replicas > 1 correct.
+	// 11. Initialize the Background AI Worker pool.
+	// Leader election makes the background singletons (connector scheduler,
+	// routines, …) safe to run on every replica — only the lock holder acts
+	// (H2.6). The AI worker needs no leader: jobs are claimed with
+	// FOR UPDATE SKIP LOCKED under a lease (migration 089), so every replica
+	// runs a pool of AI_WORKER_CONCURRENCY workers (default 3). The pool is
+	// started below, once capture, embeddings and entity resolution are wired
+	// — a job claimed earlier would run with half a pipeline.
 	leaderElector := cluster.NewLeader(container.PG.Pool)
 	featureFlags := featureflags.NewService(container.PG.Pool)
 	aiWorker := services.NewAIWorkerService(aiPipeline, log)
-	aiWorker.SetLeader(leaderElector)
+	if n, convErr := strconv.Atoi(os.Getenv("AI_WORKER_CONCURRENCY")); convErr == nil && n > 0 {
+		aiWorker.SetConcurrency(n)
+	}
 	workerCtx := context.Background()
-	cancelWorker := aiWorker.Start(workerCtx)
-	defer cancelWorker()
+	cancelWorker := context.CancelFunc(func() {})
+	defer func() { cancelWorker() }()
 
 	// 11b. Initialize Graph Explorer services
 	explorerSvc := appGraph.NewExplorerService(graphRepo)
@@ -392,8 +408,23 @@ func Run() {
 		log,
 	)
 	aiPipeline.SetCaptureService(captureSvc)
+	// Links that serve a file (PDF, Office, CSV, image) are read with the
+	// upload extractors rather than readability.
+	captureSvc.SetExtractors(extractorRegistry)
+	// Uploaded audio (M4A/MP3/WAV/OGG) is transcribed by the same provider
+	// /voice/transcribe uses; without one that accepts files, audio uploads
+	// are refused with a clear message.
+	var audioTranscriber extractor.AudioTranscriber
+	if transcriber != nil && transcriber.SupportsLocalFile() {
+		audioTranscriber = audioTranscriberAdapter{t: transcriber}
+	}
+	extractorRegistry.Register(extractor.NewAudioExtractor(audioTranscriber))
+	uploadLimitsHandler := dochttp.NewUploadLimitsHandler(audioTranscriber != nil, visionExtractor.Configured())
+	browsingHandler.SetVisionConfigured(visionExtractor.Configured())
 	captureHandler := dochttp.NewCaptureHandler(captureSvc)
+	captureHandler.SetRetrier(aiPipeline)
 	browsingHandler.SetCaptureService(captureSvc)
+	browsingHandler.SetRetrier(aiPipeline)
 	browsingHandler.SetIngestionService(ingestionSvc)
 
 	// Meeting minutes (PE Phase E): transcript -> LLM minutes (summary, decisions,
@@ -411,6 +442,7 @@ func Run() {
 	meetingSvc.SetDocTagger(repos.DocRepo)
 	meetingHandler := dochttp.NewMeetingHandler(meetingSvc)
 	zoomWebhookHandler := dochttp.NewZoomWebhookHandler(cfg.Zoom, meetingSvc)
+	zoomWebhookHandler.SetAccounts(zoomApp.NewAccountStore(container.PG.Pool))
 
 	// WhatsApp capture (PE Phase G): links through the same capture pipeline
 	// as a pasted URL, voice notes through the same transcriber as everything
@@ -693,6 +725,9 @@ func Run() {
 	// merge queue) so the graph stops fragmenting into surface forms.
 	entityResolver := appGraph.NewEntityResolver(container.PG, log)
 	aiPipeline.SetEntityResolver(entityResolver)
+
+	// 11'. Start the AI worker pool now that the pipeline is fully wired.
+	cancelWorker = aiWorker.Start(workerCtx)
 
 	// Temporal point-in-time queries (036) read the Postgres edge store.
 	graphHandler.SetRelationshipRepo(repos.AIRelationRepo)
@@ -1196,7 +1231,9 @@ func Run() {
 	r.Use(middleware.Recovery)
 	// Answers make several model calls (generate, critic, grounding audit),
 	// which routinely approach 30s; they get a longer budget than CRUD.
-	r.Use(middleware.TimeoutByPath(30*time.Second, 90*time.Second, "/api/v1/search/ask", "/api/v1/skills/teach"))
+	r.Use(middleware.TimeoutByPath(30*time.Second, 90*time.Second, "/api/v1/search/ask", "/api/v1/skills/teach",
+		// Uploads may transcribe audio or OCR a scanned PDF synchronously.
+		"/api/v1/documents/upload", "/api/v1/browsing/capture"))
 	r.Use(middleware.ContentJSON)
 
 	// 15. Register Router Modules (grouped under /api/v1)
@@ -1597,14 +1634,15 @@ func Run() {
 			// Documents, quiz, hygiene, spaces, collections, processing —
 			// with their permission guards (see dochttp.KnowledgeRoutes).
 			dochttp.KnowledgeRoutes{
-				Documents:   documentHandler,
-				Capture:     captureHandler,
-				Processing:  processingHandler,
-				Quiz:        quizHandler,
-				Spaces:      spacesHandler,
-				Collections: collectionsHandler,
-				Hygiene:     hygieneHandler,
-				Manage:      middleware.RequireManager,
+				Documents:    documentHandler,
+				Capture:      captureHandler,
+				Processing:   processingHandler,
+				Quiz:         quizHandler,
+				Spaces:       spacesHandler,
+				Collections:  collectionsHandler,
+				Hygiene:      hygieneHandler,
+				UploadLimits: uploadLimitsHandler,
+				Manage:       middleware.RequireManager,
 			}.Mount(r)
 		})
 
@@ -1704,9 +1742,11 @@ func Run() {
 				r.Use(authMiddleware.RequirePermission("settings", "read"))
 				r.Get("/", adminHandler.GetSettings)
 				r.Get("/ai", adminHandler.GetAIConfig)
+				r.Get("/zoom", zoomWebhookHandler.GetAccount)
 				r.Group(func(r chi.Router) {
 					r.Use(authMiddleware.RequirePermission("settings", "write"))
 					r.Patch("/", adminHandler.UpdateSettings)
+					r.Put("/zoom", zoomWebhookHandler.SetAccount)
 					r.Put("/ai", adminHandler.UpdateAIConfig)
 					r.Post("/ai/test", adminHandler.TestAIConnection)
 				})
@@ -1925,6 +1965,18 @@ func (a *skillsModelAdapter) GenerateText(ctx context.Context, systemPrompt, use
 		return "", err
 	}
 	return resp.Content, nil
+}
+
+// audioTranscriberAdapter lets the extractor package transcribe uploaded
+// audio files with the configured provider.
+type audioTranscriberAdapter struct{ t aiProviders.Transcriber }
+
+func (a audioTranscriberAdapter) TranscribeFile(ctx context.Context, path string) (string, int, error) {
+	out, err := a.t.Transcribe(ctx, aiProviders.TranscribeRequest{FilePath: path})
+	if err != nil {
+		return "", 0, err
+	}
+	return out.Text, out.DurationSeconds, nil
 }
 
 // skillsTranscriberAdapter transcribes Teach Breno narration.

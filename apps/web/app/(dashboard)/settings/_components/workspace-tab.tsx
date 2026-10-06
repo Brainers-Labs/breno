@@ -30,6 +30,9 @@ export function WorkspaceTab({ canEdit }: { canEdit: boolean }) {
   const [savedName, setSavedName] = useState('');
   const [saving, setSaving] = useState<'name' | 'profile' | null>(null);
   const [msg, setMsg] = useState<Msg>(null);
+  const [zoom, setZoom] = useState<{ account_id: string; configured: boolean } | null>(null);
+  const [zoomInput, setZoomInput] = useState('');
+  const [zoomSaving, setZoomSaving] = useState(false);
 
   const load = useCallback(async () => {
     // Everyone can read the workspace name from /security/settings; the full
@@ -44,6 +47,13 @@ export function WorkspaceTab({ canEdit }: { canEdit: boolean }) {
     if (!canEdit) {
       setProfile({});
       return;
+    }
+    try {
+      const z = await api<{ account_id: string; configured: boolean }>('/api/settings/zoom');
+      setZoom(z);
+      setZoomInput(z.account_id || '');
+    } catch {
+      setZoom(null);
     }
     try {
       const s = await api<{ profile?: Profile }>('/api/settings');
@@ -78,6 +88,24 @@ export function WorkspaceTab({ canEdit }: { canEdit: boolean }) {
       setMsg({ kind: 'error', text: e instanceof Error ? e.message : 'Save failed.' });
     } finally {
       setSaving(null);
+    }
+  };
+
+  const saveZoom = async () => {
+    setZoomSaving(true);
+    setMsg(null);
+    try {
+      const z = await api<{ account_id: string; configured: boolean }>('/api/settings/zoom', {
+        method: 'PUT',
+        body: JSON.stringify({ account_id: zoomInput.trim() }),
+      });
+      setZoom(z);
+      setZoomInput(z.account_id || '');
+      setMsg({ kind: 'success', text: z.account_id ? 'Zoom account linked.' : 'Zoom account unlinked.' });
+    } catch (e) {
+      setMsg({ kind: 'error', text: e instanceof Error ? e.message : 'Could not save the Zoom account.' });
+    } finally {
+      setZoomSaving(false);
     }
   };
 
@@ -156,6 +184,35 @@ export function WorkspaceTab({ canEdit }: { canEdit: boolean }) {
           <div className="mt-5 flex justify-end">
             <Button loading={saving === 'profile'} disabled={!savedName} onClick={() => save('profile')}>
               Save details
+            </Button>
+          </div>
+        </Card>
+      )}
+
+      {canEdit && zoom && (
+        <Card className="p-5">
+          <p className="text-sm font-semibold text-primary">Zoom recordings</p>
+          <p className="mt-0.5 text-xs text-secondary">
+            Cloud recordings from this Zoom account become meeting minutes in this workspace. Recordings from accounts no
+            workspace has linked are ignored. Find the ID in Zoom under Admin → Account Profile.
+          </p>
+          {!zoom.configured && (
+            <p className="mt-2 text-xs text-secondary">Zoom isn’t set up on this deployment yet, so nothing will sync until it is.</p>
+          )}
+          <Field label="Zoom account ID" htmlFor="ws-zoom" className="mt-5">
+            <input
+              id="ws-zoom"
+              className={inputClass}
+              value={zoomInput}
+              onChange={(e) => setZoomInput(e.target.value)}
+              placeholder="e.g. AbC1dEf2GhI3jKl4MnO5pQ"
+              maxLength={128}
+              autoComplete="off"
+            />
+          </Field>
+          <div className="mt-4 flex justify-end">
+            <Button loading={zoomSaving} disabled={zoomInput.trim() === (zoom.account_id || '')} onClick={saveZoom}>
+              {zoomInput.trim() || !zoom.account_id ? 'Save Zoom account' : 'Unlink Zoom account'}
             </Button>
           </div>
         </Card>

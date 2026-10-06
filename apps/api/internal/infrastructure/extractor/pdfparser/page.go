@@ -419,7 +419,10 @@ func (p Page) Content() Content {
 			Trm := matrix{{g.Tfs * g.Th, 0, 0}, {0, g.Tfs, 0}, {0, g.Trise, 1}}.mul(g.Tm).mul(g.CTM)
 			w0 := g.Tf.Width(int(s[n]))
 			n++
-			if ch != ' ' {
+			// Breno: space glyphs are kept (upstream dropped them). With the
+			// standard 14 fonts there are no /Widths, every glyph advance is 0,
+			// and the space glyph is the only word boundary left.
+			{
 				f := g.Tf.BaseFont()
 				if i := strings.Index(f, "+"); i >= 0 {
 					f = f[i+1:]

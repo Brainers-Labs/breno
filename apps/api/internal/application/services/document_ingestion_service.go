@@ -111,9 +111,9 @@ func (s *DocumentIngestionService) Ingest(ctx context.Context, source sources.Do
 
 	// 3. Validate server-side MIME using magic bytes
 	headerBuf := make([]byte, 512)
-	n, _ := req.Reader.Read(headerBuf)
+	n, _ := io.ReadFull(req.Reader, headerBuf)
 	headerBuf = headerBuf[:n]
-	detectedMIME, err := validators.ValidateMagicBytes(headerBuf)
+	detectedMIME, err := validators.DetectMIME(headerBuf, req.Filename)
 	if err != nil {
 		return nil, fmt.Errorf("magic bytes MIME validation failed: %w", err)
 	}

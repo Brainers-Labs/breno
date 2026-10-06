@@ -108,10 +108,16 @@ final class APIContractTests: XCTestCase {
                        "https://example.com/breno/api/v1/me")
     }
 
-    func testRememberRequestEncoding() throws {
-        let data = try APIClient.encoder.encode(RememberRequest(key: "note:1", value: ["text": "hi"], scope: "private"))
-        let obj = try JSONSerialization.jsonObject(with: data) as! [String: Any]
-        XCTAssertEqual(obj["layer"] as? String, "long_term")
-        XCTAssertEqual(obj["scope"] as? String, "private")
+    func testUploadResultFlagsDuplicate() throws {
+        let r: UploadResult = try decode(#"{"success":true,"data":{"id":"d0","status":"completed","job_id":"","duplicate":true,"metadata":{"filename":"n.md","mime_type":"text/plain","size":5,"content_hash":"h","word_count":0,"character_count":0,"page_count":0},"created_at":"2026-10-01T10:00:00Z"}}"#)
+        XCTAssertEqual(r.id, "d0")
+        XCTAssertEqual(r.duplicate, true)
+        XCTAssertNil(r.reprocessed)
+    }
+
+    func testLinkCaptureResult() throws {
+        let r: LinkCaptureResult = try decode(#"{"success":true,"data":{"document_id":"d2","job_id":"j2","status":"queued"}}"#)
+        XCTAssertEqual(r.documentId, "d2")
+        XCTAssertEqual(r.jobId, "j2")
     }
 }

@@ -1141,6 +1141,16 @@ paths:
               properties: { file: { type: string, format: binary } }
       responses:
         "201": { description: Ingestion accepted }
+  /documents/upload/limits:
+    get:
+      tags: [documents]
+      summary: "Per-file size limit and accepted upload formats"
+      description: >-
+        25 MB per file. Formats that need a provider report whether it is
+        configured: audio (M4A, MP3, WAV, OGG) needs transcription; images
+        and scanned PDFs need the vision/OCR provider.
+      responses:
+        "200": { description: "max_file_bytes, max_file_mb, extensions, formats (with availability) and capabilities" }
   /documents/capture:
     post:
       tags: [documents]
@@ -1156,6 +1166,7 @@ paths:
                 url: { type: string, format: uri }
                 depth: { type: string, enum: [concise, detailed, full-notes] }
       responses:
+        "422": { description: "The link serves a content type Breno can't read; nothing was queued" }
         "202":
           description: Ingestion capture accepted
           content:
@@ -1652,6 +1663,22 @@ paths:
       responses:
         "200": { description: Up to 3 matching library items with a similarity score }
         "403": { description: Feature not enabled for this organization }
+  /browsing/capture:
+    post:
+      tags: [browsing]
+      summary: "Browser extension capture: page, link, highlighted snippet or screenshot"
+      description: >-
+        Authenticated with an MCP token (sirmx_mcp_*); the item is saved into
+        the token's workspace. JSON {url, title, depth, tags} queues a page or
+        link; JSON with "snippet" saves a quoted note; multipart with a PNG,
+        JPEG or WEBP "file" (plus optional url and title) saves a screenshot
+        read by the vision provider. Not gated by augmented_browsing, which
+        covers only /browsing/match.
+      responses:
+        "201": { description: Snippet or screenshot saved }
+        "202": { description: Page or link queued }
+        "422": { description: "The link serves a type that can't be read (or needs transcription that isn't configured)" }
+        "503": { description: Screenshot reading (vision) is not configured }
 
   /users:
     get: { tags: [admin], summary: List users, responses: { "200": { description: Users } } }

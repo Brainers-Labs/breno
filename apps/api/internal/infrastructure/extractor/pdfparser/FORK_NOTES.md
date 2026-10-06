@@ -18,3 +18,14 @@ stdlib equivalent exists for that one.
 Otherwise unmodified from upstream. If a future PDF-parsing bug turns up,
 check `applyFilter`'s `default` panic first — it's the recurring source of
 "unsupported filter" failures.
+
+Also added for the scanned-PDF OCR fallback (`../pdf_ocr.go`):
+`Value.RawReader()` (stream bytes after decryption, before filters) and
+`DecodeFilter()` (one non-image filter, panics recovered into an error).
+Image filters (DCTDecode, CCITTFaxDecode, Flate with PNG predictors) are
+decoded in the extractor package, not here.
+
+`Page.Content()` keeps space glyphs as Text runs (upstream dropped them):
+for the standard 14 fonts (no /Widths) glyph positions can't recover word
+boundaries, so the space glyph is the only one. `../pdf.go` joins runs by
+position instead of writing a space after every run.

@@ -146,13 +146,44 @@ data class AnswerContext(
     val isEmpty: Boolean get() = shownFacts.isEmpty() && changes.isNullOrEmpty() && decisions.isNullOrEmpty()
 }
 
+/** One row of GET /documents — a knowledge item, newest first. */
 @Serializable
-data class RememberRequest(
-    val key: String,
-    val value: Map<String, String>,
-    /** private (only me) | workspace (everyone in the workspace) */
-    val scope: String,
-    val layer: String = "long_term",
+data class DocumentSummary(
+    val id: String,
+    val title: String = "",
+    /** queued | text_extracted | processing | completed | failed */
+    val status: String = "",
+    val createdAt: String = "",
+) {
+    val isReady: Boolean get() = status == "completed"
+    val isFailed: Boolean get() = status == "failed"
+    val created: OffsetDateTime? get() = parseApiDate(createdAt)
+}
+
+/** Response of POST /documents/upload. */
+@Serializable
+data class UploadResult(
+    val id: String,
+    val status: String = "",
+    val jobId: String? = null,
+    /** The workspace already held these exact bytes; [id] is that document and nothing new was stored. */
+    val duplicate: Boolean = false,
+    /** The bytes matched a document whose processing had failed, and it was queued again instead. */
+    val reprocessed: Boolean = false,
+)
+
+/** POST /documents/capture — a link for Breno to read into the library. */
+@Serializable
+data class LinkCaptureRequest(val url: String)
+
+/** Response of POST /documents/capture. */
+@Serializable
+data class LinkCaptureResult(
+    val documentId: String,
+    val jobId: String? = null,
+    val status: String? = null,
+    /** Not sent by the API today; honoured if it starts to. */
+    val duplicate: Boolean = false,
 )
 
 @Serializable

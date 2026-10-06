@@ -19,6 +19,10 @@ import (
 type Envelope struct {
 	Event   string          `json:"event"`
 	Payload json.RawMessage `json:"payload"`
+	// DownloadToken is present on recording.completed when the Zoom app
+	// enables "include a download token": it authorises downloading this
+	// recording without an OAuth token for the (possibly different) account.
+	DownloadToken string `json:"download_token,omitempty"`
 }
 
 // URLValidationPayload arrives once, when the webhook URL is first registered
@@ -39,7 +43,10 @@ type RecordingFile struct {
 // RecordingCompletedPayload is the "payload" field of a recording.completed
 // event: the meeting's identity plus every recorded file for it.
 type RecordingCompletedPayload struct {
-	Object struct {
+	// AccountID is the Zoom account that owns the recording — what routes it
+	// to a workspace (zoom_accounts).
+	AccountID string `json:"account_id"`
+	Object    struct {
 		UUID           string          `json:"uuid"`
 		Topic          string          `json:"topic"`
 		RecordingFiles []RecordingFile `json:"recording_files"`

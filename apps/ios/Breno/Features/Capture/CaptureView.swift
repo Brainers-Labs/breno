@@ -1,11 +1,11 @@
 import SwiftUI
 
-/// Hear something → capture it → Breno remembers. Text, voice or a photo;
-/// private to you unless you choose to share it with the workspace.
+/// Hear something → capture it → it lands in your knowledge. Type a note,
+/// hold to speak, read a photo, or paste a link; every capture becomes an
+/// item in the Knowledge library (see KnowledgeCapture).
 struct CaptureView: View {
     @Environment(AppModel.self) private var model
     @State private var text = ""
-    @State private var share = false
     @State private var saving = false
     @State private var status: String?
     @State private var failed = false
@@ -15,7 +15,7 @@ struct CaptureView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text("Tell Breno something worth remembering — a decision, a promise, a fact.")
+                    Text("Add something to your knowledge — a note, a decision, a fact, or a link.")
                         .foregroundStyle(Theme.textSecondary)
 
                     ZStack(alignment: .topLeading) {
@@ -47,25 +47,25 @@ struct CaptureView: View {
                         }, onError: { status = $0; failed = true })
                     }
 
-                    Toggle("Share with everyone in \(model.activeWorkspace?.name ?? "this workspace")", isOn: $share)
-                        .font(.subheadline)
-                        .tint(Theme.action)
-
                     if model.isReadOnly {
-                        Text("You have view-only access to this workspace, so you can't add to its memory.")
+                        Text("You have view-only access to this workspace, so you can't add to its knowledge.")
+                            .font(.footnote).foregroundStyle(Theme.textSecondary)
+                    } else {
+                        Text(destinationNote)
                             .font(.footnote).foregroundStyle(Theme.textSecondary)
                     }
 
                     Button {
                         Task { await save() }
                     } label: {
-                        if saving { ProgressView().tint(.white) } else { Text("Remember this") }
+                        if saving { ProgressView().tint(.white) } else { Text("Save to knowledge") }
                     }
                     .buttonStyle(PrimaryButtonStyle())
                     .disabled(saving || model.isReadOnly || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
                     if let status {
                         Text(status).font(.footnote).foregroundStyle(failed ? .red : Theme.action)
+                            .accessibilityIdentifier("capture.status")
                     }
                 }
                 .padding(16)
@@ -77,20 +77,26 @@ struct CaptureView: View {
         }
     }
 
+    /// Captures land in the workspace's library, which everyone in the
+    /// workspace can read — say so rather than implying they're private.
+    private var destinationNote: String {
+        let name = model.activeWorkspace?.name ?? "this workspace"
+        if (model.activeWorkspace?.memberCount ?? 1) > 1 {
+            return "Saved to \(name)'s knowledge, where everyone in the workspace can find it."
+        }
+        return "Saved to \(name)'s knowledge."
+    }
+
     private func save() async {
         let note = text.trimmingCharacters(in: .whitespacesAndNewlines)
         editing = false // let the confirmation show
         saving = true
         defer { saving = false }
         do {
-            struct Saved: Decodable { let success: Bool? }
-            let _: Saved = try await model.api.post("intelligence/memory/remember", json: RememberRequest(
-                key: "note:\(UUID().uuidString)",
-                value: ["text": note, "source": "ios_capture"],
-                scope: share ? "workspace" : "private"))
+            let outcome = try await KnowledgeCapture.save(note, using: model.api)
             text = ""
             failed = false
-            status = share ? "Remembered and shared with your workspace." : "Remembered — only you can see it."
+            status = outcome.message
         } catch {
             model.handle(error)
             failed = true

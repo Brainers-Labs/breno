@@ -31,10 +31,9 @@ export default function MeetingsPage() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
-  // Zoom Cloud Recording sync is a single-tenant, founder-configured
-  // integration (one ZOOM_MEETING_ORG_ID for the whole deployment) — not a
-  // per-user "connect your account" flow, so this is a status readout, not
-  // a settings toggle.
+  // Zoom Cloud Recording sync routes each recording to the workspace that
+  // linked its Zoom account (Settings → Workspace → Zoom account ID); this is
+  // a status readout of whether this workspace has linked one.
   const [zoomStatus, setZoomStatus] = useState<{ configured: boolean; linked_to_this_org: boolean } | null>(null);
   useEffect(() => {
     fetch('/api/meetings/zoom-status')

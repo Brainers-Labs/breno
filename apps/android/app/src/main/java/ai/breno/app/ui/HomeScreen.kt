@@ -1,22 +1,26 @@
 package ai.breno.app.ui
 
+import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -24,67 +28,61 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import ai.breno.app.core.ApprovalItem
 import ai.breno.app.core.AppModel
-import ai.breno.app.core.Briefing
+import ai.breno.app.core.DocumentSummary
 import ai.breno.app.core.userMessage
-import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
+
+/** How many items Home's "Recently added" shows. */
+const val HOME_RECENT_LIMIT = 5
 
 /**
- * Today at a glance: greeting, schedule, what you promised, recent decisions,
- * and anything waiting for your approval — all from the API, never filler.
+ * Your knowledge at a glance: a way to add to it and what was added most
+ * recently — all from the API, never filler.
+ *
+ * The old briefing/approvals/commitments cards are hidden for the MVP
+ * (ApprovalsScreen and CommitmentsScreen stay in the codebase, unreferenced).
  */
 @Composable
-fun HomeScreen(model: AppModel, openApprovals: () -> Unit) {
-    var briefing by remember { mutableStateOf<Briefing?>(null) }
-    var pending by remember { mutableIntStateOf(0) }
+fun HomeScreen(model: AppModel, openCapture: () -> Unit) {
+    var recent by remember { mutableStateOf<List<DocumentSummary>?>(null) }
     var loading by remember { mutableStateOf(true) }
     var refreshing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var showCommitments by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    if (showCommitments) {
-        CommitmentsScreen(model, onBack = { showCommitments = false })
-        return
-    }
-
-    suspend fun load(force: Boolean) {
+    suspend fun load() {
         loading = true
         try {
-            kotlinx.coroutines.coroutineScope {
-                val approvals = async { runCatching { model.api.get<List<ApprovalItem>>("approvals?status=pending") }.getOrNull().orEmpty() }
-                briefing = if (force) model.api.post("assistant/briefing/refresh") else model.api.get("assistant/briefing/today")
-                pending = approvals.await().count { it.canDecide }
-            }
+            recent = model.api.get<List<DocumentSummary>>("documents?limit=$HOME_RECENT_LIMIT")
             error = null
         } catch (e: Exception) {
             model.handle(e)
-            error = e.userMessage("Couldn't load today.")
+            error = e.userMessage("Couldn't load your knowledge.")
         } finally {
             loading = false
         }
     }
 
-    LaunchedEffect(Unit) { load(force = false) }
+    LaunchedEffect(Unit) { load() }
 
     ScreenScaffold(title = model.activeWorkspace?.name ?: "Home") {
         PullToRefreshBox(
             isRefreshing = refreshing,
-            onRefresh = { scope.launch { refreshing = true; load(force = true); refreshing = false } },
+            onRefresh = { scope.launch { refreshing = true; load(); refreshing = false } },
             modifier = Modifier.fillMaxSize(),
         ) {
             Column(
@@ -92,102 +90,96 @@ fun HomeScreen(model: AppModel, openApprovals: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 val firstName = model.profile?.name?.substringBefore(' ')?.takeIf { it.isNotBlank() }
-                Text(
-                    briefing?.greeting ?: ("Hello" + (firstName?.let { ", $it" } ?: "")),
-                    style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Breno.colors.textPrimary,
-                )
-                briefing?.executiveSummary?.takeIf { it.isNotBlank() }?.let { Text(it, color = Breno.colors.textSecondary) }
-
-                val b = briefing
-                when {
-                    loading && b == null -> StatusView(Status.Loading)
-                    error != null && b == null -> StatusView(Status.Error(error!!)) { scope.launch { load(force = false) } }
-                    else -> {
-                        if (pending > 0) ApprovalsCard(pending, openApprovals)
-                        if (b != null) BriefingCards(b, onOpenCommitments = { showCommitments = true })
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ApprovalsCard(count: Int, onClick: () -> Unit) {
-    BrenoCard(Modifier.clickable(onClick = onClick)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Verified, contentDescription = null, tint = Breno.colors.action)
-            Spacer(Modifier.width(10.dp))
-            Text(
-                if (count == 1) "1 action needs your approval" else "$count actions need your approval",
-                fontWeight = FontWeight.SemiBold, color = Breno.colors.textPrimary, modifier = Modifier.weight(1f),
-            )
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Breno.colors.textSecondary)
-        }
-    }
-}
-
-private val timeFormat = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
-
-@Composable
-private fun BriefingCards(b: Briefing, onOpenCommitments: () -> Unit) {
-    val schedule = b.schedule.orEmpty()
-    val obligations = b.obligations.orEmpty()
-    val decisions = b.recentDecisions.orEmpty()
-
-    // The summary already says the day is clear when there is one.
-    if (schedule.isEmpty() && obligations.isEmpty() && decisions.isEmpty() && b.executiveSummary.isNullOrBlank()) {
-        StatusView(Status.Empty("A clear day", "Nothing scheduled or promised yet. Capture something and Breno will keep track of it."))
-    }
-    if (schedule.isNotEmpty()) {
-        BrenoCard {
-            SectionTitle("Schedule")
-            schedule.forEach { e ->
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        e.start?.atZoneSameInstant(ZoneId.systemDefault())?.format(timeFormat) ?: "",
-                        color = Breno.colors.textSecondary, style = MaterialTheme.typography.bodyMedium,
+                        "Hello" + (firstName?.let { ", $it" } ?: ""),
+                        style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Breno.colors.textPrimary,
                     )
-                    Text(e.title, color = Breno.colors.textPrimary)
+                    Text("Your knowledge stays with you.", color = Breno.colors.textSecondary)
+                }
+
+                QuickCaptureCard(enabled = !model.isReadOnly, onCapture = openCapture)
+
+                val list = recent
+                when {
+                    loading && list == null -> StatusView(Status.Loading)
+                    error != null && list == null -> StatusView(Status.Error(error!!)) { scope.launch { load() } }
+                    list != null && list.isEmpty() ->
+                        StatusView(Status.Empty("Nothing here yet", "Capture a note, voice memo, photo or link and it will show up here."))
+                    list != null -> RecentCard(list)
                 }
             }
         }
     }
-    if (obligations.isNotEmpty()) {
-        BrenoCard {
-            Row(Modifier.clickable(onClick = onOpenCommitments), verticalAlignment = Alignment.CenterVertically) {
-                SectionTitle("You promised")
-                Spacer(Modifier.weight(1f))
-                Text("See all", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = Breno.colors.action)
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Breno.colors.textSecondary)
-            }
-            obligations.forEach { o ->
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+}
+
+@Composable
+private fun QuickCaptureCard(enabled: Boolean, onCapture: () -> Unit) {
+    BrenoCard(Modifier.testTag("home.capture")) {
+        SectionTitle("Quick capture")
+        Text(
+            "A note, a voice memo, a photo or a link — it goes straight into your knowledge.",
+            style = MaterialTheme.typography.bodyMedium, color = Breno.colors.textSecondary,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            QuickButton("Note", Icons.Filled.Edit, enabled, onCapture)
+            QuickButton("Voice", Icons.Filled.Mic, enabled, onCapture)
+            QuickButton("Photo", Icons.Filled.PhotoCamera, enabled, onCapture)
+            QuickButton("Link", Icons.Filled.Link, enabled, onCapture)
+        }
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.QuickButton(label: String, icon: ImageVector, enabled: Boolean, onClick: () -> Unit) {
+    Column(
+        Modifier.weight(1f).heightIn(min = 56.dp)
+            .background(Breno.colors.surfaceSubtle, RoundedCornerShape(14.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .semantics { contentDescription = "Capture a ${label.lowercase()}" }
+            .padding(vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = Breno.colors.action)
+        Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = Breno.colors.textPrimary)
+    }
+}
+
+@Composable
+private fun RecentCard(docs: List<DocumentSummary>) {
+    BrenoCard(Modifier.testTag("home.recent")) {
+        SectionTitle("Recently added")
+        docs.forEach { doc ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+                Icon(Icons.Outlined.Description, contentDescription = null, tint = Breno.colors.textSecondary, modifier = Modifier.size(20.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(doc.title, color = Breno.colors.textPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        subtitle(doc),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (doc.isFailed) Breno.colors.danger else Breno.colors.textSecondary,
+                    )
+                }
+                if (!doc.isReady && !doc.isFailed) {
                     Box(
-                        Modifier.padding(top = 7.dp).size(8.dp)
-                            .background(if (o.overdue) Breno.colors.danger else Breno.colors.intelligence, CircleShape),
+                        Modifier.padding(top = 7.dp).size(8.dp).background(Breno.colors.intelligence, CircleShape)
+                            .semantics { contentDescription = "Processing" },
                     )
-                    Column {
-                        Text(o.text, color = Breno.colors.textPrimary)
-                        if (o.overdue) Text("Overdue", style = MaterialTheme.typography.labelSmall, color = Breno.colors.danger)
-                    }
                 }
             }
         }
-    } else {
-        // Nothing due soon, but the full list (including done ones) is still
-        // worth a discoverable way in.
-        BrenoCard(Modifier.clickable(onClick = onOpenCommitments)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Commitments", fontWeight = FontWeight.SemiBold, color = Breno.colors.textPrimary, modifier = Modifier.weight(1f))
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Breno.colors.textSecondary)
-            }
-        }
     }
-    if (decisions.isNotEmpty()) {
-        BrenoCard {
-            SectionTitle("Recent decisions")
-            decisions.forEach { Text(it, color = Breno.colors.textPrimary) }
-        }
+}
+
+private fun subtitle(doc: DocumentSummary): String {
+    val whenText = doc.created?.let {
+        DateUtils.getRelativeTimeSpanString(it.toInstant().toEpochMilli(), System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
+    }.orEmpty()
+    val state = when {
+        doc.isFailed -> "Couldn't process"
+        !doc.isReady -> "Processing"
+        else -> null
     }
+    return listOfNotNull(whenText.takeIf { it.isNotEmpty() }, state).joinToString(" · ")
 }

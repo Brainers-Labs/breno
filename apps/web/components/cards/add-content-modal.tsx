@@ -224,7 +224,7 @@ export function AddContentModal() {
     const title = noteTitle.trim() || 'Untitled note';
     if (!noteBody && !noteTitle.trim()) return;
     const blob = new Blob([`# ${title}\n\n${noteBody}`], { type: 'text/markdown' });
-    await submitFile(new File([blob], `${title}.md`, { type: 'text/markdown' }));
+    await submitFile(new File([blob], `${title.replace(/[\\/]/g, '-')}.md`, { type: 'text/markdown' }));
   };
 
   // Bulk import routes by what was picked: a browser-bookmarks HTML file

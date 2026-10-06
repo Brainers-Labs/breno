@@ -148,6 +148,14 @@ class ApiClient(
         return send(path, "POST", body, serializer())
     }
 
+    /** Multipart upload of in-memory bytes as the form field "file". */
+    suspend inline fun <reified T> upload(path: String, bytes: ByteArray, filename: String, mimeType: String): T {
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("file", filename, bytes.toRequestBody(mimeType.toMediaType()))
+            .build()
+        return send(path, "POST", body, serializer())
+    }
+
     suspend fun <T> send(path: String, method: String, body: RequestBody?, serializer: KSerializer<T>, retried: Boolean = false): T {
         val sentWith = tokens.accessToken
         val (status, text) = execute(endpoint(baseUrl, path), method, body, sentWith)

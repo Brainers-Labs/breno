@@ -179,12 +179,17 @@ actor APIClient {
     }
 
     func upload<T: Decodable>(_ path: String, fileURL: URL, mimeType: String, as: T.Type = T.self) async throws -> T {
+        try await upload(path, data: try Data(contentsOf: fileURL), filename: fileURL.lastPathComponent, mimeType: mimeType)
+    }
+
+    /// Multipart upload of in-memory bytes as the form field "file".
+    func upload<T: Decodable>(_ path: String, data: Data, filename: String, mimeType: String, as: T.Type = T.self) async throws -> T {
         let boundary = "breno-\(UUID().uuidString)"
         var body = Data()
         body.append("--\(boundary)\r\n")
-        body.append("Content-Disposition: form-data; name=\"file\"; filename=\"\(fileURL.lastPathComponent)\"\r\n")
+        body.append("Content-Disposition: form-data; name=\"file\"; filename=\"\(filename)\"\r\n")
         body.append("Content-Type: \(mimeType)\r\n\r\n")
-        body.append(try Data(contentsOf: fileURL))
+        body.append(data)
         body.append("\r\n--\(boundary)--\r\n")
         return try await send(path, method: "POST", body: .multipart(body, boundary: boundary))
     }

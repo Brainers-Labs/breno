@@ -151,12 +151,43 @@ struct AnswerContext: Decodable, Equatable {
     var isEmpty: Bool { shownFacts.isEmpty && (changes ?? []).isEmpty && (decisions ?? []).isEmpty }
 }
 
-struct RememberRequest: Encodable {
-    let layer = "long_term"
-    let key: String
-    let value: [String: String]
-    /// private (only me) | workspace (everyone in the workspace)
-    let scope: String
+/// One row of GET /documents — a knowledge item, newest first.
+struct DocumentSummary: Decodable, Identifiable, Equatable {
+    let id: String
+    let title: String
+    /// queued | text_extracted | processing | completed | failed
+    let status: String
+    let createdAt: Date
+
+    var isReady: Bool { status == "completed" }
+    var isFailed: Bool { status == "failed" }
+}
+
+/// Response of POST /documents/upload.
+struct UploadResult: Decodable, Equatable {
+    let id: String
+    let status: String
+    let jobId: String?
+    /// The workspace already held these exact bytes; `id` is that document
+    /// and nothing new was stored.
+    let duplicate: Bool?
+    /// The bytes matched a document whose processing had failed, and it was
+    /// queued again instead.
+    let reprocessed: Bool?
+}
+
+/// POST /documents/capture — a link for Breno to read into the library.
+struct LinkCaptureRequest: Encodable {
+    let url: String
+}
+
+/// Response of POST /documents/capture.
+struct LinkCaptureResult: Decodable, Equatable {
+    let documentId: String
+    let jobId: String?
+    let status: String?
+    /// Not sent by the API today; honoured if it starts to.
+    let duplicate: Bool?
 }
 
 struct Transcript: Decodable, Equatable {

@@ -21,7 +21,8 @@ func TestMIMEValidator(t *testing.T) {
 		{"jpeg", "image/jpeg", false},
 		{"webp", "image/webp", false},
 		{"json rejected", "application/json", true},
-		{"html rejected", "text/html", true},
+		{"html accepted", "text/html", false},
+		{"zip rejected", "application/zip", true},
 		{"empty rejected", "", true},
 	}
 
@@ -74,9 +75,9 @@ func TestSizeValidator(t *testing.T) {
 		wantErr bool
 	}{
 		{"valid small file", 1024, false},
-		{"valid large file", 9 * 1024 * 1024, false},
+		{"valid large file", 24 * 1024 * 1024, false},
 		{"empty file", 0, true},
-		{"over 10MB", 11 * 1024 * 1024, true},
+		{"over 25MB", 26 * 1024 * 1024, true},
 	}
 
 	for _, tt := range tests {
@@ -127,9 +128,12 @@ func TestFilenameValidator(t *testing.T) {
 		{"valid name", "document.pdf", false},
 		{"with spaces", "my document.txt", false},
 		{"with underscores", "my_report_2024.md", false},
-		{"path traversal", "../etc/passwd", true},
+		// Separators and control characters are sanitised, not rejected: the
+		// display name never reaches a filesystem path (see filename_validator_test.go).
+		{"path traversal sanitised", "../etc/passwd", false},
 		{"empty string", "", true},
-		{"null bytes", "file\x00.txt", true},
+		{"only dots", "..", true},
+		{"null bytes stripped", "file\x00.txt", false},
 	}
 
 	for _, tt := range tests {

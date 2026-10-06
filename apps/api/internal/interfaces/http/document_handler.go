@@ -132,6 +132,7 @@ func NewDocumentHandler(
 // Upload handles POST /api/v1/documents/upload
 func (h *DocumentHandler) Upload(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
+	extendUploadReadDeadline(w)
 
 	if err := r.ParseMultipartForm(maxUploadMemory); err != nil {
 		response.Error(w, http.StatusBadRequest, "INVALID_FORM", "invalid multipart form data", nil)
@@ -334,6 +335,12 @@ func (h *DocumentHandler) GetDocument(w http.ResponseWriter, r *http.Request) {
 		ContentEditable: contentEditable(doc),
 		CanEdit:         access.Writable,
 		CanDelete:       access.Deletable,
+	}
+	resp.ProcessingInfo = processingInfo(doc, nil)
+	if h.jobRepo != nil {
+		if job, jerr := h.jobRepo.GetByDocumentID(ctx, doc.ID); jerr == nil && job.OrgID == orgID {
+			resp.ProcessingInfo = processingInfo(doc, job)
+		}
 	}
 	if doc.SourceURL != nil {
 		resp.SourceURL = *doc.SourceURL
@@ -688,6 +695,7 @@ type CardResponse struct {
 	WordCount       int       `json:"word_count,omitempty"`
 	ConnectionCount int       `json:"connection_count,omitempty"`
 	Tags            []string  `json:"tags"`
+	dto.ProcessingInfo
 }
 
 // ListCards handles GET /api/v1/documents/cards.
@@ -759,6 +767,8 @@ func (h *DocumentHandler) ListCards(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	jobs := h.latestJobs(ctx, docs)
+
 	cards := make([]CardResponse, 0, len(docs))
 	for _, d := range docs {
 		tags := d.Tags
@@ -775,6 +785,7 @@ func (h *DocumentHandler) ListCards(w http.ResponseWriter, r *http.Request) {
 			WordCount:       wordCounts[d.ID],
 			ConnectionCount: connectionCounts[d.ID],
 			Tags:            tags,
+			ProcessingInfo:  processingInfo(d, jobs[d.ID]),
 		}
 		if d.SourceURL != nil {
 			c.SourceURL = *d.SourceURL
@@ -809,16 +820,18 @@ func (h *DocumentHandler) ListDocuments(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	jobs := h.latestJobs(ctx, docs)
 	results := make([]dto.DocumentResponse, 0, len(docs))
 	for _, doc := range docs {
 		results = append(results, dto.DocumentResponse{
-			ID:          doc.ID,
-			OrgID:       doc.OrgID,
-			Title:       doc.Title,
-			Status:      doc.Status,
-			ContentHash: doc.ContentHash,
-			CreatedAt:   doc.CreatedAt,
-			UpdatedAt:   doc.UpdatedAt,
+			ID:             doc.ID,
+			OrgID:          doc.OrgID,
+			Title:          doc.Title,
+			Status:         doc.Status,
+			ContentHash:    doc.ContentHash,
+			CreatedAt:      doc.CreatedAt,
+			UpdatedAt:      doc.UpdatedAt,
+			ProcessingInfo: processingInfo(doc, jobs[doc.ID]),
 		})
 	}
 	response.JSON(w, http.StatusOK, results, page.NewMeta(len(results)))
@@ -1054,6 +1067,11 @@ func (h *DocumentHandler) GetDocumentStatus(w http.ResponseWriter, r *http.Reque
 	if jobErr == nil && job != nil {
 		statusResp.JobID = job.ID
 		statusResp.LastError = job.ErrorMessage
+		info := processingInfo(doc, job)
+		statusResp.FailureReason = info.FailureReason
+		statusResp.EnrichmentWarning = info.EnrichmentWarning
+		statusResp.RetryAt = info.RetryAt
+		statusResp.Attempts, statusResp.MaxAttempts = info.Attempts, info.MaxAttempts
 	}
 
 	response.JSON(w, http.StatusOK, statusResp, nil)

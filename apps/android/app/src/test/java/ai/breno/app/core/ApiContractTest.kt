@@ -2,7 +2,6 @@ package ai.breno.app.core
 
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.json.jsonObject
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import org.junit.After
@@ -144,12 +143,32 @@ class ApiContractTest {
         assertEquals("https://example.com/breno/api/v1/me", ApiClient.endpoint("https://example.com/breno", "me").toString())
     }
 
-    @Test fun rememberRequestEncoding() {
-        val obj = ApiClient.json.parseToJsonElement(
-            ApiClient.json.encodeToString(RememberRequest.serializer(), RememberRequest("note:1", mapOf("text" to "hi"), "private")),
-        ).jsonObject
-        assertEquals("\"long_term\"", obj["layer"].toString())
-        assertEquals("\"private\"", obj["scope"].toString())
+    @Test fun uploadResultFlagsDuplicate() {
+        val r: UploadResult = decode("""{"success":true,"data":{"id":"d0","status":"completed","job_id":"","duplicate":true,"metadata":{"filename":"n.md","mime_type":"text/plain","size":5,"content_hash":"h","word_count":0,"character_count":0,"page_count":0},"created_at":"2026-10-01T10:00:00Z"}}""")
+        assertEquals("d0", r.id)
+        assertTrue(r.duplicate)
+        assertEquals(false, r.reprocessed)
+    }
+
+    @Test fun linkCaptureResult() {
+        val r: LinkCaptureResult = decode("""{"success":true,"data":{"document_id":"d2","job_id":"j2","status":"queued"}}""")
+        assertEquals("d2", r.documentId)
+        assertEquals("j2", r.jobId)
+    }
+
+    @Test fun linkCaptureRequestEncoding() {
+        assertEquals("""{"url":"https://example.com"}""", ApiClient.json.encodeToString(LinkCaptureRequest.serializer(), LinkCaptureRequest("https://example.com")))
+    }
+
+    @Test fun documentListDecodes() {
+        val docs: List<DocumentSummary> = ApiClient.decodeEnvelope(
+            """{"success":true,"data":[{"id":"d1","org_id":"o","title":"Q4 plan","status":"completed","content_hash":"h","created_at":"2026-10-06T10:00:00.123456789Z","updated_at":"2026-10-06T10:00:00Z","tags":null,"content_editable":false},{"id":"d2","org_id":"o","title":"Voice note","status":"queued","content_hash":"h2","created_at":"2026-10-06T11:00:00Z","updated_at":"2026-10-06T11:00:00Z","tags":[],"content_editable":true}],"meta":{"limit":5,"offset":0,"count":2}}""",
+            200, ListSerializer(DocumentSummary.serializer()),
+        )
+        assertEquals(listOf("Q4 plan", "Voice note"), docs.map { it.title })
+        assertTrue(docs[0].isReady)
+        assertEquals(false, docs[1].isReady)
+        assertEquals(10, docs[0].created?.hour)
     }
 
     @Test fun askRequestUsesSnakeCase() {

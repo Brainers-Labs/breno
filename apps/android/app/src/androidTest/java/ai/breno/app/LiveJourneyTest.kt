@@ -69,13 +69,18 @@ class LiveJourneyTest {
         // The briefing is generated on first open; give it time.
         rule.waitUntil(120_000) { rule.onAllNodes(hasTestTag("status.loading")).fetchSemanticsNodes().isEmpty() }
         rule.waitForIdle()
+        // Approvals are hidden for the knowledge MVP: Home is about knowledge.
+        rule.onAllNodes(hasTestTag("tab.approvals")).assertCountEquals(0)
+        rule.onNodeWithTag("home.capture").assertExists()
         shot("02-home")
 
         rule.onNodeWithTag("tab.capture").performClick()
         rule.onNodeWithTag("capture.input").performTextInput("Priya owns the Android beta checklist.")
         rule.onNodeWithTag("capture.save").performClick()
         rule.waitUntilAtLeastOneExists(hasTestTag("capture.status"), 30_000)
-        rule.onNodeWithTag("capture.status").assertTextContains("Remembered", substring = true)
+        // A rerun against the same server captures identical bytes, so either
+        // outcome proves the note reached the Knowledge library.
+        rule.onNodeWithTag("capture.status").assertTextContains("your knowledge", substring = true)
         shot("03-capture-saved")
 
         rule.onNodeWithTag("tab.ask").performClick()
@@ -87,20 +92,11 @@ class LiveJourneyTest {
         rule.onAllNodes(hasText("memory]", substring = true)).assertCountEquals(0)
         shot("04-ask")
 
-        rule.onNodeWithTag("tab.approvals").performClick()
-        rule.waitUntil(30_000) {
-            rule.onAllNodes(hasText("Nothing waiting") or hasText("Exactly what will be sent") or hasText("·", substring = true))
-                .fetchSemanticsNodes().isNotEmpty()
-        }
-        shot("05-approvals")
-        // When something is waiting, its detail shows exactly what would be sent.
-        if (rule.onAllNodes(hasTestTag("approval.row")).fetchSemanticsNodes().isNotEmpty()) {
-            rule.onAllNodes(hasTestTag("approval.row"))[0].performClick()
-            rule.waitUntilAtLeastOneExists(hasText("EXACTLY WHAT WILL BE SENT"), 10_000)
-            shot("05b-approval-detail")
-            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
-            rule.waitForIdle()
-        }
+        // The capture shows up on Home under "Recently added".
+        rule.onNodeWithTag("tab.home").performClick()
+        rule.waitUntilAtLeastOneExists(hasTestTag("home.recent"), 30_000)
+        rule.waitUntilAtLeastOneExists(hasText("Priya owns the Android beta checklist", substring = true), 10_000)
+        shot("05-home-recent")
 
         rule.onNodeWithTag("tab.you").performClick()
         rule.waitUntilAtLeastOneExists(hasText(email), 10_000)

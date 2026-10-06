@@ -382,6 +382,9 @@ func geminiAudioMimeType(name string) string {
 		return "audio/flac"
 	case ".aac":
 		return "audio/aac"
+	case ".webm":
+		// Browser MediaRecorder output (the web voice capture page).
+		return "audio/webm"
 	default:
 		return "audio/mpeg"
 	}

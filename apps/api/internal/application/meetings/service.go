@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -182,7 +183,13 @@ func (s *Service) CreateFromTranscript(ctx context.Context, orgID, userID uuid.U
 	// joins the knowledge base, tagged `meeting` so it's filterable in Library.
 	// A failure here never fails the meeting itself.
 	if s.ingestor != nil {
-		if docID, err := s.ingestor.IngestTextWithID(ctx, orgID.String(), "meeting", title+".md", transcript); err == nil && docID != "" && s.tagger != nil {
+		docID, err := s.ingestor.IngestTextWithID(ctx, orgID.String(), "meeting", title+".md", transcript)
+		if err != nil {
+			// Logged, not swallowed: a transcript that never reaches the
+			// knowledge base is invisible to search, so the failure must be
+			// findable even though the meeting itself still saves.
+			slog.Warn("meeting transcript ingest failed", "meeting_id", meetingID, "org_id", orgID, "error", err)
+		} else if docID != "" && s.tagger != nil {
 			_ = s.tagger.UpdateTags(ctx, docID, orgID.String(), []string{"meeting"})
 		}
 	}

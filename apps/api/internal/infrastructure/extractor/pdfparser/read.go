@@ -819,6 +819,37 @@ func (v Value) Reader() io.ReadCloser {
 	return ioutil.NopCloser(rd)
 }
 
+// RawReader returns the stream's bytes after decryption but before any
+// /Filter is applied. Breno addition (see FORK_NOTES.md): image streams use
+// filters this package doesn't decode (DCTDecode is a JPEG file as-is,
+// CCITTFaxDecode needs the image dimensions), so the OCR fallback decodes
+// them itself.
+func (v Value) RawReader() io.ReadCloser {
+	x, ok := v.data.(stream)
+	if !ok {
+		return &errorReadCloser{fmt.Errorf("stream not present")}
+	}
+	var rd io.Reader
+	rd = io.NewSectionReader(v.r.f, x.offset, v.Key("Length").Int64())
+	if v.r.key != nil {
+		rd = decryptStream(v.r.key, v.r.useAES, x.ptr, rd)
+	}
+	return ioutil.NopCloser(rd)
+}
+
+// DecodeFilter applies one of the non-image filters this package implements
+// (ASCII85Decode, ASCIIHexDecode, RunLengthDecode, FlateDecode without a
+// predictor) and fully buffers the result, turning the package's panics on
+// malformed input into an error. Breno addition.
+func DecodeFilter(rd io.Reader, name string, param Value) (out []byte, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			out, err = nil, fmt.Errorf("decode %s: %v", name, r)
+		}
+	}()
+	return ioutil.ReadAll(applyFilter(rd, name, param))
+}
+
 func applyFilter(rd io.Reader, name string, param Value) io.Reader {
 	switch name {
 	default:

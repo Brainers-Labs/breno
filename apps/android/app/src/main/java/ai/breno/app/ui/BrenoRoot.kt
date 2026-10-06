@@ -8,12 +8,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.WbTwilight
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Verified
 import androidx.compose.material.icons.outlined.WbTwilight
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material3.CircularProgressIndicator
@@ -35,11 +33,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import ai.breno.app.core.AppModel
 
+// Approvals (ApprovalsScreen) is hidden for the knowledge-preservation MVP;
+// the screen stays in the codebase, just not in the tab bar.
 private enum class Tab(val label: String, val icon: ImageVector, val selectedIcon: ImageVector) {
     Home("Home", Icons.Outlined.WbTwilight, Icons.Filled.WbTwilight),
     Ask("Ask", Icons.Outlined.AutoAwesome, Icons.Filled.AutoAwesome),
     Capture("Capture", Icons.Outlined.AddCircleOutline, Icons.Filled.AddCircle),
-    Approvals("Approvals", Icons.Outlined.Verified, Icons.Filled.Verified),
     You("You", Icons.Outlined.AccountCircle, Icons.Filled.AccountCircle),
 }
 
@@ -84,10 +83,9 @@ private fun SignedIn(model: AppModel) {
             // Reload every screen when the workspace changes.
             key(model.workspaceEpoch) {
                 when (tab) {
-                    Tab.Home -> HomeScreen(model, openApprovals = { tab = Tab.Approvals })
+                    Tab.Home -> HomeScreen(model, openCapture = { tab = Tab.Capture })
                     Tab.Ask -> AskScreen(model)
                     Tab.Capture -> CaptureScreen(model)
-                    Tab.Approvals -> ApprovalsScreen(model)
                     Tab.You -> YouScreen(model)
                 }
             }

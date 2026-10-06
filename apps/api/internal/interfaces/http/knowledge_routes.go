@@ -21,6 +21,8 @@ type KnowledgeRoutes struct {
 	Spaces      *SpacesHandler
 	Collections *CollectionsHandler
 	Hygiene     *HygieneHandler
+	// UploadLimits serves the accepted formats and size limit (optional).
+	UploadLimits *UploadLimitsHandler
 	// Manage admits workspace managers only (middleware.RequireManager).
 	Manage func(http.Handler) http.Handler
 }
@@ -37,6 +39,9 @@ func (k KnowledgeRoutes) Mount(r chi.Router) {
 	r.Route("/documents", func(r chi.Router) {
 		r.Post("/upload", d.Upload)
 		r.Post("/upload/bulk", d.UploadBulk)
+		if k.UploadLimits != nil {
+			r.Get("/upload/limits", k.UploadLimits.Get)
+		}
 		r.Post("/capture", k.Capture.Capture)
 		r.Post("/capture/bulk", k.Capture.CaptureBulk)
 		r.Get("/", d.ListDocuments)

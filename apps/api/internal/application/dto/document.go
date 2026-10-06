@@ -59,6 +59,25 @@ type DocumentResponse struct {
 	// the server would refuse. Set on single-document reads only.
 	CanEdit   bool `json:"can_edit"`
 	CanDelete bool `json:"can_delete"`
+	ProcessingInfo
+}
+
+// ProcessingInfo explains a document's processing outcome beyond its status
+// (embedded, so the fields sit flat next to "status"):
+//
+//   - status "failed": FailureReason says why; Retry re-runs the full path.
+//   - status "queued" after a transient failure: RetryAt is the next automatic
+//     attempt and LastError the failure it is retrying.
+//   - status "completed" with EnrichmentWarning: the item is searchable
+//     (chunks are embedded) but entity/summary/tag enrichment failed or was
+//     partial. Absent warning = fully enriched.
+type ProcessingInfo struct {
+	FailureReason     string     `json:"failure_reason,omitempty"`
+	EnrichmentWarning string     `json:"enrichment_warning,omitempty"`
+	LastError         string     `json:"last_error,omitempty"`
+	RetryAt           *time.Time `json:"retry_at,omitempty"`
+	Attempts          int        `json:"attempts,omitempty"`
+	MaxAttempts       int        `json:"max_attempts,omitempty"`
 }
 
 // SharedDocumentResponse is the public, no-auth payload for a shared library
@@ -78,8 +97,13 @@ type DeleteResponse struct {
 
 // StatusResponse returns the current processing status of a document
 type StatusResponse struct {
-	DocumentID string `json:"document_id"`
-	Status     string `json:"status"`
-	JobID      string `json:"job_id,omitempty"`
-	LastError  string `json:"last_error,omitempty"`
+	DocumentID        string     `json:"document_id"`
+	Status            string     `json:"status"`
+	JobID             string     `json:"job_id,omitempty"`
+	LastError         string     `json:"last_error,omitempty"`
+	FailureReason     string     `json:"failure_reason,omitempty"`
+	EnrichmentWarning string     `json:"enrichment_warning,omitempty"`
+	RetryAt           *time.Time `json:"retry_at,omitempty"`
+	Attempts          int        `json:"attempts,omitempty"`
+	MaxAttempts       int        `json:"max_attempts,omitempty"`
 }
