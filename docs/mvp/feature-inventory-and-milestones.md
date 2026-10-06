@@ -1,0 +1,282 @@
+# Breno MVP — Knowledge Preservation & Portability
+
+**Promise:** *Your knowledge stays with you.*
+**Audit date:** 2026-10-06, branch `cyndra-replica` (after the Cyndra UI replica work). Every status below was
+verified by reading the code path (handler → service → repository → web page/BFF), not from docs.
+Backend checks at audit time: `go build` / `go vet` clean, 93 Go test packages pass on a fresh DB with all
+87 migrations; web source type-checks; `gofmt` reports 39 unformatted files (CI format step is red).
+
+## Scope
+
+**In the MVP:** capture, preserve, organize, retrieve, understand, export and carry knowledge across tools —
+including the MCP layer, APIs, source connections, ingestion, sync, provenance, permissions and portability,
+with a target of 1,000 connected sources.
+
+**Hidden from the UI (kept intact in code):** agents, routines, workflows and approvals, skills and Teach Breno,
+artifacts, brand profiles, business brains, commitments/proactive briefings, action drafting and connector
+actions, plugins, event triggers. Their routes redirect to `/knowledge`; their backend stays, untouched and tested.
+The broader vision appears only in positioning copy.
+
+**Status legend:** ✅ Working (end to end via API *and* UI) · 🟡 Partial · ❌ Missing · 🐞 Bug that breaks the
+promise (security or data loss).
+
+## Milestone summary
+
+No milestone meets its acceptance criteria today. Honest standing:
+
+| Milestone | Standing | Biggest blockers |
+|---|---|---|
+| M1 Knowledge Capture | 🟡 core paths work, many broken edges | filename validator rejects common names; retry never re-fetches; web voice/photo page 404; items unsearchable when LLM extraction fails; cross-tenant dedupe leak |
+| M2 Knowledge Model | 🟡 storage solid, lifecycle missing | no owner column; no sensitivity setter; no space assignment UI; no delete/trash/restore/rename; no document versioning; mobile captures land in a separate store |
+| M3 Source Connections | 🟡 connect works, ingestion narrow | 1,035 apps can *connect*, only 7 Nango + ~12 native providers *ingest*; several "implemented" connectors ingest nothing |
+| M4 MCP / API Connectivity | 🟡 usable by Cursor/Claude Code only | no reachable UI to create a token (redirect loop); tokens outlive membership; no real search/capture tools; CLI path serves simulated data; no OAuth; no token-auth REST |
+| M5 Sync & Provenance | 🟡 / ❌ | items don't record connection, URL, author or source time; edits create duplicates; deletes never propagate; no backfill; webhooks are stubs |
+| M6 Search / Retrieval | 🟡 answers with citations work | sensitivity labels and graph context leak restricted content; no filters; keyword arm is a single ILIKE; evals tiny and not in CI |
+| M7 Portability / Export | 🟡 lossy export exists | export rebuilds text from fragments (lossy), omits files, memory, decisions; any member exports restricted docs; "download my data" is admin-only and excludes knowledge; no self-service deletion |
+| M8 Permissions & Security | 🟡 roles + MFA work, isolation does not | RLS off by default and absent on 59 tenant tables; any member can delete any document; credentials stored in plaintext if the key is unset |
+| M9 1,000-Connection Readiness | ❌ | no job queue or worker pool, no backfill, no sync metrics, no load test |
+| M10 MVP Validation / Production Readiness | 🟡 | CI red (gofmt); 23/24 e2e specs mocked; backups write to a temp volume; migrations race on startup |
+
+---
+
+## M1 — Knowledge Capture
+
+| Feature | Status | Working today | Remaining | Dependencies |
+|---|---|---|---|---|
+| File upload | 🟡 | PDF, DOCX, TXT, MD, PNG, JPG, WEBP via `/documents/upload`; 10 MB limit | 🐞 `FilenameValidator` rejects names with `( ) , '` or non-ASCII; add PPTX, XLSX/CSV, HTML, audio files (M4A/MP3/WAV → transcript); OCR fallback for scanned PDFs; show limits in UI | vision/transcription provider keys |
+| Paste text / notes | 🟡 | "Add text" saves a Markdown note; notes editable | title is used as filename → punctuation fails; identical text silently dedupes | filename fix |
+| Links | 🟡 | `/documents/capture` with SSRF guards, readability, Wikipedia, YouTube captions, podcasts | branch on content type (PDF links stored as garbage); URL normalisation for dedupe; clear 422 for unsupported | — |
+| Bulk import | 🟡 | Markdown/text zip (200 files), bookmarks | other formats via the same path as single upload | extractors |
+| Voice / photo (web) | 🐞 | — | "Record voice"/"Photo" link to `/knowledge/capture?mode=…` which 404s; build the page on existing `/voice/transcribe` + `/photo/describe` | — |
+| Voice / photo (iOS, Android) | 🟡 | records/describes and saves | saves to `memory_records`, not the Knowledge library; no share extension/intent | M2 unified item model |
+| Meetings | 🟡 | `POST /meetings` (transcript or audio) + page | 🐞 Zoom webhook routes every meeting to one hardcoded org; transcript re-ingest fails on `:` titles | per-org Zoom mapping |
+| Email / WhatsApp | 🟡 | Gmail via Nango sync; WhatsApp text/links/audio | WhatsApp images/docs; optional forward-to-address | Nango, Meta app |
+| Browser extension | 🟡 | snippet/URL capture via `/browsing/capture` | 🐞 screenshot always 401 (sends MCP token to a session-only route) | — |
+| Dedupe | 🐞 | SHA-256 hash + per-org URL lookup | hash lookup ignores `org_id` → another workspace's document ID is returned and the upload is lost; duplicates of failed items return the failed item; UI says "added" for duplicates | — |
+| Failure & retry | 🐞 | manual retry button on item page | retry never re-fetches URLs; no auto-retry/backoff; no stuck-job reaper; jobs can run twice; one sequential worker; list polls the wrong status names | job claim with SKIP LOCKED |
+| Chunk + embed | 🟡 | recursive chunker → pgvector HNSW | embeddings only written if LLM entity extraction succeeds (no key ⇒ unsearchable); edits leave stale tail chunks | — |
+
+**M1 acceptance criteria**
+1. PDF (text and scanned), DOCX, PPTX, XLSX/CSV, TXT/MD, PNG/JPG/WEBP and M4A/MP3/WAV upload from the web with any Unicode filename up to 25 MB and reach `completed` with embeddings — one automated fixture test per format.
+2. HTML article, PDF link, YouTube and podcast links produce readable text; unsupported links get a 422 before queuing.
+3. Web, iOS, Android and the extension each capture text, link, photo and voice; every capture appears in the Knowledge list within 60 s.
+4. Identical content in the same workspace returns the existing item, flagged as a duplicate; the same content in another workspace creates a new item (RLS on or off).
+5. Failed items show a reason; Retry re-runs the full path; transient failures retry automatically with backoff; stuck jobs are reclaimed.
+6. Items are searchable even when LLM enrichment fails.
+
+## M2 — Knowledge Model
+
+| Feature | Status | Working today | Remaining | Dependencies |
+|---|---|---|---|---|
+| Documents, evidence, chunks, embeddings | ✅ | migrations 001/026/034; deleted and space-scoped rows filtered | store original filename, MIME, size | — |
+| Entities & relationships | ✅* | Postgres entities + Neo4j projection; review queue for merges | remove graph nodes when an item is deleted | LLM, Neo4j |
+| Memory taxonomy | ✅ | migration 073, Memory page | — | — |
+| Temporal memory (supersede) | 🟡 | `SupersedeRecord`, `/memory/versions` API | versions/timeline UI | — |
+| Document versioning | ❌ | — | keep prior text on edit; full re-chunk | — |
+| Decisions | 🟡 | CRUD API | BFF + UI; link to source items | — |
+| Tags / collections | ✅ | tags, autotag, collections CRUD + UI | include in export | M7 |
+| Knowledge spaces | 🟡 | spaces + members UI | no UI or BFF to move an item into a space | — |
+| Owner / author | ❌ | — | `created_by` on documents; show on item page; private-by-owner option | migration |
+| Sensitivity on items | 🟡 | column + read enforcement on item pages | no way to set it (every item is `internal`) | M8 enforcement in search |
+| Lifecycle | 🟡 | soft-delete API; manual hygiene purge | delete button, trash, 30-day restore, rename, purge of derived data (chunks, graph, memory mirror) | — |
+| One item model | ❌ | — | mobile/memory captures appear in Knowledge; decisions link back to sources | — |
+
+**M2 acceptance criteria**
+1. Every item shows owner, source type, original file metadata, created/updated time, space and sensitivity.
+2. From the UI a user can rename, edit notes, tag, collect, move to a space and set sensitivity; each change is reflected in search and access control.
+3. Delete → trash (gone from search, graph and memory recall); restore within 30 days; purge removes evidence, chunks, graph nodes and memory mirrors.
+4. Editing creates a version; chunks are fully rebuilt with no stale tails.
+5. Captures from every client land in the same Knowledge list.
+
+## M3 — Source Connections
+
+| Feature | Status | Working today | Remaining | Dependencies |
+|---|---|---|---|---|
+| Catalog | ✅ | 1,035 providers (embedded + live Nango, 1h cache) | label which apps *ingest knowledge* vs only connect; server-side search/pagination (UI truncates at 400) | — |
+| Nango connect / disconnect | ✅ | Connect UI popup, reconcile, disconnect | Reconnect that reuses the same connection row | OAuth app per provider in Nango |
+| Nango ingestion | 🟡 | GitHub, Slack, Google Drive, Gmail, Notion, Linear, Jira | Confluence, SharePoint/OneDrive, Dropbox, HubSpot… (map to syncers or a generic Nango-sync path) | Nango sync scripts |
+| Native connectors | 🟡 | Slack, GitHub, Drive, Notion, Jira, Confluence, Dropbox, OneDrive, Outlook, SharePoint, Salesforce, HubSpot… | 🐞 Google Calendar marked implemented but ingests nothing; Asana, ClickUp, Zendesk, GitLab, Linear, Teams return NotImplemented and burn 5 retries per run | — |
+| Native OAuth | 🟡 | GitHub, Slack, Microsoft, Salesforce | others need pasted tokens — route them through Nango instead | Nango |
+| Credential storage | 🐞 | AES-GCM | stored in plaintext if `CREDENTIAL_ENCRYPTION_KEY` unset; production must refuse to boot | — |
+| MCP servers as sources | ❌ | MCP gateway calls tools only | ingest MCP resources (post-MVP unless needed for 1,000) | — |
+
+**M3 acceptance criteria**
+1. Eight priority sources — Google Drive, Gmail, Slack, Notion, GitHub, Jira, Confluence, SharePoint/OneDrive — connect from the UI and produce searchable items within 15 minutes, each covered by a live end-to-end test.
+2. The catalog shows an "Ingests knowledge" badge only for providers whose ingestion is implemented.
+3. Expired connections show Reconnect, which keeps the same connection.
+4. Production refuses to start without a credential encryption key.
+
+## M4 — MCP / API Connectivity
+
+| Feature | Status | Working today | Remaining | Dependencies |
+|---|---|---|---|---|
+| External MCP endpoint | 🟡 | `POST /mcp/external`, JSON-RPC, token auth | Streamable HTTP (session id, SSE, current protocol version, `isError` results) | — |
+| OAuth for Claude.ai / ChatGPT connectors | ❌ | — | OAuth 2.1 + dynamic client registration | — |
+| Token management UI | 🐞 | pages exist | unreachable — redirect loop between `/settings?tab=developers` and `/ai-access`; make "Connect AI" reachable with copy-paste configs for Claude Desktop, Cursor, Claude Code, ChatGPT | — |
+| Token security | 🐞 | hashed, TTL, revocable | tokens keep working after member removal, account erasure or workspace deletion | — |
+| Tools exposed | 🟡 | list/read documents, ask, export | real `search` (no LLM), `fetch`, `list_sources`, `capture_note`/`capture_url` (write scope); delete simulated demo tools served on `/mcp/rpc` and the CLI stdio path | — |
+| Sensitivity over MCP | 🐞 | list/read enforce labels | `ask_knowledge` and `export_knowledge` ignore labels; role grants never applied to tokens | M8 |
+| REST API with tokens | ❌ | REST is session-JWT only | same scoped token on a REST subset (search, documents, content, capture, export) | — |
+| OpenAPI / SDKs | 🟡 | spec mirrors routes (summaries only) | schemas for the knowledge subset; spec-vs-router test; Go/TS SDKs covering it | — |
+| Outbound webhooks | ❌ | — | post-MVP | — |
+
+**M4 acceptance criteria**
+1. From Settings → Connect AI, a member creates a scoped token and copies a working config for Claude Desktop, Cursor and Claude Code (e2e test).
+2. The endpoint passes MCP Inspector over Streamable HTTP; scripted initialize → tools/list → tools/call tests per scope.
+3. Tools: search, fetch, ask, list_sources, capture (write scope), export — none return simulated data.
+4. A confidential item is invisible over MCP and REST to a token without the grant (test).
+5. A token is rejected within one request after member removal, erasure, revocation or workspace deletion (test).
+6. OAuth 2.1 + DCR so Breno can be added as a Claude.ai / ChatGPT connector.
+7. The same token works on the REST subset; OpenAPI has schemas for it; SDKs cover it.
+
+## M5 — Sync & Provenance
+
+| Feature | Status | Working today | Remaining | Dependencies |
+|---|---|---|---|---|
+| Scheduler | 🟡 | 1-minute leader tick, DB-driven due list | durable lease queue (Postgres SKIP LOCKED), worker pool, per-tenant/per-provider caps, timeouts, resume after crash | — |
+| Incremental cursors | 🟡 | per-object checkpoints (Drive, Slack, Teams, Outlook) | fix Drive tie-loss at page boundaries | — |
+| Backfill | ❌ | — | loop until `HasMore=false`; raise Drive's 20-files-per-run cap | queue |
+| Update propagation | ❌ | — | upsert by (connection, external id) and supersede the old version | M2 versioning |
+| Delete propagation | ❌ | — | tombstone/remove items deleted at the source; delete items when a connector is removed | M2 trash |
+| Item provenance | ❌ | source provider name only | store connection id, external id, source URL (column exists, unused), author, source timestamp | migration |
+| Provenance in answers | 🟡 | citations to chunk/document | show source, URL, author, time on every citation | above |
+| Sync status to users | 🟡 | last job state per Nango connection | partial-failure state; logs/jobs view; jobs currently show Completed even when parts failed | — |
+| Retries / rate limits | 🟡 | 5 retries with jitter | don't retry permanent errors; honour Retry-After; per-provider budgets | — |
+| Webhooks | ❌ | stubs (Slack returns a fake queued count) | native Slack/GitHub signature webhooks that trigger an incremental sync | — |
+
+**M5 acceptance criteria**
+1. Every synced item stores connection, external id, source URL, author and source timestamp; every citation shows them.
+2. An edit at the source supersedes the earlier version and a deletion removes it, within one sync interval (integration tests with a fake provider).
+3. Backfill completes a 10,000-item fixture.
+4. Permanent errors are not retried; Retry-After is honoured; partial failures surface in the UI with logs.
+5. Slack and GitHub webhooks trigger a sync within 60 s.
+
+## M6 — Search / Retrieval
+
+| Feature | Status | Working today | Remaining | Dependencies |
+|---|---|---|---|---|
+| Semantic retrieval | ✅ | pgvector HNSW with space predicate; p95 86 ms at 10k docs | — | — |
+| Keyword retrieval | 🟡 | one `ILIKE` on the whole query | `tsvector` + `ts_rank` | migration |
+| Graph retrieval | 🐞 | Neo4j entity context | no space or sensitivity filter — restricted content reaches answers | M8 |
+| Hybrid ranking | ✅ | fixed-weight fusion, top 15 | consider reciprocal-rank fusion after evals exist | evals |
+| Answers with citations | ✅ | ask + streaming ask, cited answer UI, conversation history | — | — |
+| Why this answer | ✅ | reasoning traces, `/trust/explain` | — | — |
+| Sensitivity in answers | 🐞 | — | enforce labels in every arm and in memory recall | M8 |
+| Filters | ❌ | — | space, source, type, date | — |
+| Evals | 🟡 | 6 guard cases; 9-question baseline (hit@3 66%) run by hand | ≥50-question golden set + faithfulness metric in CI | seeded corpus |
+
+**M6 acceptance criteria**
+1. Golden set ≥ 50 questions in CI: hit@3 ≥ 80%, MRR ≥ 0.65; faithfulness ≥ 90%.
+2. Filters for space, source, type and date, each with an exclusion test.
+3. Restricted or private-space items never reach any retrieval arm, answer or MCP result for a non-grantee (tests per arm).
+4. Retrieval p95 ≤ 200 ms and ask p95 ≤ 10 s at 10k items, measured nightly.
+
+## M7 — Portability / Export
+
+| Feature | Status | Working today | Remaining | Dependencies |
+|---|---|---|---|---|
+| Workspace export (JSON / Markdown ZIP) | 🟡 | `/knowledge/export`, Obsidian-style ZIP, portability page | full fidelity: original files, tags, collections, spaces, sensitivity, owner, memory, decisions, graph, provenance manifest with checksums; async job for large workspaces; fix filename collisions | M2, M5 |
+| Export permissions | 🐞 | — | any member currently exports the whole workspace including restricted items; members export their own knowledge, admins the workspace, labels respected, audit-logged | M8 |
+| Import | 🟡 | Breno bundle (lossy), Markdown/Obsidian zip | restore metadata, front matter → tags/dates, dedupe on re-import, Notion export zip; round-trip test | — |
+| Download my data | 🐞 | admin-only, contains no knowledge | self-service, includes the user's knowledge | — |
+| Account / workspace deletion | 🟡 | APIs exist (admin-gated / no UI) | self-service UI; purge DB rows, files, embeddings, graph; revoke tokens; confirmation; test that nothing remains | M8 |
+| Backups | ❌ | — | scheduled exports (post-MVP) | — |
+
+**M7 acceptance criteria**
+1. A member exports their own knowledge and an admin the whole workspace as an async ZIP: `bundle.json` (versioned schema), Markdown with front matter, original files, memory, decisions, graph and a checksummed provenance manifest. Exports respect sensitivity and are audit-logged.
+2. Round trip: export workspace A, import into empty workspace B → same item count, titles, tags, timestamps and files; re-import creates no duplicates.
+3. Import a Breno ZIP, a Markdown/Obsidian vault and a Notion export.
+4. Self-service "Download my data" and account/workspace deletion; purge leaves zero rows, files, vectors or graph nodes (tested).
+
+## M8 — Permissions & Security
+
+| Feature | Status | Working today | Remaining | Dependencies |
+|---|---|---|---|---|
+| Tenant isolation (RLS) | 🐞 | policies on 29 tables; runtime hook when enabled | off by default; 59 tenant tables without RLS; production doesn't refuse to boot; hardcoded app-role password in migration 023 | — |
+| Roles | ✅ | owner/admin/member/viewer + super admin; viewers read-only | — | — |
+| Knowledge route permissions | 🐞 | authentication only | any member can delete any item, including in spaces they can't read; RBAC + space check on every mutation | — |
+| Sensitivity labels | 🟡 | item pages, MCP list/read | enforce in search, answers, graph, memory recall, export, share, MCP ask/export | — |
+| Spaces | 🟡 | keyword/semantic arms | graph arm, MCP, export | — |
+| Private memory | ✅ | visibility predicate | — | — |
+| Credential encryption | 🐞 | AES-GCM | plaintext fallback; key rotation/re-seal | — |
+| MFA, sessions | ✅ | TOTP, workspace-required MFA, revocation | — | — |
+| Audit log | 🟡 | org, security, export/import, meetings | item create/delete/share/space change, search | — |
+| Retention / legal hold | 🟡 | search history, agent tasks, routine runs | apply to knowledge items | M2 trash |
+| Deletion purge | 🟡 | soft delete | purge derived data; fix workspace purge (non-cascading FK, 44 tables without FK); erase Neo4j and files | — |
+
+**M8 acceptance criteria**
+1. Production refuses to boot unless RLS is enforced, the DB role is not a superuser and the encryption key is set.
+2. Every table with `org_id` has forced RLS (a test inspects `pg_class`).
+3. Every knowledge mutation checks role and space write access, with a negative test per role.
+4. Search, answers, graph, memory recall, export, share, import and MCP respect spaces and labels (tests).
+5. Item create/delete/share/space change and export are audit-logged.
+6. Purge leaves no trace in Postgres, Neo4j or object storage (tested); no hardcoded secrets.
+
+## M9 — 1,000-Connection Readiness
+
+| Area | Status | Remaining |
+|---|---|---|
+| Scheduler throughput | ❌ | durable queue + bounded worker pool (from M5) |
+| Tenant fairness | ❌ | per-tenant caps so one large workspace can't starve others |
+| Indexes / retention | 🟡 | `sync_jobs(connector_id, created_at)`, `sync_logs` index + TTL |
+| Nango | 🟡 | HA deployment, paginated connection listing, auth webhooks instead of 15-min polling |
+| Observability | ❌ | sync lag, duration, failures, queue depth metrics + dashboard |
+| Catalog / UI scale | 🟡 | server-side search and pagination |
+| Load test | ❌ | harness with a fake provider |
+
+**M9 acceptance criteria** — load test: 1,000 connections across 50 workspaces (one with 500, 49 with ~10), hourly
+policy, fake provider behind Nango proxy. Pass if p95 schedule lag < 5 min, no sync exceeds its timeout,
+goroutines and memory stay under 2× baseline, zero lost jobs across a rolling restart, small-workspace lag
+unaffected by the large one, DB CPU < 60%. Dashboards show lag, duration, failures and queue depth.
+
+## M10 — MVP Validation / Production Readiness
+
+| Area | Status | Remaining |
+|---|---|---|
+| Go tests | ✅ | — |
+| CI | 🐞 | gofmt (39 files); stale `.next-e2e` types included by `tsconfig.json`; tests run as superuser |
+| Web e2e | 🟡 | 23 of 24 specs mocked — add a real-backend flow: upload → ask with citation → export |
+| Backups | 🐞 | dumps go to a temporary volume and fail on forced-RLS tables; no Neo4j backup or restore drill |
+| Migrations | 🟡 | run on every API start with no lock; app role can't run DDL in k8s — move to a privileged job with an advisory lock |
+| Observability | 🟡 | Prometheus/Grafana for answers; OpenTelemetry traces not started |
+| Release | ✅ | Trivy, SBOM, cosign |
+
+**M10 acceptance criteria**
+1. CI green on a fresh checkout.
+2. At least one unmocked end-to-end flow (upload → ask with citation → export) in CI.
+3. Backups land in object storage; a restore drill is documented and passes.
+4. Migrations run as a separate privileged job with a lock.
+5. Traces cover the ask pipeline end to end.
+6. M1–M9 acceptance criteria met.
+
+---
+
+## Implementation phases
+
+Ordered so the product stops leaking or losing data first, then becomes complete.
+
+| Phase | Goal | Milestones advanced |
+|---|---|---|
+| **1. Focus** | Hide non-MVP surfaces; knowledge-first navigation in the Cyndra layout; "Your knowledge stays with you" positioning; fix dead links (Team/Audit/Analytics) and the unreachable Connect-AI/token screen; CI green (gofmt, stale types) | M4, M10 |
+| **2. Stop the leaks** | Sensitivity + spaces in every retrieval arm, graph, memory recall, MCP ask/export and export; tokens die with membership; hash dedupe scoped to workspace; RBAC + space checks on knowledge mutations (delete first); export permission; production fail-fast (RLS, DB role, encryption key) | M4, M6, M7, M8 |
+| **3. Reliable capture** | Filename fix; retry/re-fetch; auto-retry + reaper + job claiming; embeddings independent of enrichment; correct status polling; web voice/photo capture page; PPTX/XLSX/CSV/audio extractors; PDF links; extension screenshot | M1 |
+| **4. Complete knowledge model** | Owner column; sensitivity setter; move to space; rename; trash/restore/purge; document versions; mobile captures into Knowledge; decisions UI | M2 |
+| **5. Provenance & sync** | Provenance fields end to end; durable sync queue; update/delete propagation; backfill; engine correctness; reconnect; "Ingests knowledge" badges; priority-source coverage | M3, M5 |
+| **6. MCP & API** | Real search/fetch/capture tools; remove simulated tools; Streamable HTTP; OAuth 2.1 + DCR; token REST subset; OpenAPI schemas; SDKs | M4 |
+| **7. Portability** | Full-fidelity async export; self-service export and deletion; complete purge; round-trip import; Notion import | M7, M8 |
+| **8. Retrieval quality** | Filters; full-text keyword arm; golden set + faithfulness in CI | M6 |
+| **9. Scale** | Indexes/retention; sync metrics; Nango HA; 1,000-connection load test | M9 |
+| **10. Production readiness** | RLS on all tenant tables; real-backend e2e; backups + restore drill; migration job; tracing | M8, M10 |
+
+## UI structure (Cyndra layout, MVP content)
+
+Sidebar, in order:
+- **New Chat** + chat history — *ask your knowledge*, answers with citations and provenance.
+- **Knowledge** — every item; *Add to knowledge*: upload, link, text, voice, photo, meeting, import.
+- **Sources** — the Cyndra Integrations layout (Browse · Connected · MCP servers), with "Ingests knowledge" badges and sync status.
+- **Memory** — memory, timeline, decisions, graph, review.
+- **Connect AI** — use your knowledge in Claude, ChatGPT, Cursor: tokens, copy-paste configs, API.
+- **Export** — export, import, download my data.
+- **More** — Team, Spaces, Permissions (labels), Provenance, Audit, Usage, Billing, Settings.
+
+Hidden routes redirect to `/knowledge`. The mobile apps' Approvals tab is hidden the same way.
