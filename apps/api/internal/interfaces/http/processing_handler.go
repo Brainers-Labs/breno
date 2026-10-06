@@ -9,9 +9,13 @@ import (
 
 	"company-brain/api/internal/application/dto"
 	"company-brain/api/internal/application/services"
+	"company-brain/api/internal/application/spaces"
 	"company-brain/api/internal/domain/repositories"
+	"company-brain/api/internal/governance/access"
 	"company-brain/api/internal/shared/response"
+	"company-brain/api/internal/shared/types"
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 )
 
 // ProcessingHandler exposes AI processing control and result endpoints.
@@ -26,8 +30,17 @@ type ProcessingHandler struct {
 	entityRepo   repositories.AIEntityRepository
 	relationRepo repositories.AIRelationshipRepository
 	analysisRepo repositories.AIAnalysisResultRepository
+	spaces       *spaces.Service // optional — per-item write check on bulk actions
+	access       *access.Checker // optional — sensitivity labels on bulk actions
 	log          *slog.Logger
 }
+
+// SetSpaces enables the knowledge write rule (spaces.WriteRule) on bulk
+// actions: items the caller can't change are rejected, not queued.
+func (h *ProcessingHandler) SetSpaces(s *spaces.Service) { h.spaces = s }
+
+// SetAccess applies the shared read rule (spaces + sensitivity) to bulk actions.
+func (h *ProcessingHandler) SetAccess(c *access.Checker) { h.access = c }
 
 func NewProcessingHandler(
 	pipeline *services.AIPipelineService,
@@ -167,10 +180,44 @@ func (h *ProcessingHandler) BulkAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var readable map[string]bool
+	if h.access != nil {
+		rc := types.FromContext(ctx)
+		var id *types.Identity
+		if rc != nil {
+			id = rc.Identity
+		}
+		var err error
+		readable, err = h.access.ReadableDocs(ctx, access.CallerFromIdentity(id), req.IDs)
+		if err != nil {
+			response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "could not check access", nil)
+			return
+		}
+	}
+
 	bgCtx := context.WithoutCancel(r.Context())
 	results := make([]BulkActionResult, 0, len(req.IDs))
 	for _, id := range req.IDs {
 		docID := id
+		if readable != nil && !readable[docID] {
+			results = append(results, BulkActionResult{DocumentID: docID, Status: "rejected", Error: "document not found"})
+			continue
+		}
+		if h.spaces != nil {
+			if _, perr := uuid.Parse(docID); perr != nil {
+				results = append(results, BulkActionResult{DocumentID: docID, Status: "rejected", Error: "document not found"})
+				continue
+			}
+			access, aerr := h.spaces.DocumentAccess(ctx, orgID, docID, userIDFromRequest(r), workspaceRole(r), isOrgAdmin(r))
+			if aerr != nil || !access.Readable {
+				results = append(results, BulkActionResult{DocumentID: docID, Status: "rejected", Error: "document not found"})
+				continue
+			}
+			if !access.Writable {
+				results = append(results, BulkActionResult{DocumentID: docID, Status: "rejected", Error: "you can't change this item"})
+				continue
+			}
+		}
 
 		if req.Action == "tag" {
 			if _, err := h.docRepo.GetByIDForOrg(ctx, docID, orgID); err != nil {

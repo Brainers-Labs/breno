@@ -65,6 +65,7 @@ import (
 	domainSearch "company-brain/api/internal/domain/search"
 	"company-brain/api/internal/events"
 	"company-brain/api/internal/featureflags"
+	"company-brain/api/internal/governance/access"
 	labelsPkg "company-brain/api/internal/governance/labels"
 	"company-brain/api/internal/health"
 	"company-brain/api/internal/infrastructure/email"
@@ -130,6 +131,11 @@ func Run() {
 	logger.InitLogger(cfg.Log.Level, cfg.Log.Format)
 	log := logger.Log()
 	log.Info("Starting Company Brain API Monolith...", slog.String("env", cfg.App.Env))
+	// Production refuses to boot on these (config.LoadConfig); elsewhere they
+	// are tolerated but called out once.
+	for _, w := range cfg.SecurityWarnings {
+		log.Warn("SECURITY: not production-safe (tolerated because APP_ENV is not production): "+w, slog.String("env", cfg.App.Env))
+	}
 
 	// 2b. Initialize Sentry error tracking (no-op without SENTRY_DSN, mirroring
 	// the frontend's env-gated setup).
@@ -147,6 +153,14 @@ func Run() {
 		os.Exit(1)
 	}
 	defer container.Close()
+
+	// 3a. The connecting role must not bypass Row-Level Security (superuser or
+	// BYPASSRLS). Fatal in production, a one-time warning elsewhere.
+	if err := checkDBRole(context.Background(), container.PG.Pool, cfg.App.Env, log); err != nil {
+		log.Error("Critical: unsafe database role", slog.Any("error", err))
+		container.Close()
+		os.Exit(1)
+	}
 
 	// 3b. Initialize OpenTelemetry tracing (no-op without OTLP endpoint)
 	tracingShutdown, err := tracing.Init(context.Background(), cfg.Build.Service, cfg.Build.Version, cfg.App.Env)
@@ -312,7 +326,11 @@ func Run() {
 	// 11d. Initialize Retrievers
 	keywordRetriever := search.NewKeywordRetriever(container.PG)
 	semanticRetriever := search.NewSemanticRetriever(embedder, similarityProvider)
-	graphRetriever := search.NewGraphRetriever(repos.GraphRepo)
+	// One read rule (spaces AND sensitivity labels) for every non-SQL seam:
+	// graph triples, memory recall, MCP tools.
+	readAccess := access.NewChecker(container.PG.Pool)
+	browsingHandler.SetAccess(readAccess)
+	graphRetriever := search.NewGraphRetriever(repos.GraphRepo, readAccess)
 	metadataRetriever := search.NewMetadataRetriever(container.PG)
 	hybridRetriever := search.NewHybridRetriever(keywordRetriever, semanticRetriever, graphRetriever, metadataRetriever)
 	hybridRetriever.SetLogger(log)
@@ -454,6 +472,7 @@ func Run() {
 	// distinct from spaces (org-admin-gated visibility control).
 	collectionsSvc := appCollections.NewService(container.PG)
 	collectionsHandler := dochttp.NewCollectionsHandler(collectionsSvc)
+	collectionsHandler.SetSpaces(spacesSvc)
 
 	// Knowledge pruning (P8): daily sweep + on-demand admin endpoint.
 	hygieneSvc := appHygiene.NewService(container.PG, log)
@@ -468,6 +487,8 @@ func Run() {
 		repos.AIAnalysisRepo,
 		log,
 	)
+	processingHandler.SetSpaces(spacesSvc)
+	processingHandler.SetAccess(readAccess)
 	graphHandler := dochttp.NewGraphHandler(
 		explorerSvc,
 		searchSvc,
@@ -518,8 +539,13 @@ func Run() {
 	// credentials fall back to being stored unencrypted.
 	credCipher, cipherErr := security.NewCipherFromEnv()
 	if cipherErr != nil {
-		log.Warn("CREDENTIAL_ENCRYPTION_KEY unset — provider API keys cannot be stored and connector credentials will be stored UNENCRYPTED", slog.Any("error", cipherErr))
-		credCipher = nil
+		if config.IsProduction(cfg.App.Env) {
+			// LoadConfig already refuses this; never fall back to plaintext
+			// credentials in production even if that check is bypassed.
+			log.Error("Critical: CREDENTIAL_ENCRYPTION_KEY is required in production", slog.Any("error", cipherErr))
+			os.Exit(1)
+		}
+		credCipher = nil // already warned via cfg.SecurityWarnings
 	}
 	providerSvc := platform.NewProviderService(container.PG, credCipher)
 	settingsSvc := platform.NewSettingsService(container.PG)
@@ -727,6 +753,7 @@ func Run() {
 
 	contextOrchestrator := search.NewContextOrchestrator(memoryEngine, featureFlags, log)
 	contextOrchestrator.SetGraphSource(search.NewResolverGraphSource(entityResolver, appGraph.NewGraphReasoner(container.PG, log)))
+	contextOrchestrator.SetAccessFilter(readAccess)
 	answerSvc.SetContextOrchestrator(contextOrchestrator)
 
 	// Initialize MCP Subsystem
@@ -1129,6 +1156,8 @@ func Run() {
 		Answer:        answerSvc,
 		Portability:   portabilitySvc,
 		LabelEnforcer: labelEnforcer,
+		Access:        readAccess,
+		Audit:         auditSvc,
 		Log:           log,
 	})
 
@@ -1565,85 +1594,18 @@ func Run() {
 			r.Use(rateLimiter.Limit)
 			r.Use(idempotency.Middleware)
 
-			// Documents — ingestion + CRUD
-			r.Route("/documents", func(r chi.Router) {
-				r.Post("/upload", documentHandler.Upload)
-				r.Post("/upload/bulk", documentHandler.UploadBulk)
-				r.Post("/capture", captureHandler.Capture)
-				r.Post("/capture/bulk", captureHandler.CaptureBulk)
-				r.Get("/", documentHandler.ListDocuments)
-				// Registered before /{id} so "cards" is not read as a document id.
-				r.Get("/cards", documentHandler.ListCards)
-				// Bulk AI actions (PE audit item 10): summarize/tag/connect up to 100 items at once.
-				r.Post("/bulk-action", processingHandler.BulkAction)
-				r.Get("/{id}", documentHandler.GetDocument)
-				r.Get("/{id}/text", documentHandler.GetText)
-				// Block editor (Phase 2): load/save for note-like documents only.
-				r.Get("/{id}/content", documentHandler.GetContent)
-				r.Patch("/{id}/content", documentHandler.UpdateContent)
-				// "Write with Breno": AI-drafted, formatted content inserted at the
-				// cursor in the note editor.
-				r.Post("/{id}/write-assist", documentHandler.WriteAssist)
-				r.Patch("/{id}/tags", documentHandler.UpdateTags)
-				r.Get("/{id}/status", documentHandler.GetDocumentStatus)
-				r.Get("/{id}/analysis", processingHandler.GetDocumentAnalysis)
-				// Quiz (PE5): per-card multiple-choice questions.
-				r.Get("/{id}/quiz", quizHandler.GetQuiz)
-				r.Post("/{id}/quiz/generate", quizHandler.GenerateQuiz)
-				r.Post("/{id}/quiz/questions", quizHandler.CreateQuestion)
-				r.Post("/{id}/quiz/share", quizHandler.CreateShare)
-				// Library share link (item 8): "Share" on any item, no login to view.
-				r.Post("/{id}/share", documentHandler.CreateShare)
-				// Manual document links (PE audit item 1a): a user-curated
-				// graph layer alongside the AI-inferred Connections tab.
-				r.Get("/{id}/links", documentHandler.ListLinks)
-				r.Post("/{id}/links", documentHandler.CreateLink)
-				r.Delete("/{id}/links/{target_id}", documentHandler.DeleteLink)
-				r.Delete("/{id}", documentHandler.DeleteDocument)
-				// ADR-010: space assignment + per-object sharing
-				r.Put("/{id}/space", spacesHandler.AssignDocument)
-				r.Post("/{id}/shares", spacesHandler.ShareDocument)
-				r.Get("/{id}/shares", spacesHandler.ListShares)
-				r.Delete("/{id}/shares/{share_id}", spacesHandler.RevokeShare)
-			})
-
-			// Spaced repetition — question-scoped, cross-document (056)
-			r.Route("/quiz", func(r chi.Router) {
-				r.Get("/due", quizHandler.ListDue)
-				r.Post("/questions/{question_id}/review", quizHandler.RecordReview)
-				r.Post("/questions/{question_id}/coach", quizHandler.Coach)
-			})
-
-			// Knowledge pruning (P8) — admin-triggered pass for the org
-			r.Route("/hygiene", func(r chi.Router) {
-				r.Post("/run", hygieneHandler.Run)
-			})
-
-			// Knowledge spaces (ADR-010, blueprint 6.1)
-			r.Route("/spaces", func(r chi.Router) {
-				r.Post("/", spacesHandler.CreateSpace)
-				r.Get("/", spacesHandler.ListSpaces)
-				r.Post("/{id}/members", spacesHandler.AddMember)
-				r.Get("/{id}/members", spacesHandler.ListMembers)
-				r.Delete("/{id}/members/{user_id}", spacesHandler.RemoveMember)
-			})
-
-			// Collections (PE audit item 1b): user-curated folders of library items.
-			r.Route("/collections", func(r chi.Router) {
-				r.Post("/", collectionsHandler.CreateCollection)
-				r.Get("/", collectionsHandler.ListCollections)
-				r.Patch("/{id}", collectionsHandler.RenameCollection)
-				r.Delete("/{id}", collectionsHandler.DeleteCollection)
-				r.Post("/{id}/documents", collectionsHandler.AddDocument)
-				r.Get("/{id}/documents", collectionsHandler.ListDocuments)
-				r.Delete("/{id}/documents/{doc_id}", collectionsHandler.RemoveDocument)
-			})
-
-			// Processing — AI pipeline control
-			r.Route("/processing", func(r chi.Router) {
-				r.Post("/run/{documentId}", processingHandler.TriggerProcessing)
-				r.Get("/status/{jobId}", processingHandler.GetProcessingStatus)
-			})
+			// Documents, quiz, hygiene, spaces, collections, processing —
+			// with their permission guards (see dochttp.KnowledgeRoutes).
+			dochttp.KnowledgeRoutes{
+				Documents:   documentHandler,
+				Capture:     captureHandler,
+				Processing:  processingHandler,
+				Quiz:        quizHandler,
+				Spaces:      spacesHandler,
+				Collections: collectionsHandler,
+				Hygiene:     hygieneHandler,
+				Manage:      middleware.RequireManager,
+			}.Mount(r)
 		})
 
 		// Graph, Search, Events — authenticated, rate-limited
@@ -1653,32 +1615,8 @@ func Run() {
 
 			// Graph — Knowledge Graph Exploration APIs
 			r.Route("/graph", func(r chi.Router) {
-				r.Get("/", graphHandler.GetGraph)
-				r.Get("/nodes", graphHandler.GetNodes)
-				r.Get("/edges", graphHandler.GetEdges)
-				r.Get("/node/{id}", graphHandler.GetNodeByID)
-				r.Get("/node/{id}/relationships", graphHandler.GetNodeRelationships)
-				r.Get("/node/{id}/evidence", graphHandler.GetNodeEvidence)
-				r.Get("/document/{id}/entities", graphHandler.GetDocumentEntities)
-				r.Post("/search", graphHandler.Search)
-				r.Get("/statistics", graphHandler.GetStatistics)
-				r.Get("/distribution", graphHandler.GetEntityDistribution)
-				r.Get("/subgraph", graphHandler.GetSubgraph)
-				r.Get("/diff", graphHandler.GetGraphDiff)
-				r.Get("/blast-radius/{id}", graphHandler.GetBlastRadius)
-				r.Get("/gds/metrics", graphHandler.GetGDSRunMetrics)
-				r.Get("/health", graphHandler.GetGraphHealth)
-				r.Get("/health/history", graphHandler.GetGraphHealthHistory)
-				r.Post("/query", graphHandler.QuerySemanticGraph)
-				r.Get("/path", graphHandler.GetNodePath)
-				r.Get("/timeline/{id}", graphHandler.GetTemporalTimeline)
-				r.Get("/relationships/as-of", graphHandler.GetRelationshipsAsOf)
-				r.Get("/merge-candidates", graphHandler.ListMergeCandidates)
-				r.Post("/merge-candidates/{id}/{decision}", graphHandler.DecideMergeCandidate)
-				r.Post("/discovery/run", graphHandler.RunDiscovery)
-				r.Get("/relationship-candidates", graphHandler.ListRelationshipCandidates)
+				graphHandler.RegisterRoutes(r, middleware.RequireManager)
 				r.Get("/decisions/summary", decisionsHandler.Summary)
-				r.Post("/relationship-candidates/{id}/{decision}", graphHandler.DecideRelationshipCandidate)
 			})
 
 			// Search — Semantic Search & RAG Retrieval
@@ -1805,22 +1743,7 @@ func Run() {
 			r.Use(authMiddleware.Authenticate)
 			r.Use(rateLimiter.Limit)
 			r.Route("/connectors", func(r chi.Router) {
-				r.Get("/catalog", connectorHandler.GetCatalog)
-				r.Get("/", connectorHandler.ListConnectors)
-				r.Post("/", connectorHandler.CreateConnector)
-				r.Patch("/{id}", connectorHandler.UpdateConnector)
-				r.Delete("/{id}", connectorHandler.DeleteConnector)
-				r.Post("/{id}/sync", connectorHandler.TriggerSync)
-				r.Post("/{id}/disconnect", connectorHandler.Disconnect)
-				r.Post("/{id}/test", connectorHandler.TestConnection)
-				r.Post("/{id}/credentials", connectorHandler.SaveCredential)
-				r.Get("/{id}/config", connectorHandler.GetConfiguration)
-				r.Put("/{id}/config", connectorHandler.SaveConfiguration)
-				r.Get("/{id}/logs", connectorHandler.GetLogs)
-				r.Get("/{id}/health", connectorHandler.GetHealth)
-				r.Get("/{id}/metrics", connectorHandler.GetMetrics)
-				r.Get("/{id}/jobs", connectorHandler.GetJobs)
-				r.Get("/oauth/{provider}/authorize", connectorHandler.Authorize)
+				connectorHandler.RegisterRoutes(r, middleware.RequireManager)
 			})
 		})
 

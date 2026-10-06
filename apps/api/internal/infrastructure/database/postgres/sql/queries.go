@@ -39,10 +39,16 @@ const (
 		FROM documents
 		WHERE id = $1 AND org_id = $2 AND deleted_at IS NULL;
 	`
-	DocGetByHash = `
+	// DocGetByHashForOrg is the dedupe lookup. It MUST stay org-scoped: RLS is
+	// not enforced by default, and an unscoped hash match handed one tenant
+	// another tenant's document id (and dropped the upload). A healthy copy
+	// wins over a failed one so a retried upload resolves to the good doc.
+	DocGetByHashForOrg = `
 		SELECT id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at, deleted_at, source_url, capture_metadata, thumbnail_url, tags, COALESCE(sensitivity,'internal')
 		FROM documents
-		WHERE content_hash = $1 AND deleted_at IS NULL;
+		WHERE content_hash = $1 AND org_id = $2 AND deleted_at IS NULL
+		ORDER BY (status = 'failed'), created_at DESC
+		LIMIT 1;
 	`
 	DocGetByShareToken = `
 		SELECT d.id, d.org_id, d.source_id, d.title, d.content_hash, d.storage_path, d.status, d.created_at, d.updated_at, d.deleted_at, d.source_url, d.capture_metadata, d.thumbnail_url, d.tags, COALESCE(d.sensitivity,'internal')

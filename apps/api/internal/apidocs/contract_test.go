@@ -41,13 +41,23 @@ func TestBFFRoutesHaveBackend(t *testing.T) {
 // sub-registrations like RegisterRoutes).
 func backendRoutes(t *testing.T, root string) (map[string]bool, []string) {
 	t.Helper()
-	src, err := os.ReadFile(filepath.Join(root, "apps", "api", "internal", "bootstrap", "bootstrap.go"))
-	if err != nil {
-		t.Fatalf("read bootstrap.go: %v", err)
+	// bootstrap.go plus the route table it mounts whole (KnowledgeRoutes
+	// registers its own top-level /documents, /spaces, … prefixes).
+	var src []byte
+	for _, f := range [][]string{
+		{"apps", "api", "internal", "bootstrap", "bootstrap.go"},
+		{"apps", "api", "internal", "interfaces", "http", "knowledge_routes.go"},
+	} {
+		b, err := os.ReadFile(filepath.Join(append([]string{root}, f...)...))
+		if err != nil {
+			t.Fatalf("read %s: %v", f[len(f)-1], err)
+		}
+		src = append(append(src, b...), '\n')
 	}
 
 	routeRe := regexp.MustCompile(`r\.Route\("([^"]+)"`)
-	methodRe := regexp.MustCompile(`r\.(Get|Post|Put|Patch|Delete)\("([^"]+)"`)
+	// r.Get(…) and guarded r.With(mw).Get(…).
+	methodRe := regexp.MustCompile(`(?:r|\))\.(Get|Post|Put|Patch|Delete)\("([^"]+)"`)
 	methodFnRe := regexp.MustCompile(`r\.Method\("[A-Z]+",\s*"([^"]+)"`)
 
 	type frame struct {

@@ -1,8 +1,9 @@
 // Package team publishes what each workspace role can do. The matrix is a
 // description of rules enforced elsewhere on the server (actionpolicy.
 // IsManager, the RBAC permissions behind /users, owner-only billing, the
-// role-rank checks in platform.CheckRoleChange); it is kept next to them in
-// code review, and the UI only renders it.
+// role-rank checks in platform.CheckRoleChange, spaces.WriteRule and
+// middleware.RequireManager for knowledge and sources); it is kept next to
+// them in code review, and the UI only renders it.
 package team
 
 import (
@@ -41,9 +42,9 @@ func row(group, detail, owner, super, admin, member, viewer string) Row {
 }
 
 var matrix = []Row{
-	row("Knowledge", "Add, edit, organize and delete items; viewers search, read and ask", "all", "all", "all", "all", "some"),
+	row("Knowledge", "Everyone but viewers adds items and creates spaces. Members change items they can read outside spaces or in spaces where they're an owner or contributor, and delete only in those spaces. Managers change and delete any item they can read, and run cleanup, merges and discovery. Viewers search, read and ask", "all", "all", "all", "some", "some"),
 	row("Agents", "Members run agents and launch their own tasks; managers create, change and pause them", "all", "all", "all", "some", "none"),
-	row("Sources", "Connect and disconnect sources and change how they sync", "all", "all", "all", "none", "none"),
+	row("Sources", "Connect, configure, sync and remove sources (managers); everyone sees which are connected and their status", "all", "all", "all", "some", "some"),
 	row("Workflows", "Build workflows and decide approvals routed to managers", "all", "all", "all", "none", "none"),
 	row("Team", "Invite and remove people; admins manage roles below admin, super admins up to admin", "all", "all", "all", "none", "none"),
 	row("Billing", "Buy credits and change auto top-up (owner); everyone else sees balance and activity", "all", "some", "some", "some", "some"),

@@ -989,6 +989,10 @@ func (s *UserService) DeleteUser(ctx context.Context, userID, orgID uuid.UUID, a
 	if _, err := tx.Exec(ctx, `UPDATE users SET active_org_id = NULL WHERE id = $1 AND active_org_id = $2`, userID, orgID); err != nil {
 		return err
 	}
+	// External MCP tokens they minted for this workspace die with the membership.
+	if _, err := tx.Exec(ctx, RevokeMemberTokensSQL, orgID, userID); err != nil {
+		return err
+	}
 	return tx.Commit(ctx)
 }
 

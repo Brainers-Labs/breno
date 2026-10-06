@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { DashboardLayout } from '@/components/layout/dashboard-layout'
+import { getStoredUser, isWorkspaceAdmin } from '@/lib/auth'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -211,6 +212,7 @@ function ConnectorCard({
   onDelete,
   onReconnect,
   isLoading,
+  canManage,
 }: {
   connector: Connector
   manifest?: ConnectorManifest
@@ -219,6 +221,7 @@ function ConnectorCard({
   onDelete: (id: string) => void
   onReconnect: (connector: Connector) => void
   isLoading: boolean
+  canManage: boolean
 }) {
   const needsReconnect = ['Disconnected', 'Error', 'Expired'].includes(connector.state)
   return (
@@ -264,7 +267,12 @@ function ConnectorCard({
           </div>
         )}
 
-        {/* Actions */}
+        {/* Actions — sources are managed by workspace owners and admins */}
+        {!canManage ? (
+          <p className="pt-3 border-t border-hairline text-xs text-secondary">
+            Only workspace owners and admins can sync or change sources.
+          </p>
+        ) : (
         <div className="flex items-center gap-2 pt-3 border-t border-hairline">
           {needsReconnect ? (
             <button
@@ -299,6 +307,7 @@ function ConnectorCard({
             ✕
           </button>
         </div>
+        )}
       </div>
     </div>
   )
@@ -617,6 +626,10 @@ export default function ConnectorsPage() {
   const [formError, setFormError] = useState<string | null>(null)
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null)
   const oauthParamsHandled = useRef(false)
+  // Creating, syncing and removing sources is manager-only on the server
+  // (middleware.RequireManager); members and viewers see status only.
+  const [canManage, setCanManage] = useState(false)
+  useEffect(() => setCanManage(isWorkspaceAdmin(getStoredUser())), [])
 
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
     setToast({ message, type })
@@ -891,6 +904,7 @@ export default function ConnectorsPage() {
               Manage enterprise integrations — {manifests.length} providers registered
             </p>
           </div>
+          {canManage ? (
           <button
             id="add-connector-btn"
             onClick={() => setShowCatalog(true)}
@@ -899,6 +913,9 @@ export default function ConnectorsPage() {
             <span className="text-lg leading-none">+</span>
             Add Connector
           </button>
+          ) : (
+            <p className="text-xs text-secondary max-w-xs text-right">Ask a workspace owner or admin to add sources.</p>
+          )}
         </div>
 
         {/* Stats */}
@@ -926,12 +943,12 @@ export default function ConnectorsPage() {
             <p className="text-secondary text-sm max-w-sm mb-6">
               Connect your enterprise tools to start building a living knowledge base.
             </p>
-            <button
+            {canManage && <button
               onClick={() => setShowCatalog(true)}
               className="px-6 py-2.5 bg-brand-emerald hover:bg-brand-emerald-hover text-action-primary-text rounded-xl font-medium text-sm transition-all"
             >
               Browse Catalog
-            </button>
+            </button>}
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -945,6 +962,7 @@ export default function ConnectorsPage() {
                 onDelete={handleDelete}
                 onReconnect={handleReconnect}
                 isLoading={syncingId === c.id}
+                canManage={canManage}
               />
             ))}
           </div>
@@ -952,7 +970,7 @@ export default function ConnectorsPage() {
       </div>
 
       {/* Modals */}
-      {showCatalog && (
+      {showCatalog && canManage && (
         <CatalogModal
           manifests={manifests}
           onClose={() => setShowCatalog(false)}

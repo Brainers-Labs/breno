@@ -44,6 +44,9 @@ interface DocumentDetail {
   tags: string[];
   created_at: string;
   content_editable?: boolean;
+  // Server's knowledge write rule for the caller (spaces.WriteRule).
+  can_edit?: boolean;
+  can_delete?: boolean;
 }
 
 type Tab = 'notebook' | 'chat' | 'quiz' | 'connections' | 'graph';
@@ -208,6 +211,8 @@ export default function CardDetailPage() {
   }
 
   const src = sourceLabel(doc.source_url);
+  // Older APIs omit can_edit; the server still enforces the rule either way.
+  const canEdit = doc.can_edit !== false;
 
   return (
     <DashboardLayout title="Library">
@@ -264,14 +269,14 @@ export default function CardDetailPage() {
                 <Columns2 size={13} /> Split
               </button>
             )}
-            <button
+            {canEdit && <button
               onClick={shareItem}
               title="Create a public link — no login required to view"
               data-tour="card-share"
               className="flex items-center gap-1.5 h-9 px-2.5 sm:px-3.5 rounded-lg border border-hairline text-primary text-sm font-semibold hover:border-hairline-strong transition"
             >
               <Share2 size={14} /> <span className="hidden sm:inline">Share</span>
-            </button>
+            </button>}
             <button
               onClick={copyLink}
               data-tour="card-copy-link"
@@ -305,12 +310,14 @@ export default function CardDetailPage() {
               {doc.tags.map(t => (
                 <span key={t} className="group inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-hairline text-[11px] font-semibold text-primary">
                   {t}
-                  <button onClick={() => removeTag(t)} aria-label={`Remove ${t}`} className="opacity-0 group-hover:opacity-100 transition">
-                    <X size={10} />
-                  </button>
+                  {canEdit && (
+                    <button onClick={() => removeTag(t)} aria-label={`Remove ${t}`} className="opacity-0 group-hover:opacity-100 transition">
+                      <X size={10} />
+                    </button>
+                  )}
                 </span>
               ))}
-              <form onSubmit={(e) => { e.preventDefault(); addTag(); }} className="inline-flex items-center">
+              {canEdit ? <form onSubmit={(e) => { e.preventDefault(); addTag(); }} className="inline-flex items-center">
                 <input
                   value={tagInput}
                   onChange={(e) => setTagInput(e.target.value)}
@@ -318,7 +325,9 @@ export default function CardDetailPage() {
                   disabled={addingTag}
                   className="w-16 focus:w-24 transition-all bg-transparent text-[11px] font-semibold text-secondary placeholder:text-secondary outline-none border-b border-transparent focus:border-hairline-strong"
                 />
-              </form>
+              </form> : (
+                <span className="text-[11px] text-secondary" title="Only this space's owners and contributors, or workspace admins, can change it">View only</span>
+              )}
               <div className="relative" ref={collectionMenuRef}>
                 <button
                   onClick={() => setCollectionMenuOpen(v => !v)}
@@ -368,10 +377,10 @@ export default function CardDetailPage() {
         {/* Tab content — Split mode docks a live Chat panel alongside whatever tab is open */}
         <div className={splitView ? 'grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-5 items-start' : ''}>
           <div>
-            {tab === 'notebook' && <CardNotebook docId={docId} contentEditable={!!doc.content_editable} />}
+            {tab === 'notebook' && <CardNotebook docId={docId} contentEditable={!!doc.content_editable && canEdit} />}
             {tab === 'chat' && <CardChat docId={docId} />}
             {tab === 'quiz' && <CardQuiz docId={docId} />}
-            {tab === 'connections' && <CardConnections docId={docId} />}
+            {tab === 'connections' && <CardConnections docId={docId} canEdit={canEdit} />}
             {tab === 'graph' && <CardGraph docId={docId} docTitle={doc.title} />}
           </div>
           {splitView && (

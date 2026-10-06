@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"company-brain/api/internal/governance/access"
+	"company-brain/api/internal/governance/actionpolicy"
 	"company-brain/api/internal/infrastructure/database/postgres"
 	"company-brain/api/internal/infrastructure/database/redis"
 	"company-brain/api/internal/security"
@@ -37,9 +39,9 @@ func NewAuthMiddleware(jwtProvider *security.JWTProvider, pgClient *postgres.Cli
 
 // Seeded RBAC roles (migrations 009/017).
 var (
-	superAdminRoleID   = uuid.MustParse("00000000-0000-0000-0000-000000000010")
-	orgOwnerRoleID     = uuid.MustParse("00000000-0000-0000-0000-000000000011")
-	standardUserRoleID = uuid.MustParse("00000000-0000-0000-0000-000000000012")
+	superAdminRoleID   = access.SuperAdminRoleID
+	orgOwnerRoleID     = access.OrgOwnerRoleID
+	standardUserRoleID = access.StandardUserRoleID
 )
 
 // Workspace membership roles (migration 075).
@@ -56,12 +58,7 @@ const (
 // limited to reads by the Authenticate middleware). Unknown values — including
 // pre-075 spellings that slipped through — never escalate.
 func roleIDForMembership(role string) uuid.UUID {
-	switch strings.ToLower(strings.TrimSpace(role)) {
-	case RoleOwner, "super_admin", RoleAdmin, "organization owner":
-		return orgOwnerRoleID
-	default:
-		return standardUserRoleID
-	}
+	return access.RoleIDForMembership(role)
 }
 
 // membership is who the caller is inside the active workspace.
@@ -150,14 +147,21 @@ func (m *AuthMiddleware) lookupMembership(ctx context.Context, userID, orgID uui
 
 // roleIDs returns the RBAC roles that apply for this membership.
 func (mb membership) roleIDs() []uuid.UUID {
-	var ids []uuid.UUID
+	return access.MembershipRoleIDs(mb.role, mb.platformSuperAdmin)
+}
+
+// identityRoles keeps the membership role name first (callers read
+// Roles[0].Name) and carries the RBAC role ids so role-based label grants
+// apply on every read path.
+func (mb membership) identityRoles() []types.Role {
+	roles := []types.Role{{Name: mb.role}}
 	if mb.role != "" {
-		ids = append(ids, roleIDForMembership(mb.role))
+		roles[0].ID = roleIDForMembership(mb.role)
 	}
 	if mb.platformSuperAdmin {
-		ids = append(ids, superAdminRoleID)
+		roles = append(roles, types.Role{ID: superAdminRoleID, Name: "super_admin"})
 	}
-	return ids
+	return roles
 }
 
 // effectiveRoleIDs returns the RBAC roles that apply to userID inside orgID.
@@ -326,7 +330,7 @@ func (m *AuthMiddleware) Authenticate(next http.Handler) http.Handler {
 					reqCtx.Identity = &types.Identity{
 						UserID:           claims.UserID,
 						OrganizationID:   claims.OrganizationID,
-						Roles:            []types.Role{{Name: mb.role}},
+						Roles:            mb.identityRoles(),
 						Permissions:      permissions,
 						SessionID:        claims.SessionID,
 						IsSuperAdmin:     claims.IsSuperAdmin,
@@ -421,4 +425,29 @@ func (m *AuthMiddleware) RequirePermission(resource, action string) func(http.Ha
 			response.Error(w, http.StatusForbidden, "FORBIDDEN", "Unauthorized resource request policy limit", nil)
 		})
 	}
+}
+
+// RequireManager admits workspace managers only — owner, super admin or admin
+// (actionpolicy.IsManager on the live membership role) — and platform super
+// admins. It gates actions with workspace-wide effects: connecting sources,
+// hygiene runs, graph merges and discovery. Members and viewers get 403.
+func RequireManager(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reqCtx := types.FromContext(r.Context())
+		if reqCtx == nil || reqCtx.Identity == nil {
+			response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "User identity unauthenticated", nil)
+			return
+		}
+		if reqCtx.Identity.IsSuperAdmin {
+			next.ServeHTTP(w, r)
+			return
+		}
+		for _, role := range reqCtx.Identity.Roles {
+			if actionpolicy.IsManager(strings.ToLower(strings.TrimSpace(role.Name))) {
+				next.ServeHTTP(w, r)
+				return
+			}
+		}
+		response.Error(w, http.StatusForbidden, "FORBIDDEN", "Only workspace owners and admins can do this", nil)
+	})
 }

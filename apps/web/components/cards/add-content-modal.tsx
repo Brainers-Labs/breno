@@ -201,7 +201,11 @@ export function AddContentModal() {
       form.append('file', file);
       const res = await fetch('/api/documents/upload', { method: 'POST', body: form });
       const data = await res.json();
-      if (res.ok && data.success !== false) {
+      if (res.ok && data.success !== false && data.data?.duplicate) {
+        // The same bytes are already in this workspace: nothing new was added.
+        setMessage({ type: 'success', text: 'Already in your knowledge.' });
+        setTimeout(close, 1200);
+      } else if (res.ok && data.success !== false) {
         notifyCardsChanged();
         close();
       } else {

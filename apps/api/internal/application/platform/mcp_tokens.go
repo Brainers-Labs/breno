@@ -219,24 +219,47 @@ func (s *MCPTokenService) AdminListTokensWithOwner(ctx context.Context, orgID uu
 }
 
 // VerifyToken resolves a raw bearer token to its identity, failing closed on
-// unknown, revoked, or expired tokens. last_used_at is updated best-effort.
+// unknown, revoked, or expired tokens — and on tokens whose owner is no longer
+// an active member of the token's workspace, whose account is not active
+// (disabled, erased, soft-deleted), or whose workspace is deleted or scheduled
+// for deletion. All of it is one indexed lookup (token_hash is unique) joined
+// to the owner, membership and workspace rows, so revoking access anywhere in
+// the product takes effect on the token's next call. last_used_at is updated
+// best-effort.
 func (s *MCPTokenService) VerifyToken(ctx context.Context, raw string) (*MCPTokenIdentity, error) {
 	if !strings.HasPrefix(raw, mcpTokenPrefix) {
 		return nil, ErrMCPTokenInvalid
 	}
 	var id MCPTokenIdentity
 	var tokenID uuid.UUID
-	var expiresAt, revokedAt *time.Time
 	err := s.pg.Pool.QueryRow(ctx, `
-		SELECT id, org_id, user_id, scopes, expires_at, revoked_at
-		FROM mcp_access_tokens WHERE token_hash = $1`,
-		hashMCPToken(raw)).Scan(&tokenID, &id.OrgID, &id.UserID, &id.Scopes, &expiresAt, &revokedAt)
+		SELECT t.id, t.org_id, t.user_id, t.scopes
+		FROM mcp_access_tokens t
+		JOIN users u ON u.id = t.user_id
+		JOIN organization_members om ON om.org_id = t.org_id AND om.user_id = t.user_id
+		JOIN organizations o ON o.id = t.org_id
+		WHERE t.token_hash = $1
+		  AND t.revoked_at IS NULL
+		  AND (t.expires_at IS NULL OR t.expires_at > NOW())
+		  AND u.deleted_at IS NULL AND u.status = 'active'
+		  AND om.deleted_at IS NULL
+		  AND o.deleted_at IS NULL AND o.deletion_scheduled_for IS NULL`,
+		hashMCPToken(raw)).Scan(&tokenID, &id.OrgID, &id.UserID, &id.Scopes)
 	if err != nil {
-		return nil, ErrMCPTokenInvalid
-	}
-	if revokedAt != nil || (expiresAt != nil && time.Now().After(*expiresAt)) {
 		return nil, ErrMCPTokenInvalid
 	}
 	_, _ = s.pg.Pool.Exec(ctx, `UPDATE mcp_access_tokens SET last_used_at = NOW() WHERE id = $1`, tokenID)
 	return &id, nil
 }
+
+// RevokeMemberTokensSQL / RevokeUserTokensSQL / RevokeOrgTokensSQL revoke
+// tokens when access ends (member removal, account erasure, workspace
+// deletion). They are exported as SQL so callers can run them inside the same
+// transaction as the change that ends access. VerifyToken would already
+// reject these tokens; revoking makes it permanent and visible in the token
+// lists, so restoring a membership or workspace never silently revives them.
+const (
+	RevokeMemberTokensSQL = `UPDATE mcp_access_tokens SET revoked_at = NOW() WHERE org_id = $1 AND user_id = $2 AND revoked_at IS NULL`
+	RevokeUserTokensSQL   = `UPDATE mcp_access_tokens SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL`
+	RevokeOrgTokensSQL    = `UPDATE mcp_access_tokens SET revoked_at = NOW() WHERE org_id = $1 AND revoked_at IS NULL`
+)

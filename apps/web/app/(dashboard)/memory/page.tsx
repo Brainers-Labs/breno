@@ -21,6 +21,7 @@ import StatsPanel from '@/components/graph/stats-panel';
 import { TimeTravelBar } from '@/components/graph/time-travel-bar';
 import { QuizRunner } from '@/components/cards/quiz-runner';
 import { cn } from '@/lib/utils';
+import { getStoredUser, isWorkspaceAdmin } from '@/lib/auth';
 
 const GraphCanvas = dynamic(() => import('@/components/graph/graph-canvas'), {
   ssr: false,
@@ -900,6 +901,10 @@ function ConnectionsReview() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [decided, setDecided] = useState({ approved: 0, rejected: 0 });
+  // Approving merges and relationships changes the graph for everyone —
+  // workspace owners and admins only (server: middleware.RequireManager).
+  const [canDecide, setCanDecide] = useState(false);
+  useEffect(() => setCanDecide(isWorkspaceAdmin(getStoredUser())), []);
 
   useEffect(() => {
     fetch('/api/graph/review')
@@ -933,7 +938,7 @@ function ConnectionsReview() {
     }
   };
 
-  const decideButtons = (k: 'relationship' | 'merge', id: string) => (
+  const decideButtons = (k: 'relationship' | 'merge', id: string) => !canDecide ? null : (
     <span className="flex shrink-0 items-center gap-1.5">
       <Button size="sm" variant="secondary" icon={<Check size={12} />} disabled={busy === id} onClick={() => decide(k, id, 'approve')}>Approve</Button>
       <Button size="sm" variant="ghost" icon={<X size={12} />} disabled={busy === id} onClick={() => decide(k, id, 'reject')}>Reject</Button>
@@ -945,7 +950,9 @@ function ConnectionsReview() {
     <SectionCard
       title="Proposed connections"
       icon={<Share2 size={14} />}
-      description="Links and duplicates Breno found in your knowledge. Approving one adds it to memory with its sources; nothing changes until you decide."
+      description={canDecide
+        ? "Links and duplicates Breno found in your knowledge. Approving one adds it to memory with its sources; nothing changes until you decide."
+        : "Links and duplicates Breno found in your knowledge. Workspace owners and admins decide which ones to keep."}
       actions={decided.approved + decided.rejected > 0 ? <span className="text-xs text-secondary">{decided.approved} approved · {decided.rejected} rejected</span> : undefined}
       bodyClassName="p-0"
     >

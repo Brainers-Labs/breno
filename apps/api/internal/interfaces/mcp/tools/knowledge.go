@@ -5,13 +5,19 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"strings"
+	"time"
 
 	"company-brain/api/internal/application/portability"
 	appsearch "company-brain/api/internal/application/search"
+	"company-brain/api/internal/domain/entities"
 	"company-brain/api/internal/domain/repositories"
+	"company-brain/api/internal/governance/access"
+	memDomain "company-brain/api/internal/intelligence/memory/domain"
 	"company-brain/api/internal/interfaces/mcp/registry"
 	"company-brain/api/internal/interfaces/mcp/server"
+	"company-brain/api/internal/shared/types"
 	"github.com/google/uuid"
 )
 
@@ -26,7 +32,23 @@ type KnowledgeDeps struct {
 	Answer        *appsearch.AnswerService
 	Portability   *portability.Service
 	LabelEnforcer LabelEnforcer
-	Log           *slog.Logger
+	// Access applies the full document read rule (spaces AND sensitivity) and
+	// resolves the token user's membership roles (satisfied by *access.Checker).
+	Access DocAccess
+	// Audit records knowledge exports (satisfied by *platform.AuditService).
+	Audit AuditLogger
+	Log   *slog.Logger
+}
+
+// DocAccess is the read rule MCP tools apply to every document they surface.
+type DocAccess interface {
+	ReadableDocs(ctx context.Context, caller access.Caller, docIDs []string) (map[string]bool, error)
+	ResolveRoles(ctx context.Context, orgID, userID uuid.UUID) ([]uuid.UUID, error)
+}
+
+// AuditLogger is the audit sink (same shape as middleware.AuditSink).
+type AuditLogger interface {
+	Log(ctx context.Context, action, resourceType, resourceID string, before, after map[string]interface{}, outcome string, durationMs int, r *http.Request)
 }
 
 // LabelEnforcer is the minimal sensitivity gate used by MCP tools.
@@ -57,6 +79,53 @@ func mcpIdent(ctx context.Context) (workspaceID, actorID uuid.UUID, roleIDs []uu
 	return workspaceID, actorID, roleIDs, nil
 }
 
+// mcpCaller is the session's reader for access.DocReadPredicate. Token
+// sessions carry no roles, so they are derived once from the user's
+// membership in the token's org and cached on the session ("role_ids"), which
+// also lets the LabelEnforcer honor role-based grants.
+func mcpCaller(ctx context.Context, deps KnowledgeDeps) (access.Caller, error) {
+	sess, ok := server.SessionFromContext(ctx)
+	if !ok || sess.OrganizationID == uuid.Nil {
+		return access.Caller{}, fmt.Errorf("authenticated workspace required")
+	}
+	if _, has := sess.GetMetadata("role_ids"); !has && deps.Access != nil && sess.UserID != uuid.Nil {
+		roles, err := deps.Access.ResolveRoles(ctx, sess.OrganizationID, sess.UserID)
+		if err != nil {
+			return access.Caller{}, err
+		}
+		sess.SetMetadata("role_ids", roles)
+	}
+	_, actorID, roleIDs, _ := mcpIdent(ctx)
+	c := access.Caller{OrgID: sess.OrganizationID.String(), RoleIDs: access.RoleStrings(roleIDs)}
+	if actorID != uuid.Nil {
+		c.UserID = actorID.String()
+	}
+	return c, nil
+}
+
+// readableOnly applies the full read rule to docs; without Access wired it
+// returns docs unchanged (the LabelEnforcer gate still applies).
+func readableOnly(ctx context.Context, deps KnowledgeDeps, caller access.Caller, docs []*entities.Document) ([]*entities.Document, error) {
+	if deps.Access == nil || len(docs) == 0 {
+		return docs, nil
+	}
+	ids := make([]string, 0, len(docs))
+	for _, d := range docs {
+		ids = append(ids, d.ID)
+	}
+	ok, err := deps.Access.ReadableDocs(ctx, caller, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*entities.Document, 0, len(docs))
+	for _, d := range docs {
+		if ok[d.ID] {
+			out = append(out, d)
+		}
+	}
+	return out, nil
+}
+
 // RegisterKnowledgeTools registers the real, org-scoped knowledge tools. Every
 // handler takes its tenant from the session context (server.OrgFromContext) —
 // never from tool arguments — so an external client cannot reach across orgs.
@@ -78,6 +147,10 @@ func RegisterKnowledgeTools(r *registry.ToolRegistry, deps KnowledgeDeps) {
 			if err != nil {
 				return nil, err
 			}
+			caller, err := mcpCaller(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
 			wsID, actorID, roleIDs, _ := mcpIdent(ctx)
 			limit := 20
 			if l, ok := args["limit"].(float64); ok && l > 0 {
@@ -90,7 +163,10 @@ func RegisterKnowledgeTools(r *registry.ToolRegistry, deps KnowledgeDeps) {
 			if err != nil {
 				return nil, err
 			}
-			filtered := docs
+			filtered, err := readableOnly(ctx, deps, caller, docs)
+			if err != nil {
+				return nil, err
+			}
 			if deps.LabelEnforcer != nil && wsID != uuid.Nil {
 				tmp := filtered[:0]
 				for _, d := range filtered {
@@ -139,10 +215,19 @@ func RegisterKnowledgeTools(r *registry.ToolRegistry, deps KnowledgeDeps) {
 			if err != nil {
 				return nil, err
 			}
+			caller, err := mcpCaller(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
 			wsID, actorID, roleIDs, _ := mcpIdent(ctx)
 			docID, _ := args["document_id"].(string)
 			doc, err := deps.Docs.GetByIDForOrg(ctx, docID, orgID.String())
 			if err != nil || doc == nil {
+				return nil, fmt.Errorf("document not found")
+			}
+			// Space rule: a document in a space the caller can't read is
+			// reported as not found (no existence leak).
+			if visible, err := readableOnly(ctx, deps, caller, []*entities.Document{doc}); err != nil || len(visible) == 0 {
 				return nil, fmt.Errorf("document not found")
 			}
 			if deps.LabelEnforcer != nil && wsID != uuid.Nil {
@@ -204,7 +289,7 @@ func RegisterKnowledgeTools(r *registry.ToolRegistry, deps KnowledgeDeps) {
 			if err != nil {
 				return nil, err
 			}
-			wsID, actorID, _, _ := mcpIdent(ctx)
+			_, actorID, _, _ := mcpIdent(ctx)
 			question, _ := args["question"].(string)
 			if strings.TrimSpace(question) == "" {
 				return nil, fmt.Errorf("a question is required")
@@ -213,11 +298,20 @@ func RegisterKnowledgeTools(r *registry.ToolRegistry, deps KnowledgeDeps) {
 				slog.String("workspace_id", orgID.String()),
 				slog.String("actor_id", actorID.String()),
 				slog.String("tool", "ask_knowledge"))
-			_ = wsID
 			if deps.Answer == nil {
 				return nil, fmt.Errorf("answer service not configured")
 			}
-			entry, candidates, err := deps.Answer.Ask(ctx, orgID.String(), question, "hybrid", "", "", "", "")
+			caller, err := mcpCaller(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			// Pin the token's reader: every seam of the answer pipeline
+			// (arms, catalog, memory, graph, citations) applies its access.
+			askCtx := access.WithCaller(ctx, caller)
+			if actorID != uuid.Nil {
+				askCtx = memDomain.WithViewer(askCtx, actorID)
+			}
+			entry, candidates, err := deps.Answer.Ask(askCtx, orgID.String(), question, "hybrid", "", "", caller.UserID, "")
 			if err != nil {
 				return nil, err
 			}
@@ -257,14 +351,17 @@ func RegisterKnowledgeTools(r *registry.ToolRegistry, deps KnowledgeDeps) {
 			if err != nil {
 				return nil, err
 			}
-			wsID, actorID, _, _ := mcpIdent(ctx)
+			_, actorID, _, _ := mcpIdent(ctx)
 			mcpLog(deps).Info("mcp export_knowledge",
 				slog.String("workspace_id", orgID.String()),
 				slog.String("actor_id", actorID.String()),
 				slog.String("tool", "export_knowledge"))
-			_ = wsID
 			if deps.Portability == nil {
 				return nil, fmt.Errorf("portability service not configured")
+			}
+			caller, err := mcpCaller(ctx, deps)
+			if err != nil {
+				return nil, err
 			}
 			var ids []string
 			if raw, ok := args["document_ids"].([]interface{}); ok {
@@ -274,13 +371,34 @@ func RegisterKnowledgeTools(r *registry.ToolRegistry, deps KnowledgeDeps) {
 					}
 				}
 			}
-			bundle, err := deps.Portability.Export(ctx, orgID.String(), ids)
+			start := time.Now()
+			bundle, err := deps.Portability.Export(ctx, caller, ids)
+			auditExport(ctx, deps, orgID, actorID, ids, bundle, err, start)
 			if err != nil {
 				return nil, err
 			}
 			return jsonText(bundle)
 		},
 	)
+}
+
+// auditExport records an MCP knowledge export in the audit log (the REST
+// export is covered by the route's audit middleware).
+func auditExport(ctx context.Context, deps KnowledgeDeps, orgID, actorID uuid.UUID, requested []string, bundle *portability.Bundle, err error, start time.Time) {
+	if deps.Audit == nil {
+		return
+	}
+	outcome, count := "success", 0
+	if err != nil {
+		outcome = "failure"
+	}
+	if bundle != nil {
+		count = len(bundle.Documents)
+	}
+	auditCtx := types.ToContext(ctx, &types.RequestContext{Identity: &types.Identity{UserID: actorID, OrganizationID: orgID}})
+	deps.Audit.Log(auditCtx, "MCP export_knowledge", "knowledge", "", nil,
+		map[string]interface{}{"requested_ids": requested, "exported": count, "via": "mcp"},
+		outcome, int(time.Since(start).Milliseconds()), nil)
 }
 
 // jsonText renders a result as compact JSON so the MCP text content a client

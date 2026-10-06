@@ -20,6 +20,10 @@ type DocumentRepositoryImpl struct {
 	client *Client
 }
 
+// The ingestion dedupe finds this by type assertion; fail the build, not
+// dedupe, if the method ever drifts.
+var _ repositories.DocumentHashLookup = (*DocumentRepositoryImpl)(nil)
+
 func NewDocumentRepository(client *Client) repositories.DocumentRepository {
 	return &DocumentRepositoryImpl{client: client}
 }
@@ -71,9 +75,11 @@ func (r *DocumentRepositoryImpl) GetByIDForOrg(ctx context.Context, id string, o
 	return &doc, nil
 }
 
-func (r *DocumentRepositoryImpl) GetByHash(ctx context.Context, hash string) (*entities.Document, error) {
+// GetByHashForOrg finds orgID's live document with this content hash
+// (repositories.DocumentHashLookup).
+func (r *DocumentRepositoryImpl) GetByHashForOrg(ctx context.Context, hash string, orgID string) (*entities.Document, error) {
 	var doc entities.Document
-	err := r.client.Pool.QueryRow(ctx, sql.DocGetByHash, hash).Scan(
+	err := r.client.Pool.QueryRow(ctx, sql.DocGetByHashForOrg, hash, orgID).Scan(
 		&doc.ID, &doc.OrgID, &doc.SourceID, &doc.Title, &doc.ContentHash, &doc.StoragePath, &doc.Status, &doc.CreatedAt, &doc.UpdatedAt, &doc.DeletedAt, &doc.SourceURL, &doc.CaptureMetadata, &doc.ThumbnailURL, &doc.Tags, &doc.Sensitivity,
 	)
 	if err != nil {

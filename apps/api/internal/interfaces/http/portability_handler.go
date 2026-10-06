@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"company-brain/api/internal/application/portability"
+	"company-brain/api/internal/governance/access"
 	"company-brain/api/internal/shared/response"
 )
 
@@ -37,7 +38,7 @@ func (h *PortabilityHandler) Export(w http.ResponseWriter, r *http.Request) {
 	}
 	var req exportRequest
 	_ = json.NewDecoder(r.Body).Decode(&req) // body optional
-	bundle, err := h.svc.Export(r.Context(), id.OrganizationID.String(), req.DocIDs)
+	bundle, err := h.svc.Export(r.Context(), access.CallerFromIdentity(id), req.DocIDs)
 	if err != nil {
 		if errors.Is(err, portability.ErrNothingToExport) {
 			response.Error(w, http.StatusNotFound, "NOTHING_TO_EXPORT", "no documents to export", nil)
@@ -59,7 +60,7 @@ func (h *PortabilityHandler) ExportZip(w http.ResponseWriter, r *http.Request) {
 	}
 	var req exportRequest
 	_ = json.NewDecoder(r.Body).Decode(&req) // body optional
-	bundle, err := h.svc.Export(r.Context(), id.OrganizationID.String(), req.DocIDs)
+	bundle, err := h.svc.Export(r.Context(), access.CallerFromIdentity(id), req.DocIDs)
 	if err != nil {
 		if errors.Is(err, portability.ErrNothingToExport) {
 			response.Error(w, http.StatusNotFound, "NOTHING_TO_EXPORT", "no documents to export", nil)
@@ -194,7 +195,7 @@ func (h *PortabilityHandler) Share(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "target_org_id and at least one document are required", nil)
 		return
 	}
-	results, err := h.svc.ShareToOrg(r.Context(), id.OrganizationID.String(), req.TargetOrgID, id.UserID, req.DocIDs)
+	results, err := h.svc.ShareToOrg(r.Context(), access.CallerFromIdentity(id), req.TargetOrgID, req.DocIDs)
 	if err != nil {
 		switch {
 		case errors.Is(err, portability.ErrNotAMemberOfTarget):

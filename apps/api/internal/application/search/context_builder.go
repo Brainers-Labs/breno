@@ -2,8 +2,10 @@ package search
 
 import (
 	"company-brain/api/internal/domain/search"
+	"company-brain/api/internal/governance/access"
 	"company-brain/api/internal/infrastructure/database/postgres"
 	"context"
+	"fmt"
 	"strings"
 )
 
@@ -32,23 +34,38 @@ func (b *ContextBuilder) BuildContext(ctx context.Context, orgID string, candida
 		}
 	}
 
+	// Citation gate: the last seam before the prompt. Only candidates whose
+	// document the caller may read (access.DocReadPredicate) are ever placed
+	// in context or cited — whatever any upstream arm returned. A candidate
+	// without a document id cannot be checked and is dropped (fail closed).
+	caller := access.FromContext(ctx)
+	caller.OrgID = orgID
 	docTypes := make(map[string]string, len(docIDs))
 	if len(docIDs) > 0 {
 		query := `
-			SELECT id, COALESCE(metadata->>'type', 'OTHER')
-			FROM documents
-			WHERE id = ANY($1) AND org_id = $2 AND deleted_at IS NULL`
-		rows, err := b.client.Pool.Query(ctx, query, docIDs, orgID)
-		if err == nil {
-			defer rows.Close()
-			for rows.Next() {
-				var id, docType string
-				if rows.Scan(&id, &docType) == nil {
-					docTypes[id] = strings.ToUpper(docType)
-				}
+			SELECT d.id::text, COALESCE(d.capture_metadata->>'type', 'OTHER')
+			FROM documents d
+			WHERE d.id::text = ANY($1) AND d.org_id = $2 AND d.deleted_at IS NULL
+			  AND ` + access.DocReadPredicate("d", 3, 4)
+		rows, err := b.client.Pool.Query(ctx, query, docIDs, orgID, caller.UserArg(), caller.RolesArg())
+		if err != nil {
+			return "", nil, fmt.Errorf("context access gate: %w", err)
+		}
+		for rows.Next() {
+			var id, docType string
+			if rows.Scan(&id, &docType) == nil {
+				docTypes[id] = strings.ToUpper(docType)
 			}
 		}
+		rows.Close()
 	}
+	readable := candidates[:0:0]
+	for _, c := range candidates {
+		if _, ok := docTypes[c.DocumentID]; ok {
+			readable = append(readable, c)
+		}
+	}
+	candidates = readable
 
 	typeMapping := make(map[string]string, len(candidates))
 	for _, c := range candidates {

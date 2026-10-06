@@ -10,9 +10,10 @@ type EmbeddingProvider interface {
 }
 
 type SimilarityProvider interface {
-	// userID scopes results to documents the requester may read (ADR-010);
-	// empty means commons + open spaces only.
-	ComputeSimilarity(ctx context.Context, queryVector []float64, orgID, userID string, limit int) ([]*RetrievalCandidate, error)
+	// userID + roleIDs scope results to documents the requester may read
+	// (access.DocReadPredicate: spaces AND sensitivity labels); empty means
+	// commons + open spaces, public/internal only.
+	ComputeSimilarity(ctx context.Context, queryVector []float64, orgID, userID string, roleIDs []string, limit int) ([]*RetrievalCandidate, error)
 }
 
 type ConversationMemory interface {

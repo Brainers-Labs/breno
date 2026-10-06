@@ -309,11 +309,17 @@ func (h *DocumentHandler) GetDocument(w http.ResponseWriter, r *http.Request) {
 
 	// ADR-010: restricted-space documents 404 for non-members — existence is
 	// not leaked.
+	role, manager := workspaceRole(r), isOrgAdmin(r)
+	access := spaces.DocAccess{Found: true, Readable: true}
 	if h.spaces != nil {
-		if readable, serr := h.spaces.CanRead(ctx, orgID, id, userIDFromRequest(r)); serr != nil || !readable {
+		a, serr := h.spaces.DocumentAccess(ctx, orgID, id, userIDFromRequest(r), role, manager)
+		if serr != nil || !a.Readable {
 			response.Error(w, http.StatusNotFound, "NOT_FOUND", "document not found", nil)
 			return
 		}
+		access = a
+	} else {
+		access.Writable, access.Deletable = spaces.WriteRule(role, manager, false, "")
 	}
 
 	resp := dto.DocumentResponse{
@@ -326,6 +332,8 @@ func (h *DocumentHandler) GetDocument(w http.ResponseWriter, r *http.Request) {
 		UpdatedAt:       doc.UpdatedAt,
 		Tags:            doc.Tags,
 		ContentEditable: contentEditable(doc),
+		CanEdit:         access.Writable,
+		CanDelete:       access.Deletable,
 	}
 	if doc.SourceURL != nil {
 		resp.SourceURL = *doc.SourceURL

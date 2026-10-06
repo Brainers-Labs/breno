@@ -277,9 +277,13 @@ func (s *Service) ShareDocument(ctx context.Context, orgID, docID, subjectUserID
 	return &sh, nil
 }
 
-func (s *Service) RevokeShare(ctx context.Context, orgID, shareID string) error {
+// RevokeShare removes one share of docID. Scoped to the document so a write
+// on one document can't revoke grants on another.
+func (s *Service) RevokeShare(ctx context.Context, orgID, docID, shareID string) error {
 	_, err := s.pg.Pool.Exec(ctx,
-		`DELETE FROM knowledge_shares WHERE id = $1 AND org_id = $2`, shareID, orgID)
+		`DELETE FROM knowledge_shares
+		 WHERE id = $1 AND org_id = $2 AND object_type = 'document' AND object_id = $3`,
+		shareID, orgID, docID)
 	return err
 }
 

@@ -12,6 +12,7 @@ interface Document {
   content_hash: string;
   created_at: string;
   updated_at: string;
+  can_edit?: boolean;
 }
 
 interface JobStatus {
@@ -133,7 +134,8 @@ export default function DocumentDetailPage() {
         <button
           className="doc-detail-process-btn"
           onClick={triggerProcessing}
-          disabled={triggering}
+          disabled={triggering || doc.can_edit === false}
+          title={doc.can_edit === false ? "Only this space's owners and contributors, or workspace admins, can reprocess it" : undefined}
           id="trigger-processing-btn"
         >
           {triggering ? (

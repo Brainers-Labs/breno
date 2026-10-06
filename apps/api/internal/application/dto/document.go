@@ -23,12 +23,18 @@ type DocumentMetadataResponse struct {
 
 // UploadResponse is the JSON payload returned after a successful upload
 type UploadResponse struct {
-	ID        string                   `json:"id"`
-	Status    string                   `json:"status"`
-	JobID     string                   `json:"job_id"`
-	Duplicate bool                     `json:"duplicate"`
-	Metadata  DocumentMetadataResponse `json:"metadata"`
-	CreatedAt time.Time                `json:"created_at"`
+	ID     string `json:"id"`
+	Status string `json:"status"`
+	JobID  string `json:"job_id"`
+	// Duplicate is true when the org already held these exact bytes: ID is
+	// the existing document and nothing new was stored. Clients say
+	// "Already in your knowledge" instead of "added".
+	Duplicate bool `json:"duplicate"`
+	// Reprocessed is true when the bytes matched an existing document whose
+	// processing had failed: that document (ID) was re-queued instead.
+	Reprocessed bool                     `json:"reprocessed,omitempty"`
+	Metadata    DocumentMetadataResponse `json:"metadata"`
+	CreatedAt   time.Time                `json:"created_at"`
 }
 
 // DocumentResponse is the JSON payload returned for GET document queries
@@ -48,6 +54,11 @@ type DocumentResponse struct {
 	// document handler). Read-only captures/uploads (PDF, DOCX, URL) don't
 	// show an editable Reader tab.
 	ContentEditable bool `json:"content_editable"`
+	// CanEdit / CanDelete: what the caller may do to this item under the
+	// knowledge write rule (spaces.WriteRule), so clients can hide controls
+	// the server would refuse. Set on single-document reads only.
+	CanEdit   bool `json:"can_edit"`
+	CanDelete bool `json:"can_delete"`
 }
 
 // SharedDocumentResponse is the public, no-auth payload for a shared library

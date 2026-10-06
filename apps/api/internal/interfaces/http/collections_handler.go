@@ -6,16 +6,22 @@ import (
 	"net/http"
 
 	"company-brain/api/internal/application/collections"
+	"company-brain/api/internal/application/spaces"
 	"company-brain/api/internal/shared/response"
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
 
 // CollectionsHandler exposes user-curated groups of library items (PE audit
 // item 1b) — distinct from ADR-010 spaces, which are org-admin-gated.
 type CollectionsHandler struct {
-	svc *collections.Service
+	svc    *collections.Service
+	spaces *spaces.Service // optional — only readable items may be filed
 }
+
+// SetSpaces makes AddDocument refuse items the caller can't read (ADR-010).
+func (h *CollectionsHandler) SetSpaces(s *spaces.Service) { h.spaces = s }
 
 func NewCollectionsHandler(svc *collections.Service) *CollectionsHandler {
 	return &CollectionsHandler{svc: svc}
@@ -117,6 +123,16 @@ func (h *CollectionsHandler) AddDocument(w http.ResponseWriter, r *http.Request)
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.DocID == "" {
 		response.Error(w, http.StatusBadRequest, "INVALID_BODY", "doc_id is required", nil)
 		return
+	}
+	if h.spaces != nil {
+		if _, perr := uuid.Parse(req.DocID); perr != nil {
+			response.Error(w, http.StatusNotFound, "NOT_FOUND", "document not found", nil)
+			return
+		}
+		if readable, rerr := h.spaces.CanRead(r.Context(), orgID, req.DocID, userIDFromRequest(r)); rerr != nil || !readable {
+			response.Error(w, http.StatusNotFound, "NOT_FOUND", "document not found", nil)
+			return
+		}
 	}
 	if err := h.svc.AddDocument(r.Context(), orgID, userIDFromRequest(r), id, req.DocID); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

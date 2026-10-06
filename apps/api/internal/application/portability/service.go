@@ -18,6 +18,7 @@ import (
 
 	"company-brain/api/internal/domain/entities"
 	"company-brain/api/internal/domain/repositories"
+	"company-brain/api/internal/governance/access"
 	"company-brain/api/internal/infrastructure/database/postgres"
 	"github.com/google/uuid"
 )
@@ -96,6 +97,7 @@ type Service struct {
 	relationsR repositories.AIRelationshipRepository
 	analysisR  repositories.AIAnalysisResultRepository
 	ingestor   textIngestor
+	access     *access.Checker
 }
 
 func NewService(
@@ -107,13 +109,20 @@ func NewService(
 	analysisR repositories.AIAnalysisResultRepository,
 	ingestor textIngestor,
 ) *Service {
-	return &Service{pg: pg, docs: docs, evidence: evidence, entitiesR: entitiesR, relationsR: relationsR, analysisR: analysisR, ingestor: ingestor}
+	s := &Service{pg: pg, docs: docs, evidence: evidence, entitiesR: entitiesR, relationsR: relationsR, analysisR: analysisR, ingestor: ingestor}
+	if pg != nil {
+		s.access = access.NewChecker(pg.Pool)
+	}
+	return s
 }
 
-// Export assembles a bundle from the org's documents. When docIDs is empty every
-// document in the org is exported; otherwise only those ids (org-scoped, so a
-// caller cannot export another tenant's document by id).
-func (s *Service) Export(ctx context.Context, orgID string, docIDs []string) (*Bundle, error) {
+// Export assembles a bundle of the documents caller may read in caller.OrgID
+// (access.DocReadPredicate: spaces AND sensitivity labels). When docIDs is
+// empty every readable document is exported; otherwise only those ids that
+// are readable (org-scoped, so a caller cannot export another tenant's
+// document by id). Unreadable ids are skipped silently — no existence leak.
+func (s *Service) Export(ctx context.Context, caller access.Caller, docIDs []string) (*Bundle, error) {
+	orgID := caller.OrgID
 	var docs []*entities.Document
 	if len(docIDs) == 0 {
 		all, err := s.docs.ListByOrg(ctx, orgID)
@@ -130,6 +139,24 @@ func (s *Service) Export(ctx context.Context, orgID string, docIDs []string) (*B
 			docs = append(docs, d)
 		}
 	}
+	if s.access == nil {
+		return nil, errors.New("portability: read-access checker not configured")
+	}
+	ids := make([]string, 0, len(docs))
+	for _, d := range docs {
+		ids = append(ids, d.ID)
+	}
+	readable, err := s.access.ReadableDocs(ctx, caller, ids)
+	if err != nil {
+		return nil, err
+	}
+	visible := docs[:0]
+	for _, d := range docs {
+		if readable[d.ID] {
+			visible = append(visible, d)
+		}
+	}
+	docs = visible
 	if len(docs) == 0 {
 		return nil, ErrNothingToExport
 	}
@@ -199,13 +226,18 @@ func (s *Service) Import(ctx context.Context, orgID string, bundle *Bundle) ([]I
 	return s.ingestDocs(ctx, orgID, "import", bundle.Documents)
 }
 
-// ShareToOrg copies selected documents from sourceOrgID into targetOrgID, which
-// the caller must belong to. It is export-then-import across the org wall.
-func (s *Service) ShareToOrg(ctx context.Context, sourceOrgID, targetOrgID string, userID uuid.UUID, docIDs []string) ([]ImportResult, error) {
+// ShareToOrg copies selected documents from caller.OrgID into targetOrgID,
+// which the caller must belong to. It is export-then-import across the org
+// wall, so only documents the caller may read in the source are copied.
+func (s *Service) ShareToOrg(ctx context.Context, caller access.Caller, targetOrgID string, docIDs []string) ([]ImportResult, error) {
+	userID, err := uuid.Parse(caller.UserID)
+	if err != nil {
+		return nil, ErrNotAMemberOfTarget
+	}
 	if err := s.assertMember(ctx, userID, targetOrgID); err != nil {
 		return nil, err
 	}
-	bundle, err := s.Export(ctx, sourceOrgID, docIDs)
+	bundle, err := s.Export(ctx, caller, docIDs)
 	if err != nil {
 		return nil, err
 	}

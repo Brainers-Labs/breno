@@ -11,7 +11,6 @@ type DocumentRepository interface {
 	// handlers must use GetByIDForOrg so tenants cannot read across orgs.
 	GetByID(ctx context.Context, id string) (*entities.Document, error)
 	GetByIDForOrg(ctx context.Context, id string, orgID string) (*entities.Document, error)
-	GetByHash(ctx context.Context, hash string) (*entities.Document, error)
 	// GetBySourceURL finds an org's existing capture of a URL, so re-capturing
 	// the same link returns the original document instead of a duplicate.
 	// Returns (nil, nil) when the org has not captured that URL.
@@ -41,4 +40,14 @@ type DocumentRepository interface {
 	DeleteLink(ctx context.Context, orgID, idA, idB string) error
 	// LinkedDocumentIDs returns the ids of every document manually linked to docID.
 	LinkedDocumentIDs(ctx context.Context, orgID, docID string) ([]string, error)
+}
+
+// DocumentHashLookup is the content-hash dedupe lookup. It is always scoped to
+// one org: a hash match in another workspace is not a duplicate, and must
+// never leak that workspace's document id. Kept off DocumentRepository so the
+// many test fakes of that interface don't all need a stub.
+type DocumentHashLookup interface {
+	// GetByHashForOrg returns orgID's live (not soft-deleted) document with
+	// this SHA-256, preferring a non-failed one, or ErrNotFound.
+	GetByHashForOrg(ctx context.Context, hash string, orgID string) (*entities.Document, error)
 }

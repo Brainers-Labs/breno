@@ -78,7 +78,7 @@ func NewDocumentIngestionService(
 		docRepo:       docRepo,
 		evRepo:        evRepo,
 		validationSvc: NewDocumentValidationService(),
-		dupSvc:        NewDuplicateDetectionService(docRepo),
+		dupSvc:        NewDuplicateDetectionService(hashLookupFor(docRepo)),
 		metaSvc:       NewMetadataService(),
 		jobSvc:        jobSvc,
 		extractorReg:  extractorReg,
@@ -138,10 +138,16 @@ func (s *DocumentIngestionService) Ingest(ctx context.Context, source sources.Do
 	hash := fmt.Sprintf("%x", sha256.Sum256(fileBytes))
 	s.log.Info("content hash computed", "hash", hash)
 
-	// 7. Duplicate detection
-	dupResult, err := s.dupSvc.Detect(ctx, hash)
+	// 7. Duplicate detection — within this org only.
+	dupResult, err := s.dupSvc.Detect(ctx, req.OrgID, hash)
 	if err != nil {
 		return nil, fmt.Errorf("duplicate detection failed: %w", err)
+	}
+	if dupResult.IsDuplicate && dupResult.Document.Status == "failed" {
+		// Re-uploading a document whose processing failed is a retry, not a
+		// duplicate: re-queue the existing document rather than pointing the
+		// user back at the failure.
+		return s.reprocessFailed(ctx, req, dupResult.Document, fileBytes, hash)
 	}
 	if dupResult.IsDuplicate {
 		s.log.Info("duplicate document detected — returning existing record",
@@ -282,5 +288,70 @@ func (s *DocumentIngestionService) Ingest(ctx context.Context, source sources.Do
 			PageCount:      extracted.PageCount,
 		},
 		CreatedAt: now,
+	}, nil
+}
+
+// hashLookupFor returns the repository's org-scoped hash lookup, or nil (no
+// dedupe) for a repository that doesn't offer one, such as a test fake.
+func hashLookupFor(repo repositories.DocumentRepository) repositories.DocumentHashLookup {
+	if l, ok := repo.(repositories.DocumentHashLookup); ok {
+		return l
+	}
+	return nil
+}
+
+// reprocessFailed re-queues an org's existing document whose processing
+// failed, when the same bytes are uploaded again. The extracted text is
+// restored from the new upload if the failed document has none, and a fresh
+// processing job is created. Not metered or charged again: the original
+// ingestion already was.
+func (s *DocumentIngestionService) reprocessFailed(ctx context.Context, req *sources.AcquisitionRequest, doc *entities.Document, fileBytes []byte, hash string) (*dto.UploadResponse, error) {
+	existing, err := s.evRepo.ListByDocument(ctx, doc.ID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load evidence for reprocessing: %w", err)
+	}
+	var meta dto.DocumentMetadataResponse
+	if len(existing) == 0 {
+		ext, err := s.extractorReg.Resolve(req.ContentType)
+		if err != nil {
+			return nil, fmt.Errorf("no extractor available for MIME %s: %w", req.ContentType, err)
+		}
+		extracted, err := ext.Extract(ctx, bytes.NewReader(fileBytes))
+		if err != nil {
+			return nil, fmt.Errorf("text extraction failed: %w", err)
+		}
+		extracted.RawText = extractor.SanitizeText(extracted.RawText)
+		ev := &entities.Evidence{
+			ID:              uuid.New().String(),
+			DocID:           doc.ID,
+			ExtractedText:   extracted.RawText,
+			ConfidenceScore: 1.0,
+			Metadata:        fmt.Sprintf(`{"words":%d,"chars":%d,"pages":%d}`, extracted.WordCount, extracted.CharacterCount, extracted.PageCount),
+		}
+		if err := s.evRepo.Create(ctx, ev); err != nil {
+			return nil, fmt.Errorf("failed to persist extracted evidence: %w", err)
+		}
+		meta.WordCount, meta.CharacterCount, meta.PageCount = extracted.WordCount, extracted.CharacterCount, extracted.PageCount
+	}
+
+	job, err := s.jobSvc.Create(ctx, doc.ID, req.OrgID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create processing job: %w", err)
+	}
+	doc.Status = "queued"
+	doc.UpdatedAt = time.Now()
+	if err := s.docRepo.Update(ctx, doc); err != nil {
+		return nil, fmt.Errorf("failed to re-queue document: %w", err)
+	}
+	s.log.Info("failed document re-uploaded — reprocessing", "doc_id", doc.ID, "job_id", job.ID, "hash", hash)
+
+	meta.Filename, meta.MIMEType, meta.Size, meta.ContentHash = req.Filename, req.ContentType, req.Size, hash
+	return &dto.UploadResponse{
+		ID:          doc.ID,
+		Status:      "queued",
+		JobID:       job.ID,
+		Reprocessed: true,
+		Metadata:    meta,
+		CreatedAt:   doc.CreatedAt,
 	}, nil
 }

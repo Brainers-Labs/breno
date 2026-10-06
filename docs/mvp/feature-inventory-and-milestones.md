@@ -17,6 +17,13 @@ artifacts, brand profiles, business brains, commitments/proactive briefings, act
 actions, plugins, event triggers. Their routes redirect to `/knowledge`; their backend stays, untouched and tested.
 The broader vision appears only in positioning copy.
 
+## Progress log
+
+- **Phase 1 — Focus (done, 2026-10-06, `48369d7`).** MVP navigation and positioning; hidden surfaces redirect to `/knowledge`; built the missing `/chat`, `/team`, `/audit`, `/analytics`, tabbed `/settings`, `/connect-ai` (token screen reachable for the first time) and `/export`; Memory tabs; CI format check green.
+- **Phase 2 — Stop the leaks (done, 2026-10-06).** One shared read rule (spaces + sensitivity labels, role grants included) enforced in every retrieval arm, the graph arm, memory recall, citations, MCP list/read/ask/export, REST export/share and bulk actions; MCP tokens die with membership, erasure, revocation or workspace deletion; hash dedupe scoped to the workspace (duplicate flagged, failed duplicate reprocessed); role + space checks on every knowledge mutation and managers-only source management; production refuses to boot without RLS enforcement, a non-superuser DB role and a credential encryption key. Proven by integration tests against Postgres (each fails when its rule is removed) and live checks.
+
+Items fixed in a phase are marked ✅ with the phase number below; the milestone acceptance criteria still govern whether a milestone is complete.
+
 **Status legend:** ✅ Working (end to end via API *and* UI) · 🟡 Partial · ❌ Missing · 🐞 Bug that breaks the
 promise (security or data loss).
 
@@ -52,7 +59,7 @@ No milestone meets its acceptance criteria today. Honest standing:
 | Meetings | 🟡 | `POST /meetings` (transcript or audio) + page | 🐞 Zoom webhook routes every meeting to one hardcoded org; transcript re-ingest fails on `:` titles | per-org Zoom mapping |
 | Email / WhatsApp | 🟡 | Gmail via Nango sync; WhatsApp text/links/audio | WhatsApp images/docs; optional forward-to-address | Nango, Meta app |
 | Browser extension | 🟡 | snippet/URL capture via `/browsing/capture` | 🐞 screenshot always 401 (sends MCP token to a session-only route) | — |
-| Dedupe | 🐞 | SHA-256 hash + per-org URL lookup | hash lookup ignores `org_id` → another workspace's document ID is returned and the upload is lost; duplicates of failed items return the failed item; UI says "added" for duplicates | — |
+| Dedupe | ✅ P2 | per-workspace hash + URL lookup; duplicate flagged "Already in your knowledge"; failed duplicate reprocessed | URL normalisation (M1 links) | — |
 | Failure & retry | 🐞 | manual retry button on item page | retry never re-fetches URLs; no auto-retry/backoff; no stuck-job reaper; jobs can run twice; one sequential worker; list polls the wrong status names | job claim with SKIP LOCKED |
 | Chunk + embed | 🟡 | recursive chunker → pgvector HNSW | embeddings only written if LLM entity extraction succeeds (no key ⇒ unsearchable); edits leave stale tail chunks | — |
 
@@ -97,7 +104,7 @@ No milestone meets its acceptance criteria today. Honest standing:
 | Nango ingestion | 🟡 | GitHub, Slack, Google Drive, Gmail, Notion, Linear, Jira | Confluence, SharePoint/OneDrive, Dropbox, HubSpot… (map to syncers or a generic Nango-sync path) | Nango sync scripts |
 | Native connectors | 🟡 | Slack, GitHub, Drive, Notion, Jira, Confluence, Dropbox, OneDrive, Outlook, SharePoint, Salesforce, HubSpot… | 🐞 Google Calendar marked implemented but ingests nothing; Asana, ClickUp, Zendesk, GitLab, Linear, Teams return NotImplemented and burn 5 retries per run | — |
 | Native OAuth | 🟡 | GitHub, Slack, Microsoft, Salesforce | others need pasted tokens — route them through Nango instead | Nango |
-| Credential storage | 🐞 | AES-GCM | stored in plaintext if `CREDENTIAL_ENCRYPTION_KEY` unset; production must refuse to boot | — |
+| Credential storage | 🟡 P2 | AES-GCM; production refuses to boot without the key | development still falls back to plaintext with a warning; key rotation/re-seal | — |
 | MCP servers as sources | ❌ | MCP gateway calls tools only | ingest MCP resources (post-MVP unless needed for 1,000) | — |
 
 **M3 acceptance criteria**
@@ -112,10 +119,10 @@ No milestone meets its acceptance criteria today. Honest standing:
 |---|---|---|---|---|
 | External MCP endpoint | 🟡 | `POST /mcp/external`, JSON-RPC, token auth | Streamable HTTP (session id, SSE, current protocol version, `isError` results) | — |
 | OAuth for Claude.ai / ChatGPT connectors | ❌ | — | OAuth 2.1 + dynamic client registration | — |
-| Token management UI | 🐞 | pages exist | unreachable — redirect loop between `/settings?tab=developers` and `/ai-access`; make "Connect AI" reachable with copy-paste configs for Claude Desktop, Cursor, Claude Code, ChatGPT | — |
-| Token security | 🐞 | hashed, TTL, revocable | tokens keep working after member removal, account erasure or workspace deletion | — |
+| Token management UI | ✅ P1 | Connect AI page: create/revoke scoped tokens, configs for Claude Desktop, Claude Code, Cursor | ChatGPT / Claude.ai web need OAuth (below) | — |
+| Token security | ✅ P2 | hashed, TTL, revocable; rejected after member removal, erasure, revocation or workspace deletion (tested live) | SCIM-disabled users' tokens are blocked but not revoked | — |
 | Tools exposed | 🟡 | list/read documents, ask, export | real `search` (no LLM), `fetch`, `list_sources`, `capture_note`/`capture_url` (write scope); delete simulated demo tools served on `/mcp/rpc` and the CLI stdio path | — |
-| Sensitivity over MCP | 🐞 | list/read enforce labels | `ask_knowledge` and `export_knowledge` ignore labels; role grants never applied to tokens | M8 |
+| Sensitivity over MCP | ✅ P2 | list/read/ask/export enforce spaces and labels, role grants resolved for tokens | — | — |
 | REST API with tokens | ❌ | REST is session-JWT only | same scoped token on a REST subset (search, documents, content, capture, export) | — |
 | OpenAPI / SDKs | 🟡 | spec mirrors routes (summaries only) | schemas for the knowledge subset; spec-vs-router test; Go/TS SDKs covering it | — |
 | Outbound webhooks | ❌ | — | post-MVP | — |
@@ -157,11 +164,11 @@ No milestone meets its acceptance criteria today. Honest standing:
 |---|---|---|---|---|
 | Semantic retrieval | ✅ | pgvector HNSW with space predicate; p95 86 ms at 10k docs | — | — |
 | Keyword retrieval | 🟡 | one `ILIKE` on the whole query | `tsvector` + `ts_rank` | migration |
-| Graph retrieval | 🐞 | Neo4j entity context | no space or sensitivity filter — restricted content reaches answers | M8 |
+| Graph retrieval | ✅ P2 | Neo4j entity context filtered to readable documents | a shared entity's description/aliases may still come from a restricted doc; Cypher LIMIT applies before filtering | — |
 | Hybrid ranking | ✅ | fixed-weight fusion, top 15 | consider reciprocal-rank fusion after evals exist | evals |
 | Answers with citations | ✅ | ask + streaming ask, cited answer UI, conversation history | — | — |
 | Why this answer | ✅ | reasoning traces, `/trust/explain` | — | — |
-| Sensitivity in answers | 🐞 | — | enforce labels in every arm and in memory recall | M8 |
+| Sensitivity in answers | ✅ P2 | enforced in every arm, memory recall, library catalog and citations | — | — |
 | Filters | ❌ | — | space, source, type, date | — |
 | Evals | 🟡 | 6 guard cases; 9-question baseline (hit@3 66%) run by hand | ≥50-question golden set + faithfulness metric in CI | seeded corpus |
 
@@ -176,7 +183,7 @@ No milestone meets its acceptance criteria today. Honest standing:
 | Feature | Status | Working today | Remaining | Dependencies |
 |---|---|---|---|---|
 | Workspace export (JSON / Markdown ZIP) | 🟡 | `/knowledge/export`, Obsidian-style ZIP, portability page | full fidelity: original files, tags, collections, spaces, sensitivity, owner, memory, decisions, graph, provenance manifest with checksums; async job for large workspaces; fix filename collisions | M2, M5 |
-| Export permissions | 🐞 | — | any member currently exports the whole workspace including restricted items; members export their own knowledge, admins the workspace, labels respected, audit-logged | M8 |
+| Export permissions | ✅ P2 | exports contain only what the caller can read; MCP and REST exports audit-logged | "own knowledge only" for members needs an owner column (M2) | M2 |
 | Import | 🟡 | Breno bundle (lossy), Markdown/Obsidian zip | restore metadata, front matter → tags/dates, dedupe on re-import, Notion export zip; round-trip test | — |
 | Download my data | 🐞 | admin-only, contains no knowledge | self-service, includes the user's knowledge | — |
 | Account / workspace deletion | 🟡 | APIs exist (admin-gated / no UI) | self-service UI; purge DB rows, files, embeddings, graph; revoke tokens; confirmation; test that nothing remains | M8 |
@@ -192,11 +199,11 @@ No milestone meets its acceptance criteria today. Honest standing:
 
 | Feature | Status | Working today | Remaining | Dependencies |
 |---|---|---|---|---|
-| Tenant isolation (RLS) | 🐞 | policies on 29 tables; runtime hook when enabled | off by default; 59 tenant tables without RLS; production doesn't refuse to boot; hardcoded app-role password in migration 023 | — |
+| Tenant isolation (RLS) | 🟡 P2 | policies on 29 tables; production refuses to boot unless RLS is enforced with a non-superuser role; migration 088 clears the default app-role password | 59 tenant tables still without RLS (Phase 10) | — |
 | Roles | ✅ | owner/admin/member/viewer + super admin; viewers read-only | — | — |
-| Knowledge route permissions | 🐞 | authentication only | any member can delete any item, including in spaces they can't read; RBAC + space check on every mutation | — |
-| Sensitivity labels | 🟡 | item pages, MCP list/read | enforce in search, answers, graph, memory recall, export, share, MCP ask/export | — |
-| Spaces | 🟡 | keyword/semantic arms | graph arm, MCP, export | — |
+| Knowledge route permissions | ✅ P2 | role + space checks on every document mutation, bulk actions, collections; managers-only hygiene, graph merges, discovery and source management (negative tests per role) | members can't delete their own uploads outside a space until items have an owner (M2) | M2 |
+| Sensitivity labels | ✅ P2 | enforced on item pages and in search, answers, graph, memory recall, export, share, bulk actions and MCP | no way to set a label on an item yet (M2) | M2 |
+| Spaces | ✅ P2 | enforced in every retrieval arm, graph, MCP, export and mutations | assigning items to spaces from the UI (M2) | M2 |
 | Private memory | ✅ | visibility predicate | — | — |
 | Credential encryption | 🐞 | AES-GCM | plaintext fallback; key rotation/re-seal | — |
 | MFA, sessions | ✅ | TOTP, workspace-required MFA, revocation | — | — |

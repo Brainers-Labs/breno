@@ -15,6 +15,7 @@ import (
 	"company-brain/api/internal/domain/repositories"
 	domainSearch "company-brain/api/internal/domain/search"
 	"company-brain/api/internal/featureflags"
+	"company-brain/api/internal/governance/access"
 	infraSearch "company-brain/api/internal/infrastructure/search"
 	memoryApp "company-brain/api/internal/intelligence/memory/application"
 	memoryDom "company-brain/api/internal/intelligence/memory/domain"
@@ -105,7 +106,11 @@ type BrowsingHandler struct {
 	captureSvc   *services.CaptureService
 	ingestionSvc *services.DocumentIngestionService
 	memEngine    *memoryApp.MemoryEngine
+	access       *access.Checker // optional — resolves role ids so role-based label grants apply
 }
+
+// SetAccess lets similarity matches honour role-based sensitivity grants.
+func (h *BrowsingHandler) SetAccess(c *access.Checker) { h.access = c }
 
 func NewBrowsingHandler(
 	flags *featureflags.Service,
@@ -297,7 +302,20 @@ func (h *BrowsingHandler) Match(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	candidates, err := h.similarity.ComputeSimilarity(ctx, vector, ident.OrgID, ident.UserID, 20)
+	var roleIDs []string
+	if h.access != nil {
+		orgUUID, oerr := uuid.Parse(ident.OrgID)
+		userUUID, uerr := uuid.Parse(ident.UserID)
+		if oerr == nil && uerr == nil {
+			ids, rerr := h.access.ResolveRoles(ctx, orgUUID, userUUID)
+			if rerr != nil {
+				response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "could not check access", nil)
+				return
+			}
+			roleIDs = access.RoleStrings(ids)
+		}
+	}
+	candidates, err := h.similarity.ComputeSimilarity(ctx, vector, ident.OrgID, ident.UserID, roleIDs, 20)
 	if err != nil {
 		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "could not search your library", nil)
 		return

@@ -105,17 +105,24 @@ export default function KnowledgePage() {
     setBusy(true);
     setMsg(null);
     let ok = 0;
+    let dup = 0;
     let lastError = '';
     for (const f of list) {
       const form = new FormData();
       form.append('file', f);
       const res = await fetch('/api/documents/upload', { method: 'POST', body: form });
       const d = await res.json().catch(() => ({}));
-      if (res.ok && d.success !== false) ok++;
-      else lastError = d.error?.message || `Couldn’t upload ${f.name}`;
+      if (res.ok && d.success !== false) {
+        // The same bytes are already in this workspace: nothing new was added.
+        if (d.data?.duplicate) dup++;
+        else ok++;
+      } else lastError = d.error?.message || `Couldn’t upload ${f.name}`;
     }
     setBusy(false);
-    setMsg(lastError ? { kind: 'error', text: `${ok} uploaded. ${lastError}` } : { kind: 'success', text: `${ok} file${ok === 1 ? '' : 's'} added. Breno is reading ${ok === 1 ? 'it' : 'them'} now.` });
+    const parts: string[] = [];
+    if (ok) parts.push(`${ok} file${ok === 1 ? '' : 's'} added. Breno is reading ${ok === 1 ? 'it' : 'them'} now.`);
+    if (dup) parts.push(dup === 1 && list.length === 1 ? 'Already in your knowledge.' : `${dup} already in your knowledge.`);
+    setMsg(lastError ? { kind: 'error', text: `${ok + dup} uploaded. ${lastError}` } : { kind: 'success', text: parts.join(' ') });
     window.dispatchEvent(new Event('breno:wallet-changed'));
     load();
   };

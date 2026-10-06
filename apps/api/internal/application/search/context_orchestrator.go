@@ -2,6 +2,7 @@ package search
 
 import (
 	"company-brain/api/internal/contextengine"
+	"company-brain/api/internal/governance/access"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -77,6 +78,43 @@ type ContextOrchestrator struct {
 	graph  GraphSource // optional — canonical identity section
 	flags  FlagChecker
 	log    *slog.Logger
+	access MemoryAccessFilter // read rule for recalled memory (see filterMemory)
+}
+
+// MemoryAccessFilter applies the document read rule to recalled memory
+// (satisfied by *access.Checker).
+type MemoryAccessFilter interface {
+	FilterMemory(ctx context.Context, caller access.Caller, recs []*memDomain.MemoryRecord) ([]*memDomain.MemoryRecord, error)
+	FilterDecisions(ctx context.Context, caller access.Caller, ds []*memDomain.DecisionMemory) ([]*memDomain.DecisionMemory, error)
+}
+
+// SetAccessFilter wires the read rule for memory recall. Without it, recall
+// fails closed to visible, public/internal memories not derived from documents.
+func (o *ContextOrchestrator) SetAccessFilter(f MemoryAccessFilter) { o.access = f }
+
+// filterMemory drops memories the asker may not see: someone else's private
+// memories, sensitivities without a grant, and anything derived from a
+// document the asker cannot read (e.g. "doc:<id>" mirrors, qa evidence).
+func (o *ContextOrchestrator) filterMemory(ctx context.Context, orgUUID uuid.UUID, recs []*memDomain.MemoryRecord) []*memDomain.MemoryRecord {
+	caller := access.FromContext(ctx)
+	caller.OrgID = orgUUID.String()
+	if o.access != nil {
+		out, err := o.access.FilterMemory(ctx, caller, recs)
+		if err != nil {
+			o.log.Warn("memory access filter failed — recalling nothing", "error", err)
+			return nil
+		}
+		return out
+	}
+	viewer, _ := uuid.Parse(caller.UserID)
+	out := make([]*memDomain.MemoryRecord, 0, len(recs))
+	for _, r := range recs {
+		sens := r.Sensitivity
+		if r.VisibleTo(viewer) && (sens == "" || sens == "public" || sens == "internal") && len(access.MemoryDocRefs(r)) == 0 {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 func NewContextOrchestrator(memory MemorySource, flags FlagChecker, log *slog.Logger) *ContextOrchestrator {
@@ -197,28 +235,40 @@ type TemporalMemory interface {
 type packetSources struct{ o *ContextOrchestrator }
 
 func (s packetSources) Recall(ctx context.Context, orgID uuid.UUID, question string) []*memDomain.MemoryRecord {
-	return s.o.recall(ctx, orgID, question)
+	return s.o.filterMemory(ctx, orgID, s.o.recall(ctx, orgID, question))
 }
 
 func (s packetSources) ListValidAt(ctx context.Context, orgID uuid.UUID, t time.Time, limit int) ([]*memDomain.MemoryRecord, error) {
 	if tm, ok := s.o.memory.(TemporalMemory); ok {
-		return tm.ValidAt(ctx, orgID, t, limit)
+		recs, err := tm.ValidAt(ctx, orgID, t, limit)
+		return s.o.filterMemory(ctx, orgID, recs), err
 	}
 	return nil, nil
 }
 
 func (s packetSources) ListChangedSince(ctx context.Context, orgID uuid.UUID, since time.Time, limit int) ([]*memDomain.MemoryRecord, error) {
 	if tm, ok := s.o.memory.(TemporalMemory); ok {
-		return tm.ChangedSince(ctx, orgID, since, limit)
+		recs, err := tm.ChangedSince(ctx, orgID, since, limit)
+		return s.o.filterMemory(ctx, orgID, recs), err
 	}
 	return nil, nil
 }
 
 func (s packetSources) ListDecisions(ctx context.Context, orgID uuid.UUID) ([]*memDomain.DecisionMemory, error) {
-	if tm, ok := s.o.memory.(TemporalMemory); ok {
-		return tm.ListDecisions(ctx, orgID)
+	tm, ok := s.o.memory.(TemporalMemory)
+	if !ok {
+		return nil, nil
 	}
-	return nil, nil
+	ds, err := tm.ListDecisions(ctx, orgID)
+	if err != nil || len(ds) == 0 {
+		return ds, err
+	}
+	if s.o.access == nil {
+		return nil, nil // decisions cite evidence; without the rule, show none
+	}
+	caller := access.FromContext(ctx)
+	caller.OrgID = orgID.String()
+	return s.o.access.FilterDecisions(ctx, caller, ds)
 }
 
 // ContextPacket compiles the typed context packet for a question (docs 06

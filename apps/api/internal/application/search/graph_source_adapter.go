@@ -4,6 +4,7 @@ import (
 	"context"
 
 	appGraph "company-brain/api/internal/application/graph"
+	"company-brain/api/internal/governance/access"
 )
 
 // ResolverGraphSource adapts the entity resolver's canonical lookup to the
@@ -21,11 +22,11 @@ func (g *ResolverGraphSource) Connections(ctx context.Context, orgID, canonicalA
 	if g.reasoner == nil {
 		return nil, nil
 	}
-	return g.reasoner.FindConnections(ctx, orgID, canonicalA, canonicalB, limit)
+	return g.reasoner.FindConnections(ctx, readerFor(ctx, orgID), orgID, canonicalA, canonicalB, limit)
 }
 
 func (g *ResolverGraphSource) LookupCanonical(ctx context.Context, orgID, term string, limit int) ([]*CanonicalEntityContext, error) {
-	rows, err := g.resolver.LookupCanonicalContext(ctx, orgID, term, limit)
+	rows, err := g.resolver.LookupCanonicalContext(ctx, readerFor(ctx, orgID), orgID, term, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -41,4 +42,12 @@ func (g *ResolverGraphSource) LookupCanonical(ctx context.Context, orgID, term s
 		})
 	}
 	return out, nil
+}
+
+// readerFor is the request's reader scoped to orgID (graph identities and
+// paths come only from documents that reader may read).
+func readerFor(ctx context.Context, orgID string) access.Caller {
+	c := access.FromContext(ctx)
+	c.OrgID = orgID
+	return c
 }

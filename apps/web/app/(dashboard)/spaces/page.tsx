@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
 import { Card } from '@/components/ui/card';
 import { useAuth } from '@/contexts/auth-context';
+import { isReadOnly, isWorkspaceAdmin } from '@/lib/auth';
 import { AlertCircle, FolderKanban, Globe, Lock, Plus, Trash2, UserPlus, Users } from 'lucide-react';
 
 interface Space {
@@ -30,7 +31,11 @@ const ROLES = ['viewer', 'contributor', 'owner'] as const;
 // workspace, each with its own membership and visibility — narrower than
 // "everyone in the workspace," broader than a private document share.
 export default function SpacesPage() {
-  const { loading: authLoading } = useAuth();
+  const { loading: authLoading, user } = useAuth();
+  // Server rules: viewers can't create spaces; membership is managed by the
+  // space's owners or workspace owners/admins.
+  const readOnly = isReadOnly(user);
+  const canManageSpace = (sp: Space) => !readOnly && (sp.my_role === 'owner' || isWorkspaceAdmin(user));
 
   const [spaces, setSpaces] = useState<Space[]>([]);
   const [loading, setLoading] = useState(true);
@@ -158,7 +163,7 @@ export default function SpacesPage() {
           <div className="p-4 border border-hairline bg-surface-subtle rounded-xl text-sm text-secondary flex items-center gap-2"><AlertCircle size={15} className="shrink-0" /> {error}</div>
         )}
 
-        <Card className="p-6 space-y-4">
+        {!readOnly && <Card className="p-6 space-y-4">
           <h3 className="font-display font-bold text-primary text-sm flex items-center gap-2">
             <Plus size={16} className="text-action-primary" /> New space
           </h3>
@@ -197,7 +202,7 @@ export default function SpacesPage() {
           >
             Create space
           </button>
-        </Card>
+        </Card>}
 
         {loading && <div className="h-24 rounded-xl bg-surface-subtle animate-pulse" />}
         {!loading && spaces.length === 0 && (
@@ -237,20 +242,23 @@ export default function SpacesPage() {
                         <li key={m.user_id} className="flex items-center gap-3 py-2 text-xs">
                           <span className="text-secondary">{m.email}</span>
                           <span className="ml-auto text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-surface-subtle text-secondary">{m.role}</span>
-                          <button
+                          {canManageSpace(sp) && <button
                             onClick={() => removeMember(sp.id, m.user_id)}
                             disabled={memberBusy === m.user_id}
                             className="text-secondary hover:text-primary disabled:opacity-40 transition"
                             aria-label={`Remove ${m.email}`}
                           >
                             <Trash2 size={13} />
-                          </button>
+                          </button>}
                         </li>
                       ))}
                       {(members[sp.id] || []).length === 0 && (
                         <li className="py-2 text-xs text-secondary">No members listed yet.</li>
                       )}
                     </ul>
+                    {!canManageSpace(sp) ? (
+                      <p className="text-[11px] text-secondary">Only this space&apos;s owners and workspace admins can change its members.</p>
+                    ) : (<>
                     <div className="flex items-center gap-2">
                       <UserPlus size={14} className="text-secondary shrink-0" />
                       <input
@@ -277,6 +285,7 @@ export default function SpacesPage() {
                     <p className="text-[11px] text-secondary/70">
                       Find a member&apos;s user ID on the <a href="/admin/users" className="underline">Members</a> page for now — a picker here is a follow-up.
                     </p>
+                    </>)}
                   </>
                 )}
               </div>

@@ -1,8 +1,8 @@
 package search
 
 import (
-	"company-brain/api/internal/application/spaces"
 	"company-brain/api/internal/domain/search"
+	"company-brain/api/internal/governance/access"
 	"company-brain/api/internal/infrastructure/database/postgres"
 	"context"
 	"fmt"
@@ -16,7 +16,7 @@ func NewPostgresSimilarityProvider(client *postgres.Client) *PostgresSimilarityP
 	return &PostgresSimilarityProvider{client: client}
 }
 
-func (p *PostgresSimilarityProvider) ComputeSimilarity(ctx context.Context, queryVector []float64, orgID, userID string, limit int) ([]*search.RetrievalCandidate, error) {
+func (p *PostgresSimilarityProvider) ComputeSimilarity(ctx context.Context, queryVector []float64, orgID, userID string, roleIDs []string, limit int) ([]*search.RetrievalCandidate, error) {
 	// Chunk-level (034): candidates are passages, not whole documents — the
 	// text returned is the matching chunk, which is what the answer prompt
 	// should quote. chunk_id remains the evidence id so citations keep
@@ -39,12 +39,13 @@ func (p *PostgresSimilarityProvider) ComputeSimilarity(ctx context.Context, quer
 		WHERE d.deleted_at IS NULL
 		  AND d.org_id = $2
 		  AND ce.embedding_vec IS NOT NULL
-		  AND ` + spaces.DocReadPredicate("d", 4) + `
+		  AND ` + access.DocReadPredicate("d", 4, 5) + `
 		ORDER BY ce.embedding_vec <=> $1::vector
 		LIMIT $3
 	`
 
-	rows, err := p.client.Pool.Query(ctx, query, vectorLiteral(queryVector), orgID, limit, spaces.UserOrNil(userID))
+	caller := access.Caller{OrgID: orgID, UserID: userID, RoleIDs: roleIDs}
+	rows, err := p.client.Pool.Query(ctx, query, vectorLiteral(queryVector), orgID, limit, caller.UserArg(), caller.RolesArg())
 	if err != nil {
 		return nil, fmt.Errorf("failed to compute similarity: %w", err)
 	}

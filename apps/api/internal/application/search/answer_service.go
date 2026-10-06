@@ -13,9 +13,9 @@ import (
 	"company-brain/api/internal/ai/providers"
 	"company-brain/api/internal/domain/search"
 	domainTrust "company-brain/api/internal/domain/trust"
+	"company-brain/api/internal/governance/access"
 	"company-brain/api/internal/observability/metrics"
 	"company-brain/api/internal/observability/tracing"
-	"company-brain/api/internal/shared/types"
 	appTrust "company-brain/api/internal/trust"
 	"company-brain/api/internal/websearch"
 	"github.com/google/uuid"
@@ -323,12 +323,16 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 		return nil, nil, err
 	}
 	sq.OrgID = orgID
-	// The requesting identity comes from the authenticated context, never the
-	// payload — retrievers bind it to the ADR-010 space predicate. Absent an
-	// identity (internal callers), retrieval sees commons + open spaces only.
-	if reqCtx := types.FromContext(ctx); reqCtx != nil && reqCtx.Identity != nil && reqCtx.Identity.UserID != uuid.Nil {
-		sq.UserID = reqCtx.Identity.UserID.String()
-	}
+	// The reader comes from the authenticated context (or a caller pinned by
+	// a non-HTTP entry point such as MCP), never the payload. It is pinned on
+	// ctx so every seam — retrieval arms, catalog, memory recall, graph
+	// identities, the citation gate — applies the same access.DocReadPredicate.
+	// Absent an identity, everything fails closed to commons/open spaces and
+	// public/internal knowledge.
+	caller := access.FromContext(ctx)
+	caller.OrgID = orgID
+	ctx = access.WithCaller(ctx, caller)
+	BindCaller(ctx, sq)
 	if mode != "" {
 		sq.SearchMode = mode
 	}

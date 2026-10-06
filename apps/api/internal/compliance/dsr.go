@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"time"
 
+	"company-brain/api/internal/application/platform"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -124,6 +125,11 @@ func (s *Service) EraseUser(ctx context.Context, orgID, userID uuid.UUID) error 
 		return err
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM notifications WHERE user_id=$1`, userID); err != nil {
+		return err
+	}
+	// The account is erased everywhere, so every external MCP token it ever
+	// minted — in any workspace — stops working now.
+	if _, err := tx.Exec(ctx, platform.RevokeUserTokensSQL, userID); err != nil {
 		return err
 	}
 

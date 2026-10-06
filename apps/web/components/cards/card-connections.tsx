@@ -32,7 +32,8 @@ function titleCase(s: string): string {
   return s.charAt(0) + s.slice(1).toLowerCase();
 }
 
-export function CardConnections({ docId }: { docId: string }) {
+/** canEdit: false when the server's write rule refuses changes to this item (GET /documents/{id} can_edit). */
+export function CardConnections({ docId, canEdit = true }: { docId: string; canEdit?: boolean }) {
   const [nodes, setNodes] = useState<GraphNode[]>([]);
   const [state, setState] = useState<'loading' | 'error' | 'ready'>('loading');
   const [generating, setGenerating] = useState(false);
@@ -167,6 +168,7 @@ export function CardConnections({ docId }: { docId: string }) {
             <Link2 size={15} className="text-secondary" />
             <p className="text-sm font-semibold text-primary">Linked by you</p>
           </div>
+          {canEdit ? (
           <div className="relative" ref={pickerRef}>
             <button
               onClick={() => setPickerOpen(v => !v)}
@@ -201,6 +203,9 @@ export function CardConnections({ docId }: { docId: string }) {
               </div>
             )}
           </div>
+          ) : (
+            <span className="text-xs text-secondary">You can view this item but not change it.</span>
+          )}
         </div>
         {!linksLoading && links.length === 0 ? (
           <p className="text-xs text-secondary mt-2">No manual links yet — add one to connect this to any other item in your library.</p>
@@ -212,9 +217,11 @@ export function CardConnections({ docId }: { docId: string }) {
                 className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-full border border-hairline bg-surface text-xs font-medium text-secondary"
               >
                 {l.title}
-                <button onClick={() => removeLink(l.id)} aria-label={`Remove link to ${l.title}`} className="text-secondary hover:text-primary transition">
-                  <X size={12} />
-                </button>
+                {canEdit && (
+                  <button onClick={() => removeLink(l.id)} aria-label={`Remove link to ${l.title}`} className="text-secondary hover:text-primary transition">
+                    <X size={12} />
+                  </button>
+                )}
               </span>
             ))}
           </div>

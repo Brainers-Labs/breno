@@ -32,6 +32,7 @@ func TestMCPTokens_Lifecycle(t *testing.T) {
 	})
 	mustExec(t, pool, `INSERT INTO organizations (id, name) VALUES ($1,'MCP Org')`, orgID)
 	mustExec(t, pool, `INSERT INTO users (id, email, name, status) VALUES ($1,$2,'U','active')`, userID, "mcp-"+uuid.NewString()[:8]+"@example.com")
+	mustExec(t, pool, `INSERT INTO organization_members (org_id, user_id, role) VALUES ($1,$2,'member')`, orgID, userID)
 
 	// Create: an unknown scope ("delete") is dropped; valid ones kept.
 	tok, err := svc.CreateToken(ctx, orgID, userID, "Claude", []string{"read", "delete", "export"}, 0)

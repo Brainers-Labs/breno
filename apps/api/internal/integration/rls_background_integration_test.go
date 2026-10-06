@@ -28,9 +28,18 @@ func appClient(t *testing.T) *postgres.Client {
 	if dsn == "" {
 		t.Skip("TEST_PG_DSN not set; skipping integration test")
 	}
+	// Migration 088 clears the role's published dev password, so give it a
+	// test-only one for the duration of the test (as the superuser in
+	// TEST_PG_DSN) and clear it again afterwards.
+	const testPassword = "brainers_app_integration_test"
+	admin := testPool(t)
+	if _, err := admin.Exec(context.Background(), `ALTER ROLE brainers_app PASSWORD '`+testPassword+`'`); err != nil {
+		t.Skipf("brainers_app unavailable: %v", err)
+	}
+	t.Cleanup(func() { _, _ = admin.Exec(context.Background(), `ALTER ROLE brainers_app PASSWORD NULL`) })
 	cfg := &config.Config{}
 	cfg.DB = dbConfigFromDSN(t, dsn)
-	cfg.DB.User, cfg.DB.Password = "brainers_app", "brainers_app_dev"
+	cfg.DB.User, cfg.DB.Password = "brainers_app", testPassword
 	cfg.DB.RLSEnforce = true
 	c, err := postgres.NewClient(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {

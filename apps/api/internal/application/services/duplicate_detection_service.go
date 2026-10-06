@@ -2,19 +2,21 @@ package services
 
 import (
 	"context"
-	"fmt"
+	"errors"
 
 	"company-brain/api/internal/domain/entities"
 	"company-brain/api/internal/domain/repositories"
+	appErrors "company-brain/api/internal/shared/errors"
 )
 
-// DuplicateDetectionService checks SHA-256 hashes against persisted document records
+// DuplicateDetectionService checks SHA-256 hashes against one org's persisted
+// document records. A nil lookup disables dedupe (every upload is new).
 type DuplicateDetectionService struct {
-	docRepo repositories.DocumentRepository
+	lookup repositories.DocumentHashLookup
 }
 
-func NewDuplicateDetectionService(docRepo repositories.DocumentRepository) *DuplicateDetectionService {
-	return &DuplicateDetectionService{docRepo: docRepo}
+func NewDuplicateDetectionService(lookup repositories.DocumentHashLookup) *DuplicateDetectionService {
+	return &DuplicateDetectionService{lookup: lookup}
 }
 
 type DuplicateResult struct {
@@ -22,22 +24,22 @@ type DuplicateResult struct {
 	Document    *entities.Document
 }
 
-// Detect checks whether a document with the given SHA-256 hash already exists.
-// If so, it returns the existing document. Otherwise, returns IsDuplicate: false.
-func (s *DuplicateDetectionService) Detect(ctx context.Context, hash string) (*DuplicateResult, error) {
-	doc, err := s.docRepo.GetByHash(ctx, hash)
-	if err != nil {
-		// GetByHash returns ErrNotFound when no duplicate exists — that is not an error here
+// Detect reports whether orgID already holds a live document with this hash.
+// Documents in other workspaces are never considered: the same bytes uploaded
+// to two workspaces are two documents.
+func (s *DuplicateDetectionService) Detect(ctx context.Context, orgID, hash string) (*DuplicateResult, error) {
+	if s.lookup == nil || orgID == "" {
 		return &DuplicateResult{IsDuplicate: false}, nil
+	}
+	doc, err := s.lookup.GetByHashForOrg(ctx, hash, orgID)
+	if err != nil {
+		if errors.Is(err, appErrors.ErrNotFound) {
+			return &DuplicateResult{IsDuplicate: false}, nil
+		}
+		return nil, err
 	}
 	if doc == nil {
 		return &DuplicateResult{IsDuplicate: false}, nil
 	}
-
-	_ = fmt.Sprintf("duplicate document detected: id=%s hash=%s", doc.ID, hash) // structured log in service layer
-
-	return &DuplicateResult{
-		IsDuplicate: true,
-		Document:    doc,
-	}, nil
+	return &DuplicateResult{IsDuplicate: true, Document: doc}, nil
 }

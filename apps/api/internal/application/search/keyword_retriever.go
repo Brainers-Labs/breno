@@ -1,8 +1,8 @@
 package search
 
 import (
-	"company-brain/api/internal/application/spaces"
 	"company-brain/api/internal/domain/search"
+	"company-brain/api/internal/governance/access"
 	"company-brain/api/internal/infrastructure/database/postgres"
 	"context"
 	"fmt"
@@ -28,11 +28,12 @@ func (r *KeywordRetriever) Retrieve(ctx context.Context, sq *search.StructuredQu
 		WHERE d.deleted_at IS NULL
 		  AND d.org_id = $1
 		  AND (e.extracted_text ILIKE $2 OR d.title ILIKE $2)
-		  AND ` + spaces.DocReadPredicate("d", 4) + `
+		  AND ` + access.DocReadPredicate("d", 4, 5) + `
 		LIMIT $3
 	`
 	searchTerm := "%" + sq.OriginalQuery + "%"
-	rows, err := r.client.Pool.Query(ctx, query, sq.OrgID, searchTerm, sq.Limit, spaces.UserOrNil(sq.UserID))
+	caller := callerOf(sq)
+	rows, err := r.client.Pool.Query(ctx, query, sq.OrgID, searchTerm, sq.Limit, caller.UserArg(), caller.RolesArg())
 	if err != nil {
 		return nil, fmt.Errorf("failed keyword retrieval: %w", err)
 	}

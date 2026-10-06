@@ -8,6 +8,10 @@ func setBaseProdEnv(t *testing.T) {
 	t.Setenv("APP_ENV", "production")
 	t.Setenv("GLM_API_KEY", "test-key")
 	t.Setenv("NEO4J_URI", "neo4j+s://graph:7687")
+	t.Setenv("DB_RLS_ENFORCE", "true")
+	t.Setenv("CREDENTIAL_ENCRYPTION_KEY", "test-credential-key")
+	t.Setenv("DB_USER", "brainers_app")
+	t.Setenv("DB_PASSWORD", "a-real-password")
 }
 
 func TestLoadConfig_ProdRejectsSSLDisable(t *testing.T) {

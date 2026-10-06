@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 
+	"company-brain/api/internal/governance/access"
 	"company-brain/api/internal/infrastructure/database/postgres"
 )
 
@@ -24,8 +25,9 @@ func NewGraphReasoner(pg *postgres.Client, log *slog.Logger) *GraphReasoner {
 }
 
 // canonicalEdges is the reusable CTE: mention-level edges lifted to canonical
-// identities, org-scoped and temporally current.
-const canonicalEdgesCTE = `
+// identities, org-scoped, temporally current, and drawn only from documents
+// the caller may read ($5 user, $6 roles — access.DocReadPredicate).
+var canonicalEdgesCTE = `
 	WITH edges AS (
 		SELECT DISTINCT
 			COALESCE(cf.merged_into, fa.canonical_id) AS from_c,
@@ -38,6 +40,8 @@ const canonicalEdgesCTE = `
 		LEFT JOIN canonical_entities ct ON ct.id = ta.canonical_id
 		JOIN documents d ON d.id = rel.doc_id
 		WHERE d.org_id = $1
+		  AND d.deleted_at IS NULL
+		  AND ` + access.DocReadPredicate("d", 5, 6) + `
 		  AND rel.valid_to IS NULL
 		  AND fa.canonical_id IS DISTINCT FROM ta.canonical_id
 	)`
@@ -45,7 +49,7 @@ const canonicalEdgesCTE = `
 // FindConnections returns rendered connection paths (≤2 hops) between two
 // canonical entities, e.g. "Brainers —[USES]→ PostgreSQL" or
 // "Brainers —[USES]→ Docker ←[DEPENDS_ON]— Kubernetes".
-func (g *GraphReasoner) FindConnections(ctx context.Context, orgID, canonicalA, canonicalB string, limit int) ([]string, error) {
+func (g *GraphReasoner) FindConnections(ctx context.Context, caller access.Caller, orgID, canonicalA, canonicalB string, limit int) ([]string, error) {
 	if limit <= 0 {
 		limit = 3
 	}
@@ -58,7 +62,7 @@ func (g *GraphReasoner) FindConnections(ctx context.Context, orgID, canonicalA, 
 		JOIN canonical_entities ca ON ca.id = $2
 		JOIN canonical_entities cb ON cb.id = $3
 		WHERE (e.from_c = $2 AND e.to_c = $3) OR (e.from_c = $3 AND e.to_c = $2)
-		LIMIT $4`, orgID, canonicalA, canonicalB, limit)
+		LIMIT $4`, orgID, canonicalA, canonicalB, limit, caller.UserArg(), caller.RolesArg())
 	if err != nil {
 		return nil, fmt.Errorf("graph reasoner: 1-hop: %w", err)
 	}
@@ -97,7 +101,7 @@ func (g *GraphReasoner) FindConnections(ctx context.Context, orgID, canonicalA, 
 	JOIN canonical_entities cm ON cm.id = na.node AND cm.merged_into IS NULL
 	JOIN canonical_entities ca ON ca.id = $2
 	JOIN canonical_entities cb ON cb.id = $3
-	LIMIT $4`, orgID, canonicalA, canonicalB, limit-len(paths))
+	LIMIT $4`, orgID, canonicalA, canonicalB, limit-len(paths), caller.UserArg(), caller.RolesArg())
 	if err != nil {
 		return paths, nil // 1-hop results still useful
 	}

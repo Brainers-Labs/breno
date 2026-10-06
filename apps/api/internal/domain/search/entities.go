@@ -72,6 +72,7 @@ type StructuredQuery struct {
 	SearchMode    string            `json:"search_mode"` // EVIDENCE_ONLY, DOCUMENT_SEARCH, ENTITY_SEARCH, RELATIONSHIP_SEARCH, HYBRID, AUTO
 	OrgID         string            `json:"org_id"`      // tenant scope — every retriever must filter by it
 	UserID        string            `json:"user_id"`     // requesting identity — retrievers bind it to the ADR-010 space predicate; empty = commons/open spaces only
+	RoleIDs       []string          `json:"-"`           // requesting identity's RBAC roles — bound to the sensitivity-label grants (access.DocReadPredicate)
 	Filters       map[string]string `json:"filters"`
 	Entities      []string          `json:"entities"`
 	TimeReference string            `json:"time_reference"`

@@ -21,6 +21,9 @@ type Config struct {
 	Build      BuildInfo
 	Zoom       ZoomConfig
 	WhatsApp   WhatsAppConfig
+	// SecurityWarnings are the production-safety rules a non-production
+	// deployment is currently breaking. Bootstrap logs each once at WARN.
+	SecurityWarnings []string
 }
 
 type TranscribeConfig struct {
@@ -235,6 +238,13 @@ func LoadConfig() (*Config, error) {
 		}
 	}
 
+	// Production safety (tenant isolation + secrets at rest): refuse to boot
+	// a production API that would silently run without them.
+	securityWarnings, err := checkProductionSafety(appEnv, dbRLSEnforce, os.Getenv("CREDENTIAL_ENCRYPTION_KEY"), dbUser, dbPassword)
+	if err != nil {
+		return nil, err
+	}
+
 	// 6. Log Configuration
 	logLevel := getEnv("LOG_LEVEL", "info")
 	logFormat := getEnv("LOG_FORMAT", "json") // defaults to "json" (text can be configured for dev)
@@ -309,6 +319,7 @@ func LoadConfig() (*Config, error) {
 			SSLMode:    dbSSLMode,
 			RLSEnforce: dbRLSEnforce,
 		},
+		SecurityWarnings: securityWarnings,
 		Redis: RedisConfig{
 			Host:     redisHost,
 			Port:     redisPort,

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"company-brain/api/internal/application/platform"
 	"company-brain/api/internal/governance/actionpolicy"
 	"company-brain/api/internal/infrastructure/database/postgres"
 	"company-brain/api/internal/security"
@@ -320,6 +321,11 @@ func (s *Service) ScheduleDeletion(ctx context.Context, a httpx.Actor, confirm s
 		WHERE id = $1 AND deletion_scheduled_for IS NULL`, a.OrgID, when, a.UserID); err != nil {
 		return nil, err
 	}
+	// Access stops now, including external MCP / extension tokens. They stay
+	// revoked if the owner restores the workspace — members mint new ones.
+	if _, err := s.pool.Exec(ctx, platform.RevokeOrgTokensSQL, a.OrgID); err != nil {
+		return nil, err
+	}
 	s.audit.Write(ctx, a.OrgID, a.UserID, "security.workspace_deletion_scheduled", "workspace", a.OrgID.String(), map[string]any{"erase_after": when})
 	return s.Settings(ctx, a)
 }
@@ -407,6 +413,7 @@ func (s *Service) PurgeDeleted(ctx context.Context) {
 			s.log.Warn("purge: hard delete failed, soft-deleting", "org", id, "error", err)
 			_, _ = s.pool.Exec(octx, `UPDATE organization_members SET deleted_at = NOW() WHERE org_id = $1 AND deleted_at IS NULL`, id)
 			_, _ = s.pool.Exec(octx, `UPDATE organizations SET deleted_at = COALESCE(deleted_at, NOW()) WHERE id = $1`, id)
+			_, _ = s.pool.Exec(octx, platform.RevokeOrgTokensSQL, id)
 			continue
 		}
 		s.log.Info("purge: workspace erased", "org", id)
