@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"strings"
 
+	"company-brain/api/internal/governance/access"
 	"company-brain/api/internal/infrastructure/database/postgres"
 	"github.com/google/uuid"
 )
@@ -47,14 +48,17 @@ func (t *KnowledgeSearch) Gather(ctx context.Context, orgID uuid.UUID, query str
 	if len(terms) == 0 {
 		return "", nil
 	}
+	// The task's caller when pinned on ctx; else anonymous (fail-closed).
+	caller := access.FromContext(ctx)
 	rows, err := t.pg.Pool.Query(ctx, `
 		SELECT DISTINCT r.source_text
 		FROM ai_relationships r
 		JOIN documents d ON d.id = r.doc_id
 		WHERE d.org_id = $1 AND d.deleted_at IS NULL
+		  AND `+access.DocReadPredicate("d", 4, 5)+` -- the one read rule (spaces, labels, private)
 		  AND r.source_text ILIKE ANY($2::text[])
 		ORDER BY 1
-		LIMIT $3`, orgID, terms, limit)
+		LIMIT $3`, orgID, terms, limit, caller.UserArg(), caller.RolesArg())
 	if err != nil {
 		return "", err
 	}
@@ -118,12 +122,13 @@ func NewListDocuments(pg *postgres.Client) *ListDocuments { return &ListDocument
 func (t *ListDocuments) Name() string { return "list_documents" }
 
 func (t *ListDocuments) Gather(ctx context.Context, orgID uuid.UUID, _ string, limit int) (string, error) {
+	caller := access.FromContext(ctx)
 	rows, err := t.pg.Pool.Query(ctx, `
-		SELECT title, status, created_at::date
-		FROM documents
-		WHERE org_id = $1 AND deleted_at IS NULL
-		ORDER BY created_at DESC
-		LIMIT $2`, orgID, limit)
+		SELECT d.title, d.status, d.created_at::date
+		FROM documents d
+		WHERE d.org_id = $1 AND d.deleted_at IS NULL AND `+access.DocReadPredicate("d", 3, 4)+`
+		ORDER BY d.created_at DESC
+		LIMIT $2`, orgID, limit, caller.UserArg(), caller.RolesArg())
 	if err != nil {
 		return "", err
 	}

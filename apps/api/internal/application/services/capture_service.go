@@ -23,6 +23,7 @@ import (
 	"github.com/google/uuid"
 
 	"company-brain/api/internal/ai/providers"
+	"company-brain/api/internal/application/docattr"
 	"company-brain/api/internal/domain/entities"
 	"company-brain/api/internal/domain/repositories"
 	"company-brain/api/internal/infrastructure/extractor"
@@ -85,6 +86,44 @@ type CaptureService struct {
 	// tests swap them to reach an httptest server on loopback.
 	newClient func(timeout time.Duration) *http.Client
 	checkURL  func(u *url.URL) error
+	// reader applies the shared read rule to URL dedupe (see DedupeReader).
+	reader DedupeReader
+}
+
+// SetReadAccess applies the shared read rule to URL dedupe (*access.Checker).
+func (s *CaptureService) SetReadAccess(r DedupeReader) { s.reader = r }
+
+// findCapture returns the org's existing capture of targetURL (or, for
+// captures made before normalisation, of rawURL as typed) that the caller
+// on ctx may be pointed at.
+func (s *CaptureService) findCapture(ctx context.Context, orgID, targetURL, rawURL string) (*entities.Document, error) {
+	urls := []string{targetURL}
+	if rawURL != targetURL {
+		urls = append(urls, rawURL)
+	}
+	for _, u := range urls {
+		var cands []*entities.Document
+		if c, ok := s.docRepo.(repositories.DocumentDedupeCandidates); ok {
+			list, err := c.DedupeCandidatesByURL(ctx, u, orgID)
+			if err != nil {
+				return nil, err
+			}
+			cands = list
+		} else {
+			doc, err := s.docRepo.GetBySourceURL(ctx, u, orgID)
+			if err != nil {
+				return nil, err
+			}
+			if doc != nil {
+				cands = []*entities.Document{doc}
+			}
+		}
+		doc, err := firstDedupeMatch(ctx, s.reader, orgID, cands)
+		if err != nil || doc != nil {
+			return doc, err
+		}
+	}
+	return nil, nil
 }
 
 // SetExtractors lets links that point at files (a PDF, a spreadsheet…) be
@@ -232,15 +271,12 @@ func (s *CaptureService) queueCapture(ctx context.Context, orgID string, rawURL 
 
 	// 2. URL deduplication check, indexed on (source_url) rather than scanning
 	// every document the org owns.
-	existing, err := s.docRepo.GetBySourceURL(ctx, targetURL, orgID)
+	// Only a capture the caller may read counts (DedupeReader): someone
+	// else's private capture, or one in a space / under a label the caller
+	// cannot open, is captured separately rather than revealed.
+	existing, err := s.findCapture(ctx, orgID, targetURL, strings.TrimSpace(rawURL))
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed checking for an existing capture: %w", err)
-	}
-	if existing == nil && strings.TrimSpace(rawURL) != targetURL {
-		// Captures made before normalisation were stored as typed.
-		if existing, err = s.docRepo.GetBySourceURL(ctx, strings.TrimSpace(rawURL), orgID); err != nil {
-			return nil, nil, fmt.Errorf("failed checking for an existing capture: %w", err)
-		}
 	}
 	if existing != nil {
 		s.log.Info("URL already captured for this organization, returning existing document", "url", targetURL, "doc_id", existing.ID)
@@ -288,7 +324,9 @@ func (s *CaptureService) queueCapture(ctx context.Context, orgID string, rawURL 
 	docID := uuid.NewString()
 	captureMeta := fmt.Sprintf(`{"depth":%q,"source_url":%q}`, depth, targetURL)
 
-	// Create queued document record
+	// Create queued document record, attributed to whoever captured it.
+	attr := docattr.From(ctx)
+	sourceType := attr.SourceTypeOr(docattr.SourceLink)
 	doc := &entities.Document{
 		ID:              docID,
 		OrgID:           orgID,
@@ -301,6 +339,9 @@ func (s *CaptureService) queueCapture(ctx context.Context, orgID string, rawURL 
 		SourceURL:       &targetURL,
 		CaptureMetadata: &captureMeta,
 		Tags:            tags,
+		CreatedBy:       attr.CreatedByPtr(),
+		Visibility:      attr.Visibility,
+		SourceType:      &sourceType,
 	}
 
 	if err := s.docRepo.Create(ctx, doc); err != nil {

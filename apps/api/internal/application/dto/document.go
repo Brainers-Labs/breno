@@ -59,7 +59,32 @@ type DocumentResponse struct {
 	// the server would refuse. Set on single-document reads only.
 	CanEdit   bool `json:"can_edit"`
 	CanDelete bool `json:"can_delete"`
+	// IsOwner: the caller created this item (single-document reads only).
+	IsOwner bool `json:"is_owner"`
+	DocumentMeta
 	ProcessingInfo
+}
+
+// OwnerRef is who added an item.
+type OwnerRef struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// DocumentMeta is an item's ownership, access settings and original file
+// metadata (embedded flat in document and card responses).
+type DocumentMeta struct {
+	// Owner is nil for legacy items and connector items with no known creator.
+	Owner *OwnerRef `json:"owner"`
+	// Visibility: "workspace" or "private" (readable by the owner only).
+	Visibility  string `json:"visibility"`
+	Sensitivity string `json:"sensitivity"`
+	// SourceType: upload|note|link|meeting|voice|photo|import|connector ("" for legacy items).
+	SourceType       string `json:"source_type,omitempty"`
+	OriginalFilename string `json:"original_filename,omitempty"`
+	MimeType         string `json:"mime_type,omitempty"`
+	SizeBytes        *int64 `json:"size_bytes,omitempty"`
+	SpaceID          string `json:"space_id,omitempty"`
 }
 
 // ProcessingInfo explains a document's processing outcome beyond its status

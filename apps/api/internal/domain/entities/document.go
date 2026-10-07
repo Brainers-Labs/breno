@@ -22,4 +22,18 @@ type Document struct {
 	// detail view. Never nil in practice (the column defaults to '{}').
 	Tags        []string `json:"tags"`
 	Sensitivity string   `json:"sensitivity,omitempty"`
+	// CreatedBy is the user who added the item (nil: legacy or a connector
+	// item whose connection has no known creator). Owners may always delete
+	// their own items (spaces.WriteRule).
+	CreatedBy *string `json:"created_by,omitempty"`
+	// Visibility is "workspace" (default) or "private" — a private item is
+	// readable by CreatedBy only (spaces.DocReadPredicate).
+	Visibility string `json:"visibility,omitempty"`
+	// Original file metadata, recorded at creation.
+	OriginalFilename *string `json:"original_filename,omitempty"`
+	MimeType         *string `json:"mime_type,omitempty"`
+	SizeBytes        *int64  `json:"size_bytes,omitempty"`
+	// SourceType: upload|note|link|meeting|voice|photo|import|connector.
+	SourceType *string `json:"source_type,omitempty"`
+	SpaceID    *string `json:"space_id,omitempty"`
 }

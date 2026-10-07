@@ -13,12 +13,15 @@ import (
 
 	"company-brain/api/internal/ai/prompts"
 	aiProviders "company-brain/api/internal/ai/providers"
+	"company-brain/api/internal/application/docattr"
 	"company-brain/api/internal/application/dto"
+	"company-brain/api/internal/application/lifecycle"
 	"company-brain/api/internal/application/services"
 	"company-brain/api/internal/application/sources"
 	"company-brain/api/internal/application/spaces"
 	"company-brain/api/internal/domain/entities"
 	"company-brain/api/internal/domain/repositories"
+	"company-brain/api/internal/governance/access"
 	"company-brain/api/internal/governance/labels"
 	memoryApp "company-brain/api/internal/intelligence/memory/application"
 	commitmentPkg "company-brain/api/internal/intelligence/memory/commitment"
@@ -65,7 +68,18 @@ type DocumentHandler struct {
 	meterSvc      *metering.Service
 	log           *slog.Logger
 	publicBaseURL string
+	lifecycle     *lifecycle.Service // optional — trash/restore, rename/sensitivity/visibility, versions, owners
+	readAccess    *access.Checker    // optional — label clearance for sensitivity changes, trash listing
 }
+
+// SetLifecycle enables trash/restore, metadata changes, note versions and
+// owner names on document responses. Without it DELETE soft-deletes
+// directly and the lifecycle routes answer 503.
+func (h *DocumentHandler) SetLifecycle(l *lifecycle.Service) { h.lifecycle = l }
+
+// SetReadAccess supplies the shared read rule (label clearance for setting a
+// sensitivity, readable trash).
+func (h *DocumentHandler) SetReadAccess(c *access.Checker) { h.readAccess = c }
 
 // SetMemoryEngine supplies the personal intelligence memory engine for auto-recording captures.
 func (h *DocumentHandler) SetMemoryEngine(eng *memoryApp.MemoryEngine) { h.memEngine = eng }
@@ -159,6 +173,11 @@ func (h *DocumentHandler) Upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	ctx, ok = withCreateAttribution(w, r, ctx, r.FormValue("visibility"), r.FormValue("source_type"))
+	if !ok {
+		return
+	}
+
 	uploadSource := sources.NewUploadSource(
 		orgID,
 		header.Filename,
@@ -237,6 +256,38 @@ func (h *DocumentHandler) Upload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	response.JSON(w, http.StatusCreated, result, nil)
+}
+
+// uploadSourceTypes are the source types a client may claim for an upload:
+// the web/mobile capture page saves notes, voice transcripts and photo
+// descriptions through the upload path.
+var uploadSourceTypes = map[string]bool{
+	docattr.SourceUpload: true, docattr.SourceNote: true, docattr.SourceVoice: true, docattr.SourcePhoto: true,
+}
+
+// withCreateAttribution validates the optional create-time visibility and
+// source_type a client sent and pins them (plus the request user as
+// creator, by default) on ctx for the ingestion services. Writes a 400 and
+// returns ok=false for invalid values.
+func withCreateAttribution(w http.ResponseWriter, r *http.Request, ctx context.Context, visibility, sourceType string) (context.Context, bool) {
+	vis, ok := docattr.NormalizeVisibility(visibility)
+	if !ok {
+		response.Error(w, http.StatusBadRequest, "INVALID_VISIBILITY", "visibility must be 'workspace' or 'private'", nil)
+		return ctx, false
+	}
+	if vis == docattr.VisibilityPrivate && userIDFromRequest(r) == "" {
+		response.Error(w, http.StatusBadRequest, "INVALID_VISIBILITY", "a private item needs a signed-in owner", nil)
+		return ctx, false
+	}
+	ctx = docattr.WithVisibility(ctx, vis)
+	if st := strings.TrimSpace(sourceType); st != "" {
+		if !uploadSourceTypes[st] {
+			response.Error(w, http.StatusBadRequest, "INVALID_SOURCE_TYPE", "source_type must be one of upload, note, voice, photo", nil)
+			return ctx, false
+		}
+		ctx = docattr.WithSourceType(ctx, st)
+	}
+	return ctx, true
 }
 
 // roleIDsFromRequest extracts role UUIDs from the authenticated identity.
@@ -320,9 +371,18 @@ func (h *DocumentHandler) GetDocument(w http.ResponseWriter, r *http.Request) {
 		}
 		access = a
 	} else {
-		access.Writable, access.Deletable = spaces.WriteRule(role, manager, false, "")
+		access = fallbackDocAccess(r, doc, role, manager)
+		if !access.Readable {
+			response.Error(w, http.StatusNotFound, "NOT_FOUND", "document not found", nil)
+			return
+		}
 	}
 
+	response.JSON(w, http.StatusOK, h.documentResponse(ctx, orgID, doc, access), nil)
+}
+
+// documentResponse renders one document with what the caller may do to it.
+func (h *DocumentHandler) documentResponse(ctx context.Context, orgID string, doc *entities.Document, access spaces.DocAccess) dto.DocumentResponse {
 	resp := dto.DocumentResponse{
 		ID:              doc.ID,
 		OrgID:           doc.OrgID,
@@ -335,6 +395,11 @@ func (h *DocumentHandler) GetDocument(w http.ResponseWriter, r *http.Request) {
 		ContentEditable: contentEditable(doc),
 		CanEdit:         access.Writable,
 		CanDelete:       access.Deletable,
+		IsOwner:         access.IsCreator,
+		DocumentMeta:    h.documentMeta(ctx, []*entities.Document{doc})[doc.ID],
+	}
+	if resp.Tags == nil {
+		resp.Tags = []string{}
 	}
 	resp.ProcessingInfo = processingInfo(doc, nil)
 	if h.jobRepo != nil {
@@ -348,7 +413,61 @@ func (h *DocumentHandler) GetDocument(w http.ResponseWriter, r *http.Request) {
 	if doc.ThumbnailURL != nil {
 		resp.ThumbnailURL = *doc.ThumbnailURL
 	}
-	response.JSON(w, http.StatusOK, resp, nil)
+	return resp
+}
+
+// documentMeta is each document's ownership, visibility, sensitivity, space
+// and original file metadata, with owner names resolved in one query.
+func (h *DocumentHandler) documentMeta(ctx context.Context, docs []*entities.Document) map[string]dto.DocumentMeta {
+	out := make(map[string]dto.DocumentMeta, len(docs))
+	var owners map[string]lifecycle.Owner
+	if h.lifecycle != nil {
+		ids := make([]string, 0, len(docs))
+		for _, d := range docs {
+			if d.CreatedBy != nil {
+				ids = append(ids, *d.CreatedBy)
+			}
+		}
+		if len(ids) > 0 {
+			var err error
+			if owners, err = h.lifecycle.Owners(ctx, ids); err != nil {
+				h.log.Warn("could not resolve document owners", "error", err)
+			}
+		}
+	}
+	for _, d := range docs {
+		m := dto.DocumentMeta{
+			Visibility:       d.Visibility,
+			Sensitivity:      d.Sensitivity,
+			SourceType:       deref(d.SourceType),
+			OriginalFilename: deref(d.OriginalFilename),
+			MimeType:         deref(d.MimeType),
+			SizeBytes:        d.SizeBytes,
+			SpaceID:          deref(d.SpaceID),
+		}
+		if m.Visibility == "" {
+			m.Visibility = docattr.VisibilityWorkspace
+		}
+		if m.Sensitivity == "" {
+			m.Sensitivity = "internal"
+		}
+		if d.CreatedBy != nil {
+			o := &dto.OwnerRef{ID: *d.CreatedBy}
+			if named, ok := owners[*d.CreatedBy]; ok {
+				o.Name = named.Name
+			}
+			m.Owner = o
+		}
+		out[d.ID] = m
+	}
+	return out
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
 
 // GetText handles GET /api/v1/documents/{id}/text — the Reader tab's full
@@ -494,12 +613,43 @@ func (h *DocumentHandler) UpdateContent(w http.ResponseWriter, r *http.Request) 
 	if len(req.ContentJSON) > 0 {
 		contentJSON = string(req.ContentJSON)
 	}
-	if err := h.evidenceRepo.UpdateContent(ctx, id, req.PlainText, contentJSON); err != nil {
+	version, err := h.saveContent(ctx, orgID, id, userIDFromRequest(r), req.PlainText, contentJSON)
+	if err != nil {
 		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to save content", nil)
 		return
 	}
+	out := map[string]interface{}{"id": id, "updated_at": time.Now()}
+	if version > 0 {
+		out["previous_version"] = version
+	}
+	response.JSON(w, http.StatusOK, out, nil)
+}
 
-	if strings.TrimSpace(req.PlainText) != "" && h.jobRepo != nil {
+// saveContent replaces a note's text (the newest evidence row — the one the
+// processing pipeline indexes), keeping the text it replaces as a version
+// when it changed, and re-queues full re-indexing (chunks are rebuilt and
+// stale ones pruned). Returns the saved version number (0: none saved).
+func (h *DocumentHandler) saveContent(ctx context.Context, orgID, id, editorID, plainText, contentJSON string) (int, error) {
+	version := 0
+	if h.lifecycle != nil {
+		prevText, prevJSON, err := h.evidenceRepo.GetContentByDocument(ctx, id)
+		if err != nil && !errors.Is(err, appErrors.ErrNotFound) {
+			return 0, err
+		}
+		if err == nil && prevText != plainText {
+			pj := ""
+			if prevJSON != nil {
+				pj = *prevJSON
+			}
+			if version, err = h.lifecycle.SaveVersion(ctx, orgID, id, editorID, prevText, pj); err != nil {
+				return 0, err
+			}
+		}
+	}
+	if err := h.evidenceRepo.UpdateContent(ctx, id, plainText, contentJSON); err != nil {
+		return 0, err
+	}
+	if strings.TrimSpace(plainText) != "" && h.jobRepo != nil {
 		now := time.Now()
 		job := &entities.ProcessingJob{
 			ID:        uuid.New().String(),
@@ -513,8 +663,7 @@ func (h *DocumentHandler) UpdateContent(w http.ResponseWriter, r *http.Request) 
 			h.log.Warn("failed to queue reprocessing after content edit", "doc_id", id, "error", err)
 		}
 	}
-
-	response.JSON(w, http.StatusOK, map[string]interface{}{"id": id, "updated_at": time.Now()}, nil)
+	return version, nil
 }
 
 // maxWriteAssistInstruction bounds the one-line instruction "Write with
@@ -647,6 +796,14 @@ func (h *DocumentHandler) readableDocs(ctx context.Context, r *http.Request, org
 			}
 		}
 		docs = visible
+	} else {
+		visible := docs[:0]
+		for _, d := range docs {
+			if d.Visibility != "private" || isDocCreator(r, d) {
+				visible = append(visible, d)
+			}
+		}
+		docs = visible
 	}
 	return h.filterBySensitivity(r, docs), nil
 }
@@ -695,6 +852,7 @@ type CardResponse struct {
 	WordCount       int       `json:"word_count,omitempty"`
 	ConnectionCount int       `json:"connection_count,omitempty"`
 	Tags            []string  `json:"tags"`
+	dto.DocumentMeta
 	dto.ProcessingInfo
 }
 
@@ -768,6 +926,7 @@ func (h *DocumentHandler) ListCards(w http.ResponseWriter, r *http.Request) {
 	}
 
 	jobs := h.latestJobs(ctx, docs)
+	meta := h.documentMeta(ctx, docs)
 
 	cards := make([]CardResponse, 0, len(docs))
 	for _, d := range docs {
@@ -785,6 +944,7 @@ func (h *DocumentHandler) ListCards(w http.ResponseWriter, r *http.Request) {
 			WordCount:       wordCounts[d.ID],
 			ConnectionCount: connectionCounts[d.ID],
 			Tags:            tags,
+			DocumentMeta:    meta[d.ID],
 			ProcessingInfo:  processingInfo(d, jobs[d.ID]),
 		}
 		if d.SourceURL != nil {
@@ -821,18 +981,31 @@ func (h *DocumentHandler) ListDocuments(w http.ResponseWriter, r *http.Request) 
 	}
 
 	jobs := h.latestJobs(ctx, docs)
+	meta := h.documentMeta(ctx, docs)
 	results := make([]dto.DocumentResponse, 0, len(docs))
 	for _, doc := range docs {
-		results = append(results, dto.DocumentResponse{
-			ID:             doc.ID,
-			OrgID:          doc.OrgID,
-			Title:          doc.Title,
-			Status:         doc.Status,
-			ContentHash:    doc.ContentHash,
-			CreatedAt:      doc.CreatedAt,
-			UpdatedAt:      doc.UpdatedAt,
-			ProcessingInfo: processingInfo(doc, jobs[doc.ID]),
-		})
+		tags := doc.Tags
+		if tags == nil {
+			tags = []string{}
+		}
+		item := dto.DocumentResponse{
+			ID:              doc.ID,
+			OrgID:           doc.OrgID,
+			Title:           doc.Title,
+			Status:          doc.Status,
+			ContentHash:     doc.ContentHash,
+			CreatedAt:       doc.CreatedAt,
+			UpdatedAt:       doc.UpdatedAt,
+			Tags:            tags,
+			ContentEditable: contentEditable(doc),
+			IsOwner:         isDocCreator(r, doc),
+			DocumentMeta:    meta[doc.ID],
+			ProcessingInfo:  processingInfo(doc, jobs[doc.ID]),
+		}
+		if doc.SourceURL != nil {
+			item.SourceURL = *doc.SourceURL
+		}
+		results = append(results, item)
 	}
 	response.JSON(w, http.StatusOK, results, page.NewMeta(len(results)))
 }
@@ -854,12 +1027,18 @@ func (h *DocumentHandler) DeleteDocument(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	if err := h.docRepo.Delete(ctx, id); err != nil {
+	// Moves the item to the trash (restorable for 30 days, then purged).
+	if h.lifecycle != nil {
+		if err := h.lifecycle.Trash(ctx, orgID, id, userIDFromRequest(r)); err != nil {
+			response.Error(w, http.StatusNotFound, "NOT_FOUND", "document not found or already deleted", nil)
+			return
+		}
+	} else if err := h.docRepo.Delete(ctx, id); err != nil {
 		response.Error(w, http.StatusNotFound, "NOT_FOUND", "document not found or already deleted", nil)
 		return
 	}
 
-	response.JSON(w, http.StatusOK, dto.DeleteResponse{Message: "Document deleted successfully"}, nil)
+	response.JSON(w, http.StatusOK, dto.DeleteResponse{Message: "Moved to trash — restorable for 30 days"}, nil)
 }
 
 // CreateShare handles POST /api/v1/documents/{id}/share — mints (or returns

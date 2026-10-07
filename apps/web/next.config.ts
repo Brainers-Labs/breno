@@ -7,6 +7,10 @@ const MOVED: { source: string; destination: string }[] = [
   { source: "/search", destination: "/chat" },
   { source: "/library", destination: "/knowledge" },
   { source: "/documents", destination: "/knowledge" },
+  // Item pages moved to /knowledge/:id. One segment only, and never
+  // "shared": the public share page /library/shared/[token] stays put.
+  { source: "/library/:id((?!shared$)[^/]+)", destination: "/knowledge/:id" },
+  { source: "/documents/:id", destination: "/knowledge/:id" },
   { source: "/capture", destination: "/knowledge" },
   { source: "/timeline", destination: "/memory?tab=timeline" },
   { source: "/graph", destination: "/memory?tab=graph" },

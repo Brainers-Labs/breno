@@ -50,7 +50,7 @@ function renderBanner(apiBase, matches) {
 
   for (const m of matches) {
     const link = document.createElement('a');
-    link.href = `${apiBase}/library/${m.document_id}`;
+    link.href = `${apiBase}/knowledge/${m.document_id}`;
     link.textContent = m.title;
     link.target = '_blank';
     link.rel = 'noopener noreferrer';

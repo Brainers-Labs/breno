@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"time"
 
+	"company-brain/api/internal/application/docattr"
 	"company-brain/api/internal/application/dto"
 	"company-brain/api/internal/application/sources"
 	"company-brain/api/internal/application/validators"
@@ -57,6 +58,9 @@ type DocumentIngestionService struct {
 	billing       Billing
 	log           *slog.Logger
 }
+
+// SetReadAccess applies the shared read rule to hash dedupe (*access.Checker).
+func (s *DocumentIngestionService) SetReadAccess(r DedupeReader) { s.dupSvc.reader = r }
 
 // SetMeter enables usage metering on the ingestion path.
 func (s *DocumentIngestionService) SetMeter(m Meter) { s.meter = m }
@@ -143,6 +147,10 @@ func (s *DocumentIngestionService) Ingest(ctx context.Context, source sources.Do
 	if err != nil {
 		return nil, fmt.Errorf("duplicate detection failed: %w", err)
 	}
+	// Detect only matches items the caller may read (private items of
+	// others, restricted spaces, labels they lack never match), so an
+	// unreadable copy is stored separately rather than leaked.
+	attr := docattr.From(ctx)
 	if dupResult.IsDuplicate && dupResult.Document.Status == "failed" {
 		// Re-uploading a document whose processing failed is a retry, not a
 		// duplicate: re-queue the existing document rather than pointing the
@@ -205,18 +213,27 @@ func (s *DocumentIngestionService) Ingest(ctx context.Context, source sources.Do
 	// 10. Build metadata
 	meta := s.metaSvc.Build(req, storagePath, hash, extracted)
 
-	// 11. Persist document record
+	// 11. Persist document record — with who added it, how, and the
+	// original file's name, type and size.
 	docID := uuid.New().String()
 	now := time.Now()
+	sourceType := attr.SourceTypeOr(sourceTypeFor(req.Source))
+	size := int64(len(fileBytes))
 	doc := &entities.Document{
-		ID:          docID,
-		OrgID:       req.OrgID,
-		Title:       meta.Title,
-		ContentHash: hash,
-		StoragePath: storagePath,
-		Status:      "text_extracted",
-		CreatedAt:   now,
-		UpdatedAt:   now,
+		ID:               docID,
+		OrgID:            req.OrgID,
+		Title:            meta.Title,
+		ContentHash:      hash,
+		StoragePath:      storagePath,
+		Status:           "text_extracted",
+		CreatedAt:        now,
+		UpdatedAt:        now,
+		CreatedBy:        attr.CreatedByPtr(),
+		Visibility:       attr.Visibility,
+		OriginalFilename: nonEmpty(req.Filename),
+		MimeType:         nonEmpty(req.ContentType),
+		SizeBytes:        &size,
+		SourceType:       &sourceType,
 	}
 	if err := s.docRepo.Create(ctx, doc); err != nil {
 		return nil, fmt.Errorf("failed to persist document record: %w", err)
@@ -289,6 +306,39 @@ func (s *DocumentIngestionService) Ingest(ctx context.Context, source sources.Do
 		},
 		CreatedAt: now,
 	}, nil
+}
+
+// DedupeVisible reports whether an existing document may be handed back as
+// "already in your knowledge" to creator: anything but someone else's
+// private item.
+func DedupeVisible(doc *entities.Document, creator string) bool {
+	if doc == nil || doc.Visibility != docattr.VisibilityPrivate {
+		return true
+	}
+	return doc.CreatedBy != nil && creator != "" && *doc.CreatedBy == creator
+}
+
+// sourceTypeFor maps an acquisition source to a documents.source_type when
+// the entry point did not set one (docattr.WithSourceType).
+func sourceTypeFor(source string) string {
+	switch source {
+	case "upload", "":
+		return docattr.SourceUpload
+	case "meeting":
+		return docattr.SourceMeeting
+	case "whatsapp", "digest":
+		return docattr.SourceNote
+	case "import", "breno", "markdown", "obsidian":
+		return docattr.SourceImport
+	}
+	return docattr.SourceConnector
+}
+
+func nonEmpty(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }
 
 // hashLookupFor returns the repository's org-scoped hash lookup, or nil (no

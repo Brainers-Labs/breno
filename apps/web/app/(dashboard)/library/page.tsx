@@ -403,7 +403,7 @@ function CardsPageInner() {
                   return (
                     <Link
                       key={card.id}
-                      href={`/library/${card.id}`}
+                      href={`/knowledge/${card.id}`}
                       className="group flex items-center gap-4 rounded-xl border border-hairline bg-surface px-4 py-3 hover:border-hairline-strong dark:hover:border-hairline-strong transition"
                     >
                       <input
@@ -452,7 +452,7 @@ function CardsPageInner() {
                 return (
                   <Link
                     key={card.id}
-                    href={`/library/${card.id}`}
+                    href={`/knowledge/${card.id}`}
                     className="group relative flex flex-col rounded-xl border border-hairline bg-surface overflow-hidden hover:border-hairline-strong dark:hover:border-hairline-strong transition"
                   >
                     <input

@@ -42,13 +42,14 @@ func (r *PostgresConnectorRepository) CreateConnector(ctx context.Context, c *do
 
 func (r *PostgresConnectorRepository) GetConnector(ctx context.Context, orgID, connectorID string) (*domain.Connector, error) {
 	row := r.db.QueryRow(ctx, `
-		SELECT id, org_id, name, provider_name, state, sync_policy, enabled, created_at, updated_at, deleted_at
+		SELECT id, org_id, name, provider_name, state, sync_policy, enabled, created_at, updated_at, deleted_at,
+		       COALESCE(connected_by, created_by)::text
 		FROM connectors WHERE id=$1 AND org_id=$2 AND auth_backend = 'native' AND deleted_at IS NULL`, connectorID, orgID)
 
 	c := &domain.Connector{}
 	var state, policy string
 	err := row.Scan(&c.ID, &c.OrgID, &c.Name, &c.ProviderName, &state, &policy, &c.Enabled,
-		&c.CreatedAt, &c.UpdatedAt, &c.DeletedAt)
+		&c.CreatedAt, &c.UpdatedAt, &c.DeletedAt, &c.CreatedBy)
 	if err != nil {
 		return nil, fmt.Errorf("connector not found: %w", err)
 	}

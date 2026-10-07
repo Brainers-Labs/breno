@@ -478,7 +478,7 @@ function TurnView({
                     {ev.text && <p className="mt-1 line-clamp-3 text-[13px] text-secondary">&ldquo;{ev.text}&rdquo;</p>}
                     {ev.document_id && (
                       <Link
-                        href={`/documents/${encodeURIComponent(ev.document_id)}`}
+                        href={`/knowledge/${encodeURIComponent(ev.document_id)}`}
                         className="mt-1 inline-block text-[11px] font-semibold text-action-primary hover:underline"
                       >
                         Open source

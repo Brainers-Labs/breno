@@ -45,15 +45,27 @@ func (k KnowledgeRoutes) Mount(r chi.Router) {
 		r.Post("/capture", k.Capture.Capture)
 		r.Post("/capture/bulk", k.Capture.CaptureBulk)
 		r.Get("/", d.ListDocuments)
-		// Registered before /{id} so "cards" is not read as a document id.
+		// Registered before /{id} so "cards"/"trash" are not read as ids.
 		r.Get("/cards", d.ListCards)
+		// Trash (M2): readable trashed items, restorable for 30 days.
+		r.Get("/trash", d.ListTrash)
+		r.Get("/clearance", d.Clearance)
 		// Bulk AI actions (PE audit item 10): each id is write-checked.
 		r.Post("/bulk-action", k.Processing.BulkAction)
 		r.With(read).Get("/{id}", d.GetDocument)
+		// Rename / sensitivity / visibility. Sensitivity and visibility
+		// also need the item's owner or a manager (PatchDocument).
+		r.With(write).Patch("/{id}", d.PatchDocument)
+		// Restore from the trash: its own guard (the document is deleted),
+		// the delete rule (RestoreDocument).
+		r.Post("/{id}/restore", d.RestoreDocument)
 		r.With(read).Get("/{id}/text", d.GetText)
 		// Block editor (Phase 2): load/save for note-like documents only.
 		r.With(read).Get("/{id}/content", d.GetContent)
 		r.With(write).Patch("/{id}/content", d.UpdateContent)
+		// Note versions: the text before each edit; restoring re-indexes.
+		r.With(read).Get("/{id}/versions", d.ListVersions)
+		r.With(write).Post("/{id}/versions/{version}/restore", d.RestoreVersion)
 		// "Write with Breno": AI-drafted content for the note editor.
 		r.With(write).Post("/{id}/write-assist", d.WriteAssist)
 		r.With(write).Patch("/{id}/tags", d.UpdateTags)
@@ -70,6 +82,7 @@ func (k KnowledgeRoutes) Mount(r chi.Router) {
 		r.With(read).Get("/{id}/links", d.ListLinks)
 		r.With(write).Post("/{id}/links", d.CreateLink)
 		r.With(write).Delete("/{id}/links/{target_id}", d.DeleteLink)
+		// Delete moves the item to the trash.
 		r.With(del).Delete("/{id}", d.DeleteDocument)
 		// ADR-010: space assignment + per-object sharing. Assigning also
 		// needs contributor+ in the target space (spaces.AssignDocument).

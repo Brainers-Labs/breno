@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"company-brain/api/internal/application/spaces"
+	"company-brain/api/internal/domain/entities"
 	"company-brain/api/internal/shared/response"
 	"company-brain/api/internal/shared/types"
 	"github.com/go-chi/chi/v5"
@@ -63,7 +64,7 @@ func (h *DocumentHandler) RequireDocAccess(param string, level DocAccessLevel) f
 					return
 				}
 			} else {
-				access.Writable, access.Deletable = spaces.WriteRule(role, manager, false, "")
+				access = fallbackDocAccess(r, doc, role, manager)
 			}
 			if !access.Found || !access.Readable {
 				response.Error(w, http.StatusNotFound, "NOT_FOUND", "document not found", nil)
@@ -85,6 +86,27 @@ func (h *DocumentHandler) RequireDocAccess(param string, level DocAccessLevel) f
 	}
 }
 
+// fallbackDocAccess is DocAccess without the spaces service (tests and
+// minimal deployments): every document is in the commons, and the private
+// rule still holds.
+func fallbackDocAccess(r *http.Request, doc *entities.Document, role string, manager bool) spaces.DocAccess {
+	a := spaces.DocAccess{Found: true, IsCreator: isDocCreator(r, doc)}
+	a.Readable = doc.Visibility != "private" || a.IsCreator
+	if a.Readable {
+		a.Writable, a.Deletable = spaces.WriteRule(role, manager, false, "", a.IsCreator)
+	}
+	return a
+}
+
+// isDocCreator reports whether the caller created doc.
+func isDocCreator(r *http.Request, doc *entities.Document) bool {
+	if doc == nil || doc.CreatedBy == nil {
+		return false
+	}
+	u := userIDFromRequest(r)
+	return u != "" && u != uuid.Nil.String() && strings.EqualFold(*doc.CreatedBy, u)
+}
+
 func docWriteDenial(a spaces.DocAccess) string {
 	if a.InSpace {
 		return "Only this space's owners and contributors, or workspace admins, can change this item"
@@ -94,7 +116,7 @@ func docWriteDenial(a spaces.DocAccess) string {
 
 func docDeleteDenial(a spaces.DocAccess) string {
 	if a.InSpace {
-		return "Only this space's owners and contributors, or workspace admins, can delete this item"
+		return "Only this space's owners and contributors, the item's owner, or workspace admins, can delete this item"
 	}
-	return "Only workspace owners and admins can delete items outside a space"
+	return "Only the item's owner or workspace owners and admins can delete items outside a space"
 }

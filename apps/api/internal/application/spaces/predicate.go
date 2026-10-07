@@ -17,7 +17,20 @@ const NilUserID = "00000000-0000-0000-0000-000000000000"
 //
 // Every read seam MUST compose this predicate rather than re-deriving the
 // rule; grep for DocReadPredicate to enumerate where space law is enforced.
+//
+// Private items (documents.visibility = 'private', migration 090) are
+// readable by their creator only — no space role, share or workspace role
+// (not even a manager) opens them to anyone else.
 func DocReadPredicate(alias string, userArg int) string {
+	return PrivatePredicate(alias, userArg) + " AND " + spacePredicate(alias, userArg)
+}
+
+// PrivatePredicate is the owner-only half of the read rule.
+func PrivatePredicate(alias string, userArg int) string {
+	return fmt.Sprintf(`(%[1]s.visibility IS DISTINCT FROM 'private' OR %[1]s.created_by = $%[2]d::uuid)`, alias, userArg)
+}
+
+func spacePredicate(alias string, userArg int) string {
 	return fmt.Sprintf(`(%[1]s.space_id IS NULL
 		OR EXISTS (SELECT 1 FROM knowledge_spaces ks
 		           WHERE ks.id = %[1]s.space_id AND ks.visibility = 'open' AND ks.deleted_at IS NULL)

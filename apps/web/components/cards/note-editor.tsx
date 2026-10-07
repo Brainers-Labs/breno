@@ -82,7 +82,7 @@ const AUTOSAVE_DELAY_MS = 1500;
 // any previously-saved block JSON, falling back to parsing the plain-text
 // extraction into blocks the very first time a legacy note is opened, then
 // autosaves both forms on every change.
-export function NoteEditor({ docId }: { docId: string }) {
+export function NoteEditor({ docId, onSaved }: { docId: string; onSaved?: () => void }) {
   const [state, setState] = useState<'loading' | 'error' | 'ready'>('loading');
   const [initialBlocks, setInitialBlocks] = useState<PartialBlock[] | undefined>(undefined);
   const [initialPlainText, setInitialPlainText] = useState('');
@@ -127,7 +127,7 @@ export function NoteEditor({ docId }: { docId: string }) {
     );
   }
 
-  return <NoteEditorReady docId={docId} initialBlocks={initialBlocks} initialPlainText={initialPlainText} />;
+  return <NoteEditorReady docId={docId} initialBlocks={initialBlocks} initialPlainText={initialPlainText} onSaved={onSaved} />;
 }
 
 // Split out so useCreateBlockNote only ever runs once the initial content
@@ -137,10 +137,13 @@ function NoteEditorReady({
   docId,
   initialBlocks,
   initialPlainText,
+  onSaved,
 }: {
   docId: string;
   initialBlocks?: PartialBlock[];
   initialPlainText: string;
+  // Called after a successful save (the item page refreshes its version list).
+  onSaved?: () => void;
 }) {
   const { theme } = useTheme();
   const editor = useCreateBlockNote({ initialContent: initialBlocks });
@@ -170,7 +173,7 @@ function NoteEditorReady({
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ plain_text: plainText, content_json: editor.document }),
     })
-      .then((r) => { if (!r.ok) throw new Error(); setStatus('saved'); })
+      .then((r) => { if (!r.ok) throw new Error(); setStatus('saved'); onSaved?.(); })
       // A failed autosave used to silently revert to 'idle' — visually
       // identical to "nothing typed yet," so a real save failure went
       // completely unnoticed. Surface it and let the user force a retry.

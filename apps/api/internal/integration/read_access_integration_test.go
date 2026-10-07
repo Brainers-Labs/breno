@@ -41,6 +41,9 @@ const (
 	markNormal = "NORMAL-MARK"
 	markConf   = "CONF-MARK"
 	markSpace  = "SPACE-MARK"
+	// markPriv is in a private item owned by `granted` (migration 090):
+	// only `granted` may ever see it — not `plain`, not `admin`.
+	markPriv = "PRIV-MARK"
 )
 
 type readAccessFixture struct {
@@ -50,6 +53,7 @@ type readAccessFixture struct {
 	plain, granted, admin    uuid.UUID // plain: no grant, not in space; granted: user grant + space; admin: role grant + space
 	docNormal, docConf, docS uuid.UUID
 	evNormal, evConf, evS    uuid.UUID
+	docPriv, evPriv          uuid.UUID // private item owned by `granted`
 }
 
 func seedReadAccess(t *testing.T) *readAccessFixture {
@@ -58,7 +62,8 @@ func seedReadAccess(t *testing.T) *readAccessFixture {
 	f := &readAccessFixture{pool: pool, client: &postgres.Client{Pool: pool}, org: uuid.New(),
 		plain: uuid.New(), granted: uuid.New(), admin: uuid.New(),
 		docNormal: uuid.New(), docConf: uuid.New(), docS: uuid.New(),
-		evNormal: uuid.New(), evConf: uuid.New(), evS: uuid.New()}
+		evNormal: uuid.New(), evConf: uuid.New(), evS: uuid.New(),
+		docPriv: uuid.New(), evPriv: uuid.New()}
 	ctx := context.Background()
 	t.Cleanup(func() {
 		_, _ = pool.Exec(ctx, `DELETE FROM organizations WHERE id = $1`, f.org)
@@ -84,12 +89,13 @@ func seedReadAccess(t *testing.T) *readAccessFixture {
 	mustExec(t, pool, `INSERT INTO documents (id, org_id, title, content_hash, storage_path, status, sensitivity) VALUES ($1,$2,'Normal Title','h1','','completed','internal')`, f.docNormal, f.org)
 	mustExec(t, pool, `INSERT INTO documents (id, org_id, title, content_hash, storage_path, status, sensitivity) VALUES ($1,$2,'Confidential Title','h2','','completed','confidential')`, f.docConf, f.org)
 	mustExec(t, pool, `INSERT INTO documents (id, org_id, title, content_hash, storage_path, status, sensitivity, space_id) VALUES ($1,$2,'Space Title','h3','','completed','internal',$3)`, f.docS, f.org, spaceID)
+	mustExec(t, pool, `INSERT INTO documents (id, org_id, title, content_hash, storage_path, status, sensitivity, created_by, visibility) VALUES ($1,$2,'Private Title','h4','','completed','internal',$3,'private')`, f.docPriv, f.org, f.granted)
 
 	pad := strings.Repeat(" The zebra programme continues with steady progress across every workstream.", 4)
 	for _, e := range []struct {
 		ev, doc uuid.UUID
 		mark    string
-	}{{f.evNormal, f.docNormal, markNormal}, {f.evConf, f.docConf, markConf}, {f.evS, f.docS, markSpace}} {
+	}{{f.evNormal, f.docNormal, markNormal}, {f.evConf, f.docConf, markConf}, {f.evS, f.docS, markSpace}, {f.evPriv, f.docPriv, markPriv}} {
 		text := "Zebra " + e.mark + pad
 		mustExec(t, pool, `INSERT INTO evidence (id, doc_id, extracted_text, confidence_score, metadata) VALUES ($1,$2,$3,0.9,'{"topic":"zebra"}')`, e.ev, e.doc, text)
 		mustExec(t, pool, `INSERT INTO evidence_chunk_embeddings (evidence_id, chunk_index, chunk_text, embedding_vec, model_name) VALUES ($1,0,$2,array_fill(0.5::real, ARRAY[1024])::vector,'stub')`, e.ev, text)
@@ -196,7 +202,7 @@ func (g stubGraph) Query(context.Context, string, map[string]interface{}) ([]map
 		return map[string]interface{}{"src": "Zebra", "rel": "MENTIONS", "dest": dest, "conf": 0.9, "evidence_ids": []interface{}{ev.String()}}
 	}
 	return []map[string]interface{}{
-		rec(g.f.evNormal, "GRAPH-"+markNormal), rec(g.f.evConf, "GRAPH-"+markConf), rec(g.f.evS, "GRAPH-"+markSpace),
+		rec(g.f.evNormal, "GRAPH-"+markNormal), rec(g.f.evConf, "GRAPH-"+markConf), rec(g.f.evS, "GRAPH-"+markSpace), rec(g.f.evPriv, "GRAPH-"+markPriv),
 		rec(uuid.New(), "GRAPH-UNKNOWN-EVIDENCE"),
 	}, nil
 }
@@ -241,6 +247,7 @@ func (m stubMemory) recs() []*memDomain.MemoryRecord {
 		mk("note:space", "internal", "zebra MEM-SPACEDOC-MARK"),
 		mk("note:sens", "confidential", "zebra MEM-SENS-MARK"),
 		mk("note:ok", "internal", "zebra MEM-OK-MARK"),
+		mk("doc:"+m.f.docPriv.String(), "internal", "zebra MEM-PRIV-MARK"),
 	}
 }
 func (m stubMemory) Recall(context.Context, uuid.UUID, memDomain.MemoryLayer, string) ([]*memDomain.MemoryRecord, error) {

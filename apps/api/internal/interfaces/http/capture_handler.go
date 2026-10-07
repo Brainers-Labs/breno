@@ -55,6 +55,8 @@ type CaptureRequest struct {
 	URL   string   `json:"url"`
 	Depth string   `json:"depth"` // "concise" | "detailed" | "full-notes"
 	Tags  []string `json:"tags,omitempty"`
+	// Visibility: "workspace" (default) or "private" (only the capturer can read it).
+	Visibility string `json:"visibility,omitempty"`
 }
 
 func (h *CaptureHandler) Capture(w http.ResponseWriter, r *http.Request) {
@@ -78,6 +80,11 @@ func (h *CaptureHandler) Capture(w http.ResponseWriter, r *http.Request) {
 	orgID, ok := orgFromRequest(r)
 	if !ok {
 		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "missing tenant identity", nil)
+		return
+	}
+
+	ctx, ok = withCreateAttribution(w, r, ctx, req.Visibility, "")
+	if !ok {
 		return
 	}
 
@@ -117,8 +124,9 @@ func (h *CaptureHandler) Capture(w http.ResponseWriter, r *http.Request) {
 const planLimitMessage = "You have reached the monthly upload limit on the Solo plan. Move to the Team plan for unlimited uploads."
 
 type BulkCaptureRequest struct {
-	URLs  []string `json:"urls"`
-	Depth string   `json:"depth"`
+	URLs       []string `json:"urls"`
+	Depth      string   `json:"depth"`
+	Visibility string   `json:"visibility,omitempty"`
 }
 
 // CaptureBulk queues a batch of URLs — a bookmarks import — in one request.
@@ -145,6 +153,11 @@ func (h *CaptureHandler) CaptureBulk(w http.ResponseWriter, r *http.Request) {
 	orgID, ok := orgFromRequest(r)
 	if !ok {
 		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "missing tenant identity", nil)
+		return
+	}
+
+	ctx, ok = withCreateAttribution(w, r, ctx, req.Visibility, "")
+	if !ok {
 		return
 	}
 

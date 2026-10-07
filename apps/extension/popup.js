@@ -161,7 +161,7 @@ capturePageBtn.addEventListener('click', async () => {
     const data = await res.json();
     if (res.ok && (data.data?.status || data.success)) {
       const docId = data.data?.document_id;
-      const libraryUrl = docId ? `${apiBase}/library/${docId}` : `${apiBase}/library`;
+      const libraryUrl = docId ? `${apiBase}/knowledge/${docId}` : `${apiBase}/knowledge`;
       showStatus(captureStatus, 'success', '✓ Successfully queued capture!', libraryUrl, 'View in Breno →');
       btnText.textContent = 'Captured!';
     } else {
@@ -208,7 +208,7 @@ captureSnippetBtn.addEventListener('click', async () => {
     const data = await res.json();
     if (res.ok) {
       const docId = data.data?.document_id;
-      const libraryUrl = docId ? `${apiBase}/library/${docId}` : `${apiBase}/library`;
+      const libraryUrl = docId ? `${apiBase}/knowledge/${docId}` : `${apiBase}/knowledge`;
       showStatus(captureStatus, 'success', '✓ Snippet saved to personal library!', libraryUrl, 'View note →');
       captureSnippetBtn.textContent = 'Saved!';
     } else {
@@ -278,7 +278,7 @@ if (captureScreenshotBtn) {
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         const docId = data.data?.document_id;
-        const libraryUrl = docId ? `${apiBase}/library/${docId}` : `${apiBase}/knowledge`;
+        const libraryUrl = docId ? `${apiBase}/knowledge/${docId}` : `${apiBase}/knowledge`;
         const text = data.data?.duplicate ? 'This screenshot is already in your knowledge.' : 'Screenshot saved. Breno is reading it now.';
         showStatus(captureStatus, 'success', text, libraryUrl, 'View in Breno');
         captureScreenshotBtn.textContent = 'Saved';

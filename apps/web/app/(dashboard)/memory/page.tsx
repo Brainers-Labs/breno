@@ -156,7 +156,7 @@ const isUUID = (s: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-
 function evidenceLink(ref: string): { href: string; label: string; icon: LucideIcon } | null {
   const [kind, id] = ref.includes(':') ? [ref.slice(0, ref.indexOf(':')), ref.slice(ref.indexOf(':') + 1)] : ['document', ref];
   if (kind === 'meeting') return { href: '/meetings', label: 'Meeting', icon: Video };
-  if ((kind === 'document' || kind === 'doc') && isUUID(id)) return { href: `/library/${id}`, label: 'Source document', icon: FileText };
+  if ((kind === 'document' || kind === 'doc') && isUUID(id)) return { href: `/knowledge/${id}`, label: 'Source document', icon: FileText };
   return null;
 }
 
@@ -164,7 +164,7 @@ function SourceLink({ m }: { m: MemoryRecord }) {
   const docId = m.provenance?.document_id;
   if (docId) {
     return (
-      <Link href={`/library/${docId}`} className="inline-flex items-center gap-1 font-semibold text-primary hover:underline">
+      <Link href={`/knowledge/${docId}`} className="inline-flex items-center gap-1 font-semibold text-primary hover:underline">
         <FileText size={11} /> Source document
       </Link>
     );
@@ -710,7 +710,7 @@ function TimelineTab() {
                     </>
                   );
                   return e.type === 'document' && e.entity_id ? (
-                    <Link key={e.id} href={`/library/${e.entity_id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-surface-subtle">{inner}</Link>
+                    <Link key={e.id} href={`/knowledge/${e.entity_id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-surface-subtle">{inner}</Link>
                   ) : (
                     <div key={e.id} className="flex items-center gap-3 px-4 py-3">{inner}</div>
                   );
@@ -1053,7 +1053,7 @@ function SpacedReview() {
           </p>
           <div className="mt-2 divide-y divide-hairline">
             {docs.map((d) => (
-              <Link key={d.id} href={`/library/${d.id}`} className="flex items-center justify-between gap-3 px-5 py-2.5 hover:bg-surface-subtle">
+              <Link key={d.id} href={`/knowledge/${d.id}`} className="flex items-center justify-between gap-3 px-5 py-2.5 hover:bg-surface-subtle">
                 <span className="flex min-w-0 items-center gap-2">
                   <span className="truncate text-sm text-primary">{d.title}</span>
                   {d.avgEase < WEAK_EASE_THRESHOLD && <Pill><TrendingDown size={10} /> Needs practice</Pill>}

@@ -17,7 +17,7 @@ interface AnalysisData {
 // used to be two separate tabs ("Notebook" and "Reader"), which was
 // confusing next to each other; merging them is also what makes "Copy" a
 // single, unambiguous action instead of two similarly-named ones.
-export function CardNotebook({ docId, contentEditable }: { docId: string; contentEditable: boolean }) {
+export function CardNotebook({ docId, contentEditable, onSaved }: { docId: string; contentEditable: boolean; onSaved?: () => void }) {
   const [data, setData] = useState<AnalysisData | null>(null);
   const [loading, setLoading] = useState(true);
   const [collapsed, setCollapsed] = useState(false);
@@ -152,7 +152,7 @@ export function CardNotebook({ docId, contentEditable }: { docId: string; conten
   return (
     <div className="space-y-4">
       {summaryCard}
-      {contentEditable ? <NoteEditor docId={docId} /> : <CardReader docId={docId} />}
+      {contentEditable ? <NoteEditor docId={docId} onSaved={onSaved} /> : <CardReader docId={docId} />}
     </div>
   );
 }

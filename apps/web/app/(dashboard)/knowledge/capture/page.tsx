@@ -105,7 +105,7 @@ function SavedNotice({ id, duplicate, onAnother, another }: { id: string; duplic
     <div className="mt-4 space-y-3">
       <Notice kind="success">
         {duplicate ? 'This was already in your knowledge.' : 'Saved. Breno is reading it now.'}{' '}
-        {id && <Link href={`/library/${id}`} className="font-semibold underline">Open item</Link>}
+        {id && <Link href={`/knowledge/${id}`} className="font-semibold underline">Open item</Link>}
       </Notice>
       <div className="flex flex-wrap gap-2">
         <Button variant="secondary" icon={<RotateCcw size={14} />} onClick={onAnother}>{another}</Button>

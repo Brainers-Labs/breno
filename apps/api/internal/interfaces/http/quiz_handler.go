@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"company-brain/api/internal/application/quiz"
+	"company-brain/api/internal/governance/access"
 	"company-brain/api/internal/shared/response"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -168,7 +169,7 @@ func (h *QuizHandler) RecordReview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result, err := h.svc.RecordReview(r.Context(), id.OrganizationID, questionID, req.Correct)
+	result, err := h.svc.RecordReview(r.Context(), id.OrganizationID, access.FromContext(r.Context()), questionID, req.Correct)
 	if err != nil {
 		if errors.Is(err, quiz.ErrQuestionNotFound) {
 			response.Error(w, http.StatusNotFound, "NOT_FOUND", err.Error(), nil)
@@ -202,7 +203,7 @@ func (h *QuizHandler) Coach(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	feedback, err := h.svc.Coach(r.Context(), id.OrganizationID, questionID, req.ChosenIndex, req.Correct)
+	feedback, err := h.svc.Coach(r.Context(), id.OrganizationID, access.FromContext(r.Context()), questionID, req.ChosenIndex, req.Correct)
 	if err != nil {
 		if errors.Is(err, quiz.ErrQuestionNotFound) {
 			response.Error(w, http.StatusNotFound, "NOT_FOUND", err.Error(), nil)
@@ -222,7 +223,7 @@ func (h *QuizHandler) ListDue(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "authenticated user required", nil)
 		return
 	}
-	due, err := h.svc.ListDue(r.Context(), id.OrganizationID, 50)
+	due, err := h.svc.ListDue(r.Context(), id.OrganizationID, access.FromContext(r.Context()), 50)
 	if err != nil {
 		h.writeQuizError(w, err)
 		return

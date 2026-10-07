@@ -24,6 +24,8 @@ The broader vision appears only in positioning copy.
 
 - **Phase 3 — Reliable capture (done, 2026-10-06).** Unicode filenames and titles (storage paths generated server-side); PPTX, XLSX, CSV, HTML, audio (transcribed) and scanned-PDF (OCR) uploads up to 25 MB with limits shown in the UI; links branch on what they serve (PDF/Office/audio links extracted, unsupported types refused before queuing) and are normalised for dedupe; jobs claimed with SKIP LOCKED by a bounded worker pool, automatic retry with backoff, a lease reaper, manual retry that re-fetches links; items are searchable even when enrichment fails, re-indexing leaves no stale chunks; real status, failure reasons and Retry on the Knowledge page; web voice and photo capture page; extension screenshots work and are scoped to the token's workspace; Zoom meetings routed per workspace; iOS and Android save captures into Knowledge and no longer show Approvals or commitments. Verified with the full Go suite (95 packages) on a fresh DB, web build, iOS (24) and Android (40) unit tests, and a live upload.
 
+- **Phase 4 — Complete knowledge model (done, 2026-10-07).** Every item has an owner (set on every create path), source type and original file metadata; private items ("Only me") readable only by their owner through the shared read rule; owners delete their own items; rename, sensitivity (only labels you're cleared for, via a clearance endpoint) and visibility (owner only) from one item page at `/knowledge/:id`; trash with 30-day restore and a purge that removes all derived data (20 tables, files, graph) unless under legal hold; note versions with restore; dedupe and the quiz review list no longer reach items the caller can't read. Verified with the full Go suite (96 packages), web build and a live lifecycle run.
+
 Items fixed in a phase are marked ✅ with the phase number below; the milestone acceptance criteria still govern whether a milestone is complete.
 
 **Status legend:** ✅ Working (end to end via API *and* UI) · 🟡 Partial · ❌ Missing · 🐞 Bug that breaks the
@@ -77,17 +79,17 @@ No milestone meets its acceptance criteria today. Honest standing:
 
 | Feature | Status | Working today | Remaining | Dependencies |
 |---|---|---|---|---|
-| Documents, evidence, chunks, embeddings | ✅ | migrations 001/026/034; deleted and space-scoped rows filtered | store original filename, MIME, size | — |
-| Entities & relationships | ✅* | Postgres entities + Neo4j projection; review queue for merges | remove graph nodes when an item is deleted | LLM, Neo4j |
+| Documents, evidence, chunks, embeddings | ✅ P4 | migrations 001/026/034/090; original filename, MIME, size and source type stored | — | — |
+| Entities & relationships | ✅* P4 | Postgres entities + Neo4j projection; review queue; purge removes them with the item | entities accumulate across pipeline re-runs of the same item | LLM, Neo4j |
 | Memory taxonomy | ✅ | migration 073, Memory page | — | — |
-| Temporal memory (supersede) | 🟡 | `SupersedeRecord`, `/memory/versions` API | versions/timeline UI | — |
-| Document versioning | ❌ | — | keep prior text on edit; full re-chunk | — |
-| Decisions | 🟡 | CRUD API | BFF + UI; link to source items | — |
+| Temporal memory (supersede) | ✅ P1 | `SupersedeRecord`; version history in Memory | — | — |
+| Document versioning | ✅ P4 | note edits keep prior versions; view and restore (full re-index) | versions for non-note items (source updates are M5) | M5 |
+| Decisions | 🟡 P1 | read in Memory → Decisions with source links | recording a decision from the UI | — |
 | Tags / collections | ✅ | tags, autotag, collections CRUD + UI | include in export | M7 |
-| Knowledge spaces | 🟡 | spaces + members UI | no UI or BFF to move an item into a space | — |
-| Owner / author | ❌ | — | `created_by` on documents; show on item page; private-by-owner option | migration |
-| Sensitivity on items | 🟡 | column + read enforcement on item pages | no way to set it (every item is `internal`) | M8 enforcement in search |
-| Lifecycle | 🟡 | soft-delete API; manual hygiene purge | delete button, trash, 30-day restore, rename, purge of derived data (chunks, graph, memory mirror) | — |
+| Knowledge spaces | ✅ P4 | spaces + members UI; move items into a space from the item page | — | — |
+| Owner / author | ✅ P4 | owner on every create path (connector items: the connection's creator); shown in lists and the item page; "Only me" private items | mobile capture doesn't offer "Only me" yet | — |
+| Sensitivity on items | ✅ P4 | set from the item page (owner or admin, only labels they're cleared for); enforced everywhere | — | — |
+| Lifecycle | ✅ P4 | rename, move to trash, Trash view, 30-day restore, scheduled purge of all derived data (legal hold respected), audit-logged | no "delete permanently now"; purge scheduler not leader-gated (a second instance skips safely) | — |
 | One item model | 🟡 P3 | mobile captures land in Knowledge | memory records and decisions still a separate store; decisions link back only via source refs | — |
 
 **M2 acceptance criteria**

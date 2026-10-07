@@ -5,6 +5,7 @@
 package meetings
 
 import (
+	"company-brain/api/internal/application/docattr"
 	"context"
 	"encoding/json"
 	"errors"
@@ -183,7 +184,10 @@ func (s *Service) CreateFromTranscript(ctx context.Context, orgID, userID uuid.U
 	// joins the knowledge base, tagged `meeting` so it's filterable in Library.
 	// A failure here never fails the meeting itself.
 	if s.ingestor != nil {
-		docID, err := s.ingestor.IngestTextWithID(ctx, orgID.String(), "meeting", title+".md", transcript)
+		// The person who added the meeting owns its transcript item; a Zoom
+		// webhook has no user (uuid.Nil → no owner).
+		ictx := docattr.WithSourceType(docattr.WithCreator(ctx, userID.String()), docattr.SourceMeeting)
+		docID, err := s.ingestor.IngestTextWithID(ictx, orgID.String(), "meeting", title+".md", transcript)
 		if err != nil {
 			// Logged, not swallowed: a transcript that never reaches the
 			// knowledge base is invisible to search, so the failure must be

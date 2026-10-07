@@ -297,10 +297,17 @@ func (b *SyncBinder) Bind(ctx context.Context, orgID, connectorID string) (*appl
 		opts["cloudId"] = cloud
 		defaults["base_url"] = providers.JiraProxyBase(cloud) // Jira's Initialize requires it
 	}
+	var connectedBy *string
+	if c.ConnectedBy != nil && *c.ConnectedBy != uuid.Nil {
+		v := c.ConnectedBy.String()
+		connectedBy = &v
+	}
 	return &application.ProxyBinding{
 		Connector: &domain.Connector{
 			ID: c.ID.String(), OrgID: orgID, Name: c.Name, ProviderName: native,
 			State: domain.ConnectorState(c.State), Enabled: true,
+			// Synced items are owned by whoever connected the app.
+			CreatedBy: connectedBy,
 		},
 		Client: client, Options: opts, Defaults: defaults,
 	}, nil

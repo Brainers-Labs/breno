@@ -34,6 +34,7 @@ import (
 	appCollections "company-brain/api/internal/application/collections"
 	appGraph "company-brain/api/internal/application/graph"
 	appHygiene "company-brain/api/internal/application/hygiene"
+	appLifecycle "company-brain/api/internal/application/lifecycle"
 	meetingsApp "company-brain/api/internal/application/meetings"
 	zoomApp "company-brain/api/internal/application/meetings/zoom"
 	notificationsApp "company-brain/api/internal/application/notifications"
@@ -392,6 +393,8 @@ func Run() {
 		log.Info("web-augmented chat enabled (Tavily)")
 	}
 	ingestionSvc.SetMeter(meterSvc)
+	// Hash and URL dedupe only point a caller at an item they may read.
+	ingestionSvc.SetReadAccess(readAccess)
 	usageHandler := dochttp.NewUsageHandler(meterSvc)
 	complianceHandler := dochttp.NewComplianceHandler(compliance.NewService(container.PG.Pool))
 
@@ -411,6 +414,7 @@ func Run() {
 	// Links that serve a file (PDF, Office, CSV, image) are read with the
 	// upload extractors rather than readability.
 	captureSvc.SetExtractors(extractorRegistry)
+	captureSvc.SetReadAccess(readAccess)
 	// Uploaded audio (M4A/MP3/WAV/OGG) is transcribed by the same provider
 	// /voice/transcribe uses; without one that accepts files, audio uploads
 	// are refused with a clear message.
@@ -506,8 +510,21 @@ func Run() {
 	collectionsHandler := dochttp.NewCollectionsHandler(collectionsSvc)
 	collectionsHandler.SetSpaces(spacesSvc)
 
-	// Knowledge pruning (P8): daily sweep + on-demand admin endpoint.
+	// Item lifecycle (M2): trash/restore/purge, rename, sensitivity and
+	// visibility, note versions, owners on responses. Purge removes the
+	// stored file and the Neo4j projection too.
+	lifecycleSvc := appLifecycle.NewService(container.PG, log)
+	lifecycleSvc.SetFileStore(storageSvc)
+	if gp, ok := graphRepo.(appLifecycle.GraphPurger); ok && container.Neo4j != nil {
+		lifecycleSvc.SetGraphPurger(gp)
+	}
+	documentHandler.SetLifecycle(lifecycleSvc)
+	documentHandler.SetReadAccess(readAccess)
+
+	// Knowledge pruning (P8): daily sweep + on-demand admin endpoint. Each
+	// pass also purges trash older than 30 days (skipped under legal hold).
 	hygieneSvc := appHygiene.NewService(container.PG, log)
+	hygieneSvc.SetPurger(lifecycleSvc)
 	hygieneSvc.StartScheduler(workerCtx, 24*time.Hour)
 	hygieneHandler := dochttp.NewHygieneHandler(hygieneSvc)
 	processingHandler := dochttp.NewProcessingHandler(

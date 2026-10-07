@@ -28,6 +28,13 @@ func NewDocumentRepository(client *Client) repositories.DocumentRepository {
 	return &DocumentRepositoryImpl{client: client}
 }
 
+// docScanTargets lists the destinations for the shared document column list
+// (sql.Doc* SELECTs), so every read scans the same fields.
+func docScanTargets(doc *entities.Document) []any {
+	return []any{&doc.ID, &doc.OrgID, &doc.SourceID, &doc.Title, &doc.ContentHash, &doc.StoragePath, &doc.Status, &doc.CreatedAt, &doc.UpdatedAt, &doc.DeletedAt, &doc.SourceURL, &doc.CaptureMetadata, &doc.ThumbnailURL, &doc.Tags, &doc.Sensitivity,
+		&doc.CreatedBy, &doc.Visibility, &doc.OriginalFilename, &doc.MimeType, &doc.SizeBytes, &doc.SourceType, &doc.SpaceID}
+}
+
 func (r *DocumentRepositoryImpl) Create(ctx context.Context, doc *entities.Document) error {
 	doc.CreatedAt = time.Now()
 	doc.UpdatedAt = time.Now()
@@ -37,9 +44,13 @@ func (r *DocumentRepositoryImpl) Create(ctx context.Context, doc *entities.Docum
 	if doc.Sensitivity == "" {
 		doc.Sensitivity = "internal"
 	}
+	if doc.Visibility == "" {
+		doc.Visibility = "workspace"
+	}
 
 	err := r.client.Pool.QueryRow(ctx, sql.DocInsert,
 		doc.ID, doc.OrgID, doc.SourceID, doc.Title, doc.ContentHash, doc.StoragePath, doc.Status, doc.CreatedAt, doc.UpdatedAt, doc.SourceURL, doc.CaptureMetadata, doc.ThumbnailURL, doc.Tags, doc.Sensitivity,
+		doc.CreatedBy, doc.Visibility, doc.OriginalFilename, doc.MimeType, doc.SizeBytes, doc.SourceType,
 	).Scan(&doc.ID, &doc.CreatedAt, &doc.UpdatedAt)
 	if err != nil {
 		return fmt.Errorf("failed to create document record: %w", err)
@@ -50,7 +61,7 @@ func (r *DocumentRepositoryImpl) Create(ctx context.Context, doc *entities.Docum
 func (r *DocumentRepositoryImpl) GetByID(ctx context.Context, id string) (*entities.Document, error) {
 	var doc entities.Document
 	err := r.client.Pool.QueryRow(ctx, sql.DocGetByID, id).Scan(
-		&doc.ID, &doc.OrgID, &doc.SourceID, &doc.Title, &doc.ContentHash, &doc.StoragePath, &doc.Status, &doc.CreatedAt, &doc.UpdatedAt, &doc.DeletedAt, &doc.SourceURL, &doc.CaptureMetadata, &doc.ThumbnailURL, &doc.Tags, &doc.Sensitivity,
+		docScanTargets(&doc)...,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -64,7 +75,7 @@ func (r *DocumentRepositoryImpl) GetByID(ctx context.Context, id string) (*entit
 func (r *DocumentRepositoryImpl) GetByIDForOrg(ctx context.Context, id string, orgID string) (*entities.Document, error) {
 	var doc entities.Document
 	err := r.client.Pool.QueryRow(ctx, sql.DocGetByIDForOrg, id, orgID).Scan(
-		&doc.ID, &doc.OrgID, &doc.SourceID, &doc.Title, &doc.ContentHash, &doc.StoragePath, &doc.Status, &doc.CreatedAt, &doc.UpdatedAt, &doc.DeletedAt, &doc.SourceURL, &doc.CaptureMetadata, &doc.ThumbnailURL, &doc.Tags, &doc.Sensitivity,
+		docScanTargets(&doc)...,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -80,7 +91,7 @@ func (r *DocumentRepositoryImpl) GetByIDForOrg(ctx context.Context, id string, o
 func (r *DocumentRepositoryImpl) GetByHashForOrg(ctx context.Context, hash string, orgID string) (*entities.Document, error) {
 	var doc entities.Document
 	err := r.client.Pool.QueryRow(ctx, sql.DocGetByHashForOrg, hash, orgID).Scan(
-		&doc.ID, &doc.OrgID, &doc.SourceID, &doc.Title, &doc.ContentHash, &doc.StoragePath, &doc.Status, &doc.CreatedAt, &doc.UpdatedAt, &doc.DeletedAt, &doc.SourceURL, &doc.CaptureMetadata, &doc.ThumbnailURL, &doc.Tags, &doc.Sensitivity,
+		docScanTargets(&doc)...,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -96,7 +107,7 @@ func (r *DocumentRepositoryImpl) GetByHashForOrg(ctx context.Context, hash strin
 func (r *DocumentRepositoryImpl) GetBySourceURL(ctx context.Context, sourceURL string, orgID string) (*entities.Document, error) {
 	var doc entities.Document
 	err := r.client.Pool.QueryRow(ctx, sql.DocGetBySourceURL, sourceURL, orgID).Scan(
-		&doc.ID, &doc.OrgID, &doc.SourceID, &doc.Title, &doc.ContentHash, &doc.StoragePath, &doc.Status, &doc.CreatedAt, &doc.UpdatedAt, &doc.DeletedAt, &doc.SourceURL, &doc.CaptureMetadata, &doc.ThumbnailURL, &doc.Tags, &doc.Sensitivity,
+		docScanTargets(&doc)...,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -105,6 +116,33 @@ func (r *DocumentRepositoryImpl) GetBySourceURL(ctx context.Context, sourceURL s
 		return nil, fmt.Errorf("query document source_url failed: %w", err)
 	}
 	return &doc, nil
+}
+
+// DedupeCandidatesByHash implements repositories.DocumentDedupeCandidates.
+func (r *DocumentRepositoryImpl) DedupeCandidatesByHash(ctx context.Context, hash string, orgID string) ([]*entities.Document, error) {
+	return r.queryDocs(ctx, "query dedupe candidates by hash", sql.DocDedupeCandidatesByHash, hash, orgID)
+}
+
+// DedupeCandidatesByURL implements repositories.DocumentDedupeCandidates.
+func (r *DocumentRepositoryImpl) DedupeCandidatesByURL(ctx context.Context, sourceURL string, orgID string) ([]*entities.Document, error) {
+	return r.queryDocs(ctx, "query dedupe candidates by url", sql.DocDedupeCandidatesByURL, sourceURL, orgID)
+}
+
+func (r *DocumentRepositoryImpl) queryDocs(ctx context.Context, what, q string, args ...any) ([]*entities.Document, error) {
+	rows, err := r.client.Pool.Query(ctx, q, args...)
+	if err != nil {
+		return nil, fmt.Errorf("%s failed: %w", what, err)
+	}
+	defer rows.Close()
+	var docs []*entities.Document
+	for rows.Next() {
+		var doc entities.Document
+		if err := rows.Scan(docScanTargets(&doc)...); err != nil {
+			return nil, fmt.Errorf("%s scan failed: %w", what, err)
+		}
+		docs = append(docs, &doc)
+	}
+	return docs, rows.Err()
 }
 
 func (r *DocumentRepositoryImpl) ListByOrg(ctx context.Context, orgID string) ([]*entities.Document, error) {
@@ -118,7 +156,7 @@ func (r *DocumentRepositoryImpl) ListByOrg(ctx context.Context, orgID string) ([
 	for rows.Next() {
 		var doc entities.Document
 		err := rows.Scan(
-			&doc.ID, &doc.OrgID, &doc.SourceID, &doc.Title, &doc.ContentHash, &doc.StoragePath, &doc.Status, &doc.CreatedAt, &doc.UpdatedAt, &doc.DeletedAt, &doc.SourceURL, &doc.CaptureMetadata, &doc.ThumbnailURL, &doc.Tags, &doc.Sensitivity,
+			docScanTargets(&doc)...,
 		)
 		if err != nil {
 			return nil, err
@@ -140,7 +178,7 @@ func (r *DocumentRepositoryImpl) ListByOrgPage(ctx context.Context, orgID string
 	for rows.Next() {
 		var doc entities.Document
 		if err := rows.Scan(
-			&doc.ID, &doc.OrgID, &doc.SourceID, &doc.Title, &doc.ContentHash, &doc.StoragePath, &doc.Status, &doc.CreatedAt, &doc.UpdatedAt, &doc.DeletedAt, &doc.SourceURL, &doc.CaptureMetadata, &doc.ThumbnailURL, &doc.Tags, &doc.Sensitivity,
+			docScanTargets(&doc)...,
 		); err != nil {
 			return nil, err
 		}
@@ -230,7 +268,7 @@ func (r *DocumentRepositoryImpl) CreateShare(ctx context.Context, docID string) 
 func (r *DocumentRepositoryImpl) GetByShareToken(ctx context.Context, token string) (*entities.Document, error) {
 	var doc entities.Document
 	err := r.client.Pool.QueryRow(ctx, sql.DocGetByShareToken, token).Scan(
-		&doc.ID, &doc.OrgID, &doc.SourceID, &doc.Title, &doc.ContentHash, &doc.StoragePath, &doc.Status, &doc.CreatedAt, &doc.UpdatedAt, &doc.DeletedAt, &doc.SourceURL, &doc.CaptureMetadata, &doc.ThumbnailURL, &doc.Tags, &doc.Sensitivity,
+		docScanTargets(&doc)...,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

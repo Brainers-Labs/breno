@@ -17,6 +17,8 @@ func TestDocReadPredicateShape(t *testing.T) {
 		"sh.subject_id = $4::uuid",    // per-object shares bind the caller
 		"sh.object_type = 'document'", // shares are typed
 		"ks.deleted_at IS NULL",       // deleted spaces grant nothing
+		// private items: their creator only (migration 090)
+		"d.visibility IS DISTINCT FROM 'private' OR d.created_by = $4::uuid",
 	} {
 		if !strings.Contains(p, want) {
 			t.Fatalf("predicate missing %q:\n%s", want, p)

@@ -1,6 +1,7 @@
 package application
 
 import (
+	"company-brain/api/internal/application/docattr"
 	"context"
 	"errors"
 	"fmt"
@@ -326,6 +327,13 @@ func (e *SyncEngine) ingestResult(ctx context.Context, connector *domain.Connect
 		return 0, 0
 	}
 	var ingested, failed int
+	// Synced items belong to whoever connected the source (unknown → no
+	// owner), never to a user who merely pressed "Sync now".
+	creator := ""
+	if connector.CreatedBy != nil {
+		creator = *connector.CreatedBy
+	}
+	ctx = docattr.WithSourceType(docattr.WithCreator(ctx, creator), docattr.SourceConnector)
 
 	ingest := func(filename, title, content string) {
 		if content == "" {

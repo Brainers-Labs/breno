@@ -4,9 +4,17 @@
 // and that carry no provenance duty:
 //
 //   - chunk embeddings orphaned by deleted evidence
+//
 //   - evidence (and its embeddings) of documents soft-deleted > graceDays ago
+//
 //   - REJECTED discovery/merge candidates older than graceDays (approved ones
 //     are provenance for materialized edges/merges and are kept forever)
+//
+//   - documents in the trash for more than 30 days, with everything derived
+//     from them (lifecycle.Service.PurgeExpired)
+//
+// Nothing tied to a trashed document is removed while the workspace is under
+// legal hold.
 //
 // Search history, reasoning traces, memories and temporal edges are never
 // touched here: retention there is a compliance/learning concern, not litter.
@@ -18,7 +26,9 @@ import (
 	"log/slog"
 	"time"
 
+	"company-brain/api/internal/application/lifecycle"
 	"company-brain/api/internal/infrastructure/database/postgres"
+	"github.com/google/uuid"
 )
 
 const graceDays = 30
@@ -30,14 +40,26 @@ type Report struct {
 	DeletedDocEmbeddings int64     `json:"deleted_doc_embeddings"`
 	StaleRelCandidates   int64     `json:"stale_rejected_relationship_candidates"`
 	StaleMergeCandidates int64     `json:"stale_rejected_merge_candidates"`
+	PurgedDocuments      int       `json:"purged_documents"`
+	FailedPurges         int       `json:"failed_purges,omitempty"`
+	LegalHold            bool      `json:"legal_hold"`
 	DurationMS           int64     `json:"duration_ms"`
 	RanAt                time.Time `json:"ran_at"`
 }
 
-type Service struct {
-	pg  *postgres.Client
-	log *slog.Logger
+// Purger permanently deletes an org's expired trash (*lifecycle.Service).
+type Purger interface {
+	PurgeExpired(ctx context.Context, orgID string) (*lifecycle.PurgeReport, error)
 }
+
+type Service struct {
+	pg     *postgres.Client
+	log    *slog.Logger
+	purger Purger
+}
+
+// SetPurger enables purging expired trash on every pass.
+func (s *Service) SetPurger(p Purger) { s.purger = p }
 
 func NewService(pg *postgres.Client, log *slog.Logger) *Service {
 	return &Service{pg: pg, log: log}
@@ -56,6 +78,28 @@ func (s *Service) Run(ctx context.Context, orgID string) (*Report, error) {
 		*dst = tag.RowsAffected()
 		return nil
 	}
+	execUnlessHold := func(dst *int64, name, sql string, args ...interface{}) error {
+		if rep.LegalHold {
+			return nil
+		}
+		return exec(dst, name, sql, args...)
+	}
+
+	if org, err := uuid.Parse(orgID); err == nil {
+		ctx = postgres.ScopeToOrg(ctx, org)
+	}
+	if err := s.pg.Pool.QueryRow(ctx, `SELECT COALESCE((SELECT legal_hold FROM organizations WHERE id = $1), false)`, orgID).Scan(&rep.LegalHold); err != nil {
+		return nil, fmt.Errorf("hygiene: legal hold: %w", err)
+	}
+
+	// 0. Expired trash: the documents and everything derived from them.
+	if s.purger != nil && !rep.LegalHold {
+		pr, err := s.purger.PurgeExpired(ctx, orgID)
+		if err != nil {
+			return nil, fmt.Errorf("hygiene: purge trash: %w", err)
+		}
+		rep.PurgedDocuments, rep.FailedPurges = pr.Purged, pr.Failed
+	}
 
 	// 1. Embeddings whose evidence row no longer exists.
 	if err := exec(&rep.OrphanedEmbeddings, "orphaned embeddings", `
@@ -65,8 +109,9 @@ func (s *Service) Run(ctx context.Context, orgID string) (*Report, error) {
 	}
 
 	// 2a. Embeddings of evidence under long-soft-deleted documents (before
-	// the evidence itself goes, so nothing is orphaned mid-pass).
-	if err := exec(&rep.DeletedDocEmbeddings, "deleted-doc embeddings", `
+	// the evidence itself goes, so nothing is orphaned mid-pass). Kept for
+	// documents the purge above could not remove; never under legal hold.
+	if err := execUnlessHold(&rep.DeletedDocEmbeddings, "deleted-doc embeddings", `
 		DELETE FROM evidence_chunk_embeddings ce
 		USING evidence e, documents d
 		WHERE ce.evidence_id = e.id AND e.doc_id = d.id
@@ -77,7 +122,7 @@ func (s *Service) Run(ctx context.Context, orgID string) (*Report, error) {
 	}
 
 	// 2b. The evidence rows themselves.
-	if err := exec(&rep.DeletedDocEvidence, "deleted-doc evidence", `
+	if err := execUnlessHold(&rep.DeletedDocEvidence, "deleted-doc evidence", `
 		DELETE FROM evidence e
 		USING documents d
 		WHERE e.doc_id = d.id
@@ -112,6 +157,8 @@ func (s *Service) Run(ctx context.Context, orgID string) (*Report, error) {
 		"deleted_doc_embeddings", rep.DeletedDocEmbeddings,
 		"stale_rel_candidates", rep.StaleRelCandidates,
 		"stale_merge_candidates", rep.StaleMergeCandidates,
+		"purged_documents", rep.PurgedDocuments,
+		"legal_hold", rep.LegalHold,
 		"duration_ms", rep.DurationMS)
 	return rep, nil
 }

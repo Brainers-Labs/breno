@@ -23,19 +23,23 @@ const (
 		WHERE id = $2 AND deleted_at IS NULL;
 	`
 
-	// Documents queries
+	// Documents queries. created_by resolves through users: an unknown
+	// creator (a token whose user is gone) records no owner instead of
+	// failing the capture.
 	DocInsert = `
-		INSERT INTO documents (id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at, source_url, capture_metadata, thumbnail_url, tags, sensitivity)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, COALESCE($14,'internal'))
+		INSERT INTO documents (id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at, source_url, capture_metadata, thumbnail_url, tags, sensitivity,
+		                       created_by, visibility, original_filename, mime_type, size_bytes, source_type)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, COALESCE($14,'internal'),
+		        (SELECT u.id FROM users u WHERE u.id = $15::uuid), COALESCE(NULLIF($16,''),'workspace'), $17, $18, $19, $20)
 		RETURNING id, created_at, updated_at;
 	`
 	DocGetByID = `
-		SELECT id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at, deleted_at, source_url, capture_metadata, thumbnail_url, tags, COALESCE(sensitivity,'internal')
+		SELECT id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at, deleted_at, source_url, capture_metadata, thumbnail_url, tags, COALESCE(sensitivity,'internal'), created_by::text, visibility, original_filename, mime_type, size_bytes, source_type, space_id::text
 		FROM documents
 		WHERE id = $1 AND deleted_at IS NULL;
 	`
 	DocGetByIDForOrg = `
-		SELECT id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at, deleted_at, source_url, capture_metadata, thumbnail_url, tags, COALESCE(sensitivity,'internal')
+		SELECT id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at, deleted_at, source_url, capture_metadata, thumbnail_url, tags, COALESCE(sensitivity,'internal'), created_by::text, visibility, original_filename, mime_type, size_bytes, source_type, space_id::text
 		FROM documents
 		WHERE id = $1 AND org_id = $2 AND deleted_at IS NULL;
 	`
@@ -44,14 +48,34 @@ const (
 	// another tenant's document id (and dropped the upload). A healthy copy
 	// wins over a failed one so a retried upload resolves to the good doc.
 	DocGetByHashForOrg = `
-		SELECT id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at, deleted_at, source_url, capture_metadata, thumbnail_url, tags, COALESCE(sensitivity,'internal')
+		SELECT id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at, deleted_at, source_url, capture_metadata, thumbnail_url, tags, COALESCE(sensitivity,'internal'), created_by::text, visibility, original_filename, mime_type, size_bytes, source_type, space_id::text
 		FROM documents
 		WHERE content_hash = $1 AND org_id = $2 AND deleted_at IS NULL
 		ORDER BY (status = 'failed'), created_at DESC
 		LIMIT 1;
 	`
+	// DocDedupeCandidatesByHash lists orgID's live documents with this hash in
+	// dedupe preference order (healthy before failed, newest first). The
+	// service picks the first one the caller may read (access.Checker), so a
+	// copy the caller cannot open is never handed back as "the duplicate".
+	DocDedupeCandidatesByHash = `
+		SELECT id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at, deleted_at, source_url, capture_metadata, thumbnail_url, tags, COALESCE(sensitivity,'internal'), created_by::text, visibility, original_filename, mime_type, size_bytes, source_type, space_id::text
+		FROM documents
+		WHERE content_hash = $1 AND org_id = $2 AND deleted_at IS NULL
+		ORDER BY (status = 'failed'), created_at DESC
+		LIMIT 100;
+	`
+	// DocDedupeCandidatesByURL lists orgID's live captures of a URL, oldest
+	// (the original capture) first; see DocDedupeCandidatesByHash.
+	DocDedupeCandidatesByURL = `
+		SELECT id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at, deleted_at, source_url, capture_metadata, thumbnail_url, tags, COALESCE(sensitivity,'internal'), created_by::text, visibility, original_filename, mime_type, size_bytes, source_type, space_id::text
+		FROM documents
+		WHERE source_url = $1 AND org_id = $2 AND deleted_at IS NULL
+		ORDER BY created_at ASC
+		LIMIT 100;
+	`
 	DocGetByShareToken = `
-		SELECT d.id, d.org_id, d.source_id, d.title, d.content_hash, d.storage_path, d.status, d.created_at, d.updated_at, d.deleted_at, d.source_url, d.capture_metadata, d.thumbnail_url, d.tags, COALESCE(d.sensitivity,'internal')
+		SELECT d.id, d.org_id, d.source_id, d.title, d.content_hash, d.storage_path, d.status, d.created_at, d.updated_at, d.deleted_at, d.source_url, d.capture_metadata, d.thumbnail_url, d.tags, COALESCE(d.sensitivity,'internal'), d.created_by::text, d.visibility, d.original_filename, d.mime_type, d.size_bytes, d.source_type, d.space_id::text
 		FROM document_shares s JOIN documents d ON d.id = s.doc_id
 		WHERE s.token = $1 AND d.deleted_at IS NULL;
 	`
@@ -79,19 +103,19 @@ const (
 		WHERE org_id = $2 AND (doc_id_a = $1 OR doc_id_b = $1);
 	`
 	DocGetBySourceURL = `
-		SELECT id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at, deleted_at, source_url, capture_metadata, thumbnail_url, tags, COALESCE(sensitivity,'internal')
+		SELECT id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at, deleted_at, source_url, capture_metadata, thumbnail_url, tags, COALESCE(sensitivity,'internal'), created_by::text, visibility, original_filename, mime_type, size_bytes, source_type, space_id::text
 		FROM documents
 		WHERE source_url = $1 AND org_id = $2 AND deleted_at IS NULL
 		LIMIT 1;
 	`
 	DocListByOrg = `
-		SELECT id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at, deleted_at, source_url, capture_metadata, thumbnail_url, tags, COALESCE(sensitivity,'internal')
+		SELECT id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at, deleted_at, source_url, capture_metadata, thumbnail_url, tags, COALESCE(sensitivity,'internal'), created_by::text, visibility, original_filename, mime_type, size_bytes, source_type, space_id::text
 		FROM documents
 		WHERE org_id = $1 AND deleted_at IS NULL
 		ORDER BY created_at DESC;
 	`
 	DocListByOrgPage = `
-		SELECT id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at, deleted_at, source_url, capture_metadata, thumbnail_url, tags, COALESCE(sensitivity,'internal')
+		SELECT id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at, deleted_at, source_url, capture_metadata, thumbnail_url, tags, COALESCE(sensitivity,'internal'), created_by::text, visibility, original_filename, mime_type, size_bytes, source_type, space_id::text
 		FROM documents
 		WHERE org_id = $1 AND deleted_at IS NULL
 		ORDER BY created_at DESC
@@ -128,22 +152,24 @@ const (
 		SELECT id, doc_id, extracted_text, confidence_score, metadata, created_at, updated_at, deleted_at
 		FROM evidence
 		WHERE doc_id = $1 AND deleted_at IS NULL
-		ORDER BY created_at DESC;
+		ORDER BY created_at DESC, id DESC;
 	`
 	EvidenceDelete = `
 		UPDATE evidence
 		SET deleted_at = $1
 		WHERE id = $2 AND deleted_at IS NULL;
 	`
-	// EvidenceGetContentByDoc / EvidenceUpdateContent target the oldest
-	// evidence row for a document — the block editor's note content. Notes
-	// have exactly one evidence row in practice; "oldest" is a deliberate,
-	// stable choice if that ever isn't true.
+	// EvidenceGetContentByDoc / EvidenceUpdateContent target the NEWEST
+	// evidence row for a document — the same row the processing pipeline
+	// reads and indexes (EvidenceListByDoc, newest first), so a note edit is
+	// exactly what gets re-chunked. (They used to target the oldest row, and
+	// a document with two evidence rows was edited in one and indexed from
+	// the other.) id breaks created_at ties the same way in all three.
 	EvidenceGetContentByDoc = `
 		SELECT extracted_text, content_json
 		FROM evidence
 		WHERE doc_id = $1 AND deleted_at IS NULL
-		ORDER BY created_at ASC
+		ORDER BY created_at DESC, id DESC
 		LIMIT 1;
 	`
 	EvidenceUpdateContent = `
@@ -152,7 +178,7 @@ const (
 		WHERE id = (
 			SELECT id FROM evidence
 			WHERE doc_id = $1 AND deleted_at IS NULL
-			ORDER BY created_at ASC
+			ORDER BY created_at DESC, id DESC
 			LIMIT 1
 		)
 		RETURNING id;
@@ -161,7 +187,7 @@ const (
 		SELECT DISTINCT ON (doc_id) doc_id, COALESCE((metadata->>'words')::int, 0)
 		FROM evidence
 		WHERE doc_id = ANY($1) AND deleted_at IS NULL
-		ORDER BY doc_id, created_at ASC;
+		ORDER BY doc_id, created_at DESC, id DESC;
 	`
 
 	// System Configuration queries

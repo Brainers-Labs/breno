@@ -3,12 +3,15 @@
 import Link from 'next/link';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  AlertCircle, Camera, ChevronDown, CircleDashed, CloudUpload, Download, FileText, Globe, Link2, Loader2, Mic, Plus, RotateCcw, Search, StickyNote, Type, Video,
+  AlertCircle, Camera, ChevronDown, CircleDashed, CloudUpload, Download, FileText, Globe, Link2, Loader2, Mic, Plus, RotateCcw, Search, StickyNote, Trash2, Type, Video,
 } from 'lucide-react';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
 import {
-  Button, Card, Chip, Field, HelpButton, Modal, Notice, PageContainer, PageHeader, Pill, SkeletonRows, inputClass,
+  Button, Card, Chip, EmptyCard, Field, HelpButton, Modal, Notice, PageContainer, PageHeader, Pill, PillTabs, SkeletonRows, inputClass,
 } from '@/components/page/primitives';
+import {
+  OwnerRef, PrivateMarker, SOURCE_TYPES, Visibility, VisibilityChoice, displayTitle, phaseOf, sourceTypeOf,
+} from '@/components/knowledge/item-meta';
 import { HowItWorksModal, MockLine, MockPill, MockWindow, useHowItWorks } from '@/components/page/how-it-works';
 import { cn } from '@/lib/utils';
 
@@ -27,26 +30,32 @@ interface Doc {
   enrichment_warning?: string;
   last_error?: string;
   retry_at?: string;
+  owner?: OwnerRef | null;
+  visibility?: Visibility;
+  source_type?: string;
 }
 
-// Backend document statuses (migration 005): everything before `completed`
-// is still in flight. `failed` carries failure_reason; `completed` with an
-// enrichment_warning is searchable but not (fully) enriched.
-type Phase = 'reading' | 'failed' | 'not-enriched' | 'ready';
-const IN_FLIGHT = new Set([
-  'uploading', 'uploaded', 'validating', 'validated', 'storing', 'stored',
-  'extracting', 'text_extracted', 'queued', 'processing',
-]);
-const phaseOf = (d: Doc): Phase => {
-  if (d.status === 'failed') return 'failed';
-  if (IN_FLIGHT.has(d.status)) return 'reading';
-  if (d.status === 'completed' && d.enrichment_warning) return 'not-enriched';
-  return 'ready';
-};
+interface TrashItem {
+  id: string;
+  title: string;
+  source_type?: string;
+  visibility?: Visibility;
+  sensitivity?: string;
+  owner?: OwnerRef | null;
+  deleted_by?: OwnerRef | null;
+  created_at: string;
+  deleted_at: string;
+  purge_after: string;
+  can_restore: boolean;
+}
 
 type Kind = 'file' | 'link' | 'note';
-const kindOf = (d: Doc): Kind => (d.source_url ? 'link' : /\.md$/i.test(d.title) || d.title.startsWith('# ') ? 'note' : 'file');
-const KIND_ICON = { file: FileText, link: Globe, note: StickyNote };
+// Filter buckets: links, typed notes, and everything else (files, photos,
+// voice, meetings, imports, connected apps).
+const kindOf = (d: Doc): Kind => {
+  const st = sourceTypeOf(d);
+  return st === 'link' ? 'link' : st === 'note' ? 'note' : 'file';
+};
 
 const STEPS = [
   {
@@ -89,7 +98,11 @@ export default function KnowledgePage() {
   const [filter, setFilter] = useState<'all' | Kind>('all');
   const [q, setQ] = useState('');
   const [menu, setMenu] = useState(false);
-  const [dialog, setDialog] = useState<'link' | 'text' | null>(null);
+  const [dialog, setDialog] = useState<'link' | 'text' | 'upload' | null>(null);
+  const [visibility, setVisibility] = useState<Visibility>('workspace');
+  const [view, setView] = useState<'items' | 'trash'>('items');
+  const [trash, setTrash] = useState<TrashItem[] | null>(null);
+  const [restoring, setRestoring] = useState<string | null>(null);
   const [link, setLink] = useState('');
   const [depth, setDepth] = useState('detailed');
   const [title, setTitle] = useState('');
@@ -100,6 +113,33 @@ export default function KnowledgePage() {
   const picker = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [limits, setLimits] = useState<{ max_file_mb: number; extensions: string[]; formats: { label: string }[] } | null>(null);
+
+  // Every "Add to knowledge" dialog starts at Workspace.
+  const openDialog = (d: 'link' | 'text' | 'upload') => { setVisibility('workspace'); setDialog(d); };
+
+  // ?view=trash (after "Move to trash" on an item page).
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('view') === 'trash') setView('trash');
+  }, []);
+
+  const loadTrash = useCallback(() => {
+    fetch('/api/documents/trash?limit=200').then((r) => r.json()).then((d) => setTrash(Array.isArray(d.data) ? d.data : [])).catch(() => setTrash([]));
+  }, []);
+  useEffect(() => { if (view === 'trash') loadTrash(); }, [view, loadTrash]);
+
+  const restore = async (t: TrashItem) => {
+    setRestoring(t.id);
+    const res = await fetch(`/api/documents/${t.id}/restore`, { method: 'POST' });
+    const body = await res.json().catch(() => ({}));
+    setRestoring(null);
+    if (!res.ok || body.success === false) {
+      setMsg({ kind: 'error', text: body.error?.message || `Couldn’t restore “${displayTitle(t.title)}”` });
+    } else {
+      setMsg({ kind: 'success', text: `“${displayTitle(t.title)}” is back in your knowledge.` });
+      load();
+    }
+    loadTrash();
+  };
 
   useEffect(() => {
     fetch('/api/documents/upload/limits').then((r) => r.json()).then((d) => setLimits(d.data ?? null)).catch(() => setLimits(null));
@@ -135,7 +175,7 @@ export default function KnowledgePage() {
     load();
   };
 
-  const upload = async (files: FileList | File[]) => {
+  const upload = async (files: FileList | File[], opts: { visibility?: Visibility; sourceType?: string } = {}) => {
     const list = Array.from(files);
     if (!list.length) return;
     setBusy(true);
@@ -146,6 +186,8 @@ export default function KnowledgePage() {
     for (const f of list) {
       const form = new FormData();
       form.append('file', f);
+      form.append('visibility', opts.visibility ?? 'workspace');
+      form.append('source_type', opts.sourceType ?? 'upload');
       const res = await fetch('/api/documents/upload', { method: 'POST', body: form });
       const d = await res.json().catch(() => ({}));
       if (res.ok && d.success !== false) {
@@ -165,7 +207,7 @@ export default function KnowledgePage() {
 
   const addLink = async () => {
     setBusy(true);
-    const res = await fetch('/api/documents/capture', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: link.trim(), depth }) });
+    const res = await fetch('/api/documents/capture', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: link.trim(), depth, visibility }) });
     const d = await res.json().catch(() => ({}));
     setBusy(false);
     if (!res.ok || !d.data?.status) return setMsg({ kind: 'error', text: d.error?.message || 'Couldn’t add that link' });
@@ -180,7 +222,7 @@ export default function KnowledgePage() {
     const blob = new Blob([`# ${t}\n\n${text.trim()}`], { type: 'text/markdown' });
     // Any punctuation or script is fine in the title; only path separators
     // are swapped, since browsers drop everything before a '/' in a filename.
-    await upload([new File([blob], `${t.replace(/[\\/]/g, '-')}.md`, { type: 'text/markdown' })]);
+    await upload([new File([blob], `${t.replace(/[\\/]/g, '-')}.md`, { type: 'text/markdown' })], { visibility, sourceType: 'note' });
     setDialog(null);
     setTitle('');
     setText('');
@@ -192,9 +234,9 @@ export default function KnowledgePage() {
   (docs ?? []).forEach((d) => counts[kindOf(d)]++);
 
   const menuItems: { label: string; icon: typeof CloudUpload; act: () => void; href?: string }[] = [
-    { label: 'Upload files', icon: CloudUpload, act: () => picker.current?.click() },
-    { label: 'Add link', icon: Link2, act: () => setDialog('link') },
-    { label: 'Add text', icon: Type, act: () => setDialog('text') },
+    { label: 'Upload files', icon: CloudUpload, act: () => openDialog('upload') },
+    { label: 'Add link', icon: Link2, act: () => openDialog('link') },
+    { label: 'Add text', icon: Type, act: () => openDialog('text') },
     { label: 'Record voice', icon: Mic, act: () => {}, href: '/knowledge/capture?mode=voice' },
     { label: 'Photo', icon: Camera, act: () => {}, href: '/knowledge/capture?mode=photo' },
     { label: 'Meeting', icon: Video, act: () => {}, href: '/meetings' },
@@ -214,7 +256,7 @@ export default function KnowledgePage() {
           </div>
         )}
         <PageContainer width="wide">
-          <input ref={picker} type="file" multiple hidden accept={limits?.extensions?.join(',')} onChange={(e) => e.target.files && upload(e.target.files)} />
+          <input ref={picker} type="file" multiple hidden accept={limits?.extensions?.join(',')} onChange={(e) => { const files = e.target.files; if (files?.length) { setDialog(null); upload(Array.from(files), { visibility }); } e.target.value = ''; }} />
           <PageHeader
             title="Knowledge"
             description="Everything you’ve captured, in one place. Your knowledge stays with you."
@@ -246,15 +288,69 @@ export default function KnowledgePage() {
           />
           {msg && <Notice kind={msg.kind} className="mb-4">{msg.text}</Notice>}
 
-          {docs === null ? <SkeletonRows rows={3} /> : docs.length === 0 ? (
+          <PillTabs
+            className="mb-4"
+            framed
+            value={view}
+            onChange={setView}
+            items={[
+              { value: 'items', label: 'Items', count: docs?.length },
+              { value: 'trash', label: 'Trash', icon: <Trash2 size={13} aria-hidden />, count: trash?.length },
+            ]}
+          />
+
+          {view === 'trash' ? (
+            trash === null ? <SkeletonRows rows={2} /> : trash.length === 0 ? (
+              <EmptyCard
+                icon={<Trash2 size={18} />}
+                title="Trash is empty"
+                description="Items you move to the trash stay here for 30 days, so you can restore them. After that they’re deleted permanently."
+              />
+            ) : (
+              <>
+                <p className="mb-3 text-xs text-secondary">Items stay here for 30 days, then they’re deleted permanently with everything Breno learned from them.</p>
+                <Card className="divide-y divide-hairline">
+                  {trash.map((t) => {
+                    const I = SOURCE_TYPES[sourceTypeOf({ source_type: t.source_type, title: t.title })].icon;
+                    return (
+                      <div key={t.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-surface-subtle text-primary"><I size={15} /></span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-medium text-primary">{displayTitle(t.title)}</span>
+                          <span className="block truncate text-xs text-secondary">
+                            {t.deleted_by ? `Deleted by ${t.deleted_by.name}` : 'Deleted'} {new Date(t.deleted_at).toLocaleDateString()} · Deletes permanently after {new Date(t.purge_after).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}
+                          </span>
+                        </span>
+                        {t.visibility === 'private' && <PrivateMarker />}
+                        <span title={t.can_restore ? undefined : 'Only someone who can delete this item can restore it.'}>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            icon={<RotateCcw size={12} />}
+                            loading={restoring === t.id}
+                            disabled={!t.can_restore}
+                            onClick={() => restore(t)}
+                            aria-label={`Restore ${displayTitle(t.title)}`}
+                          >
+                            Restore
+                          </Button>
+                        </span>
+                        {!t.can_restore && <span className="w-full pl-12 text-xs text-secondary">You can’t restore this: only someone who can delete it can.</span>}
+                      </div>
+                    );
+                  })}
+                </Card>
+              </>
+            )
+          ) : docs === null ? <SkeletonRows rows={3} /> : docs.length === 0 ? (
             <Card className="flex flex-col items-center px-6 py-14 text-center">
               <span className="flex h-11 w-11 items-center justify-center rounded-full border border-hairline bg-surface-subtle text-primary"><CloudUpload size={18} /></span>
               <p className="mt-4 text-sm font-semibold text-primary">Nothing here yet</p>
               <p className="mt-1.5 max-w-[400px] text-[13px] leading-relaxed text-secondary">Add the documents, images, links and notes you rely on. Breno keeps them, answers from them with citations, and lets you take them anywhere.</p>
               <div className="mt-5 flex flex-wrap justify-center gap-2">
-                <Button icon={<CloudUpload size={14} />} onClick={() => picker.current?.click()}>Upload files</Button>
-                <Button variant="secondary" icon={<Link2 size={14} />} onClick={() => setDialog('link')}>Add link</Button>
-                <Button variant="secondary" icon={<Type size={14} />} onClick={() => setDialog('text')}>Add text</Button>
+                <Button icon={<CloudUpload size={14} />} onClick={() => openDialog('upload')}>Upload files</Button>
+                <Button variant="secondary" icon={<Link2 size={14} />} onClick={() => openDialog('link')}>Add link</Button>
+                <Button variant="secondary" icon={<Type size={14} />} onClick={() => openDialog('text')}>Add text</Button>
               </div>
               <p className="mt-4 text-xs text-secondary">You can also drag and drop files anywhere on this page.</p>
               {limits && (
@@ -278,7 +374,7 @@ export default function KnowledgePage() {
               </div>
               <Card className="divide-y divide-hairline">
                 {shown.map((d) => {
-                  const I = KIND_ICON[kindOf(d)];
+                  const I = SOURCE_TYPES[sourceTypeOf(d)].icon;
                   const phase = phaseOf(d);
                   const sub =
                     phase === 'failed' ? (d.failure_reason || 'Breno couldn’t read this.')
@@ -287,13 +383,14 @@ export default function KnowledgePage() {
                           : d.summary || d.source_url || (d.word_count ? `${d.word_count.toLocaleString()} words` : '');
                   return (
                     <div key={d.id} className="flex items-center gap-3 px-4 py-3 hover:bg-surface-subtle">
-                      <Link href={`/library/${d.id}`} className="flex min-w-0 flex-1 items-center gap-3">
+                      <Link href={`/knowledge/${d.id}`} className="flex min-w-0 flex-1 items-center gap-3">
                         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-surface-subtle text-primary"><I size={15} /></span>
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-medium text-primary">{d.title.replace(/\.md$/i, '')}</span>
+                          <span className="block truncate text-sm font-medium text-primary">{displayTitle(d.title)}</span>
                           <span className="block truncate text-xs text-secondary" title={phase === 'failed' || phase === 'not-enriched' ? sub : undefined}>{sub}</span>
                         </span>
                       </Link>
+                      {d.visibility === 'private' && <PrivateMarker />}
                       {d.sensitivity && d.sensitivity !== 'internal' && <Pill>{d.sensitivity}</Pill>}
                       {phase === 'reading' && (
                         <Pill><Loader2 size={11} className="animate-spin" aria-hidden /> {d.retry_at ? 'Retrying' : 'Reading'}</Pill>
@@ -312,6 +409,7 @@ export default function KnowledgePage() {
                           Retry
                         </Button>
                       )}
+                      <span className="hidden w-28 shrink-0 truncate text-right text-xs text-secondary sm:block" title={d.owner ? `Added by ${d.owner.name}` : undefined}>{d.owner?.name ?? ''}</span>
                       <span className="w-24 shrink-0 text-right text-xs text-secondary">{new Date(d.created_at).toLocaleDateString()}</span>
                     </div>
                   );
@@ -334,6 +432,7 @@ export default function KnowledgePage() {
               ))}
             </div>
           </Field>
+          <Field label="Who can find it"><VisibilityChoice value={visibility} onChange={setVisibility} /></Field>
         </div>
       </Modal>
       <Modal open={dialog === 'text'} onClose={() => setDialog(null)} title="Add text" description="Type or paste anything worth keeping."
@@ -341,6 +440,15 @@ export default function KnowledgePage() {
         <div className="space-y-4">
           <Field label="Title"><input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Refund policy" className={inputClass} /></Field>
           <Field label="Text"><textarea value={text} onChange={(e) => setText(e.target.value)} rows={10} className={inputClass} /></Field>
+          <Field label="Who can find it"><VisibilityChoice value={visibility} onChange={setVisibility} /></Field>
+        </div>
+      </Modal>
+      <Modal open={dialog === 'upload'} onClose={() => setDialog(null)} title="Upload files" description="Documents and images. Breno reads each one and adds it to your knowledge."
+        footer={<><Button variant="ghost" onClick={() => setDialog(null)}>Cancel</Button><Button icon={<CloudUpload size={14} />} loading={busy} onClick={() => picker.current?.click()}>Choose files</Button></>}>
+        <div className="space-y-4">
+          <Field label="Who can find it"><VisibilityChoice value={visibility} onChange={setVisibility} /></Field>
+          {limits && <p className="text-xs text-secondary">{limits.formats.map((f) => f.label).join(', ')} · up to {limits.max_file_mb} MB each</p>}
+          <p className="text-xs text-secondary">Files dropped anywhere on this page are added for the whole workspace.</p>
         </div>
       </Modal>
       <HowItWorksModal open={how.open} onClose={how.close} title="How the knowledge base works" subtitle="Your documents, turned into answers." steps={STEPS} />

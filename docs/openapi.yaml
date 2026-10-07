@@ -1132,15 +1132,31 @@ paths:
     post:
       tags: [documents]
       summary: Upload a document for ingestion
+      description: >-
+        The uploader becomes the item's owner (created_by). Original filename,
+        MIME type and size are recorded.
       parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }]
       requestBody:
         content:
           multipart/form-data:
             schema:
               type: object
-              properties: { file: { type: string, format: binary } }
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+                visibility:
+                  type: string
+                  enum: [workspace, private]
+                  default: workspace
+                  description: "private: only the uploader can read the item"
+                source_type:
+                  type: string
+                  enum: [upload, note, voice, photo]
+                  default: upload
+                  description: "What the upload is: a file, a written note, a voice transcript or a photo description"
       responses:
         "201": { description: Ingestion accepted }
+        "400": { description: "Invalid file, visibility or source_type" }
   /documents/upload/limits:
     get:
       tags: [documents]
@@ -1151,6 +1167,39 @@ paths:
         and scanned PDFs need the vision/OCR provider.
       responses:
         "200": { description: "max_file_bytes, max_file_mb, extensions, formats (with availability) and capabilities" }
+  /documents/upload/bulk:
+    post:
+      tags: [documents]
+      summary: "Import many Markdown/text files (or a zip of them) in one request"
+      description: "Items are owned by the importing user and recorded with source_type import."
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                files: { type: array, items: { type: string, format: binary } }
+                visibility: { type: string, enum: [workspace, private], default: workspace }
+      responses:
+        "200": { description: Per-file queued/rejected results }
+        "400": { description: "No files, too many files, or invalid visibility" }
+  /documents/capture/bulk:
+    post:
+      tags: [documents]
+      summary: "Queue many URLs (a bookmarks import) in one request"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [urls]
+              properties:
+                urls: { type: array, items: { type: string, format: uri }, maxItems: 500 }
+                depth: { type: string, enum: [concise, detailed, full-notes] }
+                visibility: { type: string, enum: [workspace, private], default: workspace }
+      responses:
+        "202": { description: Per-URL queued/rejected results }
+        "400": { description: "No URLs or invalid visibility" }
   /documents/capture:
     post:
       tags: [documents]
@@ -1165,7 +1214,14 @@ paths:
               properties:
                 url: { type: string, format: uri }
                 depth: { type: string, enum: [concise, detailed, full-notes] }
+                tags: { type: array, items: { type: string } }
+                visibility:
+                  type: string
+                  enum: [workspace, private]
+                  default: workspace
+                  description: "private: only the capturer can read the item"
       responses:
+        "400": { description: "Missing url or invalid visibility" }
         "422": { description: "The link serves a content type Breno can't read; nothing was queued" }
         "202":
           description: Ingestion capture accepted
@@ -1181,6 +1237,37 @@ paths:
                       document_id: { type: string }
                       job_id: { type: string }
                       status: { type: string }
+  /documents/clearance:
+    get:
+      tags: [documents]
+      summary: "Sensitivity labels the caller may read and therefore set"
+      responses:
+        "200": { description: "{ sensitivities: [public, internal, ...] }" }
+  /documents/trash:
+    get:
+      tags: [documents]
+      summary: "Trashed items the caller can read, still restorable (newest first)"
+      description: >-
+        Items deleted in the last 30 days that the caller can read (spaces,
+        sensitivity labels and private items apply as for live items).
+        After 30 days the hygiene sweep purges them, unless the workspace is
+        under legal hold.
+      parameters:
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Offset" }
+      responses:
+        "200":
+          description: Trashed items
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/TrashItem" }
+                  meta: { $ref: "#/components/schemas/PageMeta" }
   /documents/{id}:
     get:
       tags: [documents]
@@ -1193,12 +1280,111 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Document" }
         "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [documents]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Rename an item, set its sensitivity label or visibility"
+      description: >-
+        Requires write access to the item (the knowledge write rule).
+        Changing sensitivity or visibility also requires being the item's
+        owner or a workspace owner/admin; the sensitivity must be one the
+        caller is cleared to read. An item without an owner can't be made
+        private. Returns the updated document.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: { type: string, maxLength: 500 }
+                sensitivity: { type: string, enum: [public, internal, confidential, restricted] }
+                visibility: { type: string, enum: [workspace, private] }
+      responses:
+        "200":
+          description: Updated document
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Document" }
+        "400": { description: "Empty request, empty/too-long title, unknown sensitivity or visibility, or private without an owner" }
+        "403": { description: "No write access, not the owner or a manager, or a sensitivity above the caller's clearance" }
+        "404": { $ref: "#/components/responses/NotFound" }
     delete:
       tags: [documents]
       parameters: [{ $ref: "#/components/parameters/PathId" }]
-      summary: Delete a document
+      summary: "Move an item to the trash (restorable for 30 days)"
+      description: >-
+        Allowed for workspace owners/admins, owners and contributors of the
+        item's space, and the item's owner. The item disappears from search,
+        answers, graph context, memory recall, MCP and export at once.
+        Audit-logged.
       responses:
-        "200": { description: Deleted }
+        "200": { description: Moved to trash }
+        "403": { description: Not allowed to delete this item }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /documents/{id}/restore:
+    post:
+      tags: [documents]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Restore a trashed item (within 30 days)"
+      description: "Allowed to whoever could delete the item. Audit-logged."
+      responses:
+        "200":
+          description: Restored document
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Document" }
+        "403": { description: Not allowed to restore this item }
+        "404": { description: "Not in the trash, or not readable by the caller" }
+        "410": { description: "Deleted more than 30 days ago" }
+  /documents/{id}/versions:
+    get:
+      tags: [documents]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "A note's earlier versions (newest first)"
+      description: "Each edit of a note's content keeps the text it replaced as a version."
+      responses:
+        "200":
+          description: Versions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/DocumentVersion" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /documents/{id}/versions/{version}/restore:
+    post:
+      tags: [documents]
+      parameters:
+        - { $ref: "#/components/parameters/PathId" }
+        - { name: version, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      summary: "Make an earlier version a note's current text"
+      description: >-
+        Requires write access. The current text is kept as a new version,
+        then the note is fully re-indexed (chunks rebuilt, stale chunks
+        pruned).
+      responses:
+        "200":
+          description: Restored
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    properties:
+                      id: { type: string, format: uuid }
+                      restored_version: { type: integer }
+                      previous_version: { type: integer, description: "Version number that now holds the replaced text" }
+        "400": { description: Invalid version number }
+        "403": { description: "Not editable, or no write access" }
+        "404": { description: "No such document or version" }
   /documents/{id}/status:
     get:
       tags: [documents]
@@ -1240,8 +1426,12 @@ paths:
               properties:
                 plain_text: { type: string }
                 content_json: {}
+      description: >-
+        Saves the note's text (the evidence row the processing pipeline
+        indexes) and re-queues full re-indexing. When the text changed, the
+        previous text is kept as a version (previous_version in the response).
       responses:
-        "200": { description: Saved }
+        "200": { description: "Saved (id, updated_at, previous_version when a version was kept)" }
         "403": { description: This document's content is not editable }
         "404": { $ref: "#/components/responses/NotFound" }
 
@@ -1616,7 +1806,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
 
   /hygiene/run:
-    post: { tags: [admin], summary: "Run a knowledge pruning pass for the org (P8; org admins)", responses: { "200": { description: Pruning report } } }
+    post: { tags: [admin], summary: "Run a knowledge pruning pass for the org (P8; org admins)", description: "Also purges items trashed more than 30 days ago with everything derived from them (evidence, chunks, entities, graph nodes, memory mirrors, files) — skipped under legal hold.", responses: { "200": { description: "Pruning report (includes purged_documents, legal_hold)" } } }
   /spaces:
     get: { tags: [spaces], summary: "List knowledge spaces with the caller's role (ADR-010)", responses: { "200": { description: Spaces } } }
     post: { tags: [spaces], summary: "Create a knowledge space (creator becomes owner)", responses: { "201": { description: Created } } }
@@ -2121,9 +2311,53 @@ components:
         content_hash: { type: string }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
+        tags: { type: array, items: { type: string } }
+        source_url: { type: string }
         content_editable:
           type: boolean
           description: "True for plain markdown/text-sourced documents the block editor can open"
+        can_edit: { type: boolean, description: "Single-document reads: the caller may change the item" }
+        can_delete: { type: boolean, description: "Single-document reads: the caller may delete (trash) the item" }
+        is_owner: { type: boolean, description: "The caller added this item" }
+        owner:
+          description: "Who added the item; null for legacy items and connector items with no known creator"
+          nullable: true
+          allOf: [{ $ref: "#/components/schemas/OwnerRef" }]
+        visibility: { type: string, enum: [workspace, private], description: "private: readable by the owner only" }
+        sensitivity: { type: string, enum: [public, internal, confidential, restricted] }
+        source_type: { type: string, enum: [upload, note, link, meeting, voice, photo, import, connector], description: "Absent for legacy items" }
+        original_filename: { type: string }
+        mime_type: { type: string }
+        size_bytes: { type: integer, format: int64 }
+        space_id: { type: string, format: uuid, description: "Absent for items in the workspace commons" }
+    OwnerRef:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, description: "Display name, else email" }
+    TrashItem:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        source_type: { type: string }
+        visibility: { type: string, enum: [workspace, private] }
+        sensitivity: { type: string }
+        space_id: { type: string, format: uuid }
+        owner: { $ref: "#/components/schemas/OwnerRef" }
+        deleted_by: { $ref: "#/components/schemas/OwnerRef" }
+        created_at: { type: string, format: date-time }
+        deleted_at: { type: string, format: date-time }
+        purge_after: { type: string, format: date-time, description: "When the item is permanently deleted" }
+        can_restore: { type: boolean }
+    DocumentVersion:
+      type: object
+      properties:
+        version: { type: integer }
+        text: { type: string }
+        content_json: {}
+        edited_by: { $ref: "#/components/schemas/OwnerRef" }
+        created_at: { type: string, format: date-time, description: "When this text was replaced" }
     DocumentContent:
       type: object
       properties:

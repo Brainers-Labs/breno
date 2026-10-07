@@ -2,6 +2,7 @@ package http
 
 import (
 	"bytes"
+	"company-brain/api/internal/application/docattr"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -73,7 +74,7 @@ func (h *BrowsingHandler) captureScreenshot(w http.ResponseWriter, r *http.Reque
 	title := strings.TrimSpace(r.FormValue("title"))
 	filename := "screenshot-" + time.Now().UTC().Format("2006-01-02-150405") + validators.ExtensionForMIME(detected)
 	src := sources.NewUploadSource(ident.OrgID, filename, detected, int64(len(data)), bytes.NewReader(data))
-	res, err := h.ingestionSvc.Ingest(ctx, src)
+	res, err := h.ingestionSvc.Ingest(docattr.WithSourceType(ctx, docattr.SourcePhoto), src)
 	if err != nil {
 		response.Error(w, http.StatusBadRequest, "INGESTION_FAILED", err.Error(), nil)
 		return

@@ -51,3 +51,12 @@ type DocumentHashLookup interface {
 	// this SHA-256, preferring a non-failed one, or ErrNotFound.
 	GetByHashForOrg(ctx context.Context, hash string, orgID string) (*entities.Document, error)
 }
+
+// DocumentDedupeCandidates lists every live copy of a hash / source URL in one
+// org, in dedupe preference order, so the dedupe seam can skip copies the
+// caller may not read and still find one they can. Optional (like
+// DocumentHashLookup) so test fakes need no stub.
+type DocumentDedupeCandidates interface {
+	DedupeCandidatesByHash(ctx context.Context, hash string, orgID string) ([]*entities.Document, error)
+	DedupeCandidatesByURL(ctx context.Context, sourceURL string, orgID string) ([]*entities.Document, error)
+}

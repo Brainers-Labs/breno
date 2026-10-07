@@ -11,6 +11,7 @@
 package portability
 
 import (
+	"company-brain/api/internal/application/docattr"
 	"context"
 	"errors"
 	"strings"
@@ -247,6 +248,8 @@ func (s *Service) ShareToOrg(ctx context.Context, caller access.Caller, targetOr
 func (s *Service) ingestDocs(ctx context.Context, orgID, provider string, docs []BundleDocument) ([]ImportResult, error) {
 	results := make([]ImportResult, 0, len(docs))
 	any := false
+	// Imported items belong to the importing user (request identity).
+	ctx = docattr.WithSourceType(ctx, docattr.SourceImport)
 	for _, d := range docs {
 		content := strings.TrimSpace(d.Content)
 		if content == "" {

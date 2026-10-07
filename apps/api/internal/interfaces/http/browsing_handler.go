@@ -1,6 +1,7 @@
 package http
 
 import (
+	"company-brain/api/internal/application/docattr"
 	"context"
 	"encoding/json"
 	"errors"
@@ -169,6 +170,9 @@ func (h *BrowsingHandler) Capture(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing tenant identity", nil)
 		return
 	}
+	// The extension authenticates with a token: its user owns what it saves.
+	r = r.WithContext(docattr.WithCreator(r.Context(), ident.UserID))
+	ctx = r.Context()
 
 	if mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mt == "multipart/form-data" {
 		h.captureScreenshot(w, r, ident)
@@ -212,7 +216,7 @@ func (h *BrowsingHandler) Capture(w http.ResponseWriter, r *http.Request) {
 			strings.NewReader(content),
 		)
 
-		res, err := h.ingestionSvc.Ingest(ctx, src)
+		res, err := h.ingestionSvc.Ingest(docattr.WithSourceType(ctx, docattr.SourceNote), src)
 		if err != nil {
 			response.Error(w, http.StatusInternalServerError, "INGESTION_FAILED", err.Error(), nil)
 			return
