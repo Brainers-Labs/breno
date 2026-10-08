@@ -1,0 +1,42 @@
+# Build output and caches
+/.next/
+/out/
+next-env.d.ts
+*.tsbuildinfo
+
+# Dependencies
+/node_modules/
+
+# Local verification output: screenshots taken against the original site while
+# migrating, for comparing the two. Development scaffolding, not part of the app.
+.shots/
+
+# The hero video is referenced by the page, but the repository root ignores
+# *.mp4 and *.webm globally — that rule is there for root-level reference
+# material. These two are the site's actual assets, so they are re-included.
+!/public/video/donut.mp4
+!/public/video/donut.webm
+
+# Unused assets carried over from the original site.
+#
+# 115 files, 35.4 MB. They came across with the rest of public/ but nothing in
+# the app references them: the whole of the original Astro build output, the
+# blog cover images, the partner marks, and the previous brand's logos and
+# badges. Every one of them is present in the local archive of the original
+# site, so leaving them out of the repository loses nothing and keeps 35 MB out
+# of its history. They remain on disk, untouched, until someone decides to
+# delete them.
+/public/_astro/
+/public/img/covers/
+/public/img/partners/
+/public/img/marks/
+/public/img/authors/
+/public/img/engines/
+/public/img/badge-enterprise-blue.svg
+/public/img/badge-enterprise.png
+/public/img/badge-enterprise.svg
+/public/img/google-preferred-source-dark.png
+/public/img/logo-dark.png
+/public/img/logo-white.svg
+/public/img/logo.svg
+/public/img/mark.svg
