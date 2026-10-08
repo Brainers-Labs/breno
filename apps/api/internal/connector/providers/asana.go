@@ -57,6 +57,7 @@ func (p *AsanaProvider) Capabilities() domain.ConnectorCapabilities {
 		SupportsPolling:     true,
 		SupportsWebhook:     true,
 		SupportsIncremental: true,
+		IngestKinds:         []string{"issues"},
 	}
 }
 

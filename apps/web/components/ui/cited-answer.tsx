@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { Tooltip } from '@/components/ui/tooltip';
+import { providerLabel, sourceDate, type SourceRef } from '@/lib/source-provenance';
 
 // The backend's citation discipline (see apps/api's citation_prompt.txt)
 // embeds `[Chunk ID: <uuid>]` markers inline in the answer text, one per
@@ -22,6 +23,18 @@ export interface CitationEvidence {
   source_text?: string;
   final_score?: number;
   confidence_score?: number;
+  // Where the cited item came from (synced items only).
+  source?: SourceRef;
+}
+
+/** "Google Drive · Maya · updated Mar 3, 2026" for a cited synced item. */
+export function sourceLine(src?: SourceRef): string {
+  if (!src) return '';
+  const parts = [providerLabel(src.provider)];
+  if (src.author) parts.push(src.author);
+  const when = sourceDate(src.updated_at);
+  if (when) parts.push(`updated ${when}`);
+  return parts.join(' · ');
 }
 
 type Segment = { text: string } | { chunkId: string };
@@ -106,6 +119,7 @@ export function CitedAnswer({
                     "{snippet.length > SNIPPET_MAX_LENGTH ? snippet.slice(0, SNIPPET_MAX_LENGTH) + '…' : snippet}"
                   </span>
                 )}
+                {ev.source && <span className="block mt-1 not-italic">{sourceLine(ev.source)}</span>}
                 {score != null && (
                   <span className="block mt-1 not-italic text-intelligence-accent">{Math.round(score * 100)}% match</span>
                 )}

@@ -2,14 +2,15 @@
 
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronRight, Link2, Plus, Search, Unplug } from 'lucide-react';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { ChevronRight, History, KeyRound, Link2, Plus, Search, Unplug } from 'lucide-react';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
 import {
   Button, Card, Chip, EmptyCard, IconBubble, Modal, Notice, PageContainer, PageHeader, PillTabs, Select, SkeletonRows, inputClass,
 } from '@/components/page/primitives';
-import { Logo, LogoBanner, Provider, ProviderRow, RequestIntegrationModal } from '@/components/integrations/catalog';
+import { Logo, LogoBanner, Provider, ProviderRow, RequestIntegrationModal, ingestKindsText } from '@/components/integrations/catalog';
 import { ConnectionSync, SyncInfo } from '@/components/integrations/connection-sync';
+import { ActivityDrawer, ActivitySource, SyncStatus, needsReconnect } from '@/components/integrations/sync-activity';
 import { cn } from '@/lib/utils';
 
 // MCP tool servers and business brains feed agents, which the MVP hides; their
@@ -35,65 +36,124 @@ interface Integration {
 
 const CHIPS = ['All', 'CRM', 'Communication', 'Development', 'Email', 'Finance', 'Marketing', 'Productivity', 'Analytics'];
 const MORE = ['Support', 'HR', 'E-commerce', 'Design', 'Legal', 'Security', 'Other'];
+const PAGE = 60;
+
+interface CatalogPage {
+  providers: Provider[];
+  total: number;
+  total_all: number;
+  ingests_all: number;
+  next_offset: number | null;
+  nango_configured: boolean;
+  can_manage: boolean;
+}
+
+function catalogUrl(params: Record<string, string | number | undefined>) {
+  const q = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== undefined && v !== '' && v !== 'All' && v !== 'all') q.set(k, String(v));
+  });
+  return `/api/integrations/providers?${q.toString()}`;
+}
+
+const nangoLogo = (provider: string) => `https://app.nango.dev/images/template-logos/${provider}.svg`;
 
 function IntegrationsInner() {
   const params = useSearchParams();
   const initialTab = (params?.get('tab') as Tab) || 'browse';
   const [tab, setTab] = useState<Tab>(initialTab === 'installed' ? 'installed' : 'browse');
   const [providers, setProviders] = useState<Provider[] | null>(null);
+  const [popularList, setPopularList] = useState<Provider[]>([]);
+  const [total, setTotal] = useState(0);
+  const [totalAll, setTotalAll] = useState(0);
+  const [ingestsAll, setIngestsAll] = useState(0);
+  const [nextOffset, setNextOffset] = useState<number | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [nangoReady, setNangoReady] = useState(true);
   const [canManage, setCanManage] = useState(false);
   const [integrations, setIntegrations] = useState<Integration[]>([]);
   const [category, setCategory] = useState('All');
   const [status, setStatus] = useState('all');
+  const [ingestsOnly, setIngestsOnly] = useState(false);
   const [q, setQ] = useState('');
+  const [term, setTerm] = useState('');
   const [open, setOpen] = useState<Provider | null>(null);
   const [request, setRequest] = useState<{ name: string; key: string } | null>(null);
   const [requestOpen, setRequestOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
+  const [activity, setActivity] = useState<ActivitySource | null>(null);
+  const closeActivity = useCallback(() => setActivity(null), []);
+  const seq = useRef(0);
 
-  const load = useCallback(() => {
-    fetch('/api/integrations/providers')
+  // Search as you type, without a request per keystroke.
+  useEffect(() => {
+    const t = setTimeout(() => setTerm(q.trim()), 250);
+    return () => clearTimeout(t);
+  }, [q]);
+
+  const filters = { q: term, category, status, ingests: ingestsOnly ? 'true' : undefined };
+  const filterKey = JSON.stringify(filters);
+
+  // The catalog is searched, filtered and paged on the server; a newer
+  // request always wins over a slower older one.
+  const loadPage = useCallback(async (offset: number) => {
+    const mine = ++seq.current;
+    const res = await fetch(catalogUrl({ ...JSON.parse(filterKey), limit: PAGE, offset }));
+    const d: { data?: CatalogPage } = await res.json().catch(() => ({}));
+    if (mine !== seq.current) return;
+    const pg = d.data;
+    setProviders((prev) => (offset === 0 ? pg?.providers ?? [] : [...(prev ?? []), ...(pg?.providers ?? [])]));
+    setTotal(pg?.total ?? 0);
+    setTotalAll(pg?.total_all ?? 0);
+    setIngestsAll(pg?.ingests_all ?? 0);
+    setNextOffset(pg?.next_offset ?? null);
+    setNangoReady(!!pg?.nango_configured);
+    setCanManage(!!pg?.can_manage);
+  }, [filterKey]);
+
+  useEffect(() => {
+    loadPage(0).catch(() => setProviders([]));
+  }, [loadPage]);
+
+  const loadMore = async () => {
+    if (nextOffset === null) return;
+    setLoadingMore(true);
+    await loadPage(nextOffset).catch(() => {});
+    setLoadingMore(false);
+  };
+
+  const loadConnections = useCallback(() => {
+    fetch(catalogUrl({ popular: 'true', limit: 60 }))
       .then((r) => r.json())
-      .then((d) => {
-        setProviders(d.data?.providers ?? []);
-        setNangoReady(!!d.data?.nango_configured);
-        setCanManage(!!d.data?.can_manage);
-      })
-      .catch(() => setProviders([]));
+      .then((d) => setPopularList(d.data?.providers ?? []))
+      .catch(() => {});
     fetch('/api/integrations')
       .then((r) => r.json())
       .then((d) => setIntegrations(d.data?.integrations ?? []))
       .catch(() => {});
   }, []);
-  useEffect(load, [load]);
+  useEffect(loadConnections, [loadConnections]);
 
-  const total = providers?.length ?? 0;
-  const filtered = useMemo(() => {
-    const term = q.trim().toLowerCase();
-    return (providers ?? []).filter(
-      (p) =>
-        (category === 'All' || p.category === category) &&
-        (status === 'all' || p.status === status) &&
-        (!term || p.name.toLowerCase().includes(term) || p.key.includes(term) || p.category.toLowerCase().includes(term)),
-    );
-  }, [providers, category, status, q]);
-  const popular = filtered.filter((p) => p.popular);
-  const bannerPool = useMemo(() => {
-    const src = filtered.length >= 12 ? filtered : providers ?? [];
-    return [...src.filter((p) => p.popular), ...src.filter((p) => !p.popular)];
-  }, [filtered, providers]);
+  const load = useCallback(() => {
+    loadConnections();
+    loadPage(0).catch(() => {});
+  }, [loadConnections, loadPage]);
+
+  const unfiltered = !term && category === 'All' && status === 'all' && !ingestsOnly;
+  const popular = unfiltered ? popularList : [];
+  const bannerPool = popularList.length > 0 ? popularList : providers ?? [];
 
   const connections = integrations.flatMap((i) => i.connections.filter((c) => c.state !== 'Disconnected').map((c) => ({ ...c, display: i.display_name, logo: i.logo })));
 
-  const connect = async (p: Provider) => {
-    if (!p.integration_key) return;
+  // Runs Nango's Connect UI in a popup; when it closes, Breno records the
+  // result (a new connection, or the same one re-authorized).
+  const runConnectUI = async (start: () => Promise<Response>, done: () => void) => {
     setBusy(true);
     setMsg(null);
     const popup = window.open('', 'breno-connect', 'width=520,height=720');
     try {
-      const res = await fetch(`/api/integrations/${encodeURIComponent(p.integration_key)}/connect`, { method: 'POST' });
+      const res = await start();
       const d = await res.json();
       if (!res.ok || !d.data?.connect_link) throw new Error(d.error?.message || 'Could not start connecting.');
       if (!popup) throw new Error('Allow pop-ups for Breno to connect, then try again.');
@@ -103,7 +163,7 @@ function IntegrationsInner() {
           clearInterval(timer);
           await fetch('/api/integrations/sync', { method: 'POST' });
           load();
-          setOpen(null);
+          done();
           setBusy(false);
         }
       }, 800);
@@ -112,6 +172,19 @@ function IntegrationsInner() {
       setMsg({ kind: 'error', text: (e as Error).message });
       setBusy(false);
     }
+  };
+
+  // Reconnect re-authorizes the SAME connection: its sync settings, history
+  // and synced items stay attached to it.
+  const reconnect = (id: string, name: string) =>
+    runConnectUI(
+      () => fetch(`/api/integrations/connections/${id}/reconnect`, { method: 'POST' }),
+      () => setMsg({ kind: 'success', text: `${name}: if you signed in again, it's reconnected with its sync settings and items kept.` }),
+    );
+
+  const connect = async (p: Provider) => {
+    if (!p.integration_key) return;
+    await runConnectUI(() => fetch(`/api/integrations/${encodeURIComponent(p.integration_key!)}/connect`, { method: 'POST' }), () => setOpen(null));
   };
 
   const disconnect = async (id: string, name: string) => {
@@ -124,8 +197,11 @@ function IntegrationsInner() {
     load();
   };
 
-  const filters = (
+  const filterBar = (
     <div className="mb-5 flex flex-wrap items-center gap-2">
+      <Chip active={ingestsOnly} onClick={() => setIngestsOnly(!ingestsOnly)} count={ingestsAll || undefined}>
+        <span aria-hidden className={ingestsOnly ? '' : 'text-intelligence-accent'}>✦</span> Brings knowledge in
+      </Chip>
       {CHIPS.map((c) => (
         <Chip key={c} active={category === c} onClick={() => setCategory(c)}>{c}</Chip>
       ))}
@@ -155,7 +231,7 @@ function IntegrationsInner() {
           <div className="relative w-[300px] max-w-full">
             <Search size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-secondary" />
             <input value={q} onChange={(e) => { setQ(e.target.value); if (tab !== 'browse' && tab !== 'installed') setTab('browse'); }}
-              placeholder={`Search ${total.toLocaleString()} sources…`} aria-label="Search sources" className={cn(inputClass, 'h-11 rounded-[12px] pl-9')} />
+              placeholder={`Search ${(totalAll || total).toLocaleString()} sources…`} aria-label="Search sources" className={cn(inputClass, 'h-11 rounded-[12px] pl-9')} />
           </div>
         }
       />
@@ -168,17 +244,17 @@ function IntegrationsInner() {
 
       {tab === 'browse' && (
         <>
-          {filters}
+          {filterBar}
           <LogoBanner providers={bannerPool} />
           {providers === null ? (
             <SkeletonRows rows={4} />
-          ) : filtered.length === 0 ? (
+          ) : providers.length === 0 ? (
             <EmptyCard icon={<Search size={17} />} title="No sources found"
-              description={`Nothing matches “${q}”. Try a shorter word, or clear the search to see every app.`}
-              actions={<Button variant="secondary" onClick={() => { setQ(''); setCategory('All'); setStatus('all'); }}>Clear search</Button>} />
+              description={term ? `Nothing matches “${term}”. Try a shorter word, or clear the search to see every app.` : 'Nothing matches these filters.'}
+              actions={<Button variant="secondary" onClick={() => { setQ(''); setCategory('All'); setStatus('all'); setIngestsOnly(false); }}>Clear filters</Button>} />
           ) : (
             <>
-              {popular.length > 0 && !q && (
+              {popular.length > 0 && (
                 <>
                   <h2 className="mb-1 text-sm font-semibold text-primary">Popular</h2>
                   <div className="mb-6 grid grid-cols-1 gap-x-6 md:grid-cols-2">
@@ -188,9 +264,17 @@ function IntegrationsInner() {
                 </>
               )}
               <div className="grid grid-cols-1 gap-x-6 md:grid-cols-2">
-                {filtered.slice(0, 400).map((p) => <ProviderRow key={p.key} p={p} onOpen={() => setOpen(p)} />)}
+                {providers.map((p) => <ProviderRow key={p.key} p={p} onOpen={() => setOpen(p)} />)}
               </div>
-              {filtered.length > 400 && <p className="mt-4 text-center text-xs text-secondary">Showing 400 of {filtered.length}. Search or pick a category to narrow it down.</p>}
+              <div className="mt-4 flex flex-col items-center gap-2">
+                <p className="text-xs text-secondary" aria-live="polite">Showing {providers.length.toLocaleString()} of {total.toLocaleString()}</p>
+                {nextOffset !== null && (
+                  <button type="button" onClick={loadMore} disabled={loadingMore}
+                    className="inline-flex h-10 items-center justify-center gap-1 rounded-full border border-hairline px-6 text-sm font-semibold text-primary hover:bg-surface-subtle disabled:opacity-50">
+                    {loadingMore ? 'Loading…' : 'Load more'}
+                  </button>
+                )}
+              </div>
             </>
           )}
           {requestCard}
@@ -199,7 +283,6 @@ function IntegrationsInner() {
 
       {tab === 'installed' && (
         <>
-          {filters}
           <LogoBanner providers={bannerPool} />
           {connections.length === 0 ? (
             <EmptyCard icon={<Link2 size={17} />} title="No connected sources yet"
@@ -210,11 +293,18 @@ function IntegrationsInner() {
               {connections.map((c) => (
                 <Card key={c.id} className="p-4">
                   <div className="flex flex-wrap items-center gap-3">
-                    <Logo p={{ name: c.display, logo_url: c.logo || (providers ?? []).find((p) => p.key === c.provider)?.logo_url || '' }} />
+                    <Logo p={{ name: c.display, logo_url: c.logo || nangoLogo(c.provider) }} />
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold text-primary">{c.display}</p>
-                      <p className="text-xs text-secondary">{c.state === 'Expired' ? 'Needs reconnecting — its sign-in expired' : `Connected since ${new Date(c.created_at).toLocaleDateString()}`}</p>
+                      <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-primary">
+                        {c.display}
+                        <SyncStatus state={c.state} />
+                      </p>
+                      <p className="text-xs text-secondary">{needsReconnect(c.state) ? 'Its sign-in expired or was revoked. Reconnect to keep syncing — settings and synced items are kept.' : `Connected since ${new Date(c.created_at).toLocaleDateString()}`}</p>
                     </div>
+                    <Button size="sm" variant="ghost" icon={<History size={12} />} onClick={() => setActivity({ kind: 'nango', id: c.id, name: c.display })}>View activity</Button>
+                    {canManage && needsReconnect(c.state) && (
+                      <Button size="sm" icon={<KeyRound size={12} />} loading={busy} onClick={() => reconnect(c.id, c.display)}>Reconnect</Button>
+                    )}
                     {canManage && <Button size="sm" variant="secondary" icon={<Unplug size={12} />} loading={busy} onClick={() => disconnect(c.id, c.display)}>Disconnect</Button>}
                   </div>
                   <div className="mt-3 border-t border-hairline pt-3">
@@ -253,6 +343,14 @@ function IntegrationsInner() {
               <p className="text-xs text-secondary">
                 {open.category} · {open.auth_mode === 'OAUTH2' ? 'Sign in with OAuth' : open.auth_mode === 'API_KEY' ? 'Connect with an API key' : open.auth_mode || 'Connection'}
               </p>
+              <p className="flex items-start gap-1.5 text-xs text-primary">
+                <span aria-hidden className={open.ingests ? 'text-intelligence-accent' : 'text-secondary'}>{open.ingests ? '✦' : '○'}</span>
+                <span>
+                  {open.ingests
+                    ? `Brings knowledge into Breno: its ${ingestKindsText(open.ingest_kinds)} are synced into your knowledge, with a record of where each came from.`
+                    : 'Connects, but doesn’t bring knowledge into Breno yet.'}
+                </span>
+              </p>
               <p className="text-xs text-secondary">
                 {open.status === 'connected'
                   ? '✓ Connected to this workspace. Sync settings and status are on the Connected tab.'
@@ -264,6 +362,7 @@ function IntegrationsInner() {
           </div>
         )}
       </Modal>
+      <ActivityDrawer source={activity} onClose={closeActivity} />
       <RequestIntegrationModal open={requestOpen} onClose={() => setRequestOpen(false)} initial={request ?? undefined} />
     </PageContainer>
   );

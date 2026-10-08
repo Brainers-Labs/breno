@@ -59,6 +59,8 @@ func (p *GoogleCalendarProvider) Capabilities() domain.ConnectorCapabilities {
 		SupportsOAuth:       true,
 		SupportsPolling:     true,
 		SupportsIncremental: true,
+		// Connects only: SyncDocuments ingests no events yet (M3 honesty).
+		IngestKinds: []string{},
 	}
 }
 

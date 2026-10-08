@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"company-brain/api/internal/connector/domain"
@@ -33,6 +34,10 @@ type SlackProvider struct {
 	teamID   string
 	channels []string
 	client   *http.Client
+	// teamURL ("https://acme.slack.com/") builds message permalinks; users
+	// caches user id → display name. Both per provider instance (one run).
+	teamURL string
+	users   map[string]string
 }
 
 // NewSlackProvider creates a new Slack connector adapter.
@@ -68,6 +73,7 @@ func (p *SlackProvider) Capabilities() domain.ConnectorCapabilities {
 		SupportsUsers:        true,
 		SupportsChannels:     true,
 		SupportsDeleteEvents: true,
+		IngestKinds:          []string{"messages"},
 	}
 }
 
@@ -186,6 +192,7 @@ func (p *SlackProvider) SyncMessages(ctx context.Context, cp *domain.SyncCheckpo
 
 	var msgs []*domain.CanonicalMessage
 	maxTS := cp.CheckpointValue
+	p.loadTeamURL(ctx)
 	for _, c := range channels {
 		if !wanted(c) {
 			continue
@@ -221,14 +228,18 @@ func (p *SlackProvider) SyncMessages(ctx context.Context, cp *domain.SyncCheckpo
 				t := m.ThreadTS
 				thread = &t
 			}
+			meta := map[string]string{"channel_name": c.Name}
+			if link := p.permalink(c.ID, m.TS); link != "" {
+				meta["permalink"] = link
+			}
 			msgs = append(msgs, &domain.CanonicalMessage{
 				ExternalID: fmt.Sprintf("slack-%s-%s", c.ID, m.TS),
 				ChannelID:  c.ID,
 				AuthorID:   m.User,
-				AuthorName: m.User,
+				AuthorName: p.userName(ctx, m.User),
 				Content:    m.Text,
 				ThreadID:   thread,
-				Metadata:   map[string]string{"channel_name": c.Name},
+				Metadata:   meta,
 				Timestamp:  ts,
 			})
 			if m.TS > maxTS {
@@ -243,6 +254,70 @@ func (p *SlackProvider) SyncMessages(ctx context.Context, cp *domain.SyncCheckpo
 		NewCheckpoint: maxTS,
 		ItemsTotal:    len(msgs),
 	}, nil
+}
+
+// loadTeamURL reads the workspace URL once (auth.test), best effort.
+func (p *SlackProvider) loadTeamURL(ctx context.Context) {
+	if p.teamURL != "" {
+		return
+	}
+	var res struct {
+		OK  bool   `json:"ok"`
+		URL string `json:"url"`
+	}
+	if err := p.call(ctx, "auth.test", nil, &res); err == nil && res.OK {
+		p.teamURL = res.URL
+	}
+}
+
+// permalink is a message's link in the Slack app
+// (https://acme.slack.com/archives/C123/p1700000000000100), "" when the
+// workspace URL is unknown.
+func (p *SlackProvider) permalink(channelID, ts string) string {
+	if p.teamURL == "" || ts == "" {
+		return ""
+	}
+	base := p.teamURL
+	if !strings.HasSuffix(base, "/") {
+		base += "/"
+	}
+	return base + "archives/" + channelID + "/p" + strings.ReplaceAll(ts, ".", "")
+}
+
+// userName resolves a Slack user id to a display name (users.info, cached;
+// falls back to the id).
+func (p *SlackProvider) userName(ctx context.Context, id string) string {
+	if id == "" {
+		return ""
+	}
+	if p.users == nil {
+		p.users = map[string]string{}
+	}
+	if n, ok := p.users[id]; ok {
+		return n
+	}
+	name := id
+	var res struct {
+		OK   bool `json:"ok"`
+		User struct {
+			Name     string `json:"name"`
+			RealName string `json:"real_name"`
+			Profile  struct {
+				DisplayName string `json:"display_name"`
+				RealName    string `json:"real_name"`
+			} `json:"profile"`
+		} `json:"user"`
+	}
+	if err := p.call(ctx, "users.info?"+url.Values{"user": {id}}.Encode(), nil, &res); err == nil && res.OK {
+		for _, n := range []string{res.User.Profile.DisplayName, res.User.Profile.RealName, res.User.RealName, res.User.Name} {
+			if n != "" {
+				name = n
+				break
+			}
+		}
+	}
+	p.users[id] = name
+	return name
 }
 
 func (p *SlackProvider) SyncChannels(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {

@@ -59,6 +59,15 @@ func TestGmailSyncsChosenMail(t *testing.T) {
 	if queries[0] != "label:team newer_than:30d" || len(res.Documents) != 2 || res.NewCheckpoint != "1790000500" {
 		t.Fatalf("query %q docs %d checkpoint %q", queries[0], len(res.Documents), res.NewCheckpoint)
 	}
+	// Provenance: link to the thread, sender, sent time.
+	if d := res.Documents[0]; d.ExternalID != "gmail-m1" || d.SourceURL != "https://mail.google.com/mail/u/0/#all/t1" ||
+		d.Author != "Maya <maya@acme.com>" || d.UpdatedAt.Unix() != 1790000000 {
+		t.Fatalf("provenance %+v", d)
+	}
+	// Deletions: every message the filter matches is listed (all time).
+	if queries[1] != "label:team" || !res.ListingComplete || strings.Join(res.ListedIDs, ",") != "gmail-m1,gmail-m2" {
+		t.Fatalf("listing query %q complete=%v ids=%v", queries[1], res.ListingComplete, res.ListedIDs)
+	}
 	d := res.Documents[0]
 	if d.Title != "Pricing decision" || !strings.Contains(d.Content, "From: Maya <maya@acme.com>") || !strings.Contains(d.Content, "policy B on July 1") || strings.Contains(d.Content, "ignored") {
 		t.Fatalf("doc %+v", d)
@@ -70,7 +79,7 @@ func TestGmailSyncsChosenMail(t *testing.T) {
 	if _, err := p.SyncMessages(context.Background(), &domain.SyncCheckpoint{CheckpointValue: res.NewCheckpoint}); err != nil {
 		t.Fatal(err)
 	}
-	if queries[1] != "label:team after:1790000500" {
-		t.Fatalf("incremental query %q", queries[1])
+	if queries[2] != "label:team after:1790000500" {
+		t.Fatalf("incremental query %q", queries[2])
 	}
 }

@@ -29,6 +29,8 @@ type ConfluenceProvider struct {
 	token   string
 	baseURL string
 	client  *http.Client
+	// users caches Atlassian account id → display name for one run.
+	users map[string]string
 }
 
 func NewConfluenceProvider() *ConfluenceProvider {
@@ -60,6 +62,8 @@ func (p *ConfluenceProvider) Capabilities() domain.ConnectorCapabilities {
 		SupportsPolling:     true,
 		SupportsIncremental: true,
 		SupportsAttachments: true,
+		IngestKinds:         []string{"documents"},
+		DeletionSync:        true,
 	}
 }
 
@@ -111,6 +115,9 @@ type confluencePagesResult struct {
 	Results []confluencePage `json:"results"`
 	Links   struct {
 		Next string `json:"next"`
+		// Base is the wiki's browsable root ("https://acme.atlassian.net/wiki");
+		// page webui links are relative to it.
+		Base string `json:"base"`
 	} `json:"_links"`
 }
 
@@ -127,7 +134,9 @@ type confluencePage struct {
 	Version struct {
 		Number    int       `json:"number"`
 		CreatedAt time.Time `json:"createdAt"`
+		AuthorID  string    `json:"authorId"`
 	} `json:"version"`
+	AuthorID  string    `json:"authorId"`
 	CreatedAt time.Time `json:"createdAt"`
 	Links     struct {
 		WebUI string `json:"webui"`
@@ -185,13 +194,18 @@ func (p *ConfluenceProvider) SyncDocuments(ctx context.Context, cp *domain.SyncC
 				newest = modified
 			}
 			content := storageToPlainText(pg.Body.Storage.Value)
+			author := pg.Version.AuthorID
+			if author == "" {
+				author = pg.AuthorID
+			}
 			docs = append(docs, &domain.CanonicalDocument{
 				ExternalID:  "confluence-" + pg.ID,
 				Title:       pg.Title,
 				Content:     content,
 				ContentType: "text/plain",
 				Size:        int64(len(content)),
-				SourceURL:   p.baseURL + pg.Links.WebUI,
+				SourceURL:   p.pageURL(result.Links.Base, pg.Links.WebUI),
+				Author:      p.userName(ctx, author),
 				Tags:        []string{"confluence"},
 				Metadata:    map[string]string{"space_id": pg.SpaceID, "page_id": pg.ID},
 				CreatedAt:   pg.CreatedAt,
@@ -212,12 +226,76 @@ func (p *ConfluenceProvider) SyncDocuments(ctx context.Context, cp *domain.SyncC
 	if !newest.IsZero() {
 		newCheckpoint = newest.UTC().Format(time.RFC3339)
 	}
-	return &domain.SyncResult{
+	res := &domain.SyncResult{
 		ObjectType:    "documents",
 		Documents:     docs,
 		NewCheckpoint: newCheckpoint,
 		ItemsTotal:    len(docs),
-	}, nil
+	}
+	// Trashed/deleted pages drop out of the (status=current) page list, so
+	// a complete listing of page ids lets the knowledge layer trash them.
+	if ids, complete, err := p.listPageIDs(ctx); err == nil && complete {
+		res.ListingComplete, res.ListedIDs = true, ids
+	}
+	return res, nil
+}
+
+// maxConfluenceListPages caps the deletion listing (250 ids per page).
+const maxConfluenceListPages = 40
+
+// listPageIDs lists the id of every current page the credential can see.
+// complete is false when the cap was hit.
+func (p *ConfluenceProvider) listPageIDs(ctx context.Context) ([]string, bool, error) {
+	path := "/wiki/api/v2/pages?" + url.Values{"limit": {"250"}, "status": {"current"}}.Encode()
+	var ids []string
+	for i := 0; i < maxConfluenceListPages; i++ {
+		var result confluencePagesResult
+		if err := p.get(ctx, path, &result); err != nil {
+			return nil, false, err
+		}
+		for _, pg := range result.Results {
+			ids = append(ids, "confluence-"+pg.ID)
+		}
+		if result.Links.Next == "" {
+			return ids, true, nil
+		}
+		path = result.Links.Next
+	}
+	return ids, false, nil
+}
+
+// pageURL is a page's browsable link: webui is relative to the wiki root.
+func (p *ConfluenceProvider) pageURL(base, webui string) string {
+	if webui == "" {
+		return ""
+	}
+	if base == "" {
+		base = strings.TrimRight(p.baseURL, "/") + "/wiki"
+	}
+	return strings.TrimRight(base, "/") + webui
+}
+
+// userName resolves an Atlassian account id to a display name (cached;
+// falls back to the id).
+func (p *ConfluenceProvider) userName(ctx context.Context, accountID string) string {
+	if accountID == "" {
+		return ""
+	}
+	if p.users == nil {
+		p.users = map[string]string{}
+	}
+	if n, ok := p.users[accountID]; ok {
+		return n
+	}
+	name := accountID
+	var u struct {
+		DisplayName string `json:"displayName"`
+	}
+	if err := p.get(ctx, "/wiki/rest/api/user?"+url.Values{"accountId": {accountID}}.Encode(), &u); err == nil && u.DisplayName != "" {
+		name = u.DisplayName
+	}
+	p.users[accountID] = name
+	return name
 }
 
 // ─── HTTP helpers ─────────────────────────────────────────────────────────────
@@ -303,6 +381,7 @@ func (p *TeamsProvider) Capabilities() domain.ConnectorCapabilities {
 		SupportsAttachments: true,
 		SupportsChannels:    true,
 		SupportsUsers:       true,
+		IngestKinds:         []string{"messages"},
 	}
 }
 

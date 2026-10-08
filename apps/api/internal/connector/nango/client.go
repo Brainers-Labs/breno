@@ -206,16 +206,38 @@ func (c *Client) CreateConnectSession(ctx context.Context, u EndUser, integratio
 	if err := c.call(ctx, http.MethodPost, "/connect/sessions", nil, body, &out); err != nil {
 		return nil, err
 	}
-	// The Connect UI talks to Nango Cloud unless told otherwise; point it at
-	// this server (Nango's frontend SDK does the same with apiURL).
-	if link, err := url.Parse(out.Data.ConnectLink); err == nil && out.Data.ConnectLink != "" {
+	c.pointAtServer(&out.Data)
+	return &out.Data, nil
+}
+
+// pointAtServer makes the Connect UI talk to this server: it talks to Nango
+// Cloud unless told otherwise (Nango's frontend SDK does the same with
+// apiURL).
+func (c *Client) pointAtServer(s *ConnectSession) {
+	if link, err := url.Parse(s.ConnectLink); err == nil && s.ConnectLink != "" {
 		q := link.Query()
 		if q.Get("apiURL") == "" {
 			q.Set("apiURL", c.publicURL)
 			link.RawQuery = q.Encode()
-			out.Data.ConnectLink = link.String()
+			s.ConnectLink = link.String()
 		}
 	}
+}
+
+// CreateReconnectSession opens a Connect UI session that re-authorizes an
+// existing connection (POST /connect/sessions/reconnect): the user signs in
+// again and Nango replaces the credentials of connectionID in place, so the
+// connection id — and the Breno row keyed by it, with its sync settings and
+// the items attributed to it — stays the same.
+func (c *Client) CreateReconnectSession(ctx context.Context, connectionID, integration string) (*ConnectSession, error) {
+	body := map[string]any{"connection_id": connectionID, "integration_id": integration}
+	var out struct {
+		Data ConnectSession `json:"data"`
+	}
+	if err := c.call(ctx, http.MethodPost, "/connect/sessions/reconnect", nil, body, &out); err != nil {
+		return nil, err
+	}
+	c.pointAtServer(&out.Data)
 	return &out.Data, nil
 }
 

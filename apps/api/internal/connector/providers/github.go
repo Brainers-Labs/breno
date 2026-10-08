@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -65,6 +66,8 @@ func (p *GitHubProvider) Capabilities() domain.ConnectorCapabilities {
 		SupportsWebhook:      true,
 		SupportsIncremental:  true,
 		SupportsDeleteEvents: true,
+		IngestKinds:          []string{"documents", "issues"},
+		DeletionSync:         true,
 	}
 }
 
@@ -156,11 +159,16 @@ func (p *GitHubProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheck
 
 	var docs []*domain.CanonicalDocument
 
-	// README (raw)
+	// README (raw). A README removed from the repository is a deletion.
+	var deleted []string
+	readmeID := fmt.Sprintf("github-readme-%s-%s", p.owner, p.repo)
 	readme, err := p.getRaw(ctx, fmt.Sprintf("/repos/%s/%s/readme", p.owner, p.repo))
+	if errors.Is(err, errGitHubNotFound) {
+		deleted = append(deleted, readmeID)
+	}
 	if err == nil && len(readme) > 0 {
 		docs = append(docs, &domain.CanonicalDocument{
-			ExternalID:  fmt.Sprintf("github-readme-%s-%s", p.owner, p.repo),
+			ExternalID:  readmeID,
 			Title:       fmt.Sprintf("%s — README", repoMeta.FullName),
 			Content:     string(readme),
 			ContentType: "text/markdown",
@@ -190,7 +198,13 @@ func (p *GitHubProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheck
 	if err := p.get(ctx, fmt.Sprintf("/repos/%s/%s/commits?%s", p.owner, p.repo, q.Encode()), &commits); err == nil && len(commits) > 0 {
 		var b strings.Builder
 		fmt.Fprintf(&b, "Commit history for %s (%d commits)\n\n", repoMeta.FullName, len(commits))
+		var authors []string
+		seenAuthor := map[string]bool{}
 		for _, c := range commits {
+			if n := c.Commit.Author.Name; n != "" && !seenAuthor[n] {
+				seenAuthor[n] = true
+				authors = append(authors, n)
+			}
 			fmt.Fprintf(&b, "- %s (%s, %s): %s\n",
 				shortSHA(c.SHA), c.Commit.Author.Name,
 				c.Commit.Author.Date.Format("2006-01-02"),
@@ -203,6 +217,7 @@ func (p *GitHubProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheck
 			ContentType: "text/markdown",
 			Size:        int64(b.Len()),
 			SourceURL:   repoMeta.HTMLURL + "/commits",
+			Author:      strings.Join(authors, ", "),
 			Tags:        []string{"github", "commits"},
 			Metadata:    map[string]string{"repository": repoMeta.FullName},
 			UpdatedAt:   time.Now().UTC(),
@@ -214,6 +229,7 @@ func (p *GitHubProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheck
 		Documents:     docs,
 		NewCheckpoint: newCheckpoint,
 		ItemsTotal:    len(docs),
+		Deleted:       deleted,
 	}, nil
 }
 
@@ -250,24 +266,65 @@ func (p *GitHubProvider) SyncIssues(ctx context.Context, cp *domain.SyncCheckpoi
 			continue // PRs ride the issues API; skip them here
 		}
 		issues = append(issues, &domain.CanonicalIssue{
-			ExternalID:  fmt.Sprintf("github-issue-%s-%s-%d", p.owner, p.repo, it.Number),
-			Title:       it.Title,
-			Description: it.Body,
-			Status:      it.State,
-			ReporterID:  it.User.Login,
-			CreatedAt:   it.CreatedAt,
-			UpdatedAt:   it.UpdatedAt,
+			ExternalID:   p.issueID(it.Number),
+			Title:        it.Title,
+			Description:  it.Body,
+			Status:       it.State,
+			ReporterID:   it.User.Login,
+			ReporterName: it.User.Login,
+			SourceURL:    it.HTMLURL,
+			CreatedAt:    it.CreatedAt,
+			UpdatedAt:    it.UpdatedAt,
 		})
 	}
 
 	// Filtered PRs are not "skipped items" — reporting them as skipped makes
 	// the engine's processed counter go negative.
-	return &domain.SyncResult{
+	res := &domain.SyncResult{
 		ObjectType:    "issues",
 		Issues:        issues,
 		NewCheckpoint: time.Now().UTC().Format(time.RFC3339),
 		ItemsTotal:    len(issues),
-	}, nil
+	}
+	// Closed is not deleted (closed issues stay knowledge). Deleted issues
+	// vanish from the API, so a complete listing of every issue number lets
+	// the knowledge layer trash them.
+	if ids, complete, err := p.listIssueIDs(ctx); err == nil && complete {
+		res.ListingComplete, res.ListedIDs = true, ids
+	}
+	return res, nil
+}
+
+func (p *GitHubProvider) issueID(number int) string {
+	return fmt.Sprintf("github-issue-%s-%s-%d", p.owner, p.repo, number)
+}
+
+// maxGitHubIssueListPages caps the deletion listing (100 issues per page).
+const maxGitHubIssueListPages = 30
+
+// listIssueIDs lists every issue (open and closed, PRs excluded) of the
+// repository. complete is false when the listing hit its cap.
+func (p *GitHubProvider) listIssueIDs(ctx context.Context) ([]string, bool, error) {
+	var ids []string
+	for page := 1; page <= maxGitHubIssueListPages; page++ {
+		q := url.Values{"state": {"all"}, "per_page": {"100"}, "page": {fmt.Sprint(page)}}
+		var raw []struct {
+			Number      int       `json:"number"`
+			PullRequest *struct{} `json:"pull_request,omitempty"`
+		}
+		if err := p.get(ctx, fmt.Sprintf("/repos/%s/%s/issues?%s", p.owner, p.repo, q.Encode()), &raw); err != nil {
+			return nil, false, err
+		}
+		for _, it := range raw {
+			if it.PullRequest == nil {
+				ids = append(ids, p.issueID(it.Number))
+			}
+		}
+		if len(raw) < 100 {
+			return ids, true, nil
+		}
+	}
+	return ids, false, nil
 }
 
 // ─── HTTP helpers ─────────────────────────────────────────────────────────────
@@ -305,6 +362,9 @@ func (p *GitHubProvider) do(ctx context.Context, path, accept string) ([]byte, e
 	}
 	if resp.StatusCode == http.StatusForbidden && resp.Header.Get("X-RateLimit-Remaining") == "0" {
 		return nil, fmt.Errorf("github: rate limited (resets %s)", resp.Header.Get("X-RateLimit-Reset"))
+	}
+	if resp.StatusCode == http.StatusNotFound {
+		return nil, fmt.Errorf("github: %s: %w", path, errGitHubNotFound)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		return nil, fmt.Errorf("github: %s returned %d: %.200s", path, resp.StatusCode, string(body))
@@ -382,6 +442,9 @@ func (p *GitHubProvider) ExecuteAction(ctx context.Context, workspaceID, actorID
 	}
 	return json.RawMessage(respBytes), nil
 }
+
+// errGitHubNotFound: the API answered 404 (the object does not exist).
+var errGitHubNotFound = errors.New("not found (404)")
 
 // shortSHA abbreviates a commit SHA the way git does, tolerating short ones.
 func shortSHA(sha string) string {

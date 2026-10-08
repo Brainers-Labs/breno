@@ -51,6 +51,8 @@ func (p *SharePointProvider) Capabilities() domain.ConnectorCapabilities {
 		SupportsPolling:     true,
 		SupportsIncremental: true,
 		SupportsAttachments: true,
+		IngestKinds:         []string{"documents"},
+		DeletionSync:        true,
 	}
 }
 
@@ -105,6 +107,7 @@ func (p *SharePointProvider) SyncDocuments(ctx context.Context, cp *domain.SyncC
 	}
 
 	var docs []*domain.CanonicalDocument
+	var deleted []string
 	var skipped int
 	nextLink := path
 	deltaLink := cp.CheckpointValue
@@ -121,7 +124,11 @@ func (p *SharePointProvider) SyncDocuments(ctx context.Context, cp *domain.SyncC
 		}
 
 		for _, item := range result.Value {
-			if item.Deleted != nil || item.File == nil {
+			if item.isDeleted() {
+				deleted = append(deleted, "sharepoint-"+item.ID) // tombstone
+				continue
+			}
+			if item.File == nil {
 				continue
 			}
 			if !isTextLikeName(item.Name) || item.AdditionalDownloadURLKey == "" {
@@ -133,17 +140,7 @@ func (p *SharePointProvider) SyncDocuments(ctx context.Context, cp *domain.SyncC
 				skipped++
 				continue
 			}
-			docs = append(docs, &domain.CanonicalDocument{
-				ExternalID:  "sharepoint-" + item.ID,
-				Title:       item.Name,
-				Content:     string(content),
-				ContentType: "text/plain",
-				Size:        item.Size,
-				SourceURL:   item.WebURL,
-				Tags:        []string{"sharepoint"},
-				Metadata:    map[string]string{"site_id": p.siteID},
-				UpdatedAt:   item.LastModifiedDateTime,
-			})
+			docs = append(docs, driveDocument("sharepoint-", item, content, map[string]string{"site_id": p.siteID}))
 		}
 
 		if result.Delta != "" {
@@ -158,5 +155,6 @@ func (p *SharePointProvider) SyncDocuments(ctx context.Context, cp *domain.SyncC
 		NewCheckpoint: deltaLink,
 		ItemsTotal:    len(docs),
 		ItemsSkipped:  skipped,
+		Deleted:       deleted,
 	}, nil
 }

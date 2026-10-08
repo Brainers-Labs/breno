@@ -64,6 +64,7 @@ func (p *GitLabProvider) Capabilities() domain.ConnectorCapabilities {
 		SupportsPolling:     true,
 		SupportsWebhook:     true,
 		SupportsIncremental: true,
+		IngestKinds:         []string{"issues"},
 	}
 }
 
@@ -293,6 +294,7 @@ func (p *LinearProvider) Capabilities() domain.ConnectorCapabilities {
 		SupportsPolling:     true,
 		SupportsWebhook:     true,
 		SupportsIncremental: true,
+		IngestKinds:         []string{"issues"},
 	}
 }
 

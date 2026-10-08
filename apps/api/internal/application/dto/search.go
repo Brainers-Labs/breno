@@ -51,6 +51,8 @@ type CandidateDTO struct {
 	FreshnessScore  float64 `json:"freshness_score"`
 	ConfidenceScore float64 `json:"confidence_score"`
 	FinalScore      float64 `json:"final_score"`
+	// Source is where the cited item came from (synced items only).
+	Source *SourceRef `json:"source,omitempty"`
 }
 
 type SearchQueryRequest struct {

@@ -2,6 +2,7 @@ package application
 
 import (
 	"fmt"
+	"sort"
 	"sync"
 
 	"company-brain/api/internal/connector/domain"
@@ -99,4 +100,25 @@ func (r *ConnectorRegistry) IsRegistered(providerName string) bool {
 	defer r.mu.RUnlock()
 	_, ok := r.providers[providerName]
 	return ok
+}
+
+// CatalogEntry is a native provider's manifest plus what connecting it does
+// (connects / ingests / ingest_kinds / deletion_sync, derived from the
+// provider's own declarations — see domain.NativeCapability).
+type CatalogEntry struct {
+	domain.ConnectorManifest
+	domain.SourceCapability
+}
+
+// ListCatalog returns every registered provider's catalog entry, sorted by
+// display name.
+func (r *ConnectorRegistry) ListCatalog() []CatalogEntry {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make([]CatalogEntry, 0, len(r.providers))
+	for _, p := range r.providers {
+		out = append(out, CatalogEntry{ConnectorManifest: p.Manifest(), SourceCapability: domain.NativeCapability(p)})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].DisplayName < out[j].DisplayName })
+	return out
 }

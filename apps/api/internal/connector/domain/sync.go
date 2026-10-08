@@ -73,30 +73,39 @@ type CanonicalMessage struct {
 
 // CanonicalWikiPage represents a normalized documentation page (Notion, Confluence).
 type CanonicalWikiPage struct {
-	ExternalID string            `json:"external_id"`
-	ParentID   *string           `json:"parent_id,omitempty"`
-	Title      string            `json:"title"`
-	Content    string            `json:"content"`
-	SpaceKey   string            `json:"space_key"`
-	AuthorID   string            `json:"author_id"`
-	Metadata   map[string]string `json:"metadata"`
-	CreatedAt  time.Time         `json:"created_at"`
-	UpdatedAt  time.Time         `json:"updated_at"`
+	ExternalID string  `json:"external_id"`
+	ParentID   *string `json:"parent_id,omitempty"`
+	Title      string  `json:"title"`
+	Content    string  `json:"content"`
+	SpaceKey   string  `json:"space_key"`
+	AuthorID   string  `json:"author_id"`
+	// AuthorName is the author's display name or email when known.
+	AuthorName string `json:"author_name,omitempty"`
+	// SourceURL opens the page at its source.
+	SourceURL string            `json:"source_url,omitempty"`
+	Metadata  map[string]string `json:"metadata"`
+	CreatedAt time.Time         `json:"created_at"`
+	UpdatedAt time.Time         `json:"updated_at"`
 }
 
 // CanonicalIssue represents a normalized project management issue (Jira, Linear, GitHub Issues).
 type CanonicalIssue struct {
-	ExternalID  string            `json:"external_id"`
-	Title       string            `json:"title"`
-	Description string            `json:"description"`
-	Status      string            `json:"status"`
-	Priority    string            `json:"priority"`
-	AssigneeID  *string           `json:"assignee_id,omitempty"`
-	ReporterID  string            `json:"reporter_id"`
-	Labels      []string          `json:"labels"`
-	Metadata    map[string]string `json:"metadata"`
-	CreatedAt   time.Time         `json:"created_at"`
-	UpdatedAt   time.Time         `json:"updated_at"`
+	ExternalID  string  `json:"external_id"`
+	Title       string  `json:"title"`
+	Description string  `json:"description"`
+	Status      string  `json:"status"`
+	Priority    string  `json:"priority"`
+	AssigneeID  *string `json:"assignee_id,omitempty"`
+	ReporterID  string  `json:"reporter_id"`
+	// ReporterName is the reporter's display name or login when known
+	// (ReporterID is often an opaque account id).
+	ReporterName string `json:"reporter_name,omitempty"`
+	// SourceURL opens the issue at its source (html_url, browse link…).
+	SourceURL string            `json:"source_url,omitempty"`
+	Labels    []string          `json:"labels"`
+	Metadata  map[string]string `json:"metadata"`
+	CreatedAt time.Time         `json:"created_at"`
+	UpdatedAt time.Time         `json:"updated_at"`
 }
 
 // CanonicalCommit represents a normalized source control commit (GitHub, GitLab).
@@ -121,3 +130,41 @@ type CanonicalAttachment struct {
 	DownloadURL string    `json:"download_url"`
 	CreatedAt   time.Time `json:"created_at"`
 }
+
+// SourceItem is the canonical connector item handed to the knowledge layer:
+// one item at its source (a file, page, issue, email, conversation digest),
+// with everything needed to trace it back and keep it in step — which
+// connection synced it, its id and link at the source, who wrote it and
+// when, or that it was deleted there.
+type SourceItem struct {
+	// ConnectionID is the connection (connectors.id, native or Nango).
+	ConnectionID string `json:"connection_id"`
+	// Provider is the provider that produced it (google_drive, slack, …).
+	Provider string `json:"provider"`
+	// ObjectType is the sync object type (documents, messages, issues…).
+	ObjectType string `json:"object_type"`
+	// ExternalID is the item's stable id at the source.
+	ExternalID string `json:"external_id"`
+	Title      string `json:"title"`
+	// Content is the item's text (Markdown).
+	Content         string    `json:"content"`
+	SourceURL       string    `json:"source_url,omitempty"`
+	Author          string    `json:"author,omitempty"`
+	SourceCreatedAt time.Time `json:"source_created_at,omitempty"`
+	SourceUpdatedAt time.Time `json:"source_updated_at,omitempty"`
+	MimeType        string    `json:"mime_type,omitempty"`
+	// Deleted: the item was deleted at the source (a tombstone — only
+	// ConnectionID, Provider, ObjectType and ExternalID are meaningful).
+	Deleted bool `json:"deleted,omitempty"`
+}
+
+// ItemOutcome is what the knowledge layer did with one synced item.
+type ItemOutcome string
+
+const (
+	ItemCreated   ItemOutcome = "created"
+	ItemUpdated   ItemOutcome = "updated"
+	ItemUnchanged ItemOutcome = "unchanged"
+	ItemTrashed   ItemOutcome = "trashed"
+	ItemSkipped   ItemOutcome = "skipped"
+)

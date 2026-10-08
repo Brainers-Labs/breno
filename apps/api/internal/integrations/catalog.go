@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"company-brain/api/internal/connector/domain"
 	"company-brain/api/internal/connector/nango"
 
 	"github.com/google/uuid"
@@ -41,14 +42,56 @@ type CatalogProvider struct {
 	Status         string   `json:"status"`
 	IntegrationKey string   `json:"integration_key,omitempty"`
 	ConnectionID   string   `json:"connection_id,omitempty"`
+	// What connecting it does (derived from the sync implementations; see
+	// capability.go): connects is always true for a Nango provider.
+	domain.SourceCapability
 }
 
-// CatalogResult is the catalog plus where it came from.
+// CatalogQuery filters and pages the catalog. Limit 0 returns every match.
+type CatalogQuery struct {
+	Q        string // matches name, key or category, case-insensitively
+	Category string // a filter-chip group ("CRM", "Email", …); "" or "All" = any
+	Status   string // connected | available | setup_required; "" or "all" = any
+	Ingests  *bool  // only apps that do (or don't) bring knowledge in
+	Popular  bool   // only Nango's "popular" apps
+	Limit    int
+	Offset   int
+}
+
+// CatalogResult is one page of the catalog plus where it came from.
 type CatalogResult struct {
 	Providers       []CatalogProvider `json:"providers"`
 	Source          string            `json:"source"` // nango | snapshot
 	NangoConfigured bool              `json:"nango_configured"`
-	Total           int               `json:"total"`
+	Total           int               `json:"total"`       // matches for the query
+	TotalAll        int               `json:"total_all"`   // the whole catalog
+	IngestsCount    int               `json:"ingests_all"` // apps in the catalog that bring knowledge in
+	Offset          int               `json:"offset"`
+	Limit           int               `json:"limit"`
+	NextOffset      *int              `json:"next_offset"` // nil on the last page
+}
+
+// MaxCatalogPage caps one page of the catalog.
+const MaxCatalogPage = 200
+
+func (q CatalogQuery) matches(p CatalogProvider) bool {
+	if q.Category != "" && q.Category != "All" && p.Category != q.Category {
+		return false
+	}
+	if q.Status != "" && q.Status != "all" && p.Status != q.Status {
+		return false
+	}
+	if q.Ingests != nil && p.Ingests != *q.Ingests {
+		return false
+	}
+	if q.Popular && !p.Popular {
+		return false
+	}
+	if term := strings.ToLower(strings.TrimSpace(q.Q)); term != "" {
+		return strings.Contains(strings.ToLower(p.Name), term) || strings.Contains(p.Key, term) ||
+			strings.Contains(strings.ToLower(p.Category), term)
+	}
+	return true
 }
 
 // categoryGroups map Nango categories onto the catalog's filter chips.
@@ -169,8 +212,9 @@ func (s *Service) providerList(ctx context.Context) ([]nango.Provider, string) {
 	return snapshotProviders(), "snapshot"
 }
 
-// Providers is the browsable catalog with this workspace's status per app.
-func (s *Service) Providers(ctx context.Context, orgID uuid.UUID) (*CatalogResult, error) {
+// Providers is the browsable catalog with this workspace's status per app,
+// filtered and paged server-side.
+func (s *Service) Providers(ctx context.Context, orgID uuid.UUID, q CatalogQuery) (*CatalogResult, error) {
 	list, source := s.providerList(ctx)
 	integrationFor := map[string]nango.Integration{} // provider → configured integration
 	connected := map[string]string{}                 // integration key → connection id
@@ -203,6 +247,7 @@ func (s *Service) Providers(ctx context.Context, orgID uuid.UUID) (*CatalogResul
 		cp := CatalogProvider{
 			Key: p.Name, Name: name, Category: group, Categories: p.Categories, AuthMode: p.AuthMode,
 			Description: describe(name, group), LogoURL: p.LogoURL, Status: "setup_required",
+			SourceCapability: Capability(p.Name),
 		}
 		if cp.LogoURL == "" {
 			cp.LogoURL = NangoLogo(p.Name)
@@ -224,5 +269,33 @@ func (s *Service) Providers(ctx context.Context, orgID uuid.UUID) (*CatalogResul
 		out = append(out, cp)
 	}
 	sort.SliceStable(out, func(i, j int) bool { return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name) })
-	return &CatalogResult{Providers: out, Source: source, NangoConfigured: s.Configured(), Total: len(out)}, nil
+	return page(out, q, source, s.Configured()), nil
+}
+
+func page(all []CatalogProvider, q CatalogQuery, source string, configured bool) *CatalogResult {
+	res := &CatalogResult{Source: source, NangoConfigured: configured, TotalAll: len(all), Offset: q.Offset, Limit: q.Limit}
+	matched := make([]CatalogProvider, 0, len(all))
+	for _, p := range all {
+		if p.Ingests {
+			res.IngestsCount++
+		}
+		if q.matches(p) {
+			matched = append(matched, p)
+		}
+	}
+	res.Total = len(matched)
+	if q.Offset < 0 {
+		q.Offset, res.Offset = 0, 0
+	}
+	if q.Offset > len(matched) {
+		q.Offset = len(matched)
+	}
+	end := len(matched)
+	if q.Limit > 0 && q.Offset+q.Limit < end {
+		end = q.Offset + q.Limit
+		next := end
+		res.NextOffset = &next
+	}
+	res.Providers = matched[q.Offset:end]
+	return res
 }

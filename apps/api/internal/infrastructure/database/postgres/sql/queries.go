@@ -28,9 +28,14 @@ const (
 	// failing the capture.
 	DocInsert = `
 		INSERT INTO documents (id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at, source_url, capture_metadata, thumbnail_url, tags, sensitivity,
-		                       created_by, visibility, original_filename, mime_type, size_bytes, source_type)
+		                       created_by, visibility, original_filename, mime_type, size_bytes, source_type,
+		                       connection_id, source_provider, source_object_type, external_id, source_author, source_created_at, source_updated_at,
+		                       source_synced_at, sync_state)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, COALESCE($14,'internal'),
-		        (SELECT u.id FROM users u WHERE u.id = $15::uuid), COALESCE(NULLIF($16,''),'workspace'), $17, $18, $19, $20)
+		        (SELECT u.id FROM users u WHERE u.id = $15::uuid), COALESCE(NULLIF($16,''),'workspace'), $17, $18, $19, $20,
+		        $21::uuid, $22, $23, $24, $25, $26, $27,
+		        CASE WHEN $21::uuid IS NULL THEN NULL ELSE now() END,
+		        CASE WHEN $21::uuid IS NULL THEN NULL ELSE 'synced' END)
 		RETURNING id, created_at, updated_at;
 	`
 	DocGetByID = `

@@ -26,11 +26,15 @@ type capturedSink struct {
 	items []string
 }
 
-func (s *capturedSink) IngestText(_ context.Context, orgID, provider, filename, content string) error {
+func (s *capturedSink) IngestItem(_ context.Context, orgID string, it connDomain.SourceItem) (connDomain.ItemOutcome, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.items = append(s.items, orgID+"|"+provider+"|"+filename+"|"+content)
-	return nil
+	s.items = append(s.items, orgID+"|"+it.Provider+"|"+it.ExternalID+"|"+it.SourceURL+"|"+it.Content)
+	return connDomain.ItemCreated, nil
+}
+
+func (s *capturedSink) ReconcileListing(context.Context, string, string, string, []string) (int, error) {
+	return 0, nil
 }
 
 // fakeNangoGitHub is Nango (providers, connections, proxy) in front of a
@@ -144,7 +148,8 @@ func TestNangoConnectionSyncsThroughProxy(t *testing.T) {
 	sink.mu.Lock()
 	joined := strings.Join(sink.items, "\n")
 	sink.mu.Unlock()
-	if !strings.Contains(joined, org.String()+"|github|") || !strings.Contains(joined, "release train every Tuesday") || !strings.Contains(joined, "Checkout fails on retry") {
+	if !strings.Contains(joined, org.String()+"|github|") || !strings.Contains(joined, "release train every Tuesday") || !strings.Contains(joined, "Checkout fails on retry") ||
+		!strings.Contains(joined, "|github-issue-acme-core-7|https://github.com/acme/core/issues/7|") {
 		t.Fatalf("ingested:\n%s", joined)
 	}
 

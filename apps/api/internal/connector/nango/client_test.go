@@ -28,6 +28,8 @@ func fake(t *testing.T) (*Client, *[]*http.Request) {
 			w.Write([]byte(`{"data":[{"unique_key":"slack","provider":"slack","display_name":"Slack","logo":"x"}]}`))
 		case r.Method == http.MethodPost && r.URL.Path == "/connect/sessions":
 			w.Write([]byte(`{"data":{"token":"tok","connect_link":"http://connect/?session_token=tok","expires_at":"2026-09-25T17:00:00Z"}}`))
+		case r.Method == http.MethodPost && r.URL.Path == "/connect/sessions/reconnect":
+			w.Write([]byte(`{"data":{"token":"rtok","connect_link":"http://connect/?session_token=rtok","expires_at":"2026-09-25T17:00:00Z"}}`))
 		case r.Method == http.MethodGet && r.URL.Path == "/connections":
 			// A filter bug upstream must not leak another workspace's rows.
 			w.Write([]byte(`{"connections":[
@@ -141,4 +143,33 @@ func TestBearerToken(t *testing.T) {
 	if _, err := c.BearerToken(context.Background(), "basic", "x"); !errors.Is(err, ErrNoBearer) {
 		t.Fatalf("basic: %v", err)
 	}
+}
+
+// Reconnecting re-authorizes the SAME Nango connection: the session names
+// the existing connection id and integration, and the Connect UI is pointed
+// at this server.
+func TestCreateReconnectSession(t *testing.T) {
+	c, seen := fake(t)
+	s, err := c.CreateReconnectSession(context.Background(), "c1", "slack")
+	if err != nil || s.Token != "rtok" {
+		t.Fatalf("session %+v %v", s, err)
+	}
+	if got := s.ConnectLink; got == "" || !contains(got, "apiURL=") {
+		t.Fatalf("connect link not pointed at the server: %s", got)
+	}
+	last := (*seen)[len(*seen)-1]
+	var body map[string]any
+	_ = json.NewDecoder(last.Body).Decode(&body)
+	if last.URL.Path != "/connect/sessions/reconnect" || body["connection_id"] != "c1" || body["integration_id"] != "slack" {
+		t.Fatalf("request %s %v", last.URL.Path, body)
+	}
+}
+
+func contains(s, sub string) bool {
+	for i := 0; i+len(sub) <= len(s); i++ {
+		if s[i:i+len(sub)] == sub {
+			return true
+		}
+	}
+	return false
 }

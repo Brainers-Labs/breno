@@ -40,6 +40,7 @@ import (
 	notificationsApp "company-brain/api/internal/application/notifications"
 	"company-brain/api/internal/application/platform"
 	"company-brain/api/internal/application/portability"
+	appProvenance "company-brain/api/internal/application/provenance"
 	quizApp "company-brain/api/internal/application/quiz"
 	"company-brain/api/internal/application/search"
 	"company-brain/api/internal/application/services"
@@ -55,7 +56,6 @@ import (
 	"company-brain/api/internal/compliance"
 	"company-brain/api/internal/config"
 	connApp "company-brain/api/internal/connector/application"
-	connectorDomain "company-brain/api/internal/connector/domain"
 	connInfra "company-brain/api/internal/connector/infrastructure"
 	connIface "company-brain/api/internal/connector/interfaces"
 	nangoPkg "company-brain/api/internal/connector/nango"
@@ -519,6 +519,9 @@ func Run() {
 		lifecycleSvc.SetGraphPurger(gp)
 	}
 	documentHandler.SetLifecycle(lifecycleSvc)
+	// M5: where synced items came from, and keeping them in step with it.
+	provenanceStore := appProvenance.NewStore(container.PG)
+	documentHandler.SetProvenance(provenanceStore)
 	documentHandler.SetReadAccess(readAccess)
 
 	// Knowledge pruning (P8): daily sweep + on-demand admin endpoint. Each
@@ -555,6 +558,7 @@ func Run() {
 	// Streaming answers ship dark: the streaming_answers flag fails closed
 	// until enabled per org (H5.3 progressive delivery).
 	searchHandler.SetFlags(featureFlags)
+	searchHandler.SetProvenance(provenanceStore)
 	trustHandler := dochttp.NewTrustHandler(trustEngine)
 	decisionsHandler := dochttp.NewDecisionsHandler(container.PG)
 
@@ -707,35 +711,20 @@ func Run() {
 	connectorRegistry := connApp.NewConnectorRegistry()
 	connectorBus := connApp.NewEventBus()
 
-	// Register all provider adapters
-	connectorRegistry.RegisterFactory(func() connectorDomain.ConnectorProvider { return providers.NewSlackProvider() })
-	connectorRegistry.RegisterFactory(func() connectorDomain.ConnectorProvider { return providers.NewNotionProvider() })
-	connectorRegistry.RegisterFactory(func() connectorDomain.ConnectorProvider { return providers.NewGitHubProvider() })
-	connectorRegistry.RegisterFactory(func() connectorDomain.ConnectorProvider { return providers.NewGoogleDriveProvider() })
-	connectorRegistry.RegisterFactory(func() connectorDomain.ConnectorProvider { return providers.NewGoogleCalendarProvider() })
-	connectorRegistry.RegisterFactory(func() connectorDomain.ConnectorProvider { return providers.NewJiraProvider() })
-	connectorRegistry.RegisterFactory(func() connectorDomain.ConnectorProvider { return providers.NewConfluenceProvider() })
-	connectorRegistry.RegisterFactory(func() connectorDomain.ConnectorProvider { return providers.NewTeamsProvider() })
-	connectorRegistry.RegisterFactory(func() connectorDomain.ConnectorProvider { return providers.NewOneDriveProvider() })
-	connectorRegistry.RegisterFactory(func() connectorDomain.ConnectorProvider { return providers.NewDropboxProvider() })
-	connectorRegistry.RegisterFactory(func() connectorDomain.ConnectorProvider { return providers.NewGitLabProvider() })
-	connectorRegistry.RegisterFactory(func() connectorDomain.ConnectorProvider { return providers.NewLinearProvider() })
-	connectorRegistry.RegisterFactory(func() connectorDomain.ConnectorProvider { return providers.NewGmailProvider() })
-	connectorRegistry.RegisterFactory(func() connectorDomain.ConnectorProvider { return providers.NewOutlookProvider() })
-	// Future connector placeholders
-	connectorRegistry.RegisterFactory(func() connectorDomain.ConnectorProvider { return providers.NewSalesforceProvider() })
-	connectorRegistry.RegisterFactory(func() connectorDomain.ConnectorProvider { return providers.NewHubSpotProvider() })
-	connectorRegistry.RegisterFactory(func() connectorDomain.ConnectorProvider { return providers.NewZendeskProvider() })
-	connectorRegistry.RegisterFactory(func() connectorDomain.ConnectorProvider { return providers.NewSharePointProvider() })
-	connectorRegistry.RegisterFactory(func() connectorDomain.ConnectorProvider { return providers.NewAsanaProvider() })
-	connectorRegistry.RegisterFactory(func() connectorDomain.ConnectorProvider { return providers.NewClickUpProvider() })
+	// Register all provider adapters (providers.All is the one list the
+	// catalog-honesty tests also walk).
+	for _, newProvider := range providers.All() {
+		connectorRegistry.RegisterFactory(newProvider)
+	}
 
 	connectorEngine := connApp.NewSyncEngine(connectorRegistry, connectorRepo, connectorBus, log)
 	connectorEngine.SetMeter(meterSvc)
 	// Feed synced connector content into the ingestion pipeline — this is the
 	// Provider → Normalization → AcquisitionRequest → pipeline path; without
 	// it, synced items are counted and dropped.
-	connectorEngine.SetContentSink(services.NewConnectorContentSink(ingestionSvc))
+	connectorSink := services.NewConnectorContentSink(ingestionSvc)
+	connectorSink.SetProvenanceStore(provenanceStore)
+	connectorEngine.SetContentSink(connectorSink)
 
 	// Canonical entity resolution (035): stage 12 maps mentions onto canonical
 	// identities (exact → alias → trigram; ambiguous pairs go to the human
@@ -755,6 +744,7 @@ func Run() {
 	connectorScheduler.SetLeader(leaderElector) // leader-only sync dispatch (H2.6)
 	webhookCtl := connWebhooks.NewWebhookController(connectorRegistry, connectorRepo, connectorBus, log)
 	connectorHandler := connIface.NewConnectorHandler(connectorRepo, connectorEngine, connectorRegistry, webhookCtl, log)
+	connectorHandler.SetConnectionItems(provenanceStore)
 
 	// "Login with X" OAuth for connectors that support it (GitHub, Slack,
 	// the Microsoft family, Salesforce). apiBaseURL must match this
@@ -1082,6 +1072,7 @@ func Run() {
 		// Nango connections sync into knowledge through the native provider
 		// that knows the API, via Nango's proxy (ADR-015 §3).
 		integrationsSvc.SetSyncTrigger(connectorEngine)
+		integrationsSvc.SetConnectionItems(provenanceStore)
 		if nangoClient != nil {
 			connectorEngine.SetProxyBinder(integrationsPkg.NewSyncBinder(integrationRepo, nangoClient))
 		}

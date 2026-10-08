@@ -52,6 +52,7 @@ func (p *HubSpotProvider) Capabilities() domain.ConnectorCapabilities {
 		SupportsAPIKey:      true,
 		SupportsPolling:     true,
 		SupportsIncremental: true,
+		IngestKinds:         []string{"documents"},
 	}
 }
 

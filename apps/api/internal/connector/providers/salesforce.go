@@ -58,6 +58,7 @@ func (p *SalesforceProvider) Capabilities() domain.ConnectorCapabilities {
 		SupportsOAuth:       true,
 		SupportsPolling:     true,
 		SupportsIncremental: true,
+		IngestKinds:         []string{"documents"},
 	}
 }
 

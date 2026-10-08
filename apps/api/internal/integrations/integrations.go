@@ -151,6 +151,7 @@ func (r *Repository) FindUsable(ctx context.Context, orgID uuid.UUID, providers 
 type Nango interface {
 	ListIntegrations(ctx context.Context) ([]nango.Integration, error)
 	CreateConnectSession(ctx context.Context, u nango.EndUser, integrations []string) (*nango.ConnectSession, error)
+	CreateReconnectSession(ctx context.Context, connectionID, integration string) (*nango.ConnectSession, error)
 	ListConnections(ctx context.Context, workspaceID string) ([]nango.Connection, error)
 	DeleteConnection(ctx context.Context, connectionID, integration string) error
 }
@@ -164,6 +165,7 @@ type Store interface {
 	MarkExpired(ctx context.Context, orgID uuid.UUID, integration, connectionID string) error
 	SetSync(ctx context.Context, orgID, id uuid.UUID, policy string, config map[string]any) error
 	SyncInfo(ctx context.Context, c *Connection) (*SyncInfo, error)
+	Activity(ctx context.Context, orgID, id uuid.UUID) (*Activity, error)
 }
 
 // Auditor records connect/disconnect events.
@@ -177,7 +179,18 @@ type Service struct {
 	store  Store
 	audit  Auditor
 	syncer SyncTrigger
+	items  ConnectionItems
 }
+
+// ConnectionItems settles a removed connection's synced items
+// (*provenance.Store): kept as owned knowledge (detached from the source),
+// or moved to the trash.
+type ConnectionItems interface {
+	RemoveConnection(ctx context.Context, orgID, connectionID, actorID string, keepItems bool) (int, error)
+}
+
+// SetConnectionItems lets Disconnect keep or trash the connection's items.
+func (s *Service) SetConnectionItems(c ConnectionItems) { s.items = c }
 
 func NewService(n Nango, store Store, audit Auditor) *Service {
 	return &Service{nango: n, store: store, audit: audit}
@@ -275,6 +288,56 @@ func (s *Service) StartConnect(ctx context.Context, a Actor, integration string)
 	return sess, nil
 }
 
+// ErrReconnectUnavailable: the connection no longer exists in Nango, so
+// there is nothing to re-authorize — it has to be connected again.
+var ErrReconnectUnavailable = errors.New("this connection was removed from the connection service — connect the app again from Browse")
+
+// ReconnectSession is a Connect UI session that re-authorizes one existing
+// connection.
+type ReconnectSession struct {
+	*nango.ConnectSession
+	ConnectionID uuid.UUID `json:"connection_id"`
+}
+
+// Reconnect opens a Connect UI session that re-authorizes an existing
+// connection in place (expired or revoked sign-ins). Nango keeps the
+// connection id, so the Reconcile that follows updates the same Breno row:
+// its sync settings, history and the items attributed to whoever connected
+// it are kept — no duplicate row is created.
+func (s *Service) Reconnect(ctx context.Context, a Actor, id uuid.UUID) (*ReconnectSession, error) {
+	if !canManage(a.Role) {
+		return nil, ErrForbidden
+	}
+	if !s.Configured() {
+		return nil, nango.ErrNotConfigured
+	}
+	c, err := s.store.Get(ctx, a.OrgID, id)
+	if err != nil {
+		return nil, err
+	}
+	if c.State == "Disconnected" {
+		return nil, ErrReconnectUnavailable
+	}
+	sess, err := s.nango.CreateReconnectSession(ctx, c.ConnectionID, c.Integration)
+	var apiErr *nango.APIError
+	if errors.As(err, &apiErr) && apiErr.Status == 404 {
+		return nil, ErrReconnectUnavailable
+	}
+	if err != nil {
+		return nil, err
+	}
+	s.write(ctx, a, "integration.reconnect_started", id.String(), map[string]any{"integration": c.Integration, "provider": c.Provider})
+	return &ReconnectSession{ConnectSession: sess, ConnectionID: id}, nil
+}
+
+// Activity is a connection's recent sync history (any member may read it).
+func (s *Service) Activity(ctx context.Context, a Actor, id uuid.UUID) (*Activity, error) {
+	if _, err := s.store.Get(ctx, a.OrgID, id); err != nil {
+		return nil, err
+	}
+	return s.store.Activity(ctx, a.OrgID, id)
+}
+
 // Reconcile makes Breno's rows match Nango's connections for the workspace:
 // new ones are recorded (attributed to whoever connected them), vanished
 // ones are marked disconnected. Idempotent.
@@ -333,11 +396,36 @@ func (s *Service) Reconcile(ctx context.Context, a Actor) ([]*Connection, error)
 }
 
 // Disconnect removes a connection in Nango (revoking its stored tokens) and
-// marks it disconnected.
+// marks it disconnected, keeping the items it synced.
 func (s *Service) Disconnect(ctx context.Context, a Actor, id uuid.UUID) error {
+	_, err := s.DisconnectWithItems(ctx, a, id, true)
+	return err
+}
+
+// DisconnectWithItems is Disconnect with the person's choice for the items
+// the connection synced: keepItems leaves them as owned knowledge ("your
+// knowledge stays with you"; they stop syncing), otherwise they move to the
+// trash, restorable for 30 days. Returns how many items were kept/trashed.
+func (s *Service) DisconnectWithItems(ctx context.Context, a Actor, id uuid.UUID, keepItems bool) (int, error) {
 	if !canManage(a.Role) {
-		return ErrForbidden
+		return 0, ErrForbidden
 	}
+	if err := s.disconnect(ctx, a, id); err != nil {
+		return 0, err
+	}
+	n := 0
+	if s.items != nil {
+		var err error
+		if n, err = s.items.RemoveConnection(ctx, a.OrgID.String(), id.String(), a.UserID.String(), keepItems); err != nil {
+			return 0, err
+		}
+	}
+	s.write(ctx, a, "integration.items_settled", id.String(), map[string]any{"keep_items": keepItems, "items": n})
+	return n, nil
+}
+
+// disconnect revokes the connection in Nango and marks it disconnected.
+func (s *Service) disconnect(ctx context.Context, a Actor, id uuid.UUID) error {
 	c, err := s.store.Get(ctx, a.OrgID, id)
 	if err != nil {
 		return err

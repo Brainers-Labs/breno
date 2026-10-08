@@ -16,6 +16,7 @@ import (
 	"company-brain/api/internal/infrastructure/database/postgres"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 // Syncing a Nango connection into the workspace's knowledge (ADR-015 §3):
@@ -23,6 +24,7 @@ import (
 // proxy, on Breno's scheduler and ingestion pipeline.
 
 // syncProviders maps a Nango provider to the native provider that syncs it.
+// Whether that sync ingests is derived (Capability), not assumed.
 var syncProviders = map[string]string{
 	"github": "github", "github-app": "github", "github-app-oauth": "github", "github-pat": "github",
 	"slack":        "slack",
@@ -93,7 +95,7 @@ var ErrNotSyncable = errors.New("this app's content can't be synced into Breno y
 
 // syncInfo loads a connection's sync state.
 func (r *Repository) SyncInfo(ctx context.Context, c *Connection) (*SyncInfo, error) {
-	native, ok := syncProviders[c.Provider]
+	native, ok := syncNative(c.Provider)
 	info := &SyncInfo{Syncable: ok, Config: map[string]any{}, Settings: []SyncSetting{}}
 	if ok {
 		info.Settings = syncSettings[native]
@@ -201,7 +203,7 @@ func (s *Service) SetSync(ctx context.Context, a Actor, id uuid.UUID, in SyncInp
 	if err != nil {
 		return nil, err
 	}
-	native, ok := syncProviders[c.Provider]
+	native, ok := syncNative(c.Provider)
 	if !ok {
 		return nil, ErrNotSyncable
 	}
@@ -229,7 +231,7 @@ func (s *Service) SyncNow(ctx context.Context, a Actor, id uuid.UUID) (*domain.S
 	if err != nil {
 		return nil, err
 	}
-	if _, ok := syncProviders[c.Provider]; !ok {
+	if _, ok := syncNative(c.Provider); !ok {
 		return nil, ErrNotSyncable
 	}
 	if s.syncer == nil {
@@ -276,7 +278,7 @@ func (b *SyncBinder) Bind(ctx context.Context, orgID, connectorID string) (*appl
 	if err != nil {
 		return nil, err
 	}
-	native, ok := syncProviders[c.Provider]
+	native, ok := syncNative(c.Provider)
 	if !ok {
 		return nil, ErrNotSyncable
 	}
@@ -311,4 +313,100 @@ func (b *SyncBinder) Bind(ctx context.Context, orgID, connectorID string) (*appl
 		},
 		Client: client, Options: opts, Defaults: defaults,
 	}, nil
+}
+
+// SyncJob is one sync run, as the activity drawer shows it. State is the
+// engine's own (a run with failed parts still reads Completed until the
+// engine reports partial failure; items_failed says how many failed).
+type SyncJob struct {
+	ID             string     `json:"id"`
+	State          string     `json:"state"`
+	ItemsProcessed int        `json:"items_processed"`
+	ItemsFailed    int        `json:"items_failed"`
+	RetryCount     int        `json:"retry_count"`
+	Error          string     `json:"error,omitempty"`
+	StartedAt      *time.Time `json:"started_at,omitempty"`
+	FinishedAt     *time.Time `json:"finished_at,omitempty"`
+	CreatedAt      time.Time  `json:"created_at"`
+}
+
+// SyncLogLine is one line of a sync run's log.
+type SyncLogLine struct {
+	JobID     *string   `json:"job_id,omitempty"`
+	Level     string    `json:"level"`
+	Message   string    `json:"message"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// SyncHealth is a connection's sync health summary.
+type SyncHealth struct {
+	LastSuccessSync   *time.Time `json:"last_success_sync,omitempty"`
+	LastFailedSync    *time.Time `json:"last_failed_sync,omitempty"`
+	AverageDurationMS int        `json:"average_duration_ms"`
+}
+
+// Activity is a connection's recent sync jobs, log lines and health.
+type Activity struct {
+	State  string        `json:"state"`
+	Jobs   []SyncJob     `json:"jobs"`
+	Logs   []SyncLogLine `json:"logs"`
+	Health *SyncHealth   `json:"health,omitempty"`
+}
+
+// Activity loads a Nango-backed connection's last 20 jobs, last 100 log
+// lines and health record.
+func (r *Repository) Activity(ctx context.Context, orgID, id uuid.UUID) (*Activity, error) {
+	ctx = postgres.ScopeToOrg(ctx, orgID)
+	out := &Activity{Jobs: []SyncJob{}, Logs: []SyncLogLine{}}
+	if err := r.pool.QueryRow(ctx, `SELECT state::text FROM connectors
+		WHERE org_id = $1 AND id = $2 AND auth_backend = 'nango' AND deleted_at IS NULL`, orgID, id).Scan(&out.State); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	rows, err := r.pool.Query(ctx, `SELECT id::text, state::text, items_processed, items_failed, retry_count,
+		COALESCE(error_message, ''), started_at, finished_at, created_at
+		FROM sync_jobs WHERE connector_id = $1 AND org_id = $2 ORDER BY created_at DESC LIMIT 20`, id, orgID)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var j SyncJob
+		if err := rows.Scan(&j.ID, &j.State, &j.ItemsProcessed, &j.ItemsFailed, &j.RetryCount, &j.Error, &j.StartedAt, &j.FinishedAt, &j.CreatedAt); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		out.Jobs = append(out.Jobs, j)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows, err = r.pool.Query(ctx, `SELECT job_id::text, log_level, message, created_at
+		FROM sync_logs WHERE connector_id = $1 ORDER BY created_at DESC LIMIT 100`, id)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var l SyncLogLine
+		if err := rows.Scan(&l.JobID, &l.Level, &l.Message, &l.CreatedAt); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		out.Logs = append(out.Logs, l)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	var h SyncHealth
+	err = r.pool.QueryRow(ctx, `SELECT last_success_sync, last_failed_sync, average_duration_ms
+		FROM connector_health WHERE connector_id = $1`, id).Scan(&h.LastSuccessSync, &h.LastFailedSync, &h.AverageDurationMS)
+	if err == nil {
+		out.Health = &h
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return nil, err
+	}
+	return out, nil
 }

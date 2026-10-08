@@ -47,6 +47,15 @@ type ConnectorCapabilities struct {
 	SupportsDeleteEvents bool `json:"supports_delete_events"`
 	SupportsUsers        bool `json:"supports_users"`
 	SupportsChannels     bool `json:"supports_channels"`
+	// IngestKinds are the content object types this provider's sync really
+	// turns into knowledge ("documents", "messages", "issues", …). It is the
+	// one declaration the catalog's "Ingests knowledge" badge and the sync
+	// engine's dispatch are derived from; providers' catalog-honesty tests
+	// verify it against what each Sync* method actually does.
+	IngestKinds []string `json:"ingest_kinds"`
+	// DeletionSync: deletions in the source are propagated to Breno
+	// (tombstones). False until a provider's sync actually does it.
+	DeletionSync bool `json:"deletion_sync"`
 }
 
 // RateLimitConfig describes a provider's API rate limits.

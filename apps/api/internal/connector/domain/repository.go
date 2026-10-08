@@ -132,6 +132,17 @@ type SyncResult struct {
 	ItemsTotal    int                    `json:"items_total"`
 	ItemsSkipped  int                    `json:"items_skipped"`
 	HasMore       bool                   `json:"has_more"`
+	// Deleted lists external ids the source reported as deleted (Graph
+	// delta @removed/deleted, Notion archived, Zendesk deleted tickets…).
+	// Closed/resolved/archived-as-done is not deleted.
+	Deleted []string `json:"deleted,omitempty"`
+	// ListingComplete: the provider enumerated EVERY live item of this
+	// object type in this run (ListedIDs plus the items returned above).
+	// Only then may the knowledge layer treat a previously synced item that
+	// is missing from the listing as deleted at the source. A partial,
+	// capped or failed listing must leave this false.
+	ListingComplete bool     `json:"listing_complete,omitempty"`
+	ListedIDs       []string `json:"listed_ids,omitempty"`
 }
 
 // WebhookResult captures the outcome of processing a webhook event.

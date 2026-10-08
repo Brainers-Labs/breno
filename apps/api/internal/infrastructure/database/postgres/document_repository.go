@@ -48,14 +48,37 @@ func (r *DocumentRepositoryImpl) Create(ctx context.Context, doc *entities.Docum
 		doc.Visibility = "workspace"
 	}
 
+	// Source provenance of a synced item (all NULL for anything else).
+	var connID, provider, objType, extID, author any
+	var srcCreated, srcUpdated any
+	if p := doc.Provenance; p != nil && p.ConnectionID != "" && p.ExternalID != "" {
+		connID, provider, objType, extID = p.ConnectionID, nonEmptyArg(p.Provider), nonEmptyArg(p.ObjectType), p.ExternalID
+		author = nonEmptyArg(p.Author)
+		if p.CreatedAt != nil {
+			srcCreated = *p.CreatedAt
+		}
+		if p.UpdatedAt != nil {
+			srcUpdated = *p.UpdatedAt
+		}
+	}
+
 	err := r.client.Pool.QueryRow(ctx, sql.DocInsert,
 		doc.ID, doc.OrgID, doc.SourceID, doc.Title, doc.ContentHash, doc.StoragePath, doc.Status, doc.CreatedAt, doc.UpdatedAt, doc.SourceURL, doc.CaptureMetadata, doc.ThumbnailURL, doc.Tags, doc.Sensitivity,
 		doc.CreatedBy, doc.Visibility, doc.OriginalFilename, doc.MimeType, doc.SizeBytes, doc.SourceType,
+		connID, provider, objType, extID, author, srcCreated, srcUpdated,
 	).Scan(&doc.ID, &doc.CreatedAt, &doc.UpdatedAt)
 	if err != nil {
 		return fmt.Errorf("failed to create document record: %w", err)
 	}
 	return nil
+}
+
+// nonEmptyArg is s as a nullable query argument ("" → NULL).
+func nonEmptyArg(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
 }
 
 func (r *DocumentRepositoryImpl) GetByID(ctx context.Context, id string) (*entities.Document, error) {

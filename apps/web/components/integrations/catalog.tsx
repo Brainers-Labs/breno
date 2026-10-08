@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { Button, Field, Modal, Notice, inputClass } from '@/components/page/primitives';
 import { cn } from '@/lib/utils';
+import { IngestsBadge } from '@/components/integrations/sync-activity';
 
 export interface Provider {
   key: string;
@@ -17,6 +18,22 @@ export interface Provider {
   status: 'connected' | 'available' | 'setup_required';
   integration_key?: string;
   connection_id?: string;
+  /** What connecting it does — derived on the server from the implemented syncers. */
+  connects?: boolean;
+  ingests?: boolean;
+  ingest_kinds?: string[];
+  deletion_sync?: boolean;
+}
+
+const KIND_LABEL: Record<string, string> = {
+  documents: 'documents', messages: 'messages', issues: 'issues and tasks', comments: 'comments', attachments: 'attachments',
+};
+
+/** Plain-language list of what a source brings in ("documents and issues"). */
+export function ingestKindsText(kinds: string[] = []): string {
+  const names = kinds.map((k) => KIND_LABEL[k] || k);
+  if (names.length <= 1) return names[0] || 'content';
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
 export function Logo({ p, size = 40, className }: { p: Pick<Provider, 'logo_url' | 'name'>; size?: number; className?: string }) {
@@ -68,6 +85,7 @@ export function ProviderRow({ p, onOpen }: { p: Provider; onOpen: () => void }) 
         <span className="flex items-center gap-2 text-sm font-semibold text-primary">
           {p.name}
           {p.status === 'connected' && <span className="rounded-full border border-hairline px-1.5 text-[10px] font-medium text-secondary">✓ Connected</span>}
+          {p.ingests && <IngestsBadge />}
         </span>
         <span className="block truncate text-[13px] text-secondary">{p.description}</span>
         <span className="block text-[11px] text-muted">{p.category}</span>

@@ -243,7 +243,7 @@ func (r *PostgresConnectorRepository) GetSyncJob(ctx context.Context, jobID stri
 
 func (r *PostgresConnectorRepository) ListSyncJobs(ctx context.Context, connectorID string, limit int) ([]*domain.SyncJob, error) {
 	rows, err := r.db.Query(ctx, `SELECT id, connector_id, org_id, state, items_processed, items_failed,
-		retry_count, started_at, finished_at, created_at FROM sync_jobs
+		retry_count, error_message, started_at, finished_at, created_at FROM sync_jobs
 		WHERE connector_id=$1 ORDER BY created_at DESC LIMIT $2`, connectorID, limit)
 	if err != nil {
 		return nil, err
@@ -254,7 +254,7 @@ func (r *PostgresConnectorRepository) ListSyncJobs(ctx context.Context, connecto
 		j := &domain.SyncJob{}
 		var state string
 		if err := rows.Scan(&j.ID, &j.ConnectorID, &j.OrgID, &state,
-			&j.ItemsProcessed, &j.ItemsFailed, &j.RetryCount,
+			&j.ItemsProcessed, &j.ItemsFailed, &j.RetryCount, &j.ErrorMessage,
 			&j.StartedAt, &j.FinishedAt, &j.CreatedAt); err != nil {
 			return nil, err
 		}

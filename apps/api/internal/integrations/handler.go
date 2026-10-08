@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
+	"strconv"
 
 	"company-brain/api/internal/connector/nango"
 	"company-brain/api/internal/infrastructure/database/postgres"
@@ -37,6 +39,45 @@ func (h *Handler) RegisterRoutes(r chi.Router) {
 	r.Delete("/connections/{id}", h.Disconnect)
 	r.Put("/connections/{id}/sync", h.SetSync)
 	r.Post("/connections/{id}/sync-now", h.SyncNow)
+	r.Post("/connections/{id}/reconnect", h.Reconnect)
+	r.Get("/connections/{id}/activity", h.Activity)
+}
+
+// Reconnect opens a Connect UI session that re-authorizes one existing
+// connection in place (same connection, same row).
+func (h *Handler) Reconnect(w http.ResponseWriter, r *http.Request) {
+	a, ok := h.actor(w, r)
+	if !ok {
+		return
+	}
+	id, ok := connID(w, r)
+	if !ok {
+		return
+	}
+	sess, err := h.svc.Reconnect(r.Context(), a, id)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, sess, nil)
+}
+
+// Activity lists a connection's recent sync jobs, log lines and health.
+func (h *Handler) Activity(w http.ResponseWriter, r *http.Request) {
+	a, ok := h.actor(w, r)
+	if !ok {
+		return
+	}
+	id, ok := connID(w, r)
+	if !ok {
+		return
+	}
+	act, err := h.svc.Activity(r.Context(), a, id)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, act, nil)
 }
 
 func connID(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
@@ -122,14 +163,21 @@ func (h *Handler) Providers(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	res, err := h.svc.Providers(r.Context(), a.OrgID)
+	q, err := catalogQuery(r)
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", err.Error(), nil)
+		return
+	}
+	res, err := h.svc.Providers(r.Context(), a.OrgID, q)
 	if err != nil {
 		writeErr(w, err)
 		return
 	}
 	response.JSON(w, http.StatusOK, map[string]any{
 		"providers": res.Providers, "source": res.Source, "nango_configured": res.NangoConfigured,
-		"total": res.Total, "can_manage": canManage(a.Role),
+		"total": res.Total, "total_all": res.TotalAll, "ingests_all": res.IngestsCount,
+		"offset": res.Offset, "limit": res.Limit, "next_offset": res.NextOffset,
+		"can_manage": canManage(a.Role),
 	}, nil)
 }
 
@@ -174,11 +222,71 @@ func (h *Handler) Disconnect(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusBadRequest, "INVALID_ID", "invalid connection id", nil)
 		return
 	}
-	if err := h.svc.Disconnect(r.Context(), a, id); err != nil {
+	// ?keep_items=true|false — default true: removing a connection never
+	// deletes knowledge unless asked to.
+	keep := true
+	switch v := r.URL.Query().Get("keep_items"); v {
+	case "", "true", "1":
+	case "false", "0":
+		keep = false
+	default:
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "keep_items must be true or false", nil)
+		return
+	}
+	n, err := h.svc.DisconnectWithItems(r.Context(), a, id, keep)
+	if err != nil {
 		writeErr(w, err)
 		return
 	}
-	response.JSON(w, http.StatusOK, map[string]string{"status": "disconnected"}, nil)
+	out := map[string]any{"status": "disconnected", "keep_items": keep}
+	if keep {
+		out["items_kept"] = n
+	} else {
+		out["items_trashed"] = n
+	}
+	response.JSON(w, http.StatusOK, out, nil)
+}
+
+// catalogQuery reads ?q=&category=&status=&ingests=&popular=&limit=&offset=.
+// Without limit every match is returned (older clients read the whole list).
+func catalogQuery(r *http.Request) (CatalogQuery, error) {
+	v := r.URL.Query()
+	q := CatalogQuery{Q: v.Get("q"), Category: v.Get("category"), Status: v.Get("status"), Popular: v.Get("popular") == "true"}
+	if len(q.Q) > 200 {
+		return q, errors.New("q is too long")
+	}
+	switch q.Status {
+	case "", "all", "connected", "available", "setup_required":
+	default:
+		return q, errors.New("status must be connected, available or setup_required")
+	}
+	switch v.Get("ingests") {
+	case "":
+	case "true":
+		t := true
+		q.Ingests = &t
+	case "false":
+		f := false
+		q.Ingests = &f
+	default:
+		return q, errors.New("ingests must be true or false")
+	}
+	for _, p := range []struct {
+		key string
+		dst *int
+		max int
+	}{{"limit", &q.Limit, MaxCatalogPage}, {"offset", &q.Offset, 1 << 20}} {
+		raw := v.Get(p.key)
+		if raw == "" {
+			continue
+		}
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 0 || n > p.max {
+			return q, fmt.Errorf("%s must be a number from 0 to %d", p.key, p.max)
+		}
+		*p.dst = n
+	}
+	return q, nil
 }
 
 func writeErr(w http.ResponseWriter, err error) {
@@ -198,6 +306,8 @@ func writeErr(w http.ResponseWriter, err error) {
 		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", err.Error(), nil)
 	case errors.Is(err, ErrSyncNotStarted):
 		response.Error(w, http.StatusBadGateway, "SYNC_NOT_STARTED", err.Error(), nil)
+	case errors.Is(err, ErrReconnectUnavailable):
+		response.Error(w, http.StatusConflict, "RECONNECT_UNAVAILABLE", err.Error(), nil)
 	case errors.Is(err, ErrConnectionUnusable):
 		response.Error(w, http.StatusConflict, "CONNECTION_UNUSABLE", err.Error(), nil)
 	case errors.As(err, &apiErr):

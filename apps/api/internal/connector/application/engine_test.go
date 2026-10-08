@@ -55,7 +55,7 @@ func (p *expiringOnceProvider) Manifest() domain.ConnectorManifest {
 	return domain.ConnectorManifest{ProviderName: "expiring-test", Implemented: true}
 }
 func (p *expiringOnceProvider) Capabilities() domain.ConnectorCapabilities {
-	return domain.ConnectorCapabilities{}
+	return domain.ConnectorCapabilities{IngestKinds: []string{"documents"}}
 }
 func (p *expiringOnceProvider) Initialize(context.Context, *domain.ConnectorConfiguration) error {
 	return nil

@@ -26,6 +26,7 @@ type ConnectorHandler struct {
 	registry   *application.ConnectorRegistry
 	webhookCtl *webhooks.WebhookController
 	log        *slog.Logger
+	items      ConnectionItems // optional — settles a removed connection's items
 
 	// oauth is optional — nil until SetOAuth is called (e.g. no OAuth apps
 	// configured in this deployment yet). Manual token/key entry keeps
@@ -110,8 +111,9 @@ func (h *ConnectorHandler) ListConnectors(w http.ResponseWriter, r *http.Request
 // ─── GET /api/v1/connectors/catalog ──────────────────────────────────────────
 
 func (h *ConnectorHandler) GetCatalog(w http.ResponseWriter, r *http.Request) {
-	manifests := h.registry.ListManifests()
-	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "data": manifests})
+	// Each manifest carries connects / ingests / ingest_kinds / deletion_sync,
+	// so the UI never claims a source brings knowledge in when it doesn't.
+	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "data": h.registry.ListCatalog()})
 }
 
 // ─── POST /api/v1/connectors ─────────────────────────────────────────────────
@@ -266,11 +268,59 @@ func (h *ConnectorHandler) DeleteConnector(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusNotFound, "connector not found")
 		return
 	}
+	keep, ok := keepItemsParam(w, r)
+	if !ok {
+		return
+	}
 	if err := h.repo.DeleteConnector(r.Context(), connectorID); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true})
+	out := map[string]interface{}{"success": true, "keep_items": keep}
+	if h.items != nil {
+		n, err := h.items.RemoveConnection(r.Context(), orgID, connectorID, actorIDFromRequest(r), keep)
+		if err != nil {
+			h.log.Error("connector removed but its items were not settled", "connector_id", connectorID, "keep_items", keep, "error", err)
+			writeError(w, http.StatusInternalServerError, "the connector was removed, but its items could not be updated — try again")
+			return
+		}
+		if keep {
+			out["items_kept"] = n
+		} else {
+			out["items_trashed"] = n
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// ConnectionItems settles a removed connection's synced items
+// (*provenance.Store): kept as owned knowledge, or moved to the trash.
+type ConnectionItems interface {
+	RemoveConnection(ctx context.Context, orgID, connectionID, actorID string, keepItems bool) (int, error)
+}
+
+// SetConnectionItems enables DELETE /connectors/{id}?keep_items=… .
+func (h *ConnectorHandler) SetConnectionItems(c ConnectionItems) { h.items = c }
+
+// keepItemsParam reads ?keep_items=true|false (default true: removing a
+// connection never deletes knowledge unless asked to).
+func keepItemsParam(w http.ResponseWriter, r *http.Request) (bool, bool) {
+	switch v := r.URL.Query().Get("keep_items"); v {
+	case "", "true", "1":
+		return true, true
+	case "false", "0":
+		return false, true
+	default:
+		writeError(w, http.StatusBadRequest, "keep_items must be true or false")
+		return false, false
+	}
+}
+
+func actorIDFromRequest(r *http.Request) string {
+	if rc := types.FromContext(r.Context()); rc != nil && rc.Identity != nil {
+		return rc.Identity.UserID.String()
+	}
+	return ""
 }
 
 // ─── POST /api/v1/connectors/{id}/sync ───────────────────────────────────────

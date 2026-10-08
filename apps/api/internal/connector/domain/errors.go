@@ -11,3 +11,8 @@ import "errors"
 // exponential-backoff retry budget on a request that cannot succeed until
 // the token is refreshed.
 var ErrCredentialExpired = errors.New("connector: credential expired")
+
+// ErrNotImplemented marks a sync (or auth) path a provider does not
+// implement. The sync engine never retries it: nothing about the request
+// changes between attempts (catalog-honesty rule, M3).
+var ErrNotImplemented = errors.New("connector: not implemented")

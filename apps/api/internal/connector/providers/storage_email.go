@@ -54,6 +54,8 @@ func (p *OneDriveProvider) Capabilities() domain.ConnectorCapabilities {
 		SupportsIncremental:  true,
 		SupportsAttachments:  true,
 		SupportsDeleteEvents: true,
+		IngestKinds:          []string{"documents"},
+		DeletionSync:         true,
 	}
 }
 
@@ -88,11 +90,71 @@ type driveItem struct {
 	File *struct {
 		MimeType string `json:"mimeType"`
 	} `json:"file"`
-	Size                     int64     `json:"size"`
-	WebURL                   string    `json:"webUrl"`
-	LastModifiedDateTime     time.Time `json:"lastModifiedDateTime"`
-	Deleted                  *struct{} `json:"deleted,omitempty"`
-	AdditionalDownloadURLKey string    `json:"@microsoft.graph.downloadUrl"`
+	Size                     int64        `json:"size"`
+	WebURL                   string       `json:"webUrl"`
+	CreatedDateTime          time.Time    `json:"createdDateTime"`
+	LastModifiedDateTime     time.Time    `json:"lastModifiedDateTime"`
+	LastModifiedBy           *graphActor  `json:"lastModifiedBy,omitempty"`
+	CreatedBy                *graphActor  `json:"createdBy,omitempty"`
+	Deleted                  *struct{}    `json:"deleted,omitempty"`
+	Removed                  *graphRemove `json:"@removed,omitempty"`
+	AdditionalDownloadURLKey string       `json:"@microsoft.graph.downloadUrl"`
+}
+
+// graphActor is Graph's identitySet (who created/modified an item).
+type graphActor struct {
+	User *struct {
+		DisplayName string `json:"displayName"`
+		Email       string `json:"email"`
+	} `json:"user,omitempty"`
+}
+
+func (a *graphActor) name() string {
+	if a == nil || a.User == nil {
+		return ""
+	}
+	if a.User.DisplayName != "" {
+		return a.User.DisplayName
+	}
+	return a.User.Email
+}
+
+// graphRemove is the @removed annotation a delta feed puts on an item that
+// left the collection ({"reason": "deleted" | "changed"}).
+type graphRemove struct {
+	Reason string `json:"reason"`
+}
+
+// isDeleted reports whether a delta feed entry is a deletion: the driveItem
+// "deleted" facet, or @removed with reason "deleted" (Graph's "changed"
+// means moved out of scope or lost access — also gone from what syncs).
+func (it driveItem) isDeleted() bool {
+	return it.Deleted != nil || it.Removed != nil
+}
+
+// author is who last modified the item, else who created it.
+func (it driveItem) author() string {
+	if n := it.LastModifiedBy.name(); n != "" {
+		return n
+	}
+	return it.CreatedBy.name()
+}
+
+// driveDocument maps a downloaded drive item to a canonical document.
+func driveDocument(prefix string, item driveItem, content []byte, meta map[string]string) *domain.CanonicalDocument {
+	return &domain.CanonicalDocument{
+		ExternalID:  prefix + item.ID,
+		Title:       item.Name,
+		Content:     string(content),
+		ContentType: "text/plain",
+		Size:        item.Size,
+		SourceURL:   item.WebURL,
+		Author:      item.author(),
+		Tags:        []string{strings.TrimSuffix(prefix, "-")},
+		Metadata:    meta,
+		CreatedAt:   item.CreatedDateTime,
+		UpdatedAt:   item.LastModifiedDateTime,
+	}
 }
 
 // SyncDocuments walks the drive's delta feed and downloads text-like files
@@ -105,6 +167,7 @@ func (p *OneDriveProvider) SyncDocuments(ctx context.Context, cp *domain.SyncChe
 	}
 
 	var docs []*domain.CanonicalDocument
+	var deleted []string
 	var skipped int
 	nextLink := path
 	deltaLink := cp.CheckpointValue
@@ -121,8 +184,12 @@ func (p *OneDriveProvider) SyncDocuments(ctx context.Context, cp *domain.SyncChe
 		}
 
 		for _, item := range result.Value {
-			if item.Deleted != nil || item.File == nil {
-				continue // folders and deleted items carry no text content
+			if item.isDeleted() {
+				deleted = append(deleted, "onedrive-"+item.ID) // tombstone
+				continue
+			}
+			if item.File == nil {
+				continue // folders carry no text content
 			}
 			if !isTextLikeName(item.Name) || item.AdditionalDownloadURLKey == "" {
 				skipped++
@@ -133,16 +200,7 @@ func (p *OneDriveProvider) SyncDocuments(ctx context.Context, cp *domain.SyncChe
 				skipped++
 				continue
 			}
-			docs = append(docs, &domain.CanonicalDocument{
-				ExternalID:  "onedrive-" + item.ID,
-				Title:       item.Name,
-				Content:     string(content),
-				ContentType: "text/plain",
-				Size:        item.Size,
-				SourceURL:   item.WebURL,
-				Tags:        []string{"onedrive"},
-				UpdatedAt:   item.LastModifiedDateTime,
-			})
+			docs = append(docs, driveDocument("onedrive-", item, content, nil))
 		}
 
 		if result.Delta != "" {
@@ -157,6 +215,7 @@ func (p *OneDriveProvider) SyncDocuments(ctx context.Context, cp *domain.SyncChe
 		NewCheckpoint: deltaLink,
 		ItemsTotal:    len(docs),
 		ItemsSkipped:  skipped,
+		Deleted:       deleted,
 	}, nil
 }
 
@@ -205,6 +264,8 @@ func (p *DropboxProvider) Capabilities() domain.ConnectorCapabilities {
 		SupportsPolling:     true,
 		SupportsIncremental: true,
 		SupportsAttachments: true,
+		IngestKinds:         []string{"documents"},
+		DeletionSync:        true,
 	}
 }
 
@@ -303,11 +364,13 @@ func (p *DropboxProvider) SyncDocuments(ctx context.Context, cp *domain.SyncChec
 
 	newest := checkpointTime
 	var docs []*domain.CanonicalDocument
+	var listed []string
 	var skipped int
 	for _, e := range entries {
 		if e.Tag != "file" {
 			continue
 		}
+		listed = append(listed, "dropbox-"+e.ID)
 		modified, _ := time.Parse(time.RFC3339, e.ServerModified)
 		if !checkpointTime.IsZero() && !modified.After(checkpointTime) {
 			continue
@@ -336,17 +399,22 @@ func (p *DropboxProvider) SyncDocuments(ctx context.Context, cp *domain.SyncChec
 			UpdatedAt:   modified,
 		})
 	}
+	// list_folder above walked the whole folder tree to the end (has_more
+	// false), so it is a complete listing: files gone from it were deleted
+	// (or moved out of the synced folder).
 
 	newCheckpoint := cp.CheckpointValue
 	if !newest.IsZero() {
 		newCheckpoint = newest.UTC().Format(time.RFC3339)
 	}
 	return &domain.SyncResult{
-		ObjectType:    "documents",
-		Documents:     docs,
-		NewCheckpoint: newCheckpoint,
-		ItemsTotal:    len(docs),
-		ItemsSkipped:  skipped,
+		ObjectType:      "documents",
+		Documents:       docs,
+		NewCheckpoint:   newCheckpoint,
+		ItemsTotal:      len(docs),
+		ItemsSkipped:    skipped,
+		ListingComplete: true,
+		ListedIDs:       listed,
 	}, nil
 }
 
@@ -448,6 +516,8 @@ func (p *GmailProvider) Capabilities() domain.ConnectorCapabilities {
 		SupportsIncremental: true,
 		SupportsAttachments: true,
 		SupportsWebhook:     true,
+		IngestKinds:         []string{"messages"},
+		DeletionSync:        true,
 	}
 }
 
@@ -569,6 +639,8 @@ func (p *OutlookProvider) Capabilities() domain.ConnectorCapabilities {
 		SupportsPolling:     true,
 		SupportsIncremental: true,
 		SupportsWebhook:     true,
+		IngestKinds:         []string{"messages"},
+		DeletionSync:        true,
 	}
 }
 
@@ -610,21 +682,28 @@ type outlookMessage struct {
 			Name    string `json:"name"`
 		} `json:"emailAddress"`
 	} `json:"from"`
-	BodyPreview      string                   `json:"bodyPreview"`
-	Body             struct{ Content string } `json:"body"`
-	ReceivedDateTime time.Time                `json:"receivedDateTime"`
-	Removed          *struct{}                `json:"@removed,omitempty"`
+	BodyPreview          string                   `json:"bodyPreview"`
+	Body                 struct{ Content string } `json:"body"`
+	ReceivedDateTime     time.Time                `json:"receivedDateTime"`
+	LastModifiedDateTime time.Time                `json:"lastModifiedDateTime"`
+	WebLink              string                   `json:"webLink"`
+	Removed              *graphRemove             `json:"@removed,omitempty"`
 }
 
 // SyncMessages walks the inbox's delta feed. The first sync (no checkpoint)
-// gets every message in the folder plus a deltaLink to resume from.
+// gets every message in the folder plus a deltaLink to resume from. Each
+// email becomes its own item (subject, sender, link to Outlook on the web),
+// so an edit or a deletion in the mailbox reaches that one item; messages
+// the feed marks @removed (deleted, or moved out of the inbox) are reported
+// as deleted.
 func (p *OutlookProvider) SyncMessages(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
 	path := cp.CheckpointValue
 	if path == "" {
 		path = "/me/mailFolders/inbox/messages/delta"
 	}
 
-	var messages []*domain.CanonicalMessage
+	var docs []*domain.CanonicalDocument
+	var deleted []string
 	nextLink := path
 	deltaLink := cp.CheckpointValue
 	const maxPages = 5
@@ -641,25 +720,12 @@ func (p *OutlookProvider) SyncMessages(ctx context.Context, cp *domain.SyncCheck
 
 		for _, m := range result.Value {
 			if m.Removed != nil {
+				deleted = append(deleted, "outlook-"+m.ID)
 				continue
 			}
-			authorID, authorName := "", ""
-			if m.From != nil {
-				authorID, authorName = m.From.EmailAddress.Address, m.From.EmailAddress.Name
+			if d := m.document(); d != nil {
+				docs = append(docs, d)
 			}
-			content := stripHTMLTags(m.Body.Content)
-			if content == "" {
-				content = m.BodyPreview
-			}
-			messages = append(messages, &domain.CanonicalMessage{
-				ExternalID: "outlook-" + m.ID,
-				ChannelID:  "inbox",
-				AuthorID:   authorID,
-				AuthorName: authorName,
-				Content:    content,
-				Metadata:   map[string]string{"subject": m.Subject},
-				Timestamp:  m.ReceivedDateTime,
-			})
 		}
 
 		if result.Delta != "" {
@@ -670,10 +736,50 @@ func (p *OutlookProvider) SyncMessages(ctx context.Context, cp *domain.SyncCheck
 
 	return &domain.SyncResult{
 		ObjectType:    "messages",
-		Messages:      messages,
+		Documents:     docs,
 		NewCheckpoint: deltaLink,
-		ItemsTotal:    len(messages),
+		ItemsTotal:    len(docs),
+		Deleted:       deleted,
 	}, nil
+}
+
+// document maps one email to a canonical document (nil when it has no text).
+func (m outlookMessage) document() *domain.CanonicalDocument {
+	sender, senderName := "", ""
+	if m.From != nil {
+		sender, senderName = m.From.EmailAddress.Address, m.From.EmailAddress.Name
+	}
+	body := stripHTMLTags(m.Body.Content)
+	if body == "" {
+		body = m.BodyPreview
+	}
+	if strings.TrimSpace(body) == "" {
+		return nil
+	}
+	subject := m.Subject
+	if subject == "" {
+		subject = "(no subject)"
+	}
+	from := sender
+	if senderName != "" {
+		from = fmt.Sprintf("%s <%s>", senderName, sender)
+	}
+	updated := m.LastModifiedDateTime
+	if updated.IsZero() {
+		updated = m.ReceivedDateTime
+	}
+	return &domain.CanonicalDocument{
+		ExternalID:  "outlook-" + m.ID,
+		Title:       subject,
+		Content:     fmt.Sprintf("From: %s\nDate: %s\n\n%s", from, m.ReceivedDateTime.UTC().Format(time.RFC1123Z), body),
+		ContentType: "text/plain",
+		SourceURL:   m.WebLink,
+		Author:      from,
+		Tags:        []string{"outlook"},
+		Metadata:    map[string]string{"subject": m.Subject},
+		CreatedAt:   m.ReceivedDateTime,
+		UpdatedAt:   updated,
+	}
 }
 
 type OutlookCalendarEventItem struct {

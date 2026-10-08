@@ -61,8 +61,26 @@ type DocumentResponse struct {
 	CanDelete bool `json:"can_delete"`
 	// IsOwner: the caller created this item (single-document reads only).
 	IsOwner bool `json:"is_owner"`
+	// Source is where a synced item came from: provider, connection, link
+	// to the original, author and when it last changed there. Absent for
+	// items no connection synced.
+	Source *SourceRef `json:"source,omitempty"`
 	DocumentMeta
 	ProcessingInfo
+}
+
+// SourceRef is a synced item's provenance (documents and citations).
+type SourceRef struct {
+	Provider       string     `json:"provider"`
+	ConnectionID   string     `json:"connection_id,omitempty"`
+	ConnectionName string     `json:"connection_name,omitempty"`
+	URL            string     `json:"url,omitempty"`
+	Author         string     `json:"author,omitempty"`
+	UpdatedAt      *time.Time `json:"updated_at,omitempty"`
+	SyncedAt       *time.Time `json:"synced_at,omitempty"`
+	// Syncing: still kept in step with its source (false once its
+	// connection was removed with its items kept).
+	Syncing bool `json:"syncing"`
 }
 
 // OwnerRef is who added an item.

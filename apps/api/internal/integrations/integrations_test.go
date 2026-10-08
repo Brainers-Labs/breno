@@ -16,6 +16,12 @@ type fakeNango struct {
 	live         map[string][]nango.Connection // by workspace
 	sessions     []nango.EndUser
 	deleted      []string
+	reconnects   []string // connection ids re-authorized
+}
+
+func (f *fakeNango) CreateReconnectSession(_ context.Context, connectionID, integration string) (*nango.ConnectSession, error) {
+	f.reconnects = append(f.reconnects, integration+"/"+connectionID)
+	return &nango.ConnectSession{Token: "rtok", ConnectLink: "http://connect?reconnect", ExpiresAt: time.Now().Add(30 * time.Minute)}, nil
 }
 
 func (f *fakeNango) ListIntegrations(context.Context) ([]nango.Integration, error) {
@@ -87,6 +93,13 @@ func (m *memStore) SyncInfo(_ context.Context, c *Connection) (*SyncInfo, error)
 		return r.Sync, nil
 	}
 	return &SyncInfo{Policy: "ManualOnly"}, nil
+}
+
+func (m *memStore) Activity(_ context.Context, _, id uuid.UUID) (*Activity, error) {
+	if r, ok := m.rows[id]; ok {
+		return &Activity{State: r.State, Jobs: []SyncJob{}, Logs: []SyncLogLine{}}, nil
+	}
+	return nil, ErrNotFound
 }
 
 func setup() (*Service, *fakeNango, *memStore, Actor) {

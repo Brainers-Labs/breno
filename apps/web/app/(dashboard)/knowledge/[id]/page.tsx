@@ -27,6 +27,7 @@ import {
 import { getStoredUser, isWorkspaceAdmin } from '@/lib/auth';
 import { sourceLabel } from '@/lib/card-brief';
 import { cn } from '@/lib/utils';
+import { providerLabel, sourceDate, type SourceRef } from '@/lib/source-provenance';
 
 const CardGraph = dynamic(() => import('@/components/cards/card-graph'), {
   ssr: false,
@@ -57,6 +58,7 @@ interface Item extends ProcessingFields {
   mime_type?: string;
   size_bytes?: number;
   space_id?: string;
+  source?: SourceRef;
 }
 
 interface Version {
@@ -823,7 +825,25 @@ function ProvenancePanel({ doc }: { doc: Item }) {
     <SectionCard title="Where it came from" bodyClassName="space-y-3">
       <dl className="space-y-2 text-xs">
         <Row k="Source">{SOURCE_TYPES[st].label}</Row>
-        {doc.source_url && (
+        {doc.source && (
+          <>
+            <Row k="From">
+              {providerLabel(doc.source.provider)}
+              {doc.source.connection_name ? <span className="text-secondary"> · {doc.source.connection_name}</span> : null}
+            </Row>
+            {doc.source.url && (
+              <Row k="Original">
+                <a href={doc.source.url} target="_blank" rel="noopener noreferrer" className="break-all font-medium text-primary underline underline-offset-2">
+                  Open in {providerLabel(doc.source.provider)}
+                </a>
+              </Row>
+            )}
+            {doc.source.author && <Row k="Author">{doc.source.author}</Row>}
+            {sourceDate(doc.source.updated_at) && <Row k="Last updated">{sourceDate(doc.source.updated_at)}</Row>}
+            <Row k="Sync">{doc.source.syncing ? 'Kept in sync with the original' : 'No longer syncing — kept as your knowledge'}</Row>
+          </>
+        )}
+        {doc.source_url && !doc.source?.url && (
           <Row k="Link">
             <a href={doc.source_url} target="_blank" rel="noopener noreferrer" className="break-all font-medium text-primary underline underline-offset-2">{site || doc.source_url}</a>
           </Row>

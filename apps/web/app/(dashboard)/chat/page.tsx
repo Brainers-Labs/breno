@@ -8,7 +8,8 @@ import {
 } from 'lucide-react';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
 import { Button, Notice, PageContainer, SkeletonRows } from '@/components/page/primitives';
-import { CitedAnswer } from '@/components/ui/cited-answer';
+import { CitedAnswer, sourceLine } from '@/components/ui/cited-answer';
+import { providerLabel } from '@/lib/source-provenance';
 import { MemoryContext } from '@/components/ui/memory-context';
 import { useAsk, type AskEvidence, type MemoryContext as MemoryContextData } from '@/hooks/use-ask';
 import { cn } from '@/lib/utils';
@@ -475,15 +476,28 @@ function TurnView({
                       <span className="font-semibold text-secondary">Source {i + 1}</span>
                       {ev.final_score != null && <span>{Math.round(ev.final_score * 100)}% match</span>}
                     </div>
+                    {ev.source && <p className="mt-1 text-[11px] text-muted">{sourceLine(ev.source)}</p>}
                     {ev.text && <p className="mt-1 line-clamp-3 text-[13px] text-secondary">&ldquo;{ev.text}&rdquo;</p>}
-                    {ev.document_id && (
-                      <Link
-                        href={`/knowledge/${encodeURIComponent(ev.document_id)}`}
-                        className="mt-1 inline-block text-[11px] font-semibold text-action-primary hover:underline"
-                      >
-                        Open source
-                      </Link>
-                    )}
+                    <div className="mt-1 flex flex-wrap gap-x-3">
+                      {ev.document_id && (
+                        <Link
+                          href={`/knowledge/${encodeURIComponent(ev.document_id)}`}
+                          className="inline-block text-[11px] font-semibold text-action-primary hover:underline"
+                        >
+                          Open source
+                        </Link>
+                      )}
+                      {ev.source?.url && (
+                        <a
+                          href={ev.source.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-block text-[11px] font-semibold text-action-primary hover:underline"
+                        >
+                          Open in {providerLabel(ev.source.provider)}
+                        </a>
+                      )}
+                    </div>
                   </li>
                 ))}
               </ol>

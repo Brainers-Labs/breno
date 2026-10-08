@@ -142,10 +142,16 @@ func (s *DocumentIngestionService) Ingest(ctx context.Context, source sources.Do
 	hash := fmt.Sprintf("%x", sha256.Sum256(fileBytes))
 	s.log.Info("content hash computed", "hash", hash)
 
-	// 7. Duplicate detection — within this org only.
-	dupResult, err := s.dupSvc.Detect(ctx, req.OrgID, hash)
-	if err != nil {
-		return nil, fmt.Errorf("duplicate detection failed: %w", err)
+	// 7. Duplicate detection — within this org only. A synced item with
+	// provenance is identified by (connection, external id), never by its
+	// bytes: two different source items with the same text stay two items
+	// (the connector sink handles re-syncs of the same item).
+	prov, synced := docattr.ProvenanceFrom(ctx)
+	dupResult := &DuplicateResult{}
+	if !synced {
+		if dupResult, err = s.dupSvc.Detect(ctx, req.OrgID, hash); err != nil {
+			return nil, fmt.Errorf("duplicate detection failed: %w", err)
+		}
 	}
 	// Detect only matches items the caller may read (private items of
 	// others, restricted spaces, labels they lack never match), so an
@@ -234,6 +240,9 @@ func (s *DocumentIngestionService) Ingest(ctx context.Context, source sources.Do
 		MimeType:         nonEmpty(req.ContentType),
 		SizeBytes:        &size,
 		SourceType:       &sourceType,
+	}
+	if synced {
+		applyProvenance(doc, prov)
 	}
 	if err := s.docRepo.Create(ctx, doc); err != nil {
 		return nil, fmt.Errorf("failed to persist document record: %w", err)
@@ -404,4 +413,116 @@ func (s *DocumentIngestionService) reprocessFailed(ctx context.Context, req *sou
 		Metadata:    meta,
 		CreatedAt:   doc.CreatedAt,
 	}, nil
+}
+
+// maxTitleLen is documents.title's width.
+const maxTitleLen = 500
+
+// applyProvenance records a synced item's source on the new documents row:
+// its title at the source, its link, and the provenance columns.
+func applyProvenance(doc *entities.Document, p docattr.Provenance) {
+	if t := truncateRunes(extractor.SanitizeText(p.Title), maxTitleLen); t != "" {
+		doc.Title = t
+	}
+	if p.SourceURL != "" {
+		u := p.SourceURL
+		doc.SourceURL = &u
+	}
+	sp := &entities.SourceProvenance{
+		ConnectionID: p.ConnectionID,
+		Provider:     p.Provider,
+		ObjectType:   p.ObjectType,
+		ExternalID:   p.ExternalID,
+		Author:       extractor.SanitizeText(p.Author),
+	}
+	if !p.CreatedAt.IsZero() {
+		t := p.CreatedAt
+		sp.CreatedAt = &t
+	}
+	if !p.UpdatedAt.IsZero() {
+		t := p.UpdatedAt
+		sp.UpdatedAt = &t
+	}
+	doc.Provenance = sp
+}
+
+func truncateRunes(s string, n int) string {
+	r := []rune(s)
+	if len(r) > n {
+		return string(r[:n])
+	}
+	return s
+}
+
+// ReplacedContent is the outcome of ReplaceContent.
+type ReplacedContent struct {
+	ContentHash string
+	StoragePath string
+	SizeBytes   int64
+	JobID       string
+}
+
+// ReplaceContent makes source's bytes the new content of an existing
+// document — a synced item edited at its source. It runs the same validate →
+// store → extract path as Ingest, overwrites the indexed evidence text and
+// queues full re-indexing (chunks are rebuilt and stale ones pruned). The
+// caller records the previous text as a version and updates the documents
+// row (hash, storage path, provenance). Not metered or charged again.
+func (s *DocumentIngestionService) ReplaceContent(ctx context.Context, docID string, source sources.DocumentSource) (*ReplacedContent, error) {
+	req, err := source.Acquire(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("source acquisition failed: %w", err)
+	}
+	if err := s.validationSvc.Validate(req); err != nil {
+		return nil, fmt.Errorf("validation error: %w", err)
+	}
+	fileBytes, err := io.ReadAll(req.Reader)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read file stream: %w", err)
+	}
+	head := fileBytes
+	if len(head) > 512 {
+		head = head[:512]
+	}
+	if req.ContentType, err = validators.DetectMIME(head, req.Filename); err != nil {
+		return nil, fmt.Errorf("magic bytes MIME validation failed: %w", err)
+	}
+	if safe, err := s.scanner.Scan(ctx, bytes.NewReader(fileBytes)); err != nil || !safe {
+		return nil, fmt.Errorf("security scan failed or file is unsafe")
+	}
+	hash := fmt.Sprintf("%x", sha256.Sum256(fileBytes))
+
+	ext, err := s.extractorReg.Resolve(req.ContentType)
+	if err != nil {
+		return nil, fmt.Errorf("no extractor available for MIME %s: %w", req.ContentType, err)
+	}
+	extracted, err := ext.Extract(ctx, bytes.NewReader(fileBytes))
+	if err != nil {
+		return nil, fmt.Errorf("text extraction failed: %w", err)
+	}
+	extracted.RawText = extractor.SanitizeText(extracted.RawText)
+
+	storagePath := s.storageSvc.GeneratePath(req.Filename)
+	if _, err := s.storageSvc.Save(ctx, storagePath, bytes.NewReader(fileBytes)); err != nil {
+		return nil, fmt.Errorf("storage write failed: %w", err)
+	}
+	if err := s.evRepo.UpdateContent(ctx, docID, extracted.RawText, "null"); err != nil {
+		return nil, fmt.Errorf("failed to replace extracted evidence: %w", err)
+	}
+	job, err := s.jobSvc.Create(ctx, docID, req.OrgID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to queue re-indexing: %w", err)
+	}
+	s.log.Info("source update re-ingested", "doc_id", docID, "job_id", job.ID, "hash", hash)
+	return &ReplacedContent{ContentHash: hash, StoragePath: storagePath, SizeBytes: int64(len(fileBytes)), JobID: job.ID}, nil
+}
+
+// ExtractedText returns the text a document is currently indexed with (its
+// newest evidence row), "" when it has none.
+func (s *DocumentIngestionService) ExtractedText(ctx context.Context, docID string) (string, error) {
+	text, _, err := s.evRepo.GetContentByDocument(ctx, docID)
+	if err != nil {
+		return "", err
+	}
+	return text, nil
 }

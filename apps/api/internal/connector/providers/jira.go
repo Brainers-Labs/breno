@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"company-brain/api/internal/connector/domain"
@@ -34,6 +35,10 @@ type JiraProvider struct {
 	baseURL    string
 	projectKey string
 	client     *http.Client
+	// siteURL is the Jira site people open issues on (serverInfo.baseUrl),
+	// resolved once per run; through Atlassian's API gateway baseURL is not
+	// a browsable address.
+	siteURL string
 }
 
 func NewJiraProvider() *JiraProvider {
@@ -65,6 +70,8 @@ func (p *JiraProvider) Capabilities() domain.ConnectorCapabilities {
 		SupportsPolling:     true,
 		SupportsIncremental: true,
 		SupportsWebhook:     true,
+		IngestKinds:         []string{"issues"},
+		DeletionSync:        true,
 	}
 }
 
@@ -142,11 +149,12 @@ type jiraIssue struct {
 			AccountID string `json:"accountId"`
 		} `json:"assignee"`
 		Reporter *struct {
-			AccountID string `json:"accountId"`
+			AccountID   string `json:"accountId"`
+			DisplayName string `json:"displayName"`
 		} `json:"reporter"`
-		Labels  []string  `json:"labels"`
-		Created time.Time `json:"created"`
-		Updated time.Time `json:"updated"`
+		Labels  []string `json:"labels"`
+		Created jiraTime `json:"created"`
+		Updated jiraTime `json:"updated"`
 	} `json:"fields"`
 }
 
@@ -157,7 +165,13 @@ type jiraIssue struct {
 func (p *JiraProvider) SyncIssues(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
 	jql := "order by updated asc"
 	if cp.CheckpointValue != "" {
-		jql = fmt.Sprintf(`updated >= "%s" order by updated asc`, cp.CheckpointValue)
+		// JQL dates are "yyyy/MM/dd HH:mm" (minute granularity); the
+		// checkpoint is RFC3339.
+		since := cp.CheckpointValue
+		if t, err := time.Parse(time.RFC3339, since); err == nil {
+			since = t.UTC().Format("2006/01/02 15:04")
+		}
+		jql = fmt.Sprintf(`updated >= "%s" order by updated asc`, since)
 	}
 	if p.projectKey != "" {
 		prefix := fmt.Sprintf(`project = "%s" and `, p.projectKey)
@@ -168,6 +182,7 @@ func (p *JiraProvider) SyncIssues(ctx context.Context, cp *domain.SyncCheckpoint
 	var issues []*domain.CanonicalIssue
 	startAt := 0
 	newest := cp.CheckpointValue
+	site := p.browseBase(ctx)
 
 	for {
 		q := url.Values{
@@ -186,25 +201,31 @@ func (p *JiraProvider) SyncIssues(ctx context.Context, cp *domain.SyncCheckpoint
 			if it.Fields.Assignee != nil {
 				assignee = &it.Fields.Assignee.AccountID
 			}
-			reporter := ""
+			reporter, reporterName := "", ""
 			if it.Fields.Reporter != nil {
-				reporter = it.Fields.Reporter.AccountID
+				reporter, reporterName = it.Fields.Reporter.AccountID, it.Fields.Reporter.DisplayName
+			}
+			link := ""
+			if site != "" {
+				link = site + "/browse/" + it.Key
 			}
 			issues = append(issues, &domain.CanonicalIssue{
-				ExternalID:  "jira-" + it.Key,
-				Title:       it.Fields.Summary,
-				Description: adfToPlainText(it.Fields.Description),
-				Status:      it.Fields.Status.Name,
-				Priority:    it.Fields.Priority.Name,
-				AssigneeID:  assignee,
-				ReporterID:  reporter,
-				Labels:      it.Fields.Labels,
-				Metadata:    map[string]string{"jira_key": it.Key, "self_url": it.Self},
-				CreatedAt:   it.Fields.Created,
-				UpdatedAt:   it.Fields.Updated,
+				ExternalID:   "jira-" + it.Key,
+				Title:        it.Fields.Summary,
+				Description:  adfToPlainText(it.Fields.Description),
+				Status:       it.Fields.Status.Name,
+				Priority:     it.Fields.Priority.Name,
+				AssigneeID:   assignee,
+				ReporterID:   reporter,
+				ReporterName: reporterName,
+				SourceURL:    link,
+				Labels:       it.Fields.Labels,
+				Metadata:     map[string]string{"jira_key": it.Key, "self_url": it.Self},
+				CreatedAt:    it.Fields.Created.Time,
+				UpdatedAt:    it.Fields.Updated.Time,
 			})
-			if it.Fields.Updated.Format(time.RFC3339) > newest {
-				newest = it.Fields.Updated.Format(time.RFC3339)
+			if it.Fields.Updated.UTC().Format(time.RFC3339) > newest {
+				newest = it.Fields.Updated.UTC().Format(time.RFC3339)
 			}
 		}
 
@@ -214,12 +235,90 @@ func (p *JiraProvider) SyncIssues(ctx context.Context, cp *domain.SyncCheckpoint
 		}
 	}
 
-	return &domain.SyncResult{
+	res := &domain.SyncResult{
 		ObjectType:    "issues",
 		Issues:        issues,
 		NewCheckpoint: newest,
 		ItemsTotal:    len(issues),
-	}, nil
+	}
+	// Resolved/closed is not deleted. Jira reports no deletions to a JQL
+	// poll, so a complete listing of every issue key in scope lets the
+	// knowledge layer trash deleted (or moved-away) issues.
+	if ids, complete, err := p.listIssueKeys(ctx); err == nil && complete {
+		res.ListingComplete, res.ListedIDs = true, ids
+	}
+	return res, nil
+}
+
+// maxJiraListPages caps the deletion listing (100 keys per page).
+const maxJiraListPages = 50
+
+// listIssueKeys lists every issue key in scope (the project, else every
+// issue the credential can see). complete is false when the cap was hit.
+func (p *JiraProvider) listIssueKeys(ctx context.Context) ([]string, bool, error) {
+	jql := "order by key asc"
+	if p.projectKey != "" {
+		jql = fmt.Sprintf(`project = "%s" order by key asc`, p.projectKey)
+	}
+	var ids []string
+	startAt := 0
+	for page := 0; page < maxJiraListPages; page++ {
+		q := url.Values{
+			"jql":        {jql},
+			"startAt":    {fmt.Sprint(startAt)},
+			"maxResults": {"100"},
+			"fields":     {"updated"},
+		}
+		var result jiraSearchResult
+		if err := p.get(ctx, "/rest/api/3/search?"+q.Encode(), &result); err != nil {
+			return nil, false, err
+		}
+		for _, it := range result.Issues {
+			ids = append(ids, "jira-"+it.Key)
+		}
+		startAt += len(result.Issues)
+		if len(result.Issues) == 0 || startAt >= result.Total {
+			return ids, true, nil
+		}
+	}
+	return ids, false, nil
+}
+
+// browseBase is the site issues are opened on ("https://acme.atlassian.net"),
+// "" when unknown.
+func (p *JiraProvider) browseBase(ctx context.Context) string {
+	if p.siteURL != "" {
+		return p.siteURL
+	}
+	if !strings.Contains(p.baseURL, "api.atlassian.com") {
+		p.siteURL = strings.TrimRight(p.baseURL, "/")
+		return p.siteURL
+	}
+	var info struct {
+		BaseURL string `json:"baseUrl"`
+	}
+	if err := p.get(ctx, "/rest/api/3/serverInfo", &info); err == nil {
+		p.siteURL = strings.TrimRight(info.BaseURL, "/")
+	}
+	return p.siteURL
+}
+
+// jiraTime parses Jira's timestamps ("2026-01-03T10:00:00.000+0000"), which
+// aren't RFC3339 (no colon in the offset).
+type jiraTime struct{ time.Time }
+
+func (t *jiraTime) UnmarshalJSON(b []byte) error {
+	s := strings.Trim(string(b), `"`)
+	if s == "" || s == "null" {
+		return nil
+	}
+	for _, layout := range []string{"2006-01-02T15:04:05.000-0700", "2006-01-02T15:04:05-0700", time.RFC3339Nano} {
+		if v, err := time.Parse(layout, s); err == nil {
+			t.Time = v
+			return nil
+		}
+	}
+	return fmt.Errorf("jira: unrecognised time %q", s)
 }
 
 // adfToPlainText extracts readable text from Jira's Atlassian Document

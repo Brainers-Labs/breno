@@ -7,33 +7,14 @@ import (
 	"company-brain/api/internal/connector/domain"
 )
 
-// allProviders mirrors every provider registered in bootstrap.go — kept in
-// sync manually since there's no reflection-based provider discovery. If a
-// new provider is registered but never added here, the catalog-honesty
-// invariant below simply won't cover it yet, which is a weaker failure mode
-// than silently trusting an unenforced convention.
+// allProviders is every provider bootstrap registers (providers.All), so a
+// newly registered provider is covered by these invariants automatically.
 func allProviders() []domain.ConnectorProvider {
-	return []domain.ConnectorProvider{
-		NewSlackProvider(),
-		NewNotionProvider(),
-		NewGitHubProvider(),
-		NewGoogleDriveProvider(),
-		NewJiraProvider(),
-		NewConfluenceProvider(),
-		NewTeamsProvider(),
-		NewOneDriveProvider(),
-		NewDropboxProvider(),
-		NewGitLabProvider(),
-		NewLinearProvider(),
-		NewGmailProvider(),
-		NewOutlookProvider(),
-		NewSalesforceProvider(),
-		NewHubSpotProvider(),
-		NewZendeskProvider(),
-		NewSharePointProvider(),
-		NewAsanaProvider(),
-		NewClickUpProvider(),
+	out := []domain.ConnectorProvider{}
+	for _, f := range All() {
+		out = append(out, f())
 	}
+	return out
 }
 
 // The catalog-honesty rule (see NotImplementedError, validateCredential in
@@ -84,6 +65,9 @@ func TestCatalogHonesty_ImplementedProvidersMatchExpectedSet(t *testing.T) {
 		"asana": true, "clickup": true, "hubspot": true, "zendesk": true,
 		"microsoft_teams": true, "onedrive": true, "outlook": true,
 		"sharepoint": true, "salesforce": true,
+		// Connects (and validates) but ingests nothing — see
+		// TestCatalogHonesty_IngestClaimsMatchSyncBehavior.
+		"google_calendar": true,
 	}
 	if len(implemented) != len(want) {
 		t.Fatalf("expected exactly %d implemented providers, got %d: %v", len(want), len(implemented), implemented)

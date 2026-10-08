@@ -3,6 +3,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { DashboardLayout } from '@/components/layout/dashboard-layout'
 import { getStoredUser, isWorkspaceAdmin } from '@/lib/auth'
+import { ActivityDrawer, ActivityJob, ActivitySource, IngestsBadge, SyncStatus, ago } from '@/components/integrations/sync-activity'
+import { ingestKindsText } from '@/components/integrations/catalog'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -23,6 +25,10 @@ interface ConnectorManifest {
   logo_url: string
   capabilities: ConnectorCapabilities
   implemented?: boolean
+  // What connecting it does (derived on the server from the provider's sync).
+  connects?: boolean
+  ingests?: boolean
+  ingest_kinds?: string[]
 }
 
 interface Connector {
@@ -150,41 +156,27 @@ function connectSpecFor(providerName: string): ProviderConnectSpec {
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-// Connector runtime states don't map cleanly onto the 4-level severity scale
-// (components/ui/severity.ts) — nine distinct states vs. four — so this stays
-// its own local map, just re-themed onto the same av-* token set for
-// consistency rather than forced into an ill-fitting severity bucket.
-// Status is conveyed by the state's text label alone now (never by color);
-// all states share the same neutral chip treatment.
-const STATE_COLORS: Record<string, string> = {
-  Healthy:      'bg-surface-subtle text-secondary border-transparent',
-  Connected:    'bg-brand-soft-mint/30 text-brand-emerald dark:bg-brand-emerald/20 dark:text-brand-mint border-brand-emerald/30 dark:border-transparent',
-  Syncing:      'bg-surface-subtle text-secondary border-transparent',
-  Disconnected: 'bg-surface-subtle text-secondary border-transparent',
-  Error:        'bg-surface-subtle text-secondary border-transparent',
-  RateLimited:  'bg-surface-subtle text-secondary border-transparent',
-  Expired:      'bg-surface-subtle text-secondary border-transparent',
-  Disabled:     'bg-surface-subtle text-secondary border-transparent',
-  Connecting:   'bg-brand-soft-mint/30 text-brand-emerald dark:bg-brand-emerald/20 dark:text-brand-mint border-brand-emerald/30 dark:border-transparent',
-}
-
-const STATE_DOTS: Record<string, string> = {
-  Healthy:   'bg-secondary',
-  Syncing:   'bg-secondary animate-pulse',
-  Error:     'bg-secondary',
-  Connected: 'bg-brand-emerald dark:bg-brand-mint',
-  default:   'bg-secondary',
-}
-
+// Status is conveyed by icon + label (SyncStatus), never by color alone.
 function StateBadge({ state }: { state: string }) {
-  const cls = STATE_COLORS[state] || 'bg-surface-subtle text-secondary border-transparent'
-  const dot = STATE_DOTS[state] || STATE_DOTS.default
   return (
-    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-medium ${cls}`}>
-      <span className={`w-1.5 h-1.5 rounded-full ${dot}`} />
-      {state}
+    <span className="inline-flex items-center rounded-full border border-hairline bg-surface-subtle px-2.5 py-1">
+      <SyncStatus state={state} />
     </span>
   )
+}
+
+// The latest sync run of a native connector, for its card.
+function useLastJob(id: string, state: string) {
+  const [job, setJob] = useState<(ActivityJob & { error_message?: string }) | null | undefined>(undefined)
+  useEffect(() => {
+    let live = true
+    fetch(`/api/connectors/${id}/jobs`)
+      .then((r) => r.json())
+      .then((d) => live && setJob((d.data ?? [])[0] ?? null))
+      .catch(() => live && setJob(null))
+    return () => { live = false }
+  }, [id, state])
+  return job
 }
 
 function ProviderIcon({ logoUrl, name }: { logoUrl: string; name: string }) {
@@ -211,6 +203,7 @@ function ConnectorCard({
   onDisconnect,
   onDelete,
   onReconnect,
+  onActivity,
   isLoading,
   canManage,
 }: {
@@ -220,10 +213,12 @@ function ConnectorCard({
   onDisconnect: (id: string) => void
   onDelete: (id: string) => void
   onReconnect: (connector: Connector) => void
+  onActivity: (connector: Connector) => void
   isLoading: boolean
   canManage: boolean
 }) {
   const needsReconnect = ['Disconnected', 'Error', 'Expired'].includes(connector.state)
+  const last = useLastJob(connector.id, connector.state)
   return (
     <div className="connector-card group relative rounded-2xl border border-hairline bg-surface hover:border-hairline-strong backdrop-blur-md transition-all duration-300 overflow-hidden">
       {/* Shimmer gradient on hover */}
@@ -249,9 +244,32 @@ function ConnectorCard({
           <InfoPill label="Version" value={manifest?.version || '—'} />
         </div>
 
+        {/* Last sync: when, how much, and why it failed */}
+        <div className="mb-4 space-y-1 rounded-lg bg-surface-subtle px-3 py-2 text-[11px] text-secondary">
+          {last === undefined ? (
+            <p>Loading sync status…</p>
+          ) : last === null ? (
+            <p>Not synced yet</p>
+          ) : (
+            <>
+              <p className="flex flex-wrap items-center gap-1.5">
+                <span>Last sync</span>
+                <SyncStatus state={last.state} failed={last.items_failed} />
+                <span>{ago(last.finished_at || last.started_at || last.created_at)} · {last.items_processed} item{last.items_processed === 1 ? '' : 's'} synced{last.items_failed > 0 ? ` · ${last.items_failed} failed` : ''}</span>
+              </p>
+              {last.error_message && <p className="text-primary">Reason: {last.error_message}</p>}
+            </>
+          )}
+          {manifest && (manifest.ingests
+            ? <p>Brings in its {ingestKindsText(manifest.ingest_kinds)}.</p>
+            : <p>Connects, but doesn’t bring knowledge into Breno yet.</p>)}
+          <button type="button" onClick={() => onActivity(connector)} className="font-semibold text-primary hover:underline">View activity ›</button>
+        </div>
+
         {/* Capabilities */}
         {manifest && (
           <div className="flex flex-wrap gap-1.5 mb-4">
+            {manifest.ingests && <IngestsBadge />}
             {manifest.capabilities.supports_webhook && (
               <CapBadge label="Webhook" color="emerald" />
             )}
@@ -378,7 +396,10 @@ function CatalogModal({
                 <div className="flex-1 min-w-0">
                   <p className="font-semibold text-sm text-primary">{m.display_name}</p>
                   <p className="text-xs text-secondary truncate mt-0.5">{m.description}</p>
-                  <p className="text-[11px] text-secondary mt-1">v{m.version}</p>
+                  <p className="text-[11px] text-secondary mt-1 flex flex-wrap items-center gap-1.5">
+                    v{m.version}
+                    {m.implemented && (m.ingests ? <IngestsBadge /> : <span>Connects, but doesn’t bring knowledge into Breno yet</span>)}
+                  </p>
                 </div>
                 {m.implemented ? (
                   <span className="shrink-0 text-brand-emerald dark:text-brand-mint opacity-0 group-hover:opacity-100 transition-opacity text-sm">
@@ -621,6 +642,8 @@ export default function ConnectorsPage() {
   const [showCatalog, setShowCatalog] = useState(false)
   const [addTarget, setAddTarget] = useState<{ providerName: string; displayName: string } | null>(null)
   const [reconnectTarget, setReconnectTarget] = useState<Connector | null>(null)
+  const [activity, setActivity] = useState<ActivitySource | null>(null)
+  const closeActivity = useCallback(() => setActivity(null), [])
   const [finishSetup, setFinishSetup] = useState<{ connector: Connector; fields: FieldSpec[] } | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
@@ -961,6 +984,7 @@ export default function ConnectorsPage() {
                 onDisconnect={handleDisconnect}
                 onDelete={handleDelete}
                 onReconnect={handleReconnect}
+                onActivity={(c) => setActivity({ kind: 'native', id: c.id, name: c.name })}
                 isLoading={syncingId === c.id}
                 canManage={canManage}
               />
@@ -970,6 +994,7 @@ export default function ConnectorsPage() {
       </div>
 
       {/* Modals */}
+      <ActivityDrawer source={activity} onClose={closeActivity} />
       {showCatalog && canManage && (
         <CatalogModal
           manifests={manifests}

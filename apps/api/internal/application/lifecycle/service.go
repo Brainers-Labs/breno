@@ -194,18 +194,21 @@ func (s *Service) Trash(ctx context.Context, orgID, docID, actorID string) error
 
 // TrashItem is one trashed document as the trash list shows it.
 type TrashItem struct {
-	ID          string    `json:"id"`
-	Title       string    `json:"title"`
-	SourceType  string    `json:"source_type,omitempty"`
-	Visibility  string    `json:"visibility"`
-	Sensitivity string    `json:"sensitivity"`
-	SpaceID     string    `json:"space_id,omitempty"`
-	CreatedBy   string    `json:"-"`
-	DeletedByID string    `json:"-"`
-	Owner       *Owner    `json:"owner,omitempty"`
-	DeletedBy   *Owner    `json:"deleted_by,omitempty"`
-	CreatedAt   time.Time `json:"created_at"`
-	DeletedAt   time.Time `json:"deleted_at"`
+	ID          string `json:"id"`
+	Title       string `json:"title"`
+	SourceType  string `json:"source_type,omitempty"`
+	Visibility  string `json:"visibility"`
+	Sensitivity string `json:"sensitivity"`
+	SpaceID     string `json:"space_id,omitempty"`
+	CreatedBy   string `json:"-"`
+	DeletedByID string `json:"-"`
+	Owner       *Owner `json:"owner,omitempty"`
+	DeletedBy   *Owner `json:"deleted_by,omitempty"`
+	// DeletionReason says why an item no person trashed is here:
+	// "source_deleted" (deleted at its source) or "connection_removed".
+	DeletionReason string    `json:"deletion_reason,omitempty"`
+	CreatedAt      time.Time `json:"created_at"`
+	DeletedAt      time.Time `json:"deleted_at"`
 	// PurgeAfter is when the item is permanently deleted.
 	PurgeAfter time.Time `json:"purge_after"`
 	// CanRestore is whether the caller may restore it (the delete rule).
@@ -225,7 +228,7 @@ func (s *Service) ListTrash(ctx context.Context, orgID, readPredicate string, us
 	q := `
 		SELECT d.id::text, d.title, COALESCE(d.source_type, ''), d.visibility, COALESCE(d.sensitivity, 'internal'),
 		       COALESCE(d.space_id::text, ''), COALESCE(d.created_by::text, ''), COALESCE(d.deleted_by::text, ''),
-		       d.created_at, d.deleted_at
+		       COALESCE(d.deletion_reason, ''), d.created_at, d.deleted_at
 		FROM documents d
 		WHERE d.org_id = $1 AND d.deleted_at IS NOT NULL
 		  AND d.deleted_at > now() - make_interval(days => $4)
@@ -241,7 +244,7 @@ func (s *Service) ListTrash(ctx context.Context, orgID, readPredicate string, us
 	for rows.Next() {
 		var it TrashItem
 		if err := rows.Scan(&it.ID, &it.Title, &it.SourceType, &it.Visibility, &it.Sensitivity, &it.SpaceID,
-			&it.CreatedBy, &it.DeletedByID, &it.CreatedAt, &it.DeletedAt); err != nil {
+			&it.CreatedBy, &it.DeletedByID, &it.DeletionReason, &it.CreatedAt, &it.DeletedAt); err != nil {
 			return nil, err
 		}
 		it.PurgeAfter = it.DeletedAt.Add(RetentionDays * 24 * time.Hour)
@@ -294,8 +297,13 @@ func (s *Service) Restore(ctx context.Context, orgID, docID, actorID string) err
 	if s.now().Sub(deletedAt) > RetentionDays*24*time.Hour {
 		return ErrRestoreWindowPassed
 	}
+	// A synced item restored after the sync trashed it (deleted at the
+	// source, or its connection removed) is kept as owned knowledge: it is
+	// detached from its source so the next sync doesn't trash it again.
 	tag, err := s.pg.Pool.Exec(ctx, `
-		UPDATE documents SET deleted_at = NULL, deleted_by = NULL, updated_at = now()
+		UPDATE documents SET deleted_at = NULL, deleted_by = NULL, updated_at = now(),
+		  sync_state = CASE WHEN deletion_reason IS NOT NULL AND connection_id IS NOT NULL THEN 'detached' ELSE sync_state END,
+		  deletion_reason = NULL
 		WHERE id = $1 AND org_id = $2 AND deleted_at IS NOT NULL`, docID, orgID)
 	if err != nil {
 		return fmt.Errorf("lifecycle: restore: %w", err)

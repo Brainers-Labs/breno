@@ -21,6 +21,11 @@ const (
 	driveAPIBase = "https://www.googleapis.com/drive/v3"
 	maxDriveDocs = 20      // files per sync run
 	maxDriveByte = 2 << 20 // 2 MB text cap per file
+
+	// Full listing for delete propagation: ids only, 1,000 per call. A
+	// drive larger than the cap is not reconciled (never a partial diff).
+	driveListPageSize = 1000
+	maxDriveListPages = 25
 )
 
 // GoogleDriveProvider syncs files from Google Drive using a service account.
@@ -75,6 +80,8 @@ func (p *GoogleDriveProvider) Capabilities() domain.ConnectorCapabilities {
 		SupportsIncremental:  true,
 		SupportsAttachments:  true,
 		SupportsDeleteEvents: true,
+		IngestKinds:          []string{"documents"},
+		DeletionSync:         true,
 	}
 }
 
@@ -191,20 +198,19 @@ func (p *GoogleDriveProvider) SyncDocuments(ctx context.Context, cp *domain.Sync
 		"q":                         {strings.Join(q, " and ")},
 		"pageSize":                  {fmt.Sprint(maxDriveDocs)},
 		"orderBy":                   {"modifiedTime"},
-		"fields":                    {"files(id,name,mimeType,modifiedTime,webViewLink,owners(emailAddress))"},
+		"fields":                    {"files(id,name,mimeType,createdTime,modifiedTime,webViewLink,owners(emailAddress,displayName),lastModifyingUser(emailAddress,displayName))"},
 		"supportsAllDrives":         {"true"},
 		"includeItemsFromAllDrives": {"true"},
 	}
 	var list struct {
 		Files []struct {
-			ID           string    `json:"id"`
-			Name         string    `json:"name"`
-			MimeType     string    `json:"mimeType"`
-			ModifiedTime time.Time `json:"modifiedTime"`
-			WebViewLink  string    `json:"webViewLink"`
-			Owners       []struct {
-				EmailAddress string `json:"emailAddress"`
-			} `json:"owners"`
+			ID           string      `json:"id"`
+			Name         string      `json:"name"`
+			MimeType     string      `json:"mimeType"`
+			CreatedTime  time.Time   `json:"createdTime"`
+			ModifiedTime time.Time   `json:"modifiedTime"`
+			WebViewLink  string      `json:"webViewLink"`
+			Owners       []driveUser `json:"owners"`
 		} `json:"files"`
 	}
 	if err := p.getJSON(ctx, driveAPIBase+"/files?"+params.Encode(), &list); err != nil {
@@ -225,7 +231,7 @@ func (p *GoogleDriveProvider) SyncDocuments(ctx context.Context, cp *domain.Sync
 		}
 		author := ""
 		if len(f.Owners) > 0 {
-			author = f.Owners[0].EmailAddress
+			author = f.Owners[0].name()
 		}
 		docs = append(docs, &domain.CanonicalDocument{
 			ExternalID:  "gdrive-" + f.ID,
@@ -237,18 +243,78 @@ func (p *GoogleDriveProvider) SyncDocuments(ctx context.Context, cp *domain.Sync
 			Author:      author,
 			Tags:        []string{"google_drive"},
 			Metadata:    map[string]string{"mime_type": f.MimeType},
+			CreatedAt:   f.CreatedTime,
 			UpdatedAt:   f.ModifiedTime,
 		})
 	}
 
-	return &domain.SyncResult{
+	res := &domain.SyncResult{
 		ObjectType:    "documents",
 		Documents:     docs,
 		NewCheckpoint: newCheckpoint,
 		ItemsTotal:    len(docs),
 		ItemsSkipped:  skipped,
 		HasMore:       len(list.Files) == maxDriveDocs,
-	}, nil
+	}
+	// Deletions: the incremental query above never sees trashed or removed
+	// files, so list every live file id in scope and let the knowledge layer
+	// diff — only when the listing completed.
+	if ids, complete, err := p.listLiveIDs(ctx); err == nil && complete {
+		res.ListingComplete, res.ListedIDs = true, ids
+	}
+	return res, nil
+}
+
+type driveUser struct {
+	EmailAddress string `json:"emailAddress"`
+	DisplayName  string `json:"displayName"`
+}
+
+func (u driveUser) name() string {
+	if u.DisplayName != "" {
+		return u.DisplayName
+	}
+	return u.EmailAddress
+}
+
+// listLiveIDs lists the ids of every non-trashed file in scope. complete is
+// false when the listing hit its cap.
+func (p *GoogleDriveProvider) listLiveIDs(ctx context.Context) ([]string, bool, error) {
+	q := []string{"trashed = false"}
+	if p.folderID != "" {
+		q = append(q, fmt.Sprintf("'%s' in parents", p.folderID))
+	}
+	var ids []string
+	token := ""
+	for page := 0; page < maxDriveListPages; page++ {
+		params := url.Values{
+			"q":                         {strings.Join(q, " and ")},
+			"pageSize":                  {fmt.Sprint(driveListPageSize)},
+			"fields":                    {"nextPageToken,files(id)"},
+			"supportsAllDrives":         {"true"},
+			"includeItemsFromAllDrives": {"true"},
+		}
+		if token != "" {
+			params.Set("pageToken", token)
+		}
+		var list struct {
+			NextPageToken string `json:"nextPageToken"`
+			Files         []struct {
+				ID string `json:"id"`
+			} `json:"files"`
+		}
+		if err := p.getJSON(ctx, driveAPIBase+"/files?"+params.Encode(), &list); err != nil {
+			return nil, false, err
+		}
+		for _, f := range list.Files {
+			ids = append(ids, "gdrive-"+f.ID)
+		}
+		if list.NextPageToken == "" {
+			return ids, true, nil
+		}
+		token = list.NextPageToken
+	}
+	return ids, false, nil
 }
 
 // fileText pulls readable text for supported mime types.

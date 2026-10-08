@@ -528,10 +528,17 @@ paths:
   /integrations/connections/{id}:
     delete:
       tags: [integrations]
-      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      parameters:
+        - { $ref: "#/components/parameters/PathId" }
+        - { $ref: "#/components/parameters/KeepItems" }
       summary: Disconnect (removes the connection and its stored tokens in Nango; owners and admins)
+      description: >-
+        The items the connection synced are kept by default as owned
+        knowledge (they stop syncing and keep their provenance);
+        keep_items=false moves them to the trash, restorable for 30 days.
       responses:
-        "200": { description: Disconnected }
+        "200": { description: "{status: disconnected, keep_items, items_kept | items_trashed}" }
+        "400": { description: "keep_items is not true or false" }
         "403": { description: Not an owner or admin }
         "404": { description: Not found }
   /integrations/connections/{id}/sync:
@@ -552,6 +559,24 @@ paths:
         "202": { description: The sync job }
         "400": { description: "The app can't sync yet" }
         "502": { description: "The sync didn't start (the reason is in the message)" }
+  /integrations/connections/{id}/reconnect:
+    post:
+      tags: [integrations]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Re-authorize an existing connection in place (expired or revoked sign-in; owners and admins): opens a Nango Connect UI reconnect session for the SAME connection id, so after /integrations/sync the same row — sync settings, history and attributed items — is Connected again. Open connect_link, then call /integrations/sync."
+      responses:
+        "200": { description: "{token, connect_link, expires_at, connection_id}" }
+        "403": { description: Not an owner or admin }
+        "404": { description: Not found }
+        "409": { description: "The connection no longer exists in Nango — connect the app again" }
+  /integrations/connections/{id}/activity:
+    get:
+      tags: [integrations]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "A connection's sync activity: current state, the last 20 sync jobs (state, items_processed, items_failed, retry_count, error, started_at, finished_at), the last 100 log lines and health. A job with failed parts reports Completed with items_failed > 0."
+      responses:
+        "200": { description: "{state, jobs, logs: [{job_id, level, message, created_at}], health: {last_success_sync, last_failed_sync, average_duration_ms}}" }
+        "404": { description: Not found }
   /integrations/mcp:
     get:
       tags: [integrations]
@@ -1786,6 +1811,51 @@ paths:
     get: { tags: [mcp], summary: "MCP server transport (SSE/stdio)", responses: { "200": { description: OK } } }
   /connectors:
     get: { tags: [connectors], summary: "Connector framework (see sub-routes)", responses: { "200": { description: OK } } }
+  /connectors/catalog:
+    get:
+      tags: [connectors]
+      summary: "Native connector catalog: each provider's manifest (implemented, capabilities incl. ingest_kinds and deletion_sync) plus connects, ingests and ingest_kinds — ingests is true only when the provider's sync really brings content in (Google Calendar connects only)."
+      responses:
+        "200": { description: "{success, data: [{provider_name, display_name, …, implemented, capabilities, connects, ingests, ingest_kinds, deletion_sync}]}" }
+  /connectors/{id}:
+    delete:
+      tags: [connectors]
+      parameters:
+        - { $ref: "#/components/parameters/PathId" }
+        - { $ref: "#/components/parameters/KeepItems" }
+      summary: "Remove a native connector"
+      description: >-
+        The items it synced are kept by default as owned knowledge (they stop
+        syncing and keep their provenance); keep_items=false moves them to
+        the trash, restorable for 30 days.
+      responses:
+        "200": { description: "{success, keep_items, items_kept | items_trashed}" }
+        "400": { description: "keep_items is not true or false" }
+        "404": { description: Not found }
+  /connectors/{id}/jobs:
+    get:
+      tags: [connectors]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "A native connector's last 20 sync jobs, newest first, with error_message on failed runs"
+      responses:
+        "200": { description: "{success, data: [{id, state, items_processed, items_failed, retry_count, error_message, started_at, finished_at, created_at}]}" }
+        "404": { description: Not found }
+  /connectors/{id}/logs:
+    get:
+      tags: [connectors]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "A native connector's last 100 sync log lines"
+      responses:
+        "200": { description: "{success, data: [{id, job_id, log_level, message, created_at}]}" }
+        "404": { description: Not found }
+  /connectors/{id}/health:
+    get:
+      tags: [connectors]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "A native connector's health (last success, last failure, average duration)"
+      responses:
+        "200": { description: "{success, data: {last_success_sync, last_failed_sync, average_duration_ms}}" }
+        "404": { description: "Not found, or never synced" }
   /connectors/{id}/credentials:
     post:
       tags: [connectors]
@@ -2200,9 +2270,18 @@ paths:
   /integrations/providers:
     get:
       tags: [integrations]
-      summary: "The browsable app catalog: Nango's provider list (live from the configured Nango server, else the bundled snapshot), each with category, logo and status connected | available (this server has a Nango integration) | setup_required"
+      summary: "The browsable app catalog, searched, filtered and paged on the server: Nango's provider list (live from the configured Nango server, else the bundled snapshot), each with category, logo, status connected | available (this server has a Nango integration) | setup_required, and what connecting it does — connects, ingests (a sync really brings content into knowledge; derived from the implemented syncers, never hand-listed), ingest_kinds (documents | messages | issues | …) and deletion_sync. Without limit every match is returned."
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 200 }, description: "Case-insensitive match on name, key or category" }
+        - { name: category, in: query, schema: { type: string }, description: "Filter-chip group (CRM, Communication, Development, Email, Finance, Marketing, Productivity, Analytics, Support, HR, E-commerce, Design, Legal, Security, Other); All = any" }
+        - { name: status, in: query, schema: { type: string, enum: [all, connected, available, setup_required] } }
+        - { name: ingests, in: query, schema: { type: boolean }, description: "Only apps that do (true) or don't (false) bring knowledge into Breno" }
+        - { name: popular, in: query, schema: { type: boolean } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 0, maximum: 200 }, description: "Page size; 0 or absent = every match" }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0 } }
       responses:
-        "200": { description: "{providers, source, nango_configured, total, can_manage}" }
+        "200": { description: "{providers: [{key, name, category, categories, description, auth_mode, logo_url, popular, status, integration_key, connection_id, connects, ingests, ingest_kinds, deletion_sync}], total (matches), total_all, ingests_all, offset, limit, next_offset (null on the last page), source, nango_configured, can_manage}" }
+        "400": { description: "Invalid status, ingests, limit or offset" }
   /requests/integrations:
     get:
       tags: [requests]
@@ -2253,6 +2332,11 @@ components:
       name: offset
       in: query
       schema: { type: integer, default: 0, minimum: 0 }
+    KeepItems:
+      name: keep_items
+      in: query
+      schema: { type: boolean, default: true }
+      description: "Keep the items the connection synced (default) or move them to the trash (false)."
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -2330,6 +2414,21 @@ components:
         mime_type: { type: string }
         size_bytes: { type: integer, format: int64 }
         space_id: { type: string, format: uuid, description: "Absent for items in the workspace commons" }
+        source:
+          description: "Where a synced item came from; absent for items no connection synced"
+          allOf: [{ $ref: "#/components/schemas/SourceRef" }]
+    SourceRef:
+      type: object
+      description: "A synced item's provenance (M5)"
+      properties:
+        provider: { type: string, description: "google_drive, slack, notion, github, jira, …" }
+        connection_id: { type: string, format: uuid }
+        connection_name: { type: string }
+        url: { type: string, description: "Link to the original at its source" }
+        author: { type: string, description: "Who wrote or last edited it at the source" }
+        updated_at: { type: string, format: date-time, description: "When it last changed at the source" }
+        synced_at: { type: string, format: date-time, description: "When Breno last saw it at the source" }
+        syncing: { type: boolean, description: "Still kept in step with its source (false once its connection was removed with its items kept, or after it was restored from a deletion at the source)" }
     OwnerRef:
       type: object
       properties:
@@ -2346,6 +2445,10 @@ components:
         space_id: { type: string, format: uuid }
         owner: { $ref: "#/components/schemas/OwnerRef" }
         deleted_by: { $ref: "#/components/schemas/OwnerRef" }
+        deletion_reason:
+          type: string
+          enum: [source_deleted, connection_removed]
+          description: "Why an item no person trashed is here; absent for a person's delete"
         created_at: { type: string, format: date-time }
         deleted_at: { type: string, format: date-time }
         purge_after: { type: string, format: date-time, description: "When the item is permanently deleted" }
@@ -2385,7 +2488,14 @@ components:
         model_version: { type: string }
         evidence:
           type: array
-          items: { type: object }
+          description: "Cited chunks; each carries source (SourceRef) when its item was synced from a connection"
+          items:
+            type: object
+            properties:
+              chunk_id: { type: string }
+              document_id: { type: string, format: uuid }
+              text: { type: string }
+              source: { $ref: "#/components/schemas/SourceRef" }
         context:
           type: object
           description: >

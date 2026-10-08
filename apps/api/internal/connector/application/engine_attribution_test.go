@@ -14,9 +14,13 @@ import (
 
 type attrSink struct{ got []docattr.Attribution }
 
-func (s *attrSink) IngestText(ctx context.Context, _, _, _, _ string) error {
+func (s *attrSink) IngestItem(ctx context.Context, _ string, _ domain.SourceItem) (domain.ItemOutcome, error) {
 	s.got = append(s.got, docattr.From(ctx))
-	return nil
+	return domain.ItemCreated, nil
+}
+
+func (s *attrSink) ReconcileListing(context.Context, string, string, string, []string) (int, error) {
+	return 0, nil
 }
 
 // Synced items belong to whoever connected the source — never to the user

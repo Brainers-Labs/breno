@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Loader2, RefreshCw, Settings2 } from 'lucide-react';
+import { AlertCircle, Loader2, RefreshCw, Settings2 } from 'lucide-react';
+import { SyncStatus, ago } from '@/components/integrations/sync-activity';
 
 // Syncing a connection into workspace knowledge (ADR-015 §3): the app's
 // native connector reads through Nango's proxy on Breno's scheduler.
@@ -28,15 +29,6 @@ const policyLabels: Record<string, string> = {
   EveryDay: 'Every day',
 };
 
-function ago(iso?: string): string {
-  if (!iso) return '';
-  const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
-  if (mins < 1) return 'just now';
-  if (mins < 60) return `${mins}m ago`;
-  if (mins < 48 * 60) return `${Math.round(mins / 60)}h ago`;
-  return `${Math.round(mins / 1440)}d ago`;
-}
-
 function asText(v: unknown): string {
   if (Array.isArray(v)) return v.join(', ');
   return typeof v === 'string' ? v : '';
@@ -61,7 +53,7 @@ export function ConnectionSync({
   const [busy, setBusy] = useState<'save' | 'sync' | null>(null);
 
   if (!sync) return null;
-  if (!sync.syncable) return <p className="text-[11px] text-secondary">Used for actions; syncing this app into knowledge isn&apos;t available yet.</p>;
+  if (!sync.syncable) return <p className="text-[11px] text-secondary">Connects, but doesn&apos;t bring knowledge into Breno yet.</p>;
 
   const missing = sync.settings.filter((s) => s.required && !asText(sync.config?.[s.key]));
   const last = sync.last;
@@ -101,10 +93,13 @@ export function ConnectionSync({
       <div className="flex items-center gap-3 flex-wrap text-[11px] text-secondary">
         <span>Syncs into knowledge: {policyLabels[sync.policy] || sync.policy}</span>
         {last ? (
-          <span className={last.state === 'Failed' ? 'text-primary font-semibold' : ''}>
-            Last sync {last.state.toLowerCase()} {ago(last.finished_at || last.started_at)}
-            {last.state === 'Completed' && ` · ${last.items_processed} item${last.items_processed === 1 ? '' : 's'}`}
-            {last.error && ` · ${last.error}`}
+          <span className="flex items-center gap-1.5">
+            <SyncStatus state={last.state} failed={last.items_failed} />
+            <span>
+              {ago(last.finished_at || last.started_at)}
+              {` · ${last.items_processed} item${last.items_processed === 1 ? '' : 's'} synced`}
+              {last.items_failed > 0 && ` · ${last.items_failed} failed`}
+            </span>
           </span>
         ) : (
           <span>Not synced yet</span>
@@ -125,6 +120,12 @@ export function ConnectionSync({
           </span>
         )}
       </div>
+      {last?.error && (
+        <p className="flex items-start gap-1 text-[11px] text-primary">
+          <AlertCircle size={11} className="mt-0.5 shrink-0" aria-hidden />
+          <span>Reason: {last.error}</span>
+        </p>
+      )}
       {open && canManage && (
         <form onSubmit={save} className="p-3 rounded-xl bg-surface-subtle border border-hairline space-y-2">
           <div className="flex items-center gap-2">

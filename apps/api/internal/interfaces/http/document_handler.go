@@ -16,6 +16,7 @@ import (
 	"company-brain/api/internal/application/docattr"
 	"company-brain/api/internal/application/dto"
 	"company-brain/api/internal/application/lifecycle"
+	"company-brain/api/internal/application/provenance"
 	"company-brain/api/internal/application/services"
 	"company-brain/api/internal/application/sources"
 	"company-brain/api/internal/application/spaces"
@@ -69,6 +70,7 @@ type DocumentHandler struct {
 	log           *slog.Logger
 	publicBaseURL string
 	lifecycle     *lifecycle.Service // optional — trash/restore, rename/sensitivity/visibility, versions, owners
+	provenance    *provenance.Store  // optional — where synced items came from (M5)
 	readAccess    *access.Checker    // optional — label clearance for sensitivity changes, trash listing
 }
 
@@ -76,6 +78,9 @@ type DocumentHandler struct {
 // owner names on document responses. Without it DELETE soft-deletes
 // directly and the lifecycle routes answer 503.
 func (h *DocumentHandler) SetLifecycle(l *lifecycle.Service) { h.lifecycle = l }
+
+// SetProvenance enables the "source" block on document responses.
+func (h *DocumentHandler) SetProvenance(p *provenance.Store) { h.provenance = p }
 
 // SetReadAccess supplies the shared read rule (label clearance for setting a
 // sensitivity, readable trash).
@@ -412,6 +417,13 @@ func (h *DocumentHandler) documentResponse(ctx context.Context, orgID string, do
 	}
 	if doc.ThumbnailURL != nil {
 		resp.ThumbnailURL = *doc.ThumbnailURL
+	}
+	if h.provenance != nil {
+		if srcs, err := h.provenance.Lookup(ctx, orgID, []string{doc.ID}); err != nil {
+			h.log.Warn("could not load document provenance", "doc_id", doc.ID, "error", err)
+		} else if src, ok := srcs[doc.ID]; ok {
+			resp.Source = src.Ref()
+		}
 	}
 	return resp
 }

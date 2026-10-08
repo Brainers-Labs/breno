@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"company-brain/api/internal/application/dto"
+	"company-brain/api/internal/application/provenance"
 	"company-brain/api/internal/application/search"
 	domain "company-brain/api/internal/domain/search"
 	"company-brain/api/internal/metering"
@@ -65,6 +66,38 @@ type SearchHandler struct {
 	meterSvc      *metering.Service
 	learning      *search.LearningService // optional — P4 learning loop
 	billing       AskBilling
+	provenance    SourceLookup // optional — citation provenance (M5)
+}
+
+// SourceLookup resolves where cited items came from (*provenance.Store).
+type SourceLookup interface {
+	Lookup(ctx context.Context, orgID string, docIDs []string) (map[string]provenance.Source, error)
+}
+
+// SetProvenance makes every citation carry its item's source (provider,
+// connection, link, author, last change).
+func (h *SearchHandler) SetProvenance(p SourceLookup) { h.provenance = p }
+
+// citationSources is the provenance of each cited document. The candidates
+// already passed the read rule, so only readable items are looked up.
+func (h *SearchHandler) citationSources(ctx context.Context, orgID string, chunks []*domain.RetrievalCandidate) map[string]*dto.SourceRef {
+	out := map[string]*dto.SourceRef{}
+	if h.provenance == nil || len(chunks) == 0 {
+		return out
+	}
+	ids := make([]string, 0, len(chunks))
+	for _, c := range chunks {
+		ids = append(ids, c.DocumentID)
+	}
+	srcs, err := h.provenance.Lookup(ctx, orgID, ids)
+	if err != nil {
+		slog.Warn("citation provenance unavailable", "error", err)
+		return out
+	}
+	for id, src := range srcs {
+		out[id] = src.Ref()
+	}
+	return out
 }
 
 // SetFlags wires progressive-delivery gating (optional; nil keeps every
@@ -136,13 +169,13 @@ func (h *SearchHandler) Ask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	response.JSON(w, http.StatusOK, buildAnswerData(entry, chunks), nil)
+	response.JSON(w, http.StatusOK, buildAnswerData(entry, chunks, h.citationSources(r.Context(), orgID, chunks)), nil)
 }
 
 // buildAnswerData maps a pipeline result to the wire DTO — shared by the
 // blocking Ask response and the streaming done event, so both deliver an
 // identical final payload.
-func buildAnswerData(entry *domain.SearchHistoryEntry, chunks []*domain.RetrievalCandidate) *dto.SearchAnswerData {
+func buildAnswerData(entry *domain.SearchHistoryEntry, chunks []*domain.RetrievalCandidate, sources map[string]*dto.SourceRef) *dto.SearchAnswerData {
 	var suggestions []string
 	if len(entry.RetrievedEntities) > 0 {
 		ent := entry.RetrievedEntities[0]
@@ -172,6 +205,7 @@ func buildAnswerData(entry *domain.SearchHistoryEntry, chunks []*domain.Retrieva
 			FreshnessScore:  c.FreshnessScore,
 			ConfidenceScore: c.ConfidenceScore,
 			FinalScore:      c.FinalScore,
+			Source:          sources[c.DocumentID],
 		})
 	}
 
@@ -254,7 +288,7 @@ func (h *SearchHandler) AskStream(w http.ResponseWriter, r *http.Request) {
 		writeEvent("error", map[string]string{"message": err.Error()})
 		return
 	}
-	writeEvent("done", buildAnswerData(entry, chunks))
+	writeEvent("done", buildAnswerData(entry, chunks, h.citationSources(r.Context(), orgID, chunks)))
 }
 
 func (h *SearchHandler) Query(w http.ResponseWriter, r *http.Request) {

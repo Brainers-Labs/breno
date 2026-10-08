@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useState } from 'react';
+import type { SourceRef } from '@/lib/source-provenance';
 
 // Shared Q&A hook (P3.2). Dashboard, Assistant, and Search each POSTed
 // /api/search/ask with their own loading/error handling; this is the single
@@ -15,6 +16,8 @@ export interface AskEvidence {
   text?: string;
   confidence_score?: number;
   final_score?: number;
+  // Where the cited item came from (synced items only).
+  source?: SourceRef;
 }
 
 // What the workspace remembered that an answer used (the context packet,

@@ -76,7 +76,48 @@ func (p *GmailProvider) SyncMessages(ctx context.Context, cp *domain.SyncCheckpo
 	if newest > 0 {
 		res.NewCheckpoint = strconv.FormatInt(newest, 10)
 	}
+	// Deleted mail (or mail that no longer matches the filter) silently
+	// drops out of the search above, so list every message the filter
+	// matches; a complete listing lets the knowledge layer trash the rest.
+	if ids, complete, err := p.listMatchingIDs(ctx); err == nil && complete {
+		res.ListingComplete, res.ListedIDs = true, ids
+	}
 	return res, nil
+}
+
+const (
+	gmailListPageSize = 500
+	gmailMaxListPages = 20
+)
+
+// listMatchingIDs lists every message the filter matches (Trash and Spam
+// excluded, as Gmail does by default). complete is false at the cap.
+func (p *GmailProvider) listMatchingIDs(ctx context.Context) ([]string, bool, error) {
+	var ids []string
+	token := ""
+	for page := 0; page < gmailMaxListPages; page++ {
+		params := url.Values{"q": {p.query}, "maxResults": {strconv.Itoa(gmailListPageSize)}}
+		if token != "" {
+			params.Set("pageToken", token)
+		}
+		var list struct {
+			Messages []struct {
+				ID string `json:"id"`
+			} `json:"messages"`
+			NextPageToken string `json:"nextPageToken"`
+		}
+		if err := p.getJSON(ctx, gmailAPIBase+"/users/me/messages?"+params.Encode(), &list); err != nil {
+			return nil, false, err
+		}
+		for _, m := range list.Messages {
+			ids = append(ids, "gmail-"+m.ID)
+		}
+		if list.NextPageToken == "" {
+			return ids, true, nil
+		}
+		token = list.NextPageToken
+	}
+	return ids, false, nil
 }
 
 func (p *GmailProvider) getJSON(ctx context.Context, u string, out any) error {
