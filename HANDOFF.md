@@ -51,7 +51,7 @@ structurally), using **Breno's own colors only** (DESIGN.md tokens). See `docs/c
 
 ## 3. Read these, in this order
 
-1. `docs/mvp/feature-inventory-and-milestones.md` — **the plan of record.** Honest status per feature,
+1. `docs/mvp/feature-inventory-and-milestones.md` — **the plan of record**, with `docs/mvp/IMPLEMENTATION_GUIDE.md` (how to build phases 7–10). Honest status per feature,
    acceptance criteria for milestones M1–M10, the phase table and a progress log. Never mark a milestone
    done unless its acceptance criteria actually pass.
 2. `AGENTS.md`, `DESIGN.md` — terminology and the only legal color tokens.
@@ -204,7 +204,7 @@ Product decisions recorded
 
 ## 9. Remaining roadmap (phases 7–10)
 
-See the phase table and acceptance criteria in `docs/mvp/feature-inventory-and-milestones.md`. Planned next:
+See the phase table and acceptance criteria in `docs/mvp/feature-inventory-and-milestones.md`, and the step-by-step build plan for each remaining phase (workstreams, files, data formats, APIs, tests, acceptance runs) in **`docs/mvp/IMPLEMENTATION_GUIDE.md`**. Summary:
 
 **Phase 7 — Portability (M7, M8).**
 - 7A Export: async export jobs; versioned `bundle.json` + Markdown with front matter (id, tags,
