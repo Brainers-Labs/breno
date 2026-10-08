@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/auth-context';
 import { Loader2, ShieldAlert } from 'lucide-react';
+import { takePostLoginRedirect } from '@/lib/post-login-redirect';
 
 // Google front-channel callback: same shape as oidc/callback, but for the
 // self-serve "Continue with Google" flow (auto-creates a personal account on
@@ -62,7 +63,7 @@ export default function GoogleCallbackPage() {
           card_tour_completed: profile?.card_tour_completed ?? d.data.card_tour_completed ?? false,
           email_verified: profile?.email_verified ?? d.data.email_verified ?? true,
         });
-        router.replace('/library');
+        router.replace(takePostLoginRedirect('/library'));
       })
       .catch(() => setError('Could not reach the sign-in service.'));
   }, [router, setSessionUser]);

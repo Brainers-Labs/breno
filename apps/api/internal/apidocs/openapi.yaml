@@ -14,6 +14,11 @@ security:
   - bearerAuth: []
 
 tags:
+  - name: public-api
+    description: >-
+      The public REST API: the operations a personal access token
+      (bearerToken) may call, each with the scope it needs (x-token-scope).
+      See docs/api/README.md.
   - name: health
   - name: auth
   - name: security
@@ -40,6 +45,7 @@ tags:
   - name: governance
   - name: plugins
   - name: mcp
+  - name: oauth
   - name: connectors
   - name: admin
   - name: notifications
@@ -208,11 +214,57 @@ paths:
 
   /knowledge/export:
     post:
-      tags: [knowledge]
-      summary: Export org knowledge to a portable bundle (all docs or selected ids)
+      tags: [knowledge, public-api]
+      operationId: exportKnowledge
+      summary: Export knowledge to a portable JSON bundle
+      description: >-
+        Everything the caller may read (or just doc_ids), as a bundle that
+        POST /knowledge/import accepts. Audit-logged.
+      x-token-scope: export
+      security: [{ bearerAuth: [] }, { bearerToken: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ExportRequest" }
       responses:
-        "200": { description: A knowledge bundle }
-        "404": { description: No documents to export }
+        "200":
+          description: A knowledge bundle
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data: { $ref: "#/components/schemas/ExportBundle" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /knowledge/export/zip:
+    post:
+      tags: [knowledge, public-api]
+      operationId: exportKnowledgeZip
+      summary: Export knowledge as a ZIP of Markdown files
+      description: >-
+        One Markdown file per item (YAML frontmatter: title, source_url,
+        created_at, tags) plus manifest.json. Same selection and read rule
+        as /knowledge/export. Audit-logged.
+      x-token-scope: export
+      security: [{ bearerAuth: [] }, { bearerToken: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ExportRequest" }
+      responses:
+        "200":
+          description: ZIP archive
+          content:
+            application/zip:
+              schema: { type: string, format: binary }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /knowledge/import:
     post:
       tags: [knowledge]
@@ -241,17 +293,79 @@ paths:
         "200": { description: Revoked }
         "404": { description: Not found }
   /mcp/external:
+    description: >-
+      MCP Streamable HTTP endpoint (protocol 2025-06-18; 2025-03-26 and
+      2024-11-05 clients are negotiated). The same handler is mounted at the
+      API root as `/mcp` (outside /api/v1) — the protected resource advertised
+      by the OAuth metadata at `/.well-known/oauth-protected-resource`.
+      Every request carries `Authorization: Bearer sirmx_mcp_…` (a Connect AI
+      token or an OAuth-issued access token). Requests from a browser Origin
+      not on the allow-list are refused with 403 (DNS-rebinding protection).
+      A 401 carries `WWW-Authenticate: Bearer resource_metadata="<API base>/.well-known/oauth-protected-resource"`.
+      Tools by scope — read: search, fetch, list_documents, read_document,
+      list_sources; ask: ask_knowledge (debits coins); export:
+      export_knowledge; write: capture_note, capture_url. Documents are also
+      resources (`breno://document/{id}`, read scope). Tool failures are
+      results with `isError: true`.
     post:
       tags: [mcp]
       security: []
-      summary: External MCP endpoint (JSON-RPC over HTTP, Bearer sirmx_mcp token)
+      summary: Send a JSON-RPC message (or a batch on 2025-03-26)
       description: >-
-        Stateless MCP transport for external AI clients. Authenticates with a
-        long-lived scoped token, not the session JWT; scoped sessions only see
-        the real knowledge tools their scopes grant.
+        `initialize` needs no session and returns an `Mcp-Session-Id` header;
+        every later request must send it (400 when missing, 404 when unknown,
+        expired or ended — re-initialize) and should send
+        `MCP-Protocol-Version` (400 when unsupported). Batches are refused on
+        2025-06-18. Requests are answered with application/json, or with
+        text/event-stream (keep-alive comments, then the response) for a
+        tools/call when the client accepts it. Notifications and responses
+        alone get 202.
+      parameters:
+        - { name: Mcp-Session-Id, in: header, required: false, schema: { type: string } }
+        - { name: MCP-Protocol-Version, in: header, required: false, schema: { type: string, enum: ["2025-06-18", "2025-03-26", "2024-11-05"] } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: "#/components/schemas/JSONRPCMessage"
+                - { type: array, items: { $ref: "#/components/schemas/JSONRPCMessage" } }
       responses:
-        "200": { description: JSON-RPC response }
-        "401": { description: "Missing, invalid, revoked, or expired token" }
+        "200":
+          description: JSON-RPC response(s); `Mcp-Session-Id` header on initialize
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/JSONRPCMessage"
+                  - { type: array, items: { $ref: "#/components/schemas/JSONRPCMessage" } }
+            text/event-stream:
+              schema: { type: string, description: "SSE: `event: message` / `data: <JSON-RPC response>`" }
+        "202": { description: Notifications/responses accepted (no body) }
+        "400": { description: "Parse error, missing Mcp-Session-Id, unsupported MCP-Protocol-Version, or batch on 2025-06-18" }
+        "401": { description: "Missing, invalid, revoked or expired token (WWW-Authenticate: Bearer resource_metadata=…)" }
+        "403": { description: Browser Origin not allowed }
+        "404": { description: "Session unknown, expired or ended — initialize again" }
+        "406": { description: Accept allows neither application/json nor text/event-stream }
+    get:
+      tags: [mcp]
+      security: []
+      summary: Server-to-client stream (not offered)
+      responses:
+        "401": { description: Missing or invalid token }
+        "405": { description: No server-initiated stream; POST messages instead }
+    delete:
+      tags: [mcp]
+      security: []
+      summary: End the session named by Mcp-Session-Id
+      parameters:
+        - { name: Mcp-Session-Id, in: header, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Session ended }
+        "400": { description: Mcp-Session-Id missing }
+        "401": { description: Missing or invalid token }
+        "404": { description: "Session unknown, expired or already ended" }
 
   /knowledge/share:
     post:
@@ -260,6 +374,190 @@ paths:
       responses:
         "200": { description: Per-document share results }
         "403": { description: Not a member of the destination org }
+
+  # OAuth 2.1 authorization server for remote MCP clients (Claude.ai /
+  # Claude Desktop custom connectors, ChatGPT connectors), per the MCP
+  # authorization spec 2025-06-18. These live at the API ROOT (servers: /),
+  # not under /api/v1: issuer = API_BASE_URL, resource = API_BASE_URL/mcp.
+  /.well-known/oauth-protected-resource:
+    servers: [{ url: / }]
+    get:
+      tags: [oauth]
+      security: []
+      summary: RFC 9728 protected resource metadata for the MCP endpoint
+      description: >-
+        {resource: <API base>/mcp, authorization_servers: [<issuer>],
+        scopes_supported, bearer_methods_supported: [header]}. Also served at
+        the path-suffixed form /.well-known/oauth-protected-resource/mcp, which
+        MCP clients try first. The MCP endpoint's 401 points here via
+        WWW-Authenticate resource_metadata.
+      responses:
+        "200": { description: Protected resource metadata (JSON) }
+  /.well-known/oauth-protected-resource/mcp:
+    servers: [{ url: / }]
+    get:
+      tags: [oauth]
+      security: []
+      summary: RFC 9728 metadata, path-suffixed form for the /mcp resource
+      responses:
+        "200": { description: Same document as /.well-known/oauth-protected-resource }
+  /.well-known/oauth-authorization-server:
+    servers: [{ url: / }]
+    get:
+      tags: [oauth]
+      security: []
+      summary: RFC 8414 authorization server metadata
+      description: >-
+        issuer, authorization/token/registration/revocation endpoints,
+        code_challenge_methods_supported [S256], grant_types_supported
+        [authorization_code, refresh_token], response_types_supported [code],
+        token_endpoint_auth_methods_supported [none, client_secret_post,
+        client_secret_basic], scopes_supported.
+      responses:
+        "200": { description: Authorization server metadata (JSON) }
+  /oauth/register:
+    servers: [{ url: / }]
+    post:
+      tags: [oauth]
+      security: []
+      summary: RFC 7591 dynamic client registration (IP rate-limited)
+      description: >-
+        Public clients (token_endpoint_auth_method none, PKCE only) or
+        confidential (client_secret_post / client_secret_basic; the secret is
+        returned once and stored hashed). redirect_uris must be https, or http
+        on localhost / 127.0.0.1 / [::1]; no fragments or credentials.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [redirect_uris]
+              properties:
+                redirect_uris: { type: array, items: { type: string } }
+                token_endpoint_auth_method: { type: string, enum: [none, client_secret_post, client_secret_basic] }
+                client_name: { type: string }
+                client_uri: { type: string }
+                grant_types: { type: array, items: { type: string } }
+                response_types: { type: array, items: { type: string } }
+                scope: { type: string }
+      responses:
+        "201": { description: "Client registered: {client_id, client_secret?, client_id_issued_at, redirect_uris, …}" }
+        "400": { description: "invalid_redirect_uri / invalid_client_metadata" }
+        "429": { description: Too many registrations from this address }
+  /oauth/authorize:
+    servers: [{ url: / }]
+    get:
+      tags: [oauth]
+      security: []
+      summary: Authorization endpoint (code + PKCE S256; resource required)
+      description: >-
+        Validates client_id and exact redirect_uri, response_type=code,
+        code_challenge + code_challenge_method=S256, resource (RFC 8707, must be
+        <API base>/mcp) and scope, then redirects the browser to the web
+        consent page (which signs the user in first if needed). Errors go back
+        to the redirect_uri with state and iss; an unknown client or
+        unregistered redirect_uri is shown, never redirected.
+      parameters:
+        - { name: response_type, in: query, required: true, schema: { type: string, enum: [code] } }
+        - { name: client_id, in: query, required: true, schema: { type: string } }
+        - { name: redirect_uri, in: query, schema: { type: string } }
+        - { name: code_challenge, in: query, required: true, schema: { type: string } }
+        - { name: code_challenge_method, in: query, required: true, schema: { type: string, enum: [S256] } }
+        - { name: resource, in: query, required: true, schema: { type: string } }
+        - { name: scope, in: query, schema: { type: string } }
+        - { name: state, in: query, schema: { type: string } }
+      responses:
+        "302": { description: "To the consent page, or back to the client with an error" }
+        "400": { description: Unknown client or unregistered redirect_uri (HTML) }
+  /oauth/token:
+    servers: [{ url: / }]
+    post:
+      tags: [oauth]
+      security: []
+      summary: Token endpoint (authorization_code, refresh_token)
+      description: >-
+        Form-encoded. authorization_code verifies the client, the single-use
+        code (TTL 60s), the exact redirect_uri, the PKCE verifier and the
+        resource; a replayed code revokes what it issued. Returns a 1-hour
+        sirmx_mcp_* access token (an ordinary MCP access token carrying the
+        granted scopes, user and workspace) and a rotating refresh token;
+        replaying a rotated refresh token revokes the grant.
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [grant_type]
+              properties:
+                grant_type: { type: string, enum: [authorization_code, refresh_token] }
+                code: { type: string }
+                redirect_uri: { type: string }
+                code_verifier: { type: string }
+                refresh_token: { type: string }
+                client_id: { type: string }
+                client_secret: { type: string }
+                resource: { type: string }
+                scope: { type: string }
+      responses:
+        "200": { description: "{access_token, token_type: Bearer, expires_in, refresh_token, scope}" }
+        "400": { description: "invalid_request / invalid_grant / invalid_target / invalid_scope / unsupported_grant_type" }
+        "401": { description: invalid_client }
+  /oauth/revoke:
+    servers: [{ url: / }]
+    post:
+      tags: [oauth]
+      security: []
+      summary: RFC 7009 token revocation
+      description: >-
+        Revoking a refresh token revokes its whole grant (and every access
+        token minted from it); revoking an access token revokes that token.
+        Unknown tokens are a silent 200.
+      responses:
+        "200": { description: Revoked (or nothing to revoke) }
+        "401": { description: invalid_client }
+  /oauth/consent:
+    get:
+      tags: [oauth]
+      summary: Load a pending authorization request for the consent screen
+      description: >-
+        Session-authenticated (called by the web BFF). Claims the request for
+        the caller and returns the client name, redirect host, scopes in plain
+        language, the caller's workspaces and a fresh nonce bound to the
+        request that the decision must echo.
+      parameters:
+        - { name: request, in: query, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Consent request }
+        "404": { description: "Unknown, expired, used, or another user's request" }
+    post:
+      tags: [oauth]
+      summary: Approve or deny a pending authorization request
+      description: >-
+        {request, approve, nonce, org_id, scopes}. Approve issues a one-time
+        code bound to the client, redirect_uri, PKCE challenge, resource, user,
+        workspace and scopes (scopes can only be narrowed); both outcomes are
+        audited. Returns redirect_to for the browser.
+      responses:
+        "200": { description: "{redirect_to}" }
+        "400": { description: No scopes / no workspace }
+        "403": { description: Nonce mismatch or not a member of the workspace }
+        "404": { description: "Unknown, expired or already used request" }
+  /oauth/grants:
+    get:
+      tags: [oauth]
+      summary: Apps the caller has authorized (OAuth grants)
+      responses:
+        "200": { description: "{grants: [{id, client_name, redirect_host, workspace_name, scopes, created_at, last_used_at}]}" }
+  /oauth/grants/{id}:
+    delete:
+      tags: [oauth]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Revoke an authorized app (grant, refresh tokens and its access tokens)
+      responses:
+        "200": { description: Revoked }
+        "404": { description: Not found }
 
   /meetings:
     get:
@@ -510,6 +808,31 @@ paths:
       responses:
         "200": { description: "{integrations: [{unique_key, provider, display_name, logo, connections}], can_manage}" }
         "503": { description: Connections are not configured on this server }
+  /integrations/connections:
+    get:
+      tags: [integrations, public-api]
+      operationId: listConnections
+      summary: List connected sources (Nango-backed) with sync status
+      x-token-scope: read
+      security: [{ bearerAuth: [] }, { bearerToken: [] }]
+      responses:
+        "200":
+          description: Connections
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data:
+                    type: object
+                    properties:
+                      connections:
+                        type: array
+                        items: { $ref: "#/components/schemas/Connection" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /integrations/{key}/connect:
     post:
       tags: [integrations]
@@ -1121,11 +1444,26 @@ paths:
 
   /documents:
     get:
-      tags: [documents]
-      summary: List documents (paginated)
+      tags: [documents, public-api]
+      operationId: listDocuments
+      summary: List documents (filtered, paginated)
+      description: >-
+        Items the caller may read under the shared read rule (spaces,
+        sensitivity labels, private items), newest first. A page can hold
+        fewer than `limit` rows when some were filtered by access; page on
+        `meta.has_more`.
+      x-token-scope: read
+      security: [{ bearerAuth: [] }, { bearerToken: [] }]
       parameters:
         - { $ref: "#/components/parameters/Limit" }
         - { $ref: "#/components/parameters/Offset" }
+        - { name: source_type, in: query, schema: { type: string, enum: [upload, note, link, meeting, voice, photo, import, connector] } }
+        - { name: status, in: query, schema: { type: string, enum: [queued, processing, completed, failed] } }
+        - { name: space_id, in: query, schema: { type: string, format: uuid } }
+        - { name: tag, in: query, schema: { type: string } }
+        - { name: owner, in: query, description: "A user id, or \"me\" for the caller's own items", schema: { type: string } }
+        - { name: q, in: query, description: "Case-insensitive title substring", schema: { type: string } }
+        - { name: updated_since, in: query, description: "RFC 3339; items changed at or after this time", schema: { type: string, format: date-time } }
       responses:
         "200":
           description: A page of documents
@@ -1134,11 +1472,49 @@ paths:
               schema:
                 type: object
                 properties:
-                  success: { type: boolean }
+                  success: { type: boolean, example: true }
                   data:
                     type: array
                     items: { $ref: "#/components/schemas/Document" }
                   meta: { $ref: "#/components/schemas/PageMeta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /documents/cards:
+    get:
+      tags: [documents, public-api]
+      operationId: listDocumentCards
+      summary: List documents as cards (with summary, word count, connections)
+      x-token-scope: read
+      security: [{ bearerAuth: [] }, { bearerToken: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Offset" }
+        - { name: source_type, in: query, schema: { type: string, enum: [upload, note, link, meeting, voice, photo, import, connector] } }
+        - { name: status, in: query, schema: { type: string, enum: [queued, processing, completed, failed] } }
+        - { name: space_id, in: query, schema: { type: string, format: uuid } }
+        - { name: tag, in: query, schema: { type: string } }
+        - { name: owner, in: query, description: "A user id, or \"me\" for the caller's own items", schema: { type: string } }
+        - { name: q, in: query, description: "Case-insensitive title substring", schema: { type: string } }
+        - { name: updated_since, in: query, description: "RFC 3339; items changed at or after this time", schema: { type: string, format: date-time } }
+      responses:
+        "200":
+          description: A page of cards
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/DocumentCard" }
+                  meta: { $ref: "#/components/schemas/PageMeta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /documents/bulk-action:
     post:
       tags: [documents]
@@ -1155,33 +1531,36 @@ paths:
         "400": { description: "Invalid action, empty ids, or over the 100-item cap" }
   /documents/upload:
     post:
-      tags: [documents]
-      summary: Upload a document for ingestion
+      tags: [documents, public-api]
+      operationId: uploadDocument
+      summary: Upload a file for ingestion
       description: >-
-        The uploader becomes the item's owner (created_by). Original filename,
-        MIME type and size are recorded.
+        The caller (the token's owner) becomes the item's owner. Original
+        filename, MIME type and size are recorded. Up to 25 MB; see
+        /documents/upload/limits for the accepted formats. Identical bytes
+        already in the workspace return the existing item with duplicate=true.
+      x-token-scope: write
+      security: [{ bearerAuth: [] }, { bearerToken: [] }]
       parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }]
       requestBody:
+        required: true
         content:
           multipart/form-data:
-            schema:
-              type: object
-              required: [file]
-              properties:
-                file: { type: string, format: binary }
-                visibility:
-                  type: string
-                  enum: [workspace, private]
-                  default: workspace
-                  description: "private: only the uploader can read the item"
-                source_type:
-                  type: string
-                  enum: [upload, note, voice, photo]
-                  default: upload
-                  description: "What the upload is: a file, a written note, a voice transcript or a photo description"
+            schema: { $ref: "#/components/schemas/UploadRequest" }
       responses:
-        "201": { description: Ingestion accepted }
-        "400": { description: "Invalid file, visibility or source_type" }
+        "201":
+          description: Ingestion accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data: { $ref: "#/components/schemas/UploadResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /documents/upload/limits:
     get:
       tags: [documents]
@@ -1227,41 +1606,32 @@ paths:
         "400": { description: "No URLs or invalid visibility" }
   /documents/capture:
     post:
-      tags: [documents]
+      tags: [documents, public-api]
+      operationId: captureUrl
       summary: Capture content from a URL
+      x-token-scope: write
+      security: [{ bearerAuth: [] }, { bearerToken: [] }]
       parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }]
       requestBody:
+        required: true
         content:
           application/json:
-            schema:
-              type: object
-              required: [url]
-              properties:
-                url: { type: string, format: uri }
-                depth: { type: string, enum: [concise, detailed, full-notes] }
-                tags: { type: array, items: { type: string } }
-                visibility:
-                  type: string
-                  enum: [workspace, private]
-                  default: workspace
-                  description: "private: only the capturer can read the item"
+            schema: { $ref: "#/components/schemas/CaptureRequest" }
       responses:
-        "400": { description: "Missing url or invalid visibility" }
-        "422": { description: "The link serves a content type Breno can't read; nothing was queued" }
         "202":
-          description: Ingestion capture accepted
+          description: Capture queued (or the existing capture of this URL, duplicate=true)
           content:
             application/json:
               schema:
                 type: object
                 properties:
-                  success: { type: boolean }
-                  data:
-                    type: object
-                    properties:
-                      document_id: { type: string }
-                      job_id: { type: string }
-                      status: { type: string }
+                  success: { type: boolean, example: true }
+                  data: { $ref: "#/components/schemas/CaptureResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "422": { description: "The link serves a content type Breno can't read; nothing was queued", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /documents/clearance:
     get:
       tags: [documents]
@@ -1295,16 +1665,27 @@ paths:
                   meta: { $ref: "#/components/schemas/PageMeta" }
   /documents/{id}:
     get:
-      tags: [documents]
+      tags: [documents, public-api]
+      operationId: getDocument
       parameters: [{ $ref: "#/components/parameters/PathId" }]
       summary: Get a document
+      description: Unreadable items answer 404 (existence is not revealed).
+      x-token-scope: read
+      security: [{ bearerAuth: [] }, { bearerToken: [] }]
       responses:
         "200":
           description: Document
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Document" }
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data: { $ref: "#/components/schemas/Document" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/RateLimited" }
     patch:
       tags: [documents]
       parameters: [{ $ref: "#/components/parameters/PathId" }]
@@ -1347,6 +1728,28 @@ paths:
         "200": { description: Moved to trash }
         "403": { description: Not allowed to delete this item }
         "404": { $ref: "#/components/responses/NotFound" }
+  /documents/{id}/text:
+    get:
+      tags: [documents, public-api]
+      operationId: getDocumentText
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Full extracted text of any document
+      x-token-scope: read
+      security: [{ bearerAuth: [] }, { bearerToken: [] }]
+      responses:
+        "200":
+          description: The document's text
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data: { $ref: "#/components/schemas/DocumentText" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /documents/{id}/restore:
     post:
       tags: [documents]
@@ -1426,39 +1829,58 @@ paths:
         "200": { description: Analysis }
   /documents/{id}/content:
     get:
-      tags: [documents]
+      tags: [documents, public-api]
+      operationId: getDocumentContent
       parameters: [{ $ref: "#/components/parameters/PathId" }]
-      summary: "Block editor content (notes only, 403 for read-only documents)"
+      summary: "Note content: block JSON and plain text (notes only, 403 for read-only documents)"
+      x-token-scope: read
+      security: [{ bearerAuth: [] }, { bearerToken: [] }]
       responses:
         "200":
           description: Saved block JSON and plain-text fallback
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/DocumentContent" }
-        "403": { description: This document's content is not editable }
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data: { $ref: "#/components/schemas/DocumentContent" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/RateLimited" }
     patch:
-      tags: [documents]
+      tags: [documents, public-api]
+      operationId: updateDocumentContent
       parameters: [{ $ref: "#/components/parameters/PathId" }]
-      summary: "Save block editor content (notes only, 403 for read-only documents)"
+      summary: "Save note content (notes only)"
+      description: >-
+        Saves the note's text and re-queues full re-indexing; when the text
+        changed the previous text is kept as a version (previous_version).
+        With an access token, only notes the token's owner created can be
+        edited (403 TOKEN_OWN_NOTES_ONLY otherwise).
+      x-token-scope: write
+      security: [{ bearerAuth: [] }, { bearerToken: [] }]
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              required: [plain_text]
-              properties:
-                plain_text: { type: string }
-                content_json: {}
-      description: >-
-        Saves the note's text (the evidence row the processing pipeline
-        indexes) and re-queues full re-indexing. When the text changed, the
-        previous text is kept as a version (previous_version in the response).
+            schema: { $ref: "#/components/schemas/ContentUpdate" }
       responses:
-        "200": { description: "Saved (id, updated_at, previous_version when a version was kept)" }
-        "403": { description: This document's content is not editable }
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data: { $ref: "#/components/schemas/ContentUpdateResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/RateLimited" }
 
   /quiz/due:
     get:
@@ -1508,8 +1930,11 @@ paths:
 
   /search/ask:
     post:
-      tags: [search]
-      summary: Ask a grounded question (RAG)
+      tags: [search, public-api]
+      operationId: ask
+      summary: Ask a grounded question (answer with citations)
+      x-token-scope: ask
+      security: [{ bearerAuth: [] }, { bearerToken: [] }]
       requestBody:
         required: true
         content:
@@ -1520,41 +1945,77 @@ paths:
           description: Grounded answer with evidence
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/AnswerData" }
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data: { $ref: "#/components/schemas/Answer" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "402": { description: The workspace is out of coins, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /search/ask/stream:
     get:
-      tags: [search]
-      summary: Ask with streamed generation (SSE; flag-gated)
+      tags: [search, public-api]
+      operationId: askStream
+      summary: Ask with streamed generation (server-sent events)
       description: >
-        Server-sent events variant of /search/ask, gated by the org-scoped
-        streaming_answers feature flag (403 when disabled). Emits `chunk`
-        events ({"text"}) as the model generates, then one `done` event
-        carrying the same AnswerData as the blocking endpoint — produced
-        after the grounding audit, so the final payload is trust-gated
-        identically.
+        Server-sent events variant of /search/ask, gated by the workspace's
+        streaming_answers feature flag (403 FEATURE_DISABLED when off). Emits
+        `chunk` events (data: {"text": "…"}) as the answer is generated, then
+        one `done` event whose data is an Answer, produced after the grounding
+        audit; on failure one `error` event (data: {"message": "…"}).
+      x-token-scope: ask
+      security: [{ bearerAuth: [] }, { bearerToken: [] }]
       parameters:
-        - name: question
-          in: query
-          required: true
-          schema: { type: string }
-        - name: mode
-          in: query
-          schema: { type: string }
-        - name: sources
-          in: query
-          description: "knowledge (default), web, or both"
-          schema: { type: string, enum: [knowledge, web, both] }
+        - { name: question, in: query, required: true, schema: { type: string } }
+        - { name: mode, in: query, schema: { type: string } }
+        - { name: sources, in: query, description: "knowledge (default), web, or both", schema: { type: string, enum: [knowledge, web, both] } }
+        - { name: document_id, in: query, schema: { type: string, format: uuid } }
+        - { name: conversation_id, in: query, schema: { type: string } }
       responses:
         "200":
-          description: text/event-stream of chunk events then a done event
-        "403":
-          description: streaming_answers flag disabled for this organization
+          description: "text/event-stream: chunk events, then done (Answer) or error"
+          content:
+            text/event-stream:
+              schema: { type: string }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /search/query:
     post:
-      tags: [search]
-      summary: Retrieve candidates without generation
+      tags: [search, public-api]
+      operationId: searchQuery
+      summary: Retrieve matching passages (no generation)
+      description: >-
+        Hybrid retrieval (semantic, keyword, graph, metadata) under the
+        shared read rule; no language model is called. Each result carries
+        its item's provenance when it was synced from a source.
+      x-token-scope: read
+      security: [{ bearerAuth: [] }, { bearerToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SearchQueryRequest" }
       responses:
-        "200": { description: Candidates }
+        "200":
+          description: Ranked passages
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/SearchResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /search/feedback:
     post:
       tags: [search]
@@ -1808,9 +2269,29 @@ paths:
   /plugins:
     get: { tags: [plugins], summary: "Plugin platform (see sub-routes)", responses: { "200": { description: OK } } }
   /mcp:
-    get: { tags: [mcp], summary: "MCP server transport (SSE/stdio)", responses: { "200": { description: OK } } }
+    get: { tags: [mcp], summary: "Internal MCP transport for signed-in users (session JWT; /mcp/sse, /mcp/message, /mcp/rpc) — the same real, allow-listed tools as /mcp/external", responses: { "200": { description: OK } } }
   /connectors:
-    get: { tags: [connectors], summary: "Connector framework (see sub-routes)", responses: { "200": { description: OK } } }
+    get:
+      tags: [connectors, public-api]
+      operationId: listConnectors
+      summary: List the workspace's native connectors and their state
+      x-token-scope: read
+      security: [{ bearerAuth: [] }, { bearerToken: [] }]
+      responses:
+        "200":
+          description: Native connectors
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Connector" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /connectors/catalog:
     get:
       tags: [connectors]
@@ -2338,6 +2819,24 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+      description: "Signed-in session (web and mobile apps)."
+    bearerToken:
+      type: http
+      scheme: bearer
+      bearerFormat: "sirmx_mcp_<64 hex>"
+      description: >-
+        Personal access token, created in Settings → Connect AI (the same
+        tokens the MCP endpoint accepts). A token belongs to one member in
+        one workspace, carries scopes, and stops working when it is revoked
+        or expires, or its owner leaves the workspace or is erased. Scopes:
+        `read` (list/read documents, retrieval search, list sources), `ask`
+        (grounded answers), `export` (bundles and ZIP), `write` (upload,
+        capture links, edit the owner's own notes). Each operation names its
+        scope in `x-token-scope`. Tokens work only on operations tagged
+        `public-api`; every other endpoint answers 403 SESSION_REQUIRED.
+        Rate limit: 120 requests/minute per token and 300/minute per IP
+        (429 with Retry-After). OAuth 2.1 clients obtain tokens through the
+        authorization server described at /.well-known/oauth-authorization-server.
   parameters:
     PathId:
       name: id
@@ -2363,6 +2862,27 @@ components:
       schema: { type: string }
       description: Retry-safe key; a repeated POST replays the stored response.
   responses:
+    BadRequest:
+      description: Invalid request (bad body, parameter or filter)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Forbidden:
+      description: >-
+        Not allowed: SESSION_REQUIRED (an access token on an endpoint outside
+        the public API), INSUFFICIENT_SCOPE (details.required_scope),
+        READ_ONLY_ROLE, or a resource-specific refusal
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    RateLimited:
+      description: Too many requests (RATE_LIMIT_EXCEEDED); retry after Retry-After seconds
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
     Unauthorized:
       description: Missing or invalid credentials
       content:
@@ -2374,18 +2894,42 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
   schemas:
+    JSONRPCMessage:
+      type: object
+      description: "A JSON-RPC 2.0 request, notification or response (MCP)"
+      required: [jsonrpc]
+      properties:
+        jsonrpc: { type: string, enum: ["2.0"] }
+        id: { description: "string or number; absent on notifications", nullable: true }
+        method: { type: string, example: tools/call }
+        params: { type: object, additionalProperties: true }
+        result: { type: object, additionalProperties: true }
+        error:
+          type: object
+          properties:
+            code: { type: integer }
+            message: { type: string }
+            data: {}
     Error:
       type: object
+      description: "Error envelope returned by every endpoint"
+      required: [success, error]
       properties:
         success: { type: boolean, example: false }
         error:
           type: object
+          required: [code, message]
           properties:
-            code: { type: string }
+            code: { type: string, example: INSUFFICIENT_SCOPE }
             message: { type: string }
-            details: {}
+            details: { description: "Optional structured details" }
     PageMeta:
       type: object
+      description: >-
+        limit/offset paging. count is the rows returned; has_more is true when
+        the scanned page was full (request offset+limit next). Rows filtered
+        by access make a page shorter without ending paging.
+      required: [limit, offset, count, has_more]
       properties:
         limit: { type: integer }
         offset: { type: integer }
@@ -2407,22 +2951,28 @@ components:
         role: { type: string }
     Document:
       type: object
+      description: "A knowledge item (file, note, link, meeting, synced item)"
+      required: [id, org_id, title, status, created_at, updated_at, tags]
       properties:
         id: { type: string, format: uuid }
         org_id: { type: string, format: uuid }
         title: { type: string }
-        status: { type: string }
+        status: { type: string, enum: [queued, processing, completed, failed] }
         content_hash: { type: string }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
         tags: { type: array, items: { type: string } }
         source_url: { type: string }
+        thumbnail_url: { type: string }
         content_editable:
           type: boolean
-          description: "True for plain markdown/text-sourced documents the block editor can open"
+          description: "True for notes and plain markdown/text items whose content can be edited"
         can_edit: { type: boolean, description: "Single-document reads: the caller may change the item" }
         can_delete: { type: boolean, description: "Single-document reads: the caller may delete (trash) the item" }
         is_owner: { type: boolean, description: "The caller added this item" }
+        source:
+          description: "Where a synced item came from; absent for items no connection synced"
+          allOf: [{ $ref: "#/components/schemas/SourceRef" }]
         owner:
           description: "Who added the item; null for legacy items and connector items with no known creator"
           nullable: true
@@ -2434,9 +2984,12 @@ components:
         mime_type: { type: string }
         size_bytes: { type: integer, format: int64 }
         space_id: { type: string, format: uuid, description: "Absent for items in the workspace commons" }
-        source:
-          description: "Where a synced item came from; absent for items no connection synced"
-          allOf: [{ $ref: "#/components/schemas/SourceRef" }]
+        failure_reason: { type: string, description: "status failed: why" }
+        enrichment_warning: { type: string, description: "Searchable, but summary/entity/tag enrichment failed or was partial" }
+        last_error: { type: string, description: "status queued after a transient failure: the error being retried" }
+        retry_at: { type: string, format: date-time, description: "Next automatic retry" }
+        attempts: { type: integer }
+        max_attempts: { type: integer }
     SourceRef:
       type: object
       description: "A synced item's provenance (M5)"
@@ -2483,10 +3036,11 @@ components:
         created_at: { type: string, format: date-time, description: "When this text was replaced" }
     DocumentContent:
       type: object
+      required: [document_id, plain_text]
       properties:
         document_id: { type: string, format: uuid }
         plain_text: { type: string }
-        content_json: {}
+        content_json: { description: "Saved block-editor JSON; null when never saved from the editor", nullable: true }
     AskRequest:
       type: object
       required: [question]
@@ -2497,32 +3051,272 @@ components:
           type: string
           enum: [knowledge, web, both]
           description: "Retrieval legs to use: knowledge (default), web, or both"
-        document_id: { type: string }
+        document_id: { type: string, format: uuid, description: "Answer from this one item only" }
+        conversation_id: { type: string, description: "Groups turns into one conversation" }
     AnswerData:
+      $ref: "#/components/schemas/Answer"
+    DocumentCard:
       type: object
+      description: "A document with its summary and reading stats, for card lists"
+      required: [id, title, status, created_at, updated_at, tags]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        status: { type: string, enum: [queued, processing, completed, failed] }
+        summary: { type: string }
+        source_url: { type: string }
+        thumbnail_url: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        word_count: { type: integer }
+        connection_count: { type: integer, description: "Entities linked from this item" }
+        tags: { type: array, items: { type: string } }
+        owner:
+          description: "Who added the item; null for legacy items and connector items with no known creator"
+          nullable: true
+          allOf: [{ $ref: "#/components/schemas/OwnerRef" }]
+        visibility: { type: string, enum: [workspace, private], description: "private: readable by the owner only" }
+        sensitivity: { type: string, enum: [public, internal, confidential, restricted] }
+        source_type: { type: string, enum: [upload, note, link, meeting, voice, photo, import, connector], description: "Absent for legacy items" }
+        original_filename: { type: string }
+        mime_type: { type: string }
+        size_bytes: { type: integer, format: int64 }
+        space_id: { type: string, format: uuid, description: "Absent for items in the workspace commons" }
+        failure_reason: { type: string, description: "status failed: why" }
+        enrichment_warning: { type: string, description: "Searchable, but summary/entity/tag enrichment failed or was partial" }
+        last_error: { type: string, description: "status queued after a transient failure: the error being retried" }
+        retry_at: { type: string, format: date-time, description: "Next automatic retry" }
+        attempts: { type: integer }
+        max_attempts: { type: integer }
+    DocumentText:
+      type: object
+      required: [document_id, text]
+      properties:
+        document_id: { type: string, format: uuid }
+        text: { type: string, description: "Full extracted text" }
+    ContentUpdate:
+      type: object
+      required: [plain_text]
+      properties:
+        plain_text: { type: string }
+        content_json: { description: "Optional block-editor JSON" }
+    ContentUpdateResult:
+      type: object
+      required: [id, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        updated_at: { type: string, format: date-time }
+        previous_version: { type: integer, description: "Version number the replaced text was kept as" }
+    SearchQueryRequest:
+      type: object
+      required: [query]
+      properties:
+        query: { type: string }
+        mode: { type: string, description: "Retrieval mode; AUTO when omitted" }
+    SearchResult:
+      type: object
+      description: "A retrieved passage with its scores and provenance"
+      required: [chunk_id, document_id, text]
+      properties:
+        chunk_id: { type: string }
+        document_id: { type: string, format: uuid }
+        text: { type: string }
+        method: { type: string, description: "Retrieval arm: semantic, keyword, graph, metadata" }
+        semantic_score: { type: number }
+        keyword_score: { type: number }
+        graph_score: { type: number }
+        freshness_score: { type: number }
+        confidence_score: { type: number }
+        final_score: { type: number }
+        source:
+          description: "Provenance when the item was synced from a source"
+          allOf: [{ $ref: "#/components/schemas/SourceRef" }]
+    Answer:
+      type: object
+      description: "A grounded answer; evidence are the cited passages"
+      required: [answer, evidence]
       properties:
         answer: { type: string }
         confidence: { type: number }
         search_mode: { type: string }
         prompt_version: { type: string }
         model_version: { type: string }
+        retrieval_version: { type: string }
+        processing_time_ms: { type: integer }
         evidence:
           type: array
-          description: "Cited chunks; each carries source (SourceRef) when its item was synced from a connection"
-          items:
-            type: object
-            properties:
-              chunk_id: { type: string }
-              document_id: { type: string, format: uuid }
-              text: { type: string }
-              source: { $ref: "#/components/schemas/SourceRef" }
+          description: "Citations: each passage carries source (SourceRef) when its item was synced from a connection"
+          items: { $ref: "#/components/schemas/SearchResult" }
+        history_id: { type: string }
+        suggestions: { type: array, items: { type: string } }
+        insufficient_evidence: { type: boolean, description: "The knowledge didn't support an answer" }
         context:
           type: object
           description: >
-            What the workspace remembered that the answer used (the context
-            packet): intent (current | as_of | changes_since | why_decision,
-            with as_of/since), facts with valid_from/valid_until, status,
-            verification and source, later_versions (for historical questions),
-            changes (added | replaced | ended), decisions (rationale, rejected
-            alternatives, decided_at, source such as a meeting) and conflicts.
-            Absent when nothing was remembered.
+            What the workspace remembered that the answer used (facts with
+            validity, changes, decisions, conflicts). Absent when nothing was
+            remembered.
+    ExportRequest:
+      type: object
+      properties:
+        doc_ids:
+          type: array
+          items: { type: string, format: uuid }
+          description: "Export only these items; omit or empty for everything the caller may read"
+    ExportBundle:
+      type: object
+      description: "Portable knowledge bundle (accepted by POST /knowledge/import)"
+      required: [bundle_version, exported_at, documents]
+      properties:
+        bundle_version: { type: string }
+        exported_at: { type: string, format: date-time }
+        source:
+          type: object
+          properties:
+            org_id: { type: string, format: uuid }
+        documents:
+          type: array
+          items: { $ref: "#/components/schemas/BundleDocument" }
+    BundleDocument:
+      type: object
+      required: [title, created_at, content]
+      properties:
+        title: { type: string }
+        source_url: { type: string }
+        created_at: { type: string, format: date-time }
+        summary: { type: string }
+        content: { type: string }
+        entities:
+          type: array
+          items:
+            type: object
+            properties:
+              name: { type: string }
+              type: { type: string }
+              description: { type: string }
+        relationships:
+          type: array
+          items:
+            type: object
+            properties:
+              from: { type: string }
+              to: { type: string }
+              type: { type: string }
+        citations:
+          type: array
+          items:
+            type: object
+            properties:
+              text: { type: string }
+              confidence: { type: number }
+    UploadRequest:
+      type: object
+      required: [file]
+      properties:
+        file: { type: string, format: binary }
+        visibility:
+          type: string
+          enum: [workspace, private]
+          default: workspace
+          description: "private: only the uploader can read the item"
+        source_type:
+          type: string
+          enum: [upload, note, voice, photo]
+          default: upload
+          description: "note: a written note (editable); voice/photo: a transcript or photo description"
+    UploadResult:
+      type: object
+      required: [id, status, duplicate]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string }
+        job_id: { type: string }
+        duplicate: { type: boolean, description: "The workspace already held these bytes; id is the existing item" }
+        reprocessed: { type: boolean, description: "The existing copy had failed and was re-queued" }
+        metadata:
+          type: object
+          properties:
+            filename: { type: string }
+            mime_type: { type: string }
+            size: { type: integer, format: int64 }
+            content_hash: { type: string }
+            word_count: { type: integer }
+            character_count: { type: integer }
+            page_count: { type: integer }
+        created_at: { type: string, format: date-time }
+    CaptureRequest:
+      type: object
+      required: [url]
+      properties:
+        url: { type: string, format: uri }
+        depth: { type: string, enum: [concise, detailed, full-notes], default: detailed }
+        tags: { type: array, items: { type: string } }
+        visibility:
+          type: string
+          enum: [workspace, private]
+          default: workspace
+          description: "private: only the capturer can read the item"
+    CaptureResult:
+      type: object
+      required: [document_id, status, duplicate]
+      properties:
+        document_id: { type: string, format: uuid }
+        job_id: { type: string }
+        status: { type: string }
+        duplicate: { type: boolean, description: "This URL was already captured; document_id is the existing item" }
+    Connector:
+      type: object
+      description: "A native connector (source connected with Breno's own OAuth or credentials)"
+      required: [id, name, provider_name, state]
+      properties:
+        id: { type: string, format: uuid }
+        org_id: { type: string, format: uuid }
+        name: { type: string }
+        provider_name: { type: string }
+        state: { type: string, description: "connected, syncing, error, disconnected, …" }
+        sync_policy: { type: string }
+        enabled: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        deleted_at: { type: string, format: date-time }
+        created_by: { type: string }
+        updated_by: { type: string }
+    Connection:
+      type: object
+      description: "A source connected through the connector hub, with its sync status"
+      required: [id, integration, provider, name, state]
+      properties:
+        id: { type: string, format: uuid }
+        integration: { type: string }
+        provider: { type: string }
+        name: { type: string }
+        state: { type: string }
+        connection_id: { type: string }
+        connected_by: { type: string, format: uuid }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        sync:
+          type: object
+          properties:
+            syncable: { type: boolean }
+            policy: { type: string }
+            config: { type: object, additionalProperties: true }
+            settings:
+              type: array
+              items:
+                type: object
+                properties:
+                  key: { type: string }
+                  label: { type: string }
+                  help: { type: string }
+                  required: { type: boolean }
+                  list: { type: boolean }
+            last:
+              type: object
+              properties:
+                state: { type: string }
+                items_processed: { type: integer }
+                items_failed: { type: integer }
+                error: { type: string }
+                started_at: { type: string, format: date-time }
+                finished_at: { type: string, format: date-time }

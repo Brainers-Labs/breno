@@ -17,8 +17,10 @@ import (
 const mcpTokenPrefix = "sirmx_mcp_"
 
 // ValidMCPScopes are the capabilities an external AI client can be granted.
-// read = list/read documents, ask = grounded Q&A, export = knowledge bundles.
-var ValidMCPScopes = []string{"read", "ask", "export"}
+// read = search/fetch/list documents and sources, ask = grounded Q&A,
+// export = knowledge bundles, write = capture notes and links (owned by the
+// token's user).
+var ValidMCPScopes = []string{"read", "ask", "export", "write"}
 
 var (
 	// ErrMCPTokenInvalid covers unknown, revoked, and expired tokens alike, so
@@ -110,7 +112,7 @@ func (s *MCPTokenService) ListTokens(ctx context.Context, orgID, userID uuid.UUI
 	rows, err := s.pg.Pool.Query(ctx, `
 		SELECT id, name, scopes, created_at, expires_at, last_used_at
 		FROM mcp_access_tokens
-		WHERE org_id = $1 AND user_id = $2 AND revoked_at IS NULL
+		WHERE org_id = $1 AND user_id = $2 AND revoked_at IS NULL AND oauth_grant_id IS NULL
 		ORDER BY created_at DESC`, orgID, userID)
 	if err != nil {
 		return nil, err
@@ -131,7 +133,7 @@ func (s *MCPTokenService) ListTokens(ctx context.Context, orgID, userID uuid.UUI
 func (s *MCPTokenService) RevokeToken(ctx context.Context, orgID, userID, id uuid.UUID) error {
 	ct, err := s.pg.Pool.Exec(ctx, `
 		UPDATE mcp_access_tokens SET revoked_at = NOW()
-		WHERE id = $1 AND org_id = $2 AND user_id = $3 AND revoked_at IS NULL`, id, orgID, userID)
+		WHERE id = $1 AND org_id = $2 AND user_id = $3 AND revoked_at IS NULL AND oauth_grant_id IS NULL`, id, orgID, userID)
 	if err != nil {
 		return err
 	}
@@ -148,7 +150,7 @@ func (s *MCPTokenService) AdminListTokens(ctx context.Context, orgID uuid.UUID) 
 		       COALESCE(u.email, t.user_id::text) AS user_email
 		FROM mcp_access_tokens t
 		LEFT JOIN users u ON u.id = t.user_id
-		WHERE t.org_id = $1 AND t.revoked_at IS NULL
+		WHERE t.org_id = $1 AND t.revoked_at IS NULL AND t.oauth_grant_id IS NULL
 		ORDER BY t.created_at DESC`, orgID)
 	if err != nil {
 		return nil, err
@@ -201,7 +203,7 @@ func (s *MCPTokenService) AdminListTokensWithOwner(ctx context.Context, orgID uu
 		       COALESCE(u.email, t.user_id::text) AS user_email
 		FROM mcp_access_tokens t
 		LEFT JOIN users u ON u.id = t.user_id
-		WHERE t.org_id = $1 AND t.revoked_at IS NULL
+		WHERE t.org_id = $1 AND t.revoked_at IS NULL AND t.oauth_grant_id IS NULL
 		ORDER BY t.created_at DESC`, orgID)
 	if err != nil {
 		return nil, err
@@ -258,8 +260,15 @@ func (s *MCPTokenService) VerifyToken(ctx context.Context, raw string) (*MCPToke
 // transaction as the change that ends access. VerifyToken would already
 // reject these tokens; revoking makes it permanent and visible in the token
 // lists, so restoring a membership or workspace never silently revives them.
+//
+// Each also revokes the matching OAuth grants (oauth_server.go), so a
+// connected app's refresh token dies with the access it was minted under.
+// The grant update runs as a data-modifying CTE: one statement, same args.
 const (
-	RevokeMemberTokensSQL = `UPDATE mcp_access_tokens SET revoked_at = NOW() WHERE org_id = $1 AND user_id = $2 AND revoked_at IS NULL`
-	RevokeUserTokensSQL   = `UPDATE mcp_access_tokens SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL`
-	RevokeOrgTokensSQL    = `UPDATE mcp_access_tokens SET revoked_at = NOW() WHERE org_id = $1 AND revoked_at IS NULL`
+	RevokeMemberTokensSQL = `WITH g AS (UPDATE oauth_grants SET revoked_at = NOW(), revoke_reason = 'membership ended' WHERE org_id = $1 AND user_id = $2 AND revoked_at IS NULL)
+		UPDATE mcp_access_tokens SET revoked_at = NOW() WHERE org_id = $1 AND user_id = $2 AND revoked_at IS NULL`
+	RevokeUserTokensSQL = `WITH g AS (UPDATE oauth_grants SET revoked_at = NOW(), revoke_reason = 'account closed' WHERE user_id = $1 AND revoked_at IS NULL)
+		UPDATE mcp_access_tokens SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL`
+	RevokeOrgTokensSQL = `WITH g AS (UPDATE oauth_grants SET revoked_at = NOW(), revoke_reason = 'workspace deleted' WHERE org_id = $1 AND revoked_at IS NULL)
+		UPDATE mcp_access_tokens SET revoked_at = NOW() WHERE org_id = $1 AND revoked_at IS NULL`
 )

@@ -68,6 +68,7 @@ func TestReadSeamsApplyTheRule(t *testing.T) {
 		"../../application/search/context_orchestrator.go":            "FilterMemory(",
 		"../../application/portability/service.go":                    "ReadableDocs(",
 		"../../interfaces/mcp/tools/knowledge.go":                     "ReadableDocs(",
+		"../../application/knowledgeapi/service.go":                   "access.DocReadPredicate(",
 	}
 	for seam, want := range seams {
 		b, err := os.ReadFile(filepath.Clean(seam))

@@ -138,6 +138,20 @@ func NewSearchHandler(
 	}
 }
 
+// RegisterRoutes mounts /search (shared by the server and the public-API
+// drift test). POST /query, POST /ask and GET /ask/stream are part of the
+// public token API (middleware.PublicAPIRoutes).
+func (h *SearchHandler) RegisterRoutes(r chi.Router) {
+	r.Post("/ask", h.Ask)
+	r.Get("/ask/stream", h.AskStream)
+	r.Post("/query", h.Query)
+	r.Post("/feedback", h.Feedback)
+	r.Get("/history", h.History)
+	r.Get("/conversations", h.ListConversations)
+	r.Get("/conversations/{id}", h.GetConversation)
+	r.Get("/suggestions", h.Suggestions)
+}
+
 func (h *SearchHandler) Ask(w http.ResponseWriter, r *http.Request) {
 	var req dto.SearchAskRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -324,6 +338,7 @@ func (h *SearchHandler) Query(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	sources := h.citationSources(r.Context(), orgID, candidates)
 	data := []*dto.CandidateDTO{}
 	for _, c := range candidates {
 		data = append(data, &dto.CandidateDTO{
@@ -337,6 +352,7 @@ func (h *SearchHandler) Query(w http.ResponseWriter, r *http.Request) {
 			FreshnessScore:  c.FreshnessScore,
 			ConfidenceScore: c.ConfidenceScore,
 			FinalScore:      c.FinalScore,
+			Source:          sources[c.DocumentID],
 		})
 	}
 

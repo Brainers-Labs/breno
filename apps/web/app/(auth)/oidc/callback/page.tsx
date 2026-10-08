@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/auth-context';
 import { Loader2, ShieldAlert } from 'lucide-react';
+import { takePostLoginRedirect } from '@/lib/post-login-redirect';
 
 // SSO front-channel callback: the IdP redirects here with #id_token=…&state=….
 // We validate state, exchange the token through the BFF (which verifies it
@@ -60,7 +61,7 @@ export default function OIDCCallbackPage() {
             card_tour_completed: profile?.card_tour_completed ?? d.data.card_tour_completed ?? false,
             email_verified: profile?.email_verified ?? d.data.email_verified ?? true,
           });
-          router.replace('/library');
+          router.replace(takePostLoginRedirect('/library'));
           return;
         }
         setError(d.error?.message || 'SSO sign-in was rejected.');

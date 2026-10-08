@@ -607,6 +607,14 @@ func (h *DocumentHandler) UpdateContent(w http.ResponseWriter, r *http.Request) 
 		response.Error(w, http.StatusForbidden, "NOT_EDITABLE", "this item's content is not editable", nil)
 		return
 	}
+	// An access token edits only notes its owner created; teammates' notes
+	// need a signed-in session.
+	if rc := types.FromContext(ctx); rc != nil && rc.Identity != nil && rc.Identity.APIToken != nil {
+		if doc.CreatedBy == nil || *doc.CreatedBy != rc.Identity.UserID.String() {
+			response.Error(w, http.StatusForbidden, "TOKEN_OWN_NOTES_ONLY", "an access token can only edit notes its owner created", nil)
+			return
+		}
+	}
 
 	var req struct {
 		PlainText   string          `json:"plain_text"`
@@ -882,13 +890,13 @@ func (h *DocumentHandler) ListCards(w http.ResponseWriter, r *http.Request) {
 	}
 
 	page := pagination.Parse(r)
-	docs, err := h.docRepo.ListByOrgPage(ctx, orgID, page.Limit, page.Offset)
-	if err != nil {
-		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to list cards", nil)
+	docs, ok := h.listPage(w, r, orgID, page)
+	if !ok {
 		return
 	}
+	scanned := len(docs)
 
-	docs, err = h.readableDocs(ctx, r, orgID, docs)
+	docs, err := h.readableDocs(ctx, r, orgID, docs)
 	if err != nil {
 		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to apply space visibility", nil)
 		return
@@ -967,7 +975,7 @@ func (h *DocumentHandler) ListCards(w http.ResponseWriter, r *http.Request) {
 		}
 		cards = append(cards, c)
 	}
-	response.JSON(w, http.StatusOK, cards, page.NewMeta(len(cards)))
+	response.JSON(w, http.StatusOK, cards, pageMeta(page, scanned, len(cards)))
 }
 
 // ListDocuments handles GET /api/v1/documents
@@ -980,13 +988,13 @@ func (h *DocumentHandler) ListDocuments(w http.ResponseWriter, r *http.Request) 
 	}
 
 	page := pagination.Parse(r)
-	docs, err := h.docRepo.ListByOrgPage(ctx, orgID, page.Limit, page.Offset)
-	if err != nil {
-		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to list documents", nil)
+	docs, ok := h.listPage(w, r, orgID, page)
+	if !ok {
 		return
 	}
+	scanned := len(docs)
 
-	docs, err = h.readableDocs(ctx, r, orgID, docs)
+	docs, err := h.readableDocs(ctx, r, orgID, docs)
 	if err != nil {
 		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to apply space visibility", nil)
 		return
@@ -1019,7 +1027,7 @@ func (h *DocumentHandler) ListDocuments(w http.ResponseWriter, r *http.Request) 
 		}
 		results = append(results, item)
 	}
-	response.JSON(w, http.StatusOK, results, page.NewMeta(len(results)))
+	response.JSON(w, http.StatusOK, results, pageMeta(page, scanned, len(results)))
 }
 
 // DeleteDocument handles DELETE /api/v1/documents/{id}
@@ -1266,4 +1274,73 @@ func (h *DocumentHandler) GetDocumentStatus(w http.ResponseWriter, r *http.Reque
 	}
 
 	response.JSON(w, http.StatusOK, statusResp, nil)
+}
+
+// pageMeta is the page block for a list whose rows were filtered by the
+// read rule after the DB page: has_more and next_offset follow the rows
+// scanned, so a page shortened by access filtering never ends paging early.
+func pageMeta(page pagination.Params, scanned, returned int) pagination.Meta {
+	m := page.NewMeta(scanned)
+	m.Count = returned
+	return m
+}
+
+// parseDocFilter reads the list filters: source_type, status, space_id, tag,
+// owner (a user id or "me"), q (title contains) and updated_since (RFC 3339).
+func parseDocFilter(r *http.Request) (repositories.DocumentListFilter, string) {
+	q := r.URL.Query()
+	f := repositories.DocumentListFilter{
+		SourceType: strings.TrimSpace(q.Get("source_type")),
+		Status:     strings.TrimSpace(q.Get("status")),
+		SpaceID:    strings.TrimSpace(q.Get("space_id")),
+		Tag:        strings.TrimSpace(q.Get("tag")),
+		Query:      strings.TrimSpace(q.Get("q")),
+	}
+	if f.SpaceID != "" {
+		if _, err := uuid.Parse(f.SpaceID); err != nil {
+			return f, "space_id must be a UUID"
+		}
+	}
+	if owner := strings.TrimSpace(q.Get("owner")); owner != "" {
+		if owner == "me" {
+			owner = userIDFromRequest(r)
+		}
+		if _, err := uuid.Parse(owner); err != nil {
+			return f, "owner must be a user id or \"me\""
+		}
+		f.CreatedBy = owner
+	}
+	if v := strings.TrimSpace(q.Get("updated_since")); v != "" {
+		t, err := time.Parse(time.RFC3339, v)
+		if err != nil {
+			return f, "updated_since must be an RFC 3339 timestamp"
+		}
+		f.UpdatedSince = &t
+	}
+	return f, ""
+}
+
+// listPage loads one DB page of documents, filtered when filters are given.
+// Writes the error response and returns ok=false on failure.
+func (h *DocumentHandler) listPage(w http.ResponseWriter, r *http.Request, orgID string, page pagination.Params) ([]*entities.Document, bool) {
+	f, msg := parseDocFilter(r)
+	if msg != "" {
+		response.Error(w, http.StatusBadRequest, "INVALID_FILTER", msg, nil)
+		return nil, false
+	}
+	var docs []*entities.Document
+	var err error
+	if fl, ok := h.docRepo.(repositories.DocumentFilteredLister); ok {
+		docs, err = fl.ListByOrgFiltered(r.Context(), orgID, f, page.Limit, page.Offset)
+	} else if f.IsZero() {
+		docs, err = h.docRepo.ListByOrgPage(r.Context(), orgID, page.Limit, page.Offset)
+	} else {
+		response.Error(w, http.StatusBadRequest, "INVALID_FILTER", "filters are not supported here", nil)
+		return nil, false
+	}
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to list documents", nil)
+		return nil, false
+	}
+	return docs, true
 }

@@ -2,8 +2,6 @@ package middleware
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"sort"
@@ -27,6 +25,8 @@ type AuthMiddleware struct {
 	jwtProvider *security.JWTProvider
 	pgClient    *postgres.Client
 	redisClient *redis.Client
+	// apiTokens enables personal access tokens on PublicAPIRoutes (nil: off).
+	apiTokens *APITokenConfig
 }
 
 func NewAuthMiddleware(jwtProvider *security.JWTProvider, pgClient *postgres.Client, redisClient *redis.Client) *AuthMiddleware {
@@ -292,6 +292,15 @@ func (m *AuthMiddleware) Authenticate(next http.Handler) http.Handler {
 		authHeader := r.Header.Get("Authorization")
 		if strings.HasPrefix(authHeader, "Bearer ") {
 			token := strings.TrimPrefix(authHeader, "Bearer ")
+			// Personal access tokens: only on the public REST subset.
+			if strings.HasPrefix(token, APITokenPrefix) {
+				if m.apiTokens == nil {
+					response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Unauthenticated request credentials", nil)
+					return
+				}
+				m.serveAPIToken(w, r, token, reqCtx, next)
+				return
+			}
 			claims, err := m.jwtProvider.VerifyToken(token)
 			if err == nil {
 				mb, err := m.lookupMembership(r.Context(), claims.UserID, claims.OrganizationID)
@@ -343,56 +352,9 @@ func (m *AuthMiddleware) Authenticate(next http.Handler) http.Handler {
 			}
 		}
 
-		// 2. Try API Key validation (Service Accounts)
-		apiKey := r.Header.Get("X-API-Key")
-		if apiKey != "" {
-			hashBytes := sha256.Sum256([]byte(apiKey))
-			hashedKey := hex.EncodeToString(hashBytes[:])
-
-			var saID, orgID uuid.UUID
-			var saName string
-			var enabled bool
-			err := m.pgClient.Pool.QueryRow(r.Context(), `
-				SELECT sa.id, sa.org_id, sa.name, sa.enabled 
-				FROM service_accounts sa
-				JOIN service_account_keys sak ON sak.service_account_id = sa.id
-				WHERE sak.key_hash = $1 AND sak.deleted_at IS NULL AND (sak.expires_at IS NULL OR sak.expires_at > NOW())`,
-				hashedKey).Scan(&saID, &orgID, &saName, &enabled)
-
-			if err == nil && enabled {
-				permissions := make(map[string]struct{})
-				rows, err := m.pgClient.Pool.Query(r.Context(), `
-					SELECT p.resource, p.action 
-					FROM permissions p
-					JOIN service_account_permissions sap ON sap.permission_id = p.id
-					WHERE sap.service_account_id = $1 AND p.deleted_at IS NULL`, saID)
-				if err == nil {
-					defer rows.Close()
-					for rows.Next() {
-						var res, act string
-						if err := rows.Scan(&res, &act); err == nil {
-							permissions[res+":"+act] = struct{}{}
-						}
-					}
-				}
-
-				reqCtx.Identity = &types.Identity{
-					UserID:           saID,
-					OrganizationID:   orgID,
-					Roles:            []types.Role{{Name: "Service Account"}},
-					Permissions:      permissions,
-					IsSuperAdmin:     false,
-					IsServiceAccount: true,
-				}
-
-				_, _ = m.pgClient.Pool.Exec(r.Context(), "UPDATE service_account_keys SET last_used = NOW() WHERE key_hash = $1", hashedKey)
-
-				ctx := postgres.WithOrgID(types.ToContext(r.Context(), reqCtx), orgID)
-				next.ServeHTTP(w, r.WithContext(ctx))
-				return
-			}
-		}
-
+		// Workspace-level X-API-Key service accounts were removed: every
+		// programmatic caller uses a personal access token bound to a member
+		// (see APITokenPrefix), so access ends with their membership.
 		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Unauthenticated request credentials", nil)
 	})
 }

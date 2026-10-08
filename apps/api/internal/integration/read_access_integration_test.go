@@ -16,12 +16,12 @@ import (
 
 	"company-brain/api/internal/ai/providers"
 	appGraph "company-brain/api/internal/application/graph"
+	"company-brain/api/internal/application/knowledgeapi"
 	"company-brain/api/internal/application/portability"
 	appSearch "company-brain/api/internal/application/search"
 	"company-brain/api/internal/domain/repositories"
 	domainSearch "company-brain/api/internal/domain/search"
 	"company-brain/api/internal/governance/access"
-	"company-brain/api/internal/governance/labels"
 	"company-brain/api/internal/infrastructure/database/postgres"
 	infraSearch "company-brain/api/internal/infrastructure/search"
 	memDomain "company-brain/api/internal/intelligence/memory/domain"
@@ -285,17 +285,18 @@ func (a *recordingAudit) Log(_ context.Context, action, _, _ string, _, after ma
 }
 
 type readAccessStack struct {
-	llm      *recordingLLM
-	answer   *appSearch.AnswerService
-	orch     *appSearch.ContextOrchestrator
-	keyword  *appSearch.KeywordRetriever
-	semantic *appSearch.SemanticRetriever
-	metadata *appSearch.MetadataRetriever
-	graph    *appSearch.GraphRetriever
-	port     *portability.Service
-	checker  *access.Checker
-	reg      *registry.ToolRegistry
-	audit    *recordingAudit
+	llm       *recordingLLM
+	answer    *appSearch.AnswerService
+	orch      *appSearch.ContextOrchestrator
+	keyword   *appSearch.KeywordRetriever
+	semantic  *appSearch.SemanticRetriever
+	metadata  *appSearch.MetadataRetriever
+	graph     *appSearch.GraphRetriever
+	port      *portability.Service
+	checker   *access.Checker
+	reg       *registry.ToolRegistry
+	audit     *recordingAudit
+	knowledge *knowledgeapi.Service
 }
 
 func buildReadAccessStack(f *readAccessFixture) *readAccessStack {
@@ -320,10 +321,10 @@ func buildReadAccessStack(f *readAccessFixture) *readAccessStack {
 	evRepo := postgres.NewEvidenceRepository(f.client)
 	anRepo := postgres.NewAIAnalysisResultRepository(f.client)
 	s.port = portability.NewService(f.client, docRepo, evRepo, postgres.NewAIEntityRepository(f.client), postgres.NewAIRelationshipRepository(f.client), anRepo, &fakeIngestor{})
-	enforcer := labels.NewEnforcer(labels.NewService(labels.NewRepositoryWithPool(f.pool)), log)
 	s.reg = registry.NewToolRegistry()
-	mcpTools.RegisterKnowledgeTools(s.reg, mcpTools.KnowledgeDeps{Docs: docRepo, Evidence: evRepo, Analysis: anRepo, Answer: s.answer,
-		Portability: s.port, LabelEnforcer: enforcer, Access: s.checker, Audit: s.audit, Log: log})
+	s.knowledge = knowledgeapi.New(f.client, appSearch.NewQueryAnalyzer(), hybrid, appSearch.NewRankingService(f.client), "https://app.test")
+	mcpTools.RegisterKnowledgeTools(s.reg, mcpTools.KnowledgeDeps{Knowledge: s.knowledge, Analysis: anRepo, Answer: s.answer,
+		Portability: s.port, Access: s.checker, Audit: s.audit, Log: log})
 	return s
 }
 

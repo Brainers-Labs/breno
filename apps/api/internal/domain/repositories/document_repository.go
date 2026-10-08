@@ -3,6 +3,7 @@ package repositories
 import (
 	"company-brain/api/internal/domain/entities"
 	"context"
+	"time"
 )
 
 type DocumentRepository interface {
@@ -59,4 +60,28 @@ type DocumentHashLookup interface {
 type DocumentDedupeCandidates interface {
 	DedupeCandidatesByHash(ctx context.Context, hash string, orgID string) ([]*entities.Document, error)
 	DedupeCandidatesByURL(ctx context.Context, sourceURL string, orgID string) ([]*entities.Document, error)
+}
+
+// DocumentListFilter narrows a document listing. Empty fields don't filter.
+type DocumentListFilter struct {
+	SourceType string // upload|note|link|meeting|voice|photo|import|connector
+	Status     string // queued|processing|completed|failed
+	SpaceID    string
+	Tag        string
+	CreatedBy  string // owner user id
+	Query      string // case-insensitive title substring
+	// UpdatedSince keeps items changed at or after this time.
+	UpdatedSince *time.Time
+}
+
+// IsZero reports whether no filter is set.
+func (f DocumentListFilter) IsZero() bool {
+	return f == (DocumentListFilter{})
+}
+
+// DocumentFilteredLister lists a filtered page at the DB level. Optional
+// (like DocumentHashLookup) so test fakes need no stub; without it filters
+// are refused rather than silently ignored.
+type DocumentFilteredLister interface {
+	ListByOrgFiltered(ctx context.Context, orgID string, f DocumentListFilter, limit, offset int) ([]*entities.Document, error)
 }

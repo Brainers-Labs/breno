@@ -14,8 +14,11 @@ func TestSession_AllowsTool(t *testing.T) {
 		allowed bool
 	}{
 		// Unscoped (internal) sessions keep full access to everything.
-		{"internal sees demo tool", nil, "query_knowledge", true},
+		// Unscoped (internal, session-JWT) sessions reach every real tool but
+		// nothing outside the allow-list — no demo/simulated tool exists.
+		{"internal cannot reach an unlisted tool", nil, "query_knowledge", false},
 		{"internal sees real tool", nil, "list_documents", true},
+		{"internal sees capture", nil, "capture_note", true},
 		// Scoped sessions: only allow-listed real tools their scope grants.
 		{"read grants list_documents", []string{"read"}, "list_documents", true},
 		{"read grants read_document", []string{"read"}, "read_document", true},
@@ -23,8 +26,14 @@ func TestSession_AllowsTool(t *testing.T) {
 		{"ask grants ask", []string{"ask"}, "ask_knowledge", true},
 		{"export grants export", []string{"export"}, "export_knowledge", true},
 		{"multi-scope", []string{"read", "export"}, "export_knowledge", true},
-		// Demo tools are never reachable from a scoped session, whatever the scope.
-		{"scoped cannot reach demo tool", []string{"read", "ask", "export"}, "query_knowledge", false},
+		{"read grants search/fetch/sources", []string{"read"}, "fetch", true},
+		{"read grants list_sources", []string{"read"}, "list_sources", true},
+		{"read does not grant capture", []string{"read", "ask", "export"}, "capture_note", false},
+		{"write grants capture_note", []string{"write"}, "capture_note", true},
+		{"write grants capture_url", []string{"write"}, "capture_url", true},
+		{"write does not grant search", []string{"write"}, "search", false},
+		// Unlisted names are never reachable, whatever the scope.
+		{"scoped cannot reach unlisted tool", []string{"read", "ask", "export", "write"}, "query_knowledge", false},
 		{"scoped cannot reach graph_impact", []string{"read"}, "graph_impact", false},
 	}
 	for _, c := range cases {

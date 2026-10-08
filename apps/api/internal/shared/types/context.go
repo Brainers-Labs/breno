@@ -23,6 +23,19 @@ type Identity struct {
 	SessionID        uuid.UUID           `json:"session_id"`
 	IsSuperAdmin     bool                `json:"is_super_admin"`
 	IsServiceAccount bool                `json:"is_service_account"`
+	// APIToken is set when the request authenticated with a personal access
+	// token (sirmx_mcp_*) instead of a signed-in session. Handlers use it to
+	// apply the narrower token rules (e.g. a token may only edit its owner's
+	// own notes).
+	APIToken *APITokenRef `json:"api_token,omitempty"`
+}
+
+// APITokenRef identifies the personal access token behind a request.
+type APITokenRef struct {
+	ID     string   `json:"id"`
+	Scopes []string `json:"scopes"`
+	// Scope is the scope the current route required.
+	Scope string `json:"scope"`
 }
 
 // RequestContext represents standard metadata attributes carried across layers

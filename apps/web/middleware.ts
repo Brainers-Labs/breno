@@ -41,7 +41,9 @@ export function middleware(request: NextRequest) {
 
   if (!token && !isPublic) {
     const loginUrl = new URL("/login", request.url);
-    loginUrl.searchParams.set("redirect", pathname);
+    // Keep the query: the OAuth consent page (/oauth/consent?request=…) and
+    // other deep links must come back intact after sign-in.
+    loginUrl.searchParams.set("redirect", pathname + request.nextUrl.search);
     return NextResponse.redirect(loginUrl);
   }
 

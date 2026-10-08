@@ -61,6 +61,22 @@ const nextConfig: NextConfig = {
   // the dev server serves HTML whose hashed CSS chunk paths no longer exist
   // (404s → unstyled page). Defaults to .next for dev and prod image builds.
   distDir: process.env.NEXT_DIST_DIR || ".next",
+  // The OAuth consent screen must never render inside another site's frame
+  // (clickjacking an "Approve" click), and its URL carries a request handle
+  // that must not leak through Referer.
+  async headers() {
+    return [
+      {
+        source: "/oauth/:path*",
+        headers: [
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "Cache-Control", value: "no-store" },
+        ],
+      },
+    ];
+  },
   async redirects() {
     return [...MOVED, ...HIDDEN_REDIRECTS].map((m) => ({ ...m, permanent: false }));
   },

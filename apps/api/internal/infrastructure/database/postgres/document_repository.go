@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"company-brain/api/internal/domain/entities"
@@ -356,4 +357,61 @@ func randomShareToken() (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(b), nil
+}
+
+var _ repositories.DocumentFilteredLister = (*DocumentRepositoryImpl)(nil)
+
+// ListByOrgFiltered returns a bounded, filtered page of live documents,
+// newest first. Filter values are always bound as parameters.
+func (r *DocumentRepositoryImpl) ListByOrgFiltered(ctx context.Context, orgID string, f repositories.DocumentListFilter, limit, offset int) ([]*entities.Document, error) {
+	where := []string{"org_id = $1", "deleted_at IS NULL"}
+	args := []any{orgID}
+	add := func(cond string, v any) {
+		args = append(args, v)
+		where = append(where, fmt.Sprintf(cond, len(args)))
+	}
+	if f.SourceType != "" {
+		add("source_type = $%d", f.SourceType)
+	}
+	if f.Status != "" {
+		add("status = $%d", f.Status)
+	}
+	if f.SpaceID != "" {
+		add("space_id::text = $%d", f.SpaceID)
+	}
+	if f.Tag != "" {
+		add("$%d = ANY(tags)", f.Tag)
+	}
+	if f.CreatedBy != "" {
+		add("created_by::text = $%d", f.CreatedBy)
+	}
+	if f.Query != "" {
+		add("title ILIKE '%%' || $%d || '%%'", escapeLike(f.Query))
+	}
+	if f.UpdatedSince != nil {
+		add("updated_at >= $%d", *f.UpdatedSince)
+	}
+	args = append(args, limit, offset)
+	q := `SELECT id, org_id, source_id, title, content_hash, storage_path, status, created_at, updated_at, deleted_at, source_url, capture_metadata, thumbnail_url, tags, COALESCE(sensitivity,'internal'), created_by::text, visibility, original_filename, mime_type, size_bytes, source_type, space_id::text
+		FROM documents WHERE ` + strings.Join(where, " AND ") +
+		fmt.Sprintf(" ORDER BY created_at DESC LIMIT $%d OFFSET $%d", len(args)-1, len(args))
+	rows, err := r.client.Pool.Query(ctx, q, args...)
+	if err != nil {
+		return nil, fmt.Errorf("query filtered documents failed: %w", err)
+	}
+	defer rows.Close()
+	var documents []*entities.Document
+	for rows.Next() {
+		var doc entities.Document
+		if err := rows.Scan(docScanTargets(&doc)...); err != nil {
+			return nil, err
+		}
+		documents = append(documents, &doc)
+	}
+	return documents, rows.Err()
+}
+
+// escapeLike escapes LIKE wildcards so a title search is a plain substring.
+func escapeLike(s string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
 }

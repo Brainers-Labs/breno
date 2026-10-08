@@ -243,6 +243,15 @@ func (s *Service) Catalog(ctx context.Context, orgID uuid.UUID) ([]CatalogItem, 
 	return out, nil
 }
 
+// Connections lists the workspace's Nango-backed connections (connected or
+// not) with their sync state. Works without Nango configured.
+func (s *Service) Connections(ctx context.Context, orgID uuid.UUID) ([]*Connection, error) {
+	if s == nil || s.store == nil {
+		return []*Connection{}, nil
+	}
+	return s.store.List(ctx, orgID)
+}
+
 // Actor is who is asking.
 type Actor struct {
 	OrgID, UserID uuid.UUID

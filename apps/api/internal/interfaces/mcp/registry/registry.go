@@ -3,9 +3,27 @@ package registry
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"sort"
 	"sync"
 )
+
+// ErrToolNotFound is returned by ExecuteTool for an unregistered name.
+var ErrToolNotFound = errors.New("unknown tool")
+
+// ErrInvalidArguments wraps arguments that are not a JSON object.
+var ErrInvalidArguments = errors.New("invalid tool arguments")
+
+// ToolAnnotations are the MCP behaviour hints clients (ChatGPT, Claude) use
+// to decide whether a call needs confirmation.
+type ToolAnnotations struct {
+	Title           string `json:"title,omitempty"`
+	ReadOnlyHint    bool   `json:"readOnlyHint"`
+	DestructiveHint bool   `json:"destructiveHint"`
+	IdempotentHint  bool   `json:"idempotentHint"`
+	OpenWorldHint   bool   `json:"openWorldHint"`
+}
 
 type ToolHandler func(ctx context.Context, arguments map[string]interface{}) (interface{}, error)
 type PromptHandler func(ctx context.Context, arguments map[string]string) (string, error)
@@ -13,8 +31,10 @@ type ResourceHandler func(ctx context.Context, uri string) (string, error)
 
 type Tool struct {
 	Name        string                 `json:"name"`
+	Title       string                 `json:"title,omitempty"`
 	Description string                 `json:"description"`
 	InputSchema map[string]interface{} `json:"inputSchema"`
+	Annotations *ToolAnnotations       `json:"annotations,omitempty"`
 	Handler     ToolHandler            `json:"-"`
 }
 
@@ -65,6 +85,16 @@ func (r *ToolRegistry) RegisterTool(name, desc string, schema map[string]interfa
 	}
 }
 
+// Register adds a fully described tool (title and annotations included).
+func (r *ToolRegistry) Register(t Tool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if t.InputSchema == nil {
+		t.InputSchema = map[string]interface{}{"type": "object"}
+	}
+	r.tools[t.Name] = t
+}
+
 func (r *ToolRegistry) RegisterPrompt(name, desc string, args []PromptArgument, handler PromptHandler) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -91,10 +121,14 @@ func (r *ToolRegistry) RegisterResource(uri, name, desc, mime string, handler Re
 func (r *ToolRegistry) ListTools() []Tool {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	var list []Tool
+	list := make([]Tool, 0, len(r.tools))
 	for _, t := range r.tools {
+		if t.InputSchema == nil {
+			t.InputSchema = map[string]interface{}{"type": "object"}
+		}
 		list = append(list, t)
 	}
+	sort.Slice(list, func(i, j int) bool { return list[i].Name < list[j].Name })
 	return list
 }
 
@@ -124,15 +158,16 @@ func (r *ToolRegistry) ExecuteTool(ctx context.Context, name string, argsRaw jso
 	r.mu.RUnlock()
 
 	if !exists {
-		return nil, fmt.Errorf("tool not found: %s", name)
+		return nil, fmt.Errorf("%w: %s", ErrToolNotFound, name)
 	}
 
 	var args map[string]interface{}
 	if len(argsRaw) > 0 && string(argsRaw) != "null" {
 		if err := json.Unmarshal(argsRaw, &args); err != nil {
-			return nil, fmt.Errorf("failed to parse tool arguments: %w", err)
+			return nil, fmt.Errorf("%w: %v", ErrInvalidArguments, err)
 		}
-	} else {
+	}
+	if args == nil {
 		args = make(map[string]interface{})
 	}
 
@@ -161,4 +196,12 @@ func (r *ToolRegistry) ExecuteResource(ctx context.Context, uri string) (string,
 	}
 
 	return res.Handler(ctx, uri)
+}
+
+// HasTool reports whether name is registered.
+func (r *ToolRegistry) HasTool(name string) bool {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	_, ok := r.tools[name]
+	return ok
 }

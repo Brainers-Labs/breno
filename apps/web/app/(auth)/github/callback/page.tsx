@@ -4,6 +4,7 @@ import React, { useEffect, useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/contexts/auth-context';
 import { Loader2, ShieldAlert } from 'lucide-react';
+import { takePostLoginRedirect } from '@/lib/post-login-redirect';
 
 // GitHub's redirect carries ?code=&state= as a normal query string (no
 // fragment — GitHub has no id_token/implicit flow), so the exchange happens
@@ -56,7 +57,7 @@ function GitHubCallbackInner() {
           card_tour_completed: profile?.card_tour_completed ?? d.data.card_tour_completed ?? false,
           email_verified: profile?.email_verified ?? d.data.email_verified ?? true,
         });
-        router.replace('/library');
+        router.replace(takePostLoginRedirect('/library'));
       })
       .catch(() => setError('Could not reach the sign-in service.'));
   }, [router, searchParams, setSessionUser]);

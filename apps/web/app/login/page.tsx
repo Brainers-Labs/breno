@@ -18,6 +18,7 @@ import Link from 'next/link';
 import { useAuth } from '@/contexts/auth-context';
 import { OAuthButtons } from '@/components/auth/oauth-buttons';
 import { Logo } from '@/components/brand/Logo';
+import { rememberPostLoginRedirect } from '@/lib/post-login-redirect';
 
 interface SSOConfig {
   enabled: boolean;
@@ -116,6 +117,7 @@ function LoginPageInner() {
     const nonce = crypto.randomUUID();
     sessionStorage.setItem('oidc_state', state);
     sessionStorage.setItem('oidc_nonce', nonce);
+    rememberPostLoginRedirect();
     const params = new URLSearchParams({
       response_type: 'id_token',
       response_mode: 'fragment',

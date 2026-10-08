@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { rememberPostLoginRedirect } from '@/lib/post-login-redirect';
 
 interface GoogleConfig {
   enabled: boolean;
@@ -32,6 +33,7 @@ export function OAuthButtons() {
     const state = crypto.randomUUID();
     const nonce = crypto.randomUUID();
     sessionStorage.setItem('google_state', state);
+    rememberPostLoginRedirect();
     sessionStorage.setItem('google_nonce', nonce);
     const params = new URLSearchParams({
       response_type: 'id_token',
@@ -49,6 +51,7 @@ export function OAuthButtons() {
     if (!github?.enabled || !github.client_id) return;
     const state = crypto.randomUUID();
     sessionStorage.setItem('github_state', state);
+    rememberPostLoginRedirect();
     const params = new URLSearchParams({
       client_id: github.client_id,
       redirect_uri: `${window.location.origin}/github/callback`,

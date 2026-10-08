@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Check, Copy, KeyRound, Plug, Plus, ShieldCheck, Trash2, Users } from 'lucide-react';
+import { AppWindow, Check, Copy, KeyRound, Plug, Plus, ShieldCheck, Trash2, Users } from 'lucide-react';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
 import {
   Button, Card, Field, IconBubble, Modal, Notice, PageContainer, PageHeader, Pill, PillTabs, SectionCard, Select,
@@ -23,13 +23,25 @@ interface Token {
   owner_email?: string;
 }
 
+// An app the user authorized over OAuth (Claude.ai / ChatGPT connectors).
+interface Grant {
+  id: string;
+  client_name: string;
+  redirect_host: string;
+  workspace_name: string;
+  scopes: string[];
+  created_at: string;
+  last_used_at?: string | null;
+}
+
 type Msg = { kind: 'error' | 'success'; text: string } | null;
-type Client = 'claude-desktop' | 'claude-code' | 'cursor' | 'web' | 'http';
+type Client = 'claude' | 'chatgpt' | 'claude-code' | 'cursor' | 'http';
 
 const SCOPES = [
-  { id: 'read', label: 'Read', desc: 'List and read documents in your knowledge' },
+  { id: 'read', label: 'Read', desc: 'Search, read and list your knowledge and connected sources' },
   { id: 'ask', label: 'Ask', desc: 'Grounded answers with citations from your knowledge' },
   { id: 'export', label: 'Export', desc: 'Download portable knowledge bundles' },
+  { id: 'write', label: 'Write', desc: 'Save notes and links into your knowledge, owned by you' },
 ];
 const TTL = [
   { value: '0', label: 'Never expires' },
@@ -39,15 +51,33 @@ const TTL = [
 ];
 const PLACEHOLDER = '<your token>';
 
+// Plain-language names for what an authorized app may do (matches the
+// consent screen).
+const GRANT_SCOPE_LABELS: Record<string, string> = {
+  read: 'Search and read',
+  ask: 'Ask questions',
+  export: 'Export',
+  write: 'Add notes and links',
+};
+
 const errText = (e: unknown, f: string) => (e instanceof Error ? e.message : f);
 
 // The external MCP endpoint lives on the Go API. When the API is on its own
 // origin (NEXT_PUBLIC_API_URL) clients must call it there; otherwise the app
 // and API share an origin.
-function mcpEndpoint(): string {
+function apiOrigin(): string {
   const raw = (process.env.NEXT_PUBLIC_API_URL || '').trim().replace(/\/+$/, '').replace(/\/api\/v1$/, '');
-  const origin = raw || (typeof window !== 'undefined' ? window.location.origin : '');
-  return `${origin}/api/v1/mcp/external`;
+  return raw || (typeof window !== 'undefined' ? window.location.origin : '');
+}
+
+function mcpEndpoint(): string {
+  return `${apiOrigin()}/api/v1/mcp/external`;
+}
+
+// The URL Claude.ai / ChatGPT connectors take: the MCP endpoint at the API
+// root. They discover Breno's OAuth sign-in from it, so no token is pasted.
+function remoteMcpUrl(): string {
+  return `${apiOrigin()}/mcp`;
 }
 
 /* ---------------------------------------------------------- small pieces */
@@ -97,16 +127,49 @@ function ConnectAI() {
   const { user } = useAuth();
   const admin = isWorkspaceAdmin(user);
   const [endpoint, setEndpoint] = useState('/api/v1/mcp/external');
+  const [remoteUrl, setRemoteUrl] = useState('/mcp');
+  const [grants, setGrants] = useState<Grant[] | null>(null);
   const [tokens, setTokens] = useState<Token[] | null>(null);
   const [allKeys, setAllKeys] = useState<Token[] | null>(null);
   const [fresh, setFresh] = useState<{ name: string; token: string } | null>(null);
   const [msg, setMsg] = useState<Msg>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
-  const [client, setClient] = useState<Client>('claude-desktop');
+  const [client, setClient] = useState<Client>('claude');
   const { copied, copy } = useCopy();
 
-  useEffect(() => setEndpoint(mcpEndpoint()), []);
+  useEffect(() => {
+    setEndpoint(mcpEndpoint());
+    setRemoteUrl(remoteMcpUrl());
+  }, []);
+
+  const loadGrants = useCallback(async () => {
+    try {
+      const d = await api<{ grants: Grant[] }>('/api/oauth/grants');
+      setGrants(d.grants ?? []);
+    } catch {
+      setGrants([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadGrants();
+  }, [loadGrants]);
+
+  const revokeGrant = async (g: Grant) => {
+    if (!window.confirm(`Disconnect "${g.client_name}"? It loses access to ${g.workspace_name} immediately.`)) return;
+    setBusy(g.id);
+    setMsg(null);
+    try {
+      await api(`/api/oauth/grants/${g.id}`, { method: 'DELETE' });
+      setMsg({ kind: 'success', text: `"${g.client_name}" disconnected.` });
+      await loadGrants();
+    } catch (e) {
+      setMsg({ kind: 'error', text: errText(e, 'Could not disconnect the app.') });
+    } finally {
+      setBusy(null);
+    }
+  };
 
   const loadMine = useCallback(async () => {
     try {
@@ -201,12 +264,13 @@ function ConnectAI() {
   );
 
   const CLIENTS: { value: Client; label: string }[] = [
-    { value: 'claude-desktop', label: 'Claude Desktop' },
+    { value: 'claude', label: 'Claude.ai & Desktop' },
+    { value: 'chatgpt', label: 'ChatGPT' },
     { value: 'claude-code', label: 'Claude Code' },
     { value: 'cursor', label: 'Cursor' },
-    { value: 'web', label: 'ChatGPT & web apps' },
     { value: 'http', label: 'API' },
   ];
+  const usesOAuth = client === 'claude' || client === 'chatgpt';
 
   return (
     <PageContainer width="narrow">
@@ -252,22 +316,57 @@ function ConnectAI() {
         <SectionCard
           icon={<ShieldCheck size={15} />}
           title="Set up your tool"
-          description={fresh ? 'Your new token is filled in below.' : 'Create a token first, then paste it where you see <your token>.'}
+          description={
+            usesOAuth
+              ? 'Paste one URL and sign in with Breno. No token to copy.'
+              : fresh
+                ? 'Your new token is filled in below.'
+                : 'Create a token first, then paste it where you see <your token>.'
+          }
         >
           <PillTabs items={CLIENTS} value={client} onChange={setClient} className="mb-4" />
-          {client === 'claude-desktop' && (
+          {client === 'claude' && (
             <div className="space-y-3">
               <Steps
                 items={[
-                  <>In Claude Desktop, open <span className="font-semibold">Settings → Developer → Edit Config</span>.</>,
-                  <>Add Breno to <code className="font-mono text-[12px]">claude_desktop_config.json</code> (needs Node.js for <code className="font-mono text-[12px]">npx</code>).</>,
-                  'Restart Claude Desktop. Breno appears in the tools menu.',
+                  <>In Claude (claude.ai or the desktop app), open <span className="font-semibold">Settings → Connectors</span> and choose <span className="font-semibold">Add custom connector</span>.</>,
+                  <>Name it <span className="font-semibold">Breno</span> and paste this URL as the remote MCP server URL:</>,
+                  <>Select <span className="font-semibold">Connect</span>. Sign in to Breno if asked, pick the workspace and what Claude may do, then approve.</>,
                 ]}
               />
-              <CodeBlock label="claude_desktop_config.json" code={snippets.desktop} />
-              <Notice kind="info">
-                Adding Breno from Claude&apos;s <span className="font-semibold">Settings → Connectors</span> needs OAuth sign-in, which Breno doesn&apos;t support yet. OAuth support is coming; use the config file until then.
-              </Notice>
+              <CodeBlock label="Remote MCP server URL" code={remoteUrl} />
+              <p className="text-xs text-secondary">
+                Connectors added on claude.ai also appear in Claude Desktop and mobile. You can disconnect Claude anytime under
+                {' '}<span className="font-semibold text-primary">Apps you&apos;ve authorized</span> below.
+              </p>
+              <details className="rounded-[10px] border border-hairline px-3 py-2">
+                <summary className="cursor-pointer text-[13px] font-semibold text-primary">Prefer a config file with a token?</summary>
+                <div className="mt-3 space-y-3">
+                  <Steps
+                    items={[
+                      <>Open <span className="font-semibold">Settings → Developer → Edit Config</span> in Claude Desktop.</>,
+                      <>Add Breno to <code className="font-mono text-[12px]">claude_desktop_config.json</code> (needs Node.js for <code className="font-mono text-[12px]">npx</code>), then restart Claude Desktop.</>,
+                    ]}
+                  />
+                  <CodeBlock label="claude_desktop_config.json" code={snippets.desktop} />
+                </div>
+              </details>
+            </div>
+          )}
+          {client === 'chatgpt' && (
+            <div className="space-y-3">
+              <Steps
+                items={[
+                  <>In ChatGPT, open <span className="font-semibold">Settings → Apps &amp; Connectors</span>. If creating connectors is off, turn on <span className="font-semibold">Developer mode</span> under <span className="font-semibold">Advanced settings</span> (your plan or admin may need to allow it).</>,
+                  <>Choose <span className="font-semibold">Create</span>, name it <span className="font-semibold">Breno</span>, paste this URL as the MCP server URL and pick <span className="font-semibold">OAuth</span> for authentication.</>,
+                  <>Sign in to Breno when ChatGPT asks, choose the workspace and permissions, then approve.</>,
+                ]}
+              />
+              <CodeBlock label="MCP server URL" code={remoteUrl} />
+              <p className="text-[13px] text-secondary">
+                Rather take a copy with you? Download your knowledge from{' '}
+                <Link href="/export" className="font-semibold text-primary underline">Export</Link>.
+              </p>
             </div>
           )}
           {client === 'claude-code' && (
@@ -288,17 +387,6 @@ function ConnectAI() {
               <p className="text-xs text-secondary">The same snippet works in Windsurf, VS Code and other tools that accept a URL with headers.</p>
             </div>
           )}
-          {client === 'web' && (
-            <div className="space-y-3">
-              <Notice kind="info">
-                ChatGPT connectors and Claude.ai custom connectors on the web sign in with OAuth. Breno doesn&apos;t support OAuth for MCP yet, so these can&apos;t connect today. OAuth support is coming.
-              </Notice>
-              <p className="text-[13px] text-secondary">
-                Until then, use Claude Desktop, Claude Code or Cursor, or take your knowledge with you from{' '}
-                <Link href="/export" className="font-semibold text-primary underline">Export</Link>.
-              </p>
-            </div>
-          )}
           {client === 'http' && (
             <div className="space-y-3">
               <p className="text-[13px] text-primary">
@@ -306,6 +394,39 @@ function ConnectAI() {
               </p>
               <CodeBlock label="curl" code={snippets.http} />
             </div>
+          )}
+        </SectionCard>
+
+        <SectionCard
+          icon={<AppWindow size={15} />}
+          title="Apps you've authorized"
+          description="Apps you connected by signing in with Breno, such as Claude.ai or ChatGPT. Each one reaches only the workspace you picked."
+        >
+          {grants === null ? (
+            <SkeletonRows rows={1} />
+          ) : grants.length === 0 ? (
+            <p className="text-xs text-secondary">No apps yet. Add Breno to Claude.ai or ChatGPT with the URL above.</p>
+          ) : (
+            <ul className="divide-y divide-hairline">
+              {grants.map((g) => (
+                <li key={g.id} className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0">
+                  <IconBubble><AppWindow size={14} /></IconBubble>
+                  <div className="min-w-0 flex-1">
+                    <p className="flex flex-wrap items-center gap-1.5 text-[13px] font-semibold text-primary">
+                      {g.client_name}
+                      {g.scopes.map((s) => <Pill key={s}>{GRANT_SCOPE_LABELS[s] ?? s}</Pill>)}
+                    </p>
+                    <p className="text-xs text-secondary">
+                      {g.workspace_name} · {g.redirect_host} · authorized {new Date(g.created_at).toLocaleDateString()} ·{' '}
+                      {g.last_used_at ? `last used ${new Date(g.last_used_at).toLocaleDateString()}` : 'not used yet'}
+                    </p>
+                  </div>
+                  <Button size="sm" variant="danger" icon={<Trash2 size={12} />} loading={busy === g.id} onClick={() => revokeGrant(g)}>
+                    Revoke
+                  </Button>
+                </li>
+              ))}
+            </ul>
           )}
         </SectionCard>
 

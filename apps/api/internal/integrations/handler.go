@@ -36,11 +36,27 @@ func (h *Handler) RegisterRoutes(r chi.Router) {
 	r.Get("/providers", h.Providers)
 	r.Post("/sync", h.Sync)
 	r.Post("/{key}/connect", h.Connect)
+	r.Get("/connections", h.ListConnections)
 	r.Delete("/connections/{id}", h.Disconnect)
 	r.Put("/connections/{id}/sync", h.SetSync)
 	r.Post("/connections/{id}/sync-now", h.SyncNow)
 	r.Post("/connections/{id}/reconnect", h.Reconnect)
 	r.Get("/connections/{id}/activity", h.Activity)
+}
+
+// ListConnections lists the workspace's connected sources with their sync
+// state, without calling Nango (part of the public token API).
+func (h *Handler) ListConnections(w http.ResponseWriter, r *http.Request) {
+	a, ok := h.actor(w, r)
+	if !ok {
+		return
+	}
+	conns, err := h.svc.Connections(r.Context(), a.OrgID)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, map[string]any{"connections": conns}, nil)
 }
 
 // Reconnect opens a Connect UI session that re-authorizes one existing

@@ -14,6 +14,7 @@ import (
 	"company-brain/api/internal/application/portability"
 	"company-brain/api/internal/governance/access"
 	"company-brain/api/internal/shared/response"
+	"github.com/go-chi/chi/v5"
 )
 
 type PortabilityHandler struct {
@@ -22,6 +23,16 @@ type PortabilityHandler struct {
 
 func NewPortabilityHandler(svc *portability.Service) *PortabilityHandler {
 	return &PortabilityHandler{svc: svc}
+}
+
+// RegisterRoutes mounts /knowledge. The two export routes are part of the
+// public token API (middleware.PublicAPIRoutes); import and share need a
+// signed-in session.
+func (h *PortabilityHandler) RegisterRoutes(r chi.Router) {
+	r.Post("/export", h.Export)
+	r.Post("/export/zip", h.ExportZip)
+	r.Post("/import", h.Import)
+	r.Post("/share", h.Share)
 }
 
 type exportRequest struct {

@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -34,6 +35,7 @@ import (
 	appCollections "company-brain/api/internal/application/collections"
 	appGraph "company-brain/api/internal/application/graph"
 	appHygiene "company-brain/api/internal/application/hygiene"
+	"company-brain/api/internal/application/knowledgeapi"
 	appLifecycle "company-brain/api/internal/application/lifecycle"
 	meetingsApp "company-brain/api/internal/application/meetings"
 	zoomApp "company-brain/api/internal/application/meetings/zoom"
@@ -92,9 +94,7 @@ import (
 	reasoningApp "company-brain/api/internal/intelligence/reasoning"
 	reflectionApp "company-brain/api/internal/intelligence/reflection"
 	dochttp "company-brain/api/internal/interfaces/http"
-	mcpPrompts "company-brain/api/internal/interfaces/mcp/prompts"
 	mcpRegistry "company-brain/api/internal/interfaces/mcp/registry"
-	mcpResources "company-brain/api/internal/interfaces/mcp/resources"
 	mcpServer "company-brain/api/internal/interfaces/mcp/server"
 	mcpTools "company-brain/api/internal/interfaces/mcp/tools"
 	mcpTransport "company-brain/api/internal/interfaces/mcp/transport"
@@ -811,25 +811,55 @@ func Run() {
 
 	// Initialize MCP Subsystem
 	mcpReg := mcpRegistry.NewToolRegistry()
-	mcpTools.RegisterSearchTools(mcpReg)
-	mcpTools.RegisterGraphTools(mcpReg)
-	mcpTools.RegisterReasoningTools(mcpReg)
-	mcpTools.RegisterPlanningTools(mcpReg)
-	mcpTools.RegisterWorkflowTools(mcpReg)
-	mcpTools.RegisterReportTools(mcpReg)
-	mcpTools.RegisterTrustTools(mcpReg)
-	mcpTools.RegisterMemoryTools(mcpReg)
-	mcpTools.RegisterEventsTools(mcpReg)
-	mcpPrompts.RegisterPrompts(mcpReg)
-	mcpResources.RegisterResources(mcpReg)
+	// Only real, workspace-scoped tools are registered (RegisterKnowledgeTools,
+	// below, once their services exist); nothing simulated is reachable from
+	// any MCP transport.
 
 	mcpSrv := mcpServer.NewServer(mcpReg, log)
 	mcpSSETransport := mcpTransport.NewSSETransport(mcpSrv)
 	// External AI access (PE Phase D): long-lived scoped tokens + a stateless
 	// HTTP JSON-RPC endpoint outside the session-JWT middleware.
 	mcpTokenSvc := platform.NewMCPTokenService(container.PG)
+	// Public REST API: the same personal access tokens work on the routes in
+	// middleware.PublicAPIRoutes (scope-checked, rate-limited per token and
+	// per IP, write/export calls audit-logged); every other route refuses them.
+	authMiddleware.SetAPITokens(middleware.APITokenConfig{
+		Verify: func(ctx context.Context, raw string) (uuid.UUID, uuid.UUID, []string, error) {
+			id, err := mcpTokenSvc.VerifyToken(ctx, raw)
+			if err != nil {
+				return uuid.Nil, uuid.Nil, nil, err
+			}
+			return id.OrgID, id.UserID, id.Scopes, nil
+		},
+		Limiter: rateLimiter,
+		Audit:   auditSvc,
+	})
 	mcpTokenHandler := dochttp.NewMCPTokenHandler(mcpTokenSvc)
-	mcpExternalTransport := mcpTransport.NewExternalTransport(mcpSrv, mcpTokenSvc)
+	// Streamable HTTP MCP endpoint (mounted at /mcp and /api/v1/mcp/external).
+	// Session ids are HMAC-signed and self-validating, and ended sessions are
+	// shared through Redis, so any replica serves any request (no sticky
+	// sessions). The signing secret is MCP_SESSION_SECRET, else derived from
+	// JWT_SECRET, both shared by every replica.
+	mcpSessionSecret := os.Getenv("MCP_SESSION_SECRET")
+	if mcpSessionSecret == "" {
+		mcpSessionSecret = os.Getenv("JWT_SECRET")
+	}
+	if mcpSessionSecret == "" {
+		log.Warn("MCP sessions signed with a per-process key: set MCP_SESSION_SECRET (or JWT_SECRET) when running more than one replica")
+	}
+	mcpOrigins := []string{frontendURL, apiBaseURL}
+	for _, o := range strings.Split(os.Getenv("MCP_ALLOWED_ORIGINS"), ",") {
+		if o = strings.TrimSpace(o); o != "" {
+			mcpOrigins = append(mcpOrigins, o)
+		}
+	}
+	mcpHTTP := mcpTransport.NewStreamableHTTP(mcpSrv, mcpTokenSvc, mcpTransport.StreamableOptions{
+		Codec:               mcpTransport.NewSessionCodec([]byte(mcpSessionSecret), 24*time.Hour),
+		Ender:               mcpTransport.NewRedisSessionEnder(container.Redis.Client),
+		AllowedOrigins:      mcpOrigins,
+		ResourceMetadataURL: strings.TrimRight(apiBaseURL, "/") + "/.well-known/oauth-protected-resource",
+		Log:                 log,
+	})
 
 	// Initialize Plugin and Extension Subsystem
 	pluginMgr := manager.NewPluginManager(log)
@@ -1202,18 +1232,28 @@ func Run() {
 	briefingSvc := assistantApp.NewBriefingService(container.PG, calendarSvc, memoryEngine, docArtifactFinder, modelProvider)
 	briefingHandler := dochttp.NewBriefingHandler(briefingSvc)
 
-	// Phase 7 (hardening): Knowledge Portability — real knowledge tools with workspace + sensitivity gate
-	mcpTools.RegisterKnowledgeTools(mcpReg, mcpTools.KnowledgeDeps{
-		Docs:          repos.DocRepo,
-		Evidence:      repos.EvRepo,
-		Analysis:      repos.AIAnalysisRepo,
-		Answer:        answerSvc,
-		Portability:   portabilitySvc,
-		LabelEnforcer: labelEnforcer,
-		Access:        readAccess,
-		Audit:         auditSvc,
-		Log:           log,
-	})
+	// MCP tools (M4): search/fetch/list/sources (read), ask, export and
+	// capture (write) — all through the shared read rule, all real data.
+	// search/fetch/list are free; ask debits coins in the answer service;
+	// captures go through ingestion/capture and their billing.
+	knowledgeReader := knowledgeapi.New(container.PG, queryAnalyzer, hybridRetriever, rankingSvc, frontendURL)
+	mcpDeps := mcpTools.KnowledgeDeps{
+		Knowledge:   knowledgeReader,
+		Analysis:    repos.AIAnalysisRepo,
+		Answer:      answerSvc,
+		Portability: portabilitySvc,
+		Access:      readAccess,
+		Audit:       auditSvc,
+		Billing:     billingSvc,
+		Capture: &mcpTools.Capture{
+			Notes: ingestionSvc,
+			Links: captureSvc,
+			Role:  mcpTools.MemberRoleFromDB(container.PG.Pool),
+		},
+		Log: log,
+	}
+	mcpTools.RegisterKnowledgeTools(mcpReg, mcpDeps)
+	mcpSrv.SetResources(mcpTools.DocumentResources{Deps: mcpDeps})
 
 	// Start the connector sync scheduler and workers (stopped on shutdown,
 	// handing running jobs' leases back).
@@ -1259,9 +1299,40 @@ func Run() {
 	// Answers make several model calls (generate, critic, grounding audit),
 	// which routinely approach 30s; they get a longer budget than CRUD.
 	r.Use(middleware.TimeoutByPath(30*time.Second, 90*time.Second, "/api/v1/search/ask", "/api/v1/skills/teach",
+		// MCP tools/call may run a full answer (ask_knowledge).
+		"/api/v1/mcp/external", "/mcp",
 		// Uploads may transcribe audio or OCR a scanned PDF synchronously.
 		"/api/v1/documents/upload", "/api/v1/browsing/capture"))
 	r.Use(middleware.ContentJSON)
+
+	// OAuth 2.1 authorization server for remote MCP clients (Claude.ai /
+	// Claude Desktop custom connectors, ChatGPT connectors) — MCP authorization
+	// spec 2025-06-18. Served at the API root, not under /api/v1: the issuer is
+	// API_BASE_URL and the protected resource is API_BASE_URL/mcp. The
+	// metadata is public; register/authorize/token/revoke are pre-auth
+	// surfaces, so each is IP-limited like login (registration hardest).
+	// Access tokens are ordinary sirmx_mcp_* rows, so the MCP transport's
+	// token verification applies unchanged.
+	oauthSvc := platform.NewOAuthService(container.PG, platform.NewOAuthConfig(apiBaseURL, frontendURL))
+	oauthHandler := dochttp.NewOAuthHandler(oauthSvc)
+	r.Get("/.well-known/oauth-protected-resource", oauthHandler.ProtectedResourceMetadata)
+	r.Get("/.well-known/oauth-protected-resource"+oauthSvc.Config().ResourcePath(), oauthHandler.ProtectedResourceMetadata)
+	r.Get("/.well-known/oauth-authorization-server", oauthHandler.AuthorizationServerMetadata)
+	r.Route("/oauth", func(r chi.Router) {
+		r.With(rateLimiter.LimitAuth(20, time.Hour)).Post("/register", oauthHandler.Register)
+		r.With(rateLimiter.LimitAuth(60, time.Minute)).Get("/authorize", oauthHandler.Authorize)
+		r.With(rateLimiter.LimitAuth(60, time.Minute)).Post("/token", oauthHandler.Token)
+		r.With(rateLimiter.LimitAuth(60, time.Minute)).Post("/revoke", oauthHandler.Revoke)
+	})
+
+	// MCP endpoint at the API root — the protected resource the OAuth
+	// metadata advertises (<API_BASE_URL>/mcp). Same handler as
+	// /api/v1/mcp/external; token-authenticated, so outside the session
+	// middleware and IP-limited like the other pre-auth surfaces.
+	r.Group(func(r chi.Router) {
+		r.Use(rateLimiter.LimitAuth(120, time.Minute))
+		r.Handle("/mcp", mcpHTTP)
+	})
 
 	// 15. Register Router Modules (grouped under /api/v1)
 	r.Route("/api/v1", func(r chi.Router) {
@@ -1458,10 +1529,7 @@ func Run() {
 			r.Use(authMiddleware.Authenticate)
 			r.Use(auditMw.For("knowledge"))
 			r.Route("/knowledge", func(r chi.Router) {
-				r.Post("/export", portabilityHandler.Export)
-				r.Post("/export/zip", portabilityHandler.ExportZip)
-				r.Post("/import", portabilityHandler.Import)
-				r.Post("/share", portabilityHandler.Share)
+				portabilityHandler.RegisterRoutes(r)
 			})
 		})
 
@@ -1597,8 +1665,23 @@ func Run() {
 		// throttled to deny a free channel for token guessing or abuse.
 		r.Group(func(r chi.Router) {
 			r.Use(rateLimiter.LimitAuth(120, time.Minute))
-			r.Post("/mcp/external", mcpExternalTransport.HandlePost)
-			r.Get("/mcp/external", mcpExternalTransport.HandleGet)
+			r.Post("/mcp/external", mcpHTTP.HandlePost)
+			r.Get("/mcp/external", mcpHTTP.HandleGet)
+			r.Delete("/mcp/external", mcpHTTP.HandleDelete)
+		})
+
+		// OAuth consent + authorized-apps management (session-authenticated;
+		// the web BFF calls these with the user's session). Approving issues a
+		// one-time code; both decisions and grant revocations are audited by
+		// the OAuth service itself.
+		r.Group(func(r chi.Router) {
+			r.Use(authMiddleware.Authenticate)
+			r.Route("/oauth", func(r chi.Router) {
+				r.Get("/consent", oauthHandler.GetConsent)
+				r.Post("/consent", oauthHandler.DecideConsent)
+				r.Get("/grants", oauthHandler.ListGrants)
+				r.Delete("/grants/{id}", oauthHandler.RevokeGrant)
+			})
 		})
 
 		// Augmented Browsing (PE audit items 5-6): the browser extension
@@ -1686,14 +1769,7 @@ func Run() {
 
 			// Search — Semantic Search & RAG Retrieval
 			r.Route("/search", func(r chi.Router) {
-				r.Post("/ask", searchHandler.Ask)
-				r.Get("/ask/stream", searchHandler.AskStream)
-				r.Post("/query", searchHandler.Query)
-				r.Post("/feedback", searchHandler.Feedback)
-				r.Get("/history", searchHandler.History)
-				r.Get("/conversations", searchHandler.ListConversations)
-				r.Get("/conversations/{id}", searchHandler.GetConversation)
-				r.Get("/suggestions", searchHandler.Suggestions)
+				searchHandler.RegisterRoutes(r)
 			})
 
 			// Usage metering export (H5.4)

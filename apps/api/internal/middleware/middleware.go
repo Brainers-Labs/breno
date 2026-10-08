@@ -111,7 +111,10 @@ func CORS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Request-ID, X-User-ID, X-Trace-ID, X-Hackathon-Token")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Request-ID, X-User-ID, X-Trace-ID, X-Hackathon-Token, Mcp-Session-Id, MCP-Protocol-Version, Last-Event-ID")
+		// MCP clients read the session id from the initialize response and
+		// the OAuth challenge from a 401.
+		w.Header().Set("Access-Control-Expose-Headers", "Mcp-Session-Id, WWW-Authenticate")
 
 		if r.Method == "OPTIONS" {
 			w.WriteHeader(http.StatusNoContent)
