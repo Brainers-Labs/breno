@@ -740,9 +740,20 @@ func Run() {
 	graphHandler.SetMergeService(appGraph.NewMergeService(container.PG, log))
 	// P4.5: co-occurrence relationship proposals + embedding merge candidates.
 	graphHandler.SetDiscoveryService(appGraph.NewDiscoveryService(container.PG, embedder, log))
-	connectorScheduler := connSched.NewScheduler(connectorEngine, connectorRepo, log)
-	connectorScheduler.SetLeader(leaderElector) // leader-only sync dispatch (H2.6)
+	// Durable sync queue (092): every replica runs the scheduler (enqueue is
+	// idempotent and serialized in the database, so no leader is needed) and
+	// a bounded worker pool that claims jobs under a lease.
+	syncCfg := loadSyncSettings()
+	syncQueue := connInfra.NewPGQueue(container.PG.Pool, syncCfg.queue)
+	connectorEngine.SetQueue(syncQueue)
+	connectorEngine.SetRouteRecorder(syncQueue)
+	connectorEngine.SetMaxBatches(syncCfg.maxBatches)
+	syncWorkers := connApp.NewWorkerPool(connectorEngine, syncQueue, syncCfg.pool, log)
+	connectorScheduler := connSched.NewScheduler(syncQueue, syncCfg.sched, log)
+	connectorScheduler.OnEnqueued(syncWorkers.Wake)
+	connectorEngine.SetOnEnqueue(syncWorkers.Wake)
 	webhookCtl := connWebhooks.NewWebhookController(connectorRegistry, connectorRepo, connectorBus, log)
+	webhookCtl.SetSyncRouting(syncQueue, connectorEngine, syncCfg.debounce, syncWorkers.Wake)
 	connectorHandler := connIface.NewConnectorHandler(connectorRepo, connectorEngine, connectorRegistry, webhookCtl, log)
 	connectorHandler.SetConnectionItems(provenanceStore)
 
@@ -1204,9 +1215,17 @@ func Run() {
 		Log:           log,
 	})
 
-	// Start connector polling scheduler
+	// Start the connector sync scheduler and workers (stopped on shutdown,
+	// handing running jobs' leases back).
+	syncWorkers.Start(workerCtx)
 	connectorScheduler.Start(workerCtx)
 	defer connectorScheduler.Stop()
+
+	// One-time, idempotent re-link of connector items synced before
+	// provenance (091) to their connection, where that is unambiguous.
+	go leaderElector.DoIfLeader(workerCtx, cluster.KeyLegacyRelink, func() {
+		connInfra.RelinkLegacyItems(workerCtx, container.PG.Pool, integrationsPkg.NativeSyncProviders(), log)
+	})
 
 	// Start GDS nightly cache task
 	go func() {
@@ -1861,6 +1880,8 @@ func Run() {
 	log.Info("Shutdown signal intercepted", slog.String("signal", sig.String()))
 
 	cancelWorker() // stop AI worker first
+	connectorScheduler.Stop()
+	syncWorkers.Stop() // hand running sync jobs back to the queue
 
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer shutdownCancel()

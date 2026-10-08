@@ -35,6 +35,16 @@ var syncProviders = map[string]string{
 	"jira":         "jira",
 }
 
+// NativeSyncProviders returns a copy of the Nango provider → native sync
+// provider map.
+func NativeSyncProviders() map[string]string {
+	out := make(map[string]string, len(syncProviders))
+	for k, v := range syncProviders {
+		out[k] = v
+	}
+	return out
+}
+
 // SyncSetting is one setting a provider's sync needs.
 type SyncSetting struct {
 	Key      string `json:"key"`
@@ -316,18 +326,29 @@ func (b *SyncBinder) Bind(ctx context.Context, orgID, connectorID string) (*appl
 }
 
 // SyncJob is one sync run, as the activity drawer shows it. State is the
-// engine's own (a run with failed parts still reads Completed until the
-// engine reports partial failure; items_failed says how many failed).
+// engine's own: Queued, Running, Completed, PartiallyFailed (some object
+// kinds or items failed — errors_by_kind and items_failed say which),
+// Failed or Cancelled.
 type SyncJob struct {
 	ID             string     `json:"id"`
 	State          string     `json:"state"`
+	Trigger        string     `json:"trigger"`
 	ItemsProcessed int        `json:"items_processed"`
 	ItemsFailed    int        `json:"items_failed"`
 	RetryCount     int        `json:"retry_count"`
+	Attempts       int        `json:"attempts"`
+	Batches        int        `json:"batches"`
 	Error          string     `json:"error,omitempty"`
 	StartedAt      *time.Time `json:"started_at,omitempty"`
 	FinishedAt     *time.Time `json:"finished_at,omitempty"`
 	CreatedAt      time.Time  `json:"created_at"`
+	// NextAttemptAt is when a queued job runs (debounce, backoff,
+	// Retry-After).
+	NextAttemptAt *time.Time `json:"next_attempt_at,omitempty"`
+	// Kinds is the per-object-kind progress; ErrorsByKind the failed
+	// kinds' errors.
+	Kinds        map[string]*domain.KindProgress `json:"kinds,omitempty"`
+	ErrorsByKind map[string]string               `json:"errors_by_kind,omitempty"`
 }
 
 // SyncLogLine is one line of a sync run's log.
@@ -365,17 +386,31 @@ func (r *Repository) Activity(ctx context.Context, orgID, id uuid.UUID) (*Activi
 		}
 		return nil, err
 	}
-	rows, err := r.pool.Query(ctx, `SELECT id::text, state::text, items_processed, items_failed, retry_count,
-		COALESCE(error_message, ''), started_at, finished_at, created_at
+	rows, err := r.pool.Query(ctx, `SELECT id::text, state::text, triggered_by, items_processed, items_failed, retry_count,
+		attempts, batches, COALESCE(error_message, ''), started_at, finished_at, created_at,
+		CASE WHEN state IN ('Queued', 'Running') THEN next_attempt_at END, progress
 		FROM sync_jobs WHERE connector_id = $1 AND org_id = $2 ORDER BY created_at DESC LIMIT 20`, id, orgID)
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
 		var j SyncJob
-		if err := rows.Scan(&j.ID, &j.State, &j.ItemsProcessed, &j.ItemsFailed, &j.RetryCount, &j.Error, &j.StartedAt, &j.FinishedAt, &j.CreatedAt); err != nil {
+		var progress []byte
+		if err := rows.Scan(&j.ID, &j.State, &j.Trigger, &j.ItemsProcessed, &j.ItemsFailed, &j.RetryCount, &j.Attempts, &j.Batches,
+			&j.Error, &j.StartedAt, &j.FinishedAt, &j.CreatedAt, &j.NextAttemptAt, &progress); err != nil {
 			rows.Close()
 			return nil, err
+		}
+		if len(progress) > 2 {
+			_ = json.Unmarshal(progress, &j.Kinds)
+			for kind, p := range j.Kinds {
+				if p != nil && p.Error != "" {
+					if j.ErrorsByKind == nil {
+						j.ErrorsByKind = map[string]string{}
+					}
+					j.ErrorsByKind[kind] = p.Error
+				}
+			}
 		}
 		out.Jobs = append(out.Jobs, j)
 	}

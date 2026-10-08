@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"company-brain/api/internal/connector/nango"
@@ -114,7 +115,13 @@ func (r *Repository) Upsert(ctx context.Context, orgID uuid.UUID, integration, p
 		INSERT INTO connectors (org_id, name, provider_name, state, enabled, auth_backend, nango_integration, nango_connection_id, connected_by, created_by)
 		VALUES ($1, $2, $3, 'Connected', TRUE, 'nango', $4, $5, $6, $6)
 		ON CONFLICT (org_id, nango_integration, nango_connection_id) WHERE auth_backend = 'nango'
-		DO UPDATE SET state = 'Connected', enabled = TRUE, deleted_at = NULL, provider_name = EXCLUDED.provider_name, updated_at = NOW()`,
+		DO UPDATE SET
+		    -- Back to Connected only from a state that needed reconnecting:
+		    -- the 15-minute reconcile must not reset a syncing, healthy or
+		    -- failing connection (its sync backoff keys off its state).
+		    state = CASE WHEN connectors.state IN ('Disconnected', 'Expired') OR connectors.deleted_at IS NOT NULL
+		                 THEN 'Connected'::connector_state ELSE connectors.state END,
+		    enabled = TRUE, deleted_at = NULL, provider_name = EXCLUDED.provider_name, updated_at = NOW()`,
 		orgID, name, provider, integration, connectionID, by)
 	return err
 }
@@ -243,20 +250,51 @@ type Actor struct {
 	Name, OrgName string
 }
 
+// reconcileConcurrency bounds how many workspaces ReconcileAll reconciles
+// at once.
+const reconcileConcurrency = 8
+
 // ReconcileAll reconciles every listed workspace that has Nango
 // connections (the periodic check: connections removed or broken in Nango
-// are reflected without anyone opening the page).
+// are reflected without anyone opening the page). Workspaces are reconciled
+// concurrently (bounded), and the integration list is fetched once per pass
+// instead of once per workspace.
 func (s *Service) ReconcileAll(ctx context.Context, orgs []uuid.UUID) {
 	if !s.Configured() {
 		return
 	}
-	for _, org := range orgs {
-		rows, err := s.store.List(ctx, org)
-		if err != nil || len(rows) == 0 {
-			continue
-		}
-		_, _ = s.Reconcile(ctx, Actor{OrgID: org})
+	ints, err := s.nango.ListIntegrations(ctx)
+	if err != nil {
+		return
 	}
+	names := integrationNames(ints)
+	sem := make(chan struct{}, reconcileConcurrency)
+	var wg sync.WaitGroup
+	for _, org := range orgs {
+		if ctx.Err() != nil {
+			break
+		}
+		sem <- struct{}{}
+		wg.Add(1)
+		go func(org uuid.UUID) {
+			defer wg.Done()
+			defer func() { <-sem }()
+			rows, err := s.store.List(ctx, org)
+			if err != nil || len(rows) == 0 {
+				return
+			}
+			_, _ = s.reconcile(ctx, Actor{OrgID: org}, names)
+		}(org)
+	}
+	wg.Wait()
+}
+
+func integrationNames(ints []nango.Integration) map[string]string {
+	names := map[string]string{}
+	for _, in := range ints {
+		names[in.UniqueKey] = in.DisplayName
+	}
+	return names
 }
 
 // StartConnect opens a Connect UI session for one integration.
@@ -345,17 +383,18 @@ func (s *Service) Reconcile(ctx context.Context, a Actor) ([]*Connection, error)
 	if !s.Configured() {
 		return nil, nango.ErrNotConfigured
 	}
-	live, err := s.nango.ListConnections(ctx, a.OrgID.String())
-	if err != nil {
-		return nil, err
-	}
 	ints, err := s.nango.ListIntegrations(ctx)
 	if err != nil {
 		return nil, err
 	}
-	names := map[string]string{}
-	for _, in := range ints {
-		names[in.UniqueKey] = in.DisplayName
+	return s.reconcile(ctx, a, integrationNames(ints))
+}
+
+// reconcile is Reconcile with the integration display names already known.
+func (s *Service) reconcile(ctx context.Context, a Actor, names map[string]string) ([]*Connection, error) {
+	live, err := s.nango.ListConnections(ctx, a.OrgID.String())
+	if err != nil {
+		return nil, err
 	}
 	seen := map[string]bool{}
 	for _, c := range live {

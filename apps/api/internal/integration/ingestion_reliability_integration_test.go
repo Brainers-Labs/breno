@@ -373,6 +373,24 @@ func TestReaper_ReclaimsLapsedLeases(t *testing.T) {
 
 // Transient failures re-queue with exponential backoff until max_attempts;
 // permanent ones fail at once with their reason.
+// An item trashed before its job runs fails once, for good — no retries.
+func TestProcessJob_TrashedItemFailsWithoutRetry(t *testing.T) {
+	f := newIngestFixture(t, &fixedEmbedder{})
+	doc, job := f.seedDoc(t, "A note that was deleted before processing.", "", "queued")
+	mustExec(t, f.pool, `UPDATE documents SET deleted_at = now() WHERE id = $1`, doc.ID)
+
+	if err := f.pipeline.ProcessJob(context.Background(), job.ID); err == nil {
+		t.Fatal("want an error for a trashed item")
+	}
+	j := f.job(t, job.ID)
+	if j.Status != "failed" || j.Attempts != 1 {
+		t.Fatalf("status=%s attempts=%d, want failed after 1 attempt", j.Status, j.Attempts)
+	}
+	if !strings.Contains(j.ErrorMessage, "deleted") {
+		t.Fatalf("error_message %q, want it to say the item was deleted", j.ErrorMessage)
+	}
+}
+
 func TestBackoff_TransientRetriesThenFails(t *testing.T) {
 	emb := &fixedEmbedder{fail: true}
 	f := newIngestFixture(t, emb)

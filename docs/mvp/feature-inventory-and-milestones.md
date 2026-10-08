@@ -26,6 +26,8 @@ The broader vision appears only in positioning copy.
 
 - **Phase 4 — Complete knowledge model (done, 2026-10-07).** Every item has an owner (set on every create path), source type and original file metadata; private items ("Only me") readable only by their owner through the shared read rule; owners delete their own items; rename, sensitivity (only labels you're cleared for, via a clearance endpoint) and visibility (owner only) from one item page at `/knowledge/:id`; trash with 30-day restore and a purge that removes all derived data (20 tables, files, graph) unless under legal hold; note versions with restore; dedupe and the quiz review list no longer reach items the caller can't read. Verified with the full Go suite (96 packages), web build and a live lifecycle run.
 
+- **Phase 5 — Provenance & sync (done, 2026-10-08).** Synced items carry connection, external id, source URL, author and timestamps (shown on items and in every citation); source edits update the same item with a version, source deletions trash it for 10+ providers (never on partial listings); removing a connection keeps items by default; providers declare what they ingest, verified by test; server-side catalog with "Brings knowledge in"; reconnect keeps the same connection; durable Postgres sync queue (SKIP LOCKED + leases, no leader, per-tenant/provider caps, round-robin fairness, backfill across batches, Retry-After, permanent-vs-transient errors, PartiallyFailed, retention), sync metrics + Grafana panels, Slack/GitHub signed webhooks that queue a sync in seconds, a load-test harness (100-connection run p95 lag 1.7s; 1,000 connections at 60× hourly frequency p95 4.8s small / 18.8s for a 500-connection workspace). Verified with the full Go suite (97 packages, twice on fresh DBs), web build and a live boot.
+
 Items fixed in a phase are marked ✅ with the phase number below; the milestone acceptance criteria still govern whether a milestone is complete.
 
 **Status legend:** ✅ Working (end to end via API *and* UI) · 🟡 Partial · ❌ Missing · 🐞 Bug that breaks the
@@ -103,10 +105,10 @@ No milestone meets its acceptance criteria today. Honest standing:
 
 | Feature | Status | Working today | Remaining | Dependencies |
 |---|---|---|---|---|
-| Catalog | ✅ | 1,035 providers (embedded + live Nango, 1h cache) | label which apps *ingest knowledge* vs only connect; server-side search/pagination (UI truncates at 400) | — |
-| Nango connect / disconnect | ✅ | Connect UI popup, reconcile, disconnect | Reconnect that reuses the same connection row | OAuth app per provider in Nango |
+| Catalog | ✅ P5 | 1,035 providers; server-side search/filter/paging; "Ingests knowledge" badge and filter computed from implemented capabilities (test-enforced) | — | — |
+| Nango connect / disconnect | ✅ P5 | connect, disconnect (keep or trash items), reconnect on the same connection | reconnect not yet exercised against a live Nango | OAuth app per provider in Nango |
 | Nango ingestion | 🟡 | GitHub, Slack, Google Drive, Gmail, Notion, Linear, Jira | Confluence, SharePoint/OneDrive, Dropbox, HubSpot… (map to syncers or a generic Nango-sync path) | Nango sync scripts |
-| Native connectors | 🟡 | Slack, GitHub, Drive, Notion, Jira, Confluence, Dropbox, OneDrive, Outlook, SharePoint, Salesforce, HubSpot… | 🐞 Google Calendar marked implemented but ingests nothing; Asana, ClickUp, Zendesk, GitLab, Linear, Teams return NotImplemented and burn 5 retries per run | — |
+| Native connectors | ✅ P5 | 18 ingest (documents, issues or messages, as declared); Google Calendar connects only; undeclared kinds never dispatched | live end-to-end test per priority source against real accounts | provider accounts |
 | Native OAuth | 🟡 | GitHub, Slack, Microsoft, Salesforce | others need pasted tokens — route them through Nango instead | Nango |
 | Credential storage | 🟡 P2 | AES-GCM; production refuses to boot without the key | development still falls back to plaintext with a warning; key rotation/re-seal | — |
 | MCP servers as sources | ❌ | MCP gateway calls tools only | ingest MCP resources (post-MVP unless needed for 1,000) | — |
@@ -144,16 +146,16 @@ No milestone meets its acceptance criteria today. Honest standing:
 
 | Feature | Status | Working today | Remaining | Dependencies |
 |---|---|---|---|---|
-| Scheduler | 🟡 | 1-minute leader tick, DB-driven due list | durable lease queue (Postgres SKIP LOCKED), worker pool, per-tenant/per-provider caps, timeouts, resume after crash | — |
+| Scheduler | ✅ P5 | durable Postgres queue (SKIP LOCKED + leases, resume from checkpoint), bounded worker pool on every replica, per-tenant/provider caps, round-robin fairness, timeouts, error backoff | caps are concurrency limits, not per-minute rate budgets | — |
 | Incremental cursors | 🟡 | per-object checkpoints (Drive, Slack, Teams, Outlook) | fix Drive tie-loss at page boundaries | — |
-| Backfill | ❌ | — | loop until `HasMore=false`; raise Drive's 20-files-per-run cap | queue |
-| Update propagation | ❌ | — | upsert by (connection, external id) and supersede the old version | M2 versioning |
-| Delete propagation | ❌ | — | tombstone/remove items deleted at the source; delete items when a connector is removed | M2 trash |
-| Item provenance | ❌ | source provider name only | store connection id, external id, source URL (column exists, unused), author, source timestamp | migration |
-| Provenance in answers | 🟡 | citations to chunk/document | show source, URL, author, time on every citation | above |
-| Sync status to users | 🟡 | last job state per Nango connection | partial-failure state; logs/jobs view; jobs currently show Completed even when parts failed | — |
-| Retries / rate limits | 🟡 | 5 retries with jitter | don't retry permanent errors; honour Retry-After; per-provider budgets | — |
-| Webhooks | ❌ | stubs (Slack returns a fake queued count) | native Slack/GitHub signature webhooks that trigger an incremental sync | — |
+| Backfill | ✅ P5 | continues across batches until done (10,000-item test); larger batches | full listings capped per provider (deletions not propagated beyond the cap) | — |
+| Update propagation | ✅ P5 | upsert by (connection, external id); previous text kept as a version; re-indexed | items synced before migration 091 relinked only where safe | — |
+| Delete propagation | ✅ P5 | Drive, Notion, OneDrive, SharePoint, Outlook, Dropbox, Gmail, Jira, Confluence, GitHub, Zendesk → trash; partial listings never trash; connection removal keeps or trashes items | Slack, Teams, Linear, GitLab, Asana, ClickUp, HubSpot, Salesforce: no deletion signal yet; Slack/Teams messages stored as per-sync digests | — |
+| Item provenance | ✅ P5 | connection, external id, source URL, author, source created/updated, synced time | — | — |
+| Provenance in answers | ✅ P5 | every citation carries provider, link to original, author and last updated | — | — |
+| Sync status to users | ✅ P5 | state incl. Partially failed with per-kind errors, activity drawer (jobs, logs, health), reconnect | — | — |
+| Retries / rate limits | ✅ P5 | permanent vs transient classification, Retry-After/429/503 deferral, ctx-aware backoff | per-provider requests-per-minute budgets | — |
+| Webhooks | ✅ P5 | Slack (v0 signing) and GitHub (sha256) verified, mapped to the connection, sync queued in seconds (debounced) | webhook rate limit per IP may throttle very busy Slack workspaces | — |
 
 **M5 acceptance criteria**
 1. Every synced item stores connection, external id, source URL, author and source timestamp; every citation shows them.
@@ -227,13 +229,13 @@ No milestone meets its acceptance criteria today. Honest standing:
 
 | Area | Status | Remaining |
 |---|---|---|
-| Scheduler throughput | ❌ | durable queue + bounded worker pool (from M5) |
-| Tenant fairness | ❌ | per-tenant caps so one large workspace can't starve others |
-| Indexes / retention | 🟡 | `sync_jobs(connector_id, created_at)`, `sync_logs` index + TTL |
-| Nango | 🟡 | HA deployment, paginated connection listing, auth webhooks instead of 15-min polling |
-| Observability | ❌ | sync lag, duration, failures, queue depth metrics + dashboard |
-| Catalog / UI scale | 🟡 | server-side search and pagination |
-| Load test | ❌ | harness with a fake provider |
+| Scheduler throughput | ✅ P5 | durable queue + bounded worker pools on every replica |
+| Tenant fairness | ✅ P5 | per-tenant caps + round-robin claiming (tested) |
+| Indexes / retention | ✅ P5 | claim/lease/history indexes; sync logs 30 days, finished jobs 90 days |
+| Nango | 🟡 P5 | paginated listing, bounded concurrent reconcile; HA deployment and auth webhooks remain |
+| Observability | ✅ P5 | queue depth, schedule lag, duration, failures, items, workers, reaped leases + Grafana panels |
+| Catalog / UI scale | ✅ P5 | server-side search and pagination |
+| Load test | 🟡 P5 | harness in `apps/api/cmd/loadtest` (fake provider, replicas, restarts); small-scale and compressed 1,000-connection runs done; full hourly 1,000-connection acceptance run through Nango + DB CPU measurement remain |
 
 **M9 acceptance criteria** — load test: 1,000 connections across 50 workspaces (one with 500, 49 with ~10), hourly
 policy, fake provider behind Nango proxy. Pass if p95 schedule lag < 5 min, no sync exceeds its timeout,

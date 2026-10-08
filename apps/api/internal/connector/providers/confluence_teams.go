@@ -161,9 +161,10 @@ func storageToPlainText(storage string) string {
 // SyncDocuments pulls pages updated since the checkpoint (an RFC3339
 // timestamp), across every space the credential can see.
 func (p *ConfluenceProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
+	cur := parsePaged(cp.CheckpointValue)
 	var checkpointTime time.Time
-	if cp.CheckpointValue != "" {
-		checkpointTime, _ = time.Parse(time.RFC3339, cp.CheckpointValue)
+	if cur.Since != "" {
+		checkpointTime, _ = time.Parse(time.RFC3339, cur.Since)
 	}
 
 	q := url.Values{
@@ -172,10 +173,16 @@ func (p *ConfluenceProvider) SyncDocuments(ctx context.Context, cp *domain.SyncC
 		"sort":        {"-modified-date"},
 	}
 	path := "/wiki/api/v2/pages?" + q.Encode()
+	if cur.Page != "" {
+		path = cur.Page // resume where a previous batch left off
+	}
 
 	var docs []*domain.CanonicalDocument
 	newest := checkpointTime
-	const maxPages = 5 // 5 * 50 = 250 pages per sync run
+	if t, err := time.Parse(time.RFC3339, cur.newestOf()); err == nil && t.After(newest) {
+		newest = t
+	}
+	const maxPages = 10 // 10 * 50 = 500 pages per batch; more batches while HasMore
 
 	for i := 0; i < maxPages && path != ""; i++ {
 		var result confluencePagesResult
@@ -213,29 +220,32 @@ func (p *ConfluenceProvider) SyncDocuments(ctx context.Context, cp *domain.SyncC
 			})
 		}
 
-		if reachedCheckpoint {
-			break
-		}
-		if result.Links.Next == "" {
+		if reachedCheckpoint || result.Links.Next == "" {
+			path = ""
 			break
 		}
 		path = result.Links.Next
 	}
 
-	newCheckpoint := cp.CheckpointValue
+	newestValue := cur.Since
 	if !newest.IsZero() {
-		newCheckpoint = newest.UTC().Format(time.RFC3339)
+		newestValue = newest.UTC().Format(time.RFC3339)
 	}
+	newCheckpoint, hasMore := cur.next(path, newestValue)
 	res := &domain.SyncResult{
 		ObjectType:    "documents",
 		Documents:     docs,
 		NewCheckpoint: newCheckpoint,
+		HasMore:       hasMore,
 		ItemsTotal:    len(docs),
 	}
 	// Trashed/deleted pages drop out of the (status=current) page list, so
-	// a complete listing of page ids lets the knowledge layer trash them.
-	if ids, complete, err := p.listPageIDs(ctx); err == nil && complete {
-		res.ListingComplete, res.ListedIDs = true, ids
+	// a complete listing of page ids lets the knowledge layer trash them —
+	// once, on the batch that finishes the listing.
+	if !hasMore {
+		if ids, complete, err := p.listPageIDs(ctx); err == nil && complete {
+			res.ListingComplete, res.ListedIDs = true, ids
+		}
 	}
 	return res, nil
 }
@@ -323,11 +333,8 @@ func (p *ConfluenceProvider) get(ctx context.Context, path string, out interface
 	if err != nil {
 		return err
 	}
-	if resp.StatusCode == http.StatusTooManyRequests {
-		return fmt.Errorf("confluence: rate limited (retry-after %s)", resp.Header.Get("Retry-After"))
-	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return fmt.Errorf("confluence: %s returned %d: %.200s", path, resp.StatusCode, string(body))
+		return domain.NewHTTPError("confluence "+path, resp, body)
 	}
 	return json.Unmarshal(body, out)
 }
@@ -466,7 +473,7 @@ func (p *TeamsProvider) SyncMessages(ctx context.Context, cp *domain.SyncCheckpo
 	var messages []*domain.CanonicalMessage
 	nextLink := path
 	deltaLink := cp.CheckpointValue
-	const maxPages = 5
+	const maxPages = 10 // per batch; more batches while HasMore
 
 	for page := 0; page < maxPages && nextLink != ""; page++ {
 		var result struct {
@@ -503,10 +510,18 @@ func (p *TeamsProvider) SyncMessages(ctx context.Context, cp *domain.SyncCheckpo
 		nextLink = result.NextLink
 	}
 
+	// Pages left: resume from the nextLink (Graph's paging links are
+	// resumable) instead of restarting from the old deltaLink, which would
+	// re-read the same pages forever.
+	checkpoint, hasMore := deltaLink, false
+	if nextLink != "" {
+		checkpoint, hasMore = nextLink, true
+	}
 	return &domain.SyncResult{
 		ObjectType:    "messages",
 		Messages:      messages,
-		NewCheckpoint: deltaLink,
+		NewCheckpoint: checkpoint,
+		HasMore:       hasMore,
 		ItemsTotal:    len(messages),
 	}, nil
 }

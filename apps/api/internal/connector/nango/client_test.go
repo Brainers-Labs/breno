@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 )
 
@@ -172,4 +174,37 @@ func contains(s, sub string) bool {
 		}
 	}
 	return false
+}
+
+// ListConnections pages through every connection (limit/page) and stops on
+// a short page — or when a server that ignores paging repeats itself.
+func TestListConnectionsPaginates(t *testing.T) {
+	for _, ignoresPaging := range []bool{false, true} {
+		pages := 0
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			pages++
+			page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+			if ignoresPaging {
+				page = 0
+			}
+			limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+			total := 250
+			var out []map[string]any
+			for i := page * limit; i < total && i < (page+1)*limit; i++ {
+				out = append(out, map[string]any{"connection_id": fmt.Sprintf("c%d", i), "provider_config_key": "slack",
+					"end_user": map[string]any{"id": "u", "organization": map[string]any{"id": "ws-1"}}})
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"connections": out})
+		}))
+		c := New(srv.URL, "sk-test")
+		conns, err := c.ListConnections(context.Background(), "ws-1")
+		srv.Close()
+		want := 250
+		if ignoresPaging {
+			want = 100
+		}
+		if err != nil || len(conns) != want || pages > 3 {
+			t.Fatalf("ignoresPaging=%v: %d connections over %d pages, %v", ignoresPaging, len(conns), pages, err)
+		}
+	}
 }

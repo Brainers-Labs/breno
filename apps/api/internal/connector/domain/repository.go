@@ -145,11 +145,19 @@ type SyncResult struct {
 	ListedIDs       []string `json:"listed_ids,omitempty"`
 }
 
-// WebhookResult captures the outcome of processing a webhook event.
+// WebhookResult captures the outcome of processing a webhook event. It
+// never claims work that wasn't done: SyncsQueued counts the incremental
+// syncs actually queued for the connections the event mapped to.
 type WebhookResult struct {
 	Acknowledged bool   `json:"acknowledged"`
 	EventType    string `json:"event_type"`
-	ItemsQueued  int    `json:"items_queued"`
+	// Connections is how many of Breno's connections the event belongs to.
+	Connections int `json:"connections"`
+	// SyncsQueued is how many syncs were queued (or coalesced into one
+	// already waiting).
+	SyncsQueued int `json:"syncs_queued"`
+	// Challenge is a provider handshake to echo back (Slack url_verification).
+	Challenge string `json:"-"`
 }
 
 // TestResult represents the outcome of a sandbox connection test.

@@ -3,6 +3,7 @@ package interfaces
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -12,6 +13,7 @@ import (
 
 	"company-brain/api/internal/connector/application"
 	"company-brain/api/internal/connector/domain"
+	"company-brain/api/internal/connector/infrastructure"
 	connOAuth "company-brain/api/internal/connector/oauth"
 	"company-brain/api/internal/connector/webhooks"
 	"company-brain/api/internal/shared/types"
@@ -334,7 +336,14 @@ func (h *ConnectorHandler) TriggerSync(w http.ResponseWriter, r *http.Request) {
 	}
 
 	job, err := h.engine.TriggerSync(r.Context(), orgID, connectorID)
-	if err != nil {
+	switch {
+	case errors.Is(err, infrastructure.ErrConnectionNotFound):
+		writeError(w, http.StatusNotFound, "connector not found")
+		return
+	case errors.Is(err, infrastructure.ErrConnectionUnusable):
+		writeError(w, http.StatusConflict, err.Error())
+		return
+	case err != nil:
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -457,21 +466,25 @@ func (h *ConnectorHandler) HandleWebhook(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	// Slack URL verification challenge (must be answered before processing)
-	if challenge, isChallenge := webhooks.ParseSlackChallenge(rawBody); isChallenge {
-		writeJSON(w, http.StatusOK, map[string]string{"challenge": challenge})
-		return
-	}
-
 	headers := map[string]string{}
 	for k := range r.Header {
 		headers[k] = r.Header.Get(k)
 	}
 
+	// Verified first — Slack signs its url_verification handshake too, so
+	// the challenge is only echoed for a genuine request.
 	result, err := h.webhookCtl.HandleWebhookRequest(r.Context(), providerName, headers, rawBody)
 	if err != nil {
-		h.log.Error("webhook processing failed", "provider", providerName, "error", err)
-		writeError(w, http.StatusBadRequest, err.Error())
+		h.log.Warn("webhook processing failed", "provider", providerName, "error", err)
+		status := http.StatusBadRequest
+		if errors.Is(err, webhooks.ErrWebhookRejected) {
+			status = http.StatusUnauthorized
+		}
+		writeError(w, status, err.Error())
+		return
+	}
+	if result.Challenge != "" {
+		writeJSON(w, http.StatusOK, map[string]string{"challenge": result.Challenge})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "data": result})

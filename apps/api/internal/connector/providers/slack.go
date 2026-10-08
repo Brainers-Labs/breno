@@ -38,6 +38,8 @@ type SlackProvider struct {
 	// caches user id → display name. Both per provider instance (one run).
 	teamURL string
 	users   map[string]string
+	// learnedTeam is the workspace id auth.test reported (webhook routing).
+	learnedTeam string
 }
 
 // NewSlackProvider creates a new Slack connector adapter.
@@ -262,11 +264,12 @@ func (p *SlackProvider) loadTeamURL(ctx context.Context) {
 		return
 	}
 	var res struct {
-		OK  bool   `json:"ok"`
-		URL string `json:"url"`
+		OK     bool   `json:"ok"`
+		URL    string `json:"url"`
+		TeamID string `json:"team_id"`
 	}
 	if err := p.call(ctx, "auth.test", nil, &res); err == nil && res.OK {
-		p.teamURL = res.URL
+		p.teamURL, p.learnedTeam = res.URL, res.TeamID
 	}
 }
 
@@ -337,13 +340,10 @@ func (p *SlackProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheckp
 	return &domain.SyncResult{ObjectType: "documents", NewCheckpoint: cp.CheckpointValue}, nil
 }
 
-func (p *SlackProvider) HandleWebhook(ctx context.Context, event *domain.WebhookEvent) (*domain.WebhookResult, error) {
-	return &domain.WebhookResult{
-		Acknowledged: true,
-		EventType:    "message",
-		ItemsQueued:  1,
-	}, nil
-}
+// Slack Events API deliveries are verified (v0 signing secret), mapped to
+// their connection by team id and turned into an incremental sync by the
+// webhook controller (connector/webhooks); the provider itself does nothing
+// per event, so it keeps baseProvider's HandleWebhook.
 
 // ─── Actions extension (Phase 6) ────────────────────────────────────────────
 
@@ -441,9 +441,37 @@ func (p *SlackProvider) call(ctx context.Context, method string, body io.Reader,
 		return err
 	}
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("slack API %d: %.200s", resp.StatusCode, string(raw))
+		return domain.NewHTTPError("slack "+strings.SplitN(method, "?", 2)[0], resp, raw)
+	}
+	var env struct {
+		OK    *bool  `json:"ok"`
+		Error string `json:"error"`
+	}
+	if json.Unmarshal(raw, &env) == nil && env.OK != nil && !*env.OK && slackAuthErrors[env.Error] {
+		// The token was revoked or the app uninstalled: no retry helps.
+		return fmt.Errorf("slack %s: %s: %w", strings.SplitN(method, "?", 2)[0], env.Error, domain.ErrAuthRevoked)
 	}
 	return json.Unmarshal(raw, out)
+}
+
+// slackAuthErrors are Slack API errors meaning the grant is gone.
+var slackAuthErrors = map[string]bool{
+	"invalid_auth": true, "not_authed": true, "token_revoked": true, "token_expired": true,
+	"account_inactive": true, "app_uninstalled": true,
+}
+
+// WebhookProvider / WebhookRouteKeys route Slack Events API deliveries to
+// this connection by the workspace (team) id learned from auth.test.
+func (p *SlackProvider) WebhookProvider() string { return "slack" }
+
+func (p *SlackProvider) WebhookRouteKeys() []string {
+	keys := []string{}
+	for _, t := range []string{p.learnedTeam, p.teamID} {
+		if t != "" {
+			keys = append(keys, "team:"+t)
+		}
+	}
+	return keys
 }
 
 // parseSlackTS converts a Slack "1234567890.123456" ts into time.Time.

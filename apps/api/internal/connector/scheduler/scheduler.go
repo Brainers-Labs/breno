@@ -5,8 +5,8 @@ import (
 	"log/slog"
 	"time"
 
-	"company-brain/api/internal/cluster"
 	"company-brain/api/internal/connector/domain"
+	"company-brain/api/internal/observability/metrics"
 )
 
 // DueConnector is a connector whose sync policy says it should sync now.
@@ -14,53 +14,87 @@ type DueConnector struct {
 	ID, OrgID string
 }
 
-// DueLister finds connectors due for a scheduled sync: enabled, with a
-// polling policy, no sync in progress, and no sync started within the
-// policy's interval. The database is the schedule, so every replica sees
-// the same one and a restart loses nothing.
-type DueLister interface {
-	DueForSync(ctx context.Context, now time.Time) ([]DueConnector, error)
+// Queue is the durable sync queue as the scheduler drives it
+// (infrastructure.PGQueue).
+type Queue interface {
+	// EnqueueDue enqueues due connections (idempotent, safe on every
+	// replica at once) and returns how many it enqueued.
+	EnqueueDue(ctx context.Context, now time.Time, limit int) (int, error)
+	// Reap re-queues (or fails) running jobs whose lease lapsed.
+	Reap(ctx context.Context, limit int) (int, error)
+	// Depth counts due, deferred and running jobs.
+	Depth(ctx context.Context) (due, deferred, running int, err error)
+	// Sweep deletes old sync logs and finished jobs.
+	Sweep(ctx context.Context, logAge, jobAge time.Duration) (logs, jobs int64, err error)
 }
 
-// Trigger starts a sync (the sync engine).
-type Trigger interface {
-	TriggerSync(ctx context.Context, orgID, connectorID string) (*domain.SyncJob, error)
+// Config tunes the scheduler.
+type Config struct {
+	// Every is the tick interval (default 15s).
+	Every time.Duration
+	// BatchLimit caps connections enqueued per tick (default 500).
+	BatchLimit int
+	// LogRetention / JobRetention: sync logs and finished jobs older than
+	// this are deleted (defaults 30 and 90 days; 0 keeps them).
+	LogRetention, JobRetention time.Duration
+	// SweepEvery is how often retention runs (default 1h).
+	SweepEvery time.Duration
 }
 
-// Scheduler fires scheduled connector syncs. It ticks every minute on the
-// replica holding the connector-scheduler lock.
+func (c Config) withDefaults() Config {
+	if c.Every <= 0 {
+		c.Every = 15 * time.Second
+	}
+	if c.BatchLimit <= 0 {
+		c.BatchLimit = 500
+	}
+	if c.SweepEvery <= 0 {
+		c.SweepEvery = time.Hour
+	}
+	return c
+}
+
+// Scheduler keeps the sync queue moving. Every tick, on every replica (no
+// leader needed — the database serializes and dedupes), it enqueues the
+// connections that are due, re-queues jobs whose worker died (lapsed
+// leases), and reports the queue depth; hourly it applies log/job retention.
+// The workers (application.WorkerPool) run what it enqueues.
 type Scheduler struct {
-	engine Trigger
-	due    DueLister
-	log    *slog.Logger
-	quit   chan struct{}
-	leader *cluster.Leader
-	every  time.Duration
+	queue     Queue
+	cfg       Config
+	log       *slog.Logger
+	quit      chan struct{}
+	wake      func()
+	lastSweep time.Time
 }
 
 // NewScheduler creates the connector sync scheduler.
-func NewScheduler(engine Trigger, due DueLister, log *slog.Logger) *Scheduler {
-	return &Scheduler{engine: engine, due: due, log: log, quit: make(chan struct{}), every: time.Minute}
+func NewScheduler(queue Queue, cfg Config, log *slog.Logger) *Scheduler {
+	return &Scheduler{queue: queue, cfg: cfg.withDefaults(), log: log, quit: make(chan struct{})}
 }
 
-// SetLeader enables cross-replica coordination so only the leader replica
-// fires connector syncs (H2.6). Unset = single-replica, always runs.
-func (s *Scheduler) SetLeader(l *cluster.Leader) { s.leader = l }
+// OnEnqueued is called after a tick enqueued work (wakes the local workers).
+func (s *Scheduler) OnEnqueued(fn func()) { s.wake = fn }
 
 // Start runs the scheduler loop in the background.
 func (s *Scheduler) Start(ctx context.Context) {
 	go s.loop(ctx)
-	s.log.Info("connector scheduler started")
+	s.log.Info("connector scheduler started", "every", s.cfg.Every)
 }
 
 // Stop signals the scheduler loop to terminate.
 func (s *Scheduler) Stop() {
-	close(s.quit)
+	select {
+	case <-s.quit:
+	default:
+		close(s.quit)
+	}
 }
 
 func (s *Scheduler) loop(ctx context.Context) {
-	ticker := time.NewTicker(s.every)
+	ticker := time.NewTicker(s.cfg.Every)
 	defer ticker.Stop()
+	s.Tick(ctx, time.Now())
 	for {
 		select {
 		case <-s.quit:
@@ -69,33 +103,43 @@ func (s *Scheduler) loop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case now := <-ticker.C:
-			if s.leader != nil {
-				s.leader.DoIfLeader(ctx, cluster.KeyConnectorSched, func() { s.Dispatch(ctx, now) })
-			} else {
-				s.Dispatch(ctx, now)
-			}
+			s.Tick(ctx, now)
 		}
 	}
 }
 
-// Dispatch starts a sync for every connector that is due. Each sync runs
-// asynchronously in the engine; the sync job it records is what makes the
-// connector not due again until its interval has passed.
-func (s *Scheduler) Dispatch(ctx context.Context, now time.Time) int {
-	due, err := s.due.DueForSync(ctx, now)
+// Tick runs one scheduler pass and returns how many jobs it enqueued.
+func (s *Scheduler) Tick(ctx context.Context, now time.Time) int {
+	if n, err := s.queue.Reap(ctx, 200); err != nil {
+		s.log.Error("scheduler: reaping lapsed sync leases failed", "error", err)
+	} else if n > 0 {
+		metrics.CountSyncLeasesReaped(n)
+		s.log.Warn("scheduler: re-queued sync jobs whose worker stopped", "jobs", n)
+	}
+	enqueued, err := s.queue.EnqueueDue(ctx, now, s.cfg.BatchLimit)
 	if err != nil {
-		s.log.Error("scheduler: list due connectors failed", "error", err)
-		return 0
-	}
-	started := 0
-	for _, c := range due {
-		if _, err := s.engine.TriggerSync(ctx, c.OrgID, c.ID); err != nil {
-			s.log.Error("scheduler: trigger sync failed", "connector_id", c.ID, "error", err)
-			continue
+		s.log.Error("scheduler: enqueue due connections failed", "error", err)
+	} else if enqueued > 0 {
+		metrics.CountSyncEnqueued(string(domain.TriggerSchedule), enqueued)
+		if s.wake != nil {
+			s.wake()
 		}
-		started++
 	}
-	return started
+	if due, deferred, running, err := s.queue.Depth(ctx); err == nil {
+		metrics.SetSyncQueueDepth("due", due)
+		metrics.SetSyncQueueDepth("deferred", deferred)
+		metrics.SetSyncQueueDepth("running", running)
+	}
+	if (s.cfg.LogRetention > 0 || s.cfg.JobRetention > 0) && now.Sub(s.lastSweep) >= s.cfg.SweepEvery {
+		s.lastSweep = now
+		logs, jobs, err := s.queue.Sweep(ctx, s.cfg.LogRetention, s.cfg.JobRetention)
+		if err != nil {
+			s.log.Warn("scheduler: sync retention sweep failed", "error", err)
+		} else if logs+jobs > 0 {
+			s.log.Info("scheduler: sync retention sweep", "logs_deleted", logs, "jobs_deleted", jobs)
+		}
+	}
+	return enqueued
 }
 
 // PolicyInterval converts a SyncPolicy to a polling interval (0 = not

@@ -120,4 +120,16 @@ func TestRepositoryReconnectKeepsRowAndActivity_PG(t *testing.T) {
 	if _, err := svc.Activity(ctx, Actor{OrgID: uuid.New()}, id); err != ErrNotFound {
 		t.Fatalf("cross-workspace activity err = %v", err)
 	}
+
+	// The periodic reconcile doesn't reset a failing (or healthy) connection
+	// to Connected — its sync backoff keys off that state.
+	if _, err := pool.Exec(ctx, `UPDATE connectors SET state = 'Error' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Upsert(ctx, org, "slack", "slack", "Slack", "conn-1", nil); err != nil {
+		t.Fatal(err)
+	}
+	if rows, _ = repo.List(ctx, org); rows[0].State != "Error" {
+		t.Fatalf("reconcile clobbered the sync state: %s", rows[0].State)
+	}
 }

@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -164,10 +165,11 @@ type jiraIssue struct {
 // overlap — harmless since ingestion upserts by ExternalID.
 func (p *JiraProvider) SyncIssues(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
 	jql := "order by updated asc"
-	if cp.CheckpointValue != "" {
+	cur := parsePaged(cp.CheckpointValue)
+	if cur.Since != "" {
 		// JQL dates are "yyyy/MM/dd HH:mm" (minute granularity); the
 		// checkpoint is RFC3339.
-		since := cp.CheckpointValue
+		since := cur.Since
 		if t, err := time.Parse(time.RFC3339, since); err == nil {
 			since = t.UTC().Format("2006/01/02 15:04")
 		}
@@ -178,13 +180,18 @@ func (p *JiraProvider) SyncIssues(ctx context.Context, cp *domain.SyncCheckpoint
 		jql = prefix + jql
 	}
 
-	const pageSize = 100
+	const (
+		pageSize = 100
+		maxPages = 20 // per batch (2,000 issues); more batches while HasMore
+	)
 	var issues []*domain.CanonicalIssue
-	startAt := 0
-	newest := cp.CheckpointValue
+	startAt, _ := strconv.Atoi(cur.Page) // resume where a previous batch left off
+	newest := cur.newestOf()
 	site := p.browseBase(ctx)
+	next := ""
 
-	for {
+	for page := 0; page < maxPages; page++ {
+		next = ""
 		q := url.Values{
 			"jql":        {jql},
 			"startAt":    {fmt.Sprintf("%d", startAt)},
@@ -233,19 +240,25 @@ func (p *JiraProvider) SyncIssues(ctx context.Context, cp *domain.SyncCheckpoint
 		if len(result.Issues) < pageSize || startAt >= result.Total {
 			break
 		}
+		next = strconv.Itoa(startAt)
 	}
+	checkpoint, hasMore := cur.next(next, newest)
 
 	res := &domain.SyncResult{
 		ObjectType:    "issues",
 		Issues:        issues,
-		NewCheckpoint: newest,
+		NewCheckpoint: checkpoint,
+		HasMore:       hasMore,
 		ItemsTotal:    len(issues),
 	}
 	// Resolved/closed is not deleted. Jira reports no deletions to a JQL
 	// poll, so a complete listing of every issue key in scope lets the
-	// knowledge layer trash deleted (or moved-away) issues.
-	if ids, complete, err := p.listIssueKeys(ctx); err == nil && complete {
-		res.ListingComplete, res.ListedIDs = true, ids
+	// knowledge layer trash deleted (or moved-away) issues — once, on the
+	// batch that finishes the listing.
+	if !hasMore {
+		if ids, complete, err := p.listIssueKeys(ctx); err == nil && complete {
+			res.ListingComplete, res.ListedIDs = true, ids
+		}
 	}
 	return res, nil
 }
@@ -376,11 +389,8 @@ func (p *JiraProvider) get(ctx context.Context, path string, out interface{}) er
 	if err != nil {
 		return err
 	}
-	if resp.StatusCode == http.StatusTooManyRequests {
-		return fmt.Errorf("jira: rate limited (retry-after %s)", resp.Header.Get("Retry-After"))
-	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return fmt.Errorf("jira: %s returned %d: %.200s", path, resp.StatusCode, string(body))
+		return domain.NewHTTPError("jira "+path, resp, body)
 	}
 	return json.Unmarshal(body, out)
 }

@@ -3,6 +3,7 @@ package scheduler
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"testing"
 	"time"
@@ -31,33 +32,50 @@ func TestPolicyInterval(t *testing.T) {
 	}
 }
 
-type fakeDue struct {
-	due []DueConnector
-	err error
+type fakeQueue struct {
+	enqueue, reaped int
+	enqueueErr      error
+	sweeps          int
+	logAge, jobAge  time.Duration
 }
 
-func (f fakeDue) DueForSync(context.Context, time.Time) ([]DueConnector, error) { return f.due, f.err }
-
-type fakeEngine struct{ started []string }
-
-func (f *fakeEngine) TriggerSync(_ context.Context, org, id string) (*domain.SyncJob, error) {
-	if id == "broken" {
-		return nil, errors.New("provider not registered")
-	}
-	f.started = append(f.started, org+"/"+id)
-	return &domain.SyncJob{ID: "j-" + id}, nil
+func (f *fakeQueue) EnqueueDue(context.Context, time.Time, int) (int, error) {
+	return f.enqueue, f.enqueueErr
+}
+func (f *fakeQueue) Reap(context.Context, int) (int, error)       { return f.reaped, nil }
+func (f *fakeQueue) Depth(context.Context) (int, int, int, error) { return 1, 2, 3, nil }
+func (f *fakeQueue) Sweep(_ context.Context, l, j time.Duration) (int64, int64, error) {
+	f.sweeps++
+	f.logAge, f.jobAge = l, j
+	return 0, 0, nil
 }
 
-func TestDispatchStartsDueConnectors(t *testing.T) {
-	e := &fakeEngine{}
-	s := NewScheduler(e, fakeDue{due: []DueConnector{{"c1", "o1"}, {"broken", "o1"}, {"c2", "o2"}}}, slog.Default())
-	if n := s.Dispatch(context.Background(), time.Now()); n != 2 {
-		t.Fatalf("started %d", n)
+func quiet() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
+
+// A tick reaps, enqueues due work and wakes the local workers only when it
+// enqueued something; retention runs at most once per sweep interval.
+func TestTickEnqueuesReapsAndSweeps(t *testing.T) {
+	q := &fakeQueue{enqueue: 3, reaped: 1}
+	s := NewScheduler(q, Config{LogRetention: 30 * 24 * time.Hour, JobRetention: 90 * 24 * time.Hour}, quiet())
+	woken := 0
+	s.OnEnqueued(func() { woken++ })
+	now := time.Now()
+	if n := s.Tick(context.Background(), now); n != 3 || woken != 1 {
+		t.Fatalf("enqueued %d woken %d", n, woken)
 	}
-	if len(e.started) != 2 || e.started[0] != "o1/c1" || e.started[1] != "o2/c2" {
-		t.Fatalf("started %v (one failure must not stop the others)", e.started)
+	s.Tick(context.Background(), now.Add(time.Minute))
+	if q.sweeps != 1 || q.logAge != 30*24*time.Hour || q.jobAge != 90*24*time.Hour {
+		t.Fatalf("sweeps %d (%v, %v)", q.sweeps, q.logAge, q.jobAge)
 	}
-	if n := NewScheduler(e, fakeDue{err: errors.New("db down")}, slog.Default()).Dispatch(context.Background(), time.Now()); n != 0 {
-		t.Fatal("a listing failure starts nothing")
+	s.Tick(context.Background(), now.Add(61*time.Minute))
+	if q.sweeps != 2 {
+		t.Fatalf("hourly sweep: %d", q.sweeps)
+	}
+
+	q2 := &fakeQueue{enqueueErr: errors.New("db down")}
+	s2 := NewScheduler(q2, Config{}, quiet())
+	s2.OnEnqueued(func() { t.Fatal("nothing enqueued: no wake") })
+	if n := s2.Tick(context.Background(), now); n != 0 || q2.sweeps != 0 {
+		t.Fatalf("a failing enqueue enqueues nothing (%d); no retention configured, no sweep (%d)", n, q2.sweeps)
 	}
 }

@@ -440,11 +440,8 @@ func (p *DropboxProvider) rpc(ctx context.Context, endpoint string, body interfa
 	if err != nil {
 		return err
 	}
-	if resp.StatusCode == http.StatusTooManyRequests {
-		return fmt.Errorf("dropbox: rate limited (retry-after %s)", resp.Header.Get("Retry-After"))
-	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return fmt.Errorf("dropbox: %s returned %d: %.200s", endpoint, resp.StatusCode, string(respBody))
+		return domain.NewHTTPError("dropbox "+endpoint, resp, respBody)
 	}
 	return json.Unmarshal(respBody, out)
 }
@@ -475,7 +472,7 @@ func (p *DropboxProvider) download(ctx context.Context, path string) ([]byte, er
 		return nil, err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return nil, fmt.Errorf("dropbox: download %s returned %d: %.200s", path, resp.StatusCode, string(body))
+		return nil, domain.NewHTTPError("dropbox download "+path, resp, body)
 	}
 	return body, nil
 }

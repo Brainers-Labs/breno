@@ -256,6 +256,10 @@ func (s *AIPipelineService) keepLease(ctx context.Context, cancel context.Cancel
 func (s *AIPipelineService) execute(ctx context.Context, job *entities.ProcessingJob, start time.Time) (string, error) {
 	doc, err := s.docRepo.GetByID(ctx, job.DocID)
 	if err != nil {
+		// Trashed or purged before it was processed: retrying can't help.
+		if errors.Is(err, appErrors.ErrNotFound) {
+			return "", Permanent(errors.New("the item was deleted before it could be processed"))
+		}
 		return "", fmt.Errorf("load document: %w", err)
 	}
 

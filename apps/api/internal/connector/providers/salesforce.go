@@ -275,7 +275,7 @@ func (p *SalesforceProvider) query(ctx context.Context, soql string, out interfa
 		return domain.ErrCredentialExpired
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return fmt.Errorf("salesforce: query returned %d: %.300s", resp.StatusCode, string(body))
+		return domain.NewHTTPError("salesforce query", resp, body)
 	}
 	return json.Unmarshal(body, out)
 }

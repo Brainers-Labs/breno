@@ -137,9 +137,9 @@ func (p *GmailProvider) getJSON(ctx context.Context, u string, out any) error {
 	case resp.StatusCode == http.StatusUnauthorized:
 		return fmt.Errorf("gmail: %w", domain.ErrCredentialExpired)
 	case resp.StatusCode == http.StatusForbidden:
-		return fmt.Errorf("gmail: access denied — the connection needs the gmail.readonly scope (403)")
+		return fmt.Errorf("gmail: access denied — the connection needs the gmail.readonly scope (403): %w", domain.ErrPermanentFailure)
 	case resp.StatusCode < 200 || resp.StatusCode > 299:
-		return fmt.Errorf("gmail: %d %s", resp.StatusCode, strings.TrimSpace(string(body[:min(len(body), 200)])))
+		return fmt.Errorf("gmail: %w", domain.NewHTTPError("API", resp, body))
 	}
 	return json.Unmarshal(body, out)
 }

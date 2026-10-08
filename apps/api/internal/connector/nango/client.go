@@ -13,6 +13,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -270,20 +271,46 @@ func (c Connection) WorkspaceID() string {
 	return ""
 }
 
-// ListConnections lists the connections made for a workspace.
+// connectionsPageSize is how many connections ListConnections asks Nango
+// for per page.
+const connectionsPageSize = 100
+
+// maxConnectionPages bounds ListConnections (100,000 connections).
+const maxConnectionPages = 1000
+
+// ListConnections lists the connections made for a workspace, page by page
+// (limit/page). A server that ignores paging (returns the same connections
+// again) or returns a short page ends the listing.
 func (c *Client) ListConnections(ctx context.Context, workspaceID string) ([]Connection, error) {
-	var out struct {
-		Connections []Connection `json:"connections"`
-	}
-	q := url.Values{"endUserOrganizationId": {workspaceID}}
-	if err := c.call(ctx, http.MethodGet, "/connections", q, nil, &out); err != nil {
-		return nil, err
-	}
-	// Defense in depth: never trust a filter we didn't verify.
-	kept := out.Connections[:0]
-	for _, conn := range out.Connections {
-		if conn.WorkspaceID() == workspaceID {
-			kept = append(kept, conn)
+	var kept []Connection
+	seen := map[string]bool{}
+	for page := 0; page < maxConnectionPages; page++ {
+		var out struct {
+			Connections []Connection `json:"connections"`
+		}
+		q := url.Values{
+			"endUserOrganizationId": {workspaceID},
+			"limit":                 {strconv.Itoa(connectionsPageSize)},
+			"page":                  {strconv.Itoa(page)},
+		}
+		if err := c.call(ctx, http.MethodGet, "/connections", q, nil, &out); err != nil {
+			return nil, err
+		}
+		fresh := 0
+		for _, conn := range out.Connections {
+			key := conn.ProviderConfigKey + "/" + conn.ID
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			fresh++
+			// Defense in depth: never trust a filter we didn't verify.
+			if conn.WorkspaceID() == workspaceID {
+				kept = append(kept, conn)
+			}
+		}
+		if len(out.Connections) < connectionsPageSize || fresh == 0 {
+			break
 		}
 	}
 	return kept, nil

@@ -93,6 +93,7 @@ type syncFixture struct {
 	owner  uuid.UUID
 	src    *fakeSource
 	repo   *connInfra.PostgresConnectorRepository
+	queue  *connInfra.PGQueue
 	engine *connApp.SyncEngine
 	store  *provenance.Store
 	ingest *services.DocumentIngestionService
@@ -122,6 +123,8 @@ func seedSourceSync(t *testing.T) *syncFixture {
 	reg := connApp.NewConnectorRegistry()
 	reg.RegisterFactory(func() connDomain.ConnectorProvider { return f.src })
 	f.engine = connApp.NewSyncEngine(reg, f.repo, connApp.NewEventBus(), log)
+	f.queue = connInfra.NewPGQueue(pool, connInfra.QueueConfig{})
+	f.engine.SetQueue(f.queue)
 	f.ingest = newIngestionForTest(t, pool)
 	sink := services.NewConnectorContentSink(f.ingest)
 	f.store = provenance.NewStore(f.client)
@@ -150,7 +153,7 @@ func (f *syncFixture) sync(t *testing.T, connID string) *connDomain.SyncJob {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return waitForJob(t, f.repo, job.ID)
+	return drainJob(t, f.queue, f.engine, job.ID)
 }
 
 type syncedDoc struct {
@@ -256,8 +259,8 @@ func TestSourceSync_ProvenanceUpdatesAndDeletes(t *testing.T) {
 	f.src.listing = "partial"
 	f.sync(t, conn)
 	f.src.listing = "fail"
-	if j := f.sync(t, conn); j.ItemsFailed == 0 {
-		t.Fatalf("the failing run should report a failure: %+v", j)
+	if j := f.sync(t, conn); j.State != connDomain.SyncJobFailed || j.ErrorsByKind["documents"] == "" || j.Attempts != 1 {
+		t.Fatalf("the failing run should report a failure (once: permanent errors aren't retried): %+v", j)
 	}
 	if n := f.count(t, `SELECT count(*) FROM documents WHERE org_id = $1 AND deleted_at IS NULL`, f.org); n != 3 {
 		t.Fatalf("partial/failed listings trashed items: %d live", n)

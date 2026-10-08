@@ -554,9 +554,9 @@ paths:
     post:
       tags: [integrations]
       parameters: [{ $ref: "#/components/parameters/PathId" }]
-      summary: Start a sync of one connection now (owners and admins)
+      summary: "Queue a sync of one connection now (owners and admins). Syncs run on the durable sync queue: the response is the queued job (state Queued) — the connection's already-waiting job when there is one, pulled forward unless it is waiting out a provider's Retry-After or a retry backoff. Follow it in /activity."
       responses:
-        "202": { description: The sync job }
+        "202": { description: "The queued sync job {id, state, trigger, attempts, next_attempt_at, …}" }
         "400": { description: "The app can't sync yet" }
         "502": { description: "The sync didn't start (the reason is in the message)" }
   /integrations/connections/{id}/reconnect:
@@ -573,9 +573,9 @@ paths:
     get:
       tags: [integrations]
       parameters: [{ $ref: "#/components/parameters/PathId" }]
-      summary: "A connection's sync activity: current state, the last 20 sync jobs (state, items_processed, items_failed, retry_count, error, started_at, finished_at), the last 100 log lines and health. A job with failed parts reports Completed with items_failed > 0."
+      summary: "A connection's sync activity: current state, the last 20 sync jobs, the last 100 log lines and health. Job state is Queued, Running, Completed, PartiallyFailed (some object kinds or items failed — errors_by_kind names them), Failed or Cancelled (merged into another run). trigger is schedule, manual or webhook; attempts counts tries of the current batch; batches counts backfill batches; next_attempt_at is when a queued job runs (debounce, backoff or the provider's Retry-After); kinds is per-object-kind progress {done, items, failed, batches, error, error_class: transient | rate_limited | permanent | auth}."
       responses:
-        "200": { description: "{state, jobs, logs: [{job_id, level, message, created_at}], health: {last_success_sync, last_failed_sync, average_duration_ms}}" }
+        "200": { description: "{state, jobs: [{id, state, trigger, items_processed, items_failed, retry_count, attempts, batches, error, started_at, finished_at, created_at, next_attempt_at, kinds, errors_by_kind}], logs: [{job_id, level, message, created_at}], health: {last_success_sync, last_failed_sync, average_duration_ms}}" }
         "404": { description: Not found }
   /integrations/mcp:
     get:
@@ -1836,10 +1836,30 @@ paths:
     get:
       tags: [connectors]
       parameters: [{ $ref: "#/components/parameters/PathId" }]
-      summary: "A native connector's last 20 sync jobs, newest first, with error_message on failed runs"
+      summary: "A native connector's last 20 sync jobs, newest first. state is Queued, Running, Completed, PartiallyFailed (some object kinds or items failed; errors_by_kind and error_message say which), Failed or Cancelled. kinds is per-object-kind progress {done, items, failed, batches, error, error_class: transient | rate_limited | permanent | auth}."
       responses:
-        "200": { description: "{success, data: [{id, state, items_processed, items_failed, retry_count, error_message, started_at, finished_at, created_at}]}" }
+        "200": { description: "{success, data: [{id, connector_id, org_id, state, provider, trigger, items_processed, items_failed, api_calls_count, retry_count, attempts, max_attempts, batches, error_message, next_attempt_at, started_at, finished_at, created_at, kinds, errors_by_kind}]}" }
         "404": { description: Not found }
+  /connectors/{id}/sync:
+    post:
+      tags: [connectors]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Queue a sync of a native connector now (managers). Returns the queued job — the connector's already-waiting job when there is one (one queued job per connection). Workers on every API replica run it; a large source continues in batches until drained."
+      responses:
+        "202": { description: "{success, data: the queued sync job}" }
+        "404": { description: Not found }
+        "409": { description: "The connection is disconnected or disabled" }
+  /webhooks/{provider}:
+    post:
+      tags: [connectors]
+      security: []
+      parameters:
+        - { name: provider, in: path, required: true, schema: { type: string } }
+      summary: "Provider webhooks (unauthenticated, signature-verified). slack: Events API, verified with the v0 signing secret (SLACK_SIGNING_SECRET) and a 5-minute timestamp window; url_verification is echoed only when signed. github: verified with X-Hub-Signature-256 (GITHUB_WEBHOOK_SECRET); push/issues/pull_request/… events. A verified event is mapped to its connections (Slack team id, GitHub repository or installation) and queues a debounced incremental sync of each; redeliveries are ignored. Other providers: generic X-Signature HMAC."
+      responses:
+        "200": { description: "{success, data: {acknowledged, event_type, connections, syncs_queued}} — syncs_queued counts syncs actually queued (0 for an unmapped or duplicate event); or {challenge} for Slack url_verification" }
+        "400": { description: "Malformed payload" }
+        "401": { description: "Signature missing, invalid or stale" }
   /connectors/{id}/logs:
     get:
       tags: [connectors]

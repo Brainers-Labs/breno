@@ -105,6 +105,8 @@ func TestNangoConnectionSyncsThroughProxy(t *testing.T) {
 	sink := &capturedSink{}
 	engine.SetContentSink(sink)
 	engine.SetProxyBinder(integrations.NewSyncBinder(intRepo, nangoClient))
+	queue := connInfra.NewPGQueue(pool, connInfra.QueueConfig{})
+	engine.SetQueue(queue)
 	svc.SetSyncTrigger(engine)
 
 	admin := integrations.Actor{OrgID: org, UserID: uuid.New(), Role: "admin"}
@@ -117,7 +119,7 @@ func TestNangoConnectionSyncsThroughProxy(t *testing.T) {
 	}
 
 	// Due by policy (no sync yet).
-	due, err := repo.DueForSync(ctx, time.Now())
+	due, err := queue.DueForSync(ctx, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +131,7 @@ func TestNangoConnectionSyncsThroughProxy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	final := waitForJob(t, repo, job.ID)
+	final := drainJob(t, queue, engine, job.ID)
 	if final.State != connDomain.SyncJobCompleted || final.ItemsProcessed < 2 {
 		t.Fatalf("job %+v", final)
 	}
@@ -154,11 +156,11 @@ func TestNangoConnectionSyncsThroughProxy(t *testing.T) {
 	}
 
 	// Just synced: not due again within the hour.
-	due, _ = repo.DueForSync(ctx, time.Now())
+	due, _ = queue.DueForSync(ctx, time.Now())
 	if containsConnector(due, conn.ID.String()) {
 		t.Fatal("a connection synced just now must not be due")
 	}
-	if due, _ = repo.DueForSync(ctx, time.Now().Add(61*time.Minute)); !containsConnector(due, conn.ID.String()) {
+	if due, _ = queue.DueForSync(ctx, time.Now().Add(61*time.Minute)); !containsConnector(due, conn.ID.String()) {
 		t.Fatal("due again after its interval")
 	}
 
@@ -189,15 +191,28 @@ func containsConnector(due interface{}, id string) bool {
 	return strings.Contains(string(b), id)
 }
 
-func waitForJob(t *testing.T, repo *connInfra.PostgresConnectorRepository, id string) *connDomain.SyncJob {
+// drainJob runs a queued job to a final state the way the worker pool
+// does — claim it, run a batch, and again while it is re-queued to run now
+// (backfill continuation) — and returns it.
+func drainJob(t *testing.T, queue *connInfra.PGQueue, engine *connApp.SyncEngine, id string) *connDomain.SyncJob {
 	t.Helper()
-	deadline := time.Now().Add(20 * time.Second)
-	for time.Now().Before(deadline) {
-		j, err := repo.GetSyncJob(context.Background(), id)
-		if err == nil && (j.State == connDomain.SyncJobCompleted || j.State == connDomain.SyncJobFailed) {
+	ctx := context.Background()
+	for i := 0; i < 200; i++ {
+		j, err := queue.GetJob(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if j.State.Terminal() {
 			return j
 		}
-		time.Sleep(100 * time.Millisecond)
+		claimed, err := queue.ClaimByID(ctx, id, "test-worker")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if claimed == nil {
+			t.Fatalf("job %s not claimable: %+v", id, j)
+		}
+		engine.Execute(ctx, claimed)
 	}
 	t.Fatal("sync job didn't finish")
 	return nil

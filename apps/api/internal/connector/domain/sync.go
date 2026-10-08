@@ -11,10 +11,47 @@ const (
 	SyncJobRunning   SyncJobState = "Running"
 	SyncJobRetrying  SyncJobState = "Retrying"
 	SyncJobCompleted SyncJobState = "Completed"
-	SyncJobCancelled SyncJobState = "Cancelled"
-	SyncJobFailed    SyncJobState = "Failed"
-	SyncJobTimedOut  SyncJobState = "TimedOut"
+	// SyncJobPartiallyFailed: the run finished, but some object kinds or
+	// items failed (see SyncJob.Kinds / ErrorsByKind).
+	SyncJobPartiallyFailed SyncJobState = "PartiallyFailed"
+	SyncJobCancelled       SyncJobState = "Cancelled"
+	SyncJobFailed          SyncJobState = "Failed"
+	SyncJobTimedOut        SyncJobState = "TimedOut"
 )
+
+// Terminal reports whether a job in this state will never run again.
+func (s SyncJobState) Terminal() bool {
+	switch s {
+	case SyncJobCompleted, SyncJobPartiallyFailed, SyncJobCancelled, SyncJobFailed, SyncJobTimedOut:
+		return true
+	}
+	return false
+}
+
+// SyncTrigger is what put a sync job in the queue.
+type SyncTrigger string
+
+const (
+	TriggerSchedule SyncTrigger = "schedule"
+	TriggerManual   SyncTrigger = "manual"
+	TriggerWebhook  SyncTrigger = "webhook"
+)
+
+// KindProgress is one object kind's progress within a sync job — persisted
+// after every batch, so a job resumed after a crash skips the kinds that are
+// done and continues the others from their saved cursors.
+type KindProgress struct {
+	// Done: nothing more to fetch for this kind in this job (or it failed
+	// for good — Error says why).
+	Done    bool `json:"done"`
+	Items   int  `json:"items"`
+	Failed  int  `json:"failed"`
+	Batches int  `json:"batches"`
+	// Error is the kind's last failure; ErrorClass is permanent, auth,
+	// rate_limited or transient.
+	Error      string `json:"error,omitempty"`
+	ErrorClass string `json:"error_class,omitempty"`
+}
 
 // SyncJob represents a single synchronization execution run for a connector.
 type SyncJob struct {
@@ -31,6 +68,47 @@ type SyncJob struct {
 	StartedAt       *time.Time   `json:"started_at,omitempty"`
 	FinishedAt      *time.Time   `json:"finished_at,omitempty"`
 	CreatedAt       time.Time    `json:"created_at"`
+
+	// Queue fields (migration 092).
+	Provider      string      `json:"provider,omitempty"`
+	Trigger       SyncTrigger `json:"trigger,omitempty"`
+	Attempts      int         `json:"attempts"`
+	MaxAttempts   int         `json:"max_attempts,omitempty"`
+	Batches       int         `json:"batches"`
+	NextAttemptAt *time.Time  `json:"next_attempt_at,omitempty"`
+	// Kinds is the per-object-kind progress and error summary.
+	Kinds map[string]*KindProgress `json:"kinds,omitempty"`
+	// ErrorsByKind is the failed kinds' last errors (derived from Kinds).
+	ErrorsByKind map[string]string `json:"errors_by_kind,omitempty"`
+
+	WorkerID       string     `json:"-"`
+	LeaseExpiresAt *time.Time `json:"-"`
+}
+
+// Kind returns (creating) the progress record of an object kind.
+func (j *SyncJob) Kind(kind string) *KindProgress {
+	if j.Kinds == nil {
+		j.Kinds = map[string]*KindProgress{}
+	}
+	k := j.Kinds[kind]
+	if k == nil {
+		k = &KindProgress{}
+		j.Kinds[kind] = k
+	}
+	return k
+}
+
+// FillErrorsByKind derives ErrorsByKind from Kinds.
+func (j *SyncJob) FillErrorsByKind() {
+	j.ErrorsByKind = nil
+	for kind, p := range j.Kinds {
+		if p != nil && p.Error != "" {
+			if j.ErrorsByKind == nil {
+				j.ErrorsByKind = map[string]string{}
+			}
+			j.ErrorsByKind[kind] = p.Error
+		}
+	}
 }
 
 // SyncLog records a timestamped message emitted during a sync job execution.

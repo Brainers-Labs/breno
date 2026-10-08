@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"company-brain/api/internal/connector/domain"
-	"company-brain/api/internal/connector/scheduler"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -207,43 +206,42 @@ func (r *PostgresConnectorRepository) SaveCheckpoint(ctx context.Context, cp *do
 // ─── Sync Jobs ────────────────────────────────────────────────────────────────
 
 func (r *PostgresConnectorRepository) CreateSyncJob(ctx context.Context, job *domain.SyncJob) error {
+	trigger := job.Trigger
+	if trigger == "" {
+		trigger = domain.TriggerManual
+	}
 	_, err := r.db.Exec(ctx, `
 		INSERT INTO sync_jobs (id, connector_id, org_id, state, items_processed, items_failed,
-		bytes_downloaded, api_calls_count, retry_count, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+		bytes_downloaded, api_calls_count, retry_count, created_at, provider, triggered_by, progress)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
 		job.ID, job.ConnectorID, job.OrgID, string(job.State),
 		job.ItemsProcessed, job.ItemsFailed, job.BytesDownloaded,
-		job.APICallsCount, job.RetryCount, job.CreatedAt)
+		job.APICallsCount, job.RetryCount, job.CreatedAt, job.Provider, string(trigger), progressJSON(job))
 	return err
 }
 
+// UpdateSyncJob writes a job's state and counters without a lease check —
+// only for jobs outside the queue (the queue's own writes are lease-guarded,
+// see PGQueue).
 func (r *PostgresConnectorRepository) UpdateSyncJob(ctx context.Context, job *domain.SyncJob) error {
 	_, err := r.db.Exec(ctx, `
 		UPDATE sync_jobs SET state=$1, items_processed=$2, items_failed=$3,
 		bytes_downloaded=$4, api_calls_count=$5, error_message=$6, retry_count=$7,
-		started_at=$8, finished_at=$9 WHERE id=$10`,
+		started_at=$8, finished_at=$9, progress=$10, batches=$11, updated_at=now() WHERE id=$12`,
 		string(job.State), job.ItemsProcessed, job.ItemsFailed, job.BytesDownloaded,
 		job.APICallsCount, job.ErrorMessage, job.RetryCount,
-		job.StartedAt, job.FinishedAt, job.ID)
+		job.StartedAt, job.FinishedAt, progressJSON(job), job.Batches, job.ID)
 	return err
 }
 
 func (r *PostgresConnectorRepository) GetSyncJob(ctx context.Context, jobID string) (*domain.SyncJob, error) {
-	row := r.db.QueryRow(ctx, `SELECT id, connector_id, org_id, state, items_processed, items_failed,
-		bytes_downloaded, api_calls_count, error_message, retry_count, started_at, finished_at, created_at
-		FROM sync_jobs WHERE id=$1`, jobID)
-	job := &domain.SyncJob{}
-	var state string
-	err := row.Scan(&job.ID, &job.ConnectorID, &job.OrgID, &state,
-		&job.ItemsProcessed, &job.ItemsFailed, &job.BytesDownloaded, &job.APICallsCount,
-		&job.ErrorMessage, &job.RetryCount, &job.StartedAt, &job.FinishedAt, &job.CreatedAt)
-	job.State = domain.SyncJobState(state)
-	return job, err
+	return scanJob(r.db.QueryRow(ctx, `SELECT `+jobCols+` FROM sync_jobs WHERE id=$1`, jobID))
 }
 
+// ListSyncJobs returns a connection's latest jobs, newest first, with each
+// job's per-kind progress and errors.
 func (r *PostgresConnectorRepository) ListSyncJobs(ctx context.Context, connectorID string, limit int) ([]*domain.SyncJob, error) {
-	rows, err := r.db.Query(ctx, `SELECT id, connector_id, org_id, state, items_processed, items_failed,
-		retry_count, error_message, started_at, finished_at, created_at FROM sync_jobs
+	rows, err := r.db.Query(ctx, `SELECT `+jobCols+` FROM sync_jobs
 		WHERE connector_id=$1 ORDER BY created_at DESC LIMIT $2`, connectorID, limit)
 	if err != nil {
 		return nil, err
@@ -251,17 +249,13 @@ func (r *PostgresConnectorRepository) ListSyncJobs(ctx context.Context, connecto
 	defer rows.Close()
 	var jobs []*domain.SyncJob
 	for rows.Next() {
-		j := &domain.SyncJob{}
-		var state string
-		if err := rows.Scan(&j.ID, &j.ConnectorID, &j.OrgID, &state,
-			&j.ItemsProcessed, &j.ItemsFailed, &j.RetryCount, &j.ErrorMessage,
-			&j.StartedAt, &j.FinishedAt, &j.CreatedAt); err != nil {
+		j, err := scanJob(rows)
+		if err != nil {
 			return nil, err
 		}
-		j.State = domain.SyncJobState(state)
 		jobs = append(jobs, j)
 	}
-	return jobs, nil
+	return jobs, rows.Err()
 }
 
 // ─── Sync Logs ────────────────────────────────────────────────────────────────
@@ -358,35 +352,4 @@ func (r *PostgresConnectorRepository) GetMetrics(ctx context.Context, connectorI
 	m := &domain.ConnectorMetrics{}
 	return m, row.Scan(&m.ConnectorID, &m.TotalObjectsSynced, &m.TotalObjectsFailed,
 		&m.TotalBytesDownloaded, &m.TotalAPICalls, &m.LastSuccessDurationMS, &m.UpdatedAt)
-}
-
-// DueForSync lists connectors (native and Nango-backed) whose polling policy
-// says they should sync now: enabled and usable, no sync in progress, and no
-// sync started within the policy's interval (less a little slack for tick
-// jitter). A stuck job stops blocking after two hours.
-func (r *PostgresConnectorRepository) DueForSync(ctx context.Context, now time.Time) ([]scheduler.DueConnector, error) {
-	rows, err := r.db.Query(ctx, `
-		SELECT c.id::text, c.org_id::text FROM connectors c
-		WHERE c.enabled AND c.deleted_at IS NULL
-		  AND c.sync_policy IN ('Realtime', 'EveryMinute', 'EveryHour', 'EveryDay')
-		  AND c.state NOT IN ('Disconnected', 'Disabled', 'Expired')
-		  AND NOT EXISTS (SELECT 1 FROM sync_jobs j WHERE j.connector_id = c.id
-		        AND j.state IN ('Pending', 'Queued', 'Running', 'Retrying') AND j.created_at > $1::timestamptz - interval '2 hours')
-		  AND NOT EXISTS (SELECT 1 FROM sync_jobs j WHERE j.connector_id = c.id
-		        AND j.created_at > $1::timestamptz - (CASE c.sync_policy WHEN 'EveryHour' THEN interval '1 hour'
-		              WHEN 'EveryDay' THEN interval '1 day' ELSE interval '1 minute' END) + interval '20 seconds')
-		ORDER BY c.updated_at LIMIT 200`, now)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []scheduler.DueConnector
-	for rows.Next() {
-		var d scheduler.DueConnector
-		if err := rows.Scan(&d.ID, &d.OrgID); err != nil {
-			return nil, err
-		}
-		out = append(out, d)
-	}
-	return out, rows.Err()
 }

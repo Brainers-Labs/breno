@@ -20,6 +20,12 @@ export interface ActivityJob {
   started_at?: string;
   finished_at?: string;
   created_at: string;
+  /** schedule | manual | webhook */
+  trigger?: string;
+  /** When a queued job runs (debounce, retry backoff, provider rate limit). */
+  next_attempt_at?: string | null;
+  /** The failed object kinds' errors (PartiallyFailed / Failed runs). */
+  errors_by_kind?: Record<string, string> | null;
 }
 export interface ActivityLog {
   job_id?: string | null;
@@ -54,6 +60,7 @@ const STATUS: Record<string, { icon: React.ElementType; label: string; spin?: bo
   Connected: { icon: CheckCircle2, label: 'Connected' },
   Healthy: { icon: CheckCircle2, label: 'Healthy' },
   Completed: { icon: CheckCircle2, label: 'Completed' },
+  PartiallyFailed: { icon: AlertTriangle, label: 'Partially failed' },
   Syncing: { icon: Loader2, label: 'Syncing', spin: true },
   Running: { icon: Loader2, label: 'Running', spin: true },
   Retrying: { icon: Loader2, label: 'Retrying', spin: true },
@@ -69,12 +76,16 @@ const STATUS: Record<string, { icon: React.ElementType; label: string; spin?: bo
   Cancelled: { icon: PauseCircle, label: 'Cancelled' },
 };
 
-/** A state as icon + label. A completed run with failed items says so. */
+/**
+ * A state as icon + label. A run where some parts failed reads "Partially
+ * failed" — including runs recorded before the PartiallyFailed state existed
+ * (Completed with failed items).
+ */
 export function SyncStatus({ state, failed = 0, className }: { state: string; failed?: number; className?: string }) {
-  const partial = state === 'Completed' && failed > 0;
-  const s = partial ? { icon: AlertTriangle, label: `Completed, ${failed} failed` } : STATUS[state] || { icon: CircleDashed, label: state };
+  const effective = state === 'Completed' && failed > 0 ? 'PartiallyFailed' : state;
+  const s = STATUS[effective] || { icon: CircleDashed, label: state };
   const Icon = s.icon;
-  const spin = !partial && !!STATUS[state]?.spin;
+  const spin = !!STATUS[effective]?.spin;
   return (
     <span className={cn('inline-flex items-center gap-1 text-[11px] font-medium text-primary', className)}>
       <Icon size={12} aria-hidden className={cn('shrink-0', spin && 'animate-spin')} />
@@ -99,6 +110,7 @@ async function loadActivity(src: ActivitySource): Promise<Activity> {
   const [jobs, logs, health] = await Promise.all([get('jobs'), get('logs'), get('health')]);
   if (!jobs.ok) throw new Error(jobs.d?.error?.message || jobs.d?.error || 'Could not load sync activity.');
   type NativeJob = Omit<ActivityJob, 'error'> & { error_message?: string };
+  // Native jobs carry the same queue fields (trigger, next_attempt_at, errors_by_kind).
   type NativeLog = { job_id?: string | null; log_level: string; message: string; created_at: string };
   return {
     jobs: ((jobs.d.data ?? []) as NativeJob[]).map((j) => ({ ...j, error: j.error_message })),
@@ -187,7 +199,21 @@ export function ActivityDrawer({ source, onClose }: { source: ActivitySource | n
                           {j.items_failed > 0 && ` · ${j.items_failed} failed`}
                           {j.retry_count > 0 && ` · ${j.retry_count} retr${j.retry_count === 1 ? 'y' : 'ies'}`}
                         </p>
-                        {j.error && <p className="flex items-start gap-1 text-[11px] text-primary"><AlertCircle size={11} className="mt-0.5 shrink-0" aria-hidden /><span>Reason: {j.error}</span></p>}
+                        {j.state === 'Queued' && j.next_attempt_at && new Date(j.next_attempt_at).getTime() > Date.now() + 5000 && (
+                          <p className="flex items-center gap-1 text-[11px] text-secondary"><Clock size={11} className="shrink-0" aria-hidden />Next try {when(j.next_attempt_at)}</p>
+                        )}
+                        {j.errors_by_kind && Object.keys(j.errors_by_kind).length > 0 ? (
+                          <ul className="space-y-0.5">
+                            {Object.entries(j.errors_by_kind).map(([kind, reason]) => (
+                              <li key={kind} className="flex items-start gap-1 text-[11px] text-primary">
+                                <AlertCircle size={11} className="mt-0.5 shrink-0" aria-hidden />
+                                <span><span className="font-semibold capitalize">{kind}:</span> {reason}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          j.error && <p className="flex items-start gap-1 text-[11px] text-primary"><AlertCircle size={11} className="mt-0.5 shrink-0" aria-hidden /><span>Reason: {j.error}</span></p>
+                        )}
                       </li>
                     ))}
                   </ul>

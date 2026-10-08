@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -360,16 +361,42 @@ func (p *GitHubProvider) do(ctx context.Context, path, accept string) ([]byte, e
 	if err != nil {
 		return nil, err
 	}
-	if resp.StatusCode == http.StatusForbidden && resp.Header.Get("X-RateLimit-Remaining") == "0" {
-		return nil, fmt.Errorf("github: rate limited (resets %s)", resp.Header.Get("X-RateLimit-Reset"))
+	if (resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests) &&
+		(resp.Header.Get("X-RateLimit-Remaining") == "0" || resp.Header.Get("Retry-After") != "") {
+		return nil, &domain.RateLimitedError{Op: "github " + path, RetryAfter: githubRetryAfter(resp.Header, time.Now())}
 	}
 	if resp.StatusCode == http.StatusNotFound {
-		return nil, fmt.Errorf("github: %s: %w", path, errGitHubNotFound)
+		return nil, fmt.Errorf("github: %s: %w (%w)", path, errGitHubNotFound, domain.NewHTTPError("github "+path, resp, body))
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return nil, fmt.Errorf("github: %s returned %d: %.200s", path, resp.StatusCode, string(body))
+		return nil, fmt.Errorf("github: %w", domain.NewHTTPError(path, resp, body))
 	}
 	return body, nil
+}
+
+// githubRetryAfter reads GitHub's Retry-After (secondary limits) or
+// X-RateLimit-Reset (primary limit, epoch seconds).
+func githubRetryAfter(h http.Header, now time.Time) time.Duration {
+	if d := domain.ParseRetryAfter(h.Get("Retry-After"), now); d > 0 {
+		return d
+	}
+	if reset, err := strconv.ParseInt(h.Get("X-RateLimit-Reset"), 10, 64); err == nil {
+		if d := time.Unix(reset, 0).Sub(now); d > 0 {
+			return d + time.Second
+		}
+	}
+	return time.Minute
+}
+
+// WebhookProvider / WebhookRouteKeys route GitHub webhook deliveries to this
+// connection by its repository.
+func (p *GitHubProvider) WebhookProvider() string { return "github" }
+
+func (p *GitHubProvider) WebhookRouteKeys() []string {
+	if p.owner == "" || p.repo == "" {
+		return nil
+	}
+	return []string{"repo:" + strings.ToLower(p.owner+"/"+p.repo)}
 }
 
 // SupportsAction reports whether GitHub provider can perform the named action.

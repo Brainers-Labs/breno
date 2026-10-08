@@ -216,11 +216,8 @@ func (p *ZendeskProvider) get(ctx context.Context, path string, out interface{})
 	if err != nil {
 		return err
 	}
-	if resp.StatusCode == http.StatusTooManyRequests {
-		return fmt.Errorf("zendesk: rate limited (retry-after %s)", resp.Header.Get("Retry-After"))
-	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return fmt.Errorf("zendesk: %s returned %d: %.200s", path, resp.StatusCode, string(body))
+		return domain.NewHTTPError("zendesk "+path, resp, body)
 	}
 	return json.Unmarshal(body, out)
 }

@@ -110,15 +110,19 @@ type hubspotSearchResult struct {
 // unix timestamp, per HubSpot's search filter format) via the CRM Search
 // API, representing each as a short text summary document.
 func (p *HubSpotProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
-	since := cp.CheckpointValue
+	cur := parsePaged(cp.CheckpointValue)
+	since := cur.Since
 	if since == "" {
 		since = "0"
 	}
 
 	var docs []*domain.CanonicalDocument
 	newest := since
-	after := ""
-	const maxPages = 5
+	if cur.Newest != "" {
+		newest = cur.Newest
+	}
+	after := cur.Page   // resume where a previous batch left off
+	const maxPages = 10 // per batch; more batches while HasMore
 
 	for page := 0; page < maxPages; page++ {
 		reqBody := map[string]interface{}{
@@ -159,15 +163,18 @@ func (p *HubSpotProvider) SyncDocuments(ctx context.Context, cp *domain.SyncChec
 		}
 
 		if result.Paging == nil || result.Paging.Next.After == "" {
+			after = ""
 			break
 		}
 		after = result.Paging.Next.After
 	}
+	checkpoint, hasMore := cur.next(after, newest)
 
 	return &domain.SyncResult{
 		ObjectType:    "documents",
 		Documents:     docs,
-		NewCheckpoint: newest,
+		NewCheckpoint: checkpoint,
+		HasMore:       hasMore,
 		ItemsTotal:    len(docs),
 	}, nil
 }
@@ -232,11 +239,8 @@ func (p *HubSpotProvider) do(ctx context.Context, method, path string, body inte
 	if err != nil {
 		return err
 	}
-	if resp.StatusCode == http.StatusTooManyRequests {
-		return fmt.Errorf("hubspot: rate limited (retry-after %s)", resp.Header.Get("Retry-After"))
-	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return fmt.Errorf("hubspot: %s returned %d: %.200s", path, resp.StatusCode, string(respBody))
+		return domain.NewHTTPError("hubspot "+path, resp, respBody)
 	}
 	return json.Unmarshal(respBody, out)
 }

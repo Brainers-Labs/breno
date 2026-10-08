@@ -153,22 +153,35 @@ func (pg notionPage) title() string {
 // knowledge layer trash pages deleted (or unshared) in Notion. Archived
 // pages the search returns are reported as deleted.
 func (p *NotionProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
+	cur := parsePaged(cp.CheckpointValue)
 	var checkpointTime time.Time
-	if cp.CheckpointValue != "" {
-		checkpointTime, _ = time.Parse(time.RFC3339, cp.CheckpointValue)
+	if cur.Since != "" {
+		checkpointTime, _ = time.Parse(time.RFC3339, cur.Since)
 	}
 
 	res := &domain.SyncResult{ObjectType: "documents"}
 	newest := checkpointTime
-	cursor := ""
+	if t, err := time.Parse(time.RFC3339, cur.Newest); err == nil && t.After(newest) {
+		newest = t
+	}
 	const (
-		maxPages     = 5  // 5 * 100 = 500 pages fetched per sync run
+		maxPages     = 10 // 10 * 100 = 1,000 pages fetched per batch
 		maxListPages = 50 // listing cap: 5,000 pages
 	)
+	// A backfill batch resumes the content pass where the previous batch
+	// stopped; it reads content only (a listing that didn't start at the
+	// top is never complete).
+	cursor := cur.Page
+	resuming := cursor != ""
+	listPages := maxListPages
+	if resuming {
+		listPages = maxPages
+	}
+	contentNext := ""
 	reachedCheckpoint := false
 	complete := false
 
-	for page := 0; page < maxListPages; page++ {
+	for page := 0; page < listPages; page++ {
 		reqBody := map[string]interface{}{
 			"filter":    map[string]string{"value": "page", "property": "object"},
 			"sort":      map[string]string{"direction": "descending", "timestamp": "last_edited_time"},
@@ -233,12 +246,19 @@ func (p *NotionProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheck
 			break
 		}
 		cursor = *result.NextCursor
+		if page == maxPages-1 && !reachedCheckpoint {
+			contentNext = cursor // content left for the next batch
+		}
+	}
+	if resuming {
+		complete = false
 	}
 
-	res.NewCheckpoint = cp.CheckpointValue
+	newestValue := cur.Since
 	if !newest.IsZero() {
-		res.NewCheckpoint = newest.UTC().Format(time.RFC3339)
+		newestValue = newest.UTC().Format(time.RFC3339)
 	}
+	res.NewCheckpoint, res.HasMore = cur.next(contentNext, newestValue)
 	res.ItemsTotal = len(res.Documents)
 	res.ListingComplete = complete
 	if !complete {
@@ -393,11 +413,8 @@ func (p *NotionProvider) do(ctx context.Context, method, path string, body inter
 	if err != nil {
 		return err
 	}
-	if resp.StatusCode == http.StatusTooManyRequests {
-		return fmt.Errorf("notion: rate limited (retry-after %s)", resp.Header.Get("Retry-After"))
-	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return fmt.Errorf("notion: %s returned %d: %.200s", path, resp.StatusCode, string(respBody))
+		return domain.NewHTTPError("notion "+path, resp, respBody)
 	}
 	if out == nil {
 		return nil

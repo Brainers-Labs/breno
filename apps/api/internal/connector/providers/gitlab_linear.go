@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -174,22 +175,29 @@ type gitlabIssue struct {
 // first, via GitLab's per_page/page pagination.
 func (p *GitLabProvider) SyncIssues(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
 	q := url.Values{"per_page": {"50"}, "order_by": {"updated_at"}, "sort": {"desc"}}
-	if cp.CheckpointValue != "" {
-		q.Set("updated_after", cp.CheckpointValue)
+	cur := parsePaged(cp.CheckpointValue)
+	if cur.Since != "" {
+		q.Set("updated_after", cur.Since)
 	}
 
 	var issues []*domain.CanonicalIssue
-	newest := cp.CheckpointValue
+	newest := cur.newestOf()
 	page := 1
-	const maxPages = 5
+	if n, err := strconv.Atoi(cur.Page); err == nil && n > 1 {
+		page = n // resume where a previous batch left off
+	}
+	const maxPages = 10 // per batch; more batches while HasMore
+	nextPage := ""
 
-	for ; page <= maxPages; page++ {
+	for end := page + maxPages; page < end; page++ {
+		nextPage = strconv.Itoa(page + 1)
 		q.Set("page", fmt.Sprintf("%d", page))
 		var raw []gitlabIssue
 		if err := p.get(ctx, "/api/v4/projects/"+url.PathEscape(p.project)+"/issues?"+q.Encode(), &raw); err != nil {
 			return nil, fmt.Errorf("gitlab: fetch issues: %w", err)
 		}
 		if len(raw) == 0 {
+			nextPage = ""
 			break
 		}
 		for _, it := range raw {
@@ -214,14 +222,17 @@ func (p *GitLabProvider) SyncIssues(ctx context.Context, cp *domain.SyncCheckpoi
 			}
 		}
 		if len(raw) < 50 {
+			nextPage = ""
 			break
 		}
 	}
+	checkpoint, hasMore := cur.next(nextPage, newest)
 
 	return &domain.SyncResult{
 		ObjectType:    "issues",
 		Issues:        issues,
-		NewCheckpoint: newest,
+		NewCheckpoint: checkpoint,
+		HasMore:       hasMore,
 		ItemsTotal:    len(issues),
 	}, nil
 }
@@ -244,11 +255,8 @@ func (p *GitLabProvider) get(ctx context.Context, path string, out interface{}) 
 	if err != nil {
 		return err
 	}
-	if resp.StatusCode == http.StatusTooManyRequests {
-		return fmt.Errorf("gitlab: rate limited (retry-after %s)", resp.Header.Get("Retry-After"))
-	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return fmt.Errorf("gitlab: %s returned %d: %.200s", path, resp.StatusCode, string(body))
+		return domain.NewHTTPError("gitlab "+path, resp, body)
 	}
 	return json.Unmarshal(body, out)
 }
@@ -384,15 +392,16 @@ type linearIssueNode struct {
 // SyncIssues pulls issues updated since the checkpoint via Linear's GraphQL
 // API, cursor-paginated.
 func (p *LinearProvider) SyncIssues(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
-	updatedSince := cp.CheckpointValue
+	cur := parsePaged(cp.CheckpointValue)
+	updatedSince := cur.Since
 	if updatedSince == "" {
 		updatedSince = time.Unix(0, 0).UTC().Format(time.RFC3339)
 	}
 
 	var issues []*domain.CanonicalIssue
-	newest := cp.CheckpointValue
-	cursor := ""
-	const maxPages = 5
+	newest := cur.newestOf()
+	cursor := cur.Page  // resume where a previous batch left off
+	const maxPages = 10 // per batch; more batches while HasMore
 
 	for page := 0; page < maxPages; page++ {
 		vars := map[string]interface{}{"updatedSince": updatedSince}
@@ -450,16 +459,19 @@ func (p *LinearProvider) SyncIssues(ctx context.Context, cp *domain.SyncCheckpoi
 			}
 		}
 
-		if !resp.Data.Issues.PageInfo.HasNextPage {
+		if !resp.Data.Issues.PageInfo.HasNextPage || resp.Data.Issues.PageInfo.EndCursor == "" {
+			cursor = ""
 			break
 		}
 		cursor = resp.Data.Issues.PageInfo.EndCursor
 	}
+	checkpoint, hasMore := cur.next(cursor, newest)
 
 	return &domain.SyncResult{
 		ObjectType:    "issues",
 		Issues:        issues,
-		NewCheckpoint: newest,
+		NewCheckpoint: checkpoint,
+		HasMore:       hasMore,
 		ItemsTotal:    len(issues),
 	}, nil
 }
@@ -486,11 +498,8 @@ func (p *LinearProvider) graphQL(ctx context.Context, query string, variables ma
 	if err != nil {
 		return err
 	}
-	if resp.StatusCode == http.StatusTooManyRequests {
-		return fmt.Errorf("linear: rate limited (retry-after %s)", resp.Header.Get("Retry-After"))
-	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return fmt.Errorf("linear: graphql request returned %d: %.200s", resp.StatusCode, string(body))
+		return domain.NewHTTPError("linear graphql", resp, body)
 	}
 	return json.Unmarshal(body, out)
 }

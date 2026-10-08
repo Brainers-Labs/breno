@@ -19,7 +19,7 @@ import (
 const (
 	driveScope   = "https://www.googleapis.com/auth/drive.readonly"
 	driveAPIBase = "https://www.googleapis.com/drive/v3"
-	maxDriveDocs = 20      // files per sync run
+	maxDriveDocs = 100     // files per batch; more batches while HasMore
 	maxDriveByte = 2 << 20 // 2 MB text cap per file
 
 	// Full listing for delete propagation: ids only, 1,000 per call. A
@@ -258,9 +258,12 @@ func (p *GoogleDriveProvider) SyncDocuments(ctx context.Context, cp *domain.Sync
 	}
 	// Deletions: the incremental query above never sees trashed or removed
 	// files, so list every live file id in scope and let the knowledge layer
-	// diff — only when the listing completed.
-	if ids, complete, err := p.listLiveIDs(ctx); err == nil && complete {
-		res.ListingComplete, res.ListedIDs = true, ids
+	// diff — only when the listing completed, once, on the batch that
+	// finishes a backfill.
+	if !res.HasMore {
+		if ids, complete, err := p.listLiveIDs(ctx); err == nil && complete {
+			res.ListingComplete, res.ListedIDs = true, ids
+		}
 	}
 	return res, nil
 }
@@ -365,7 +368,7 @@ func (p *GoogleDriveProvider) get(ctx context.Context, u string) ([]byte, error)
 		return nil, err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return nil, fmt.Errorf("drive API %d: %.300s", resp.StatusCode, string(body))
+		return nil, domain.NewHTTPError("google_drive API", resp, body)
 	}
 	return body, nil
 }
