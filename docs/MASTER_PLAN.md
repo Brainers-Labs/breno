@@ -1,3 +1,20 @@
+> **SUPERSEDED (2026-10-06) — historical record.**
+>
+> This is the "BrainOS" era roadmap (adopted 2026-07-11, declared complete 2026-07-14). It is
+> kept for history. **The plan of record is now
+> [`mvp/feature-inventory-and-milestones.md`](mvp/feature-inventory-and-milestones.md)**, after
+> the owner's 2026-10-06 decision to narrow the MVP to **Knowledge Preservation & Portability
+> — "Your knowledge stays with you."**
+>
+> Two naming notes for anyone arriving from this document: the product is now **Breno**, and
+> the terms "Second Brain" and "BrainOS" used throughout are **retired** — Breno is an
+> Intelligence Layer / Organizational Memory Layer, never a "second brain" or an "AI
+> assistant". BrainOS+ was an internal codename only.
+>
+> The capability claims below ("100% Blueprint Declaration") describe the state at
+> 2026-07-14 and were not re-verified against the current code; the MVP inventory is the
+> honest current source.
+
 # BrainOS Master Plan — Blueprint → Reality
 
 > Canonical roadmap mapping the full "Second Brain" blueprint (Parts I–XI, §1–40)

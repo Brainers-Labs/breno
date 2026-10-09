@@ -89,3 +89,44 @@ Breno is a neutral organizational and personal intelligence layer. It preserves 
 * **Dual-Aurora Oscillation:** Two counter-phase blurred ambient radials (Amber at 8–9s ease-in-out, Lavender at 8–9s with inverse scale and opacity).
 * **Marquee Carousel Edge Dissolve:** CSS horizontal mask `linear-gradient(to right, transparent, black 16%, black 84%, transparent)`.
 * **Action Shadows:** Primary buttons utilize tinted drop shadows matching the action hue (`box-shadow: 0 10px 25px -5px rgba(234, 88, 12, 0.25)`).
+
+---
+
+## 4. Component & Usage Rules
+
+These rules govern *how* the palette above may be used. The colours themselves are the owner's and are not changed without asking.
+
+### Tokens only
+
+Use the tokens declared in `apps/web/tailwind.config.ts` — both the raw `brand-*` set and the theme-aware role tokens (`canvas`, `surface`, `hairline`, `primary`, `secondary`, `action-primary`, `intelligence-accent`, …).
+
+- **No stock Tailwind palette classes.** `bg-slate-500`, `text-red-600`, `border-zinc-200` and their kin are forbidden.
+- **No new hex values** outside this document and `globals.css`.
+
+```bash
+# must print 0
+cd apps/web && grep -rEc "\b(bg|text|border|ring)-(slate|gray|zinc|red|green|blue|indigo|amber|violet|purple|rose)-[0-9]+" app components
+```
+
+### Status by icon + label, never by hue
+
+State is conveyed by **an icon and a label together**, not by colour alone. This is a deliberate owner decision: a status must stay legible to someone who cannot distinguish the hues, in both light and dark mode, and in print.
+
+A coloured dot with no icon and no text is not a status indicator.
+
+### Documented exceptions
+
+Two cases may use colour as a carrier of meaning:
+
+1. **Categorical data visualisation** — `apps/web/components/charts/distribution-donut.tsx` and `apps/web/components/ui/analysis-card.tsx`, where a series must be distinguishable.
+2. **Real third-party brand marks** — logos, where the colour is the mark.
+
+Both are exceptions to the status rule, not a licence to introduce hue elsewhere.
+
+### Layout
+
+The application shell and page structure follow the Cyndra-replica specification:
+`apps/web/components/shell/*`, `apps/web/components/page/primitives.tsx`,
+`apps/web/components/page/how-it-works.tsx`. See
+[`docs/cyndra-reference/README.md`](docs/cyndra-reference/README.md) for the spec and the map
+of where Breno-only features belong.

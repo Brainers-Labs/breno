@@ -1,3 +1,25 @@
+================================================================================
+SUPERSEDED — do not follow this document.
+================================================================================
+This is the "Company Brain" hackathon-era engineering constitution. It is kept for
+history only. The canonical engineering rules are now:
+
+    docs/ENGINEERING_PRINCIPLES.md
+
+Several gates named below were never implemented and are not true of this repository:
+  - "golangci-lint run"     — not used; the Makefile `lint` target is still a stub.
+  - "Biome compiler flags"  — not used; the web gates are `tsc --noEmit` + `next build`.
+  - "minimum baseline coverage of 70%" — not enforced anywhere.
+  - "hard CODEOWNERS rules" — there is no CODEOWNERS file.
+  - "under 300ms" API deadline — not measured or enforced.
+
+"Company Brain" is also the old product name. The product is **Breno** — an Intelligence
+Layer / Organizational Memory Layer, never a "second brain" or "AI assistant".
+
+A .docx twin of this file sits beside it and carries the same superseded status; it was
+not regenerated because no .docx tooling is available in this environment.
+================================================================================
+
 Company Brain — Engineering Development Standards
 The Hackathon Engineering Constitution: Rules and Quality Gates for Human and AI Developers
 1. Core Engineering Principles

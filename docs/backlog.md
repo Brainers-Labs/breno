@@ -1,7 +1,20 @@
 # Backlog
 
-Deferred work, with why and what unblocks it. Plan and history live in
-[`audit/2026-09-24-breno-audit-and-plan.md`](audit/2026-09-24-breno-audit-and-plan.md). Newest first within each group; remove items when done.
+Deferred work, with why and what unblocks it. Newest first within each group; remove items
+when done.
+
+> **Plan of record:** [`mvp/feature-inventory-and-milestones.md`](mvp/feature-inventory-and-milestones.md),
+> built out in [`mvp/IMPLEMENTATION_GUIDE.md`](mvp/IMPLEMENTATION_GUIDE.md).
+>
+> The 2026-10-06 MVP pivot narrowed the product to **Knowledge Preservation & Portability**.
+> Much of what follows is therefore **out of MVP scope but not cancelled** — most visibly the
+> agents, routines, workflows, skills and Teach Breno surfaces, which remain in the code,
+> hidden, until the owner surfaces them again (see `AGENTS.md` §2).
+>
+> Work that is already scheduled lives in the phase plan, not here; the entries below are
+> genuinely unscheduled. Items since picked up by a phase are marked inline.
+
+Plan and history: [`audit/2026-09-24-breno-audit-and-plan.md`](audit/2026-09-24-breno-audit-and-plan.md).
 
 ## Needs the product owner
 
@@ -32,6 +45,7 @@ The billing core is built and tested: coin wallet, ledger, Stripe + Paystack rai
 - Voice transcription has no real idempotency key (no persisted record to anchor one to) — a lost-response client retry can double-charge. Low priority.
 - Real payment delivery and the remaining ADR-014 product questions — see "Needs the product owner" above.
 - Custom roles + permission-matrix UI, 2FA enforcement, sessions UI, outcome analytics, OpenTelemetry end-to-end traces, credential re-seal job and rotation, load tests, threat-model refresh — none of this is started; pick it up as its own effort when it's next.
+  *Since scheduled:* OpenTelemetry end-to-end traces → Phase 10E; credential re-seal job and rotation → Phase 10F; the 1,000-connection load test → Phase 9C. Custom roles, sessions UI and outcome analytics remain unscheduled. (MFA and session revocation themselves shipped — MVP inventory M8.)
 
 ## Engineering follow-ups
 
@@ -43,5 +57,4 @@ The billing core is built and tested: coin wallet, ledger, Stripe + Paystack rai
 - Temporal for long-running multi-step workflows (05 §Workflow strategy); routines and connector scheduling stay DB-driven until then.
 - Context engine (Phase 3 remainder): contradictions across different keys; a verification workflow; "what changed" over documents and graph; persisting packets with workflow runs; version history on the web Memory page.
 - Knowledge decay (07 §9): stale policies, unused procedures, revalidation requests.
-- Pre-existing `gofmt` drift in ~40 files (imports ordering etc.): format in one isolated commit.
-- `/connectors` routes (native) only require authentication, with no role gate (noted in Phase 4 step 1).
+- MCP servers as knowledge sources (ingest MCP *resources*, not just call tools) — post-MVP unless the 1,000-source target needs it (MVP inventory M3).

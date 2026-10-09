@@ -1,11 +1,96 @@
 # AGENTS.md
 
-Instructions and guidelines for AI agents working in this repository:
+Operational briefing for AI agents (and humans) working in this repository. Read this
+first, then follow the pointers. The full rules live in
+[`docs/ENGINEERING_PRINCIPLES.md`](docs/ENGINEERING_PRINCIPLES.md) — this file is the
+short version, and it is deliberately not a summary of everything.
 
-## Design System & Terminology
-- **Primary Design Specification:** Refer to [DESIGN.md](file:///Users/im_adam/Desktop/breno-core/DESIGN.md) for all color tokens, CSS variables, gradients, and layout rules.
-- **Terminology Rule:** Never refer to Breno as a "second brain" or an "AI assistant/chatbot." Strictly refer to Breno as an **Intelligence Layer** or **Organizational Memory Layer**.
-- **Palette Distribution Rule (70 / 20 / 10):**
-  - 70% Neutral: Warm Cream (`#FFFDF7`) and Surface White (`#FFFFFF`) in light mode; Obsidian (`#09090B`) and Deep Zinc (`#18181B`) in dark mode.
-  - 20% Structural & Atmosphere: Grounding Zinc (`#18181B` / `#27272A`) for containers, cards, and structural surfaces; Dual-cycle Living Aurora in Amber (`#F59E0B`) and Lavender (`#C4B5FD`).
-  - 10% Accent: High-energy Sunset Flame (`#EA580C` / `#F97316`) for active states/primary buttons; Amber Spark (`#D97706` / `#F59E0B`) for intelligence indicators.
+## 1. What this is
+
+**Breno — an Intelligence Layer / Organizational Memory Layer.**
+
+Never call it a "second brain", an "AI assistant" or a "chatbot", in any artifact.
+
+The MVP promise, set by the owner on 2026-10-06: **Knowledge Preservation & Portability —
+"Your knowledge stays with you."** Capture, preserve, organize, retrieve, understand,
+export and carry knowledge across tools, targeting **1,000 connected sources**.
+
+**The plan of record is [`docs/mvp/feature-inventory-and-milestones.md`](docs/mvp/feature-inventory-and-milestones.md).**
+Read it before doing phase work. Never mark a milestone done unless its acceptance criteria
+actually pass.
+
+## 2. Scope: hidden, not deleted
+
+Agents, routines, workflows, skills, Teach Breno, artifacts, brands, business brains,
+commitments, action drafting, plugins and event triggers are **built, tested and hidden**.
+Their routes redirect to `/knowledge` via the `HIDDEN` list in `apps/web/next.config.ts`.
+
+**Do not delete that infrastructure. Do not surface it.**
+
+## 3. Non-negotiables
+
+- **No fake functionality.** Every control works end to end or does not exist. No simulated
+  data, no stubbed services presented as real. A missing credential means an honest no-op
+  or refusal, never a plausible fake success.
+- **Every read path uses the shared read rule** (`apps/api/internal/governance/access`).
+  Every mutation uses the write rule (`internal/application/spaces/access.go` +
+  `internal/interfaces/http/document_access.go`). Authorization never depends on an LLM.
+- **Colour: `DESIGN.md` tokens only.** No stock Tailwind palette classes, no new hex.
+- **Status is conveyed by icon + label, never by hue** (two documented exceptions: data-viz
+  palettes and real third-party brand marks).
+- **`docs/openapi.yaml` and `apps/api/internal/apidocs/openapi.yaml` must be byte-identical**
+  — `TestEmbeddedSpecMatchesRepo` fails the build otherwise. Edit one, copy to the other.
+- **Migrations:** `migrations/postgres`, next free number **`095`** — re-check the highest
+  number right before creating one. They run at API startup, so they must be safe on
+  existing data.
+- **Never read `.env` or `keys.md`.** Never commit secrets. Verify with gitleaks in CI.
+- **`apps/mobile`** (Expo) is the owner's superseded WIP — never edit or delete it without
+  asking.
+- **Port 8080** is often taken by the owner's other project (`ischool`). Do not kill it.
+- **`cyndra-replica` is the source of truth.** If anything conflicts with it, it wins.
+
+## 4. Verification — say what you ran, and what you did not
+
+```bash
+cd apps/api && CGO_ENABLED=0 go build ./... && CGO_ENABLED=0 go vet ./... && gofmt -l .   # gofmt must print nothing
+cd apps/web && npx tsc --noEmit && npm run build
+```
+
+- **Never** `cmd | head && echo OK` — the pipe hides failures. Use
+  `cmd > /tmp/x.log 2>&1; echo EXIT=$?`.
+- Integration tests need a **throwaway Postgres on `localhost:5433`** and **skip silently
+  without `TEST_PG_DSN`**. Run the full suite **twice on fresh databases** before trusting
+  green. Expect **98 packages ok**.
+- **Mutation-check every security rule you add:** remove it, confirm the test fails, restore.
+- Dev login (seeded, dev-only): `admin@company-brain.dev` / `password123`.
+- The full standard, including live checks and client/SDK gates, is
+  [`docs/ENGINEERING_PRINCIPLES.md`](docs/ENGINEERING_PRINCIPLES.md) §8.
+
+**Be honest about coverage.** The owner watches for overclaiming — "no browser check was
+run" is worth more than an implied one.
+
+## 5. Commits
+
+Conventional commits (`feat(scope): …`, `docs(scope): …`), **one commit per verified phase**,
+pushed to `cyndra-replica`, with a body listing what changed. Commit only when the owner
+asks.
+
+## 6. Reading order for a new session
+
+1. This file.
+2. [`docs/mvp/feature-inventory-and-milestones.md`](docs/mvp/feature-inventory-and-milestones.md) — the plan of record.
+3. [`docs/ENGINEERING_PRINCIPLES.md`](docs/ENGINEERING_PRINCIPLES.md) — the rules.
+4. [`DESIGN.md`](DESIGN.md) and [`docs/cyndra-reference/README.md`](docs/cyndra-reference/README.md) — colour and layout.
+5. [`docs/api/README.md`](docs/api/README.md) — the public API.
+
+## 7. Design system
+
+[`DESIGN.md`](DESIGN.md) is the only legal source of colour. The palette distribution rule
+is 70% neutral / 20% structural and atmosphere / 10% accent. Tokens are declared in
+`apps/web/tailwind.config.ts` and must be used by name.
+
+Sweep before committing:
+
+```bash
+cd apps/web && grep -rEc "\b(bg|text|border|ring)-(slate|gray|zinc|red|green|blue|indigo|amber|violet|purple|rose)-[0-9]+" app components   # must print 0
+```
