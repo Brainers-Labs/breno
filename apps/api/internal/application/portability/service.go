@@ -21,6 +21,8 @@ import (
 	"company-brain/api/internal/domain/repositories"
 	"company-brain/api/internal/governance/access"
 	"company-brain/api/internal/infrastructure/database/postgres"
+	"company-brain/api/internal/infrastructure/storage"
+	memDomain "company-brain/api/internal/intelligence/memory/domain"
 	"github.com/google/uuid"
 )
 
@@ -99,6 +101,35 @@ type Service struct {
 	analysisR  repositories.AIAnalysisResultRepository
 	ingestor   textIngestor
 	access     *access.Checker
+
+	// Dependencies of the v2 archive (format.go, writer.go, collect.go). They
+	// are optional so that a Service built for the v1 API keeps working; an
+	// export that needs one of them reports it rather than pretending.
+	memoryRepo memDomain.Repository
+	storage    storage.Storage
+	account    accountExporter
+}
+
+// accountExporter is the compliance DSR service's user-export half. Kept as an
+// interface so portability does not import compliance (and so a Service built
+// without one simply cannot produce a data export).
+type accountExporter interface {
+	ExportUser(ctx context.Context, orgID, userID uuid.UUID) (map[string]interface{}, error)
+}
+
+// SetAccountExporter wires the source of the "download my data" account
+// member. Optional: without it, a data export fails with a clear error instead
+// of silently shipping knowledge alone.
+func (s *Service) SetAccountExporter(a accountExporter) { s.account = a }
+
+// SetArchiveDeps supplies the dependencies the v2 export needs beyond the v1
+// set: the memory/decision store and the object storage holding original
+// uploads. Both may be nil — the collector degrades to "no memory records"
+// and "no original files" rather than failing, which keeps an export possible
+// in a deployment without them.
+func (s *Service) SetArchiveDeps(memory memDomain.Repository, store storage.Storage) {
+	s.memoryRepo = memory
+	s.storage = store
 }
 
 func NewService(

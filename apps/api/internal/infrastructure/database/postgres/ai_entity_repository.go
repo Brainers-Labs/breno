@@ -14,14 +14,21 @@ const (
 		  (id, doc_id, job_id, entity_type, name, description, confidence_score, source_text, chunk_id, metadata, created_at, canonical_id, sensitivity)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NULLIF($12,'')::uuid, COALESCE($13,'internal'));
 	`
+	// description, source_text and chunk_id are nullable and the entity fields
+	// that receive them are plain strings, so an extraction that left one unset
+	// would fail the scan rather than read as empty. COALESCE keeps a sparse
+	// entity readable — the export walks every entity of every item, and one
+	// missing description must not sink the whole archive.
 	aiEntityListByDoc = `
-		SELECT id, doc_id, job_id, entity_type, name, description,
-		       confidence_score, source_text, chunk_id, metadata::text, created_at, COALESCE(sensitivity,'internal')
+		SELECT id, doc_id, job_id, entity_type, name, COALESCE(description,''),
+		       confidence_score, COALESCE(source_text,''), COALESCE(chunk_id,''),
+		       COALESCE(metadata::text,''), created_at, COALESCE(sensitivity,'internal')
 		FROM ai_entities WHERE doc_id = $1 ORDER BY created_at ASC;
 	`
 	aiEntityListByJob = `
-		SELECT id, doc_id, job_id, entity_type, name, description,
-		       confidence_score, source_text, chunk_id, metadata::text, created_at, COALESCE(sensitivity,'internal')
+		SELECT id, doc_id, job_id, entity_type, name, COALESCE(description,''),
+		       confidence_score, COALESCE(source_text,''), COALESCE(chunk_id,''),
+		       COALESCE(metadata::text,''), created_at, COALESCE(sensitivity,'internal')
 		FROM ai_entities WHERE job_id = $1 ORDER BY created_at ASC;
 	`
 	aiEntityDeleteByDoc   = `DELETE FROM ai_entities WHERE doc_id = $1;`

@@ -396,7 +396,8 @@ func Run() {
 	// Hash and URL dedupe only point a caller at an item they may read.
 	ingestionSvc.SetReadAccess(readAccess)
 	usageHandler := dochttp.NewUsageHandler(meterSvc)
-	complianceHandler := dochttp.NewComplianceHandler(compliance.NewService(container.PG.Pool))
+	complianceSvc := compliance.NewService(container.PG.Pool)
+	complianceHandler := dochttp.NewComplianceHandler(complianceSvc)
 
 	transcriber, err := aiProviders.NewTranscriber(cfg.Transcribe)
 	if err != nil {
@@ -680,6 +681,12 @@ func Run() {
 	authHandler := dochttp.NewAuthHandler(authSvc)
 	invitationHandler := dochttp.NewInvitationHandler(invitationSvc)
 	portabilityHandler := dochttp.NewPortabilityHandler(portabilitySvc)
+	// Downloads are GETs, which the group's AuditMiddleware skips, so the
+	// handler writes those entries itself.
+	portabilityHandler.SetAudit(auditSvc)
+	// "Download my data" rides on the same compliance queries the admin DSR
+	// export uses, so the two answers to "what do you hold about me" agree.
+	portabilitySvc.SetAccountExporter(complianceSvc)
 	adminHandler := dochttp.NewAdminHandler(userSvc, providerSvc, settingsSvc, auditSvc)
 	// Runtime AI credential manager: lets the Settings AI panel apply a key to
 	// the live generation + embedding providers (no restart) and validate keys.
@@ -774,6 +781,13 @@ func Run() {
 
 	// Initialize Intelligence Memory Subsystem
 	memoryRepo := memoryInfra.NewPostgresMemoryRepository(container.PG.Pool)
+
+	// The v2 knowledge export (Phase 7A) reads memory records and original
+	// uploads as well as item metadata, so it needs these two. Wiring them
+	// here rather than into the constructor keeps the v1 bundle API — which
+	// callers still use — constructible without them.
+	portabilitySvc.SetArchiveDeps(memoryRepo, storageSvc)
+
 	memoryBus := memoryApp.NewEventBus()
 	memoryEngine := memoryApp.NewMemoryEngine(memoryRepo, container.PG.Pool, memoryBus, 30.0)
 	memorySubscriber := events.NewMemoryEventSubscriber(memoryEngine, eventBus, log)
@@ -1199,6 +1213,15 @@ func Run() {
 	brainsHandler := businessbrainPkg.NewHandler(brainsSvc)
 	customAgent.AddConsultant(brainsSvc)
 	go securitySvc.Run(workerCtx, leaderElector, cluster.KeySecuritySweep, 6*time.Hour)
+
+	// Knowledge exports (Phase 7A). The workers need no leader — jobs are
+	// claimed with SKIP LOCKED under a lease, so every replica may run a
+	// pool. The sweeper is a singleton: it reaps lapsed leases and deletes
+	// archives past their download window.
+	go portabilitySvc.RunExportWorkers(workerCtx, 2, log)
+	go leaderElector.DoIfLeader(workerCtx, cluster.KeyExportSweep, func() {
+		portabilitySvc.RunExportSweeper(workerCtx, time.Hour, log)
+	})
 
 	if modelProvider != nil {
 		actionsSvc.SetDraftService(actionsPkg.NewDraftService(&actionsModelProviderAdapter{provider: modelProvider}))
@@ -1631,6 +1654,11 @@ func Run() {
 			r.Put("/me", adminHandler.UpdateMe)
 			r.Post("/me/onboarding-complete", adminHandler.CompleteOnboarding)
 			r.Post("/me/card-tour-complete", adminHandler.CompleteCardTour)
+			// "Download my data": the caller's own knowledge plus their account
+			// data, as an async job they poll and download from /knowledge/exports
+			// like any other. Only the creation is a /me route — reading the job
+			// back is the same endpoint the export list already is.
+			r.With(auditMw.For("knowledge")).Post("/me/data-export", portabilityHandler.DataExport)
 		})
 
 		// Memory Engine

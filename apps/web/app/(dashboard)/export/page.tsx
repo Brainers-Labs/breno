@@ -1,13 +1,28 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
-import { Check, Download, FileArchive, FileJson, FolderInput, Upload, UserRound } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  Check,
+  Clock,
+  Download,
+  FileArchive,
+  FileJson,
+  FolderInput,
+  Globe,
+  Loader2,
+  RefreshCw,
+  Trash2,
+  Upload,
+  UserRound,
+  XCircle,
+} from 'lucide-react';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
 import { Button, IconBubble, Notice, PageContainer, PageHeader, Pill, SectionCard, api } from '@/components/page/primitives';
 import { useAuth } from '@/contexts/auth-context';
 import { isWorkspaceAdmin } from '@/lib/auth';
 
-type Busy = 'zip' | 'json' | 'bundle' | 'markdown' | 'mine' | null;
+type Busy = string | null;
 type Msg = { kind: 'error' | 'success'; text: string } | null;
 
 interface ResultRow {
@@ -16,7 +31,49 @@ interface ResultRow {
   detail?: string;
 }
 
+type JobStatus = 'queued' | 'running' | 'completed' | 'failed' | 'expired' | 'cancelled';
+
+interface ExportJob {
+  id: string;
+  scope: 'personal' | 'workspace';
+  status: JobStatus;
+  include_account: boolean;
+  item_count: number;
+  bytes: number;
+  error?: string;
+  created_at: string;
+  expires_at?: string;
+}
+
+// Status is conveyed by icon + label, never by colour alone (DESIGN.md).
+const JOB_STATUS: Record<JobStatus, { label: string; icon: React.ReactNode }> = {
+  queued: { label: 'Queued', icon: <Clock size={15} /> },
+  running: { label: 'Exporting', icon: <Loader2 size={15} className="animate-spin" /> },
+  completed: { label: 'Ready', icon: <Check size={15} /> },
+  failed: { label: 'Failed', icon: <AlertTriangle size={15} /> },
+  expired: { label: 'Expired', icon: <Clock size={15} /> },
+  cancelled: { label: 'Cancelled', icon: <XCircle size={15} /> },
+};
+
 const today = () => new Date().toISOString().slice(0, 10);
+
+function formatBytes(n: number) {
+  if (!n) return '—';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let v = n;
+  let i = 0;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i += 1;
+  }
+  return `${i === 0 || v >= 10 ? Math.round(v) : v.toFixed(1)} ${units[i]}`;
+}
+
+function formatWhen(iso?: string) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+}
 
 function saveBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -55,12 +112,69 @@ function Row({
   );
 }
 
+function JobRow({
+  job,
+  busy,
+  onDownload,
+  onCancel,
+}: {
+  job: ExportJob;
+  busy: Busy;
+  onDownload: (job: ExportJob) => void;
+  onCancel: (job: ExportJob) => void;
+}) {
+  const meta = JOB_STATUS[job.status] ?? { label: job.status, icon: <Clock size={15} /> };
+  const active = job.status === 'queued' || job.status === 'running';
+  const scopeLabel = job.scope === 'workspace' ? 'Whole workspace' : job.include_account ? 'My data' : 'My knowledge';
+  const detail =
+    job.status === 'completed'
+      ? `${job.item_count} ${job.item_count === 1 ? 'item' : 'items'} · ${formatBytes(job.bytes)}${job.expires_at ? ` · expires ${formatWhen(job.expires_at)}` : ''}`
+      : job.status === 'failed' && job.error
+        ? job.error
+        : `${scopeLabel} · started ${formatWhen(job.created_at)}`;
+
+  return (
+    <div className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center">
+      <IconBubble>{meta.icon}</IconBubble>
+      <div className="min-w-0 flex-1">
+        <p className="text-[13px] font-semibold text-primary">
+          {scopeLabel} <span className="font-normal text-secondary">· {meta.label}</span>
+        </p>
+        <p className="text-xs leading-relaxed text-secondary">{detail}</p>
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
+        {job.status === 'completed' && (
+          <Button
+            icon={<Download size={13} />}
+            loading={busy === `download-${job.id}`}
+            disabled={!!busy}
+            onClick={() => onDownload(job)}
+          >
+            Download
+          </Button>
+        )}
+        <Button
+          variant="secondary"
+          icon={active ? <XCircle size={13} /> : <Trash2 size={13} />}
+          loading={busy === `cancel-${job.id}`}
+          disabled={!!busy}
+          onClick={() => onCancel(job)}
+        >
+          {active ? 'Cancel' : 'Remove'}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function ExportPageInner() {
   const { user } = useAuth();
   const admin = isWorkspaceAdmin(user);
   const [busy, setBusy] = useState<Busy>(null);
   const [msg, setMsg] = useState<Msg>(null);
   const [results, setResults] = useState<{ title: string; rows: ResultRow[] } | null>(null);
+  const [jobs, setJobs] = useState<ExportJob[]>([]);
+  const [jobsLoaded, setJobsLoaded] = useState(false);
   const bundleRef = useRef<HTMLInputElement>(null);
   const mdRef = useRef<HTMLInputElement>(null);
 
@@ -76,6 +190,71 @@ function ExportPageInner() {
       setBusy(null);
     }
   };
+
+  // A manager asking for `?scope=workspace` also sees other members' workspace
+  // exports; a member only ever sees their own.
+  const loadJobs = useCallback(async () => {
+    const q = admin ? '?scope=workspace' : '';
+    const d = await api<{ exports: ExportJob[] }>(`/api/knowledge/exports${q}`);
+    setJobs(d.exports ?? []);
+  }, [admin]);
+
+  useEffect(() => {
+    loadJobs()
+      .catch(() => {
+        // A failed poll keeps the last known list; starting an export still
+        // surfaces its own error.
+      })
+      .finally(() => setJobsLoaded(true));
+  }, [loadJobs]);
+
+  // Poll only while something is actually running.
+  const active = jobs.some((j) => j.status === 'queued' || j.status === 'running');
+  useEffect(() => {
+    if (!active) return;
+    const t = setInterval(() => {
+      loadJobs().catch(() => {});
+    }, 4000);
+    return () => clearInterval(t);
+  }, [active, loadJobs]);
+
+  const startExport = (key: string, scope: 'personal' | 'workspace') =>
+    run(key, async () => {
+      await api('/api/knowledge/exports', { method: 'POST', body: JSON.stringify({ scope }) });
+      await loadJobs();
+      setMsg({
+        kind: 'success',
+        text:
+          scope === 'workspace'
+            ? 'Your workspace export has started. It will appear below when it’s ready to download.'
+            : 'Your export has started. It will appear below when it’s ready to download.',
+      });
+    });
+
+  const downloadJob = (job: ExportJob) =>
+    run(`download-${job.id}`, async () => {
+      const res = await fetch(`/api/knowledge/exports/${job.id}/download`);
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        throw new Error(d?.error?.message || 'That export isn’t ready to download.');
+      }
+      saveBlob(await res.blob(), filenameFrom(res.headers.get('content-disposition'), `breno-export-${job.scope}-${today()}.zip`));
+      setMsg({ kind: 'success', text: 'Archive downloaded.' });
+    });
+
+  const cancelJob = (job: ExportJob) =>
+    run(`cancel-${job.id}`, async () => {
+      await api(`/api/knowledge/exports/${job.id}`, { method: 'DELETE' });
+      await loadJobs();
+      setMsg({ kind: 'success', text: job.status === 'completed' ? 'The archive was removed.' : 'The export was cancelled.' });
+    });
+
+  const downloadMyData = () =>
+    run('my-data', async () => {
+      await api('/api/me/data-export', { method: 'POST' });
+      await loadJobs();
+      setMsg({ kind: 'success', text: 'Your data export has started. It includes your account and the knowledge you created.' });
+    });
 
   const exportZip = () =>
     run('zip', async () => {
@@ -143,14 +322,6 @@ function ExportPageInner() {
       }
     });
 
-  const downloadMine = () =>
-    run('mine', async () => {
-      if (!user?.id) throw new Error('Sign in again to download your data.');
-      const data = await api<unknown>(`/api/compliance/export/${user.id}`);
-      saveBlob(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), `breno-my-data-${today()}.json`);
-      setMsg({ kind: 'success', text: 'Your personal data was downloaded.' });
-    });
-
   return (
     <PageContainer width="narrow">
       <PageHeader title="Export" description="Take your knowledge anywhere. Download everything, or bring knowledge in from other tools." />
@@ -158,21 +329,95 @@ function ExportPageInner() {
       <div className="space-y-4">
         {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
 
-        <SectionCard icon={<Download size={15} />} title="Download everything" description="Your knowledge is yours. Export it whenever you like, in open formats.">
+        <SectionCard
+          icon={<Download size={15} />}
+          title="Export everything"
+          description="A complete archive: every item as Markdown with frontmatter, original files, memory, decisions, the graph and a checksummed manifest. It is built in the background — download it when it’s ready."
+        >
+          <div className="divide-y divide-hairline">
+            {admin && (
+              <Row
+                icon={<Globe size={15} />}
+                title={
+                  <>
+                    Whole workspace <Pill>Admins</Pill>
+                  </>
+                }
+                description="Everything you can read in this workspace, with the read rule applied — items you have no access to stay out."
+                action={
+                  <Button icon={<FileArchive size={13} />} loading={busy === 'everything'} disabled={!!busy} onClick={() => startExport('everything', 'workspace')}>
+                    Start export
+                  </Button>
+                }
+              />
+            )}
+            <Row
+              icon={<UserRound size={15} />}
+              title="My knowledge"
+              description="The items you created, with their versions, tags and original files."
+              action={
+                <Button
+                  variant={admin ? 'secondary' : 'primary'}
+                  icon={<FileArchive size={13} />}
+                  loading={busy === 'mine-export'}
+                  disabled={!!busy}
+                  onClick={() => startExport('mine-export', 'personal')}
+                >
+                  Start export
+                </Button>
+              }
+            />
+          </div>
+        </SectionCard>
+
+        {(jobsLoaded || jobs.length > 0) && (
+          <SectionCard
+            icon={<Clock size={15} />}
+            title="Your exports"
+            description="Exports are built in the background and stay downloadable for 7 days."
+            actions={
+              <Button variant="secondary" icon={<RefreshCw size={13} />} onClick={() => loadJobs().catch(() => {})} disabled={!!busy}>
+                Refresh
+              </Button>
+            }
+          >
+            {jobs.length === 0 ? (
+              <p className="text-xs text-secondary">No exports yet.</p>
+            ) : (
+              <div className="divide-y divide-hairline">
+                {jobs.map((job) => (
+                  <JobRow key={job.id} job={job} busy={busy} onDownload={downloadJob} onCancel={cancelJob} />
+                ))}
+              </div>
+            )}
+          </SectionCard>
+        )}
+
+        <SectionCard icon={<FileJson size={15} />} title="Quick downloads" description="For small exports you can have the file straight away.">
           <div className="divide-y divide-hairline">
             <Row
               icon={<FileArchive size={15} />}
               title="Markdown archive (.zip)"
-              description="One Markdown file per document with YAML frontmatter and citations. Opens in Obsidian, Logseq or any editor."
-              action={<Button icon={<Download size={13} />} loading={busy === 'zip'} disabled={!!busy} onClick={exportZip}>Download .zip</Button>}
+              description="One Markdown file per document with YAML frontmatter. Opens in Obsidian, Logseq or any editor."
+              action={<Button variant="secondary" icon={<Download size={13} />} loading={busy === 'zip'} disabled={!!busy} onClick={exportZip}>Download .zip</Button>}
             />
             <Row
               icon={<FileJson size={15} />}
               title="Breno bundle (.json)"
-              description="A complete, portable bundle you can import into any Breno workspace."
+              description="A portable bundle you can import into any Breno workspace."
               action={<Button variant="secondary" icon={<Download size={13} />} loading={busy === 'json'} disabled={!!busy} onClick={exportJson}>Download .json</Button>}
             />
           </div>
+        </SectionCard>
+
+        <SectionCard
+          icon={<UserRound size={15} />}
+          title="Download my data"
+          description="Your account profile, sign-in history, sessions and notifications, alongside the knowledge you created — the same archive as an export of your knowledge, with your account data added."
+        >
+          <Button variant="secondary" icon={<Download size={13} />} loading={busy === 'my-data'} disabled={!!busy} onClick={downloadMyData}>
+            Download my data
+          </Button>
         </SectionCard>
 
         <SectionCard icon={<Upload size={15} />} title="Bring knowledge in" description="Imported documents are read and connected to the rest of your knowledge.">
@@ -208,19 +453,6 @@ function ExportPageInner() {
                 </li>
               ))}
             </ul>
-          </SectionCard>
-        )}
-
-        {admin && (
-          <SectionCard
-            icon={<UserRound size={15} />}
-            title="Download my data"
-            description="Your account profile, sign-in history, sessions and notifications as JSON. Your knowledge itself is in the exports above."
-            actions={<Pill>Admins</Pill>}
-          >
-            <Button variant="secondary" icon={<Download size={13} />} loading={busy === 'mine'} disabled={!!busy} onClick={downloadMine}>
-              Download my data
-            </Button>
           </SectionCard>
         )}
       </div>

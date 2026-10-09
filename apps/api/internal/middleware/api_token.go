@@ -53,6 +53,10 @@ var PublicAPIRoutes = []PublicRoute{
 	{http.MethodGet, "/api/v1/search/ask/stream", ScopeAsk},
 	{http.MethodPost, "/api/v1/knowledge/export", ScopeExport},
 	{http.MethodPost, "/api/v1/knowledge/export/zip", ScopeExport},
+	// The asynchronous export, for callers whose archive is too large to hold
+	// a request open (the sync routes stay for small, selected-id exports).
+	{http.MethodPost, "/api/v1/knowledge/exports", ScopeExport},
+	{http.MethodGet, "/api/v1/knowledge/exports/{id}/download", ScopeExport},
 	{http.MethodPost, "/api/v1/documents/upload", ScopeWrite},
 	{http.MethodPost, "/api/v1/documents/capture", ScopeWrite},
 	{http.MethodPatch, "/api/v1/documents/{id}/content", ScopeWrite},

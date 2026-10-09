@@ -218,8 +218,10 @@ paths:
       operationId: exportKnowledge
       summary: Export knowledge to a portable JSON bundle
       description: >-
-        Everything the caller may read (or just doc_ids), as a bundle that
-        POST /knowledge/import accepts. Audit-logged.
+        The small, synchronous export: the caller's own knowledge, or just
+        doc_ids, as a bundle that POST /knowledge/import accepts. Capped at
+        500 items — use POST /knowledge/exports for anything larger.
+        Audit-logged.
       x-token-scope: export
       security: [{ bearerAuth: [] }, { bearerToken: [] }]
       requestBody:
@@ -239,16 +241,20 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "413": { description: More than 500 items; use POST /knowledge/exports }
         "429": { $ref: "#/components/responses/RateLimited" }
   /knowledge/export/zip:
     post:
       tags: [knowledge, public-api]
       operationId: exportKnowledgeZip
-      summary: Export knowledge as a ZIP of Markdown files
+      summary: Export knowledge as a versioned ZIP archive
       description: >-
-        One Markdown file per item (YAML frontmatter: title, source_url,
-        created_at, tags) plus manifest.json. Same selection and read rule
-        as /knowledge/export. Audit-logged.
+        The same archive an export job produces — bundle.json, Markdown with
+        YAML front matter, original files, memory, decisions, graph and
+        checksums.sha256 (docs/api/export-format.md) — built by the same writer
+        so the two paths cannot diverge. Synchronous and capped at 500 items;
+        an empty doc_ids exports the caller's own knowledge, not the whole
+        workspace. Audit-logged.
       x-token-scope: export
       security: [{ bearerAuth: [] }, { bearerToken: [] }]
       requestBody:
@@ -264,6 +270,132 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "413": { description: More than 500 items; use POST /knowledge/exports }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /knowledge/exports:
+    post:
+      tags: [knowledge, public-api]
+      operationId: createExport
+      summary: Start an asynchronous export
+      description: >-
+        Queues a versioned ZIP archive (breno.export/v2: Markdown with YAML
+        frontmatter, original files, memory, decisions, graph and a checksummed
+        provenance manifest — see docs/api/export-format.md). The worker runs
+        as the requester, so the archive holds exactly what they may read. A
+        caller may have 3 running and 10 per rolling day. Audit-logged.
+      x-token-scope: export
+      security: [{ bearerAuth: [] }, { bearerToken: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                scope:
+                  type: string
+                  enum: [personal, workspace]
+                  default: personal
+                  description: >-
+                    personal exports what the caller created; workspace exports
+                    everything they may read and needs an admin or owner.
+      responses:
+        "202":
+          description: Export queued
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data: { $ref: "#/components/schemas/ExportJob" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: Workspace scope requires a workspace admin }
+        "429": { $ref: "#/components/responses/RateLimited" }
+    get:
+      tags: [knowledge]
+      operationId: listExports
+      summary: List the caller's export jobs
+      description: >-
+        Newest first. `?scope=workspace` also returns other members'
+        workspace-scope jobs, for a workspace admin.
+      parameters:
+        - name: scope
+          in: query
+          schema: { type: string, enum: [personal, workspace] }
+      responses:
+        "200":
+          description: Export jobs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data:
+                    type: object
+                    properties:
+                      exports:
+                        type: array
+                        items: { $ref: "#/components/schemas/ExportJob" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: Workspace scope requires a workspace admin }
+  /knowledge/exports/{id}:
+    get:
+      tags: [knowledge]
+      operationId: getExport
+      summary: Read one export job's status and progress
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      responses:
+        "200":
+          description: The job
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data: { $ref: "#/components/schemas/ExportJob" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404":
+          description: >-
+            No such job, or not the caller's — a job they may not see is
+            reported as absent rather than forbidden
+    delete:
+      tags: [knowledge]
+      operationId: cancelExport
+      summary: Cancel a running export, or discard a finished one's archive
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      responses:
+        "200": { description: Cancelled or discarded }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { description: "No such job, or not the caller's" }
+  /knowledge/exports/{id}/download:
+    get:
+      tags: [knowledge, public-api]
+      operationId: downloadExport
+      summary: Download a finished export archive
+      description: >-
+        Streams the ZIP. `X-Export-SHA256` carries the digest of the whole
+        archive; `checksums.sha256` inside it covers every member. Archives
+        expire 7 days after they finish, after which this returns 409 until a
+        new export is requested.
+      x-token-scope: export
+      security: [{ bearerAuth: [] }, { bearerToken: [] }]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      responses:
+        "200":
+          description: The archive
+          headers:
+            X-Export-SHA256:
+              schema: { type: string }
+              description: SHA-256 of the response body
+          content:
+            application/zip:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: "No such job, or not the caller's" }
+        "409": { description: "The export has not finished, failed or expired" }
         "429": { $ref: "#/components/responses/RateLimited" }
   /knowledge/import:
     post:
@@ -632,6 +764,30 @@ paths:
       summary: Update the caller's own profile (name, etc.)
       responses:
         "200": { description: Updated profile }
+  /me/data-export:
+    post:
+      tags: [knowledge]
+      operationId: createDataExport
+      summary: "Download my data — queue a copy of the caller's knowledge and account data"
+      description: >-
+        A personal export that additionally carries account.json: the profile,
+        authentication events, sessions and notifications an admin DSR export
+        returns today, obtained from the same service. Deliberately
+        member-callable — asking for a copy of your own data is not an
+        administrative act. Poll and download it from /knowledge/exports.
+        Audit-logged.
+      responses:
+        "202":
+          description: Data export queued
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data: { $ref: "#/components/schemas/ExportJob" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /workspaces:
     get:
       tags: [workspaces]
@@ -3163,6 +3319,35 @@ components:
           type: array
           items: { type: string, format: uuid }
           description: "Export only these items; omit or empty for everything the caller may read"
+    ExportJob:
+      type: object
+      description: One asynchronous export (docs/api/export-format.md)
+      properties:
+        id: { type: string, format: uuid }
+        org_id: { type: string, format: uuid }
+        requested_by: { type: string, format: uuid }
+        scope: { type: string, enum: [personal, workspace] }
+        include_account:
+          type: boolean
+          description: "True for a \"download my data\" job: the archive also carries account.json"
+        status:
+          type: string
+          enum: [queued, running, completed, failed, expired, cancelled]
+        progress:
+          type: object
+          description: Worker progress while running (phase, items_total)
+        item_count: { type: integer }
+        bytes: { type: integer, format: int64 }
+        sha256: { type: string, description: "Digest of the archive, once written" }
+        error: { type: string, description: "Why the export failed, if it did" }
+        created_at: { type: string, format: date-time }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time }
+        expires_at:
+          type: string
+          format: date-time
+          description: When the archive stops being downloadable (7 days)
+        attempts: { type: integer }
     ExportBundle:
       type: object
       description: "Portable knowledge bundle (accepted by POST /knowledge/import)"

@@ -529,7 +529,7 @@ func registerAskExport(r *registry.ToolRegistry, deps KnowledgeDeps) {
 	r.Register(registry.Tool{
 		Name:        "export_knowledge",
 		Title:       "Export knowledge",
-		Description: "Export the knowledge this token can read as a portable bundle (all items, or selected ids). Audit-logged.",
+		Description: "Export the knowledge this token can read in the portable v2 format (all items, or selected ids). Small sets are returned inline with their text; large sets return an export job to poll. Audit-logged.",
 		InputSchema: schema(nil, map[string]interface{}{
 			"document_ids": map[string]interface{}{"type": "array", "items": map[string]interface{}{"type": "string"},
 				"description": "Optional item ids to export; empty exports everything readable"},
@@ -553,28 +553,59 @@ func registerAskExport(r *registry.ToolRegistry, deps KnowledgeDeps) {
 				}
 			}
 			start := time.Now()
-			bundle, err := deps.Portability.Export(ctx, caller, ids)
-			auditExport(ctx, deps, caller, ids, bundle, err, start)
+			// Everything readable, or the selected ids. Not "personal": a token
+			// has always exported what its owner may read, and the read rule is
+			// what bounds that.
+			opts := portability.CollectOptions{Scope: portability.ScopeWorkspace, DocIDs: ids}
+			snap, err := deps.Portability.Collect(ctx, caller, opts)
+			if err != nil {
+				auditExport(ctx, deps, caller, ids, 0, err, start)
+				return nil, err
+			}
+			// Past the inline cap the result cannot be a tool message, so the
+			// caller gets the thing that can hold it: a job to poll. The job
+			// carries the same collection this call would have returned —
+			// workspace scope, bounded by the read rule — which is why it is
+			// admins and owners who can ask for one.
+			if len(snap.Bundle.Items) > portability.MaxSyncItems {
+				job, err := deps.Portability.EnqueueExport(ctx, caller, portability.ExportOptions{Scope: portability.ScopeWorkspace})
+				auditExport(ctx, deps, caller, ids, len(snap.Bundle.Items), err, start)
+				if errors.Is(err, portability.ErrNotWorkspaceManager) {
+					return nil, fmt.Errorf("this selection has %d items, too many to return inline (%d max); ask a workspace admin to start an export job, or pass document_ids",
+						len(snap.Bundle.Items), portability.MaxSyncItems)
+				}
+				if err != nil {
+					return nil, err
+				}
+				return jsonText(map[string]interface{}{
+					"export_job": map[string]interface{}{
+						"id": job.ID, "status": job.Status,
+						"poll":     "GET /api/v1/knowledge/exports/" + job.ID,
+						"download": "GET /api/v1/knowledge/exports/" + job.ID + "/download",
+					},
+					"items": len(snap.Bundle.Items),
+					"note":  "too many items to return inline; the archive is ready when the job completes",
+				})
+			}
+			inline, err := portability.MarshalInline(ctx, snap)
+			auditExport(ctx, deps, caller, ids, len(snap.Bundle.Items), err, start)
 			if err != nil {
 				return nil, err
 			}
-			return jsonText(bundle)
+			return jsonText(inline)
 		},
 	})
 }
 
 // auditExport records an MCP knowledge export in the audit log (the REST
 // export is covered by the route's audit middleware).
-func auditExport(ctx context.Context, deps KnowledgeDeps, caller access.Caller, requested []string, bundle *portability.Bundle, err error, start time.Time) {
+func auditExport(ctx context.Context, deps KnowledgeDeps, caller access.Caller, requested []string, count int, err error, start time.Time) {
 	if deps.Audit == nil {
 		return
 	}
-	outcome, count := "success", 0
+	outcome := "success"
 	if err != nil {
 		outcome = "failure"
-	}
-	if bundle != nil {
-		count = len(bundle.Documents)
 	}
 	orgID, _ := uuid.Parse(caller.OrgID)
 	actorID, _ := uuid.Parse(caller.UserID)

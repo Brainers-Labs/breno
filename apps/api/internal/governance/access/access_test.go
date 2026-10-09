@@ -56,27 +56,38 @@ func TestMembershipRoleIDs(t *testing.T) {
 // TestReadSeamsApplyTheRule is the conformance check: every seam that feeds
 // retrieval, answers, citations or export must apply the shared rule.
 func TestReadSeamsApplyTheRule(t *testing.T) {
-	seams := map[string]string{
-		"../../application/search/keyword_retriever.go":               "access.DocReadPredicate(",
-		"../../application/search/metadata_retriever.go":              "access.DocReadPredicate(",
-		"../../infrastructure/search/postgres_similarity_provider.go": "access.DocReadPredicate(",
-		"../../infrastructure/search/postgres_catalog_provider.go":    "access.DocReadPredicate(",
-		"../../application/search/context_builder.go":                 "access.DocReadPredicate(",
-		"../../application/graph/graph_reasoner.go":                   "access.DocReadPredicate(",
-		"../../application/graph/entity_resolver.go":                  "access.DocReadPredicate(",
-		"../../application/search/graph_retriever.go":                 "ReadableEvidence(",
-		"../../application/search/context_orchestrator.go":            "FilterMemory(",
-		"../../application/portability/service.go":                    "ReadableDocs(",
-		"../../interfaces/mcp/tools/knowledge.go":                     "ReadableDocs(",
-		"../../application/knowledgeapi/service.go":                   "access.DocReadPredicate(",
+	// Each seam names the tokens it must contain. A file that resolves ids
+	// through more than one shape of the rule (the export does: items,
+	// memory records and decisions) names each one, so deleting any single
+	// call site fails this test rather than being masked by the others.
+	seams := map[string][]string{
+		"../../application/search/keyword_retriever.go":               {"access.DocReadPredicate("},
+		"../../application/search/metadata_retriever.go":              {"access.DocReadPredicate("},
+		"../../infrastructure/search/postgres_similarity_provider.go": {"access.DocReadPredicate("},
+		"../../infrastructure/search/postgres_catalog_provider.go":    {"access.DocReadPredicate("},
+		"../../application/search/context_builder.go":                 {"access.DocReadPredicate("},
+		"../../application/graph/graph_reasoner.go":                   {"access.DocReadPredicate("},
+		"../../application/graph/entity_resolver.go":                  {"access.DocReadPredicate("},
+		"../../application/search/graph_retriever.go":                 {"ReadableEvidence("},
+		"../../application/search/context_orchestrator.go":            {"FilterMemory("},
+		"../../application/portability/service.go":                    {"ReadableDocs("},
+		"../../interfaces/mcp/tools/knowledge.go":                     {"ReadableDocs("},
+		"../../application/knowledgeapi/service.go":                   {"access.DocReadPredicate("},
+		// The v2 export: items, memory and decisions each resolve through the
+		// shared rule, and an export is only as safe as its weakest seam.
+		"../../application/portability/collect.go": {
+			"ReadableDocs(", "FilterMemory(", "FilterDecisions(",
+		},
 	}
 	for seam, want := range seams {
 		b, err := os.ReadFile(filepath.Clean(seam))
 		if err != nil {
 			t.Fatalf("read %s: %v", seam, err)
 		}
-		if !strings.Contains(string(b), want) {
-			t.Errorf("%s does not apply %s — read-access seam unenforced", seam, want)
+		for _, token := range want {
+			if !strings.Contains(string(b), token) {
+				t.Errorf("%s does not apply %s — read-access seam unenforced", seam, token)
+			}
 		}
 	}
 }
