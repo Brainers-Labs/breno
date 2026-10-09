@@ -377,7 +377,7 @@ export default function KnowledgeItemPage() {
             <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-secondary">
               <span className="inline-flex items-center gap-1.5 font-medium text-primary"><SourceIcon size={12} aria-hidden /> {SOURCE_TYPES[st].label}</span>
               {fileBits.length > 0 && <span className="truncate">{fileBits.join(' · ')}</span>}
-              <span>{doc.owner ? `Added by ${doc.owner.name}${doc.is_owner ? ' (you)' : ''}` : 'No owner'}</span>
+              <span>{doc.owner ? `Added by ${doc.owner.name}${doc.is_owner ? ' (you)' : ''}` : 'Added by a former member'}</span>
               <span>Added {fmtDate(doc.created_at)}</span>
               {doc.updated_at && doc.updated_at !== doc.created_at && <span>Updated {fmtDate(doc.updated_at)}</span>}
               {doc.visibility === 'private' && <Pill><Lock size={10} aria-hidden /> Only me</Pill>}
@@ -851,7 +851,7 @@ function ProvenancePanel({ doc }: { doc: Item }) {
         {doc.original_filename && <Row k="Original file">{doc.original_filename}</Row>}
         {doc.mime_type && <Row k="Format">{doc.mime_type}</Row>}
         {doc.size_bytes !== undefined && doc.size_bytes !== null && <Row k="Size">{formatBytes(doc.size_bytes)}</Row>}
-        <Row k="Added by">{doc.owner ? doc.owner.name : 'Unknown (no owner)'}</Row>
+        <Row k="Added by">{doc.owner ? doc.owner.name : 'Former member'}</Row>
         <Row k="Added">{fmtDate(doc.created_at)}</Row>
       </dl>
       {entities && entities.length > 0 && (

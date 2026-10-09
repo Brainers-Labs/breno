@@ -22,6 +22,7 @@ const (
 	KeyAutoTopUp      int64 = 0x4252_4149_0006
 	KeyLegacyRelink   int64 = 0x4252_4149_0007
 	KeyExportSweep    int64 = 0x4252_4149_0008
+	KeyImportSweep    int64 = 0x4252_4149_0009
 )
 
 // Leader coordinates single-runner background work across replicas.

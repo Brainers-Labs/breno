@@ -5,8 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
-
 	"company-brain/api/internal/metering"
 )
 
@@ -17,8 +15,8 @@ func TestMetering_RecordAndReport(t *testing.T) {
 	ctx := context.Background()
 	svc := metering.NewService(pool)
 
-	orgA := uuid.NewString()
-	orgB := uuid.NewString()
+	orgA := seedOrg(t, pool, "metering org A").String()
+	orgB := seedOrg(t, pool, "metering org B").String()
 	t.Cleanup(func() {
 		_, _ = pool.Exec(ctx, "DELETE FROM usage_events WHERE org_id = ANY($1)", []string{orgA, orgB})
 	})

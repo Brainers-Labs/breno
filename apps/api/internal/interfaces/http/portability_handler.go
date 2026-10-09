@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"time"
 
+	"company-brain/api/internal/application/importer"
 	"company-brain/api/internal/application/portability"
 	"company-brain/api/internal/governance/access"
 	"company-brain/api/internal/middleware"
@@ -17,6 +18,10 @@ import (
 
 type PortabilityHandler struct {
 	svc *portability.Service
+	// imports is the asynchronous import service (Phase 7B). It is a separate
+	// service from svc because importing needs the ingestion pipeline, which
+	// exporting does not. Optional — nil answers 503.
+	imports *importer.Service
 	// audit records the reads the group's AuditMiddleware cannot see: a
 	// download is a GET, so taking a copy of the workspace out is only in the
 	// audit trail if the handler writes it. Optional — nil logs nothing.
@@ -48,6 +53,14 @@ func (h *PortabilityHandler) RegisterRoutes(r chi.Router) {
 	r.Get("/exports/{id}", h.GetExport)
 	r.Get("/exports/{id}/download", h.DownloadExport)
 	r.Delete("/exports/{id}", h.DeleteExport)
+
+	// Asynchronous imports (Phase 7B): the other half. An archive is uploaded,
+	// read by a worker, and turned into items, memory and decisions. Session
+	// only — bringing knowledge in is a write with a person's name on it.
+	r.Post("/imports", h.CreateImport)
+	r.Get("/imports", h.ListImports)
+	r.Get("/imports/{id}", h.GetImport)
+	r.Delete("/imports/{id}", h.DeleteImport)
 }
 
 type exportRequest struct {

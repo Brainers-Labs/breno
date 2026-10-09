@@ -28,11 +28,13 @@ const DeletionGrace = 7 * 24 * time.Hour
 
 // Service implements the security settings.
 type Service struct {
-	pool   httpx.Pool
-	cipher *security.Cipher
-	audit  *httpx.Audit
-	log    *slog.Logger
-	now    func() time.Time
+	pool    httpx.Pool
+	cipher  *security.Cipher
+	audit   *httpx.Audit
+	log     *slog.Logger
+	now     func() time.Time
+	purge   PurgeDeps
+	account AccountDeps
 }
 
 func NewService(pool httpx.Pool, cipher *security.Cipher, log *slog.Logger) *Service {
@@ -389,34 +391,23 @@ func (s *Service) ApplyRetention(ctx context.Context) {
 }
 
 // PurgeDeleted erases workspaces whose restore window has passed. The
-// organization row goes, and with it every row that references it.
+// organization row goes, and with it every row that cascades from it; what the
+// row cannot reach — stored files, the graph projection, cached keys — is
+// swept too, and the whole erasure is recorded in a deletion receipt. A legal
+// hold stops it: an erasure under hold is not a retention decision this
+// sweeper is allowed to make.
 func (s *Service) PurgeDeleted(ctx context.Context) {
-	rows, err := s.pool.Query(ctx, `SELECT id FROM organizations WHERE deletion_scheduled_for IS NOT NULL AND deletion_scheduled_for < NOW()`)
+	due, err := s.dueWorkspaces(ctx)
 	if err != nil {
 		s.log.Warn("purge: list workspaces", "error", err)
 		return
 	}
-	var ids []uuid.UUID
-	for rows.Next() {
-		var id uuid.UUID
-		if rows.Scan(&id) == nil {
-			ids = append(ids, id)
-		}
-	}
-	rows.Close()
-	for _, id := range ids {
-		octx := postgres.WithOrgID(ctx, id)
-		if _, err := s.pool.Exec(octx, `DELETE FROM organizations WHERE id = $1`, id); err != nil {
-			// A table without ON DELETE CASCADE still references it: end
-			// every membership and hide the workspace so nobody can reach
-			// it, and keep retrying the hard delete on later sweeps.
-			s.log.Warn("purge: hard delete failed, soft-deleting", "org", id, "error", err)
-			_, _ = s.pool.Exec(octx, `UPDATE organization_members SET deleted_at = NOW() WHERE org_id = $1 AND deleted_at IS NULL`, id)
-			_, _ = s.pool.Exec(octx, `UPDATE organizations SET deleted_at = COALESCE(deleted_at, NOW()) WHERE id = $1`, id)
-			_, _ = s.pool.Exec(octx, platform.RevokeOrgTokensSQL, id)
+	for _, w := range due {
+		if w.legalHold {
+			s.log.Info("purge: workspace is under legal hold, not erasing", "org", w.id)
 			continue
 		}
-		s.log.Info("purge: workspace erased", "org", id)
+		s.purgeWorkspace(ctx, w)
 	}
 }
 

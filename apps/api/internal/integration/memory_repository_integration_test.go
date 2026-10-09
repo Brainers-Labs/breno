@@ -124,7 +124,7 @@ func TestPostgresMemoryRepository_Decisions(t *testing.T) {
 	ctx := context.Background()
 	repo := meminfra.NewPostgresMemoryRepository(pool)
 
-	orgID := uuid.New()
+	orgID := seedOrg(t, pool, "memory repo decisions")
 	t.Cleanup(func() {
 		_, _ = pool.Exec(ctx, `DELETE FROM decision_memory WHERE org_id = $1`, orgID)
 	})
@@ -179,7 +179,7 @@ func TestPostgresMemoryRepository_Executions(t *testing.T) {
 	ctx := context.Background()
 	repo := meminfra.NewPostgresMemoryRepository(pool)
 
-	orgID := uuid.New()
+	orgID := seedOrg(t, pool, "memory repo executions")
 	t.Cleanup(func() {
 		_, _ = pool.Exec(ctx, `DELETE FROM execution_memory WHERE org_id = $1`, orgID)
 	})
@@ -227,7 +227,7 @@ func TestPostgresMemoryRepository_Conversations(t *testing.T) {
 	ctx := context.Background()
 	repo := meminfra.NewPostgresMemoryRepository(pool)
 
-	orgID, sessionID, userID := uuid.New(), uuid.New(), uuid.New()
+	orgID, sessionID, userID := seedOrg(t, pool, "memory repo conversations"), uuid.New(), uuid.New()
 	t.Cleanup(func() {
 		_, _ = pool.Exec(ctx, `DELETE FROM conversation_memory WHERE org_id = $1`, orgID)
 	})
@@ -274,7 +274,7 @@ func TestPostgresMemoryRepository_Signals(t *testing.T) {
 	ctx := context.Background()
 	repo := meminfra.NewPostgresMemoryRepository(pool)
 
-	orgID, entityID := uuid.New(), uuid.New()
+	orgID, entityID := seedOrg(t, pool, "memory repo signals"), uuid.New()
 	t.Cleanup(func() {
 		_, _ = pool.Exec(ctx, `DELETE FROM knowledge_signals WHERE org_id = $1`, orgID)
 	})
@@ -316,7 +316,7 @@ func TestPostgresMemoryRepository_ApplyTimeDecay(t *testing.T) {
 	ctx := context.Background()
 	repo := meminfra.NewPostgresMemoryRepository(pool)
 
-	orgID, entityID := uuid.New(), uuid.New()
+	orgID, entityID := seedOrg(t, pool, "memory repo decay"), uuid.New()
 	t.Cleanup(func() {
 		_, _ = pool.Exec(ctx, `DELETE FROM knowledge_signals WHERE org_id = $1`, orgID)
 		_, _ = pool.Exec(ctx, `DELETE FROM memory_records WHERE org_id = $1`, orgID)

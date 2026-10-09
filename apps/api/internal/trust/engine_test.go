@@ -43,6 +43,22 @@ func testDB(t *testing.T) *postgres.Client {
 	return &postgres.Client{Pool: pool}
 }
 
+// testOrg creates the workspace a test's tenant-scoped rows belong to. Since
+// migration 097 every table carrying org_id has a foreign key to organizations
+// with ON DELETE CASCADE, so a test that invents an org id writes a row the
+// database will not accept.
+func testOrg(t *testing.T, db *postgres.Client, name string) uuid.UUID {
+	t.Helper()
+	org := uuid.New()
+	if _, err := db.Pool.Exec(context.Background(), `INSERT INTO organizations (id, name) VALUES ($1, $2)`, org, name); err != nil {
+		t.Fatalf("seed org: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = db.Pool.Exec(context.Background(), `DELETE FROM organizations WHERE id = $1`, org)
+	})
+	return org
+}
+
 func TestTrustEngine_SaveAndGetTrustScore(t *testing.T) {
 	db := testDB(t)
 	engine := NewTrustEngine(db, nil, nil)
@@ -121,7 +137,7 @@ func TestTrustEngine_ConflictDetection(t *testing.T) {
 	engine := NewTrustEngine(db, nil, nil)
 	// Conflicts are tenant-scoped (migration 032): an org-less context fails
 	// closed, so the test binds one the way the auth middleware does.
-	orgID := uuid.New()
+	orgID := testOrg(t, db, "trust engine conflicts")
 	ctx := postgres.WithOrgID(context.Background(), orgID)
 	t.Cleanup(func() {
 		_, _ = db.Pool.Exec(context.Background(), "DELETE FROM knowledge_conflicts WHERE org_id=$1", orgID)

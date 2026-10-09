@@ -5,6 +5,7 @@ import { Check, Copy, Laptop, RefreshCw, ShieldCheck, Timer, TriangleAlert } fro
 import {
   Button, Card, Field, Modal, Notice, Pill, SectionCard, Select, SkeletonRows, Toggle, api, inputClass,
 } from '@/components/page/primitives';
+import { useAuth } from '@/contexts/auth-context';
 
 interface Settings {
   workspace_name: string;
@@ -316,6 +317,8 @@ export function SecurityTab() {
         </Card>
       )}
 
+      <DeleteAccountCard />
+
       <MFAModal
         open={mfaOpen}
         enabled={settings.my_mfa_enabled}
@@ -327,6 +330,177 @@ export function SecurityTab() {
         }}
       />
     </div>
+  );
+}
+
+/* ------------------------------------------------------- account deletion */
+
+interface DeletionPreview {
+  email: string;
+  workspaces: string[];
+  private_items: number;
+  mfa_required: boolean;
+  blockers: string[];
+}
+interface Receipt {
+  subject_label: string;
+  deleted_at: string;
+  rows_deleted: Record<string, number>;
+  files_deleted: number;
+  graph_nodes_deleted: number;
+  leftovers: string[];
+}
+
+// The account danger zone. Unlike the workspace one above it belongs to the
+// person, not the workspace — a member sees it, and what it does is theirs: the
+// content they kept private goes, the work they did in a workspace stays with
+// their name taken off it, and they leave every workspace they were in.
+function DeleteAccountCard() {
+  const { logout } = useAuth();
+  const [open, setOpen] = useState(false);
+  const [preview, setPreview] = useState<DeletionPreview | null>(null);
+  const [confirmEmail, setConfirmEmail] = useState('');
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [receipt, setReceipt] = useState<Receipt | null>(null);
+
+  // The preview is what makes typed confirmation meaningful: it names the
+  // address to type and says up front when the deletion is blocked, rather
+  // than failing after the person has committed to it.
+  useEffect(() => {
+    if (!open || preview) return;
+    api<DeletionPreview>('/api/me/deletion')
+      .then(setPreview)
+      .catch((e) => setError(err(e, 'Could not check what deleting your account would do.')));
+  }, [open, preview]);
+
+  const blocked = (preview?.blockers.length ?? 0) > 0;
+  const emailMatches = !!preview && confirmEmail.trim().toLowerCase() === preview.email.toLowerCase();
+  const ready = emailMatches && !blocked && (!preview?.mfa_required || code.trim().length >= 6);
+
+  const submit = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      setReceipt(
+        await api<Receipt>('/api/me', {
+          method: 'DELETE',
+          body: JSON.stringify({ confirm: confirmEmail.trim(), code: code.trim() }),
+        }),
+      );
+    } catch (e) {
+      setError(err(e, 'Could not delete your account.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (receipt) {
+    const rows = Object.values(receipt.rows_deleted || {}).reduce((a, b) => a + b, 0);
+    return (
+      <Card>
+        <div className="border-b border-hairline px-5 py-4">
+          <p className="text-sm font-semibold text-primary">Your account has been deleted</p>
+        </div>
+        <div className="space-y-3 px-5 py-4">
+          <p className="text-[13px] leading-relaxed text-secondary">
+            {rows} record{rows === 1 ? '' : 's'}, {receipt.files_deleted} file
+            {receipt.files_deleted === 1 ? '' : 's'}
+            {receipt.graph_nodes_deleted > 0 && <>, {receipt.graph_nodes_deleted} graph nodes</>} removed. Work you did in
+            a shared workspace stays there, with your name taken off it. A receipt was emailed to you.
+          </p>
+          {receipt.leftovers?.length > 0 && (
+            <Notice kind="error">
+              Some data could not be removed automatically ({receipt.leftovers.join('; ')}). Support has the receipt.
+            </Notice>
+          )}
+          <Button onClick={logout}>Sign out</Button>
+        </div>
+      </Card>
+    );
+  }
+
+  return (
+    <Card>
+      <div className="border-b border-hairline px-5 py-4">
+        <p className="flex items-center gap-1.5 text-sm font-semibold text-action-primary">
+          <TriangleAlert size={14} /> Delete your account
+        </p>
+        <p className="mt-1 text-xs leading-relaxed text-secondary">
+          Erases you and everything you kept private. Your account is gone immediately — this cannot be undone or
+          scheduled.
+        </p>
+      </div>
+      <div className="space-y-3 px-5 py-4">
+        {!open ? (
+          <Button variant="danger" size="sm" onClick={() => setOpen(true)}>
+            Delete my account
+          </Button>
+        ) : (
+          <>
+            {error && <Notice kind="error">{error}</Notice>}
+            {!preview ? (
+              <SkeletonRows rows={2} />
+            ) : (
+              <>
+                <ul className="space-y-1 text-[13px] text-secondary">
+                  <li>
+                    <span className="font-semibold text-primary">{preview.private_items}</span> private item
+                    {preview.private_items === 1 ? '' : 's'} of yours, and your personal memory, will be erased.
+                  </li>
+                  <li>
+                    You will leave {preview.workspaces.length || 'no'} workspace
+                    {preview.workspaces.length === 1 ? '' : 's'}
+                    {preview.workspaces.length > 0 && ` (${preview.workspaces.join(', ')})`}. Anything you added there
+                    stays, shown as added by a former member.
+                  </li>
+                </ul>
+                {preview.blockers.map((b) => (
+                  <Notice key={b} kind="error">
+                    Before you can delete your account, {b}.
+                  </Notice>
+                ))}
+                <Field
+                  htmlFor="confirm-delete-account"
+                  label={<>Type <span className="font-semibold">{preview.email}</span> to confirm</>}
+                >
+                  <input
+                    id="confirm-delete-account"
+                    className={inputClass}
+                    value={confirmEmail}
+                    onChange={(e) => setConfirmEmail(e.target.value)}
+                    placeholder={preview.email}
+                    autoComplete="off"
+                  />
+                </Field>
+                {preview.mfa_required && (
+                  <Field label="Code from your authenticator app" htmlFor="delete-account-code">
+                    <input
+                      id="delete-account-code"
+                      className={inputClass}
+                      value={code}
+                      onChange={(e) => setCode(e.target.value)}
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={8}
+                    />
+                  </Field>
+                )}
+                <div className="flex items-center gap-2">
+                  <Button variant="danger" size="sm" loading={busy} disabled={!ready} onClick={submit}>
+                    Delete my account
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
+                    Cancel
+                  </Button>
+                </div>
+              </>
+            )}
+          </>
+        )}
+      </div>
+    </Card>
   );
 }
 

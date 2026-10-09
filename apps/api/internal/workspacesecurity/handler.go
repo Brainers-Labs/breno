@@ -203,3 +203,41 @@ func (h *Handler) Restore(w http.ResponseWriter, r *http.Request) {
 	}
 	response.JSON(w, http.StatusOK, out, nil)
 }
+
+/* Registered by bootstrap on /me, not under /security: deleting your account
+   is a fact about the person, not about the workspace they happen to be in. */
+
+// AccountDeletionPreview answers what deleting the account would do.
+func (h *Handler) AccountDeletionPreview(w http.ResponseWriter, r *http.Request) {
+	a, ok := httpx.ActorFrom(w, r)
+	if !ok {
+		return
+	}
+	out, err := h.svc.PreviewAccountDeletion(r.Context(), a)
+	if err != nil {
+		httpx.WriteErr(w, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, out, nil)
+}
+
+// DeleteAccount erases the caller's account after typed-email confirmation.
+func (h *Handler) DeleteAccount(w http.ResponseWriter, r *http.Request) {
+	a, ok := httpx.ActorFrom(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		Confirm string `json:"confirm"`
+		Code    string `json:"code"`
+	}
+	if !httpx.Decode(w, r, &in, 4<<10) {
+		return
+	}
+	out, err := h.svc.DeleteAccount(r.Context(), a, in.Confirm, in.Code)
+	if err != nil {
+		httpx.WriteErr(w, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, out, nil)
+}

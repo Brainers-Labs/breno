@@ -74,3 +74,17 @@ func mustExec(t *testing.T, pool *pgxpool.Pool, sql string, args ...interface{})
 		t.Fatalf("seed exec: %v", err)
 	}
 }
+
+// seedOrg creates the workspace a test's rows belong to. Since migration 097
+// every table carrying org_id has a foreign key to organizations with ON DELETE
+// CASCADE, so a test that invents an org id is testing a state the database
+// will not accept — and a background sweep would collect it. Cleanup cascades.
+func seedOrg(t *testing.T, pool *pgxpool.Pool, name string) uuid.UUID {
+	t.Helper()
+	org := uuid.New()
+	mustExec(t, pool, `INSERT INTO organizations (id, name) VALUES ($1, $2)`, org, name)
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM organizations WHERE id = $1`, org)
+	})
+	return org
+}

@@ -35,6 +35,7 @@ import (
 	appCollections "company-brain/api/internal/application/collections"
 	appGraph "company-brain/api/internal/application/graph"
 	appHygiene "company-brain/api/internal/application/hygiene"
+	"company-brain/api/internal/application/importer"
 	"company-brain/api/internal/application/knowledgeapi"
 	appLifecycle "company-brain/api/internal/application/lifecycle"
 	meetingsApp "company-brain/api/internal/application/meetings"
@@ -654,6 +655,9 @@ func Run() {
 	// Transactional email (Resend): wires verification/welcome, and — as a
 	// byproduct — the password-reset and invitation senders, which have had
 	// unimplemented interfaces since before this ran (dev-only token logging).
+	// The deletion receipt rides on the same client: it is the last message an
+	// erased account or workspace receives, and without Resend it is logged.
+	var receiptMailer workspacesecurityPkg.ReceiptMailer
 	if resendKey := os.Getenv("RESEND_API_KEY"); resendKey != "" {
 		emailFrom := os.Getenv("EMAIL_FROM")
 		if emailFrom == "" {
@@ -664,6 +668,7 @@ func Run() {
 		authSvc.SetWelcomeSender(emailClient)
 		authSvc.SetPasswordResetSender(emailClient)
 		invitationSvc.SetSender(emailClient)
+		receiptMailer = emailClient
 		log.Info("Transactional email enabled via Resend")
 	} else {
 		log.Warn("RESEND_API_KEY not set — verification/welcome/reset/invitation emails will only be logged, not sent")
@@ -787,6 +792,15 @@ func Run() {
 	// here rather than into the constructor keeps the v1 bundle API — which
 	// callers still use — constructible without them.
 	portabilitySvc.SetArchiveDeps(memoryRepo, storageSvc)
+
+	// The knowledge importer (Phase 7B) is the other half: it reads an archive
+	// — ours, an Obsidian vault, a Notion export — and puts it through the same
+	// ingestion pipeline as an upload, so imported knowledge is indexed,
+	// embedded and governed exactly like knowledge that arrived any other way.
+	// It needs the pipeline, the memory repository and object storage, all of
+	// which exist by now.
+	importSvc := importer.NewService(container.PG, ingestionSvc, repos.DocRepo, collectionsSvc, memoryRepo, storageSvc)
+	portabilityHandler.SetImports(importSvc)
 
 	memoryBus := memoryApp.NewEventBus()
 	memoryEngine := memoryApp.NewMemoryEngine(memoryRepo, container.PG.Pool, memoryBus, 30.0)
@@ -1191,6 +1205,24 @@ func Run() {
 	// sessions, workspace deletion. The sweep applies retention and purges
 	// workspaces past their restore window.
 	securitySvc := workspacesecurityPkg.NewService(container.PG.Pool, credCipher, log)
+	// What a workspace purge has to reach beyond its own rows: the files it
+	// stored, its projection in Neo4j, its cached keys, and the owner who gets
+	// the receipt.
+	purgeDeps := workspacesecurityPkg.PurgeDeps{
+		Files:  storageSvc,
+		Keys:   container.Redis,
+		Mailer: receiptMailer,
+	}
+	if gp, ok := graphRepo.(workspacesecurityPkg.GraphPurger); ok && container.Neo4j != nil {
+		purgeDeps.Graph = gp
+	}
+	securitySvc.SetPurgeDeps(purgeDeps)
+	// Account deletion takes the person's private items through the same item
+	// purge the trash uses, and anonymises the account rather than deleting it.
+	securitySvc.SetAccountDeps(workspacesecurityPkg.AccountDeps{
+		Items: lifecycleSvc,
+		Erase: complianceSvc,
+	})
 	authSvc.SetMFA(securitySvc)
 	securityHandler := workspacesecurityPkg.NewHandler(securitySvc)
 
@@ -1221,6 +1253,16 @@ func Run() {
 	go portabilitySvc.RunExportWorkers(workerCtx, 2, log)
 	go leaderElector.DoIfLeader(workerCtx, cluster.KeyExportSweep, func() {
 		portabilitySvc.RunExportSweeper(workerCtx, time.Hour, log)
+	})
+
+	// Knowledge imports (Phase 7B). Same shape: every replica may claim an
+	// import, and one replica sweeps. Imports get fewer workers than exports
+	// because each one drives the full ingestion pipeline, which is the
+	// heaviest thing this service does — the point is to bound it, not to
+	// finish fast.
+	go importSvc.RunImportWorkers(workerCtx, 2, log)
+	go leaderElector.DoIfLeader(workerCtx, cluster.KeyImportSweep, func() {
+		importSvc.RunImportSweeper(workerCtx, time.Hour, log)
 	})
 
 	if modelProvider != nil {
@@ -1659,6 +1701,12 @@ func Run() {
 			// like any other. Only the creation is a /me route — reading the job
 			// back is the same endpoint the export list already is.
 			r.With(auditMw.For("knowledge")).Post("/me/data-export", portabilityHandler.DataExport)
+			// Deleting the account is self-service and terminal: it takes a
+			// typed email (and a second factor, when one is set) and erases
+			// everything that is the person's, leaving the workspaces they
+			// were in with their knowledge intact and unattributed.
+			r.Get("/me/deletion", securityHandler.AccountDeletionPreview)
+			r.With(auditMw.For("account")).Delete("/me", securityHandler.DeleteAccount)
 		})
 
 		// Memory Engine

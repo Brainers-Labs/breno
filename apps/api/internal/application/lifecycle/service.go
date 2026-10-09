@@ -367,7 +367,7 @@ func (s *Service) PurgeExpired(ctx context.Context, orgID string) (*PurgeReport,
 	}
 	rows.Close()
 	for _, id := range ids {
-		if err := s.purge(ctx, orgID, id); err != nil {
+		if err := s.purge(ctx, orgID, id, true); err != nil {
 			if errors.Is(err, ErrNotFound) {
 				continue // restored or purged by another replica meanwhile
 			}
@@ -380,8 +380,53 @@ func (s *Service) PurgeExpired(ctx context.Context, orgID string) (*PurgeReport,
 	return rep, nil
 }
 
-// purge hard-deletes one trashed document and everything derived from it.
-func (s *Service) purge(ctx context.Context, orgID, docID string) error {
+// PurgePrivateItems hard-deletes every private item a person owns in a
+// workspace — trashed or not, because nothing is being kept for them — and
+// everything derived from it. It is what a departing account takes with it:
+// items shared with the workspace stay, so the workspace keeps its knowledge.
+//
+// The caller (workspacesecurity, on DELETE /me) runs this per workspace,
+// before the account is anonymised, so the item purge still has an owner to
+// match on.
+func (s *Service) PurgePrivateItems(ctx context.Context, orgID, userID string) (int, error) {
+	org, err := uuid.Parse(orgID)
+	if err != nil {
+		return 0, fmt.Errorf("lifecycle: bad org id: %w", err)
+	}
+	ctx = postgres.ScopeToOrg(ctx, org)
+	rows, err := s.pg.Pool.Query(ctx, `
+		SELECT id::text FROM documents
+		WHERE org_id = $1 AND created_by = $2 AND visibility = 'private'
+		ORDER BY created_at`, orgID, userID)
+	if err != nil {
+		return 0, fmt.Errorf("lifecycle: list private items: %w", err)
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if rows.Scan(&id) == nil {
+			ids = append(ids, id)
+		}
+	}
+	rows.Close()
+	purged := 0
+	for _, id := range ids {
+		if err := s.purge(ctx, orgID, id, false); err != nil {
+			if errors.Is(err, ErrNotFound) {
+				continue
+			}
+			return purged, fmt.Errorf("lifecycle: purge private item %s: %w", id, err)
+		}
+		purged++
+	}
+	return purged, nil
+}
+
+// purge hard-deletes one of a workspace's documents and everything derived
+// from it. requireTrashed is the difference between the retention sweep, which
+// only ever touches what someone threw away, and an account deletion, which
+// takes a person's private items whether they were in the trash or not.
+func (s *Service) purge(ctx context.Context, orgID, docID string, requireTrashed bool) error {
 	tx, err := s.pg.Pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -390,7 +435,7 @@ func (s *Service) purge(ctx context.Context, orgID, docID string) error {
 
 	var storagePath string
 	err = tx.QueryRow(ctx, `SELECT COALESCE(storage_path, '') FROM documents
-		WHERE id = $1 AND org_id = $2 AND deleted_at IS NOT NULL FOR UPDATE`, docID, orgID).Scan(&storagePath)
+		WHERE id = $1 AND org_id = $2 AND (NOT $3 OR deleted_at IS NOT NULL) FOR UPDATE`, docID, orgID, requireTrashed).Scan(&storagePath)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
 	}

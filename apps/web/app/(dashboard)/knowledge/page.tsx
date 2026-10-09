@@ -409,7 +409,7 @@ export default function KnowledgePage() {
                           Retry
                         </Button>
                       )}
-                      <span className="hidden w-28 shrink-0 truncate text-right text-xs text-secondary sm:block" title={d.owner ? `Added by ${d.owner.name}` : undefined}>{d.owner?.name ?? ''}</span>
+                      <span className="hidden w-28 shrink-0 truncate text-right text-xs text-secondary sm:block" title={d.owner ? `Added by ${d.owner.name}` : 'Added by a former member'}>{d.owner?.name ?? 'Former member'}</span>
                       <span className="w-24 shrink-0 text-right text-xs text-secondary">{new Date(d.created_at).toLocaleDateString()}</span>
                     </div>
                   );

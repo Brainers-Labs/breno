@@ -404,6 +404,116 @@ paths:
       responses:
         "200": { description: Per-document import results }
         "400": { description: Empty or invalid bundle }
+  /knowledge/imports:
+    post:
+      tags: [knowledge]
+      operationId: createImport
+      summary: Upload an archive to import
+      description: >-
+        Queues an asynchronous import. Accepts a Breno export archive
+        (breno.export/v2, or a v1 bundle), an Obsidian/Markdown vault, or a
+        Notion export; `format` defaults to `auto`, which reads the archive and
+        decides what it is. The worker runs as the uploader, so an item whose
+        owner is not a member of this workspace is attributed to them, and a
+        sensitivity label above their own access is downgraded rather than
+        granted. Re-importing the same archive updates the items it made rather
+        than duplicating them. A caller may have 2 running and 10 per rolling
+        day. Audit-logged. Requires a signed-in session — unlike the export
+        routes, a personal access token cannot import.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: The archive, or a single note
+                format:
+                  type: string
+                  enum: [auto, breno, obsidian, notion]
+                  default: auto
+                filename:
+                  type: string
+      responses:
+        "202":
+          description: Import queued
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data: { $ref: "#/components/schemas/ImportJob" }
+        "400": { description: "Not a multipart upload, no file part, or an unknown format" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { description: "Two imports already running, or ten already today" }
+        "503": { description: Imports are not configured on this deployment }
+    get:
+      tags: [knowledge]
+      operationId: listImports
+      summary: List the caller's import jobs
+      description: >-
+        Newest first. `?scope=workspace` also returns other members' jobs, for
+        a workspace admin.
+      parameters:
+        - name: scope
+          in: query
+          schema: { type: string, enum: [personal, workspace] }
+      responses:
+        "200":
+          description: Import jobs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data:
+                    type: object
+                    properties:
+                      imports:
+                        type: array
+                        items: { $ref: "#/components/schemas/ImportJob" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: Workspace scope requires a workspace admin }
+  /knowledge/imports/{id}:
+    get:
+      tags: [knowledge]
+      operationId: getImport
+      summary: Read one import job's status, progress and report
+      description: >-
+        Once the job has finished, the report says how many items were created,
+        updated, skipped as duplicates and could not be taken whole, with the
+        warnings that explain the last two.
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      responses:
+        "200":
+          description: The job
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data: { $ref: "#/components/schemas/ImportJob" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404":
+          description: >-
+            No such job, or not the caller's — a job they may not see is
+            reported as absent rather than forbidden
+    delete:
+      tags: [knowledge]
+      operationId: cancelImport
+      summary: Cancel a running import, or discard a finished one's upload
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      responses:
+        "200": { description: Cancelled or discarded }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { description: "No such job, or not the caller's" }
   /mcp/tokens:
     get:
       tags: [mcp]
@@ -764,6 +874,91 @@ paths:
       summary: Update the caller's own profile (name, etc.)
       responses:
         "200": { description: Updated profile }
+    delete:
+      tags: [workspaces]
+      operationId: deleteAccount
+      summary: Erase the caller's own account
+      description: >-
+        Self-service account deletion. `confirm` must be the caller's exact
+        email address; when the account has a second factor, `code` must carry
+        a current authenticator code as well. Private items are hard-deleted in
+        every workspace the account's rows still name, and everything derived
+        from them goes with them; items shared with a workspace stay, with
+        their author cleared. Memberships are ended (kept as a record of who
+        was in the workspace), sessions, OAuth grants, MCP tokens and push
+        device tokens are revoked, and the user row is anonymised rather than
+        removed so audit history keeps its foreign keys. Refused with 409 when
+        the caller is the sole owner of a workspace, or when one of their
+        workspaces is under legal hold. Returns the deletion receipt, which is
+        also emailed to the address on the account.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirm]
+              properties:
+                confirm:
+                  type: string
+                  description: The caller's email address, typed exactly.
+                  example: ada@example.com
+                code:
+                  type: string
+                  description: An authenticator or recovery code, required only when the account has MFA enabled.
+                  example: "123456"
+      responses:
+        "200":
+          description: The account was erased
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data: { $ref: "#/components/schemas/DeletionReceipt" }
+        "400": { description: "The typed address did not match, or the second factor was missing or wrong" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { description: "The caller is the sole owner of a workspace, or a workspace of theirs is under legal hold" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /me/deletion:
+    get:
+      tags: [workspaces]
+      operationId: previewAccountDeletion
+      summary: What deleting the caller's own account would do
+      description: >-
+        Answers the question the Settings screen has to ask before anyone types
+        their address: which workspaces the account is in, how many private
+        items would go with it, whether a second factor will be required, and
+        the two things that stop the deletion — sole ownership of a workspace
+        and a legal hold. Blockers are empty when the deletion can proceed.
+      responses:
+        "200":
+          description: The preview
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data:
+                    type: object
+                    properties:
+                      email: { type: string, example: ada@example.com }
+                      workspaces:
+                        type: array
+                        description: The workspaces the account is still a member of.
+                        items: { type: string }
+                      private_items:
+                        type: integer
+                        description: Private items that would be erased, across every workspace the account's rows name — including ones it has left.
+                      mfa_required: { type: boolean }
+                      blockers:
+                        type: array
+                        description: Reasons the deletion would be refused, in the words to show the person.
+                        items: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /me/data-export:
     post:
       tags: [knowledge]
@@ -3319,6 +3514,37 @@ components:
           type: array
           items: { type: string, format: uuid }
           description: "Export only these items; omit or empty for everything the caller may read"
+    DeletionReceipt:
+      type: object
+      description: >-
+        The record of one erasure, written to an append-only table that has no
+        foreign key to what it describes, so it outlives it. It carries no
+        personal data — a subject id, the workspace's name as it was, and
+        per-table counts. Everything the deletion could not reach is named in
+        leftovers rather than left out.
+      properties:
+        id: { type: string, format: uuid }
+        subject_type: { type: string, enum: [workspace, account] }
+        subject_id: { type: string, format: uuid }
+        subject_label:
+          type: string
+          description: The workspace's name as it was at the time, or "Account".
+          example: Acme
+        requested_by: { type: string, format: uuid, nullable: true }
+        deleted_at: { type: string, format: date-time }
+        rows_deleted:
+          type: object
+          description: Rows removed, keyed by table — only the tables that had any.
+          additionalProperties: { type: integer }
+          example: { documents: 12, memory_records: 4, export_jobs: 1 }
+        files_deleted:
+          type: integer
+          description: Stored originals, export archives and import spools removed from object storage.
+        graph_nodes_deleted: { type: integer }
+        leftovers:
+          type: array
+          description: What could not be removed — files, graph nodes, cached keys, rows a table with no foreign key kept. Empty when the erasure was complete.
+          items: { type: string }
     ExportJob:
       type: object
       description: One asynchronous export (docs/api/export-format.md)
@@ -3347,6 +3573,55 @@ components:
           type: string
           format: date-time
           description: When the archive stops being downloadable (7 days)
+        attempts: { type: integer }
+    ImportJob:
+      type: object
+      description: One asynchronous import
+      properties:
+        id: { type: string, format: uuid }
+        org_id: { type: string, format: uuid }
+        requested_by: { type: string, format: uuid }
+        format:
+          type: string
+          enum: [auto, breno, obsidian, notion]
+          description: What the caller asked for
+        detected_format:
+          type: string
+          enum: [breno, obsidian, notion]
+          description: What the archive turned out to be
+        filename: { type: string }
+        bytes: { type: integer, format: int64 }
+        status:
+          type: string
+          enum: [queued, running, completed, failed, cancelled]
+        progress:
+          type: object
+          description: Worker progress while running (phase, format, items_total)
+        item_count: { type: integer, description: "How many items the archive held" }
+        created_count: { type: integer }
+        updated_count:
+          type: integer
+          description: "Items this archive had already made here, updated in place"
+        skipped_count:
+          type: integer
+          description: "Items the workspace already held, byte for byte"
+        failed_count:
+          type: integer
+          description: "Items that could not be taken whole; each is named in warnings"
+        warnings:
+          type: array
+          items: { type: string }
+          description: >-
+            An owner who is not a member here, a sensitivity label the caller
+            may not set, a member of the archive that could not be read
+        error: { type: string, description: "Why the import failed, if it did" }
+        created_at: { type: string, format: date-time }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time }
+        expires_at:
+          type: string
+          format: date-time
+          description: When the uploaded archive stops being kept (7 days)
         attempts: { type: integer }
     ExportBundle:
       type: object
