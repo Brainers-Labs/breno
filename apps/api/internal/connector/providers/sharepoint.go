@@ -39,9 +39,12 @@ func (p *SharePointProvider) Manifest() domain.ConnectorManifest {
 		LogoURL:          "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e1/Microsoft_Office_SharePoint_%282019%E2%80%93present%29.svg/120px-Microsoft_Office_SharePoint_%282019%E2%80%93present%29.svg.png",
 		Scopes:           []string{"Sites.Read.All", "Files.Read.All"},
 		SupportedObjects: []string{"documents"},
-		RateLimits:       domain.RateLimitConfig{RequestsPerMin: 60, BurstSize: 10},
-		Capabilities:     p.Capabilities(),
-		Implemented:      true,
+		// Microsoft Graph meters the SharePoint/OneDrive service as one
+		// 1,250-RU-per-minute pool per app per tenant, and this provider
+		// divides it the same way OneDriveProvider does (~2 RU per call).
+		RateLimits:   domain.RateLimitConfig{RequestsPerMin: 500, BurstSize: 10},
+		Capabilities: p.Capabilities(),
+		Implemented:  true,
 	}
 }
 

@@ -2,11 +2,13 @@ package providers
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -45,7 +47,10 @@ func TestProvenance_GoogleDrive(t *testing.T) {
 	listingFails := false
 	c := fakeAPI(t, func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case r.URL.Path == "/drive/v3/files" && strings.Contains(r.URL.Query().Get("fields"), "nextPageToken"):
+		case r.URL.Path == "/drive/v3/changes/startPageToken":
+			w.Write([]byte(`{"startPageToken":"start-1"}`))
+		case r.URL.Path == "/drive/v3/files" && strings.Contains(r.URL.Query().Get("fields"), "files(id)"):
+			// The first-sync safety net: every live id, for delete reconciliation.
 			if listingFails {
 				w.WriteHeader(500)
 				return
@@ -56,6 +61,7 @@ func TestProvenance_GoogleDrive(t *testing.T) {
 			}
 			w.Write([]byte(`{"files":[{"id":"f3"}]}`))
 		case r.URL.Path == "/drive/v3/files":
+			// The first-sync content walk: page-token paginated, no time filter.
 			if !strings.Contains(r.URL.Query().Get("q"), "trashed = false") {
 				t.Errorf("query %q", r.URL.Query().Get("q"))
 			}
@@ -79,14 +85,141 @@ func TestProvenance_GoogleDrive(t *testing.T) {
 		!d.CreatedAt.Equal(mustTime("2026-01-02T03:04:05Z")) || !d.UpdatedAt.Equal(mustTime("2026-02-03T04:05:06Z")) {
 		t.Fatalf("doc %+v", d)
 	}
+	// The first sync ends by handing over to the changes feed.
+	if res.HasMore || res.NewCheckpoint != "gp:start-1" {
+		t.Fatalf("first sync checkpoint %q more=%v", res.NewCheckpoint, res.HasMore)
+	}
 	if !res.ListingComplete || sortedIDs(res.ListedIDs) != "gdrive-f1,gdrive-f2,gdrive-f3" {
 		t.Fatalf("listing complete=%v ids=%v", res.ListingComplete, res.ListedIDs)
+	}
+	// A legacy timestamp checkpoint degrades to a fresh backfill, not an error
+	// and not a time comparison.
+	res, err = p.SyncDocuments(context.Background(), &domain.SyncCheckpoint{CheckpointValue: "2026-02-03T04:05:06Z"})
+	if err != nil || res.NewCheckpoint != "gp:start-1" || len(res.Documents) != 1 {
+		t.Fatalf("legacy checkpoint: err=%v checkpoint=%q docs=%d", err, res.NewCheckpoint, len(res.Documents))
 	}
 	// A failed listing never claims completeness (nothing gets trashed).
 	listingFails = true
 	res, err = p.SyncDocuments(context.Background(), &domain.SyncCheckpoint{})
 	if err != nil || res.ListingComplete || len(res.ListedIDs) != 0 {
 		t.Fatalf("failed listing: err=%v complete=%v", err, res.ListingComplete)
+	}
+}
+
+// The old timestamp checkpoint lost every file whose modifiedTime fell in the
+// checkpoint's second. The changes feed's page token is the total order, so two
+// files sharing a modifiedTime survive a page boundary, a removal arrives as a
+// tombstone, and the checkpoint advances to the token the feed ended on.
+func TestProvenance_GoogleDriveChanges(t *testing.T) {
+	var pages []string
+	c := fakeAPI(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/drive/v3/changes":
+			pages = append(pages, r.URL.Query().Get("pageToken"))
+			if r.URL.Query().Get("includeRemoved") != "true" {
+				t.Errorf("includeRemoved %q", r.URL.Query().Get("includeRemoved"))
+			}
+			if r.URL.Query().Get("pageToken") == "start-1" {
+				w.Write([]byte(`{"nextPageToken":"page-2","changes":[
+					{"fileId":"f1","file":{"id":"f1","name":"A","mimeType":"application/vnd.google-apps.document",
+					 "createdTime":"2026-01-01T00:00:00Z","modifiedTime":"2026-05-01T10:00:00Z","webViewLink":"https://docs.google.com/document/d/f1",
+					 "owners":[{"emailAddress":"ana@acme.com","displayName":"Ana"}]}}
+				]}`))
+				return
+			}
+			w.Write([]byte(`{"newStartPageToken":"start-2","changes":[
+				{"fileId":"f2","file":{"id":"f2","name":"B","mimeType":"application/vnd.google-apps.document",
+				 "createdTime":"2026-01-01T00:00:00Z","modifiedTime":"2026-05-01T10:00:00Z","webViewLink":"https://docs.google.com/document/d/f2"}},
+				{"fileId":"f0","removed":true}
+			]}`))
+		case r.URL.Path == "/drive/v3/files/f1/export":
+			w.Write([]byte("Body A"))
+		case r.URL.Path == "/drive/v3/files/f2/export":
+			w.Write([]byte("Body B"))
+		default:
+			w.WriteHeader(404)
+		}
+	})
+	p := NewGoogleDriveProvider()
+	_ = p.UseProxy(c, nil)
+	res, err := p.SyncDocuments(context.Background(), &domain.SyncCheckpoint{CheckpointValue: "gp:start-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// f1 and f2 share a modifiedTime and sit on different pages: both survive.
+	if len(res.Documents) != 2 ||
+		sortedIDs([]string{res.Documents[0].ExternalID, res.Documents[1].ExternalID}) != "gdrive-f1,gdrive-f2" {
+		t.Fatalf("same-second files across a page boundary must both be returned: %+v", res.Documents)
+	}
+	if res.Documents[0].Author != "Ana" || !res.Documents[0].UpdatedAt.Equal(mustTime("2026-05-01T10:00:00Z")) {
+		t.Fatalf("doc provenance %+v", res.Documents[0])
+	}
+	// A removal in the feed is a tombstone; a change feed is not a listing.
+	if strings.Join(res.Deleted, ",") != "gdrive-f0" {
+		t.Fatalf("removal must be a tombstone: %v", res.Deleted)
+	}
+	if res.ListingComplete {
+		t.Fatalf("a change feed is not a complete listing")
+	}
+	// The checkpoint advances to the token the feed ended on.
+	if res.NewCheckpoint != "gp:start-2" || res.HasMore {
+		t.Fatalf("checkpoint %q more=%v", res.NewCheckpoint, res.HasMore)
+	}
+	if strings.Join(pages, ",") != "start-1,page-2" {
+		t.Fatalf("pages %v", pages)
+	}
+}
+
+// A first sync that spans more than one files.list page hands back a resumable
+// cursor; the changes start token captured on the first page is carried through
+// unchanged, and the walk ends by switching to the changes feed.
+func TestProvenance_GoogleDriveBackfillResume(t *testing.T) {
+	var listPages []string
+	startTokenCalls := 0
+	c := fakeAPI(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/drive/v3/changes/startPageToken":
+			startTokenCalls++
+			w.Write([]byte(`{"startPageToken":"start-X"}`))
+		case r.URL.Path == "/drive/v3/files" && strings.Contains(r.URL.Query().Get("fields"), "files(id)"):
+			w.Write([]byte(`{"files":[{"id":"f1"}]}`))
+		case r.URL.Path == "/drive/v3/files":
+			listPages = append(listPages, r.URL.Query().Get("pageToken"))
+			if r.URL.Query().Get("pageToken") == "" {
+				w.Write([]byte(`{"nextPageToken":"fp2","files":[]}`))
+				return
+			}
+			w.Write([]byte(`{"files":[{"id":"f1","name":"A","mimeType":"text/plain","webViewLink":"https://drive/a"}]}`))
+		case r.URL.Path == "/drive/v3/files/f1":
+			w.Write([]byte("hello"))
+		default:
+			w.WriteHeader(404)
+		}
+	})
+	p := NewGoogleDriveProvider()
+	_ = p.UseProxy(c, nil)
+	first, err := p.SyncDocuments(context.Background(), &domain.SyncCheckpoint{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !first.HasMore || !strings.HasPrefix(first.NewCheckpoint, "bk:") {
+		t.Fatalf("the first page must leave a resumable cursor: %+v", first)
+	}
+	second, err := p.SyncDocuments(context.Background(), &domain.SyncCheckpoint{CheckpointValue: first.NewCheckpoint})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.HasMore || second.NewCheckpoint != "gp:start-X" {
+		t.Fatalf("the last page must finish and hand over to the changes feed: %+v", second)
+	}
+	if len(second.Documents) != 1 || second.Documents[0].Content != "hello" || !second.ListingComplete {
+		t.Fatalf("resumed page %+v", second)
+	}
+	if strings.Join(listPages, ",") != ",fp2" {
+		t.Fatalf("resumed at the wrong page: %v", listPages)
+	}
+	if startTokenCalls != 1 {
+		t.Fatalf("the start token must be captured once, not re-minted: %d", startTokenCalls)
 	}
 }
 
@@ -297,6 +430,64 @@ func TestProvenance_Confluence(t *testing.T) {
 	}
 }
 
+// A space with more pages than one batch enumerates hands its half-finished
+// listing to the next batch instead of dropping it — a deleted page is only
+// ever noticed by a listing that reaches the end.
+func TestProvenance_ConfluenceListingResumesAcrossBatches(t *testing.T) {
+	var srvURL string
+	deltas := 0
+	c := fakeAPI(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/wiki/api/v2/pages" {
+			w.WriteHeader(404)
+			return
+		}
+		if r.URL.Query().Get("status") == "current" { // deletion listing
+			page, _ := strconv.Atoi(r.URL.Query().Get("cursor"))
+			if page == maxConfluenceListPages { // one page more than one batch reads
+				w.Write([]byte(`{"results":[{"id":"a81"},{"id":"a82"}],"_links":{}}`))
+				return
+			}
+			fmt.Fprintf(w, `{"results":[{"id":"a%d"},{"id":"a%d"}],"_links":{"next":%q}}`,
+				page*2+1, page*2+2, srvURL+"/wiki/api/v2/pages?limit=250&status=current&cursor="+strconv.Itoa(page+1))
+			return
+		}
+		deltas++
+		w.Write([]byte(`{"results":[{"id":"1","title":"Onboarding","body":{"storage":{"value":"<p>Day one</p>"}},
+			"version":{"number":1,"createdAt":"2026-04-01T00:00:00Z"},"createdAt":"2026-01-01T00:00:00Z"}],
+			"_links":{"base":"https://acme.atlassian.net/wiki"}}`))
+	})
+	srvURL = "https://acme.atlassian.net"
+
+	p := NewConfluenceProvider()
+	p.client, p.baseURL, p.email, p.token = c, srvURL, "a@b.c", "t"
+	first, err := p.SyncDocuments(context.Background(), &domain.SyncCheckpoint{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !first.HasMore || first.ListingComplete || len(first.ListedIDs) != 0 {
+		t.Fatalf("a half-finished listing must never be offered for reconciliation: hasMore=%v complete=%v ids=%d",
+			first.HasMore, first.ListingComplete, len(first.ListedIDs))
+	}
+	lc, ok := parseListCursor(first.NewCheckpoint)
+	if !ok || len(lc.IDs) != maxConfluenceListPages*2 {
+		t.Fatalf("a batch that stopped mid-listing must checkpoint where to resume: %q", first.NewCheckpoint)
+	}
+
+	second, err := p.SyncDocuments(context.Background(), &domain.SyncCheckpoint{CheckpointValue: first.NewCheckpoint})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !second.ListingComplete || second.HasMore || len(second.ListedIDs) != maxConfluenceListPages*2+2 {
+		t.Fatalf("second batch: complete=%v hasMore=%v ids=%d", second.ListingComplete, second.HasMore, len(second.ListedIDs))
+	}
+	if second.NewCheckpoint != lc.Base {
+		t.Fatalf("checkpoint %q, want the content checkpoint %q restored", second.NewCheckpoint, lc.Base)
+	}
+	if len(second.Documents) != 0 || deltas != 1 {
+		t.Fatalf("a listing pass must not re-read content (delta calls %d, docs %d)", deltas, len(second.Documents))
+	}
+}
+
 func TestProvenance_OneDriveAndSharePointDelta(t *testing.T) {
 	var srvURL string
 	c := fakeAPI(t, func(w http.ResponseWriter, r *http.Request) {
@@ -412,5 +603,236 @@ func TestProvenance_ZendeskDeletedTickets(t *testing.T) {
 	}
 	if strings.Join(res.Deleted, ",") != "zendesk-2" {
 		t.Fatalf("solved is not deleted; deleted is: %v", res.Deleted)
+	}
+}
+
+// A first sync whose delete-reconciliation listing is larger than one batch
+// must carry the listing into the next batch. Abandoning it dropped every id
+// gathered so far and silently disabled deletion propagation for exactly the
+// largest drives; and a partial listing must never be read as complete, or
+// the files past the cap would be tombstoned as if deleted.
+func TestProvenance_GoogleDriveListingResumes(t *testing.T) {
+	const listingPages = 26 // one more than maxDriveListPages
+	c := fakeAPI(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/drive/v3/changes/startPageToken":
+			w.Write([]byte(`{"startPageToken":"start-1"}`))
+		case r.URL.Path == "/drive/v3/files" && r.URL.Query().Get("fields") == "nextPageToken,files(id)":
+			// The reconciliation listing, one page per token.
+			tok := r.URL.Query().Get("pageToken")
+			n := 1
+			if tok != "" {
+				n, _ = strconv.Atoi(strings.TrimPrefix(tok, "tok-"))
+			}
+			body := fmt.Sprintf(`{"files":[{"id":"f%d"}]`, n)
+			if n < listingPages {
+				body += fmt.Sprintf(`,"nextPageToken":"tok-%d"`, n+1)
+			}
+			w.Write([]byte(body + `}`))
+		case r.URL.Path == "/drive/v3/files":
+			// The content walk: one page, so the listing starts right after.
+			w.Write([]byte(`{"files":[{"id":"f1","name":"A","mimeType":"text/plain","webViewLink":"https://drive/f1"}]}`))
+		case r.URL.Path == "/drive/v3/files/f1":
+			w.Write([]byte("hello"))
+		default:
+			w.WriteHeader(404)
+		}
+	})
+	p := NewGoogleDriveProvider()
+	_ = p.UseProxy(c, nil)
+
+	first, err := p.SyncDocuments(context.Background(), &domain.SyncCheckpoint{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !first.HasMore || !strings.HasPrefix(first.NewCheckpoint, "lc1:") {
+		t.Fatalf("a listing over the batch cap must resume: %+v", first)
+	}
+	if first.ListingComplete || len(first.ListedIDs) != 0 || len(first.Deleted) != 0 {
+		t.Fatalf("a partial listing must not be read as complete: %+v", first)
+	}
+
+	second, err := p.SyncDocuments(context.Background(), &domain.SyncCheckpoint{CheckpointValue: first.NewCheckpoint})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !second.ListingComplete || second.HasMore {
+		t.Fatalf("the resumed batch must finish the listing: %+v", second)
+	}
+	// The resumed batch carries the union of every page — it resumed rather
+	// than restarted, so the ids from before the cap are still there.
+	if len(second.ListedIDs) != listingPages {
+		t.Fatalf("listing ids = %d, want %d", len(second.ListedIDs), listingPages)
+	}
+	// Finishing restores the changes checkpoint the listing was started from.
+	if second.NewCheckpoint != "gp:start-1" {
+		t.Fatalf("the completed listing must restore the changes checkpoint: %q", second.NewCheckpoint)
+	}
+}
+
+// A repository with more issues than one batch can enumerate must carry the
+// issue listing into the next batch, resuming at the next page.
+func TestProvenance_GitHubListingResumes(t *testing.T) {
+	const pages = 31 // one more than maxGitHubIssueListPages
+	var listed []int
+	c := fakeAPI(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/repos/acme/core/issues":
+			pq := r.URL.Query().Get("page")
+			if pq == "" { // the content sync
+				w.Write([]byte(`[]`))
+				return
+			}
+			page, _ := strconv.Atoi(pq) // 1-based
+			listed = append(listed, page)
+			if page > pages {
+				w.Write([]byte(`[]`))
+				return
+			}
+			items := make([]string, 100)
+			for i := range items {
+				items[i] = fmt.Sprintf(`{"number":%d}`, (page-1)*100+i+1)
+			}
+			w.Write([]byte("[" + strings.Join(items, ",") + "]"))
+		default:
+			w.WriteHeader(404)
+		}
+	})
+	p := NewGitHubProvider()
+	_ = p.Initialize(context.Background(), &domain.ConnectorConfiguration{Config: map[string]interface{}{"repository": "acme/core"}})
+	_ = p.UseProxy(c, nil)
+
+	first, err := p.SyncIssues(context.Background(), &domain.SyncCheckpoint{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !first.HasMore || !strings.HasPrefix(first.NewCheckpoint, "lc1:") || first.ListingComplete {
+		t.Fatalf("an issue listing over the batch cap must resume: %+v", first)
+	}
+	if len(first.ListedIDs) != 0 || len(first.Deleted) != 0 {
+		t.Fatalf("a partial listing must not be read as complete: %+v", first)
+	}
+	if len(listed) != maxGitHubIssueListPages || listed[0] != 1 {
+		t.Fatalf("first batch listed pages %v", listed)
+	}
+
+	second, err := p.SyncIssues(context.Background(), &domain.SyncCheckpoint{CheckpointValue: first.NewCheckpoint})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !second.ListingComplete || second.HasMore || len(second.ListedIDs) != pages*100 {
+		t.Fatalf("the resumed batch must finish with every id: complete=%v more=%v ids=%d",
+			second.ListingComplete, second.HasMore, len(second.ListedIDs))
+	}
+	// The second batch continued at the page after the cap; it did not restart.
+	if listed[len(listed)-1] != pages+1 {
+		t.Fatalf("listing pages requested: %v", listed)
+	}
+}
+
+// A mailbox with more filter matches than one batch can enumerate must carry
+// the matching-id listing into the next batch.
+func TestProvenance_GmailListingResumes(t *testing.T) {
+	const pages = 21 // one more than gmailMaxListPages
+	var listingTokens []string
+	c := fakeAPI(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/gmail/v1/users/me/messages" {
+			w.WriteHeader(404)
+			return
+		}
+		if r.URL.Query().Get("maxResults") != "500" { // the content pass
+			w.Write([]byte(`{"messages":[]}`))
+			return
+		}
+		tok := r.URL.Query().Get("pageToken")
+		listingTokens = append(listingTokens, tok)
+		n := 1
+		if tok != "" {
+			n, _ = strconv.Atoi(strings.TrimPrefix(tok, "p"))
+		}
+		body := fmt.Sprintf(`{"messages":[{"id":"m%d"}]`, n)
+		if n < pages {
+			body += fmt.Sprintf(`,"nextPageToken":"p%d"`, n+1)
+		}
+		w.Write([]byte(body + `}`))
+	})
+	p := NewGmailProvider()
+	_ = p.UseProxy(c, nil)
+	_ = p.Initialize(context.Background(), &domain.ConnectorConfiguration{Config: map[string]interface{}{"query": "label:team"}})
+
+	first, err := p.SyncMessages(context.Background(), &domain.SyncCheckpoint{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !first.HasMore || !strings.HasPrefix(first.NewCheckpoint, "lc1:") || first.ListingComplete || len(first.ListedIDs) != 0 {
+		t.Fatalf("a matching-id listing over the batch cap must resume, not claim completeness: %+v", first)
+	}
+	second, err := p.SyncMessages(context.Background(), &domain.SyncCheckpoint{CheckpointValue: first.NewCheckpoint})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !second.ListingComplete || second.HasMore || len(second.ListedIDs) != pages {
+		t.Fatalf("the resumed batch must finish with every id: complete=%v more=%v ids=%d",
+			second.ListingComplete, second.HasMore, len(second.ListedIDs))
+	}
+	// The second batch asked for the page after the cap, not page one.
+	if listingTokens[len(listingTokens)-1] != fmt.Sprintf("p%d", pages) {
+		t.Fatalf("listing tokens: %v", listingTokens)
+	}
+}
+
+// A project with more issues than one batch can enumerate must carry the key
+// listing into the next batch, resuming at the next offset.
+func TestProvenance_JiraListingResumes(t *testing.T) {
+	const pages = 51 // one more than maxJiraListPages
+	var offsets []string
+	c := fakeAPI(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/ex/jira/cloud-1/rest/api/3/serverInfo":
+			w.Write([]byte(`{"baseUrl":"https://acme.atlassian.net"}`))
+		case "/ex/jira/cloud-1/rest/api/3/search":
+			if r.URL.Query().Get("fields") != "updated" { // the content search
+				w.Write([]byte(`{"issues":[],"total":0}`))
+				return
+			}
+			off := r.URL.Query().Get("startAt")
+			offsets = append(offsets, off)
+			start, _ := strconv.Atoi(off)
+			total := pages * 100
+			var items []string
+			for i := start; i < start+100 && i < total; i++ {
+				items = append(items, fmt.Sprintf(`{"key":"K%d"}`, i))
+			}
+			w.Write([]byte(fmt.Sprintf(`{"issues":[%s],"total":%d}`, strings.Join(items, ","), total)))
+		default:
+			w.WriteHeader(404)
+		}
+	})
+	p := NewJiraProvider()
+	if err := p.UseProxy(c, map[string]string{"cloudId": "cloud-1"}); err != nil {
+		t.Fatal(err)
+	}
+
+	first, err := p.SyncIssues(context.Background(), &domain.SyncCheckpoint{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !first.HasMore || !strings.HasPrefix(first.NewCheckpoint, "lc1:") || first.ListingComplete || len(first.ListedIDs) != 0 {
+		t.Fatalf("a key listing over the batch cap must resume, not claim completeness: %+v", first)
+	}
+	if len(offsets) != maxJiraListPages || offsets[0] != "0" {
+		t.Fatalf("first batch offsets %v", offsets)
+	}
+	second, err := p.SyncIssues(context.Background(), &domain.SyncCheckpoint{CheckpointValue: first.NewCheckpoint})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !second.ListingComplete || second.HasMore || len(second.ListedIDs) != pages*100 {
+		t.Fatalf("the resumed batch must finish with every key: complete=%v more=%v ids=%d",
+			second.ListingComplete, second.HasMore, len(second.ListedIDs))
+	}
+	// The second batch resumed at the offset after the cap.
+	if offsets[len(offsets)-1] != strconv.Itoa(maxJiraListPages*100) {
+		t.Fatalf("listing offsets requested: %v", offsets)
 	}
 }

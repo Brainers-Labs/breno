@@ -32,6 +32,10 @@ services:
     restart: unless-stopped
 
   nango-server:
+    # One instance here on purpose: a developer laptop does not need two. In
+    # production the same image runs 2+ replicas behind a Service, with rolling
+    # updates, a PodDisruptionBudget and a /ready gate on traffic — see
+    # infra/k8s/nango.yaml and docs/operations/NANGO_SCALING.md.
     # Pinned: upgrade deliberately (release notes → staging → prod).
     image: nangohq/nango-server:hosted-0.71.10
     platform: linux/amd64

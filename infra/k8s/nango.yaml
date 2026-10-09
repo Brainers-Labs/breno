@@ -9,6 +9,14 @@
 #     --from-literal=NANGO_ENCRYPTION_KEY="$(openssl rand -base64 32)" ...
 # NANGO_ENCRYPTION_KEY encrypts stored tokens and can never change once set.
 #
+# Its Postgres holds every connection's tokens and its Redis holds the
+# distributed locks and shared state the replicas rely on — both are required,
+# both must be reachable from every replica, and neither is Breno's own
+# Postgres/Redis. Sizing, backup and restore are in
+# docs/operations/NANGO_SCALING.md; the hourly dump is cronjob-nango-backup.yaml.
+# Restoring the database without the same NANGO_ENCRYPTION_KEY restores
+# nothing: the rows come back, but the tokens in them stay unreadable.
+#
 # Public hosts (both need TLS; OAuth providers redirect to the server's
 # /oauth/callback, and browsers load the Connect UI and call the server):
 #   nango.brainers.example.com    server + dashboard (dashboard is basic-auth)
@@ -16,6 +24,13 @@
 # The API reaches the server in-cluster (NANGO_SERVER_URL in
 # deployment-api.yaml) and tells browsers the public URL
 # (NANGO_PUBLIC_SERVER_URL).
+#
+# Set this environment's webhook URL (dashboard → Environment settings →
+# Webhooks) to https://api.brainers.example.com/api/v1/integrations/nango/webhook
+# so a finished authorization reaches the API at once instead of waiting for
+# the hourly reconcile sweep. Nango signs each delivery with
+# NANGO_ENCRYPTION_KEY's sibling, the environment secret key — the API's
+# NANGO_SECRET_KEY — so the two must match. See docs/operations/NANGO_SCALING.md.
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -25,11 +40,27 @@ metadata:
   labels:
     app: nango
 spec:
-  # One replica: the free edition's scheduler and token refresh aren't
-  # documented as safe active-active. Scale with care.
-  replicas: 1
+  # Two replicas behind nango-service, rolling (not Recreate) so a rollout
+  # never removes the proxy/auth path. Nango's docs do NOT state a replica
+  # count or an active-active guarantee for the self-hosted server; what makes
+  # this safe is in the source and the chart, and is written up in
+  # docs/operations/NANGO_SCALING.md. In short: the scheduler daemons take a
+  # per-tick pg_try_advisory_xact_lock and the connection-refresh cron takes a
+  # distributed lock, so replicas do not duplicate work; both replicas share
+  # Nango's Postgres and Redis and log streaming is off, so there is no per-pod
+  # state to lose. Unverified (flagged in that doc): whether the free
+  # all-in-one image starts the sync daemons at all, and whether two concurrent
+  # on-demand token refreshes for one connection are serialised.
+  replicas: 2
+  # Same zero-downtime shape as deployment-api.yaml: surge a new pod before
+  # retiring an old one and never drop below two, so the Service always has a
+  # ready replica to route to.
   strategy:
-    type: Recreate
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  minReadySeconds: 10
   selector:
     matchLabels:
       app: nango
@@ -85,23 +116,41 @@ spec:
               drop:
                 - ALL
           readinessProbe:
+            # /ready returns 503 until the server has reached its database and
+            # again during shutdown, so an unready replica is pulled from the
+            # Service instead of being sent a share of proxy/auth traffic.
             httpGet:
-              path: /health
+              path: /ready
               port: server
             initialDelaySeconds: 10
             periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
           livenessProbe:
+            # /health is a static 200: it restarts a wedged process without
+            # tripping on the transient database blips that are readiness's job.
             httpGet:
               path: /health
               port: server
             initialDelaySeconds: 30
             periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
           resources:
+            # Each replica must carry the whole proxy/auth load on its own:
+            # maxUnavailable: 0 keeps both up during a rollout, and a drained
+            # node leaves one replica serving. Limits stay at what this image
+            # was already sized for; requests are raised so each of the two
+            # replicas is guaranteed a real slice of CPU rather than half of a
+            # nominal quarter-core. Nango sizes its larger multi-service
+            # topology (which this all-in-one image bundles) at 1 CPU / 2 GB
+            # per service; the free edition runs Auth + Proxy only, so it needs
+            # less.
             limits:
               cpu: "1"
               memory: 1536Mi
             requests:
-              cpu: 250m
+              cpu: 500m
               memory: 768Mi
 ---
 apiVersion: v1
@@ -110,6 +159,11 @@ metadata:
   name: nango-service
   namespace: brainers-prod
 spec:
+  # Selects every nango-server replica, so in-cluster calls to
+  # http://nango-service:3003 (the API's NANGO_SERVER_URL) and the ingress's
+  # browser/Connect traffic are spread across them. Nango calls are stateless
+  # per request (bearer key + connection headers, no cookies), so the default
+  # round-robin needs no sessionAffinity.
   selector:
     app: nango
   ports:

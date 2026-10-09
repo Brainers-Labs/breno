@@ -74,6 +74,25 @@ var (
 		Name:      "enqueued_total",
 		Help:      "Sync jobs enqueued, by trigger (schedule, manual, webhook).",
 	}, []string{"trigger"})
+
+	// Request budget (9A). A rising "waited" share for one provider says the
+	// deployment is asking that provider for more than its allowance, which is
+	// either a limit to raise or a workspace to spread out — and it says so
+	// before the provider starts refusing requests.
+	syncRequestBudget = promauto.NewCounterVec(prometheus.CounterOpts{
+		Namespace: "company_brain",
+		Subsystem: "connector_sync",
+		Name:      "request_budget_total",
+		Help:      "Provider calls checked against a request budget, by provider, scope (global, org) and outcome (granted, waited, error).",
+	}, []string{"provider", "scope", "outcome"})
+
+	syncRequestBudgetWait = promauto.NewHistogramVec(prometheus.HistogramOpts{
+		Namespace: "company_brain",
+		Subsystem: "connector_sync",
+		Name:      "request_budget_wait_seconds",
+		Help:      "How long a provider call had to wait for request-budget tokens.",
+		Buckets:   []float64{0.1, 0.5, 1, 5, 15, 30, 60, 300, 900, 3600},
+	}, []string{"provider", "scope"})
 )
 
 // SetSyncQueueDepth reports the number of jobs in a queue state.
@@ -124,4 +143,19 @@ func CountSyncEnqueued(trigger string, n int) {
 	if n > 0 {
 		syncEnqueued.WithLabelValues(trigger).Add(float64(n))
 	}
+}
+
+// CountSyncBudget records a provider call checked against a request budget.
+// scope is "global" or "org" when a call was made to wait, and empty
+// otherwise.
+func CountSyncBudget(provider, scope, outcome string) {
+	syncRequestBudget.WithLabelValues(provider, scope, outcome).Inc()
+}
+
+// ObserveSyncBudgetWait records how long a call waited for budget tokens.
+func ObserveSyncBudgetWait(provider, scope string, seconds float64) {
+	if seconds < 0 {
+		seconds = 0
+	}
+	syncRequestBudgetWait.WithLabelValues(provider, scope).Observe(seconds)
 }

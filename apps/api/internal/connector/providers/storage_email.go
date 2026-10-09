@@ -41,7 +41,7 @@ func (p *OneDriveProvider) Manifest() domain.ConnectorManifest {
 		LogoURL:          "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3c/Microsoft_Office_OneDrive_%282019%E2%80%93present%29.svg/120px-Microsoft_Office_OneDrive_%282019%E2%80%93present%29.svg.png",
 		Scopes:           []string{"Files.Read.All", "Sites.Read.All"},
 		SupportedObjects: []string{"documents", "attachments"},
-		RateLimits:       domain.RateLimitConfig{RequestsPerMin: 60, BurstSize: 10},
+		RateLimits:       domain.RateLimitConfig{RequestsPerMin: 500, BurstSize: 10},
 		Capabilities:     p.Capabilities(),
 		Implemented:      true,
 	}
@@ -624,7 +624,7 @@ func (p *OutlookProvider) Manifest() domain.ConnectorManifest {
 		LogoURL:          "https://upload.wikimedia.org/wikipedia/commons/thumb/d/df/Microsoft_Office_Outlook_%282018%E2%80%93present%29.svg/120px-Microsoft_Office_Outlook_%282018%E2%80%93present%29.svg.png",
 		Scopes:           []string{"Mail.Read", "Calendars.Read"},
 		SupportedObjects: []string{"messages"},
-		RateLimits:       domain.RateLimitConfig{RequestsPerMin: 60, BurstSize: 10},
+		RateLimits:       domain.RateLimitConfig{RequestsPerMin: 500, BurstSize: 10},
 		Capabilities:     p.Capabilities(),
 		Implemented:      true,
 	}

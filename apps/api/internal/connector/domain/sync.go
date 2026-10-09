@@ -137,16 +137,29 @@ type CanonicalDocument struct {
 }
 
 // CanonicalMessage represents a normalised communication artefact (Slack, Teams, email).
+//
+// ExternalID is the message's own id at the source (for Slack, its ts) and is
+// what the knowledge item is keyed by, so an edit to a message updates that
+// item and a deletion removes it. A message must never be identified by
+// anything derived from a batch of messages: see the message loop in
+// application/ingest.go.
 type CanonicalMessage struct {
-	ExternalID string            `json:"external_id"`
-	ChannelID  string            `json:"channel_id"`
-	AuthorID   string            `json:"author_id"`
-	AuthorName string            `json:"author_name"`
-	Content    string            `json:"content"`
-	ThreadID   *string           `json:"thread_id,omitempty"`
-	Reactions  []string          `json:"reactions"`
-	Metadata   map[string]string `json:"metadata"`
-	Timestamp  time.Time         `json:"timestamp"`
+	ExternalID string `json:"external_id"`
+	ChannelID  string `json:"channel_id"`
+	AuthorID   string `json:"author_id"`
+	AuthorName string `json:"author_name"`
+	Content    string `json:"content"`
+	// ThreadID is the id of the message this one replies to, when it is a
+	// reply in a thread.
+	ThreadID  *string  `json:"thread_id,omitempty"`
+	Reactions []string `json:"reactions"`
+	// EditedAt is when the text was last edited at the source (zero when it
+	// never was). Provenance records it as the item's source update time, so
+	// an edited message reads as edited rather than as one that was always
+	// the way it now reads.
+	EditedAt  time.Time         `json:"edited_at,omitempty"`
+	Metadata  map[string]string `json:"metadata"`
+	Timestamp time.Time         `json:"timestamp"`
 }
 
 // CanonicalWikiPage represents a normalized documentation page (Notion, Confluence).

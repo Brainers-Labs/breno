@@ -770,17 +770,21 @@ export default function ConnectorsPage() {
     }
   }
 
-  const handleConnectOAuth = (providerName: string) => {
+  const handleConnectOAuth = (providerName: string, connectorId?: string) => {
     setShowCatalog(false)
     // A real page navigation, not fetch — this ends on the provider's own
-    // consent screen and comes back via a server-side redirect.
-    window.location.assign(`/api/connectors/oauth/${providerName}/authorize`)
+    // consent screen and comes back via a server-side redirect. A reconnect
+    // names the connection id so the callback rebinds that exact row rather
+    // than guessing between connections that share a provider (two Google
+    // Drives, the four Microsoft connectors).
+    const query = connectorId ? `?connector_id=${encodeURIComponent(connectorId)}` : ''
+    window.location.assign(`/api/connectors/oauth/${providerName}/authorize${query}`)
   }
 
   const handleReconnect = (connector: Connector) => {
     const spec = connectSpecFor(connector.provider_name)
     if (spec.kind === 'oauth') {
-      handleConnectOAuth(connector.provider_name)
+      handleConnectOAuth(connector.provider_name, connector.id)
     } else {
       setReconnectTarget(connector)
     }

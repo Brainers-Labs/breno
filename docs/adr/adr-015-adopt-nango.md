@@ -52,7 +52,7 @@
 ## Consequences
 
 - **Licence:** Nango is under the Elastic License 2.0. Using it inside Breno is permitted. What's prohibited is offering Nango itself to third parties as a hosted service, or bypassing its licence keys. A legal read is recommended before general availability, but it doesn't block building.
-- **Operations:** we run the Nango server (and its runner), Postgres and Redis. Securing the token store is our responsibility, handled with the same controls as the rest of the platform.
+- **Operations:** we run the Nango server (and its runner), Postgres and Redis. Securing the token store is our responsibility, handled with the same controls as the rest of the platform. Running it at scale — replicas, sizing, backup and what a restore requires — is covered in [`docs/operations/NANGO_SCALING.md`](../operations/NANGO_SCALING.md).
 - **Phase 4 scope:**
   - the Nango deployment in local, CI and Kubernetes environments
   - a Nango client plus a `ConnectedExecutor` backed by its proxy (the seam from Phase 2)

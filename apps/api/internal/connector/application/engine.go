@@ -131,6 +131,18 @@ type WebhookRouted interface {
 	WebhookRouteKeys() []string
 }
 
+// RequestBudget books provider API calls against a per-provider allowance
+// (9A). The engine consults it before every provider call; a refusal defers the
+// job rather than holding a worker while it waits.
+//
+// Reserve returns zero when the call may be made now, or how long until one may
+// be — in which case the call was not booked. It never fails: a budget that
+// cannot be consulted allows the call, because a cache outage must not stop
+// every workspace from syncing.
+type RequestBudget interface {
+	Reserve(ctx context.Context, provider, orgID string) time.Duration
+}
+
 // BatchOutcome is what one claimed batch of a job ended with.
 type BatchOutcome string
 
@@ -159,6 +171,7 @@ type SyncEngine struct {
 	binder     ProxyBinder
 	queue      SyncQueue
 	routes     RouteRecorder
+	budget     RequestBudget
 	log        *slog.Logger
 	maxBatches int
 	onEnqueue  func()
@@ -182,6 +195,9 @@ func (e *SyncEngine) SetQueue(q SyncQueue) { e.queue = q }
 
 // SetRouteRecorder stores webhook routes providers learn while syncing.
 func (e *SyncEngine) SetRouteRecorder(r RouteRecorder) { e.routes = r }
+
+// SetRequestBudget gates provider calls on a per-provider request budget.
+func (e *SyncEngine) SetRequestBudget(b RequestBudget) { e.budget = b }
 
 // SetOnEnqueue is called after a job is queued to run now (wakes local
 // workers so "Sync now" starts without waiting for a poll).
@@ -434,6 +450,7 @@ func (e *SyncEngine) runSync(
 		progressed    bool      // some kind made progress this batch
 		transientLeft bool      // some kind failed transiently and isn't done
 		deferUntil    time.Time // rate limited: not before
+		budgetUntil   time.Time // out of request budget: not before
 		authFailed    bool
 	)
 	objectTypes := e.resolveObjectTypes(caps)
@@ -443,8 +460,32 @@ func (e *SyncEngine) runSync(
 		if kp.Done {
 			continue // finished in an earlier batch of this job
 		}
-		if authFailed || !deferUntil.IsZero() {
+		if authFailed || !deferUntil.IsZero() || !budgetUntil.IsZero() {
 			break // the credential is refused / the API asked us to wait
+		}
+		// Book the call before making it. Being refused here is cheaper than
+		// being refused by the provider: the request that would have failed is
+		// never sent, and the retry attempt it would have burned is not spent
+		// (see the deferral below, which resets the attempt count).
+		if e.budget != nil {
+			if wait := e.budget.Reserve(ctx, connector.ProviderName, connector.OrgID); wait > 0 {
+				if ctx.Err() != nil {
+					return OutcomeInterrupted
+				}
+				if wait <= maxInlineRetryAfter {
+					// A short hop: waiting it out here is cheaper than a queue
+					// round trip.
+					if err := e.sleep(ctx, wait); err != nil {
+						return OutcomeInterrupted
+					}
+				} else {
+					budgetUntil = e.now().Add(wait)
+					e.appendLog(ctx, job.ID, connector.ID, "info",
+						fmt.Sprintf("[%s] waiting for the %s request budget; resuming at %s",
+							objType, connector.ProviderName, budgetUntil.UTC().Format(time.RFC3339)))
+					break
+				}
+			}
 		}
 		// GetCheckpoint returns a NON-nil zero-value struct alongside its
 		// error on first sync (no row yet) — checking only for nil left
@@ -515,6 +556,17 @@ func (e *SyncEngine) runSync(
 				fmt.Sprintf("[%s] ingested %d items into pipeline (%d failed)", objType, ingested, failed))
 		}
 
+		// A truncated listing means reconciliation was skipped: say so out
+		// loud. Silence here is how a source larger than a provider's
+		// enumeration cap (or one whose listing call failed) quietly stopped
+		// propagating deletions.
+		if result.ListingTruncated {
+			e.log.Warn("delete reconciliation skipped: the source listing was truncated",
+				"connector_id", connector.ID, "provider", connector.ProviderName, "object_type", objType)
+			e.appendLog(ctx, job.ID, connector.ID, "warn",
+				fmt.Sprintf("[%s] the source listing was truncated; deletions beyond it are not reconciled for this run", objType))
+		}
+
 		// Persist the new checkpoint. A failed save must be loud: without a
 		// checkpoint every future sync silently degrades to a full re-pull.
 		if result.NewCheckpoint != "" {
@@ -568,6 +620,12 @@ func (e *SyncEngine) runSync(
 		e.failJob(ctx, job, connector.ID, connector.OrgID,
 			fmt.Errorf("%s: sign-in expired or access revoked — reconnect the source", connector.ProviderName), true)
 		return OutcomeFinished
+	case !budgetUntil.IsZero():
+		// Deferred with progressed=true: running out of our own request budget
+		// is not a failure of the job, and must not consume one of its
+		// attempts. Counting it as one would fail a connection outright for
+		// being scheduled at a busy moment — a sync lost to our own throttling.
+		return e.retryLater(ctx, job, budgetUntil, true, nil)
 	case !deferUntil.IsZero() && !e.attemptsExhausted(job):
 		return e.retryLater(ctx, job, deferUntil, progressed, nil)
 	case transientLeft && !e.attemptsExhausted(job):

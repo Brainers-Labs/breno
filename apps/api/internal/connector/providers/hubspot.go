@@ -40,7 +40,7 @@ func (p *HubSpotProvider) Manifest() domain.ConnectorManifest {
 		LogoURL:          "https://www.hubspot.com/hubfs/HubSpot_Logos/HubSpot-Inversed-Favicon.png",
 		Scopes:           []string{"crm.objects.contacts.read"},
 		SupportedObjects: []string{"documents"},
-		RateLimits:       domain.RateLimitConfig{RequestsPerMin: 100, BurstSize: 10},
+		RateLimits:       domain.RateLimitConfig{RequestsPerMin: 600, BurstSize: 10},
 		Capabilities:     p.Capabilities(),
 		Implemented:      true,
 	}

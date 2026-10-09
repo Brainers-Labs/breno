@@ -263,6 +263,15 @@ func (p *NotionProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheck
 	res.ListingComplete = complete
 	if !complete {
 		res.ListedIDs = nil
+		// Notion's listing is the very search walk the content pass rides,
+		// so unlike the providers whose listing is its own paged API it is
+		// not yet carried into the next batch: a search larger than
+		// maxListPages, or a content backfill that spanned batches, yields no
+		// complete listing. Reconciliation is skipped rather than faked, and
+		// surfaced so the gap is not silent. Making it resumable needs a
+		// dedicated ids-only search pass; until then Notion reconciles
+		// deletions only when one batch enumerates the whole search.
+		res.ListingTruncated = true
 	}
 	return res, nil
 }

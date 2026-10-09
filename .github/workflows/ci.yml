@@ -50,6 +50,19 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 5
+      # The connector request budget (9A) keeps its token buckets in Redis, and
+      # the test that holds its Lua script and its Go reference implementation
+      # to the same policy needs a real server to run against — without one it
+      # skips, which is the one outcome that would let them drift unnoticed.
+      redis:
+        image: redis:7.2.4
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -102,6 +115,7 @@ jobs:
       - name: Test (unit + integration)
         env:
           TEST_PG_DSN: postgres://postgres:postgres@localhost:5432/company_brain_test
+          TEST_REDIS_ADDR: localhost:6379
         run: cd apps/api && go test -race ./...
 
   sdk-go:

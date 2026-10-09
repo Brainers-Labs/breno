@@ -711,6 +711,11 @@ func (h *ConnectorHandler) redirectToApp(w http.ResponseWriter, r *http.Request,
 // connector was requested rides in the signed state, since the callback
 // URL is fixed by whatever's registered with the provider and can only
 // ever carry the shared config key back.
+//
+// An optional ?connector_id=<uuid> marks this as a reconnect of an existing
+// connector: after that row is proven to belong to the caller's org it is
+// added to the signed state as well, so the callback rebinds that exact row
+// (see Callback).
 func (h *ConnectorHandler) Authorize(w http.ResponseWriter, r *http.Request) {
 	if h.oauth == nil || h.stateSigner == nil {
 		writeError(w, http.StatusServiceUnavailable, "OAuth is not configured on this deployment")
@@ -728,7 +733,29 @@ func (h *ConnectorHandler) Authorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	state, err := h.stateSigner.Sign(reqCtx.Identity.OrganizationID, reqCtx.Identity.UserID, providerKey)
+	// Optional connector_id names the exact row a reconnect is authorized to
+	// rebind (the web caller sends it from the connection the user clicked
+	// "Reconnect" on). It is signed only after proving the row belongs to the
+	// caller's org — a scoped GetConnector is the proof, since it cannot
+	// return a row outside that org. An id that doesn't resolve inside the
+	// org is dropped and treated as absent rather than rejected: the flow
+	// falls back to the legacy (org, provider) match instead of stranding the
+	// user, and a connecting attacker still cannot name someone else's row.
+	// A connector id that names a different provider than the URL is also
+	// dropped — that can only come from a mismatched or forged link.
+	var connectorID uuid.UUID
+	if raw := r.URL.Query().Get("connector_id"); raw != "" {
+		parsed, perr := uuid.Parse(raw)
+		if perr != nil {
+			writeError(w, http.StatusBadRequest, "connector_id must be a valid UUID")
+			return
+		}
+		if c, cerr := h.repo.GetConnector(r.Context(), reqCtx.Identity.OrganizationID.String(), parsed.String()); cerr == nil && c != nil && c.ProviderName == providerKey {
+			connectorID = parsed
+		}
+	}
+
+	state, err := h.stateSigner.Sign(reqCtx.Identity.OrganizationID, reqCtx.Identity.UserID, providerKey, connectorID)
 	if err != nil {
 		h.log.Error("failed to sign oauth state", "provider", providerKey, "error", err)
 		writeError(w, http.StatusInternalServerError, "failed to start authorization")
@@ -749,6 +776,11 @@ func (h *ConnectorHandler) Authorize(w http.ResponseWriter, r *http.Request) {
 // always the shared "microsoft" key, never the specific connector. The
 // specific connector name travels in the signed state instead (see
 // Authorize above) and is what everything downstream actually uses.
+//
+// When the state also carries a connector id (a reconnect), that exact row
+// is rebound — after being re-checked against the org — instead of the
+// first (org, provider) row being fuzzy-matched, so two connections sharing
+// a provider can't be conflated.
 func (h *ConnectorHandler) Callback(w http.ResponseWriter, r *http.Request) {
 	urlProviderKey := chi.URLParam(r, "provider")
 
@@ -762,7 +794,7 @@ func (h *ConnectorHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	orgID, _, providerKey, err := h.stateSigner.Verify(r.URL.Query().Get("state"))
+	orgID, _, providerKey, signedConnectorID, err := h.stateSigner.Verify(r.URL.Query().Get("state"))
 	if err != nil {
 		h.log.Warn("oauth callback: invalid state", "provider", urlProviderKey, "error", err)
 		h.redirectToApp(w, r, "oauth_error=invalid_state")
@@ -801,16 +833,35 @@ func (h *ConnectorHandler) Callback(w http.ResponseWriter, r *http.Request) {
 	}
 	payloadBytes, _ := json.Marshal(payload)
 
-	// Reuse an existing connector for this org+provider rather than creating
-	// a duplicate row every time someone re-authorizes (e.g. to refresh
-	// scopes, or after manually disconnecting).
 	orgIDStr := orgID.String()
-	existing, _ := h.repo.ListConnectors(r.Context(), orgIDStr)
+
+	// A reconnect state names the exact row it is authorized to rebind. The
+	// state is signed, but do not trust the id on its own: the row could have
+	// been deleted or moved out of this org during the up-to-ten minutes the
+	// user spent on the provider's consent screen. One org-scoped GetConnector
+	// is cheap defence in depth, and it also confirms the row's provider
+	// matches what the state says. If it does not resolve, fall through to the
+	// legacy (org, provider) match below rather than binding credentials to a
+	// foreign row or stranding the user — the same behavior as when no id was
+	// ever signed.
 	var connector *domain.Connector
-	for _, c := range existing {
-		if c.ProviderName == providerKey {
+	if signedConnectorID != uuid.Nil {
+		if c, cerr := h.repo.GetConnector(r.Context(), orgIDStr, signedConnectorID.String()); cerr == nil && c != nil && c.ProviderName == providerKey {
 			connector = c
-			break
+		}
+	}
+
+	// No named connector (first-time connect, a legacy state, or a named row
+	// that no longer resolves): reuse an existing connector for this
+	// org+provider rather than creating a duplicate row every time someone
+	// re-authorizes (e.g. to refresh scopes, or after manually disconnecting).
+	if connector == nil {
+		existing, _ := h.repo.ListConnectors(r.Context(), orgIDStr)
+		for _, c := range existing {
+			if c.ProviderName == providerKey {
+				connector = c
+				break
+			}
 		}
 	}
 	now := time.Now()

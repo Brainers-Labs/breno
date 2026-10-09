@@ -358,9 +358,15 @@ func (s *Service) GetMeeting(ctx context.Context, orgID uuid.UUID, id uuid.UUID)
 	}
 	_ = json.Unmarshal(decisionsJSON, &m.Decisions)
 
+	// Id breaks the tie: the items of one meeting are inserted in a single
+	// transaction, so `created_at` (CURRENT_TIMESTAMP, i.e. transaction time)
+	// is identical for every one of them, and a sort on it alone is free to
+	// reorder them between reads — a status update moving a row's heap tuple
+	// is enough to flip it. Without the tie-break the same meeting's list
+	// comes back in a different order each time it is read.
 	rows, err := s.pg.Pool.Query(ctx, `
 		SELECT id, text, owner, status FROM meeting_action_items
-		WHERE meeting_id = $1 ORDER BY created_at`, id)
+		WHERE meeting_id = $1 ORDER BY created_at, id`, id)
 	if err != nil {
 		return nil, err
 	}

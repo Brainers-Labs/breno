@@ -38,6 +38,9 @@ func (p *GmailProvider) SyncMessages(ctx context.Context, cp *domain.SyncCheckpo
 	if p.client == nil {
 		return nil, NotImplementedError("gmail")
 	}
+	if lc, ok := parseListCursor(cp.CheckpointValue); ok {
+		return p.continueListing(ctx, lc)
+	}
 	if strings.TrimSpace(p.query) == "" {
 		return nil, fmt.Errorf(`gmail: set a search filter first (e.g. "label:team"), so only mail meant for the workspace syncs`)
 	}
@@ -78,10 +81,22 @@ func (p *GmailProvider) SyncMessages(ctx context.Context, cp *domain.SyncCheckpo
 	}
 	// Deleted mail (or mail that no longer matches the filter) silently
 	// drops out of the search above, so list every message the filter
-	// matches; a complete listing lets the knowledge layer trash the rest.
-	if ids, complete, err := p.listMatchingIDs(ctx); err == nil && complete {
-		res.ListingComplete, res.ListedIDs = true, ids
+	// matches; a complete listing lets the knowledge layer trash the rest. A
+	// mailbox with more matches than one batch can enumerate carries the
+	// listing into the next batch instead of dropping every id it gathered.
+	base := res.NewCheckpoint
+	ids, next, err := p.listMatchingIDs(ctx, "", nil)
+	if err != nil {
+		// Never reconcile on a partial listing; make the gap visible.
+		res.ListingTruncated = true
+		return res, nil
 	}
+	if next == "" {
+		res.ListingComplete, res.ListedIDs = true, ids
+		return res, nil
+	}
+	res.HasMore = true
+	res.NewCheckpoint = encodeListCursor(listCursor{Base: base, Next: next, IDs: ids})
 	return res, nil
 }
 
@@ -90,11 +105,24 @@ const (
 	gmailMaxListPages = 20
 )
 
-// listMatchingIDs lists every message the filter matches (Trash and Spam
-// excluded, as Gmail does by default). complete is false at the cap.
-func (p *GmailProvider) listMatchingIDs(ctx context.Context) ([]string, bool, error) {
-	var ids []string
-	token := ""
+// continueListing resumes a message matching-id listing whose pages outran a
+// single batch. Content is skipped while it runs; Base restores the content
+// checkpoint when the listing finishes.
+func (p *GmailProvider) continueListing(ctx context.Context, lc *listCursor) (*domain.SyncResult, error) {
+	ids, next, err := p.listMatchingIDs(ctx, lc.Next, lc.IDs)
+	if err != nil {
+		return nil, fmt.Errorf("gmail: list messages: %w", err)
+	}
+	return listingBatch("messages", lc.Base, next, ids), nil
+}
+
+// listMatchingIDs appends up to gmailMaxListPages pages of message ids the
+// filter matches (Trash and Spam excluded, as Gmail does by default) to ids,
+// starting from the page token start ("" = first page). An empty next return
+// means the listing is complete; otherwise it is the page token the next
+// batch resumes from.
+func (p *GmailProvider) listMatchingIDs(ctx context.Context, start string, ids []string) ([]string, string, error) {
+	token := start
 	for page := 0; page < gmailMaxListPages; page++ {
 		params := url.Values{"q": {p.query}, "maxResults": {strconv.Itoa(gmailListPageSize)}}
 		if token != "" {
@@ -107,17 +135,17 @@ func (p *GmailProvider) listMatchingIDs(ctx context.Context) ([]string, bool, er
 			NextPageToken string `json:"nextPageToken"`
 		}
 		if err := p.getJSON(ctx, gmailAPIBase+"/users/me/messages?"+params.Encode(), &list); err != nil {
-			return nil, false, err
+			return nil, "", err
 		}
 		for _, m := range list.Messages {
 			ids = append(ids, "gmail-"+m.ID)
 		}
 		if list.NextPageToken == "" {
-			return ids, true, nil
+			return ids, "", nil
 		}
 		token = list.NextPageToken
 	}
-	return ids, false, nil
+	return ids, token, nil
 }
 
 func (p *GmailProvider) getJSON(ctx context.Context, u string, out any) error {

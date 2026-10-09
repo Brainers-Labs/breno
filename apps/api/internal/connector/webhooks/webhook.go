@@ -35,6 +35,16 @@ type SyncEnqueuer interface {
 	Enqueue(ctx context.Context, req application.EnqueueRequest) (*domain.SyncJob, error)
 }
 
+// ItemApplier applies a provider-reported change to ONE content item
+// (application.SyncEngine). It exists for the events that carry a single
+// message: a Slack message_deleted or message_changed names one message, and
+// queueing a sync of the whole object kind instead would re-read the entire
+// channel — which for a deletion cannot work at all, because a deleted
+// message is not in the history the sync reads.
+type ItemApplier interface {
+	ApplyItemChange(ctx context.Context, orgID, connectorID string, item domain.SourceItem) error
+}
+
 // WebhookController receives, validates, and dispatches incoming webhook events.
 //
 // Slack (Events API) and GitHub deliveries are verified with the provider's
@@ -51,6 +61,7 @@ type WebhookController struct {
 
 	routes   RouteFinder
 	enqueue  SyncEnqueuer
+	items    ItemApplier
 	debounce time.Duration
 	now      func() time.Time
 }
@@ -76,6 +87,11 @@ func NewWebhookController(
 func (c *WebhookController) SetSyncRouting(routes RouteFinder, enqueue SyncEnqueuer, debounce time.Duration, _ func()) {
 	c.routes, c.enqueue, c.debounce = routes, enqueue, debounce
 }
+
+// SetItemApplier lets single-message events (Slack message_deleted and
+// message_changed) be applied to the one item they name. Without it those
+// events fall back to queueing an ordinary sync.
+func (c *WebhookController) SetItemApplier(a ItemApplier) { c.items = a }
 
 // header reads a header case-insensitively.
 func header(h map[string]string, name string) string {
@@ -241,9 +257,36 @@ type slackEnvelope struct {
 	Authorizations []struct {
 		TeamID string `json:"team_id"`
 	} `json:"authorizations"`
-	Event struct {
-		Type string `json:"type"`
-	} `json:"event"`
+	Event slackEvent `json:"event"`
+}
+
+// slackEvent is a Slack message event. Which fields are set depends on the
+// event: a plain message carries ts/text/user, message_changed carries the
+// new message under Message and the old one under PreviousMessage, and
+// message_deleted names the message that went away in DeletedTS.
+type slackEvent struct {
+	Type      string `json:"type"`
+	Channel   string `json:"channel"`
+	TS        string `json:"ts"`
+	DeletedTS string `json:"deleted_ts"`
+	// Subtype is set on the *event* for message_changed / message_deleted
+	// (the envelope's type stays "message").
+	Subtype   string          `json:"subtype"`
+	Hidden    bool            `json:"hidden"`
+	Message   *slackEventBody `json:"message"`
+	Previous  *slackEventBody `json:"previous_message"`
+	EventTeam string          `json:"team"`
+}
+
+type slackEventBody struct {
+	TS       string `json:"ts"`
+	Text     string `json:"text"`
+	User     string `json:"user"`
+	ThreadTS string `json:"thread_ts"`
+	Subtype  string `json:"subtype"`
+	Edited   *struct {
+		TS string `json:"ts"`
+	} `json:"edited"`
 }
 
 func (c *WebhookController) handleSlack(ctx context.Context, headers map[string]string, body []byte) (*domain.WebhookResult, error) {
@@ -281,7 +324,69 @@ func (c *WebhookController) handleSlack(ctx context.Context, headers map[string]
 	if eventID == "" {
 		eventID = header(headers, "X-Slack-Request-Timestamp") + ":" + hex.EncodeToString(sha(body)[:8])
 	}
-	return c.route(ctx, "slack", "slack:"+eventID, env.Event.Type, keys, map[string]any{"type": env.Event.Type, "team_id": env.TeamID})
+	// An edit or a deletion arrives as a "message" event carrying a subtype;
+	// the subtype is the only thing that says what actually happened.
+	eventType := env.Event.Type
+	if env.Event.Subtype != "" {
+		eventType = env.Event.Type + "." + env.Event.Subtype
+	}
+	summary := map[string]any{"type": eventType, "team_id": env.TeamID}
+	// These events name exactly one message. Applying that one change is both
+	// cheaper and the only thing that works: a deleted message is absent from
+	// the history an ordinary sync reads, so queueing a sync would tombstone
+	// nothing while spending a full channel walk.
+	if item, ok := slackItemChange(env.Event); ok && c.items != nil {
+		return c.applyItem(ctx, "slack", "slack:"+eventID, eventType, keys, summary, item)
+	}
+	return c.route(ctx, "slack", "slack:"+eventID, eventType, keys, summary)
+}
+
+// slackItemChange turns a message_changed or message_deleted event into the
+// single item change it describes; ok is false for every other event.
+func slackItemChange(e slackEvent) (domain.SourceItem, bool) {
+	switch e.Subtype {
+	case "message_deleted":
+		// deleted_ts is the message that went away; ts is the message the
+		// event hangs off (for a thread reply, the thread's parent), so
+		// deleted_ts wins and ts is only a fallback.
+		ts := e.DeletedTS
+		if ts == "" {
+			ts = e.TS
+		}
+		if e.Channel == "" || ts == "" {
+			return domain.SourceItem{}, false
+		}
+		return domain.SourceItem{ExternalID: slackExternalID(e.Channel, ts), ObjectType: "messages", Deleted: true}, true
+	case "message_changed":
+		if e.Message == nil || e.Channel == "" || e.Message.TS == "" {
+			return domain.SourceItem{}, false
+		}
+		item := domain.SourceItem{
+			ExternalID: slackExternalID(e.Channel, e.Message.TS),
+			ObjectType: "messages",
+			Content:    e.Message.Text,
+			Author:     e.Message.User,
+		}
+		if e.Message.Edited != nil {
+			item.SourceUpdatedAt = parseSlackTimestamp(e.Message.Edited.TS)
+		}
+		return item, true
+	}
+	return domain.SourceItem{}, false
+}
+
+// slackExternalID is the id a message has in knowledge — the one the history
+// sync creates it under (providers.SlackProvider.SyncMessages).
+func slackExternalID(channel, ts string) string { return "slack-" + channel + "-" + ts }
+
+// parseSlackTimestamp converts a Slack ts ("1759000000.000100", also the
+// format of an edit time) into a time; the zero time when it is not one.
+func parseSlackTimestamp(ts string) time.Time {
+	f, err := strconv.ParseFloat(ts, 64)
+	if err != nil {
+		return time.Time{}
+	}
+	return time.Unix(int64(f), 0).UTC()
 }
 
 // githubEnvelope is the part of a GitHub delivery used for routing.
@@ -343,22 +448,17 @@ func sha(b []byte) []byte {
 // counted as unmapped — nothing is claimed that wasn't done.
 func (c *WebhookController) route(ctx context.Context, provider, idempotencyKey, eventType string, keys []string, summary map[string]any) (*domain.WebhookResult, error) {
 	res := &domain.WebhookResult{Acknowledged: true, EventType: eventType}
-	if c.repo != nil {
-		if existing, err := c.repo.GetWebhookEvent(ctx, idempotencyKey); err == nil && existing != nil && existing.ID != "" {
-			metrics.CountWebhook(provider, "duplicate")
-			res.EventType = "duplicate"
-			return res, nil
-		}
-		// Only a routing summary is kept — never the message or issue text.
-		payload, _ := json.Marshal(summary)
-		ev := &domain.WebhookEvent{
-			ID: uuid.NewString(), ProviderName: provider, ExternalEventID: strings.TrimPrefix(idempotencyKey, provider+":"),
-			IdempotencyKey: idempotencyKey, Payload: payload, CreatedAt: c.now(),
-		}
-		if err := c.repo.SaveWebhookEvent(ctx, ev); err != nil {
-			return nil, fmt.Errorf("webhook: failed to persist event: %w", err)
-		}
-		defer func() { _ = c.repo.MarkWebhookProcessed(ctx, ev.ID) }()
+	eventRow, duplicate, err := c.claimDelivery(ctx, provider, idempotencyKey, summary)
+	if err != nil {
+		return nil, err
+	}
+	if duplicate {
+		metrics.CountWebhook(provider, "duplicate")
+		res.EventType = "duplicate"
+		return res, nil
+	}
+	if eventRow != nil {
+		defer func() { _ = c.repo.MarkWebhookProcessed(ctx, eventRow.ID) }()
 	}
 	if c.routes == nil || c.enqueue == nil || len(keys) == 0 {
 		metrics.CountWebhook(provider, "unmapped")
@@ -383,6 +483,80 @@ func (c *WebhookController) route(ctx context.Context, provider, idempotencyKey,
 	} else {
 		metrics.CountWebhook(provider, "accepted")
 		metrics.CountSyncEnqueued(string(domain.TriggerWebhook), res.SyncsQueued)
+	}
+	c.publish(provider, idempotencyKey)
+	return res, nil
+}
+
+// claimDelivery records a delivery once, so a redelivery of the same event is
+// not acted on twice. It returns the persisted row (nil when the controller
+// has no repository) and duplicate=true when this event was already claimed.
+// Only a routing summary is ever stored — never the message or issue text.
+func (c *WebhookController) claimDelivery(ctx context.Context, provider, idempotencyKey string, summary map[string]any) (*domain.WebhookEvent, bool, error) {
+	if c.repo == nil {
+		return nil, false, nil
+	}
+	if existing, err := c.repo.GetWebhookEvent(ctx, idempotencyKey); err == nil && existing != nil && existing.ID != "" {
+		return nil, true, nil
+	}
+	payload, _ := json.Marshal(summary)
+	ev := &domain.WebhookEvent{
+		ID: uuid.NewString(), ProviderName: provider, ExternalEventID: strings.TrimPrefix(idempotencyKey, provider+":"),
+		IdempotencyKey: idempotencyKey, Payload: payload, CreatedAt: c.now(),
+	}
+	if err := c.repo.SaveWebhookEvent(ctx, ev); err != nil {
+		return nil, false, fmt.Errorf("webhook: failed to persist event: %w", err)
+	}
+	return ev, false, nil
+}
+
+// applyItem applies one item change (a Slack message edit or deletion) to
+// every connection the delivery maps to. It queues no sync: the event is the
+// whole truth about the one message it names, and for a deletion a sync would
+// re-read history that no longer contains that message. A connection whose
+// change could not be applied is logged and not counted — ItemsApplied counts
+// only what happened.
+func (c *WebhookController) applyItem(
+	ctx context.Context,
+	provider, idempotencyKey, eventType string,
+	keys []string,
+	summary map[string]any,
+	item domain.SourceItem,
+) (*domain.WebhookResult, error) {
+	res := &domain.WebhookResult{Acknowledged: true, EventType: eventType}
+	eventRow, duplicate, err := c.claimDelivery(ctx, provider, idempotencyKey, summary)
+	if err != nil {
+		return nil, err
+	}
+	if duplicate {
+		metrics.CountWebhook(provider, "duplicate")
+		res.EventType = "duplicate"
+		return res, nil
+	}
+	if eventRow != nil {
+		defer func() { _ = c.repo.MarkWebhookProcessed(ctx, eventRow.ID) }()
+	}
+	if c.routes == nil || c.items == nil || len(keys) == 0 {
+		metrics.CountWebhook(provider, "unmapped")
+		return res, nil
+	}
+	conns, err := c.routes.Routes(ctx, provider, keys)
+	if err != nil {
+		return nil, fmt.Errorf("webhook: map event to connections: %w", err)
+	}
+	res.Connections = len(conns)
+	for _, r := range conns {
+		if err := c.items.ApplyItemChange(ctx, r.OrgID, r.ConnectorID, item); err != nil {
+			c.log.Warn("webhook: item change not applied", "provider", provider, "connector_id", r.ConnectorID,
+				"external_id", item.ExternalID, "error", err)
+			continue
+		}
+		res.ItemsApplied++
+	}
+	if res.ItemsApplied == 0 {
+		metrics.CountWebhook(provider, "unmapped")
+	} else {
+		metrics.CountWebhook(provider, "accepted")
 	}
 	c.publish(provider, idempotencyKey)
 	return res, nil

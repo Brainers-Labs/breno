@@ -84,8 +84,16 @@ func TestMeetings_Lifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get: %v", err)
 	}
-	if got.ActionItems[0].Status != "done" || got.Transcript == "" {
-		t.Fatalf("detail mismatch: %+v", got.ActionItems[0])
+	// By id, not by position: the read has no promised order beyond
+	// created_at, which is the same instant for every item of the meeting.
+	var toggled *meetings.ActionItem
+	for i := range got.ActionItems {
+		if got.ActionItems[i].ID == itemID.String() {
+			toggled = &got.ActionItems[i]
+		}
+	}
+	if toggled == nil || toggled.Status != "done" || got.Transcript == "" {
+		t.Fatalf("detail mismatch: %+v", got.ActionItems)
 	}
 
 	// List shows one meeting with one open item remaining.

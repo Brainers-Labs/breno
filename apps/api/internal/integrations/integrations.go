@@ -109,19 +109,40 @@ func (r *Repository) Get(ctx context.Context, orgID, id uuid.UUID) (*Connection,
 	return c, nil
 }
 
+// NangoRouteKey is the webhook routing key a Nango connection is recorded
+// under, so Nango's auth webhook can find the workspace that owns a connection
+// from the connection id alone — the delivery names the connection, never the
+// tenant. It is saved by Upsert and read by NangoWebhookHandler; the two must
+// agree on the spelling.
+func NangoRouteKey(integration, connectionID string) string {
+	return integration + "/" + connectionID
+}
+
 // Upsert records a live Nango connection for the workspace.
+//
+// It also records the connection's webhook route in the same statement: the
+// route table is the one place a cross-tenant lookup by an opaque external key
+// is legitimate (see connector_webhook_routes), and writing both together
+// means a connection is never discoverable by webhook without being fully
+// recorded — or the reverse.
 func (r *Repository) Upsert(ctx context.Context, orgID uuid.UUID, integration, provider, name, connectionID string, by *uuid.UUID) error {
 	_, err := r.pool.Exec(ctx, `
-		INSERT INTO connectors (org_id, name, provider_name, state, enabled, auth_backend, nango_integration, nango_connection_id, connected_by, created_by)
-		VALUES ($1, $2, $3, 'Connected', TRUE, 'nango', $4, $5, $6, $6)
-		ON CONFLICT (org_id, nango_integration, nango_connection_id) WHERE auth_backend = 'nango'
-		DO UPDATE SET
-		    -- Back to Connected only from a state that needed reconnecting:
-		    -- the 15-minute reconcile must not reset a syncing, healthy or
-		    -- failing connection (its sync backoff keys off its state).
-		    state = CASE WHEN connectors.state IN ('Disconnected', 'Expired') OR connectors.deleted_at IS NOT NULL
-		                 THEN 'Connected'::connector_state ELSE connectors.state END,
-		    enabled = TRUE, deleted_at = NULL, provider_name = EXCLUDED.provider_name, updated_at = NOW()`,
+		WITH upserted AS (
+			INSERT INTO connectors (org_id, name, provider_name, state, enabled, auth_backend, nango_integration, nango_connection_id, connected_by, created_by)
+			VALUES ($1, $2, $3, 'Connected', TRUE, 'nango', $4, $5, $6, $6)
+			ON CONFLICT (org_id, nango_integration, nango_connection_id) WHERE auth_backend = 'nango'
+			DO UPDATE SET
+			    -- Back to Connected only from a state that needed reconnecting:
+			    -- the hourly reconcile must not reset a syncing, healthy or
+			    -- failing connection (its sync backoff keys off its state).
+			    state = CASE WHEN connectors.state IN ('Disconnected', 'Expired') OR connectors.deleted_at IS NOT NULL
+			                 THEN 'Connected'::connector_state ELSE connectors.state END,
+			    enabled = TRUE, deleted_at = NULL, provider_name = EXCLUDED.provider_name, updated_at = NOW()
+			RETURNING id, org_id
+		)
+		INSERT INTO connector_webhook_routes (provider, route_key, connector_id, org_id)
+		SELECT 'nango', $4 || '/' || $5, id, org_id FROM upserted
+		ON CONFLICT (provider, route_key, connector_id) DO UPDATE SET updated_at = now()`,
 		orgID, name, provider, integration, connectionID, by)
 	return err
 }

@@ -22,6 +22,7 @@ import (
 	"runtime"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -52,6 +53,10 @@ type config struct {
 	quietLogs           bool
 	jsonOut             string
 	backfillOnFirstSync bool
+	baseOverride        string
+	gate                bool
+	maxLag              time.Duration
+	minCompletedJobs    int
 }
 
 func main() {
@@ -76,6 +81,10 @@ func main() {
 	flag.BoolVar(&c.keep, "keep", false, "keep the seeded workspaces afterwards")
 	flag.BoolVar(&c.quietLogs, "quiet", true, "suppress engine logs")
 	flag.StringVar(&c.jsonOut, "json", "", "also write the report as JSON to this file")
+	flag.StringVar(&c.baseOverride, "base", "", "override the base URL the fake provider is called at — set it to a Nango proxy prefix (https://<nango>/proxy/<integration>) to exercise the proxy path; empty calls the in-process fake directly")
+	flag.BoolVar(&c.gate, "gate", false, "evaluate the M9/9C pass criteria the harness can observe and exit non-zero if any fail")
+	flag.DurationVar(&c.maxLag, "max-lag", 5*time.Minute, "gate: p95 schedule lag must stay under this (the M9 target)")
+	flag.IntVar(&c.minCompletedJobs, "min-completed-jobs", 1, "gate: every connection must finish at least this many jobs (2 needs at least two hourly cycles)")
 	flag.Parse()
 	c.backfillOnFirstSync = true
 	if c.dsn == "" {
@@ -221,6 +230,17 @@ func run(c config) error {
 	srv := httptest.NewServer(api)
 	defer srv.Close()
 
+	// The fake provider is called at srv.URL by default (every recorded
+	// baseline was measured that way). -base points the harness at a Nango
+	// proxy in front of it instead: the value is the proxy prefix
+	// (https://<nango>/proxy/<integration>), and the provider's own path
+	// (/items) is what the proxy forwards on to the fake. No other behaviour
+	// changes when the flag is absent.
+	base := srv.URL
+	if c.baseOverride != "" {
+		base = strings.TrimRight(c.baseOverride, "/")
+	}
+
 	orgs, conns, orgOf, err := seed(ctx, pool, c)
 	if err != nil {
 		return err
@@ -242,7 +262,7 @@ func run(c config) error {
 	httpClient := &http.Client{Timeout: 30 * time.Second}
 	reg := connApp.NewConnectorRegistry()
 	reg.RegisterFactory(func() connDomain.ConnectorProvider {
-		return &loadProvider{base: srv.URL, client: httpClient, pages: c.pages}
+		return &loadProvider{base: base, client: httpClient, pages: c.pages}
 	})
 	q := connInfra.NewPGQueue(pool, connInfra.QueueConfig{TenantCap: c.tenantCap, ProviderCap: c.provCap})
 	rec := &claimRecorder{PGQueue: q, orgOf: orgOf, lags: map[bool][]float64{}}
@@ -270,20 +290,41 @@ func run(c config) error {
 		replicas = append(replicas, start())
 	}
 
-	var maxGoroutines int
-	var maxHeap uint64
+	var maxGoroutines, steadyGoroutines int
+	var maxHeap, steadyHeap uint64
 	var depthSamples []int
+	// The baseline above is sampled before any replica exists, so it can only
+	// show the harness's own footprint, not growth. Sample a steady state once
+	// the replicas have warmed up (first scheduler tick, workers polling); the
+	// report carries baseline/steady/max so a human can see whether anything
+	// ran away. A threshold on the peak would be noise here — it is the
+	// one-off scheduling burst, not a steady loaded state.
+	warmup := c.tick
+	if warmup < 15*time.Second {
+		warmup = 15 * time.Second
+	}
+	if warmup > c.duration/2 {
+		warmup = c.duration / 2
+	}
+	startedAt := time.Now()
+	steadyTaken := false
 	deadline := time.Now().Add(c.duration)
 	lastRestart := time.Now()
 	restarts := 0
 	ticker := time.NewTicker(time.Second)
 	for now := range ticker.C {
-		if g := runtime.NumGoroutine(); g > maxGoroutines {
+		g := runtime.NumGoroutine()
+		if g > maxGoroutines {
 			maxGoroutines = g
 		}
 		runtime.ReadMemStats(&ms)
 		if ms.HeapAlloc > maxHeap {
 			maxHeap = ms.HeapAlloc
+		}
+		if !steadyTaken && now.Sub(startedAt) >= warmup {
+			steadyGoroutines = g
+			steadyHeap = ms.HeapAlloc
+			steadyTaken = true
 		}
 		if due, _, _, err := q.Depth(ctx); err == nil {
 			depthSamples = append(depthSamples, due)
@@ -306,11 +347,21 @@ func run(c config) error {
 		r.pool.Stop()
 	}
 
-	rep := report(ctx, pool, c, rec, orgs, api, sink, baseGoroutines, maxGoroutines, baseHeap, maxHeap, depthSamples, restarts)
+	rep, gm := report(ctx, pool, c, rec, orgs, api, sink, baseGoroutines, maxGoroutines, baseHeap, maxHeap, steadyGoroutines, steadyHeap, steadyTaken, depthSamples, restarts)
+	gate := map[string]any{"enabled": false}
+	var violations []string
+	if c.gate {
+		violations = evaluateGate(c, gm)
+		gate = map[string]any{"enabled": true, "passed": len(violations) == 0, "violations": violations}
+	}
+	rep["gate"] = gate
 	b, _ := json.MarshalIndent(rep, "", "  ")
 	fmt.Println(string(b))
 	if c.jsonOut != "" {
 		_ = os.WriteFile(c.jsonOut, b, 0o644)
+	}
+	if len(violations) > 0 {
+		return fmt.Errorf("gate failed: %s", strings.Join(violations, "; "))
 	}
 	return nil
 }
@@ -376,7 +427,7 @@ func pct(v []float64, p float64) float64 {
 func round(f float64) float64 { return float64(int(f*1000)) / 1000 }
 
 func report(ctx context.Context, pool *pgxpool.Pool, c config, rec *claimRecorder, orgs []uuid.UUID, api *fakeAPI, sink *nullSink,
-	baseG, maxG int, baseHeap, maxHeap uint64, depth []int, restarts int) map[string]any {
+	baseG, maxG int, baseHeap, maxHeap uint64, steadyG int, steadyHeap uint64, steadyTaken bool, depth []int, restarts int) (map[string]any, gateMetrics) {
 	ids := make([]string, len(orgs))
 	for i, o := range orgs {
 		ids[i] = o.String()
@@ -410,11 +461,22 @@ func report(ctx context.Context, pool *pgxpool.Pool, c config, rec *claimRecorde
 		WHERE c.org_id = ANY($1::uuid[]) GROUP BY c.id) x`, ids).Scan(&perConnMin)
 
 	all := append(append([]float64(nil), rec.lags[true]...), rec.lags[false]...)
+	p95, smallP95, bigP95 := pct(all, 0.95), pct(rec.lags[false], 0.95), pct(rec.lags[true], 0.95)
 	maxDepth := 0
 	for _, d := range depth {
 		if d > maxDepth {
 			maxDepth = d
 		}
+	}
+	gm := gateMetrics{
+		lagP95: p95, smallP95: smallP95, bigP95: bigP95,
+		overTimeout: overTimeout, stuck: stuck, perConnMin: perConnMin,
+	}
+	goroutines := map[string]any{"baseline": baseG, "max": maxG}
+	heapMB := map[string]float64{"baseline": round(float64(baseHeap) / 1e6), "max": round(float64(maxHeap) / 1e6)}
+	if steadyTaken {
+		goroutines["steady"] = steadyG
+		heapMB["steady"] = round(float64(steadyHeap) / 1e6)
 	}
 	return map[string]any{
 		"config": map[string]any{
@@ -425,8 +487,8 @@ func report(ctx context.Context, pool *pgxpool.Pool, c config, rec *claimRecorde
 		},
 		"claims": rec.n.Load(),
 		"schedule_lag_seconds": map[string]any{
-			"p50": pct(all, 0.5), "p95": pct(all, 0.95), "p99": pct(all, 0.99), "max": pct(all, 1),
-			"big_workspace_p95": pct(rec.lags[true], 0.95), "small_workspaces_p95": pct(rec.lags[false], 0.95),
+			"p50": pct(all, 0.5), "p95": p95, "p99": pct(all, 0.99), "max": pct(all, 1),
+			"big_workspace_p95": bigP95, "small_workspaces_p95": smallP95,
 			"small_workspaces_max": pct(rec.lags[false], 1),
 		},
 		"job_duration_seconds":              map[string]any{"p50": pct(durations, 0.5), "p95": pct(durations, 0.95), "max": pct(durations, 1)},
@@ -440,7 +502,43 @@ func report(ctx context.Context, pool *pgxpool.Pool, c config, rec *claimRecorde
 		"fake_api_calls":                    api.calls.Load(),
 		"fake_api_errors_injected":          api.errors.Load(),
 		"items_ingested":                    sink.items.Load(),
-		"goroutines":                        map[string]int{"baseline": baseG, "max": maxG},
-		"heap_mb":                           map[string]float64{"baseline": round(float64(baseHeap) / 1e6), "max": round(float64(maxHeap) / 1e6)},
+		"goroutines":                        goroutines,
+		"heap_mb":                           heapMB,
+	}, gm
+}
+
+// gateMetrics are the pass-criteria inputs the harness can observe directly.
+// Postgres CPU and true process RSS are deliberately absent: they need a real
+// cluster and are measured by the operator, not this process.
+type gateMetrics struct {
+	lagP95, smallP95, bigP95 float64
+	overTimeout, stuck       int
+	perConnMin               int
+}
+
+// evaluateGate returns the pass criteria this run violates, empty when it
+// passes. The thresholds are the M9/9C ones. Three are deliberately not
+// checked: Postgres CPU < 60% and true RSS < 2x baseline need a real cluster
+// and are measured by the operator, and goroutines < 2x baseline is not
+// meaningful here because the process hosts the replicas *and* the fake
+// provider's HTTP server, so its peak is the one-off scheduling burst, not a
+// steady loaded state (the report carries the numbers for a human to judge).
+func evaluateGate(c config, m gateMetrics) []string {
+	var v []string
+	if m.lagP95 > c.maxLag.Seconds() {
+		v = append(v, fmt.Sprintf("p95 schedule lag %.3fs exceeds %s", m.lagP95, c.maxLag))
 	}
+	if m.overTimeout > 0 {
+		v = append(v, fmt.Sprintf("%d job(s) ran past -job-timeout %s", m.overTimeout, c.jobTimeout))
+	}
+	if m.stuck > 0 {
+		v = append(v, fmt.Sprintf("%d job(s) left Running on a lapsed lease — lost", m.stuck))
+	}
+	if m.perConnMin < c.minCompletedJobs {
+		v = append(v, fmt.Sprintf("a connection completed %d job(s), want >= %d — starved or lost", m.perConnMin, c.minCompletedJobs))
+	}
+	if m.smallP95 > m.bigP95 {
+		v = append(v, fmt.Sprintf("small-workspace p95 lag %.3fs exceeds the large workspace's %.3fs — the big tenant starves the small ones", m.smallP95, m.bigP95))
+	}
+	return v
 }

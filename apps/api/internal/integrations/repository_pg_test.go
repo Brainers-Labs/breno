@@ -61,6 +61,17 @@ func TestRepositoryReconnectKeepsRowAndActivity_PG(t *testing.T) {
 		t.Fatalf("rows %d", len(rows))
 	}
 	id := rows[0].ID
+	// Upsert also records the connection's webhook route, in the same
+	// statement: a Nango auth webhook names only the connection, and this is
+	// what maps it back to the workspace that owns it.
+	var routed uuid.UUID
+	if err := pool.QueryRow(ctx, `SELECT connector_id FROM connector_webhook_routes
+		WHERE provider = 'nango' AND route_key = $1`, NangoRouteKey("slack", "conn-1")).Scan(&routed); err != nil {
+		t.Fatalf("webhook route not recorded: %v", err)
+	}
+	if routed != id {
+		t.Fatalf("route points at %s, connector is %s", routed, id)
+	}
 	if err := repo.SetSync(ctx, org, id, "EveryDay", map[string]any{"channels": []any{"C1"}}); err != nil {
 		t.Fatalf("set sync: %v", err)
 	}

@@ -767,17 +767,39 @@ func Run() {
 	// Durable sync queue (092): every replica runs the scheduler (enqueue is
 	// idempotent and serialized in the database, so no leader is needed) and
 	// a bounded worker pool that claims jobs under a lease.
-	syncCfg := loadSyncSettings()
+	syncCfg := loadSyncSettings(log)
 	syncQueue := connInfra.NewPGQueue(container.PG.Pool, syncCfg.queue)
 	connectorEngine.SetQueue(syncQueue)
 	connectorEngine.SetRouteRecorder(syncQueue)
 	connectorEngine.SetMaxBatches(syncCfg.maxBatches)
+
+	// Per-provider request budgets (9A): keep the sync path inside each
+	// provider's published API limit rather than learning about it from a 429.
+	// Redis is required — a per-process bucket would hand every replica its own
+	// full budget, which is the limit this exists to enforce — so without one
+	// the engine syncs unbudgeted and says so once.
+	if syncCfg.budgetEnabled {
+		if container.Redis == nil || container.Redis.Client == nil {
+			log.Warn("SYNC_REQUEST_BUDGET is on but there is no Redis; provider request budgets are disabled")
+		} else if budget, err := connectorBudget(connectorRegistry, container.Redis.Client, syncCfg, log); err != nil {
+			// Not fatal: an unbudgeted sync path still works, it just finds out
+			// about a provider's limit the way it used to. Refusing to boot
+			// over it would turn a wiring problem into an outage.
+			log.Error("could not wire the connector request budget; provider request rates are unbounded",
+				slog.Any("error", err))
+		} else {
+			connectorEngine.SetRequestBudget(budget)
+		}
+	}
 	syncWorkers := connApp.NewWorkerPool(connectorEngine, syncQueue, syncCfg.pool, log)
 	connectorScheduler := connSched.NewScheduler(syncQueue, syncCfg.sched, log)
 	connectorScheduler.OnEnqueued(syncWorkers.Wake)
 	connectorEngine.SetOnEnqueue(syncWorkers.Wake)
 	webhookCtl := connWebhooks.NewWebhookController(connectorRegistry, connectorRepo, connectorBus, log)
 	webhookCtl.SetSyncRouting(syncQueue, connectorEngine, syncCfg.debounce, syncWorkers.Wake)
+	// Slack's message_deleted / message_changed events name one message each;
+	// they are applied to that item directly rather than queued as a sync.
+	webhookCtl.SetItemApplier(connectorEngine)
 	connectorHandler := connIface.NewConnectorHandler(connectorRepo, connectorEngine, connectorRegistry, webhookCtl, log)
 	connectorHandler.SetConnectionItems(provenanceStore)
 
@@ -1138,6 +1160,7 @@ func Run() {
 	// token refresh and the proxy. Actions prefer a workspace's Nango
 	// connection over native credentials.
 	var integrationsHandler *integrationsPkg.Handler
+	var nangoWebhook *integrationsPkg.NangoWebhookHandler
 	var mcpHandler *mcpgatewayPkg.Handler
 	{
 		nangoClient := nangoPkg.New(os.Getenv("NANGO_SERVER_URL"), os.Getenv("NANGO_SECRET_KEY")).WithPublicURL(os.Getenv("NANGO_PUBLIC_SERVER_URL"))
@@ -1163,6 +1186,12 @@ func Run() {
 				FROM users u, organizations o WHERE u.id = $1 AND o.id = $2`, userID, orgID).Scan(&email, &name, &orgName)
 			return email, name, orgName
 		})
+		// Nango tells us the moment an authorization finishes or a token
+		// refresh fails, so a new connection's first sync starts immediately
+		// and a broken one is marked Expired without waiting for the hourly
+		// reconcile (9B).
+		nangoWebhook = integrationsPkg.NewNangoWebhookHandler(log)
+		nangoWebhook.SetRouting(syncQueue, connectorRepo, connectorEngine)
 
 		// Governed MCP gateway (ADR-017): remote MCP servers for the long
 		// tail of tools. Tools run only once reviewed and enabled, through
@@ -1180,11 +1209,13 @@ func Run() {
 		agentDefsSvc.SetMCP(mcpSvc)
 		mcpHandler = mcpgatewayPkg.NewHandler(mcpSvc)
 
-		// Integration maintenance every 15 minutes on the leader: reflect
-		// connections removed or broken in Nango, and re-check MCP servers so
-		// a tool changed since review is switched off without anyone asking.
+		// Integration maintenance on the leader: reflect connections removed or
+		// broken in Nango, and re-check MCP servers so a tool changed since
+		// review is switched off without anyone asking. Reduced in 9B to a slow
+		// safety net — the intended fast path is a Nango auth webhook — so it
+		// runs hourly by default, tunable with INTEGRATIONS_RECONCILE_INTERVAL.
 		go func() {
-			t := time.NewTicker(15 * time.Minute)
+			t := time.NewTicker(envDuration("INTEGRATIONS_RECONCILE_INTERVAL", time.Hour))
 			defer t.Stop()
 			for {
 				select {
@@ -2000,6 +2031,11 @@ func Run() {
 			// registered-but-inert contract as Zoom above.
 			r.Get("/integrations/whatsapp/webhook", whatsappWebhookHandler.Verify)
 			r.Post("/integrations/whatsapp/webhook", whatsappWebhookHandler.Webhook)
+			// Nango auth webhooks (9B): Nango signs every delivery with the
+			// environment secret key, so the endpoint is inert until the
+			// signature verifies — and inert in the other sense too, if no
+			// Nango connection has ever been recorded.
+			r.Post("/integrations/nango/webhook", nangoWebhook.Webhook)
 			// Stripe/Paystack (ADR-014): registered unconditionally, same
 			// registered-but-inert contract as Zoom/WhatsApp above — inert
 			// until STRIPE_*/PAYSTACK_* env vars are set, and each verifies

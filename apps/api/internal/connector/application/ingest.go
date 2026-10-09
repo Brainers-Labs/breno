@@ -98,56 +98,35 @@ func (e *SyncEngine) ingestResult(ctx context.Context, connector *domain.Connect
 		})
 	}
 
-	// Messages are batched into one digest document per channel per sync —
-	// individual chat lines are too small to extract knowledge from. Each
-	// digest is its own item (keyed by its newest message), linking to the
-	// channel.
-	if len(result.Messages) > 0 {
-		byChannel := map[string][]*domain.CanonicalMessage{}
-		var order []string
-		for _, m := range result.Messages {
-			if _, ok := byChannel[m.ChannelID]; !ok {
-				order = append(order, m.ChannelID)
-			}
-			byChannel[m.ChannelID] = append(byChannel[m.ChannelID], m)
+	// Messages become one knowledge item EACH, keyed by the message's own id
+	// at the source. They used to be batched into one digest document per
+	// channel per sync — "individual chat lines are too small to extract
+	// knowledge from" — but that made an item's identity a function of the
+	// batch it arrived in: the key was the newest message the digest happened
+	// to contain, so an edit re-created the document instead of updating it,
+	// and a deletion had nothing to map to. The deleted line merely stopped
+	// appearing in the next digest, and the text it had contributed stayed in
+	// knowledge forever. A message is small, so each item now carries the
+	// context the digest used to supply: the channel, the author, the time,
+	// and for a reply the thread it belongs to.
+	for _, m := range result.Messages {
+		if m.ExternalID == "" {
+			continue
 		}
-		for _, channelID := range order {
-			msgs := byChannel[channelID]
-			name := channelID
-			if n := msgs[0].Metadata["channel_name"]; n != "" {
-				name = n
-			}
-			var b strings.Builder
-			fmt.Fprintf(&b, "# %s conversation digest (%s, %d messages)\n\n",
-				name, connector.ProviderName, len(msgs))
-			first, last := msgs[0], msgs[0]
-			authors := map[string]bool{}
-			var authorList []string
-			for _, m := range msgs {
-				fmt.Fprintf(&b, "- [%s] %s: %s\n",
-					m.Timestamp.Format("2006-01-02 15:04"), m.AuthorName, m.Content)
-				if m.Timestamp.Before(first.Timestamp) {
-					first = m
-				}
-				if m.Timestamp.After(last.Timestamp) {
-					last = m
-				}
-				if m.AuthorName != "" && !authors[m.AuthorName] {
-					authors[m.AuthorName] = true
-					authorList = append(authorList, m.AuthorName)
-				}
-			}
-			ingest(domain.SourceItem{
-				ExternalID:      fmt.Sprintf("%s-%s-%s", connector.ProviderName, name, msgs[len(msgs)-1].ExternalID),
-				Title:           name + " digest",
-				Content:         b.String(),
-				SourceURL:       firstMeta(last.Metadata, "permalink", "channel_url"),
-				Author:          strings.Join(authorList, ", "),
-				SourceCreatedAt: first.Timestamp,
-				SourceUpdatedAt: last.Timestamp,
-				MimeType:        "text/markdown",
-			})
+		name := m.ChannelID
+		if n := m.Metadata["channel_name"]; n != "" {
+			name = n
 		}
+		ingest(domain.SourceItem{
+			ExternalID:      m.ExternalID,
+			Title:           messageTitle(name, m),
+			Content:         messageBody(name, m),
+			SourceURL:       firstMeta(m.Metadata, "permalink", "channel_url"),
+			Author:          messageAuthor(m),
+			SourceCreatedAt: m.Timestamp,
+			SourceUpdatedAt: messageUpdatedAt(m),
+			MimeType:        "text/markdown",
+		})
 	}
 
 	// Deletions the source reported (tombstones).
@@ -195,6 +174,100 @@ func (e *SyncEngine) ingestResult(ctx context.Context, connector *domain.Connect
 			"skipped", outcomes[domain.ItemSkipped], "failed", failed)
 	}
 	return ingested, failed
+}
+
+// ApplyItemChange records a provider-reported change to ONE item — a Slack
+// message edit or deletion arriving on the webhook path — without running a
+// sync. The item is attributed exactly as a synced one is (its connection,
+// provider, object type, and the person who connected the source), so an
+// edited message updates the same knowledge item and a deleted one leaves the
+// same tombstone a sync would have left.
+//
+// An event whose connection is gone is not an error worth failing the
+// delivery over; the caller logs and moves on.
+func (e *SyncEngine) ApplyItemChange(ctx context.Context, orgID, connectorID string, item domain.SourceItem) error {
+	if e.sink == nil || item.ExternalID == "" {
+		return nil
+	}
+	conn, err := e.repo.GetConnector(ctx, orgID, connectorID)
+	if err != nil {
+		return fmt.Errorf("connector item change: %w", err)
+	}
+	if conn == nil {
+		return fmt.Errorf("connector item change: connection %s not found", connectorID)
+	}
+	creator := ""
+	if conn.CreatedBy != nil {
+		creator = *conn.CreatedBy
+	}
+	ctx = docattr.WithSourceType(docattr.WithCreator(ctx, creator), docattr.SourceConnector)
+	item.ConnectionID, item.Provider = conn.ID, conn.ProviderName
+	if item.ObjectType == "" {
+		item.ObjectType = "messages"
+	}
+	_, err = e.sink.IngestItem(ctx, conn.OrgID, item)
+	return err
+}
+
+// messageTitle names a message the way someone scanning a list of knowledge
+// items would refer to it: its channel, its author, and — because a reply is
+// not a new topic — the fact that it belongs to a thread.
+func messageTitle(channel string, m *domain.CanonicalMessage) string {
+	author, reply := messageAuthor(m), isThreadReply(m)
+	switch {
+	case author == "" && reply:
+		return channel + " thread reply"
+	case author == "":
+		return channel
+	case reply:
+		return fmt.Sprintf("%s thread reply — %s", channel, author)
+	default:
+		return fmt.Sprintf("%s — %s", channel, author)
+	}
+}
+
+// messageBody is the message text plus the context a bare chat line loses once
+// it is a document of its own rather than a line in a transcript.
+func messageBody(channel string, m *domain.CanonicalMessage) string {
+	var b strings.Builder
+	b.WriteString(m.Content)
+	b.WriteString("\n\nChannel: ")
+	b.WriteString(channel)
+	if author := messageAuthor(m); author != "" {
+		b.WriteString("\nAuthor: ")
+		b.WriteString(author)
+	}
+	if !m.Timestamp.IsZero() {
+		b.WriteString("\nPosted: ")
+		b.WriteString(m.Timestamp.UTC().Format(time.RFC3339))
+	}
+	if isThreadReply(m) {
+		b.WriteString("\nIn reply to message: ")
+		b.WriteString(*m.ThreadID)
+	}
+	return b.String()
+}
+
+// messageAuthor is the sender's display name, falling back to the id.
+func messageAuthor(m *domain.CanonicalMessage) string {
+	if m.AuthorName != "" {
+		return m.AuthorName
+	}
+	return m.AuthorID
+}
+
+// isThreadReply reports whether the message answers another one.
+func isThreadReply(m *domain.CanonicalMessage) bool {
+	return m.ThreadID != nil && *m.ThreadID != ""
+}
+
+// messageUpdatedAt is when the message last changed at the source: the edit
+// time when there was an edit, otherwise when it was posted.
+func messageUpdatedAt(m *domain.CanonicalMessage) time.Time {
+	if !m.EditedAt.IsZero() {
+		return m.EditedAt
+	}
+	return m.Timestamp
 }
 
 // nonBlank returns rendered when probe has non-space content, else "".

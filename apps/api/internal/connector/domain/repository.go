@@ -143,6 +143,12 @@ type SyncResult struct {
 	// capped or failed listing must leave this false.
 	ListingComplete bool     `json:"listing_complete,omitempty"`
 	ListedIDs       []string `json:"listed_ids,omitempty"`
+	// ListingTruncated: a full listing of the live set was attempted but
+	// could not be finished (the provider's enumeration is capped and this
+	// source is larger than the cap, or the listing call failed). The sync
+	// must not read the missing items as deleted; the engine surfaces this
+	// so the incompleteness is visible rather than silent.
+	ListingTruncated bool `json:"listing_truncated,omitempty"`
 }
 
 // WebhookResult captures the outcome of processing a webhook event. It
@@ -156,6 +162,10 @@ type WebhookResult struct {
 	// SyncsQueued is how many syncs were queued (or coalesced into one
 	// already waiting).
 	SyncsQueued int `json:"syncs_queued"`
+	// ItemsApplied is how many single-item changes (a Slack message edit or
+	// deletion) were applied to the knowledge layer. Zero for an event that
+	// was handled as a sync instead.
+	ItemsApplied int `json:"items_applied"`
 	// Challenge is a provider handshake to echo back (Slack url_verification).
 	Challenge string `json:"-"`
 }

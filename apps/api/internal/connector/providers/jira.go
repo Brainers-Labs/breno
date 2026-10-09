@@ -58,7 +58,7 @@ func (p *JiraProvider) Manifest() domain.ConnectorManifest {
 		LogoURL:          "https://wac-cdn.atlassian.com/assets/img/favicons/atlassian/favicon.png",
 		Scopes:           []string{"read:jira-work", "read:jira-user"},
 		SupportedObjects: []string{"issues", "comments"},
-		RateLimits:       domain.RateLimitConfig{RequestsPerMin: 60, BurstSize: 10},
+		RateLimits:       domain.RateLimitConfig{RequestsPerMin: 500, BurstSize: 10},
 		Capabilities:     p.Capabilities(),
 		Implemented:      true,
 	}
@@ -164,6 +164,9 @@ type jiraIssue struct {
 // granularity, so the checkpoint carries a few seconds of unavoidable
 // overlap — harmless since ingestion upserts by ExternalID.
 func (p *JiraProvider) SyncIssues(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
+	if lc, ok := parseListCursor(cp.CheckpointValue); ok {
+		return p.continueIssueListing(ctx, lc)
+	}
 	jql := "order by updated asc"
 	cur := parsePaged(cp.CheckpointValue)
 	if cur.Since != "" {
@@ -253,28 +256,54 @@ func (p *JiraProvider) SyncIssues(ctx context.Context, cp *domain.SyncCheckpoint
 	}
 	// Resolved/closed is not deleted. Jira reports no deletions to a JQL
 	// poll, so a complete listing of every issue key in scope lets the
-	// knowledge layer trash deleted (or moved-away) issues — once, on the
-	// batch that finishes the listing.
+	// knowledge layer trash deleted (or moved-away) issues. A project with
+	// more issues than one batch can enumerate carries the listing into the
+	// next batch instead of discarding every key it had gathered.
 	if !hasMore {
-		if ids, complete, err := p.listIssueKeys(ctx); err == nil && complete {
+		ids, next, err := p.listIssueKeys(ctx, 0, nil)
+		switch {
+		case err != nil:
+			// Never reconcile on a partial listing; make the gap visible.
+			res.ListingTruncated = true
+		case next == 0:
 			res.ListingComplete, res.ListedIDs = true, ids
+		default:
+			res.HasMore = true
+			res.NewCheckpoint = encodeListCursor(listCursor{Base: checkpoint, Next: strconv.Itoa(next), IDs: ids})
 		}
 	}
 	return res, nil
 }
 
+// continueIssueListing resumes an issue-key listing whose pages outran a
+// single batch. Content is skipped while it runs; Base restores the content
+// checkpoint when the listing finishes.
+func (p *JiraProvider) continueIssueListing(ctx context.Context, lc *listCursor) (*domain.SyncResult, error) {
+	start, _ := strconv.Atoi(lc.Next)
+	ids, next, err := p.listIssueKeys(ctx, start, lc.IDs)
+	if err != nil {
+		return nil, fmt.Errorf("jira: list issues: %w", err)
+	}
+	nextStr := ""
+	if next != 0 {
+		nextStr = strconv.Itoa(next)
+	}
+	return listingBatch("issues", lc.Base, nextStr, ids), nil
+}
+
 // maxJiraListPages caps the deletion listing (100 keys per page).
 const maxJiraListPages = 50
 
-// listIssueKeys lists every issue key in scope (the project, else every
-// issue the credential can see). complete is false when the cap was hit.
-func (p *JiraProvider) listIssueKeys(ctx context.Context) ([]string, bool, error) {
+// listIssueKeys appends up to maxJiraListPages pages of issue keys in scope
+// (the project, else every issue the credential can see) to ids, starting at
+// the 0-based offset start. next == 0 means the listing is complete;
+// otherwise it is the offset the next batch resumes from.
+func (p *JiraProvider) listIssueKeys(ctx context.Context, start int, ids []string) ([]string, int, error) {
 	jql := "order by key asc"
 	if p.projectKey != "" {
 		jql = fmt.Sprintf(`project = "%s" order by key asc`, p.projectKey)
 	}
-	var ids []string
-	startAt := 0
+	startAt := start
 	for page := 0; page < maxJiraListPages; page++ {
 		q := url.Values{
 			"jql":        {jql},
@@ -284,17 +313,17 @@ func (p *JiraProvider) listIssueKeys(ctx context.Context) ([]string, bool, error
 		}
 		var result jiraSearchResult
 		if err := p.get(ctx, "/rest/api/3/search?"+q.Encode(), &result); err != nil {
-			return nil, false, err
+			return nil, 0, err
 		}
 		for _, it := range result.Issues {
 			ids = append(ids, "jira-"+it.Key)
 		}
 		startAt += len(result.Issues)
 		if len(result.Issues) == 0 || startAt >= result.Total {
-			return ids, true, nil
+			return ids, 0, nil
 		}
 	}
-	return ids, false, nil
+	return ids, startAt, nil
 }
 
 // browseBase is the site issues are opened on ("https://acme.atlassian.net"),

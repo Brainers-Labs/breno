@@ -59,6 +59,18 @@ type ConnectorCapabilities struct {
 }
 
 // RateLimitConfig describes a provider's API rate limits.
+//
+// RequestsPerMin is PER WORKSPACE, not per deployment: almost every provider
+// meters per user, per token or per tenant, so the published number is what one
+// workspace may spend (the global request-budget bucket multiplies it — see
+// internal/connector/ratelimit). The values here are load-bearing, since 9A
+// books every provider call against them; docs/operations/SYNC_REQUEST_BUDGETS.md
+// records the published limit behind each one and where it was verified.
+//
+// RequestsPerDay is declared and set by three providers but read by nothing —
+// no code consumes it. Treat it as documentation, and check it before wiring it
+// into a limit: GitHub's 5,000 is a per-hour figure, so as a daily cap it would
+// be 24× stricter than the API it describes.
 type RateLimitConfig struct {
 	RequestsPerMin int `json:"requests_per_min"`
 	RequestsPerDay int `json:"requests_per_day"`

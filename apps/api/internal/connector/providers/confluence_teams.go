@@ -49,7 +49,7 @@ func (p *ConfluenceProvider) Manifest() domain.ConnectorManifest {
 		LogoURL:          "https://wac-cdn.atlassian.com/assets/img/favicons/atlassian/favicon.png",
 		Scopes:           []string{"read:confluence-content.all", "read:confluence-space.summary"},
 		SupportedObjects: []string{"documents"},
-		RateLimits:       domain.RateLimitConfig{RequestsPerMin: 60, BurstSize: 10},
+		RateLimits:       domain.RateLimitConfig{RequestsPerMin: 500, BurstSize: 10},
 		Capabilities:     p.Capabilities(),
 		Implemented:      true,
 	}
@@ -161,6 +161,9 @@ func storageToPlainText(storage string) string {
 // SyncDocuments pulls pages updated since the checkpoint (an RFC3339
 // timestamp), across every space the credential can see.
 func (p *ConfluenceProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
+	if lc, ok := parseListCursor(cp.CheckpointValue); ok {
+		return p.continuePageListing(ctx, lc)
+	}
 	cur := parsePaged(cp.CheckpointValue)
 	var checkpointTime time.Time
 	if cur.Since != "" {
@@ -241,37 +244,63 @@ func (p *ConfluenceProvider) SyncDocuments(ctx context.Context, cp *domain.SyncC
 	}
 	// Trashed/deleted pages drop out of the (status=current) page list, so
 	// a complete listing of page ids lets the knowledge layer trash them —
-	// once, on the batch that finishes the listing.
+	// once, on the batch that finishes the listing. A space with more pages
+	// than one batch can enumerate carries the half-finished listing into the
+	// next batch rather than discarding every id it had gathered, which is
+	// how reconciliation used to be lost for exactly the large spaces that
+	// need it.
 	if !hasMore {
-		if ids, complete, err := p.listPageIDs(ctx); err == nil && complete {
+		ids, next, err := p.listPageIDs(ctx, "", nil)
+		switch {
+		case err != nil:
+			// Never reconcile on a partial listing; make the gap visible.
+			res.ListingTruncated = true
+		case next == "":
 			res.ListingComplete, res.ListedIDs = true, ids
+		default:
+			res.HasMore = true
+			res.NewCheckpoint = encodeListCursor(listCursor{Base: newCheckpoint, Next: next, IDs: ids})
 		}
 	}
 	return res, nil
 }
 
-// maxConfluenceListPages caps the deletion listing (250 ids per page).
+// continuePageListing resumes a page-id listing whose pages outran a single
+// batch. Content is skipped while it runs; Base restores the content
+// checkpoint when the listing finishes.
+func (p *ConfluenceProvider) continuePageListing(ctx context.Context, lc *listCursor) (*domain.SyncResult, error) {
+	ids, next, err := p.listPageIDs(ctx, lc.Next, lc.IDs)
+	if err != nil {
+		return nil, fmt.Errorf("confluence: list pages: %w", err)
+	}
+	return listingBatch("documents", lc.Base, next, ids), nil
+}
+
+// maxConfluenceListPages caps one batch of the deletion listing (250 ids per
+// page).
 const maxConfluenceListPages = 40
 
-// listPageIDs lists the id of every current page the credential can see.
-// complete is false when the cap was hit.
-func (p *ConfluenceProvider) listPageIDs(ctx context.Context) ([]string, bool, error) {
-	path := "/wiki/api/v2/pages?" + url.Values{"limit": {"250"}, "status": {"current"}}.Encode()
-	var ids []string
+// listPageIDs appends up to maxConfluenceListPages pages of current page ids
+// to ids, starting at path ("" means the first page), and returns where to
+// continue — "" when the listing is exhausted.
+func (p *ConfluenceProvider) listPageIDs(ctx context.Context, path string, ids []string) ([]string, string, error) {
+	if path == "" {
+		path = "/wiki/api/v2/pages?" + url.Values{"limit": {"250"}, "status": {"current"}}.Encode()
+	}
 	for i := 0; i < maxConfluenceListPages; i++ {
 		var result confluencePagesResult
 		if err := p.get(ctx, path, &result); err != nil {
-			return nil, false, err
+			return nil, "", err
 		}
 		for _, pg := range result.Results {
 			ids = append(ids, "confluence-"+pg.ID)
 		}
 		if result.Links.Next == "" {
-			return ids, true, nil
+			return ids, "", nil
 		}
 		path = result.Links.Next
 	}
-	return ids, false, nil
+	return ids, path, nil
 }
 
 // pageURL is a page's browsable link: webui is relative to the wiki root.
@@ -373,7 +402,7 @@ func (p *TeamsProvider) Manifest() domain.ConnectorManifest {
 		LogoURL:          "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c9/Microsoft_Office_Teams_%282018%E2%80%93present%29.svg/120px-Microsoft_Office_Teams_%282018%E2%80%93present%29.svg.png",
 		Scopes:           []string{"ChannelMessage.Read.All", "Channel.ReadBasic.All", "Files.Read.All"},
 		SupportedObjects: []string{"messages", "channels", "attachments"},
-		RateLimits:       domain.RateLimitConfig{RequestsPerMin: 60, BurstSize: 10},
+		RateLimits:       domain.RateLimitConfig{RequestsPerMin: 600, BurstSize: 10},
 		Capabilities:     p.Capabilities(),
 		Implemented:      true,
 	}
@@ -471,6 +500,7 @@ func (p *TeamsProvider) SyncMessages(ctx context.Context, cp *domain.SyncCheckpo
 	}
 
 	var messages []*domain.CanonicalMessage
+	var deleted []string
 	nextLink := path
 	deltaLink := cp.CheckpointValue
 	const maxPages = 10 // per batch; more batches while HasMore
@@ -487,6 +517,11 @@ func (p *TeamsProvider) SyncMessages(ctx context.Context, cp *domain.SyncCheckpo
 
 		for _, m := range result.Value {
 			if m.DeletedDateTime != nil {
+				// The delta feed reports a deletion as the item itself with
+				// deletedDateTime set — that is the only notice of it we get,
+				// since a later delta simply stops mentioning the message. Drop
+				// it silently and the text it contributed stays in knowledge.
+				deleted = append(deleted, teamsExternalID(m.ID))
 				continue
 			}
 			authorID, authorName := "", ""
@@ -494,7 +529,7 @@ func (p *TeamsProvider) SyncMessages(ctx context.Context, cp *domain.SyncCheckpo
 				authorID, authorName = m.From.User.ID, m.From.User.DisplayName
 			}
 			messages = append(messages, &domain.CanonicalMessage{
-				ExternalID: "teams-" + m.ID,
+				ExternalID: teamsExternalID(m.ID),
 				ChannelID:  p.channelID,
 				AuthorID:   authorID,
 				AuthorName: authorName,
@@ -520,11 +555,16 @@ func (p *TeamsProvider) SyncMessages(ctx context.Context, cp *domain.SyncCheckpo
 	return &domain.SyncResult{
 		ObjectType:    "messages",
 		Messages:      messages,
+		Deleted:       deleted,
 		NewCheckpoint: checkpoint,
 		HasMore:       hasMore,
 		ItemsTotal:    len(messages),
 	}, nil
 }
+
+// teamsExternalID is a channel message's stable id in knowledge: the id the
+// deletion feed names, so a deleted message maps back to the item it made.
+func teamsExternalID(id string) string { return "teams-" + id }
 
 func stripHTMLTags(s string) string {
 	return storageToPlainText(s) // same "good enough" HTML stripper as Confluence

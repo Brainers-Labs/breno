@@ -53,7 +53,7 @@ func (p *GitHubProvider) Manifest() domain.ConnectorManifest {
 		LogoURL:          "https://github.githubassets.com/images/modules/logos_page/GitHub-Mark.png",
 		Scopes:           []string{"repo", "read:org", "read:user"},
 		SupportedObjects: []string{"repositories", "issues", "commits", "comments"},
-		RateLimits:       domain.RateLimitConfig{RequestsPerMin: 30, RequestsPerDay: 5000, BurstSize: 5},
+		RateLimits:       domain.RateLimitConfig{RequestsPerMin: 83, RequestsPerDay: 120000, BurstSize: 5},
 		Capabilities:     p.Capabilities(),
 		Implemented:      true,
 	}
@@ -240,6 +240,9 @@ func (p *GitHubProvider) SyncIssues(ctx context.Context, cp *domain.SyncCheckpoi
 	if err := p.requireRepository(); err != nil {
 		return nil, err
 	}
+	if lc, ok := parseListCursor(cp.CheckpointValue); ok {
+		return p.continueIssueListing(ctx, lc)
+	}
 	q := url.Values{"state": {"all"}, "per_page": {"50"}, "sort": {"updated"}, "direction": {"desc"}}
 	if cp.CheckpointValue != "" {
 		q.Set("since", cp.CheckpointValue)
@@ -289,11 +292,39 @@ func (p *GitHubProvider) SyncIssues(ctx context.Context, cp *domain.SyncCheckpoi
 	}
 	// Closed is not deleted (closed issues stay knowledge). Deleted issues
 	// vanish from the API, so a complete listing of every issue number lets
-	// the knowledge layer trash them.
-	if ids, complete, err := p.listIssueIDs(ctx); err == nil && complete {
-		res.ListingComplete, res.ListedIDs = true, ids
+	// the knowledge layer trash them. A repository with more issues than one
+	// batch can enumerate carries the listing into the next batch rather than
+	// discarding the ids gathered so far.
+	base := res.NewCheckpoint
+	ids, next, err := p.listIssueIDs(ctx, 0, nil)
+	if err != nil {
+		// Never reconcile on a partial listing; just make the gap visible.
+		res.ListingTruncated = true
+		return res, nil
 	}
+	if next == 0 {
+		res.ListingComplete, res.ListedIDs = true, ids
+		return res, nil
+	}
+	res.HasMore = true
+	res.NewCheckpoint = encodeListCursor(listCursor{Base: base, Next: strconv.Itoa(next), IDs: ids})
 	return res, nil
+}
+
+// continueIssueListing resumes an issue listing whose pages outran a single
+// batch. Content is skipped while it runs; Base restores the content
+// checkpoint when the listing finishes.
+func (p *GitHubProvider) continueIssueListing(ctx context.Context, lc *listCursor) (*domain.SyncResult, error) {
+	start, _ := strconv.Atoi(lc.Next)
+	ids, next, err := p.listIssueIDs(ctx, start, lc.IDs)
+	if err != nil {
+		return nil, fmt.Errorf("github: list issues: %w", err)
+	}
+	nextStr := ""
+	if next != 0 {
+		nextStr = strconv.Itoa(next)
+	}
+	return listingBatch("issues", lc.Base, nextStr, ids), nil
 }
 
 func (p *GitHubProvider) issueID(number int) string {
@@ -303,18 +334,19 @@ func (p *GitHubProvider) issueID(number int) string {
 // maxGitHubIssueListPages caps the deletion listing (100 issues per page).
 const maxGitHubIssueListPages = 30
 
-// listIssueIDs lists every issue (open and closed, PRs excluded) of the
-// repository. complete is false when the listing hit its cap.
-func (p *GitHubProvider) listIssueIDs(ctx context.Context) ([]string, bool, error) {
-	var ids []string
-	for page := 1; page <= maxGitHubIssueListPages; page++ {
-		q := url.Values{"state": {"all"}, "per_page": {"100"}, "page": {fmt.Sprint(page)}}
+// listIssueIDs appends up to maxGitHubIssueListPages pages of issue ids
+// (open and closed, PRs excluded) to ids, starting at 0-based page start.
+// next == 0 means the listing is complete; otherwise it is the page the next
+// batch resumes from, so a repository larger than one batch still reconciles.
+func (p *GitHubProvider) listIssueIDs(ctx context.Context, startPage int, ids []string) ([]string, int, error) {
+	for page := startPage; page < startPage+maxGitHubIssueListPages; page++ {
+		q := url.Values{"state": {"all"}, "per_page": {"100"}, "page": {fmt.Sprint(page + 1)}}
 		var raw []struct {
 			Number      int       `json:"number"`
 			PullRequest *struct{} `json:"pull_request,omitempty"`
 		}
 		if err := p.get(ctx, fmt.Sprintf("/repos/%s/%s/issues?%s", p.owner, p.repo, q.Encode()), &raw); err != nil {
-			return nil, false, err
+			return nil, 0, err
 		}
 		for _, it := range raw {
 			if it.PullRequest == nil {
@@ -322,10 +354,10 @@ func (p *GitHubProvider) listIssueIDs(ctx context.Context) ([]string, bool, erro
 			}
 		}
 		if len(raw) < 100 {
-			return ids, true, nil
+			return ids, 0, nil
 		}
 	}
-	return ids, false, nil
+	return ids, startPage + maxGitHubIssueListPages, nil
 }
 
 // ─── HTTP helpers ─────────────────────────────────────────────────────────────

@@ -2689,7 +2689,7 @@ paths:
         - { name: provider, in: path, required: true, schema: { type: string } }
       summary: "Provider webhooks (unauthenticated, signature-verified). slack: Events API, verified with the v0 signing secret (SLACK_SIGNING_SECRET) and a 5-minute timestamp window; url_verification is echoed only when signed. github: verified with X-Hub-Signature-256 (GITHUB_WEBHOOK_SECRET); push/issues/pull_request/… events. A verified event is mapped to its connections (Slack team id, GitHub repository or installation) and queues a debounced incremental sync of each; redeliveries are ignored. Other providers: generic X-Signature HMAC."
       responses:
-        "200": { description: "{success, data: {acknowledged, event_type, connections, syncs_queued}} — syncs_queued counts syncs actually queued (0 for an unmapped or duplicate event); or {challenge} for Slack url_verification" }
+        "200": { description: "{success, data: {acknowledged, event_type, connections, syncs_queued, items_applied}} — syncs_queued counts syncs actually queued (0 for an unmapped or duplicate event); items_applied counts single-message changes (Slack message_deleted/message_changed) applied straight to the knowledge layer; or {challenge} for Slack url_verification" }
         "400": { description: "Malformed payload" }
         "401": { description: "Signature missing, invalid or stale" }
   /connectors/{id}/logs:

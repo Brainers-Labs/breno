@@ -55,10 +55,10 @@ func TestIngestResult_CarriesProvenance(t *testing.T) {
 			{ExternalID: "m1", ChannelID: "C1", AuthorName: "Maya", Content: "hi", Timestamp: created, Metadata: map[string]string{"channel_name": "eng"}},
 			{ExternalID: "m2", ChannelID: "C1", AuthorName: "Ben", Content: "yo", Timestamp: updated, Metadata: map[string]string{"channel_name": "eng", "permalink": "https://acme.slack.com/archives/C1/p2"}},
 		}})
-	if len(sink.items) != 3 {
+	if len(sink.items) != 4 {
 		t.Fatalf("items %d", len(sink.items))
 	}
-	d, is, dg := sink.items[0], sink.items[1], sink.items[2]
+	d, is, m1, m2 := sink.items[0], sink.items[1], sink.items[2], sink.items[3]
 	if d.ConnectionID != "conn-1" || d.Provider != "google_drive" || d.ObjectType != "documents" || d.ExternalID != "gdrive-1" ||
 		d.Title != "Plan" || d.SourceURL != "https://d/1" || d.Author != "Maya" || !d.SourceCreatedAt.Equal(created) ||
 		!d.SourceUpdatedAt.Equal(updated) || !strings.Contains(d.Content, "body") {
@@ -67,12 +67,112 @@ func TestIngestResult_CarriesProvenance(t *testing.T) {
 	if is.ObjectType != "issues" || is.Author != "Ana" || is.SourceURL != "https://acme.atlassian.net/browse/ENG-1" {
 		t.Fatalf("issue item %+v", is)
 	}
-	if dg.ObjectType != "messages" || dg.Author != "Maya, Ben" || dg.SourceURL != "https://acme.slack.com/archives/C1/p2" ||
-		!dg.SourceCreatedAt.Equal(created) || !dg.SourceUpdatedAt.Equal(updated) {
-		t.Fatalf("digest item %+v", dg)
+	// Each message is its own item, keyed by its own id, carrying the context
+	// a bare chat line would lose.
+	if m1.ObjectType != "messages" || m1.ExternalID != "m1" || m1.Author != "Maya" || m1.Title != "eng — Maya" ||
+		!m1.SourceCreatedAt.Equal(created) || !m1.SourceUpdatedAt.Equal(created) ||
+		!strings.Contains(m1.Content, "hi") || !strings.Contains(m1.Content, "Channel: eng") {
+		t.Fatalf("message item %+v", m1)
+	}
+	if m2.ExternalID != "m2" || m2.Author != "Ben" || m2.SourceURL != "https://acme.slack.com/archives/C1/p2" ||
+		!m2.SourceUpdatedAt.Equal(updated) {
+		t.Fatalf("message item %+v", m2)
 	}
 	if len(sink.reconciled) != 0 {
 		t.Fatal("no listing was complete: nothing may be reconciled")
+	}
+}
+
+// The identity of a message item is the message, not the batch it arrived
+// in. Under the per-channel digest this failed: the digest was keyed by its
+// newest message, so the second sync below would have created a second
+// document and left the first — with m1's text still in it — behind.
+func TestIngestResult_MessageIdentityDoesNotMoveWithTheBatch(t *testing.T) {
+	sink := &itemSink{}
+	e := newItemEngine(sink)
+	conn := &domain.Connector{ID: "conn-1", OrgID: "org", ProviderName: "slack"}
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	msg := func(id, text string) *domain.CanonicalMessage {
+		return &domain.CanonicalMessage{ExternalID: id, ChannelID: "C1", AuthorName: "Maya", Content: text,
+			Timestamp: at, Metadata: map[string]string{"channel_name": "eng"}}
+	}
+
+	e.ingestResult(context.Background(), conn, &domain.SyncResult{ObjectType: "messages",
+		Messages: []*domain.CanonicalMessage{msg("slack-C1-1", "first"), msg("slack-C1-2", "second")}})
+	e.ingestResult(context.Background(), conn, &domain.SyncResult{ObjectType: "messages",
+		Messages: []*domain.CanonicalMessage{msg("slack-C1-1", "first, edited"), msg("slack-C1-3", "third")}})
+
+	ids := map[string]string{}
+	for _, it := range sink.items {
+		ids[it.ExternalID] = it.Content
+	}
+	if len(ids) != 3 {
+		t.Fatalf("distinct items %v; a message that did not change must keep its identity", ids)
+	}
+	if !strings.Contains(ids["slack-C1-1"], "first, edited") {
+		t.Fatalf("the edit did not land on the message's own item: %q", ids["slack-C1-1"])
+	}
+}
+
+// A reply is not a new topic: it is an item of its own — so its own deletion
+// can be mapped — that names the message it answers.
+func TestIngestResult_ThreadReplyNamesItsParent(t *testing.T) {
+	sink := &itemSink{}
+	e := newItemEngine(sink)
+	conn := &domain.Connector{ID: "conn-1", OrgID: "org", ProviderName: "slack"}
+	parent := "1759000000.000100"
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+
+	e.ingestResult(context.Background(), conn, &domain.SyncResult{ObjectType: "messages",
+		Messages: []*domain.CanonicalMessage{{ExternalID: "slack-C1-ts2", ChannelID: "C1", AuthorName: "Maya",
+			Content: "agreed", ThreadID: &parent, Timestamp: at, Metadata: map[string]string{"channel_name": "eng"}}}})
+
+	if len(sink.items) != 1 {
+		t.Fatalf("items %d", len(sink.items))
+	}
+	it := sink.items[0]
+	if it.ExternalID != "slack-C1-ts2" {
+		t.Fatalf("a reply keeps its own id: %+v", it)
+	}
+	if it.Title != "eng thread reply — Maya" || !strings.Contains(it.Content, "In reply to message: "+parent) {
+		t.Fatalf("the reply does not name its parent: %+v", it)
+	}
+}
+
+// An edit carries its own source time, so provenance says when the text last
+// changed rather than implying it always read that way.
+func TestIngestResult_EditUsesTheEditTime(t *testing.T) {
+	sink := &itemSink{}
+	e := newItemEngine(sink)
+	conn := &domain.Connector{ID: "conn-1", OrgID: "org", ProviderName: "slack"}
+	posted := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	edited := time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
+
+	e.ingestResult(context.Background(), conn, &domain.SyncResult{ObjectType: "messages",
+		Messages: []*domain.CanonicalMessage{{ExternalID: "slack-C1-1", ChannelID: "C1", Content: "fixed",
+			Timestamp: posted, EditedAt: edited}}})
+
+	it := sink.items[0]
+	if !it.SourceCreatedAt.Equal(posted) || !it.SourceUpdatedAt.Equal(edited) {
+		t.Fatalf("created %v updated %v, want %v / %v", it.SourceCreatedAt, it.SourceUpdatedAt, posted, edited)
+	}
+}
+
+// Deleting one message trashes exactly that message's item — the external id
+// the tombstone carries is the same one the live item was created under.
+func TestIngestResult_MessageDeletionMapsToOneItem(t *testing.T) {
+	sink := &itemSink{}
+	e := newItemEngine(sink)
+	conn := &domain.Connector{ID: "conn-1", OrgID: "org", ProviderName: "slack"}
+
+	e.ingestResult(context.Background(), conn, &domain.SyncResult{ObjectType: "messages",
+		Deleted: []string{"slack-C1-ts2"}})
+
+	if len(sink.items) != 1 {
+		t.Fatalf("items %d", len(sink.items))
+	}
+	if it := sink.items[0]; !it.Deleted || it.ExternalID != "slack-C1-ts2" || it.ObjectType != "messages" {
+		t.Fatalf("tombstone %+v", it)
 	}
 }
 

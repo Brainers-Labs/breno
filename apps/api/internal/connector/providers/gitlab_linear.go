@@ -289,7 +289,7 @@ func (p *LinearProvider) Manifest() domain.ConnectorManifest {
 		LogoURL:          "https://linear.app/favicon.ico",
 		Scopes:           []string{"read"},
 		SupportedObjects: []string{"issues"},
-		RateLimits:       domain.RateLimitConfig{RequestsPerMin: 120, BurstSize: 20},
+		RateLimits:       domain.RateLimitConfig{RequestsPerMin: 83, BurstSize: 20},
 		Capabilities:     p.Capabilities(),
 		Implemented:      true,
 	}

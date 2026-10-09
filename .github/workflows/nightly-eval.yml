@@ -93,3 +93,67 @@ jobs:
             grep -E 'EVAL (retrieval|guard)' /tmp/eval.log || echo 'no numbers produced'
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # The reduced 9C acceptance run: the shape of the 1,000-connection /
+  # 50-workspace hourly load test (one big tenant, rolling restart), shrunk to
+  # 100 connections over 10 minutes so it fits a nightly. `-gate` exits
+  # non-zero when a criterion the harness can observe is violated, so a
+  # scheduling or fairness regression fails the job rather than being recorded
+  # and ignored. The full acceptance run (1,000 connections, >= 3h, through a
+  # Nango proxy, with DB CPU) is manual — see docs/baselines/1000-connections.md.
+  load-m9-reduced:
+    name: Connector load — reduced 9C (100 connections)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: company_brain_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.25'
+
+      - name: Apply Migrations
+        env:
+          PGPASSWORD: postgres
+        run: |
+          for f in migrations/postgres/[0-9]*.sql; do
+            psql -h localhost -U postgres -d company_brain_test -v ON_ERROR_STOP=1 -q -f "$f"
+          done
+
+      - name: Reduced acceptance run (100 connections, hourly, 10 min)
+        run: |
+          cd apps/api
+          CGO_ENABLED=0 go run ./cmd/loadtest \
+            -dsn "postgres://postgres:postgres@localhost:5432/company_brain_test?sslmode=disable" \
+            -connections 100 -orgs 50 -big-share 0.5 -policy EveryHour \
+            -duration 10m -replicas 3 -workers 8 -tenant-cap 4 -provider-cap 64 \
+            -restart-every 2m -min-completed-jobs 1 \
+            -gate -json /tmp/loadtest.json
+
+      - name: Publish the numbers
+        if: always()
+        run: |
+          {
+            echo '## Connector load — reduced 9C (100 connections, hourly, 10 min)'
+            echo
+            echo '```json'
+            cat /tmp/loadtest.json 2>/dev/null || echo 'no report produced'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
