@@ -108,14 +108,36 @@ export interface ContentUpdateResult {
   previous_version?: number;
 }
 
+/**
+ * Narrows retrieval before each arm's top-K is taken, not after. Within a field
+ * the values are alternatives (OR); across fields they all apply (AND); an
+ * absent field means no opinion.
+ */
+export interface SearchFilters {
+  space_ids?: string[];
+  source_providers?: string[];
+  source_types?: ('upload' | 'note' | 'link' | 'meeting' | 'voice' | 'photo' | 'import' | 'connector')[];
+  mime_types?: string[];
+  tags?: string[];
+  owner_ids?: string[];
+  visibility?: ('workspace' | 'private')[];
+  date_from?: string;
+  date_to?: string;
+}
+
 export interface SearchQueryRequest {
   query: string;
   mode?: string;
+  filters?: SearchFilters;
 }
 
 export interface SearchResult {
   chunk_id: string;
   document_id: string;
+  /** The item this passage came from. */
+  title: string;
+  /** App-relative link to the item (/knowledge/<id>). */
+  url: string;
   text: string;
   method: string;
   semantic_score: number;
@@ -133,6 +155,7 @@ export interface AskRequest {
   sources?: 'knowledge' | 'web' | 'both';
   document_id?: string;
   conversation_id?: string;
+  filters?: SearchFilters;
 }
 
 /** A grounded answer; evidence are its citations. */

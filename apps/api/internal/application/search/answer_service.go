@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"sort"
 	"strings"
 	"time"
 
@@ -245,8 +246,8 @@ func NewAnswerService(
 // existing document-grounded behavior; "web" answers from live web search
 // only; "both" combines them. Unrecognized values fall back to "knowledge" —
 // permissive, like the existing mode parameter.
-func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, mode string, sources string, documentID string, userID string, conversationID string) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
-	return s.askPipeline(ctx, orgID, question, mode, sources, documentID, nil, userID, conversationID)
+func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, mode string, sources string, documentID string, filters *search.Filters, userID string, conversationID string) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
+	return s.askPipeline(ctx, orgID, question, mode, sources, documentID, filters, nil, userID, conversationID)
 }
 
 // AskStream runs the identical RAG pipeline but delivers generation text
@@ -255,8 +256,8 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 // and the returned history entry — the final answer with any hallucination
 // warning and the real confidence — is only available once the audit
 // completes. Streaming changes delivery, not trust.
-func (s *AnswerService) AskStream(ctx context.Context, orgID string, question string, mode string, sources string, documentID string, onChunk func(text string), userID string, conversationID string) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
-	return s.askPipeline(ctx, orgID, question, mode, sources, documentID, onChunk, userID, conversationID)
+func (s *AnswerService) AskStream(ctx context.Context, orgID string, question string, mode string, sources string, documentID string, filters *search.Filters, onChunk func(text string), userID string, conversationID string) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
+	return s.askPipeline(ctx, orgID, question, mode, sources, documentID, filters, onChunk, userID, conversationID)
 }
 
 // webSearchSection runs the optional web-search provider and formats a
@@ -294,7 +295,7 @@ func (s *AnswerService) webSearchSection(ctx context.Context, question string) (
 	return section, len(results)
 }
 
-func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question string, mode string, sources string, documentID string, onChunk func(text string), userID string, conversationID string) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
+func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question string, mode string, sources string, documentID string, filters *search.Filters, onChunk func(text string), userID string, conversationID string) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
 	// "web" alone skips document-grounded retrieval entirely (no catalog,
 	// memory, graph, or chunk search) — an explicit ask for live-web-only
 	// answers must not get org knowledge mixed back in.
@@ -337,8 +338,13 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 		sq.SearchMode = mode
 	}
 	if documentID != "" {
-		sq.Filters["document_id"] = documentID
+		sq.Metadata["document_id"] = documentID
 	}
+	// The caller's filters ride on the structured query, so every arm narrows
+	// before its LIMIT — an answer grounded in "the 15 best passages overall,
+	// minus the ones the filter excluded" is a worse answer than one grounded
+	// in the 15 best passages inside the slice the person asked about.
+	sq.Filters = filters
 
 	// Small-talk / platform-meta questions are decided before retrieval runs
 	// at all, not after. Routing this off the post-retrieval evidence
@@ -504,7 +510,7 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 	// general knowledge, plainly disclosed as not drawn from the user's own
 	// records (see conversationalReply and its prompt for the exact framing,
 	// including the "say so if uncertain" and "don't invent live data" rules).
-	if !MeetsEvidenceThreshold(bestScore, candidateCount) {
+	if !s.ranker.Fusion().MeetsEvidenceThreshold(bestScore, candidateCount) {
 		return s.conversationalReply(ctx, orgID, question, historyID, sq.SearchMode, startTime, onChunk, useWeb, userID, conversationID)
 	}
 
@@ -759,6 +765,9 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 			docList = append(docList, id)
 		}
 	}
+	// Sorted so the stored citations read in the same order every time; a map
+	// range would reshuffle a reopened conversation's citations between loads.
+	sort.Strings(docList)
 	entList := []string{}
 	for id := range retrievedEntities {
 		entList = append(entList, id)

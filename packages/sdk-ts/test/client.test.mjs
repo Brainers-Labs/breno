@@ -95,6 +95,15 @@ test('search', async () => {
   assert.deepEqual(JSON.parse(last.body), { query: 'zebra' });
 });
 
+test('search sends the filter set as JSON', async () => {
+  routes.set('POST /api/v1/search/query', ok([]));
+  await client.search('zebra', { filters: { tags: ['finance', 'board'], date_from: '2026-01-01' } });
+  assert.deepEqual(JSON.parse(last.body), {
+    query: 'zebra',
+    filters: { tags: ['finance', 'board'], date_from: '2026-01-01' },
+  });
+});
+
 test('ask', async () => {
   routes.set('POST /api/v1/search/ask', ok({ answer: '42', evidence: [{ document_id: 'd1' }] }));
   const a = await client.ask('why?');
@@ -120,6 +129,19 @@ test('askStream yields chunks then done', async () => {
   assert.equal(text, 'Hello');
   assert.equal(final.answer, 'Hello');
   assert.equal(last.url.searchParams.get('question'), 'q?');
+});
+
+test('askStream repeats a set-valued filter', async () => {
+  routes.set('GET /api/v1/search/ask/stream', (req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    res.end('event: done\ndata: {"answer":"","evidence":[]}\n\n');
+  });
+  for await (const _ of client.askStream({
+    question: 'q?',
+    filters: { source_types: ['note', 'link'], space_ids: ['s1'] },
+  })) { /* drain */ }
+  assert.deepEqual(last.url.searchParams.getAll('source_type'), ['note', 'link']);
+  assert.deepEqual(last.url.searchParams.getAll('space_id'), ['s1']);
 });
 
 test('askStream error event throws', async () => {

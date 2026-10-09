@@ -133,6 +133,36 @@ func argString(args map[string]interface{}, key string) string {
 	return strings.TrimSpace(s)
 }
 
+// argStrings reads a set-valued filter. Models emit a one-element list far more
+// often than they emit a bare string, but they do both, so accept either; a
+// comma-separated string is also read as a set, because that is how a caller
+// reading the tool description tends to write it.
+func argStrings(args map[string]interface{}, key string) []string {
+	switch v := args[key].(type) {
+	case []interface{}:
+		out := make([]string, 0, len(v))
+		for _, item := range v {
+			if s, ok := item.(string); ok {
+				if s = strings.TrimSpace(s); s != "" {
+					out = append(out, s)
+				}
+			}
+		}
+		return out
+	case []string:
+		return v
+	case string:
+		out := []string{}
+		for _, part := range strings.Split(v, ",") {
+			if part = strings.TrimSpace(part); part != "" {
+				out = append(out, part)
+			}
+		}
+		return out
+	}
+	return nil
+}
+
 func argInt(args map[string]interface{}, key string) int {
 	switch v := args[key].(type) {
 	case float64:
@@ -159,7 +189,16 @@ func argTime(args map[string]interface{}, key string) (*time.Time, error) {
 }
 
 func argFilters(args map[string]interface{}) (knowledgeapi.Filters, error) {
-	f := knowledgeapi.Filters{Source: argString(args, "source"), SpaceID: argString(args, "space_id")}
+	f := knowledgeapi.Filters{
+		Source:          argString(args, "source"),
+		SpaceID:         argString(args, "space_id"),
+		SourceTypes:     argStrings(args, "source_type"),
+		SourceProviders: argStrings(args, "source_provider"),
+		MimeTypes:       argStrings(args, "mime_type"),
+		Tags:            argStrings(args, "tag"),
+		OwnerIDs:        argStrings(args, "owner_id"),
+		Visibility:      argStrings(args, "visibility"),
+	}
 	var err error
 	if f.Since, err = argTime(args, "since"); err != nil {
 		return f, err
@@ -175,12 +214,41 @@ func argFilters(args map[string]interface{}) (knowledgeapi.Filters, error) {
 	return f, nil
 }
 
-var filterProps = map[string]interface{}{
-	"source": map[string]interface{}{"type": "string",
-		"description": "Only items from this provider (e.g. slack, google_drive, notion, github) or of this kind (upload, note, link, meeting, voice, photo, import)"},
-	"space_id": map[string]interface{}{"type": "string", "description": "Only items in this space (UUID)"},
-	"since":    map[string]interface{}{"type": "string", "description": "Only items changed on or after this date (YYYY-MM-DD or RFC 3339)"},
-	"until":    map[string]interface{}{"type": "string", "description": "Only items changed on or before this date (YYYY-MM-DD or RFC 3339)"},
+// typedFilterProps are the filters that reach the retrieval arms themselves,
+// so the best-N is computed inside the slice the caller asked for. They are
+// named "typed" because each one matches exactly one column; the loose
+// `source` in filterProps is a convenience that spans three, and therefore
+// cannot be pushed into an arm's predicate.
+var typedFilterProps = map[string]interface{}{
+	"space_id":        map[string]interface{}{"type": "string", "description": "Only items in this space (UUID)"},
+	"source_type":     stringArrayProp("Only items of this kind (upload, note, link, meeting, voice, photo, import, connector)"),
+	"source_provider": stringArrayProp("Only items synced from this provider (slack, google_drive, notion, github…)"),
+	"mime_type":       stringArrayProp("Only items of this MIME type (e.g. application/pdf)"),
+	"tag":             stringArrayProp("Only items carrying every one of these tags"),
+	"owner_id":        stringArrayProp("Only items saved by this user (UUID)"),
+	"visibility":      stringArrayProp("Only items with this visibility (workspace, private)"),
+	"since":           map[string]interface{}{"type": "string", "description": "Only items changed on or after this date (YYYY-MM-DD or RFC 3339)"},
+	"until":           map[string]interface{}{"type": "string", "description": "Only items changed on or before this date (YYYY-MM-DD or RFC 3339)"},
+}
+
+// filterProps adds the loose `source` convenience to the typed set.
+var filterProps = func() map[string]interface{} {
+	all := map[string]interface{}{
+		"source": map[string]interface{}{"type": "string",
+			"description": "Only items from this provider (e.g. slack, google_drive, notion, github) or of this kind (upload, note, link, meeting, voice, photo, import)"},
+	}
+	for k, v := range typedFilterProps {
+		all[k] = v
+	}
+	return all
+}()
+
+func stringArrayProp(description string) map[string]interface{} {
+	return map[string]interface{}{
+		"type":        "array",
+		"items":       map[string]interface{}{"type": "string"},
+		"description": description,
+	}
 }
 
 func schema(required []string, props map[string]interface{}, extra ...map[string]interface{}) map[string]interface{} {
@@ -472,7 +540,7 @@ func registerAskExport(r *registry.ToolRegistry, deps KnowledgeDeps) {
 			"({answer, confidence, citations:[{document_id,title,url,text}]}). Spends workspace coins — use search/fetch for plain lookups.",
 		InputSchema: schema([]string{"question"}, map[string]interface{}{
 			"question": map[string]interface{}{"type": "string", "description": "The question to answer from the knowledge base"},
-		}),
+		}, typedFilterProps),
 		Annotations: &registry.ToolAnnotations{Title: "Ask Breno", ReadOnlyHint: true},
 		Handler: func(ctx context.Context, args map[string]interface{}) (interface{}, error) {
 			question := argString(args, "question")
@@ -493,13 +561,21 @@ func registerAskExport(r *registry.ToolRegistry, deps KnowledgeDeps) {
 				}
 			}
 			logCall(deps, caller, "ask_knowledge")
+			// Filters narrow what the answer may be grounded in, and they are
+			// applied inside each arm — so the passages the model sees are the
+			// best ones *within* the slice the caller asked for, not the best
+			// overall with the rest struck out.
+			filters, err := argFilters(args)
+			if err != nil {
+				return nil, err
+			}
 			// Pin the token's reader: every seam of the answer pipeline
 			// (arms, catalog, memory, graph, citations) applies its access.
 			askCtx := access.WithCaller(ctx, caller)
 			if uid, err := uuid.Parse(caller.UserID); err == nil {
 				askCtx = memDomain.WithViewer(askCtx, uid)
 			}
-			entry, candidates, err := deps.Answer.Ask(askCtx, caller.OrgID, question, "hybrid", "", "", caller.UserID, "")
+			entry, candidates, err := deps.Answer.Ask(askCtx, caller.OrgID, question, "hybrid", "", "", filters.Domain(), caller.UserID, "")
 			if err != nil {
 				return nil, err
 			}

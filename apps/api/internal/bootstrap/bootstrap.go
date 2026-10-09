@@ -352,6 +352,14 @@ func Run() {
 	metadataRetriever := search.NewMetadataRetriever(container.PG)
 	hybridRetriever := search.NewHybridRetriever(keywordRetriever, semanticRetriever, graphRetriever, metadataRetriever)
 	hybridRetriever.SetLogger(log)
+	// Fusion is config-switchable so the eval set can A/B it (8C); the default
+	// is the weighted sum this pipeline has always used, so an unchanged
+	// environment gets unchanged answers.
+	fusion := search.ParseFusion(cfg.Search.Fusion, float64(cfg.Search.RRFK))
+	hybridRetriever.SetFusion(fusion)
+	if fusion.UsesRRF() {
+		log.Info("retrieval fusion: reciprocal-rank", "k", fusion.K)
+	}
 
 	// 11e. Initialize Trust Subsystem & Observability
 	trustEngine := trust.NewTrustEngine(container.PG, primaryLLM, log)
@@ -366,6 +374,7 @@ func Run() {
 	// 11f. Initialize RAG Subsystem
 	queryAnalyzer := search.NewQueryAnalyzer()
 	rankingSvc := search.NewRankingService(container.PG)
+	rankingSvc.SetFusion(fusion)
 	contextBuilder := search.NewContextBuilder(container.PG)
 	promptBuilder := search.NewPromptBuilder()
 	analyticsSvc := search.NewAnalyticsService(log)
@@ -561,6 +570,9 @@ func Run() {
 	// until enabled per org (H5.3 progressive delivery).
 	searchHandler.SetFlags(featureFlags)
 	searchHandler.SetProvenance(provenanceStore)
+	// A result row names the item it came from; without this every row is an
+	// anonymous passage. Optional by design — the handler degrades to untitled.
+	searchHandler.SetItemTitles(postgresSearch.NewPostgresItemTitles(container.PG))
 	trustHandler := dochttp.NewTrustHandler(trustEngine)
 	decisionsHandler := dochttp.NewDecisionsHandler(container.PG)
 

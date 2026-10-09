@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import { Tooltip } from '@/components/ui/tooltip';
 import { providerLabel, sourceDate, type SourceRef } from '@/lib/source-provenance';
 
@@ -17,6 +18,11 @@ const CITATION_RE = /\[Chunk ID:\s*([^\]]+)\]/g;
 export interface CitationEvidence {
   chunk_id: string;
   document_id?: string;
+  // The item this passage came from: title names it, url is its app-relative
+  // link (/knowledge/<id>). Title may be empty when the lookup degrades, so
+  // renderers must treat it as optional.
+  title?: string;
+  url?: string;
   // RetrievalCandidate uses `text`; the /search/ask response DTO uses
   // `source_text` — accept either so callers can pass either shape through.
   text?: string;
@@ -107,6 +113,15 @@ export function CitedAnswer({
         // quality, not match quality, and is often a flat 1 — final_score is
         // the one worth showing as "match", falling back only if it's absent.
         const score = ev.final_score ?? ev.confidence_score;
+        // Where the badge links: the API's own app-relative url, or one built
+        // from the document id so older payloads still link.
+        const href = ev.url || (ev.document_id ? `/knowledge/${encodeURIComponent(ev.document_id)}` : undefined);
+
+        const badge = (
+          <sup className="mx-0.5 inline-flex h-3.5 min-w-[0.9rem] items-center justify-center rounded-full bg-intelligence-accent/15 px-0.5 align-super text-[9px] font-bold leading-none text-intelligence-accent transition-colors hover:bg-intelligence-accent/25 cursor-help">
+            {num}
+          </sup>
+        );
 
         return (
           <Tooltip
@@ -114,6 +129,7 @@ export function CitedAnswer({
             wrap
             content={
               <>
+                {ev.title && <span className="block font-bold not-italic">{ev.title}</span>}
                 {snippet && (
                   <span className="block italic">
                     "{snippet.length > SNIPPET_MAX_LENGTH ? snippet.slice(0, SNIPPET_MAX_LENGTH) + '…' : snippet}"
@@ -126,9 +142,13 @@ export function CitedAnswer({
               </>
             }
           >
-            <sup className="mx-0.5 inline-flex h-3.5 min-w-[0.9rem] items-center justify-center rounded-full bg-intelligence-accent/15 px-0.5 align-super text-[9px] font-bold leading-none text-intelligence-accent transition-colors hover:bg-intelligence-accent/25 cursor-help">
-              {num}
-            </sup>
+            {href ? (
+              <Link href={href} className="no-underline" aria-label={ev.title || 'Open cited source'}>
+                {badge}
+              </Link>
+            ) : (
+              badge
+            )}
           </Tooltip>
         );
       })}

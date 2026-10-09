@@ -10,11 +10,30 @@ import (
 
 type RankingService struct {
 	client *postgres.Client
+	fusion Fusion
 }
 
 func NewRankingService(client *postgres.Client) *RankingService {
 	return &RankingService{client: client}
 }
+
+// SetFusion switches how the arms' contributions become FinalScore. Unset means
+// FusionWeights, the coefficients above; FusionRRF uses the fusion the retriever
+// already computed and keeps freshness as the tie-break (8C).
+func (s *RankingService) SetFusion(f Fusion) { s.fusion = f }
+
+// Fusion reports how this service combines the arms. The answer path needs it
+// to know which scale FinalScore is on, since the evidence floor is only
+// meaningful in the units the fusion produced. Set once at bootstrap and never
+// mutated afterwards, so reading it here races with nothing.
+func (s *RankingService) Fusion() Fusion { return s.fusion }
+
+// rrfFreshnessTieBreak is how much freshness is allowed to matter once fusion
+// has decided. It is deliberately smaller than the smallest gap two different
+// fusion scores can have — 1/61 - 1/62 ≈ 2.6e-4 at k=60 — so it orders
+// candidates that fused identically and can never overturn one that fused
+// higher. Freshness is a tie-breaker here, not a weight.
+const rrfFreshnessTieBreak = 1e-4
 
 func (s *RankingService) Rank(ctx context.Context, orgID string, candidates []*search.RetrievalCandidate) ([]*search.RetrievalCandidate, error) {
 	if len(candidates) == 0 {
@@ -49,6 +68,21 @@ func (s *RankingService) Rank(ctx context.Context, orgID string, candidates []*s
 		}
 	}
 
+	// Fusion by rank only applies when the retriever actually produced one. A
+	// caller that hands us candidates from elsewhere (a test, a future arm)
+	// leaves every RRFScore at zero, and ordering those by zero-plus-freshness
+	// would silently discard the weights that still describe them.
+	useRRF := s.fusion.UsesRRF()
+	if useRRF {
+		useRRF = false
+		for _, c := range candidates {
+			if c.RRFScore > 0 {
+				useRRF = true
+				break
+			}
+		}
+	}
+
 	for _, c := range candidates {
 		if createdAt, ok := createdDates[c.DocumentID]; ok {
 			days := time.Since(createdAt).Hours() / 24.0
@@ -56,21 +90,7 @@ func (s *RankingService) Rank(ctx context.Context, orgID string, candidates []*s
 		} else {
 			c.FreshnessScore = 0.5
 		}
-
-		c.FinalScore = (c.SemanticScore * 0.40) +
-			(c.KeywordScore * 0.20) +
-			(c.GraphScore * 0.15) +
-			(c.ConfidenceScore * 0.15) +
-			(c.FreshnessScore * 0.10)
-
-		// Content-length factor (P4.2 ranking tune): a candidate's value is
-		// bounded by what it can ground. Bare graph triples (~40 chars) were
-		// outranking full passages on structural score alone — the G1 eval's
-		// diagnosed hit@3 regression. Scale: 0.5 at zero length → 1.0 at
-		// 240+ chars, so short candidates stay present but stop crowding.
-		if n := len(c.Text); n < 240 {
-			c.FinalScore *= 0.5 + 0.5*float64(n)/240.0
-		}
+		applyScore(c, useRRF)
 	}
 
 	sort.Slice(candidates, func(i, j int) bool {
@@ -82,4 +102,27 @@ func (s *RankingService) Rank(ctx context.Context, orgID string, candidates []*s
 	}
 
 	return candidates, nil
+}
+
+// applyScore turns a candidate's arm scores into its FinalScore.
+//
+// The content-length factor applies under both fusions: a candidate's value is
+// bounded by what it can ground, and bare graph triples (~40 chars) were
+// outranking full passages on structural score alone — the G1 eval's diagnosed
+// hit@3 regression. Scale: 0.5 at zero length → 1.0 at 240+ chars, so short
+// candidates stay present but stop crowding. Rank fusion says which rows the
+// arms agree on, not how much text each can ground an answer with.
+func applyScore(c *search.RetrievalCandidate, useRRF bool) {
+	if useRRF {
+		c.FinalScore = c.RRFScore + rrfFreshnessTieBreak*c.FreshnessScore
+	} else {
+		c.FinalScore = (c.SemanticScore * 0.40) +
+			(c.KeywordScore * 0.20) +
+			(c.GraphScore * 0.15) +
+			(c.ConfidenceScore * 0.15) +
+			(c.FreshnessScore * 0.10)
+	}
+	if n := len(c.Text); n < 240 {
+		c.FinalScore *= 0.5 + 0.5*float64(n)/240.0
+	}
 }

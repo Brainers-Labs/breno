@@ -13,7 +13,11 @@ type SimilarityProvider interface {
 	// userID + roleIDs scope results to documents the requester may read
 	// (access.DocReadPredicate: spaces AND sensitivity labels); empty means
 	// commons + open spaces, public/internal only.
-	ComputeSimilarity(ctx context.Context, queryVector []float64, orgID, userID string, roleIDs []string, limit int) ([]*RetrievalCandidate, error)
+	//
+	// filters narrow the candidate set inside the query, before the LIMIT: a
+	// search that asks for one space must get the best passages *in that
+	// space*, not the best passages overall that happen to be in it.
+	ComputeSimilarity(ctx context.Context, queryVector []float64, orgID, userID string, roleIDs []string, filters *Filters, limit int) ([]*RetrievalCandidate, error)
 }
 
 type ConversationMemory interface {

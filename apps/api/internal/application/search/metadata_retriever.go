@@ -17,7 +17,7 @@ func NewMetadataRetriever(client *postgres.Client) *MetadataRetriever {
 }
 
 func (r *MetadataRetriever) Retrieve(ctx context.Context, sq *search.StructuredQuery) ([]*search.RetrievalCandidate, error) {
-	if len(sq.Filters) == 0 {
+	if len(sq.Metadata) == 0 {
 		return []*search.RetrievalCandidate{}, nil
 	}
 
@@ -35,7 +35,7 @@ func (r *MetadataRetriever) Retrieve(ctx context.Context, sq *search.StructuredQ
 
 	args := []interface{}{sq.OrgID}
 	idx := 2
-	for k, v := range sq.Filters {
+	for k, v := range sq.Metadata {
 		// Filter keys are bound as parameters, never interpolated, to prevent SQL injection.
 		query += fmt.Sprintf(" AND e.metadata->>($%d::text) = $%d", idx, idx+1)
 		args = append(args, k, v)
@@ -46,7 +46,15 @@ func (r *MetadataRetriever) Retrieve(ctx context.Context, sq *search.StructuredQ
 	args = append(args, caller.UserArg(), caller.RolesArg())
 	idx += 2
 
-	query += fmt.Sprintf(" LIMIT $%d", idx)
+	filters, filterArgs, idx := sq.Filters.SQLClause("d", idx)
+	query += filters
+	args = append(args, filterArgs...)
+
+	// Ordered, not merely limited: an arm's list is a ranking (8C fuses the
+	// arms by position), and without this the "order" is whatever the planner
+	// returns — stable enough to look fine, arbitrary enough to mean nothing.
+	// Most confident evidence first, newest as the tie-break.
+	query += fmt.Sprintf(" ORDER BY e.confidence_score DESC, e.created_at DESC, e.id LIMIT $%d", idx)
 	args = append(args, sq.Limit)
 
 	rows, err := r.client.Pool.Query(ctx, query, args...)

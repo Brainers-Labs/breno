@@ -29,9 +29,10 @@ import {
   Zap,
 } from 'lucide-react';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
-import { useAsk, AskAnswer, AskEvidence, MemoryContext as MemoryContextData } from '@/hooks/use-ask';
+import { useAsk, AskAnswer, AskCitation, AskEvidence, AskFilters, MemoryContext as MemoryContextData } from '@/hooks/use-ask';
 import { SourceToggle, AskSources } from '@/components/cards/source-toggle';
 import { CitedAnswer } from '@/components/ui/cited-answer';
+import { AskFilterBar } from '@/components/ui/ask-filter-bar';
 import { MemoryContext } from '@/components/ui/memory-context';
 
 // Types for Daily Briefing & Meetings
@@ -99,6 +100,8 @@ interface HistoryEntry {
   question: string;
   answer: string;
   insufficient_evidence?: boolean;
+  // What a reopened turn's answer was grounded in (domain.DocCitation).
+  citations?: AskCitation[];
 }
 
 interface ChatMessage {
@@ -110,6 +113,7 @@ interface ChatMessage {
   question?: string;
   insufficientEvidence?: boolean;
   context?: MemoryContextData;
+  citations?: AskCitation[];
 }
 
 function sourceIds(evidence: AskEvidence[] | undefined): string[] {
@@ -163,6 +167,7 @@ function AssistantPageInner() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [sources, setSources] = useState<AskSources>('knowledge');
+  const [filters, setFilters] = useState<AskFilters>({});
   const [conversationId, setConversationId] = useState(() => urlConversationId || crypto.randomUUID());
   const [loadingConversation, setLoadingConversation] = useState(!!urlConversationId);
   const { askStream, asking } = useAsk();
@@ -220,7 +225,7 @@ function AssistantPageInner() {
         const entries: HistoryEntry[] = Array.isArray(d.data) ? d.data : [];
         const hydrated: ChatMessage[] = entries.flatMap((e) => [
           { id: `${e.id}-q`, role: 'user' as const, content: e.question },
-          { id: `${e.id}-a`, role: 'assistant' as const, content: e.answer, question: e.question, insufficientEvidence: e.insufficient_evidence },
+          { id: `${e.id}-a`, role: 'assistant' as const, content: e.answer, question: e.question, insufficientEvidence: e.insufficient_evidence, citations: e.citations ?? [] },
         ]);
         setMessages(hydrated);
       })
@@ -345,6 +350,7 @@ function AssistantPageInner() {
         },
         undefined,
         conversationId,
+        filters,
       );
 
       // Finalise message with evidence from the resolved answer
@@ -796,6 +802,8 @@ function AssistantPageInner() {
               <SourceToggle value={sources} onChange={setSources} />
             </div>
 
+            <AskFilterBar value={filters} onChange={setFilters} />
+
             {/* Conversation Flow */}
             <div className="space-y-4 min-h-[350px]">
               {messages.length === 0 ? (
@@ -825,6 +833,19 @@ function AssistantPageInner() {
                         <>
                           <CitedAnswer content={m.content} evidence={m.evidence} />
                           {!m.streaming && <MemoryContext context={m.context} />}
+                          {!m.streaming && m.citations && m.citations.length > 0 && (
+                            <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px]">
+                              {m.citations.map((c, i) => (
+                                <Link
+                                  key={c.document_id || i}
+                                  href={c.url || `/knowledge/${encodeURIComponent(c.document_id)}`}
+                                  className="font-semibold text-action-primary hover:underline"
+                                >
+                                  {c.title || c.document_id}
+                                </Link>
+                              ))}
+                            </div>
+                          )}
                         </>
                       )}
                     </div>

@@ -38,7 +38,7 @@ func TestReadAccess_PrivateItems(t *testing.T) {
 		for _, u := range users {
 			c := f.caller(u)
 			sq := &domainSearch.StructuredQuery{OriginalQuery: "Zebra", OrgID: f.org.String(), UserID: c.UserID, RoleIDs: c.RoleIDs,
-				Filters: map[string]string{"topic": "zebra"}, Entities: []string{"ZEBRA"}, Limit: 10}
+				Metadata: map[string]string{"topic": "zebra"}, Entities: []string{"ZEBRA"}, Limit: 10}
 			ctx := context.Background()
 			k, err := s.keyword.Retrieve(ctx, sq)
 			if err != nil {
@@ -71,7 +71,7 @@ func TestReadAccess_PrivateItems(t *testing.T) {
 	t.Run("ask pipeline and memory recall", func(t *testing.T) {
 		for _, u := range users {
 			s.llm.reset()
-			_, cites, err := s.answer.Ask(f.httpCtx(u), f.org.String(), "Zebra", "", "", "", u.String(), "")
+			_, cites, err := s.answer.Ask(f.httpCtx(u), f.org.String(), "Zebra", "", "", "", nil, u.String(), "")
 			if err != nil {
 				t.Fatal(err)
 			}

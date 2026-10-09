@@ -11,6 +11,10 @@ Method (declared honestly in docs/baselines/load-ladder.md):
   - each rung gets its own org (tenant isolation makes rungs independent),
     N needle facts planted among the filler, and is scored on needle
     retrieval hit@1/hit@5 (semantic arm) plus end-to-end /search/ask checks.
+  - latency is recorded per rung for the semantic arm alone (ms), for the
+    product's own /search/query — the hybrid retriever plus ranking, which is
+    what the 8E ≤200 ms target is about — and for /search/ask end to end
+    (8E's ≤10 s target), as p50 and p95.
 
 Stdlib only. Requires: docker (cb-backend, cb-postgres), QWEN creds in .env.
 Usage: python3 ladder.py seed100 | seedbig | measure | all
@@ -51,6 +55,18 @@ def sh(cmd, inp=None):
     if r.returncode != 0:
         raise RuntimeError(f"cmd failed: {cmd}\n{r.stderr[:500]}")
     return r.stdout
+
+
+def pctl(xs, p):
+    """Nearest-rank percentile, on the same formula the semantic-arm numbers
+    have always used, so the published baseline stays comparable."""
+    if not xs:
+        return None
+    return sorted(xs)[max(0, int(len(xs) * p) - 1)]
+
+
+def rounded(x, digits=1):
+    return None if x is None else round(x, digits)
 
 
 def psql(sql):
@@ -238,13 +254,28 @@ def measure():
                     ask_ok += 1
             except Exception as ex:  # noqa: BLE001
                 print(f"ask failed on {nd['code']}: {ex}")
+        # retrieval through the product's own endpoint (8E's ≤200 ms target).
+        # The semantic-arm SQL timed above is one arm of four, run outside the
+        # API; the hybrid retriever plus ranking, with the read predicate and
+        # the filters applied in SQL, is what actually answers a query.
+        retrieval_lat = []
+        for nd in needles:
+            t0 = time.time()
+            try:
+                api("/search/query", {"query": nd["q"], "limit": 10}, token)
+                retrieval_lat.append((time.time() - t0) * 1000)
+            except Exception as ex:  # noqa: BLE001
+                print(f"retrieval failed on {nd['code']}: {ex}")
         out[rung] = {
             "corpus": RUNGS[rung],
-            "semantic_ms_p50": round(statistics.median(lat), 1) if lat else None,
-            "semantic_ms_p95": round(sorted(lat)[int(len(lat) * 0.95) - 1], 1) if lat else None,
+            "semantic_ms_p50": rounded(statistics.median(lat)) if lat else None,
+            "semantic_ms_p95": rounded(pctl(lat, 0.95)),
+            "retrieval_ms_p50": rounded(statistics.median(retrieval_lat)) if retrieval_lat else None,
+            "retrieval_ms_p95": rounded(pctl(retrieval_lat, 0.95)),
             "needle_hit1": f"{hit1}/{len(needles)}",
             "needle_hit5": f"{hit5}/{len(needles)}",
             "ask_s_p50": round(statistics.median(ask_lat), 1) if ask_lat else None,
+            "ask_s_p95": rounded(pctl(ask_lat, 0.95)),
             "ask_grounded_correct": f"{ask_ok}/5",
         }
         print(rung, out[rung], flush=True)

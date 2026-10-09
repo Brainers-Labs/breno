@@ -346,7 +346,7 @@ func (h *BrowsingHandler) Match(w http.ResponseWriter, r *http.Request) {
 			roleIDs = access.RoleStrings(ids)
 		}
 	}
-	candidates, err := h.similarity.ComputeSimilarity(ctx, vector, ident.OrgID, ident.UserID, roleIDs, 20)
+	candidates, err := h.similarity.ComputeSimilarity(ctx, vector, ident.OrgID, ident.UserID, roleIDs, nil, 20)
 	if err != nil {
 		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "could not search your library", nil)
 		return

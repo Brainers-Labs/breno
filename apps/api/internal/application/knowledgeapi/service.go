@@ -71,11 +71,22 @@ func (s *Service) ItemURL(id string) string { return s.itemURL(id) }
 // Filters narrow search and listing. Zero values mean "any".
 type Filters struct {
 	// Source is a provider (slack, google_drive…) or a source type
-	// (upload, note, link, meeting, voice, photo, import, connector).
-	Source  string
-	SpaceID string
-	Since   *time.Time
-	Until   *time.Time
+	// (upload, note, link, meeting, voice, photo, import, connector) —
+	// deliberately one loose field, because an MCP client should not have to
+	// know which of the two a given connector is. It is matched against all
+	// three places a source lives, so unlike the typed fields below it cannot
+	// be expressed as a single SQL predicate; see Domain.
+	Source      string
+	SourceTypes []string
+	// SourceProviders matches documents.source_provider only.
+	SourceProviders []string
+	MimeTypes       []string
+	Tags            []string
+	OwnerIDs        []string
+	Visibility      []string
+	SpaceID         string
+	Since           *time.Time
+	Until           *time.Time
 }
 
 func (f Filters) validate() error {
@@ -84,10 +95,43 @@ func (f Filters) validate() error {
 			return fmt.Errorf("space_id must be a UUID")
 		}
 	}
+	for _, id := range f.OwnerIDs {
+		if _, err := uuid.Parse(id); err != nil {
+			return fmt.Errorf("owner_id must be a UUID")
+		}
+	}
 	if f.Since != nil && f.Until != nil && f.Until.Before(*f.Since) {
 		return fmt.Errorf("until is before since")
 	}
 	return nil
+}
+
+// Domain renders the typed filters for the retrieval arms, so each arm's
+// top-K is computed after filtering rather than trimmed after ranking.
+//
+// Source is absent on purpose: it ORs three columns (source_provider,
+// source_type and the connection's provider name), and the arm predicate has
+// no such disjunction. It stays a post-retrieval filter in sql() — the
+// behaviour every existing MCP client already relies on. A caller that wants
+// the narrower pre-top-K behaviour names source_type or source_provider.
+func (f Filters) Domain() *domain.Filters {
+	out := &domain.Filters{
+		SourceTypes:     f.SourceTypes,
+		SourceProviders: f.SourceProviders,
+		MimeTypes:       f.MimeTypes,
+		Tags:            f.Tags,
+		OwnerIDs:        f.OwnerIDs,
+		Visibility:      f.Visibility,
+		DateFrom:        f.Since,
+		DateTo:          f.Until,
+	}
+	if f.SpaceID != "" {
+		out.SpaceIDs = []string{f.SpaceID}
+	}
+	if out.IsZero() {
+		return nil
+	}
+	return out
 }
 
 // sql appends the filter clauses over alias d, starting at placeholder n.
@@ -260,6 +304,10 @@ func (s *Service) Search(ctx context.Context, caller access.Caller, query string
 	sq.OrgID = caller.OrgID
 	sq.UserID = caller.UserID
 	sq.RoleIDs = caller.RoleIDs
+	// Filters ride on the structured query so the arms narrow before their
+	// LIMIT; the metadata query below re-applies them as the metadata source
+	// for each hit, and both together can only narrow.
+	sq.Filters = f.Domain()
 	ctx = access.WithCaller(ctx, caller)
 	cands, err := s.retriever.Retrieve(ctx, sq)
 	if err != nil {

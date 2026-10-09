@@ -341,7 +341,7 @@ func TestReadAccess_EveryPath(t *testing.T) {
 			c := f.caller(u)
 			sq := func() *domainSearch.StructuredQuery {
 				return &domainSearch.StructuredQuery{OriginalQuery: "Zebra", OrgID: f.org.String(), UserID: c.UserID, RoleIDs: c.RoleIDs,
-					Filters: map[string]string{"topic": "zebra"}, Entities: []string{"ZEBRA"}, Limit: 10}
+					Metadata: map[string]string{"topic": "zebra"}, Entities: []string{"ZEBRA"}, Limit: 10}
 			}
 			ctx := context.Background()
 			k, err := s.keyword.Retrieve(ctx, sq())
@@ -381,7 +381,7 @@ func TestReadAccess_EveryPath(t *testing.T) {
 	t.Run("ask pipeline context and citations (HTTP identity)", func(t *testing.T) {
 		for _, u := range users {
 			s.llm.reset()
-			entry, cites, err := s.answer.Ask(f.httpCtx(u), f.org.String(), "Zebra", "", "", "", u.String(), "")
+			entry, cites, err := s.answer.Ask(f.httpCtx(u), f.org.String(), "Zebra", "", "", "", nil, u.String(), "")
 			if err != nil {
 				t.Fatalf("ask: %v", err)
 			}

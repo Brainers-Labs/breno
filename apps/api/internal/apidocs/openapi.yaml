@@ -3404,6 +3404,7 @@ components:
           description: "Retrieval legs to use: knowledge (default), web, or both"
         document_id: { type: string, format: uuid, description: "Answer from this one item only" }
         conversation_id: { type: string, description: "Groups turns into one conversation" }
+        filters: { $ref: "#/components/schemas/SearchFilters" }
     AnswerData:
       $ref: "#/components/schemas/Answer"
     DocumentCard:
@@ -3458,12 +3459,30 @@ components:
         id: { type: string, format: uuid }
         updated_at: { type: string, format: date-time }
         previous_version: { type: integer, description: "Version number the replaced text was kept as" }
+    SearchFilters:
+      type: object
+      description: >-
+        Narrows retrieval before each arm's top-K is taken, not after: a filter
+        applied to the results would return "the best passages overall, minus
+        the ones asked for". Within a field the values are alternatives (OR);
+        across fields they all apply (AND); an absent field means no opinion.
+      properties:
+        space_ids: { type: array, items: { type: string, format: uuid }, description: "Only items in these spaces (items in the workspace commons have no space)" }
+        source_providers: { type: array, items: { type: string }, description: "Only items synced from these providers (slack, google_drive, notion, github…)" }
+        source_types: { type: array, items: { type: string, enum: [upload, note, link, meeting, voice, photo, import, connector] } }
+        mime_types: { type: array, items: { type: string }, description: "e.g. application/pdf" }
+        tags: { type: array, items: { type: string }, description: "Only items carrying every one of these tags" }
+        owner_ids: { type: array, items: { type: string, format: uuid }, description: "Only items saved by these users" }
+        visibility: { type: array, items: { type: string, enum: [workspace, private] } }
+        date_from: { type: string, description: "Only items changed on or after this day (YYYY-MM-DD) or instant (RFC 3339)" }
+        date_to: { type: string, description: "Only items changed on or before this day (YYYY-MM-DD, whole day) or instant (RFC 3339)" }
     SearchQueryRequest:
       type: object
       required: [query]
       properties:
         query: { type: string }
         mode: { type: string, description: "Retrieval mode; AUTO when omitted" }
+        filters: { $ref: "#/components/schemas/SearchFilters" }
     SearchResult:
       type: object
       description: "A retrieved passage with its scores and provenance"
@@ -3471,6 +3490,8 @@ components:
       properties:
         chunk_id: { type: string }
         document_id: { type: string, format: uuid }
+        title: { type: string, description: "The item this passage came from — a passage alone is not a citable result" }
+        url: { type: string, description: "App-relative link to the item (/knowledge/<id>)" }
         text: { type: string }
         method: { type: string, description: "Retrieval arm: semantic, keyword, graph, metadata" }
         semantic_score: { type: number }

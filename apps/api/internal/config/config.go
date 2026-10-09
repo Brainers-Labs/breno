@@ -21,6 +21,7 @@ type Config struct {
 	Build      BuildInfo
 	Zoom       ZoomConfig
 	WhatsApp   WhatsAppConfig
+	Search     SearchConfig
 	// SecurityWarnings are the production-safety rules a non-production
 	// deployment is currently breaking. Bootstrap logs each once at WARN.
 	SecurityWarnings []string
@@ -165,6 +166,14 @@ type WhatsAppConfig struct {
 	DisplayNumber string
 }
 
+// SearchConfig switches retrieval behaviour that is under evaluation rather
+// than settled (8C). Fusion is "weights" (default) or "rrf"; RRFK overrides the
+// reciprocal-rank constant, which exists only so an A/B can sweep it.
+type SearchConfig struct {
+	Fusion string
+	RRFK   int
+}
+
 type BuildInfo struct {
 	Version   string
 	GitCommit string
@@ -294,6 +303,12 @@ func LoadConfig() (*Config, error) {
 	whatsappAppSecret := getEnv("WHATSAPP_APP_SECRET", "")
 	whatsappDisplayNumber := getEnv("WHATSAPP_DISPLAY_NUMBER", "")
 
+	// 10. Retrieval fusion (8C). "weights" is the default so that deploying
+	// this code changes no answer; "rrf" is opt-in per environment until the
+	// eval set shows it retrieves better (docs/baselines/).
+	searchFusion := getEnv("SEARCH_FUSION", "weights")
+	searchRRFK, _ := strconv.Atoi(getEnv("SEARCH_RRF_K", "60"))
+
 	cfg := &Config{
 		App: AppConfig{
 			Env:         appEnv,
@@ -365,6 +380,7 @@ func LoadConfig() (*Config, error) {
 			AppSecret:     whatsappAppSecret,
 			DisplayNumber: whatsappDisplayNumber,
 		},
+		Search: SearchConfig{Fusion: searchFusion, RRFK: searchRRFK},
 	}
 
 	return cfg, nil

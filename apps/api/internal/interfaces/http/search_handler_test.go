@@ -214,7 +214,7 @@ func TestSearchHandler_History_RequiresIdentity(t *testing.T) {
 
 func TestBuildAnswerData_SuggestionsUseTopRetrievedEntityWhenPresent(t *testing.T) {
 	entry := &domain.SearchHistoryEntry{Answer: "x", RetrievedEntities: []string{"Acme Corp"}}
-	data := buildAnswerData(entry, nil, nil)
+	data := newTestSearchHandler().buildAnswerData(context.Background(), entry, nil, nil)
 	if len(data.Suggestions) == 0 || data.Suggestions[0] != "Who owns Acme Corp?" {
 		t.Errorf("expected entity-aware suggestions, got %v", data.Suggestions)
 	}
@@ -222,7 +222,7 @@ func TestBuildAnswerData_SuggestionsUseTopRetrievedEntityWhenPresent(t *testing.
 
 func TestBuildAnswerData_SuggestionsFallBackWithoutEntities(t *testing.T) {
 	entry := &domain.SearchHistoryEntry{Answer: "x"}
-	data := buildAnswerData(entry, nil, nil)
+	data := newTestSearchHandler().buildAnswerData(context.Background(), entry, nil, nil)
 	if len(data.Suggestions) == 0 || data.Suggestions[0] == "" {
 		t.Error("expected non-empty fallback suggestions")
 	}
@@ -233,7 +233,7 @@ func TestBuildAnswerData_CitationsCarryProvenance(t *testing.T) {
 	when := time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC)
 	chunks := []*domain.RetrievalCandidate{{ChunkID: "c1", DocumentID: "d1"}, {ChunkID: "c2", DocumentID: "d2"}}
 	src := &dto.SourceRef{Provider: "google_drive", ConnectionName: "Drive", URL: "https://docs.google.com/d/1", Author: "Maya", UpdatedAt: &when, Syncing: true}
-	data := buildAnswerData(&domain.SearchHistoryEntry{}, chunks, map[string]*dto.SourceRef{"d1": src})
+	data := newTestSearchHandler().buildAnswerData(context.Background(), &domain.SearchHistoryEntry{}, chunks, map[string]*dto.SourceRef{"d1": src})
 	if data.Evidence[0].Source != src || data.Evidence[1].Source != nil {
 		t.Fatalf("citations %+v %+v", data.Evidence[0].Source, data.Evidence[1].Source)
 	}

@@ -17,6 +17,7 @@ import type {
   ListDocumentsParams,
   Page,
   PageMeta,
+  SearchFilters,
   SearchResult,
   Sources,
   UploadOptions,
@@ -33,7 +34,25 @@ export interface ClientOptions {
   userAgent?: string;
 }
 
-type Query = Record<string, string | number | undefined>;
+type Query = Record<string, string | number | string[] | undefined>;
+
+// filtersQuery renders a filter set the way the streaming endpoint reads it:
+// repeat the parameter for a set. Only sets and dates travel in the query
+// string — the POST bodies carry the same filters as JSON.
+function filtersQuery(f?: SearchFilters): Query {
+  if (!f) return {};
+  return {
+    space_id: f.space_ids,
+    source_provider: f.source_providers,
+    source_type: f.source_types,
+    mime_type: f.mime_types,
+    tag: f.tags,
+    owner_id: f.owner_ids,
+    visibility: f.visibility,
+    date_from: f.date_from,
+    date_to: f.date_to,
+  };
+}
 
 /**
  * Client for Breno's public REST API.
@@ -65,7 +84,14 @@ export class BrenoClient {
   private url(path: string, query?: Query): string {
     const u = new URL(this.baseUrl + path);
     for (const [k, v] of Object.entries(query ?? {})) {
-      if (v !== undefined && v !== '') u.searchParams.set(k, String(v));
+      if (v === undefined || v === '') continue;
+      // A set-valued filter is repeated, not joined: ?tag=a&tag=b is what the
+      // streaming endpoint reads, and a joined value would be one tag.
+      if (Array.isArray(v)) {
+        for (const item of v) if (item !== '') u.searchParams.append(k, item);
+        continue;
+      }
+      u.searchParams.set(k, String(v));
     }
     return u.toString();
   }
@@ -132,7 +158,7 @@ export class BrenoClient {
   }
 
   /** Retrieve matching passages without generating an answer (scope read). */
-  async search(query: string, opts: { mode?: string } = {}): Promise<SearchResult[]> {
+  async search(query: string, opts: { mode?: string; filters?: SearchFilters } = {}): Promise<SearchResult[]> {
     return (await this.call<SearchResult[]>('POST', '/search/query', { json: { query, ...opts } })).data ?? [];
   }
 
@@ -161,7 +187,14 @@ export class BrenoClient {
     const r = typeof request === 'string' ? { question: request } : request;
     const res = await this.send('GET', '/search/ask/stream', {
       accept: 'text/event-stream',
-      query: { question: r.question, mode: r.mode, sources: r.sources, document_id: r.document_id, conversation_id: r.conversation_id },
+      query: {
+        question: r.question,
+        mode: r.mode,
+        sources: r.sources,
+        document_id: r.document_id,
+        conversation_id: r.conversation_id,
+        ...filtersQuery(r.filters),
+      },
     });
     if (!res.body) throw new BrenoError(res.status, 'STREAM_ERROR', 'response has no body');
     const reader = res.body.getReader();

@@ -114,16 +114,36 @@ type ContentUpdateResult struct {
 	PreviousVersion int       `json:"previous_version,omitempty"`
 }
 
+// SearchFilters narrows retrieval before each arm's top-K is taken, not after.
+// Within a field the values are alternatives (OR); across fields they all apply
+// (AND); an absent field means no opinion.
+type SearchFilters struct {
+	SpaceIDs        []string `json:"space_ids,omitempty"`
+	SourceProviders []string `json:"source_providers,omitempty"`
+	SourceTypes     []string `json:"source_types,omitempty"`
+	MimeTypes       []string `json:"mime_types,omitempty"`
+	Tags            []string `json:"tags,omitempty"`
+	OwnerIDs        []string `json:"owner_ids,omitempty"`
+	Visibility      []string `json:"visibility,omitempty"`
+	DateFrom        string   `json:"date_from,omitempty"`
+	DateTo          string   `json:"date_to,omitempty"`
+}
+
 // SearchQueryRequest is a retrieval query.
 type SearchQueryRequest struct {
-	Query string `json:"query"`
-	Mode  string `json:"mode,omitempty"`
+	Query   string         `json:"query"`
+	Mode    string         `json:"mode,omitempty"`
+	Filters *SearchFilters `json:"filters,omitempty"`
 }
 
 // SearchResult is a retrieved passage.
 type SearchResult struct {
-	ChunkID         string     `json:"chunk_id"`
-	DocumentID      string     `json:"document_id"`
+	ChunkID    string `json:"chunk_id"`
+	DocumentID string `json:"document_id"`
+	// Title and URL identify the item the passage came from; a passage alone
+	// is not a citable result.
+	Title           string     `json:"title"`
+	URL             string     `json:"url"`
 	Text            string     `json:"text"`
 	Method          string     `json:"method"`
 	SemanticScore   float64    `json:"semantic_score"`
@@ -137,11 +157,12 @@ type SearchResult struct {
 
 // AskRequest is a question.
 type AskRequest struct {
-	Question       string `json:"question"`
-	Mode           string `json:"mode,omitempty"`
-	Sources        string `json:"sources,omitempty"` // knowledge (default), web, both
-	DocumentID     string `json:"document_id,omitempty"`
-	ConversationID string `json:"conversation_id,omitempty"`
+	Question       string         `json:"question"`
+	Mode           string         `json:"mode,omitempty"`
+	Sources        string         `json:"sources,omitempty"` // knowledge (default), web, both
+	DocumentID     string         `json:"document_id,omitempty"`
+	ConversationID string         `json:"conversation_id,omitempty"`
+	Filters        *SearchFilters `json:"filters,omitempty"`
 }
 
 // Answer is a grounded answer; Evidence are its citations.

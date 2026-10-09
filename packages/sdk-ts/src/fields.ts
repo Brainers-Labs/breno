@@ -35,12 +35,18 @@ export const MODEL_FIELDS: Record<string, readonly string[]> = {
   DocumentContent: fieldsOf<T.DocumentContent>()(['document_id', 'plain_text', 'content_json']),
   ContentUpdate: fieldsOf<T.ContentUpdate>()(['plain_text', 'content_json']),
   ContentUpdateResult: fieldsOf<T.ContentUpdateResult>()(['id', 'updated_at', 'previous_version']),
-  SearchQueryRequest: fieldsOf<T.SearchQueryRequest>()(['query', 'mode']),
-  SearchResult: fieldsOf<T.SearchResult>()([
-    'chunk_id', 'document_id', 'text', 'method', 'semantic_score', 'keyword_score', 'graph_score',
-    'freshness_score', 'confidence_score', 'final_score', 'source',
+  SearchFilters: fieldsOf<T.SearchFilters>()([
+    'space_ids', 'source_providers', 'source_types', 'mime_types', 'tags', 'owner_ids', 'visibility',
+    'date_from', 'date_to',
   ]),
-  AskRequest: fieldsOf<T.AskRequest>()(['question', 'mode', 'sources', 'document_id', 'conversation_id']),
+  SearchQueryRequest: fieldsOf<T.SearchQueryRequest>()(['query', 'mode', 'filters']),
+  SearchResult: fieldsOf<T.SearchResult>()([
+    'chunk_id', 'document_id', 'title', 'url', 'text', 'method', 'semantic_score', 'keyword_score',
+    'graph_score', 'freshness_score', 'confidence_score', 'final_score', 'source',
+  ]),
+  AskRequest: fieldsOf<T.AskRequest>()([
+    'question', 'mode', 'sources', 'document_id', 'conversation_id', 'filters',
+  ]),
   Answer: fieldsOf<T.Answer>()([
     'answer', 'confidence', 'search_mode', 'prompt_version', 'model_version', 'retrieval_version',
     'processing_time_ms', 'evidence', 'history_id', 'suggestions', 'insufficient_evidence', 'context',

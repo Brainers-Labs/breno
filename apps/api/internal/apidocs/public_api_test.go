@@ -215,6 +215,7 @@ func TestPublicAPI_SchemasMatchServerTypes(t *testing.T) {
 		"SourceRef":          dto.SourceRef{},
 		"OwnerRef":           dto.OwnerRef{},
 		"SearchResult":       dto.CandidateDTO{},
+		"SearchFilters":      dto.SearchFilters{},
 		"SearchQueryRequest": dto.SearchQueryRequest{},
 		"AskRequest":         dto.SearchAskRequest{},
 		"Answer":             dto.SearchAnswerData{},

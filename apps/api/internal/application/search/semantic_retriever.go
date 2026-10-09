@@ -24,7 +24,7 @@ func (r *SemanticRetriever) Retrieve(ctx context.Context, sq *search.StructuredQ
 		return nil, fmt.Errorf("failed to generate query vector: %w", err)
 	}
 
-	candidates, err := r.similarity.ComputeSimilarity(ctx, vector, sq.OrgID, sq.UserID, sq.RoleIDs, sq.Limit)
+	candidates, err := r.similarity.ComputeSimilarity(ctx, vector, sq.OrgID, sq.UserID, sq.RoleIDs, sq.Filters, sq.Limit)
 	if err != nil {
 		return nil, fmt.Errorf("failed similarity search retrieval: %w", err)
 	}

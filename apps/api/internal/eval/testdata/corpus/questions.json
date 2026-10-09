@@ -1,0 +1,348 @@
+[
+  {
+    "question": "How long are raw event logs retained?",
+    "expect": ["data-retention-policy-v3"],
+    "kind": "paraphrase",
+    "note": "Paraphrase of the current retention window; shares event, retained and retention with the v3 policy."
+  },
+  {
+    "question": "What happens during a primary database failover?",
+    "expect": ["runbook-primary-database-failover"],
+    "kind": "paraphrase",
+    "note": "Asks for the failover procedure using different phrasing; shares primary, database and failover."
+  },
+  {
+    "question": "What was the reason for the service mesh adoption?",
+    "expect": ["rfc-014-service-mesh-adoption"],
+    "kind": "paraphrase",
+    "note": "Probes the decision record's rationale; shares service and adoption with the RFC."
+  },
+  {
+    "question": "What caused the cache stampede?",
+    "expect": ["incident-2388-cache-stampede-review"],
+    "kind": "paraphrase",
+    "note": "Root-cause paraphrase; shares cache and stampede with the review."
+  },
+  {
+    "question": "What steps are needed to upgrade the Kubernetes cluster?",
+    "expect": ["kubernetes-upgrade-1-29-notes"],
+    "kind": "paraphrase",
+    "note": "Procedure paraphrase; shares Kubernetes, upgrade and cluster with the upgrade notes."
+  },
+  {
+    "question": "What should we do when a security incident is detected?",
+    "expect": ["security-incident-response-policy"],
+    "kind": "paraphrase",
+    "note": "Response paraphrase; shares security, incident and detected with the policy."
+  },
+  {
+    "question": "Which tools are in the new observability stack?",
+    "expect": ["observability-stack-migration-decision"],
+    "kind": "paraphrase",
+    "note": "Consolidation paraphrase; shares observability, stack and tools with the decision record."
+  },
+  {
+    "question": "Why did the streaming pipeline drop records?",
+    "expect": ["zebra-1234-streaming-pipeline-bug"],
+    "kind": "paraphrase",
+    "note": "Bug-cause paraphrase; shares streaming, pipeline and records with the write-up."
+  },
+  {
+    "question": "What does the disaster recovery drill cover?",
+    "expect": ["disaster-recovery-drill-2026-q2"],
+    "kind": "paraphrase",
+    "note": "Drill-scope paraphrase; shares disaster, recovery and drill with the minutes."
+  },
+  {
+    "question": "What does the onboarding checklist include for new engineers?",
+    "expect": ["onboarding-checklist-2026-revision"],
+    "kind": "paraphrase",
+    "note": "Checklist-content paraphrase; shares onboarding, checklist and includes with the 2026 revision."
+  },
+  {
+    "question": "What are the stages of the engineering interview loop?",
+    "expect": ["interview-loop-engineering"],
+    "kind": "paraphrase",
+    "note": "Loop paraphrase; shares engineering, interview and stages with the note."
+  },
+  {
+    "question": "What is the engineering headcount plan for this year?",
+    "expect": ["hiring-plan-2026-headcount"],
+    "kind": "paraphrase",
+    "note": "Headcount paraphrase; shares engineering and headcount with the 2026 hiring plan."
+  },
+  {
+    "question": "What does the remote work policy allow?",
+    "expect": ["remote-work-policy-2026"],
+    "kind": "paraphrase",
+    "note": "Policy paraphrase; shares remote, work and policy with the 2026 policy."
+  },
+  {
+    "question": "How are recruiting candidates tracked across pipeline stages?",
+    "expect": ["ticket-5521-recruiting-pipeline-notes"],
+    "kind": "paraphrase",
+    "note": "Dashboard paraphrase; shares recruiting, candidates, pipeline and stages with the ticket."
+  },
+  {
+    "question": "What goals should a new hire reach in the first ninety days?",
+    "expect": ["new-hire-30-60-90-plan"],
+    "kind": "paraphrase",
+    "note": "Milestone paraphrase; shares goals and ninety with the voice plan."
+  },
+  {
+    "question": "How large is the employee referral bonus?",
+    "expect": ["employee-referral-bonus-program"],
+    "kind": "paraphrase",
+    "note": "Amount lookup in question form; shares employee, referral and bonus with the program doc."
+  },
+  {
+    "question": "What is the total budget for this fiscal year?",
+    "expect": ["fiscal-year-2026-budget-summary"],
+    "kind": "paraphrase",
+    "note": "Budget paraphrase; shares budget and fiscal with the 2026 summary over the superseded 2025 one."
+  },
+  {
+    "question": "Who must approve a software purchase above the threshold?",
+    "expect": ["procurement-approval-thresholds"],
+    "kind": "paraphrase",
+    "note": "Approval paraphrase; shares approve, software, purchase and threshold with the page."
+  },
+  {
+    "question": "What did the cloud spend review recommend?",
+    "expect": ["cloud-spend-optimization-review"],
+    "kind": "paraphrase",
+    "note": "Recommendation paraphrase; shares cloud, spend and review with the analysis."
+  },
+  {
+    "question": "What can employees claim for travel expenses?",
+    "expect": ["travel-expense-policy-update-2026"],
+    "kind": "paraphrase",
+    "note": "Reimbursement paraphrase; shares employees, travel and expenses with the current 2026 policy."
+  },
+  {
+    "question": "How much do the enterprise pricing tiers cost per seat?",
+    "expect": ["enterprise-pricing-tiers-2026"],
+    "kind": "paraphrase",
+    "note": "Price paraphrase; shares enterprise, pricing and tiers with the current 2026 list."
+  },
+  {
+    "question": "Why are customers leaving according to the churn analysis?",
+    "expect": ["customer-churn-analysis-q1-2026"],
+    "kind": "paraphrase",
+    "note": "Churn paraphrase; shares customers, churn and analysis with the voice memo."
+  },
+  {
+    "question": "INC-4471",
+    "expect": ["inc-4471-checkout-outage-postmortem"],
+    "kind": "identifier",
+    "note": "Exact identifier lookup; INC-4471 appears only in the checkout outage postmortem."
+  },
+  {
+    "question": "INC-2388",
+    "expect": ["incident-2388-cache-stampede-review"],
+    "kind": "identifier",
+    "note": "Exact identifier lookup; INC-2388 appears only in the cache stampede review."
+  },
+  {
+    "question": "ZEBRA-1234",
+    "expect": ["zebra-1234-streaming-pipeline-bug"],
+    "kind": "identifier",
+    "note": "Exact identifier lookup; ZEBRA-1234 appears only in the streaming pipeline bug note."
+  },
+  {
+    "question": "ZEBRA-12",
+    "expect": ["zebra-1234-streaming-pipeline-bug"],
+    "kind": "identifier",
+    "note": "Prefix fragment of ZEBRA-1234, which is unique to the streaming pipeline bug note."
+  },
+  {
+    "question": "RFC-014",
+    "expect": ["rfc-014-service-mesh-adoption"],
+    "kind": "identifier",
+    "note": "Exact identifier lookup; RFC-014 appears only in the service mesh adoption RFC."
+  },
+  {
+    "question": "TICKET-5521",
+    "expect": ["ticket-5521-recruiting-pipeline-notes"],
+    "kind": "identifier",
+    "note": "Exact identifier lookup; TICKET-5521 appears only in the recruiting pipeline notes."
+  },
+  {
+    "question": "5521",
+    "expect": ["ticket-5521-recruiting-pipeline-notes"],
+    "kind": "identifier",
+    "note": "Bare numeric fragment 5521, unique to TICKET-5521 in the recruiting pipeline notes."
+  },
+  {
+    "question": "PLAT-2201",
+    "expect": ["jira-plat-2201-search-migration"],
+    "kind": "identifier",
+    "note": "Exact ticket-key lookup; PLAT-2201 appears only in the search migration ticket."
+  },
+  {
+    "question": "FIN-2291",
+    "expect": ["jira-fin-2291-software-licence-renewal"],
+    "kind": "identifier",
+    "note": "Exact ticket-key lookup; FIN-2291 appears only in the licence renewal ticket."
+  },
+  {
+    "question": "4471",
+    "expect": ["inc-4471-checkout-outage-postmortem"],
+    "kind": "identifier",
+    "note": "Bare numeric fragment 4471, unique to INC-4471 in the checkout outage postmortem."
+  },
+  {
+    "question": "What did the deploy freeze thread say about releases?",
+    "expect": ["slack-thread-deploy-freeze"],
+    "kind": "filtered",
+    "note": "Provider filter slack; the Kubernetes notes also mention a deploy freeze but live on a github link.",
+    "filters": { "source_providers": ["slack"] }
+  },
+  {
+    "question": "What were the action items from the quarterly all hands?",
+    "expect": ["company-all-hands-2026-q1"],
+    "kind": "filtered",
+    "note": "Source-type filter meeting; the company values doc also mentions the all hands but is an upload.",
+    "filters": { "source_types": ["meeting"] }
+  },
+  {
+    "question": "Who investigated the checkout outage?",
+    "expect": ["inc-4471-checkout-outage-postmortem"],
+    "kind": "filtered",
+    "note": "Owner filter maya; the cache stampede review also mentions checkout but is owned by lena.",
+    "filters": { "owner_ids": ["maya"] }
+  },
+  {
+    "question": "What is the value of the current renewal pipeline?",
+    "expect": ["acme-corp-renewal-notes"],
+    "kind": "filtered",
+    "note": "Visibility filter workspace; the sales pipeline review also covers renewals but is private.",
+    "filters": { "visibility": ["workspace"] }
+  },
+  {
+    "question": "What are the approval limits for buying new software?",
+    "expect": ["procurement-approval-thresholds"],
+    "kind": "filtered",
+    "note": "Space filter finance; legal contract guidelines mention software approval but sit in the commons.",
+    "filters": { "spaces": ["finance"] }
+  },
+  {
+    "question": "What is the referral bonus for a new engineer?",
+    "expect": ["employee-referral-bonus-program"],
+    "kind": "filtered",
+    "note": "Tag filter hiring; the onboarding revision also mentions the referral bonus but lacks the hiring tag.",
+    "filters": { "tags": ["hiring"] }
+  },
+  {
+    "question": "What did the voice note say about customer churn?",
+    "expect": ["customer-churn-analysis-q1-2026"],
+    "kind": "filtered",
+    "note": "Source-type filter voice; the roadmap requests doc also discusses churn but is an import.",
+    "filters": { "source_types": ["voice"] }
+  },
+  {
+    "question": "What does the directory say about who leads the platform team?",
+    "expect": ["notion-team-directory-notes"],
+    "kind": "filtered",
+    "note": "Provider filter notion; the onboarding checklist mentions the team directory but is a plain note.",
+    "filters": { "source_providers": ["notion"] }
+  },
+  {
+    "question": "What did Lena decide about the service mesh control plane?",
+    "expect": ["rfc-014-service-mesh-adoption"],
+    "kind": "filtered",
+    "note": "Owner filter lena; the on-call guidelines also mention the service mesh control plane but are owned by omar.",
+    "filters": { "owner_ids": ["lena"] }
+  },
+  {
+    "question": "How do we assess a new software vendor's security?",
+    "expect": ["vendor-security-review-process"],
+    "kind": "filtered",
+    "note": "Tag filter finance; legal contract guidelines mention vendor security but carry only the legal tag.",
+    "filters": { "tags": ["finance"] }
+  },
+  {
+    "question": "What was the outcome of the March 2026 checkout incident?",
+    "expect": ["inc-4471-checkout-outage-postmortem"],
+    "kind": "temporal",
+    "note": "Date filter March 2026; the cache stampede review also mentions checkout but is dated June 2026.",
+    "filters": { "date_from": "2026-03-01", "date_to": "2026-03-31" }
+  },
+  {
+    "question": "Which security review took place in the second quarter of 2026?",
+    "expect": ["quarterly-security-review-2026-q2"],
+    "kind": "temporal",
+    "note": "Date filter Q2 2026; the security incident policy mentions the review but is dated August 2025.",
+    "filters": { "date_from": "2026-04-01", "date_to": "2026-06-30" }
+  },
+  {
+    "question": "What changed in the travel expense rules in early 2026?",
+    "expect": ["travel-expense-policy-update-2026"],
+    "kind": "temporal",
+    "note": "Date filter Q1 2026; the superseded travel policy has the same rules but is dated June 2025.",
+    "filters": { "date_from": "2026-01-01", "date_to": "2026-03-31" }
+  },
+  {
+    "question": "What did the disaster recovery drill find in the second quarter of 2026?",
+    "expect": ["disaster-recovery-drill-2026-q2"],
+    "kind": "temporal",
+    "note": "Date filter Q2 2026; the failover runbook also mentions the drill but is dated January 2026.",
+    "filters": { "date_from": "2026-04-01", "date_to": "2026-06-30" }
+  },
+  {
+    "question": "What was the cloud spend trend reported in May 2026?",
+    "expect": ["cloud-spend-optimization-review"],
+    "kind": "temporal",
+    "note": "Date filter May 2026; the fiscal year budget also discusses cloud spend but is dated January 2026.",
+    "filters": { "date_from": "2026-05-01", "date_to": "2026-05-31" }
+  },
+  {
+    "question": "Which pricing update landed in the third quarter of 2026?",
+    "expect": ["zenith-retail-proposal"],
+    "kind": "temporal",
+    "note": "Date filter Q3 2026; the enterprise tier list also covers pricing but is dated January 2026.",
+    "filters": { "date_from": "2026-07-01", "date_to": "2026-09-30" }
+  },
+  {
+    "question": "Can staff bring pets to work?",
+    "expect": [],
+    "kind": "unanswerable",
+    "note": "No document mentions pets or animals at work; every content word is short and generic."
+  },
+  {
+    "question": "Who leads the Vienna team?",
+    "expect": [],
+    "kind": "unanswerable",
+    "note": "Vienna appears in no document; the team directory names no such office or team."
+  },
+  {
+    "question": "What did the Zephyr audit find?",
+    "expect": [],
+    "kind": "unanswerable",
+    "note": "Zephyr is an invented vendor absent from the corpus; the word audit is short so it cannot anchor."
+  },
+  {
+    "question": "How does the apiary work?",
+    "expect": [],
+    "kind": "unanswerable",
+    "note": "Apiary is an invented system the corpus never describes."
+  },
+  {
+    "question": "What is the price of the Nimbus add-on?",
+    "expect": [],
+    "kind": "unanswerable",
+    "note": "Nimbus is an invented product; no document lists it or its price."
+  },
+  {
+    "question": "When is the Solstice gala?",
+    "expect": [],
+    "kind": "unanswerable",
+    "note": "Solstice gala is an invented event that appears nowhere in the corpus."
+  },
+  {
+    "question": "Which river runs near Lisbon?",
+    "expect": [],
+    "kind": "unanswerable",
+    "note": "Lisbon is never mentioned; no document describes an office there."
+  }
+]

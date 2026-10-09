@@ -33,6 +33,9 @@ const PROVIDER_LABELS: Record<string, string> = {
   salesforce: 'Salesforce',
 };
 
+/** The providers a filter can name, in the order they are listed above. */
+export const SOURCE_PROVIDER_KEYS = Object.keys(PROVIDER_LABELS);
+
 /** A provider key as people know it ("google_drive" → "Google Drive"). */
 export function providerLabel(provider: string): string {
   if (PROVIDER_LABELS[provider]) return PROVIDER_LABELS[provider];

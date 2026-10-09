@@ -419,7 +419,7 @@ func lcRetrieval(t *testing.T, f *lcFixture, who string, doc, ev uuid.UUID) map[
 	t.Helper()
 	c := access.Caller{OrgID: f.org.String(), UserID: f.users[who].String(), RoleIDs: access.RoleStrings(access.MembershipRoleIDs("member", false))}
 	sq := &domainSearch.StructuredQuery{OriginalQuery: "Lifecycle", OrgID: f.org.String(), UserID: c.UserID, RoleIDs: c.RoleIDs,
-		Filters: map[string]string{"topic": "lifecycle"}, Limit: 50}
+		Metadata: map[string]string{"topic": "lifecycle"}, Limit: 50}
 	ctx := context.Background()
 	out := map[string]bool{}
 	k, err := appSearch.NewKeywordRetriever(f.client).Retrieve(ctx, sq)
@@ -443,7 +443,7 @@ func lcRetrieval(t *testing.T, f *lcFixture, who string, doc, ev uuid.UUID) map[
 		t.Fatal(err)
 	}
 	out["checker"] = r[doc.String()]
-	e, err := chk.ReadableEvidence(ctx, c, []string{ev.String()}) // the graph arm's filter
+	e, err := chk.ReadableEvidence(ctx, c, []string{ev.String()}, nil) // the graph arm's filter
 	if err != nil {
 		t.Fatal(err)
 	}

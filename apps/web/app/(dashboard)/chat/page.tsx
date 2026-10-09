@@ -9,9 +9,10 @@ import {
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
 import { Button, Notice, PageContainer, SkeletonRows } from '@/components/page/primitives';
 import { CitedAnswer, sourceLine } from '@/components/ui/cited-answer';
+import { AskFilterBar } from '@/components/ui/ask-filter-bar';
 import { providerLabel } from '@/lib/source-provenance';
 import { MemoryContext } from '@/components/ui/memory-context';
-import { useAsk, type AskEvidence, type MemoryContext as MemoryContextData } from '@/hooks/use-ask';
+import { useAsk, type AskCitation, type AskEvidence, type AskFilters, type MemoryContext as MemoryContextData } from '@/hooks/use-ask';
 import { cn } from '@/lib/utils';
 
 // /chat — ask questions of your own knowledge and get answers back with
@@ -28,6 +29,9 @@ interface AnswerData {
   suggestions?: string[];
   context?: MemoryContextData;
   insufficient_evidence?: boolean;
+  // The items a reopened turn's answer was grounded in. Absent on a live
+  // answer, whose provenance is its evidence array.
+  citations?: AskCitation[];
 }
 
 // One row of GET /search/conversations/{id} (domain.SearchHistoryEntry).
@@ -38,6 +42,7 @@ interface HistoryEntry {
   confidence: number;
   feedback?: string;
   insufficient_evidence?: boolean;
+  citations?: AskCitation[];
 }
 
 type Rating = 'thumbs_up' | 'thumbs_down';
@@ -52,7 +57,8 @@ interface Turn {
   pending?: boolean;
   error?: string;
   feedback?: Rating | null;
-  // Turns hydrated from history carry the answer text but not its evidence.
+  // Turns hydrated from history carry the answer text and its citations, but
+  // not the per-passage evidence a live answer has.
   fromHistory?: boolean;
 }
 
@@ -89,6 +95,7 @@ function ChatInner() {
   const { askStream, asking } = useAsk<AnswerData>();
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState('');
+  const [filters, setFilters] = useState<AskFilters>({});
   const [loadingThread, setLoadingThread] = useState(false);
   const [threadError, setThreadError] = useState<string | null>(null);
 
@@ -136,6 +143,7 @@ function ChatInner() {
               evidence: [],
               history_id: e.id,
               insufficient_evidence: e.insufficient_evidence,
+              citations: e.citations ?? [],
             },
           })),
         );
@@ -174,6 +182,7 @@ function ChatInner() {
         (text) => setTurns((prev) => prev.map((t) => (t.key === key ? { ...t, streaming: (t.streaming ?? '') + text } : t))),
         undefined,
         conversationId,
+        filters,
       );
 
       if (!result) {
@@ -186,7 +195,7 @@ function ChatInner() {
       if (isNew) router.replace(`/chat?c=${encodeURIComponent(conversationId)}`, { scroll: false });
       window.dispatchEvent(new Event('breno:conversations-changed'));
     },
-    [askStream, asking, router],
+    [askStream, asking, router, filters],
   );
 
   // ?q=<question> (old /search links) asks once on arrival.
@@ -223,6 +232,9 @@ function ChatInner() {
             </p>
           </div>
           <Composer value={draft} onChange={setDraft} onSubmit={() => send(draft)} busy={asking} autoFocus />
+          <div className="mt-3">
+            <AskFilterBar value={filters} onChange={setFilters} />
+          </div>
           <div className="mt-5 grid gap-2 sm:grid-cols-2">
             {STARTERS.map((s) => (
               <button
@@ -284,6 +296,9 @@ function ChatInner() {
 
       <div className="sticky bottom-0 border-t border-hairline bg-canvas">
         <div className="mx-auto w-full max-w-[780px] px-5 py-4 md:px-8">
+          <div className="mb-2">
+            <AskFilterBar value={filters} onChange={setFilters} />
+          </div>
           <Composer value={draft} onChange={setDraft} onSubmit={() => send(draft)} busy={asking} placeholder="Ask a follow-up" />
           <p className="mt-2 text-center text-[11px] text-muted">
             Answers draw only on your knowledge. Check the cited sources before relying on them.
@@ -416,6 +431,23 @@ function TurnView({
             </div>
             <MemoryContext context={a.context} />
 
+            {/* A reopened turn has citations, not evidence: show the items it
+                was grounded in so the thread still says what it drew on. */}
+            {a.citations && a.citations.length > 0 && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                <span className="text-muted">Grounded in</span>
+                {a.citations.map((c, i) => (
+                  <Link
+                    key={c.document_id || i}
+                    href={c.url || `/knowledge/${encodeURIComponent(c.document_id)}`}
+                    className="font-semibold text-action-primary hover:underline"
+                  >
+                    {c.title || c.document_id}
+                  </Link>
+                ))}
+              </div>
+            )}
+
             {a.insufficient_evidence && turn.sources !== 'web' && (
               <div className="flex flex-wrap items-center gap-2 rounded-[12px] border border-hairline bg-surface-subtle px-3 py-2 text-[13px] text-secondary">
                 <Info size={14} className="shrink-0" />
@@ -470,36 +502,49 @@ function TurnView({
 
             {showSources && a.evidence.length > 0 && (
               <ol className="space-y-2">
-                {a.evidence.map((ev, i) => (
-                  <li key={ev.chunk_id} className="rounded-[12px] border border-hairline bg-surface px-3 py-2.5">
-                    <div className="flex items-center justify-between gap-3 text-[11px] text-muted">
-                      <span className="font-semibold text-secondary">Source {i + 1}</span>
-                      {ev.final_score != null && <span>{Math.round(ev.final_score * 100)}% match</span>}
-                    </div>
-                    {ev.source && <p className="mt-1 text-[11px] text-muted">{sourceLine(ev.source)}</p>}
-                    {ev.text && <p className="mt-1 line-clamp-3 text-[13px] text-secondary">&ldquo;{ev.text}&rdquo;</p>}
-                    <div className="mt-1 flex flex-wrap gap-x-3">
-                      {ev.document_id && (
-                        <Link
-                          href={`/knowledge/${encodeURIComponent(ev.document_id)}`}
-                          className="inline-block text-[11px] font-semibold text-action-primary hover:underline"
-                        >
-                          Open source
-                        </Link>
-                      )}
-                      {ev.source?.url && (
-                        <a
-                          href={ev.source.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-block text-[11px] font-semibold text-action-primary hover:underline"
-                        >
-                          Open in {providerLabel(ev.source.provider)}
-                        </a>
-                      )}
-                    </div>
-                  </li>
-                ))}
+                {a.evidence.map((ev, i) => {
+                  // Prefer the API's own link; fall back to one built from the
+                  // document id for payloads predating the url field.
+                  const href = ev.url || (ev.document_id ? `/knowledge/${encodeURIComponent(ev.document_id)}` : undefined);
+                  return (
+                    <li key={ev.chunk_id} className="rounded-[12px] border border-hairline bg-surface px-3 py-2.5">
+                      <div className="flex items-center justify-between gap-3 text-[11px] text-muted">
+                        <span className="min-w-0 truncate font-semibold text-secondary">
+                          {ev.title && href ? (
+                            <Link href={href} className="hover:text-action-primary hover:underline">
+                              {ev.title}
+                            </Link>
+                          ) : (
+                            `Source ${i + 1}`
+                          )}
+                        </span>
+                        {ev.final_score != null && <span className="shrink-0">{Math.round(ev.final_score * 100)}% match</span>}
+                      </div>
+                      {ev.source && <p className="mt-1 text-[11px] text-muted">{sourceLine(ev.source)}</p>}
+                      {ev.text && <p className="mt-1 line-clamp-3 text-[13px] text-secondary">&ldquo;{ev.text}&rdquo;</p>}
+                      <div className="mt-1 flex flex-wrap gap-x-3">
+                        {href && (
+                          <Link
+                            href={href}
+                            className="inline-block text-[11px] font-semibold text-action-primary hover:underline"
+                          >
+                            Open source
+                          </Link>
+                        )}
+                        {ev.source?.url && (
+                          <a
+                            href={ev.source.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-block text-[11px] font-semibold text-action-primary hover:underline"
+                          >
+                            Open in {providerLabel(ev.source.provider)}
+                          </a>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
               </ol>
             )}
           </div>

@@ -1,10 +1,6 @@
-// Package eval is a deterministic, CI-runnable regression harness for the RAG
-// quality guards (H3.2). It exercises the production evidence-first refusal
-// threshold and the prompt-injection detector against a golden dataset of
-// answerable / unanswerable / adversarial cases, and asserts aggregate
-// correctness so a regression in either guard fails the build. It does not
-// call an LLM, so it is fast and reproducible; live-model answer quality is
-// covered separately by the nightly eval against a real provider.
+// The guard scorecard (H3.2 — see doc.go): the production evidence-first refusal
+// threshold and the prompt-injection detector, checked case by case against a
+// golden dataset of answerable / unanswerable / adversarial inputs.
 package eval
 
 import (

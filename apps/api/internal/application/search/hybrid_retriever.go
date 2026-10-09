@@ -12,11 +12,15 @@ type HybridRetriever struct {
 	graph    *GraphRetriever
 	metadata *MetadataRetriever
 	log      *slog.Logger
+	fusion   Fusion
 }
 
 // SetLogger enables loud degradation logging (a silently-missing retrieval
 // arm changes answers and even flips refusals — it must never be invisible).
 func (r *HybridRetriever) SetLogger(l *slog.Logger) { r.log = l }
+
+// SetFusion switches how the arms are combined. Unset means FusionWeights.
+func (r *HybridRetriever) SetFusion(f Fusion) { r.fusion = f }
 
 func (r *HybridRetriever) warn(msg string, err error) {
 	if r.log != nil {
@@ -42,7 +46,13 @@ func (r *HybridRetriever) Retrieve(ctx context.Context, sq *search.StructuredQue
 	// Enforce strict limits at retrieval boundary: top 10 for each pipeline
 	sq.Limit = 10
 
-	var allCandidates []*search.RetrievalCandidate
+	// Each arm's list is kept separate and in its own order, not flattened on
+	// arrival: both fusion modes need to know where an arm placed a row, and
+	// flattening first is what forces a weighted sum in the first place.
+	var arms [][]*search.RetrievalCandidate
+	keep := func(candidates []*search.RetrievalCandidate) {
+		arms = append(arms, candidates)
+	}
 
 	// Each arm degrades independently, but NEVER silently: a missing arm
 	// changes scores enough to flip the evidence-first refusal (observed as
@@ -50,7 +60,7 @@ func (r *HybridRetriever) Retrieve(ctx context.Context, sq *search.StructuredQue
 
 	// 1. Keyword Retrieval
 	if kCandidates, err := r.keyword.Retrieve(ctx, sq); err == nil {
-		allCandidates = append(allCandidates, kCandidates...)
+		keep(kCandidates)
 	} else {
 		r.warn("keyword retrieval degraded", err)
 	}
@@ -63,56 +73,61 @@ func (r *HybridRetriever) Retrieve(ctx context.Context, sq *search.StructuredQue
 		sCandidates, err = r.semantic.Retrieve(ctx, sq)
 	}
 	if err == nil {
-		allCandidates = append(allCandidates, sCandidates...)
+		keep(sCandidates)
 	} else {
 		r.warn("semantic retrieval degraded after retry — lexical/graph only", err)
 	}
 
 	// 3. Graph Neighborhood Retrieval
 	if gCandidates, err := r.graph.Retrieve(ctx, sq); err == nil {
-		allCandidates = append(allCandidates, gCandidates...)
+		keep(gCandidates)
 	} else {
 		r.warn("graph retrieval degraded", err)
 	}
 
 	// 4. Metadata Lookup
 	if mCandidates, err := r.metadata.Retrieve(ctx, sq); err == nil {
-		allCandidates = append(allCandidates, mCandidates...)
+		keep(mCandidates)
 	} else {
 		r.warn("metadata retrieval degraded", err)
 	}
 
 	// Deduplicate candidates and merge scores
 	mergedMap := make(map[string]*search.RetrievalCandidate)
-	for _, c := range allCandidates {
-		// Group by ChunkID
-		if existing, exists := mergedMap[c.ChunkID]; exists {
-			if c.Method == "SEMANTIC" {
-				existing.SemanticScore = c.SemanticScore
-				existing.Method = "HYBRID"
+	var merged []*search.RetrievalCandidate
+	for _, candidates := range arms {
+		for _, c := range candidates {
+			// Group by ChunkID
+			if existing, exists := mergedMap[c.ChunkID]; exists {
+				if c.Method == "SEMANTIC" {
+					existing.SemanticScore = c.SemanticScore
+					existing.Method = "HYBRID"
+				}
+				if c.Method == "KEYWORD" {
+					existing.KeywordScore = c.KeywordScore
+					existing.Method = "HYBRID"
+				}
+				if c.Method == "GRAPH" {
+					existing.GraphScore = c.GraphScore
+					existing.Method = "HYBRID"
+				}
+			} else {
+				mergedMap[c.ChunkID] = c
+				merged = append(merged, c)
 			}
-			if c.Method == "KEYWORD" {
-				existing.KeywordScore = c.KeywordScore
-				existing.Method = "HYBRID"
-			}
-			if c.Method == "GRAPH" {
-				existing.GraphScore = c.GraphScore
-				existing.Method = "HYBRID"
-			}
-		} else {
-			mergedMap[c.ChunkID] = c
 		}
 	}
 
-	var result []*search.RetrievalCandidate
-	for _, c := range mergedMap {
-		result = append(result, c)
+	if r.fusion.UsesRRF() {
+		applyRRF(mergedMap, arms, r.fusion.K)
 	}
+
+	result := merged
 
 	// A per-card chat (Personal Edition) scopes retrieval to one document —
 	// every arm above already ran org/space-scoped, so this is a plain
 	// post-filter rather than a fifth retrieval path.
-	if docID := sq.Filters["document_id"]; docID != "" {
+	if docID := sq.Metadata["document_id"]; docID != "" {
 		scoped := result[:0]
 		for _, c := range result {
 			if c.DocumentID == docID {

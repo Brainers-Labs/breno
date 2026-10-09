@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	search "company-brain/api/internal/domain/search"
 	memDomain "company-brain/api/internal/intelligence/memory/domain"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -65,18 +66,24 @@ func (c *Checker) ReadableDocs(ctx context.Context, caller Caller, docIDs []stri
 }
 
 // ReadableEvidence maps each evidence id whose document the caller may read
-// to that document id. Unknown or unreadable evidence is absent.
-func (c *Checker) ReadableEvidence(ctx context.Context, caller Caller, evidenceIDs []string) (map[string]string, error) {
+// to that document id. Unknown, unreadable or filtered-out evidence is absent.
+// Filters are applied here rather than by the caller because the document is
+// the only thing a filter can be evaluated against — a graph triple carries an
+// entity name and an evidence id, nothing else.
+func (c *Checker) ReadableEvidence(ctx context.Context, caller Caller, evidenceIDs []string, filters *search.Filters) (map[string]string, error) {
 	out := map[string]string{}
 	ids := uuidStrings(evidenceIDs)
 	if len(ids) == 0 {
 		return out, nil
 	}
+	filterClause, filterArgs, _ := filters.SQLClause("d", 5)
 	q := `SELECT e.id::text, d.id::text FROM evidence e
 		JOIN documents d ON d.id = e.doc_id
 		WHERE e.id = ANY($1::uuid[]) AND d.org_id = $2::uuid AND d.deleted_at IS NULL
-		  AND ` + DocReadPredicate("d", 3, 4)
-	rows, err := c.db.Query(ctx, q, ids, caller.OrgID, caller.UserArg(), caller.RolesArg())
+		  AND ` + DocReadPredicate("d", 3, 4) + filterClause
+	args := []any{ids, caller.OrgID, caller.UserArg(), caller.RolesArg()}
+	args = append(args, filterArgs...)
+	rows, err := c.db.Query(ctx, q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("access: readable evidence: %w", err)
 	}

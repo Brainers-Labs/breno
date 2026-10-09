@@ -57,3 +57,34 @@ Re-run `ladder.py measure` after retrieval-affecting changes; hit@5 below
 10/10 or p95 above 200 ms at 10k is announced, not absorbed (DD-3). The 100k
 rung (partitioning / dedicated ANN evaluation) is the next program step
 (DD-4 §program).
+
+## 8E — retrieval and ask p95 at 10k (targets: retrieval ≤ 200 ms, ask ≤ 10 s)
+
+**Status: targets defined and the harness now measures them directly; the
+numbers above predate Phase 8 and have not been re-measured.**
+
+What changed since 2026-07-14, and why the table above no longer describes the
+shipped pipeline: retrieval gained a generated-`tsvector` keyword arm running
+`ts_rank_cd` over two queries, `Filters` are now applied inside every arm's SQL
+before its LIMIT rather than after the fact, and fusion became switchable.
+None of that is visible in a semantic-arm-only measurement.
+
+`ladder.py measure` now records, per rung:
+
+| Field | What it times | 8E target |
+|---|---|---|
+| `semantic_ms_p50` / `_p95` | the semantic arm's own SQL, outside the API | — (historical) |
+| `retrieval_ms_p50` / `_p95` | `POST /search/query` — hybrid retriever + ranking, read predicate and filters applied in SQL | ≤ 200 ms |
+| `ask_s_p50` / `_p95` | `POST /search/ask` end to end | ≤ 10 s |
+
+Re-running needs the dev stack on port 8080 (`cb-backend`, `cb-postgres`) and
+`QWEN_API_KEY`/`QWEN_API_BASE` in `.env` — the 1k/10k rungs seed real
+`text-embedding-v3` vectors, so there is no offline path. Run
+`python3 tools/loadladder/ladder.py seed10k` then `... measure` and append a
+dated table here.
+
+Until it is re-run, the standing evidence for the retrieval target is the
+2026-07-14 row (semantic arm p95 86.1 ms at 10k, comfortably inside 200 ms with
+headroom for three more arms) — indicative, not a measurement of the current
+pipeline.
+

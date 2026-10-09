@@ -80,7 +80,7 @@ func TestModelsMatchSpec(t *testing.T) {
 		"Document": Document{}, "DocumentCard": DocumentCard{}, "SourceRef": SourceRef{}, "OwnerRef": OwnerRef{},
 		"PageMeta": PageMeta{}, "DocumentText": DocumentText{}, "DocumentContent": DocumentContent{},
 		"ContentUpdate": ContentUpdate{}, "ContentUpdateResult": ContentUpdateResult{},
-		"SearchQueryRequest": SearchQueryRequest{}, "SearchResult": SearchResult{},
+		"SearchQueryRequest": SearchQueryRequest{}, "SearchResult": SearchResult{}, "SearchFilters": SearchFilters{},
 		"AskRequest": AskRequest{}, "Answer": Answer{}, "ExportRequest": ExportRequest{},
 		"ExportBundle": ExportBundle{}, "BundleDocument": BundleDocument{},
 		"UploadResult": UploadResult{}, "CaptureRequest": CaptureRequest{}, "CaptureResult": CaptureResult{},
