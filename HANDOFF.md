@@ -34,10 +34,14 @@ structurally), using **Breno's own colors only** (DESIGN.md tokens). See `docs/c
 
 | Branch | State |
 |---|---|
-| `cyndra-replica` | **All current work.** Pushed. This handoff is committed here. This is the source of truth. |
-| `origin/main` | At `2d98daa` ("Merge branch 'feat/breno-ai-landing'") — the owner merged their landing branch since this handoff was written; it used to be `903d595`. It contains none of the phase 1–10 work. `git rev-list --left-right --count origin/main...cyndra-replica` = **2 / 38**, so the merge is a real reconciliation, not a fast-forward. |
-| `origin/feat/breno-ai-landing` | Merged into `main` by the owner. |
+| `origin/main` | **Now carries everything.** At `ef2f2bd`, after four merges of `cyndra-replica` into it (`c3e9211`, `a8dbc6f`, `ce0faf5`, `ef2f2bd`, 2026-10-10). `git rev-list --left-right --count origin/main...cyndra-replica` = **6 / 0**: `cyndra-replica` has no commit `main` lacks, so the merge is complete in both directions. |
+| `cyndra-replica` | Still the source of truth, and still where new work goes. Nothing here that `main` does not have. |
+| `origin/feat/breno-ai-landing` | Merged into `main` by the owner (`2d98daa`). |
 | `origin/feat/arvix-landing` | Older landing branch. Not merged. |
+
+The merge was done with `merge-tree`/`commit-tree` and pushed directly, rather than through a checkout, so
+that the untracked `apps/landing/` working copy was never touched. `apps/landing` is intact on `main` (109
+files) and still absent from `cyndra-replica`.
 
 - If anything ever conflicts with what is on `cyndra-replica`, **`cyndra-replica` wins** (owner's instruction).
 - The GitHub repo moved to `https://github.com/Brainers-Labs/breno.git`; the local remote still points at
@@ -99,7 +103,7 @@ structurally), using **Breno's own colors only** (DESIGN.md tokens). See `docs/c
 | `1c66950` | 7 Portability | Import (Breno bundle / Obsidian vault / Notion export) on `import_jobs` (096), metadata restored rather than re-derived, round trip A → B is a test; self-service `DELETE /me` with a preview; migration 097 puts an `ON DELETE CASCADE` FK to `organizations` on all 88 `org_id` tables so workspace purge is one delete, with a deletion receipt |
 | `a146663` | 8 Retrieval quality | `tsvector` + `ts_rank_cd` keyword arm (098) with a `pg_trgm` identifier fallback; filters moved into each arm's SQL and plumbed through every surface; fusion switchable with a measured A/B (RRF ranked better and is deliberately off — it disturbs the refusal guard); 55-question eval gate in CI |
 | `48013bc` | 9 Scale | Per-provider request budgets in Redis (9A); two Nango replicas behind `nango-service` + a signed auth webhook that queues the first sync (9B); the 1,000-connection load-test harness (9C); per-message items, Slack message tombstones, Drive Changes cursor, cap-aware deletion propagation (9D) |
-| `Phase 10` | 10 Production readiness | RLS on every tenant table (100) with the suite run as a non-superuser too; `pg_class` and cascade tests; backup/restore images + verify job; `cmd/migrate` + advisory lock; OpenTelemetry end to end; the unmocked live e2e suite |
+| `52c45ca` | 10 Production readiness | RLS on every tenant table (100) with the suite run as a non-superuser too; `pg_class` and cascade tests; backup/restore images + verify job; `cmd/migrate` + advisory lock; OpenTelemetry end to end; the unmocked live e2e suite; the missing `apps/web/package-lock.json` restored |
 
 Migrations now run through `100` (`migrations/postgres/`).
 
@@ -233,22 +237,35 @@ Carried from the landing page (`apps/landing`, not on this branch's critical pat
   than from a template, added to `PUBLIC_ROUTES` in `apps/web/middleware.ts` and linked from the login and
   register footers (which previously carried `href="#"` stubs pointing at three targets that did not exist).
   They are **not** lawyer-reviewed and carry six `[BRACKET]` placeholders only the operator can fill — see
-  `docs/legal/README.md`, which lists each placeholder and what grounds every factual claim.
+  `docs/legal/README.md`, which lists each placeholder and what grounds every factual claim. Verified
+  2026-10-10 by serving the production build and probing with no cookie: all three return 200 with real
+  server-rendered HTML, while `/knowledge` still 307s to `/login`.
+- **But `apps/landing` links none of them.** It collects a real email address at `/register` and its pages
+  contain no reference to `privacy`, `terms` or `cookies` at all. The web app's policies are reachable from the
+  web app only. Wiring the landing is a content task on a branch that is not this one's critical path, and it
+  is left to the owner.
 
 ## 9. Remaining roadmap
 
-Phases 7, 8, 9 and 10 are implemented and pushed on `cyndra-replica` (see §4). What is left is **not a
-phase** — it is the honesty list in §8 plus the owner's call on merging:
+Phases 7, 8, 9 and 10 are implemented and pushed, and the merge into `main` is **done** (§2). What is left
+is **not a phase** — it is the honesty list in §8 plus the owner's calls:
 
 1. **Whatever §8 still lists.** Each line names the concrete missing piece; none of them block the MVP.
 2. **M9's acceptance run.** It was executed on 2026-10-09 and failed (§8). What would settle it is a controlled
    re-run: a host that cannot sleep, `-keep` so the tail can be investigated afterwards, and `-base` pointing
    at a real Nango proxy. Until that passes, M9 stays open and M10's criterion 6 with it.
 3. **A public deployment**, which is the precondition for the Nango/OAuth items above.
+4. **`Frontend E2E Smoke`** — the one job still red on `main`. Its 24 mocked spec files assert the pre-2026-10-02
+   information architecture and 37 of their 42 tests fail. It had never actually run in CI before, because a
+   missing `apps/web/package-lock.json` killed the job at `npm ci` in 19 s. Rewriting the specs against the
+   current UI, deleting the ones covering deliberately-hidden features, or accepting a red job is a product
+   call; the inventory records the evidence.
 
-The merge go-ahead was given on 2026-10-09: `cyndra-replica` merges into `main`. Note `main`'s CI is stale —
-42 files would fail `gofmt` there and the branch has diverged by 2 commits — so it is a real reconciliation,
-not a fast-forward.
+Running the whole pipeline against `main` for the first time (rather than against `cyndra-replica`) is what
+found the defects no local run could see — a data race the race detector needs cgo to catch, two object-storage
+image tags that had ceased to exist, an `npm` flag that made the browser uninstallable, and two defects that
+had kept `Backup Images + Restore Verification` from ever completing a backup. All are fixed; that job is green
+on `main` for the first time (run `38024038822`).
 
 The per-phase acceptance criteria live in `docs/mvp/feature-inventory-and-milestones.md`; the build plan each
 phase was executed against is `docs/mvp/IMPLEMENTATION_GUIDE.md`.
