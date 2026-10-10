@@ -38,10 +38,10 @@ test('documents page renders in the app shell with a legible list', async ({ pag
 
   await page.goto('/documents');
 
-  // App shell: the sidebar nav must be present (regression — page had none).
+  // App shell: the rail must be present (regression — page had none).
   // .first() handles React 19.2's brief streamed-reveal DOM duplication.
   await expect(page.locator('aside').first()).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Dashboard' }).first()).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Library' }).first()).toBeVisible();
 
   // Page content renders from the real document contract.
   await expect(page.getByText('Knowledge Base').first()).toBeVisible();

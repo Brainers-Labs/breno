@@ -1,0 +1,113 @@
+# Daily proof that the newest Postgres backup actually restores.
+#
+# Failure modes this prevents — both invisible without it:
+#   * The backup job quietly stopped running (a suspended CronJob, a rotated
+#     bucket credential, a broken secret). The job exited 0 the last time it
+#     ran, so every dashboard made from job status reads green forever while
+#     the newest object in the bucket ages.
+#   * The archive is incomplete: a dump killed partway, a truncated upload, or
+#     the wrong database. A partial archive restores without complaint; only
+#     comparing the restored row counts against the manifest the backup wrote
+#     beside it reveals that tables came back empty.
+#
+# It therefore fails (non-zero exit, so the CronJob shows Failed and the
+# alerting on failed Jobs fires) in all of those cases, and says which one.
+#
+# Scope, stated honestly: this verifies the Breno Postgres backup. Nango's and
+# Neo4j's backups are checked by hand from docs/runbooks/restore.md — Nango
+# needs the same NANGO_ENCRYPTION_KEY as when the dump was taken, and Neo4j
+# needs a running server to import into, neither of which belongs in a job
+# that runs unattended every night.
+#
+# It decrypts, so it mounts the age *identity* — the one secret that can read
+# every backup. Treat its RBAC as restore-grade, not as an ordinary cron job.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: brainers-backup-verify
+  namespace: brainers-prod
+spec:
+  # Early morning, after the 03:30 retention job and clear of the hourly
+  # backups, so it never races one for the database's IO.
+  schedule: "0 5 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 7
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      # A restore that has not finished in two hours is itself the incident.
+      activeDeadlineSeconds: 7200
+      backoffLimit: 0
+      template:
+        spec:
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: verify
+              image: brainersos/backup:latest
+              command: ["/usr/local/bin/verify-backup.sh"]
+              env:
+                # The database the backup was taken from, so the comparison is
+                # against the same server. Point DB_HOST at a scratch Postgres
+                # instead and the scratch database is created there, which is
+                # what you want once the live server cannot spare the IO.
+                - name: DB_HOST
+                  valueFrom: { secretKeyRef: { name: brainers-api-secrets, key: DB_HOST } }
+                - name: DB_PORT
+                  valueFrom: { secretKeyRef: { name: brainers-api-secrets, key: DB_PORT } }
+                # A role with CREATEDB, used only to create and drop the scratch
+                # database and to run pg_restore. It cannot read the restored
+                # rows: every tenant table comes back under FORCE RLS, so the
+                # counts go through DB_BACKUP_USER below.
+                - name: DB_ADMIN_USER
+                  valueFrom: { secretKeyRef: { name: brainers-backup-secrets, key: DB_ADMIN_USER } }
+                - name: DB_ADMIN_PASSWORD
+                  valueFrom: { secretKeyRef: { name: brainers-backup-secrets, key: DB_ADMIN_PASSWORD } }
+                # DB_BACKUP_USER / DB_BACKUP_PASSWORD arrive with the envFrom
+                # below, together with S3_* — the same values the backup jobs
+                # use, so the counts are read exactly as the dump was written.
+                - name: BACKUP_AGE_IDENTITY
+                  value: "/keys/identity.txt"
+                - name: SCRATCH_DB
+                  value: "breno_restore_verify"
+                # The newest object must be younger than this. Two hours over
+                # the hourly cadence leaves room for one missed run without
+                # waking anyone, and catches a run that stopped entirely.
+                - name: BACKUP_MAX_AGE_HOURS
+                  value: "3"
+              envFrom:
+                - secretRef:
+                    name: brainers-backup-secrets
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              resources:
+                limits:
+                  cpu: "1"
+                  memory: 1Gi
+                requests:
+                  cpu: 100m
+                  memory: 256Mi
+              volumeMounts:
+                - name: restore-keys
+                  mountPath: /keys
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: restore-keys
+              secret:
+                # The age private key. Kept out of brainers-backup-secrets on
+                # purpose: a pod that can only *write* backups cannot read them
+                # back, so one leaked backup credential is not a data breach.
+                secretName: brainers-backup-restore-keys
+                defaultMode: 0400
+            - name: tmp
+              emptyDir: {}

@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { LucideIcon } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, LucideIcon, XCircle } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Sparkline } from '@/components/charts/sparkline';
 import { cn } from '@/lib/utils';
@@ -9,19 +9,19 @@ import { cn } from '@/lib/utils';
 type Tone = 'primary' | 'accent' | 'info' | 'success' | 'danger';
 
 const toneChip: Record<Tone, string> = {
-  primary: 'bg-primary-light text-primary dark:bg-electric/15 dark:text-electric',
-  accent: 'bg-accent-light text-accent dark:bg-violet/15 dark:text-violet',
-  info: 'bg-info-light text-info dark:bg-neon/15 dark:text-neon',
-  success: 'bg-success-light text-success dark:bg-av-emerald/15 dark:text-av-emerald',
-  danger: 'bg-error-light text-error dark:bg-red-500/15 dark:text-red-400',
+  primary: 'bg-action-primary/15 text-action-primary',
+  accent: 'bg-intelligence-soft text-brand-lavender',
+  info: 'bg-surface-subtle text-secondary',
+  success: 'bg-surface-subtle text-secondary',
+  danger: 'bg-surface-subtle text-secondary',
 };
 
 const toneStroke: Record<Tone, string> = {
-  primary: '#6366F1',
-  accent: '#8A5CF6',
-  info: '#3D9BFF',
-  success: '#34D399',
-  danger: '#EF4444',
+  primary: 'var(--action-primary)',
+  accent: '#C4B5FD',
+  info: 'var(--text-secondary)',
+  success: 'var(--text-secondary)',
+  danger: 'var(--text-secondary)',
 };
 
 export interface KpiBadge {
@@ -29,11 +29,20 @@ export interface KpiBadge {
   tone: 'success' | 'warning' | 'danger' | 'neutral';
 }
 
+// Status is conveyed by icon + label text, never by colour — every tone
+// renders the same neutral chip and is distinguished only by its icon.
 const badgeTone: Record<KpiBadge['tone'], string> = {
-  success: 'bg-success-light text-success dark:bg-av-emerald/15 dark:text-av-emerald',
-  warning: 'bg-warning-light text-warning dark:bg-av-amber/15 dark:text-av-amber',
-  danger: 'bg-error-light text-error dark:bg-red-500/15 dark:text-red-400',
-  neutral: 'bg-slate-100 text-slate-500 dark:bg-white/[0.06] dark:text-av-faint',
+  success: 'bg-surface-subtle text-secondary',
+  warning: 'bg-surface-subtle text-secondary',
+  danger: 'bg-surface-subtle text-secondary',
+  neutral: 'bg-surface-subtle text-secondary',
+};
+
+const badgeIcon: Record<KpiBadge['tone'], LucideIcon | null> = {
+  success: CheckCircle2,
+  warning: AlertTriangle,
+  danger: XCircle,
+  neutral: null,
 };
 
 interface Props {
@@ -55,14 +64,16 @@ export const KpiTile: React.FC<Props> = ({ label, value, detail, icon: Icon, ton
     return (
       <Card className="p-5">
         <div className="flex items-center justify-between mb-4">
-          <div className="h-3 w-24 bg-slate-200 dark:bg-white/[0.06] rounded animate-pulse" />
-          <div className="h-10 w-10 rounded-xl bg-slate-200 dark:bg-white/[0.06] animate-pulse" />
+          <div className="h-3 w-24 bg-surface-subtle rounded animate-pulse" />
+          <div className="h-10 w-10 rounded-xl bg-surface-subtle animate-pulse" />
         </div>
-        <div className="h-8 w-20 bg-slate-200 dark:bg-white/[0.06] rounded animate-pulse mb-2" />
-        <div className="h-3 w-28 bg-slate-200 dark:bg-white/[0.06] rounded animate-pulse" />
+        <div className="h-8 w-20 bg-surface-subtle rounded animate-pulse mb-2" />
+        <div className="h-3 w-28 bg-surface-subtle rounded animate-pulse" />
       </Card>
     );
   }
+
+  const BadgeIcon = badge ? badgeIcon[badge.tone] : null;
 
   return (
     <Card className="p-5 group">
@@ -81,16 +92,17 @@ export const KpiTile: React.FC<Props> = ({ label, value, detail, icon: Icon, ton
       <div className="flex items-end justify-between gap-2">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className="font-display text-[28px] leading-none font-extrabold tracking-tight text-slate-900 dark:text-white tabular-nums">
+            <span className="font-display text-[28px] leading-none font-extrabold tracking-tight text-primary tabular-nums">
               {value}
             </span>
             {badge && (
-              <span className={cn('text-[11px] font-semibold px-2 py-0.5 rounded-full', badgeTone[badge.tone])}>
+              <span className={cn('inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full', badgeTone[badge.tone])}>
+                {BadgeIcon && <BadgeIcon size={11} />}
                 {badge.label}
               </span>
             )}
           </div>
-          <p className="text-[11px] text-slate-400 dark:text-av-faint font-medium mt-2">{detail}</p>
+          <p className="text-[11px] text-secondary font-medium mt-2">{detail}</p>
         </div>
         {trend && trend.length >= 2 && (
           <Sparkline data={trend} color={toneStroke[tone]} className="flex-shrink-0 mb-0.5" />

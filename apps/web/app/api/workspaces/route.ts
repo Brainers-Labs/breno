@@ -25,9 +25,8 @@ export async function GET(request: NextRequest) {
         workspace_id: o.org_id,
         org_id: o.org_id,
         name: o.name,
-        account_type: o.account_type,
-        type: o.account_type,
         plan: o.plan,
+        member_count: o.member_count,
         role: o.role,
         is_active: o.is_active,
       }));

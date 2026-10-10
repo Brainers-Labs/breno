@@ -24,9 +24,9 @@ type fakeRows struct {
 	err  error
 }
 
-func (f *fakeRows) Close() {}
-func (f *fakeRows) Err() error { return f.err }
-func (f *fakeRows) CommandTag() pgconn.CommandTag { return pgconn.NewCommandTag("") }
+func (f *fakeRows) Close()                                       {}
+func (f *fakeRows) Err() error                                   { return f.err }
+func (f *fakeRows) CommandTag() pgconn.CommandTag                { return pgconn.NewCommandTag("") }
 func (f *fakeRows) FieldDescriptions() []pgconn.FieldDescription { return nil }
 func (f *fakeRows) Next() bool {
 	f.idx++
@@ -79,8 +79,8 @@ func (f *fakeRows) Scan(dest ...any) error {
 	return nil
 }
 func (f *fakeRows) Values() ([]any, error) { return nil, nil }
-func (f *fakeRows) RawValues() [][]byte { return nil }
-func (f *fakeRows) Conn() *pgx.Conn { return nil }
+func (f *fakeRows) RawValues() [][]byte    { return nil }
+func (f *fakeRows) Conn() *pgx.Conn        { return nil }
 
 type fakePool struct {
 	execFn     func(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
@@ -222,7 +222,7 @@ func TestPGAuditWriter(t *testing.T) {
 		},
 	}
 	w := NewPGAuditWriter(pool)
-	if err := w.WriteAudit(context.Background(), uuid.New(), uuid.New(), "action.executed", uuid.New().String(), "success"); err != nil {
+	if err := w.WriteAudit(context.Background(), uuid.New(), uuid.New(), "action.executed", uuid.New().String(), "success", map[string]any{"risk": "medium"}); err != nil {
 		t.Fatal(err)
 	}
 }

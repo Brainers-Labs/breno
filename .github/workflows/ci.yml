@@ -50,6 +50,19 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 5
+      # The connector request budget (9A) keeps its token buckets in Redis, and
+      # the test that holds its Lua script and its Go reference implementation
+      # to the same policy needs a real server to run against — without one it
+      # skips, which is the one outcome that would let them drift unnoticed.
+      redis:
+        image: redis:7.2.4
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -90,6 +103,21 @@ jobs:
           cd apps/api && go build ./...
           cd ../cli && go build ./...
 
+      - name: Extensions into template1
+        # The migrator tests create a scratch database, apply every migration to
+        # it and drop it. Those migrations say CREATE EXTENSION IF NOT EXISTS
+        # vector, and vector is not a trusted extension — a non-superuser owner
+        # cannot create it, so the scratch database fails on the first line. A
+        # database created from template1 inherits what template1 has, which
+        # turns the statement into the no-op it is meant to be.
+        env:
+          PGPASSWORD: postgres
+        run: |
+          for ext in uuid-ossp pg_trgm vector; do
+            psql -h localhost -U postgres -d template1 -v ON_ERROR_STOP=1 \
+              -c "CREATE EXTENSION IF NOT EXISTS \"$ext\""
+          done
+
       - name: Apply Migrations
         env:
           PGPASSWORD: postgres
@@ -99,9 +127,38 @@ jobs:
             psql -h localhost -U postgres -d company_brain_test -v ON_ERROR_STOP=1 -f "$f"
           done
 
+      - name: Create the non-superuser test role
+        # Row-level security is bypassed for superusers and for a table's owner,
+        # and the migrations run as postgres — so a suite connecting as postgres
+        # passes whether or not a policy is right, and a table with no policy at
+        # all looks like a table with a good one. This role is the one the
+        # policies apply to. The password is job-local: the role is a throwaway
+        # in an ephemeral database, and a credential in the repository is a
+        # credential in every fork.
+        env:
+          PGPASSWORD: postgres
+          RLS_TEST_PASSWORD: ci-rls-test-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          psql -h localhost -U postgres -d company_brain_test -v ON_ERROR_STOP=1 \
+            -v rls_test_password="$RLS_TEST_PASSWORD" \
+            -f scripts/rls-test-role.sql
+
       - name: Test (unit + integration)
         env:
           TEST_PG_DSN: postgres://postgres:postgres@localhost:5432/company_brain_test
+          TEST_REDIS_ADDR: localhost:6379
+        run: cd apps/api && go test -race ./...
+
+      - name: Test as a non-superuser with RLS enforced (10A)
+        # The same suite, as the role the policies bind. Every failure here is
+        # either a cross-tenant leak or a query that reached a tenant table
+        # without saying which tenant it was for — a background worker, a
+        # scheduler tick or a webhook that never adopted the org of the row it
+        # was working on. Neither is visible under the superuser run above.
+        env:
+          TEST_PG_DSN: postgres://brainers_rls_test:ci-rls-test-${{ github.run_id }}-${{ github.run_attempt }}@localhost:5432/company_brain_test
+          TEST_REDIS_ADDR: localhost:6379
+          DB_RLS_ENFORCE: 'true'
         run: cd apps/api && go test -race ./...
 
   sdk-go:
@@ -173,6 +230,197 @@ jobs:
       # and the build never collides with a dev server's .next.
       - name: Run E2E smoke
         run: npx playwright test
+
+  e2e-live:
+    # 10D / M10 acceptance 2: the one unmocked end-to-end flow.
+    #
+    # Nothing here is intercepted. `scripts/e2e-live.sh` brings up the real
+    # stack (docker-compose.e2e.yml: Postgres + pgvector, Neo4j, Redis, MinIO,
+    # and the API built from infra/docker/backend/Dockerfile.prod), waits for
+    # /api/v1/health/ready, drives a real Chromium against the real Next.js app
+    # and the real API, and exits with the suite's own result. The smoke job
+    # above mocks the network and stays the fast check for UI states; this is
+    # the check that the product works.
+    #
+    # The "answer with a citation" step needs a model. If one of the provider
+    # secrets is configured the step must pass (E2E_REQUIRE_MODEL=1); with none
+    # of them — a fork, or a repository that has not set one — that one step is
+    # SKIPPED and every other step still runs for real: retrieval still proves
+    # the citation target exists, and upload, ingestion, export and account
+    # deletion never needed a model at all. See docs/runbooks/e2e-live.md.
+    name: Live E2E (real API + DB)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Install Dependencies
+        working-directory: apps/web
+        run: npm ci
+
+      # Preinstalled here rather than by the runner so the browser comes with
+      # its OS libraries; the runner's own install is a no-op when it is
+      # already present.
+      - name: Install Playwright (ephemeral) + browser
+        working-directory: apps/web
+        run: |
+          npm install --no-save --no-package-lock @playwright/test@1.61.1
+          npx playwright install --with-deps chromium
+
+      - name: Run the live suite
+        env:
+          QWEN_API_KEY: ${{ secrets.QWEN_API_KEY }}
+          QWEN_API_BASE: ${{ secrets.QWEN_API_BASE }}
+          QWEN_MODEL_NAME: ${{ secrets.QWEN_MODEL_NAME }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GLM_API_KEY: ${{ secrets.GLM_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          E2E_REQUIRE_MODEL: ${{ secrets.QWEN_API_KEY != '' && '1' || '0' }}
+        run: bash scripts/e2e-live.sh
+
+  backup-images:
+    # 10C, the half of the backup story CI can prove on its own: that the two
+    # backup images build from the repository alone, and that the Postgres one
+    # actually takes a backup of a migrated database and restores it.
+    #
+    # The restore matters more than the build. A pg_dump run as brainers_app
+    # cannot read a FORCE-RLS table at all — that is the bug migration 099
+    # exists to fix, and it failed silently for as long as the CronJob ran as
+    # the application role. So this job dumps a real schema as brainers_backup,
+    # ships the archive to a real S3 endpoint, decrypts it with the identity key
+    # and compares the restored row counts against the manifest. Anything less
+    # would pass while the backup was empty.
+    name: Backup Images + Restore Verification (10C)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: company_brain_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      minio:
+        image: quay.io/minio/minio:RELEASE.2025-04-08T15-41-24Z
+        env:
+          MINIO_ROOT_USER: ci-backup-access
+          MINIO_ROOT_PASSWORD: ci-backup-secret
+        ports:
+          - 9000:9000
+        options: >-
+          --health-cmd "curl -f http://localhost:9000/minio/health/live"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DB_HOST: host.docker.internal
+      DB_PORT: '5432'
+      DB_NAME: company_brain_test
+      DB_BACKUP_USER: brainers_backup
+      DB_BACKUP_PASSWORD: ci-backup-password
+      DB_ADMIN_USER: postgres
+      DB_ADMIN_PASSWORD: postgres
+      S3_BUCKET: brainers-backups
+      S3_ENDPOINT: http://host.docker.internal:9000
+      S3_REGION: us-east-1
+      S3_ACCESS_KEY_ID: ci-backup-access
+      S3_SECRET_ACCESS_KEY: ci-backup-secret
+      # The verify job must not fail a build merely because the archive it is
+      # reading was made seconds ago by the step above; the age check is there
+      # to catch a backup that stopped running, which is a schedule's failure
+      # and not this job's.
+      BACKUP_MAX_AGE_HOURS: '24'
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Apply Migrations
+        env:
+          PGPASSWORD: postgres
+        run: |
+          for f in migrations/postgres/[0-9]*.sql; do
+            echo "applying $f"
+            psql -h localhost -U postgres -d company_brain_test -v ON_ERROR_STOP=1 -f "$f"
+          done
+
+      - name: Seed rows the verification can count
+        # The verification asserts the restored counts against the manifest, so
+        # a database with nothing in it would verify a backup of nothing.
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d company_brain_test -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO organizations (id, name) VALUES
+            ('c0000000-0000-0000-0000-0000000000aa', 'Backup CI'),
+            ('c0000000-0000-0000-0000-0000000000bb', 'Backup CI Second');
+          INSERT INTO users (id, email, name, status) VALUES
+            ('c0000000-0000-0000-0000-0000000000cc', 'backup-ci@example.com', 'Backup CI', 'active');
+          INSERT INTO documents (id, org_id, title, content_hash, status, visibility, created_by) VALUES
+            ('c0000000-0000-0000-0000-0000000000dd', 'c0000000-0000-0000-0000-0000000000aa', 'Backed up', 'ci-hash', 'uploaded', 'workspace', 'c0000000-0000-0000-0000-0000000000cc');
+          SQL
+          psql -h localhost -U postgres -d company_brain_test -v ON_ERROR_STOP=1 \
+            -c "ALTER ROLE brainers_backup PASSWORD '${DB_BACKUP_PASSWORD}'"
+
+      - name: Build the backup images
+        run: |
+          docker build -f infra/docker/backup/Dockerfile -t brainersos/backup:ci .
+          docker build -f infra/docker/backup/Dockerfile.neo4j -t brainersos/neo4j-backup:ci .
+
+      - name: Generate the age keypair
+        # The backup pod holds only the recipient (public key); the identity is
+        # what the restore needs. CI generates both, the way an operator would,
+        # and writes them as itself so the containers can read them back.
+        run: |
+          mkdir -p "$RUNNER_TEMP/age"
+          docker run --rm -u "$(id -u):$(id -g)" -v "$RUNNER_TEMP/age:/age" \
+            --entrypoint age-keygen brainersos/backup:ci -o /age/identity
+          # The identity file records its own recipient on a comment line; read
+          # the public key from there so the two can never disagree.
+          awk '/public key:/ { print $NF }' "$RUNNER_TEMP/age/identity" > "$RUNNER_TEMP/age/recipient.txt"
+          chmod 644 "$RUNNER_TEMP/age/identity" "$RUNNER_TEMP/age/recipient.txt"
+          cat "$RUNNER_TEMP/age/recipient.txt"
+
+      - name: Take a backup
+        run: |
+          docker run --rm --add-host=host.docker.internal:host-gateway \
+            --tmpfs /backup \
+            -e HOME=/tmp \
+            -e DB_HOST -e DB_PORT -e DB_NAME -e DB_BACKUP_USER -e DB_BACKUP_PASSWORD \
+            -e S3_BUCKET -e S3_ENDPOINT -e S3_REGION -e S3_ACCESS_KEY_ID -e S3_SECRET_ACCESS_KEY \
+            -e BACKUP_AGE_RECIPIENT="$(cat "$RUNNER_TEMP/age/recipient.txt")" \
+            --entrypoint sh brainersos/backup:ci -c \
+            'rclone mkdir backup:$S3_BUCKET && /usr/local/bin/backup-postgres.sh'
+
+      - name: Restore and verify the backup
+        # The assertion that matters: the restored database's row counts must
+        # equal the manifest's. A backup that runs and produces a readable but
+        # partial archive passes every cheaper check there is.
+        run: |
+          docker run --rm --add-host=host.docker.internal:host-gateway \
+            --tmpfs /tmp/backup-verify \
+            -e HOME=/tmp \
+            -v "$RUNNER_TEMP/age:/age:ro" \
+            -e DB_HOST -e DB_PORT -e DB_ADMIN_USER -e DB_ADMIN_PASSWORD \
+            -e DB_BACKUP_USER -e DB_BACKUP_PASSWORD \
+            -e S3_BUCKET -e S3_ENDPOINT -e S3_REGION -e S3_ACCESS_KEY_ID -e S3_SECRET_ACCESS_KEY \
+            -e BACKUP_MAX_AGE_HOURS \
+            -e BACKUP_AGE_IDENTITY=/age/identity \
+            --entrypoint /usr/local/bin/verify-backup.sh brainersos/backup:ci
 
   backend-image:
     name: Production Image Build

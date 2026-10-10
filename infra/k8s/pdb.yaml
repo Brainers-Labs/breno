@@ -10,3 +10,17 @@ spec:
   selector:
     matchLabels:
       app: api
+---
+# The same guarantee for Nango (nango.yaml, replicas: 2). A node drain or
+# cluster upgrade must leave one replica answering proxy and auth calls, or
+# ingestion and inbound OAuth callbacks stop for the duration.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: brainers-nango-pdb
+  namespace: brainers-prod
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: nango

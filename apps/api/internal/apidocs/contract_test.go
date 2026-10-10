@@ -41,13 +41,23 @@ func TestBFFRoutesHaveBackend(t *testing.T) {
 // sub-registrations like RegisterRoutes).
 func backendRoutes(t *testing.T, root string) (map[string]bool, []string) {
 	t.Helper()
-	src, err := os.ReadFile(filepath.Join(root, "apps", "api", "internal", "bootstrap", "bootstrap.go"))
-	if err != nil {
-		t.Fatalf("read bootstrap.go: %v", err)
+	// bootstrap.go plus the route table it mounts whole (KnowledgeRoutes
+	// registers its own top-level /documents, /spaces, … prefixes).
+	var src []byte
+	for _, f := range [][]string{
+		{"apps", "api", "internal", "bootstrap", "bootstrap.go"},
+		{"apps", "api", "internal", "interfaces", "http", "knowledge_routes.go"},
+	} {
+		b, err := os.ReadFile(filepath.Join(append([]string{root}, f...)...))
+		if err != nil {
+			t.Fatalf("read %s: %v", f[len(f)-1], err)
+		}
+		src = append(append(src, b...), '\n')
 	}
 
 	routeRe := regexp.MustCompile(`r\.Route\("([^"]+)"`)
-	methodRe := regexp.MustCompile(`r\.(Get|Post|Put|Patch|Delete)\("([^"]+)"`)
+	// r.Get(…) and guarded r.With(mw).Get(…).
+	methodRe := regexp.MustCompile(`(?:r|\))\.(Get|Post|Put|Patch|Delete)\("([^"]+)"`)
 	methodFnRe := regexp.MustCompile(`r\.Method\("[A-Z]+",\s*"([^"]+)"`)
 
 	type frame struct {
@@ -100,11 +110,12 @@ func backendRoutes(t *testing.T, root string) (map[string]bool, []string) {
 	return exact, prefixes
 }
 
-// bffTargets extracts every backend path the BFF calls, from backendUrl('…')
-// and legacy `${API_BASE}/api/v1…` templates.
+// bffTargets extracts every backend path the BFF calls, from backendUrl('…'),
+// forward(request, '…', …) and legacy `${API_BASE}/api/v1…` templates.
 func bffTargets(t *testing.T, bffDir string) []string {
 	t.Helper()
 	backendURLRe := regexp.MustCompile("backendUrl\\((?:'|`)([^'`]+)(?:'|`)\\)")
+	forwardRe := regexp.MustCompile("forward\\(\\s*request,\\s*(?:'|`)([^'`]+)(?:'|`)")
 	legacyRe := regexp.MustCompile("\\$\\{API_BASE\\}/api/v1([^`\"'\\s]*)")
 
 	seen := map[string]bool{}
@@ -114,7 +125,7 @@ func bffTargets(t *testing.T, bffDir string) []string {
 		}
 		data, _ := os.ReadFile(path)
 		s := string(data)
-		for _, m := range backendURLRe.FindAllStringSubmatch(s, -1) {
+		for _, m := range append(backendURLRe.FindAllStringSubmatch(s, -1), forwardRe.FindAllStringSubmatch(s, -1)...) {
 			if p := cleanTarget(m[1]); p != "" {
 				seen[p] = true
 			}

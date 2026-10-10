@@ -16,9 +16,9 @@ type Repository interface {
 	GetLabel(ctx context.Context, id uuid.UUID) (*Label, error)
 	GetLabelBySensitivity(ctx context.Context, workspaceID uuid.UUID, sensitivity string) (*Label, error)
 	ListLabels(ctx context.Context, workspaceID uuid.UUID) ([]*Label, error)
-	DeleteLabel(ctx context.Context, id uuid.UUID) error
+	DeleteLabel(ctx context.Context, workspaceID, id uuid.UUID) error
 	GrantLabel(ctx context.Context, g *Grant) error
-	RevokeGrant(ctx context.Context, grantID uuid.UUID) error
+	RevokeGrant(ctx context.Context, workspaceID, grantID uuid.UUID) error
 	ListGrants(ctx context.Context, workspaceID uuid.UUID) ([]*Grant, error)
 	ListGrantsForActor(ctx context.Context, workspaceID, userID uuid.UUID, roleIDs []uuid.UUID) ([]*Grant, error)
 	AllowedSensitivities(ctx context.Context, workspaceID, userID uuid.UUID, roleIDs []uuid.UUID) (map[string]struct{}, error)
@@ -44,9 +44,10 @@ func (r *PGRepository) CreateLabel(ctx context.Context, l *Label) error {
 	if l.ID == uuid.Nil {
 		l.ID = uuid.New()
 	}
-	_, err := r.pool.Exec(ctx, `
+	err := r.pool.QueryRow(ctx, `
 		INSERT INTO knowledge_labels (id, workspace_id, name, sensitivity, description, created_by)
-		VALUES ($1,$2,$3,$4,$5,$6)`, l.ID, l.WorkspaceID, l.Name, l.Sensitivity, l.Description, l.CreatedBy)
+		VALUES ($1,$2,$3,$4,$5,$6)
+		RETURNING created_at`, l.ID, l.WorkspaceID, l.Name, l.Sensitivity, l.Description, l.CreatedBy).Scan(&l.CreatedAt)
 	if err != nil {
 		return fmt.Errorf("create label: %w", err)
 	}
@@ -96,8 +97,8 @@ func (r *PGRepository) ListLabels(ctx context.Context, workspaceID uuid.UUID) ([
 	return out, rows.Err()
 }
 
-func (r *PGRepository) DeleteLabel(ctx context.Context, id uuid.UUID) error {
-	_, err := r.pool.Exec(ctx, `DELETE FROM knowledge_labels WHERE id=$1`, id)
+func (r *PGRepository) DeleteLabel(ctx context.Context, workspaceID, id uuid.UUID) error {
+	_, err := r.pool.Exec(ctx, `DELETE FROM knowledge_labels WHERE id=$1 AND workspace_id=$2`, id, workspaceID)
 	if err != nil {
 		return fmt.Errorf("delete label: %w", err)
 	}
@@ -108,17 +109,18 @@ func (r *PGRepository) GrantLabel(ctx context.Context, g *Grant) error {
 	if g.ID == uuid.Nil {
 		g.ID = uuid.New()
 	}
-	_, err := r.pool.Exec(ctx, `
+	err := r.pool.QueryRow(ctx, `
 		INSERT INTO label_grants (id, workspace_id, label_id, role_id, user_id, granted_by)
-		VALUES ($1,$2,$3,$4,$5,$6)`, g.ID, g.WorkspaceID, g.LabelID, g.RoleID, g.UserID, g.GrantedBy)
+		VALUES ($1,$2,$3,$4,$5,$6)
+		RETURNING created_at`, g.ID, g.WorkspaceID, g.LabelID, g.RoleID, g.UserID, g.GrantedBy).Scan(&g.CreatedAt)
 	if err != nil {
 		return fmt.Errorf("grant label: %w", err)
 	}
 	return nil
 }
 
-func (r *PGRepository) RevokeGrant(ctx context.Context, grantID uuid.UUID) error {
-	_, err := r.pool.Exec(ctx, `DELETE FROM label_grants WHERE id=$1`, grantID)
+func (r *PGRepository) RevokeGrant(ctx context.Context, workspaceID, grantID uuid.UUID) error {
+	_, err := r.pool.Exec(ctx, `DELETE FROM label_grants WHERE id=$1 AND workspace_id=$2`, grantID, workspaceID)
 	if err != nil {
 		return fmt.Errorf("revoke grant: %w", err)
 	}

@@ -1,0 +1,16 @@
+[
+  {
+    "key": "sales-pipeline",
+    "name": "Sales Pipeline Toolkit",
+    "description": "Qualify leads, research accounts, follow up on quiet deals and draft proposals — every outbound message waits for your approval.",
+    "cover": "/illustrations/toolkit-sales.svg",
+    "skills": ["lead-qualification", "account-research", "sales-follow-up", "proposal-draft", "competitor-brief"]
+  },
+  {
+    "key": "customer-support",
+    "name": "Customer Support Toolkit",
+    "description": "Triage tickets, answer from your knowledge base with sources, escalate edge cases and turn solved tickets into help articles.",
+    "cover": "/illustrations/toolkit-support.svg",
+    "skills": ["ticket-triage", "support-reply", "escalation-handoff", "help-article-from-ticket", "customer-feedback-digest"]
+  }
+]

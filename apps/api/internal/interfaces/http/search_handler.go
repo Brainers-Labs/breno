@@ -3,13 +3,17 @@ package http
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strconv"
+	"time"
 
 	"company-brain/api/internal/application/dto"
+	"company-brain/api/internal/application/provenance"
 	"company-brain/api/internal/application/search"
 	domain "company-brain/api/internal/domain/search"
+	"company-brain/api/internal/governance/access"
 	"company-brain/api/internal/metering"
 	"company-brain/api/internal/shared/response"
 	"company-brain/api/internal/shared/types"
@@ -45,6 +49,14 @@ type Flags interface {
 	IsEnabled(ctx context.Context, orgID, flagKey string) bool
 }
 
+// AskBilling is the pre-check surface for refusing to even start generating
+// an answer for a workspace that can't afford one (ADR-014). The real charge
+// happens inside AnswerService once the answer actually succeeds — this is
+// only the "don't waste the model call" early-out.
+type AskBilling interface {
+	Balance(ctx context.Context, orgID uuid.UUID) (int64, error)
+}
+
 // SetLearningService wires answer-feedback learning (P4).
 func (h *SearchHandler) SetLearningService(l *search.LearningService) { h.learning = l }
 
@@ -56,11 +68,168 @@ type SearchHandler struct {
 	flags         Flags
 	meterSvc      *metering.Service
 	learning      *search.LearningService // optional — P4 learning loop
+	billing       AskBilling
+	provenance    SourceLookup // optional — citation provenance (M5)
+	titles        ItemTitles   // optional — a search result names the item it came from
+}
+
+// ItemTitles resolves document titles in one query, so a result row can carry
+// the item's name instead of only the passage that matched.
+type ItemTitles interface {
+	TitlesByIDs(ctx context.Context, caller access.Caller, ids []string) (map[string]string, error)
+}
+
+// SetItemTitles makes every search result carry its document's title.
+func (h *SearchHandler) SetItemTitles(t ItemTitles) { h.titles = t }
+
+// itemURL is the app-relative link to an item. Relative on purpose: the API
+// does not know which origin the client reached it through, and the web app
+// serves /knowledge/<id> itself.
+func itemURL(docID string) string {
+	if docID == "" {
+		return ""
+	}
+	return "/knowledge/" + docID
+}
+
+// filterArgs builds the retrieval filters from the wire shape. An unparseable
+// date is refused rather than silently dropped — quietly ignoring a date range
+// would answer from the whole corpus while the client shows "last week".
+func filtersToDomain(f *dto.SearchFilters) (*domain.Filters, error) {
+	if f == nil {
+		return nil, nil
+	}
+	out := &domain.Filters{
+		SpaceIDs:        f.SpaceIDs,
+		SourceProviders: f.SourceProviders,
+		SourceTypes:     f.SourceTypes,
+		MimeTypes:       f.MimeTypes,
+		Tags:            f.Tags,
+		OwnerIDs:        f.OwnerIDs,
+		Visibility:      f.Visibility,
+	}
+	for _, d := range []struct {
+		raw  string
+		dest **time.Time
+	}{{f.DateFrom, &out.DateFrom}, {f.DateTo, &out.DateTo}} {
+		if d.raw == "" {
+			continue
+		}
+		t, err := parseFilterTime(d.raw)
+		if err != nil {
+			return nil, err
+		}
+		*d.dest = &t
+	}
+	return out, nil
+}
+
+// parseFilterTime accepts a date (YYYY-MM-DD) or a full RFC 3339 timestamp.
+// A bare date covers the whole day: date_to=2026-03-01 means through the end
+// of March 1st, not midnight at its start.
+func parseFilterTime(raw string) (time.Time, error) {
+	if t, err := time.Parse(time.RFC3339, raw); err == nil {
+		return t, nil
+	}
+	t, err := time.Parse("2006-01-02", raw)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("dates must be YYYY-MM-DD or RFC 3339, got %q", raw)
+	}
+	return t, nil
+}
+
+// candidateDTOs maps retrieval candidates to the wire shape, resolving the
+// title of each candidate's document in one query.
+func (h *SearchHandler) candidateDTOs(ctx context.Context, candidates []*domain.RetrievalCandidate, sources map[string]*dto.SourceRef) []*dto.CandidateDTO {
+	titles := map[string]string{}
+	if h.titles != nil && len(candidates) > 0 {
+		ids := make([]string, 0, len(candidates))
+		for _, c := range candidates {
+			ids = append(ids, c.DocumentID)
+		}
+		got, err := h.titles.TitlesByIDs(ctx, access.FromContext(ctx), ids)
+		if err != nil {
+			// Degrade to untitled results rather than failing the search:
+			// the passage and the link are still correct.
+			slog.Warn("search result titles unavailable", "error", err)
+		} else {
+			titles = got
+		}
+	}
+
+	out := make([]*dto.CandidateDTO, 0, len(candidates))
+	for _, c := range candidates {
+		out = append(out, &dto.CandidateDTO{
+			ChunkID:         c.ChunkID,
+			DocumentID:      c.DocumentID,
+			Title:           titles[c.DocumentID],
+			URL:             itemURL(c.DocumentID),
+			Text:            c.Text,
+			Method:          c.Method,
+			SemanticScore:   c.SemanticScore,
+			KeywordScore:    c.KeywordScore,
+			GraphScore:      c.GraphScore,
+			FreshnessScore:  c.FreshnessScore,
+			ConfidenceScore: c.ConfidenceScore,
+			FinalScore:      c.FinalScore,
+			Source:          sources[c.DocumentID],
+		})
+	}
+	return out
+}
+
+// SourceLookup resolves where cited items came from (*provenance.Store).
+type SourceLookup interface {
+	Lookup(ctx context.Context, orgID string, docIDs []string) (map[string]provenance.Source, error)
+}
+
+// SetProvenance makes every citation carry its item's source (provider,
+// connection, link, author, last change).
+func (h *SearchHandler) SetProvenance(p SourceLookup) { h.provenance = p }
+
+// citationSources is the provenance of each cited document. The candidates
+// already passed the read rule, so only readable items are looked up.
+func (h *SearchHandler) citationSources(ctx context.Context, orgID string, chunks []*domain.RetrievalCandidate) map[string]*dto.SourceRef {
+	out := map[string]*dto.SourceRef{}
+	if h.provenance == nil || len(chunks) == 0 {
+		return out
+	}
+	ids := make([]string, 0, len(chunks))
+	for _, c := range chunks {
+		ids = append(ids, c.DocumentID)
+	}
+	srcs, err := h.provenance.Lookup(ctx, orgID, ids)
+	if err != nil {
+		slog.Warn("citation provenance unavailable", "error", err)
+		return out
+	}
+	for id, src := range srcs {
+		out[id] = src.Ref()
+	}
+	return out
 }
 
 // SetFlags wires progressive-delivery gating (optional; nil keeps every
 // gated feature off).
 func (h *SearchHandler) SetFlags(f Flags) { h.flags = f }
+
+// SetBilling wires the pre-generation balance check — safe to never call
+// (billing stays off, same as every other optional integration).
+func (h *SearchHandler) SetBilling(b AskBilling) { h.billing = b }
+
+// refuseIfBroke reports whether the workspace can't afford even the
+// cheapest answer, writing the refusal response itself when true.
+func (h *SearchHandler) refuseIfBroke(w http.ResponseWriter, r *http.Request, orgID uuid.UUID) bool {
+	if h.billing == nil {
+		return false
+	}
+	bal, err := h.billing.Balance(r.Context(), orgID)
+	if err != nil || bal >= 1 {
+		return false
+	}
+	response.Error(w, http.StatusPaymentRequired, "INSUFFICIENT_COINS", "This workspace is out of coins — buy more to keep asking Breno.", nil)
+	return true
+}
 
 func NewSearchHandler(
 	answerService *search.AnswerService,
@@ -76,6 +245,20 @@ func NewSearchHandler(
 		repo:          repo,
 		meterSvc:      meterSvc,
 	}
+}
+
+// RegisterRoutes mounts /search (shared by the server and the public-API
+// drift test). POST /query, POST /ask and GET /ask/stream are part of the
+// public token API (middleware.PublicAPIRoutes).
+func (h *SearchHandler) RegisterRoutes(r chi.Router) {
+	r.Post("/ask", h.Ask)
+	r.Get("/ask/stream", h.AskStream)
+	r.Post("/query", h.Query)
+	r.Post("/feedback", h.Feedback)
+	r.Get("/history", h.History)
+	r.Get("/conversations", h.ListConversations)
+	r.Get("/conversations/{id}", h.GetConversation)
+	r.Get("/suggestions", h.Suggestions)
 }
 
 func (h *SearchHandler) Ask(w http.ResponseWriter, r *http.Request) {
@@ -94,25 +277,34 @@ func (h *SearchHandler) Ask(w http.ResponseWriter, r *http.Request) {
 	if allowed, _, err := h.meterSvc.CheckCap(r.Context(), orgID, "chat"); err != nil {
 		// Log and default allow
 	} else if !allowed {
-		response.Error(w, http.StatusTooManyRequests, "PLAN_LIMIT", "You have reached the daily chat limit for your Free plan. Please upgrade to Pro for unlimited chats.", nil)
+		response.Error(w, http.StatusTooManyRequests, "PLAN_LIMIT", "You have reached the daily question limit on the Solo plan. Move to the Team plan for unlimited questions.", nil)
 		return
 	}
 
-	_, userID := mustParseOrg(orgID, r)
+	filters, err := filtersToDomain(req.Filters)
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "BAD_REQUEST", err.Error(), nil)
+		return
+	}
 
-	entry, chunks, err := h.answerService.Ask(r.Context(), orgID, req.Question, req.Mode, req.Sources, req.DocumentID, userID.String(), req.ConversationID)
+	orgUUID, userID := mustParseOrg(orgID, r)
+	if h.refuseIfBroke(w, r, orgUUID) {
+		return
+	}
+
+	entry, chunks, err := h.answerService.Ask(r.Context(), orgID, req.Question, req.Mode, req.Sources, req.DocumentID, filters, userID.String(), req.ConversationID)
 	if err != nil {
 		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
 		return
 	}
 
-	response.JSON(w, http.StatusOK, buildAnswerData(entry, chunks), nil)
+	response.JSON(w, http.StatusOK, h.buildAnswerData(r.Context(), entry, chunks, h.citationSources(r.Context(), orgID, chunks)), nil)
 }
 
 // buildAnswerData maps a pipeline result to the wire DTO — shared by the
 // blocking Ask response and the streaming done event, so both deliver an
 // identical final payload.
-func buildAnswerData(entry *domain.SearchHistoryEntry, chunks []*domain.RetrievalCandidate) *dto.SearchAnswerData {
+func (h *SearchHandler) buildAnswerData(ctx context.Context, entry *domain.SearchHistoryEntry, chunks []*domain.RetrievalCandidate, sources map[string]*dto.SourceRef) *dto.SearchAnswerData {
 	var suggestions []string
 	if len(entry.RetrievedEntities) > 0 {
 		ent := entry.RetrievedEntities[0]
@@ -129,21 +321,7 @@ func buildAnswerData(entry *domain.SearchHistoryEntry, chunks []*domain.Retrieva
 		}
 	}
 
-	evidenceDTOs := []*dto.CandidateDTO{}
-	for _, c := range chunks {
-		evidenceDTOs = append(evidenceDTOs, &dto.CandidateDTO{
-			ChunkID:         c.ChunkID,
-			DocumentID:      c.DocumentID,
-			Text:            c.Text,
-			Method:          c.Method,
-			SemanticScore:   c.SemanticScore,
-			KeywordScore:    c.KeywordScore,
-			GraphScore:      c.GraphScore,
-			FreshnessScore:  c.FreshnessScore,
-			ConfidenceScore: c.ConfidenceScore,
-			FinalScore:      c.FinalScore,
-		})
-	}
+	evidenceDTOs := h.candidateDTOs(ctx, chunks, sources)
 
 	return &dto.SearchAnswerData{
 		Answer:               entry.Answer,
@@ -154,6 +332,7 @@ func buildAnswerData(entry *domain.SearchHistoryEntry, chunks []*domain.Retrieva
 		RetrievalVersion:     entry.RetrievalVersion,
 		ProcessingTimeMs:     entry.ProcessingTimeMs,
 		InsufficientEvidence: entry.InsufficientEvidence,
+		Context:              entry.Context,
 		Evidence:             evidenceDTOs,
 		HistoryID:            entry.ID,
 		Suggestions:          suggestions,
@@ -176,7 +355,7 @@ func (h *SearchHandler) AskStream(w http.ResponseWriter, r *http.Request) {
 	if allowed, _, err := h.meterSvc.CheckCap(r.Context(), orgID, "chat"); err != nil {
 		// Log and default allow
 	} else if !allowed {
-		response.Error(w, http.StatusTooManyRequests, "PLAN_LIMIT", "You have reached the daily chat limit for your Free plan. Please upgrade to Pro for unlimited chats.", nil)
+		response.Error(w, http.StatusTooManyRequests, "PLAN_LIMIT", "You have reached the daily question limit on the Solo plan. Move to the Team plan for unlimited questions.", nil)
 		return
 	}
 
@@ -193,7 +372,19 @@ func (h *SearchHandler) AskStream(w http.ResponseWriter, r *http.Request) {
 	sources := r.URL.Query().Get("sources")
 	documentID := r.URL.Query().Get("document_id")
 	conversationID := r.URL.Query().Get("conversation_id")
-	_, userID := mustParseOrg(orgID, r)
+	// Filters arrive as repeated query parameters (?space_id=…&space_id=…,
+	// ?source=slack, ?date_from=2026-01-01). A GET carries no body, so this is
+	// the streaming endpoint's only shape for them — and it stays the same one
+	// the non-streaming POST accepts, expressed as form fields.
+	filters, err := streamFilters(r)
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "BAD_REQUEST", err.Error(), nil)
+		return
+	}
+	orgUUID, userID := mustParseOrg(orgID, r)
+	if h.refuseIfBroke(w, r, orgUUID) {
+		return
+	}
 
 	flusher, canFlush := w.(http.Flusher)
 	if !canFlush {
@@ -213,14 +404,36 @@ func (h *SearchHandler) AskStream(w http.ResponseWriter, r *http.Request) {
 		flusher.Flush()
 	}
 
-	entry, chunks, err := h.answerService.AskStream(r.Context(), orgID, question, mode, sources, documentID, func(text string) {
+	entry, chunks, err := h.answerService.AskStream(r.Context(), orgID, question, mode, sources, documentID, filters, func(text string) {
 		writeEvent("chunk", map[string]string{"text": text})
 	}, userID.String(), conversationID)
 	if err != nil {
 		writeEvent("error", map[string]string{"message": err.Error()})
 		return
 	}
-	writeEvent("done", buildAnswerData(entry, chunks))
+	writeEvent("done", h.buildAnswerData(r.Context(), entry, chunks, h.citationSources(r.Context(), orgID, chunks)))
+}
+
+// streamFilters reads the filter set from a streaming request's query string.
+// Repeat the parameter for a set (?source_types=note&source_types=link).
+func streamFilters(r *http.Request) (*domain.Filters, error) {
+	q := r.URL.Query()
+	f := &dto.SearchFilters{
+		SpaceIDs:        q["space_id"],
+		SourceProviders: q["source_provider"],
+		SourceTypes:     q["source_type"],
+		MimeTypes:       q["mime_type"],
+		Tags:            q["tag"],
+		OwnerIDs:        q["owner_id"],
+		Visibility:      q["visibility"],
+	}
+	if v := q.Get("date_from"); v != "" {
+		f.DateFrom = v
+	}
+	if v := q.Get("date_to"); v != "" {
+		f.DateTo = v
+	}
+	return filtersToDomain(f)
 }
 
 func (h *SearchHandler) Query(w http.ResponseWriter, r *http.Request) {
@@ -241,11 +454,18 @@ func (h *SearchHandler) Query(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
 		return
 	}
+	filters, err := filtersToDomain(req.Filters)
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "BAD_REQUEST", err.Error(), nil)
+		return
+	}
+
 	sq.OrgID = orgID
-	// ADR-010: bind the authenticated identity so members can retrieve from
-	// restricted spaces they belong to (without it the predicate correctly
-	// fail-closes to commons + open spaces only).
-	sq.UserID = userIDFromRequest(r)
+	sq.Filters = filters
+	// Bind the authenticated reader (user + role ids) so every arm applies
+	// access.DocReadPredicate — spaces AND sensitivity labels; without an
+	// identity it fail-closes to commons/open spaces, public/internal only.
+	search.BindCaller(r.Context(), sq)
 	if req.Mode != "" {
 		sq.SearchMode = req.Mode
 	}
@@ -256,23 +476,8 @@ func (h *SearchHandler) Query(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	data := []*dto.CandidateDTO{}
-	for _, c := range candidates {
-		data = append(data, &dto.CandidateDTO{
-			ChunkID:         c.ChunkID,
-			DocumentID:      c.DocumentID,
-			Text:            c.Text,
-			Method:          c.Method,
-			SemanticScore:   c.SemanticScore,
-			KeywordScore:    c.KeywordScore,
-			GraphScore:      c.GraphScore,
-			FreshnessScore:  c.FreshnessScore,
-			ConfidenceScore: c.ConfidenceScore,
-			FinalScore:      c.FinalScore,
-		})
-	}
-
-	response.JSON(w, http.StatusOK, data, nil)
+	sources := h.citationSources(r.Context(), orgID, candidates)
+	response.JSON(w, http.StatusOK, h.candidateDTOs(r.Context(), candidates, sources), nil)
 }
 
 func (h *SearchHandler) Feedback(w http.ResponseWriter, r *http.Request) {
@@ -380,7 +585,48 @@ func (h *SearchHandler) GetConversation(w http.ResponseWriter, r *http.Request) 
 	if entries == nil {
 		entries = []*domain.SearchHistoryEntry{}
 	}
+	h.attachCitations(r.Context(), entries)
 	response.JSON(w, http.StatusOK, entries, nil)
+}
+
+// attachCitations fills each turn's Citations from the document ids that were
+// persisted with it. A reopened conversation therefore shows what the answer
+// was grounded in, not just what it said — the ids were always stored, nothing
+// rendered them.
+func (h *SearchHandler) attachCitations(ctx context.Context, entries []*domain.SearchHistoryEntry) {
+	if h.titles == nil {
+		return
+	}
+	var ids []string
+	for _, e := range entries {
+		ids = append(ids, e.RetrievedDocs...)
+	}
+	if len(ids) == 0 {
+		return
+	}
+	// One lookup for the whole thread: a conversation's turns usually cite
+	// overlapping items, and titles must not cost a query per turn.
+	titles, err := h.titles.TitlesByIDs(ctx, access.FromContext(ctx), ids)
+	if err != nil {
+		// Degrade to id-only citations: the link still works, the label is
+		// missing. Failing the whole conversation over a title is worse.
+		slog.Warn("conversation citation titles unavailable", "error", err)
+		titles = map[string]string{}
+	}
+	for _, e := range entries {
+		if len(e.RetrievedDocs) == 0 {
+			continue
+		}
+		cites := make([]domain.DocCitation, 0, len(e.RetrievedDocs))
+		for _, id := range e.RetrievedDocs {
+			cites = append(cites, domain.DocCitation{
+				DocumentID: id,
+				Title:      titles[id],
+				URL:        itemURL(id),
+			})
+		}
+		e.Citations = cites
+	}
 }
 
 func (h *SearchHandler) Suggestions(w http.ResponseWriter, r *http.Request) {

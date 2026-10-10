@@ -31,7 +31,7 @@ const json = (body: unknown) => ({ status: 200, contentType: 'application/json',
 async function mockBackend(page: Page) {
   await page.route('**/api/auth/login', (r) =>
     r.fulfill({ ...json({ success: true, data: { access_token: 'e2e-graph-token', refresh_token: 'r',
-      role: 'Admin', user: { id: 'u1', email: 'admin@company-brain.dev', name: 'Admin', role: 'Admin' } } }),
+      role: 'owner', user: { id: 'u1', email: 'admin@company-brain.dev', name: 'Admin', role: 'owner' } } }),
       headers: { 'Set-Cookie': 'token=e2e-graph-token; Path=/; SameSite=Lax' } }));
   await page.route('**/api/auth/refresh', (r) => r.fulfill(json({ success: true, data: {} })));
   // The graph node/edge feed the canvas filters operate on.
@@ -63,7 +63,7 @@ test('graph search, type filter, and confidence slider each filter the canvas', 
   await page.getByPlaceholder(/admin@company-brain\.dev/i).fill('admin@company-brain.dev');
   await page.locator('input[type="password"]').fill('password123');
   await page.getByRole('button', { name: /sign in/i }).click();
-  await expect(page).toHaveURL(/\/dashboard/, { timeout: 20_000 });
+  await expect(page).toHaveURL(/\/library/, { timeout: 20_000 });
 
   await page.goto('/graph');
   const nodes = page.locator('.react-flow__node');

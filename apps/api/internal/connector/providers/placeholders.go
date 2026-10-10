@@ -65,6 +65,16 @@ func (p *placeholderProvider) SyncDocuments(ctx context.Context, cp *domain.Sync
 // authenticate, validate, or sync: a stub must never look connectable
 // (catalog-honesty rule — a connected stub would silently ingest nothing
 // and report healthy).
+//
+// It wraps domain.ErrNotImplemented so the sync engine never retries it.
 func NotImplementedError(name string) error {
-	return fmt.Errorf("the %s connector is not yet implemented — coming soon", name)
+	return notImplemented{name: name}
 }
+
+type notImplemented struct{ name string }
+
+func (e notImplemented) Error() string {
+	return fmt.Sprintf("the %s connector is not yet implemented — coming soon", e.name)
+}
+
+func (e notImplemented) Unwrap() error { return domain.ErrNotImplemented }

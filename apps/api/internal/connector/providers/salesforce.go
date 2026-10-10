@@ -47,7 +47,7 @@ func (p *SalesforceProvider) Manifest() domain.ConnectorManifest {
 		LogoURL:          "https://c1.sfdcstatic.com/content/dam/sfdc-docs/www/logos/logo-salesforce.svg",
 		Scopes:           []string{"api", "refresh_token"},
 		SupportedObjects: []string{"documents"},
-		RateLimits:       domain.RateLimitConfig{RequestsPerMin: 100, BurstSize: 10},
+		RateLimits:       domain.RateLimitConfig{RequestsPerMin: 69, BurstSize: 10},
 		Capabilities:     p.Capabilities(),
 		Implemented:      true,
 	}
@@ -58,6 +58,7 @@ func (p *SalesforceProvider) Capabilities() domain.ConnectorCapabilities {
 		SupportsOAuth:       true,
 		SupportsPolling:     true,
 		SupportsIncremental: true,
+		IngestKinds:         []string{"documents"},
 	}
 }
 
@@ -274,7 +275,7 @@ func (p *SalesforceProvider) query(ctx context.Context, soql string, out interfa
 		return domain.ErrCredentialExpired
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return fmt.Errorf("salesforce: query returned %d: %.300s", resp.StatusCode, string(body))
+		return domain.NewHTTPError("salesforce query", resp, body)
 	}
 	return json.Unmarshal(body, out)
 }

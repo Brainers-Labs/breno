@@ -66,6 +66,25 @@ func (r *PostgresSearchRepository) SaveChunkEmbedding(ctx context.Context, evide
 	return nil
 }
 
+// PruneChunkEmbeddings deletes the document's chunk vectors a re-index did
+// not produce: chunk indexes >= keep on evidenceID (an edit that shortened a
+// note) and every vector on the document's other evidence rows (a re-capture
+// stored fresh text in a new row). Without this the stale tail keeps
+// answering questions with text that no longer exists.
+func (r *PostgresSearchRepository) PruneChunkEmbeddings(ctx context.Context, docID, evidenceID string, keep int) error {
+	_, err := r.client.Pool.Exec(ctx, `
+		DELETE FROM evidence_chunk_embeddings ce
+		USING evidence e
+		WHERE ce.evidence_id = e.id
+		  AND e.doc_id = $1
+		  AND (e.id <> $2 OR ce.chunk_index >= $3)`,
+		docID, evidenceID, keep)
+	if err != nil {
+		return fmt.Errorf("failed to prune chunk embeddings: %w", err)
+	}
+	return nil
+}
+
 func (r *PostgresSearchRepository) GetEmbedding(ctx context.Context, evidenceID string) ([]float64, error) {
 	query := `SELECT embedding FROM evidence_embeddings WHERE evidence_id = $1`
 	var vec []float64

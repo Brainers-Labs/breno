@@ -6,10 +6,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"company-brain/api/internal/connector/domain"
@@ -34,6 +34,12 @@ type SlackProvider struct {
 	teamID   string
 	channels []string
 	client   *http.Client
+	// teamURL ("https://acme.slack.com/") builds message permalinks; users
+	// caches user id → display name. Both per provider instance (one run).
+	teamURL string
+	users   map[string]string
+	// learnedTeam is the workspace id auth.test reported (webhook routing).
+	learnedTeam string
 }
 
 // NewSlackProvider creates a new Slack connector adapter.
@@ -69,6 +75,7 @@ func (p *SlackProvider) Capabilities() domain.ConnectorCapabilities {
 		SupportsUsers:        true,
 		SupportsChannels:     true,
 		SupportsDeleteEvents: true,
+		IngestKinds:          []string{"messages"},
 	}
 }
 
@@ -143,27 +150,65 @@ type slackChannel struct {
 	IsMember bool   `json:"is_member"`
 }
 
+// listChannels enumerates every channel, following the cursor. A single page
+// would quietly sync only the first 200 channels of a large workspace, and
+// nothing downstream could tell that the rest existed.
 func (p *SlackProvider) listChannels(ctx context.Context) ([]slackChannel, error) {
-	var res struct {
-		OK       bool           `json:"ok"`
-		Error    string         `json:"error"`
-		Channels []slackChannel `json:"channels"`
+	var channels []slackChannel
+	cursor := ""
+	for page := 0; ; page++ {
+		if page == maxSlackPages {
+			// Ten thousand channels is not a workspace; it is a cursor that
+			// is not advancing. Refusing is honest — returning the pages
+			// seen so far would look like a workspace that small.
+			return nil, fmt.Errorf("slack: conversations.list did not finish after %d pages", maxSlackPages)
+		}
+		var res struct {
+			OK               bool           `json:"ok"`
+			Error            string         `json:"error"`
+			Channels         []slackChannel `json:"channels"`
+			ResponseMetadata struct {
+				NextCursor string `json:"next_cursor"`
+			} `json:"response_metadata"`
+		}
+		params := url.Values{"types": {"public_channel"}, "limit": {"200"}, "exclude_archived": {"true"}}
+		if p.teamID != "" {
+			params.Set("team_id", p.teamID)
+		}
+		if cursor != "" {
+			params.Set("cursor", cursor)
+		}
+		if err := p.call(ctx, "conversations.list?"+params.Encode(), nil, &res); err != nil {
+			return nil, err
+		}
+		if !res.OK {
+			return nil, fmt.Errorf("slack: conversations.list: %s", res.Error)
+		}
+		channels = append(channels, res.Channels...)
+		if cursor = res.ResponseMetadata.NextCursor; cursor == "" {
+			return channels, nil
+		}
 	}
-	params := url.Values{"types": {"public_channel"}, "limit": {"200"}, "exclude_archived": {"true"}}
-	if p.teamID != "" {
-		params.Set("team_id", p.teamID)
-	}
-	if err := p.call(ctx, "conversations.list?"+params.Encode(), nil, &res); err != nil {
-		return nil, err
-	}
-	if !res.OK {
-		return nil, fmt.Errorf("slack: conversations.list: %s", res.Error)
-	}
-	return res.Channels, nil
 }
+
+// maxSlackPages bounds one sync's paging. Reaching it is reported, never
+// papered over (see SyncMessages).
+const maxSlackPages = 10
+
+// historyPageSize is messages per conversations.history call.
+const historyPageSize = 200
 
 // SyncMessages pulls channel history newer than the checkpoint (a Slack ts).
 // Only channels the bot is a member of are readable with channels:history.
+//
+// One item per message, keyed by the message's ts — the id the deletion
+// events Slack delivers on the webhook path name, so a delete or an edit maps
+// back to the item it changed. A thread reply carries its parent's ts in
+// ThreadID, so a reply is its own item without becoming a new topic.
+//
+// Deletions are NOT visible here: conversations.history does not return a
+// deleted message at all, so a tombstone can only come from the
+// message_deleted webhook event (internal/connector/webhooks).
 func (p *SlackProvider) SyncMessages(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
 	channels, err := p.listChannels(ctx)
 	if err != nil {
@@ -187,63 +232,179 @@ func (p *SlackProvider) SyncMessages(ctx context.Context, cp *domain.SyncCheckpo
 
 	var msgs []*domain.CanonicalMessage
 	maxTS := cp.CheckpointValue
+	p.loadTeamURL(ctx)
+	truncated := false
 	for _, c := range channels {
-		if !wanted(c) {
+		if !wanted(c) || truncated {
 			continue
 		}
-		params := url.Values{"channel": {c.ID}, "limit": {"100"}}
-		if cp.CheckpointValue != "" {
-			params.Set("oldest", cp.CheckpointValue)
-		}
-		var hist struct {
-			OK       bool   `json:"ok"`
-			Error    string `json:"error"`
-			Messages []struct {
-				TS       string `json:"ts"`
-				User     string `json:"user"`
-				Text     string `json:"text"`
-				ThreadTS string `json:"thread_ts"`
-				Subtype  string `json:"subtype"`
-			} `json:"messages"`
-		}
-		if err := p.call(ctx, "conversations.history?"+params.Encode(), nil, &hist); err != nil {
-			return nil, fmt.Errorf("slack: history %s: %w", c.Name, err)
-		}
-		if !hist.OK {
-			return nil, fmt.Errorf("slack: history %s: %s", c.Name, hist.Error)
-		}
-		for _, m := range hist.Messages {
-			if m.Subtype != "" || m.Text == "" { // joins, bots, edits
-				continue
+		// conversations.history answers newest-first and its cursor walks
+		// backwards, so the window below the checkpoint is read from the top
+		// down. Every page must be consumed before the checkpoint may move:
+		// a ts cursor can only say "everything up to here was read", and
+		// stopping early would advance it past messages nobody read.
+		cursor := ""
+		for page := 0; page < maxSlackPages; page++ {
+			params := url.Values{"channel": {c.ID}, "limit": {strconv.Itoa(historyPageSize)}}
+			if cp.CheckpointValue != "" {
+				params.Set("oldest", cp.CheckpointValue)
 			}
-			ts := parseSlackTS(m.TS)
-			var thread *string
-			if m.ThreadTS != "" && m.ThreadTS != m.TS {
-				t := m.ThreadTS
-				thread = &t
+			if cursor != "" {
+				params.Set("cursor", cursor)
 			}
-			msgs = append(msgs, &domain.CanonicalMessage{
-				ExternalID: fmt.Sprintf("slack-%s-%s", c.ID, m.TS),
-				ChannelID:  c.ID,
-				AuthorID:   m.User,
-				AuthorName: m.User,
-				Content:    m.Text,
-				ThreadID:   thread,
-				Metadata:   map[string]string{"channel_name": c.Name},
-				Timestamp:  ts,
-			})
-			if m.TS > maxTS {
-				maxTS = m.TS
+			var hist struct {
+				OK               bool           `json:"ok"`
+				Error            string         `json:"error"`
+				Messages         []slackMessage `json:"messages"`
+				ResponseMetadata struct {
+					NextCursor string `json:"next_cursor"`
+				} `json:"response_metadata"`
+			}
+			if err := p.call(ctx, "conversations.history?"+params.Encode(), nil, &hist); err != nil {
+				return nil, fmt.Errorf("slack: history %s: %w", c.Name, err)
+			}
+			if !hist.OK {
+				return nil, fmt.Errorf("slack: history %s: %s", c.Name, hist.Error)
+			}
+			for _, m := range hist.Messages {
+				// Subtypes are the channel's own bookkeeping — joins, leaves,
+				// bot posts, purpose changes — not something a person said.
+				// (Edits and deletions are not history items at all; they
+				// arrive as message_changed / message_deleted events.)
+				if m.Subtype != "" || m.Text == "" {
+					continue
+				}
+				ts := parseSlackTS(m.TS)
+				var thread *string
+				if m.ThreadTS != "" && m.ThreadTS != m.TS {
+					t := m.ThreadTS
+					thread = &t
+				}
+				meta := map[string]string{"channel_name": c.Name}
+				if link := p.permalink(c.ID, m.TS); link != "" {
+					meta["permalink"] = link
+				}
+				msgs = append(msgs, &domain.CanonicalMessage{
+					ExternalID: fmt.Sprintf("slack-%s-%s", c.ID, m.TS),
+					ChannelID:  c.ID,
+					AuthorID:   m.User,
+					AuthorName: p.userName(ctx, m.User),
+					Content:    m.Text,
+					ThreadID:   thread,
+					Metadata:   meta,
+					Timestamp:  ts,
+					EditedAt:   parseSlackTS(m.Edited.TS),
+				})
+				if m.TS > maxTS {
+					maxTS = m.TS
+				}
+			}
+			if cursor = hist.ResponseMetadata.NextCursor; cursor == "" {
+				break
+			}
+			if page == maxSlackPages-1 {
+				truncated = true
 			}
 		}
 	}
 
+	// A channel with more history than one sync may read: leave the
+	// checkpoint where it was and report that there is more. Advancing it
+	// would step over the unread tail, and the engine logs the "more to
+	// fetch, cursor did not move" warning this shape produces.
+	if truncated {
+		return &domain.SyncResult{
+			ObjectType:    "messages",
+			Messages:      msgs,
+			NewCheckpoint: cp.CheckpointValue,
+			HasMore:       true,
+			ItemsTotal:    len(msgs),
+		}, nil
+	}
 	return &domain.SyncResult{
 		ObjectType:    "messages",
 		Messages:      msgs,
 		NewCheckpoint: maxTS,
 		ItemsTotal:    len(msgs),
 	}, nil
+}
+
+// slackMessage is one conversations.history item.
+type slackMessage struct {
+	TS       string `json:"ts"`
+	User     string `json:"user"`
+	Text     string `json:"text"`
+	ThreadTS string `json:"thread_ts"`
+	Subtype  string `json:"subtype"`
+	// Edited is present once the text has been changed; TS is the edit time.
+	Edited struct {
+		TS string `json:"ts"`
+	} `json:"edited"`
+}
+
+// loadTeamURL reads the workspace URL once (auth.test), best effort.
+func (p *SlackProvider) loadTeamURL(ctx context.Context) {
+	if p.teamURL != "" {
+		return
+	}
+	var res struct {
+		OK     bool   `json:"ok"`
+		URL    string `json:"url"`
+		TeamID string `json:"team_id"`
+	}
+	if err := p.call(ctx, "auth.test", nil, &res); err == nil && res.OK {
+		p.teamURL, p.learnedTeam = res.URL, res.TeamID
+	}
+}
+
+// permalink is a message's link in the Slack app
+// (https://acme.slack.com/archives/C123/p1700000000000100), "" when the
+// workspace URL is unknown.
+func (p *SlackProvider) permalink(channelID, ts string) string {
+	if p.teamURL == "" || ts == "" {
+		return ""
+	}
+	base := p.teamURL
+	if !strings.HasSuffix(base, "/") {
+		base += "/"
+	}
+	return base + "archives/" + channelID + "/p" + strings.ReplaceAll(ts, ".", "")
+}
+
+// userName resolves a Slack user id to a display name (users.info, cached;
+// falls back to the id).
+func (p *SlackProvider) userName(ctx context.Context, id string) string {
+	if id == "" {
+		return ""
+	}
+	if p.users == nil {
+		p.users = map[string]string{}
+	}
+	if n, ok := p.users[id]; ok {
+		return n
+	}
+	name := id
+	var res struct {
+		OK   bool `json:"ok"`
+		User struct {
+			Name     string `json:"name"`
+			RealName string `json:"real_name"`
+			Profile  struct {
+				DisplayName string `json:"display_name"`
+				RealName    string `json:"real_name"`
+			} `json:"profile"`
+		} `json:"user"`
+	}
+	if err := p.call(ctx, "users.info?"+url.Values{"user": {id}}.Encode(), nil, &res); err == nil && res.OK {
+		for _, n := range []string{res.User.Profile.DisplayName, res.User.Profile.RealName, res.User.RealName, res.User.Name} {
+			if n != "" {
+				name = n
+				break
+			}
+		}
+	}
+	p.users[id] = name
+	return name
 }
 
 func (p *SlackProvider) SyncChannels(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
@@ -263,13 +424,10 @@ func (p *SlackProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheckp
 	return &domain.SyncResult{ObjectType: "documents", NewCheckpoint: cp.CheckpointValue}, nil
 }
 
-func (p *SlackProvider) HandleWebhook(ctx context.Context, event *domain.WebhookEvent) (*domain.WebhookResult, error) {
-	return &domain.WebhookResult{
-		Acknowledged: true,
-		EventType:    "message",
-		ItemsQueued:  1,
-	}, nil
-}
+// Slack Events API deliveries are verified (v0 signing secret), mapped to
+// their connection by team id and turned into an incremental sync by the
+// webhook controller (connector/webhooks); the provider itself does nothing
+// per event, so it keeps baseProvider's HandleWebhook.
 
 // ─── Actions extension (Phase 6) ────────────────────────────────────────────
 
@@ -291,9 +449,8 @@ func (p *SlackProvider) ExecuteAction(ctx context.Context, workspaceID, actorID 
 		return nil, err
 	}
 	if p.botToken == "" {
-		slog.Info("slack_post stub", slog.String("workspace_id", workspaceID.String()), slog.String("actor_id", actorID.String()), slog.String("channel", channel), slog.String("text", text))
-		out, _ := json.Marshal(map[string]any{"ok": true, "stub": true, "channel": channel, "text": text})
-		return json.RawMessage(out), nil
+		// Never report success for something that did not happen.
+		return nil, fmt.Errorf("Slack %w", ErrActionNotConnected)
 	}
 	return p.postToSlack(ctx, channel, text)
 }
@@ -368,9 +525,37 @@ func (p *SlackProvider) call(ctx context.Context, method string, body io.Reader,
 		return err
 	}
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("slack API %d: %.200s", resp.StatusCode, string(raw))
+		return domain.NewHTTPError("slack "+strings.SplitN(method, "?", 2)[0], resp, raw)
+	}
+	var env struct {
+		OK    *bool  `json:"ok"`
+		Error string `json:"error"`
+	}
+	if json.Unmarshal(raw, &env) == nil && env.OK != nil && !*env.OK && slackAuthErrors[env.Error] {
+		// The token was revoked or the app uninstalled: no retry helps.
+		return fmt.Errorf("slack %s: %s: %w", strings.SplitN(method, "?", 2)[0], env.Error, domain.ErrAuthRevoked)
 	}
 	return json.Unmarshal(raw, out)
+}
+
+// slackAuthErrors are Slack API errors meaning the grant is gone.
+var slackAuthErrors = map[string]bool{
+	"invalid_auth": true, "not_authed": true, "token_revoked": true, "token_expired": true,
+	"account_inactive": true, "app_uninstalled": true,
+}
+
+// WebhookProvider / WebhookRouteKeys route Slack Events API deliveries to
+// this connection by the workspace (team) id learned from auth.test.
+func (p *SlackProvider) WebhookProvider() string { return "slack" }
+
+func (p *SlackProvider) WebhookRouteKeys() []string {
+	keys := []string{}
+	for _, t := range []string{p.learnedTeam, p.teamID} {
+		if t != "" {
+			keys = append(keys, "team:"+t)
+		}
+	}
+	return keys
 }
 
 // parseSlackTS converts a Slack "1234567890.123456" ts into time.Time.

@@ -47,9 +47,30 @@ type ConnectorCapabilities struct {
 	SupportsDeleteEvents bool `json:"supports_delete_events"`
 	SupportsUsers        bool `json:"supports_users"`
 	SupportsChannels     bool `json:"supports_channels"`
+	// IngestKinds are the content object types this provider's sync really
+	// turns into knowledge ("documents", "messages", "issues", …). It is the
+	// one declaration the catalog's "Ingests knowledge" badge and the sync
+	// engine's dispatch are derived from; providers' catalog-honesty tests
+	// verify it against what each Sync* method actually does.
+	IngestKinds []string `json:"ingest_kinds"`
+	// DeletionSync: deletions in the source are propagated to Breno
+	// (tombstones). False until a provider's sync actually does it.
+	DeletionSync bool `json:"deletion_sync"`
 }
 
 // RateLimitConfig describes a provider's API rate limits.
+//
+// RequestsPerMin is PER WORKSPACE, not per deployment: almost every provider
+// meters per user, per token or per tenant, so the published number is what one
+// workspace may spend (the global request-budget bucket multiplies it — see
+// internal/connector/ratelimit). The values here are load-bearing, since 9A
+// books every provider call against them; docs/operations/SYNC_REQUEST_BUDGETS.md
+// records the published limit behind each one and where it was verified.
+//
+// RequestsPerDay is declared and set by three providers but read by nothing —
+// no code consumes it. Treat it as documentation, and check it before wiring it
+// into a limit: GitHub's 5,000 is a per-hour figure, so as a daily cap it would
+// be 24× stricter than the API it describes.
 type RateLimitConfig struct {
 	RequestsPerMin int `json:"requests_per_min"`
 	RequestsPerDay int `json:"requests_per_day"`

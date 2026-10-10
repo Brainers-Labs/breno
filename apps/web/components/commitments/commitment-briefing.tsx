@@ -35,8 +35,8 @@ export function CommitmentBriefing({ horizon = "24h" }: CommitmentBriefingProps)
     })();
   }, [horizon]);
 
-  if (loading) return <p className="text-xs text-slate-500">Loading commitments…</p>;
-  if (items.length === 0) return <p className="text-xs text-slate-500">No commitments due within {horizon}.</p>;
+  if (loading) return <p className="text-xs text-secondary">Loading commitments…</p>;
+  if (items.length === 0) return <p className="text-xs text-secondary">No commitments due within {horizon}.</p>;
 
   return (
     <div className="rounded-xl border p-4 space-y-2">
@@ -47,13 +47,13 @@ export function CommitmentBriefing({ horizon = "24h" }: CommitmentBriefingProps)
             <div className="flex items-start justify-between gap-2">
               <div>
                 <p className="font-medium">{c.text}</p>
-                {c.due && <p className="text-slate-500">Due: {new Date(c.due).toLocaleString()}</p>}
-                {c.artifactID && <p className="text-emerald-600">Artifact: {c.artifactID}</p>}
+                {c.due && <p className="text-secondary">Due: {new Date(c.due).toLocaleString()}</p>}
+                {c.artifactID && <p className="text-action-primary">Artifact: {c.artifactID}</p>}
               </div>
               <button
                 type="button"
                 onClick={() => setActiveActionId(activeActionId === c.id ? null : c.id)}
-                className="flex items-center gap-1 text-[11px] font-medium text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 px-2 py-1 rounded hover:bg-indigo-100 transition"
+                className="flex items-center gap-1 text-[11px] font-medium text-action-primary bg-action-primary/10 px-2 py-1 rounded hover:bg-action-primary/20 transition"
               >
                 <Zap className="w-3 h-3" />
                 Action

@@ -57,6 +57,7 @@ func (p *AsanaProvider) Capabilities() domain.ConnectorCapabilities {
 		SupportsPolling:     true,
 		SupportsWebhook:     true,
 		SupportsIncremental: true,
+		IngestKinds:         []string{"issues"},
 	}
 }
 
@@ -134,14 +135,15 @@ func (p *AsanaProvider) SyncIssues(ctx context.Context, cp *domain.SyncCheckpoin
 		"opt_fields": {"name,notes,completed,permalink_url,assignee,created_by,tags.name,created_at,modified_at"},
 		"limit":      {"100"},
 	}
-	if cp.CheckpointValue != "" {
-		q.Set("modified_since", cp.CheckpointValue)
+	cur := parsePaged(cp.CheckpointValue)
+	if cur.Since != "" {
+		q.Set("modified_since", cur.Since)
 	}
 
 	var issues []*domain.CanonicalIssue
-	newest := cp.CheckpointValue
-	offset := ""
-	const maxPages = 5
+	newest := cur.newestOf()
+	offset := cur.Page  // resume a listing a previous batch left off
+	const maxPages = 10 // per batch; the engine runs more batches while HasMore
 
 	for page := 0; page < maxPages; page++ {
 		if offset != "" {
@@ -187,15 +189,18 @@ func (p *AsanaProvider) SyncIssues(ctx context.Context, cp *domain.SyncCheckpoin
 		}
 
 		if result.NextPage == nil || result.NextPage.Offset == "" {
+			offset = ""
 			break
 		}
 		offset = result.NextPage.Offset
 	}
+	checkpoint, hasMore := cur.next(offset, newest)
 
 	return &domain.SyncResult{
 		ObjectType:    "issues",
 		Issues:        issues,
-		NewCheckpoint: newest,
+		NewCheckpoint: checkpoint,
+		HasMore:       hasMore,
 		ItemsTotal:    len(issues),
 	}, nil
 }
@@ -218,11 +223,8 @@ func (p *AsanaProvider) get(ctx context.Context, path string, out interface{}) e
 	if err != nil {
 		return err
 	}
-	if resp.StatusCode == http.StatusTooManyRequests {
-		return fmt.Errorf("asana: rate limited (retry-after %s)", resp.Header.Get("Retry-After"))
-	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return fmt.Errorf("asana: %s returned %d: %.200s", path, resp.StatusCode, string(body))
+		return domain.NewHTTPError("asana "+path, resp, body)
 	}
 	return json.Unmarshal(body, out)
 }

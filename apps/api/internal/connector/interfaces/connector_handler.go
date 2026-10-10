@@ -3,6 +3,7 @@ package interfaces
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -12,6 +13,7 @@ import (
 
 	"company-brain/api/internal/connector/application"
 	"company-brain/api/internal/connector/domain"
+	"company-brain/api/internal/connector/infrastructure"
 	connOAuth "company-brain/api/internal/connector/oauth"
 	"company-brain/api/internal/connector/webhooks"
 	"company-brain/api/internal/shared/types"
@@ -26,6 +28,7 @@ type ConnectorHandler struct {
 	registry   *application.ConnectorRegistry
 	webhookCtl *webhooks.WebhookController
 	log        *slog.Logger
+	items      ConnectionItems // optional — settles a removed connection's items
 
 	// oauth is optional — nil until SetOAuth is called (e.g. no OAuth apps
 	// configured in this deployment yet). Manual token/key entry keeps
@@ -110,8 +113,9 @@ func (h *ConnectorHandler) ListConnectors(w http.ResponseWriter, r *http.Request
 // ─── GET /api/v1/connectors/catalog ──────────────────────────────────────────
 
 func (h *ConnectorHandler) GetCatalog(w http.ResponseWriter, r *http.Request) {
-	manifests := h.registry.ListManifests()
-	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "data": manifests})
+	// Each manifest carries connects / ingests / ingest_kinds / deletion_sync,
+	// so the UI never claims a source brings knowledge in when it doesn't.
+	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "data": h.registry.ListCatalog()})
 }
 
 // ─── POST /api/v1/connectors ─────────────────────────────────────────────────
@@ -266,11 +270,59 @@ func (h *ConnectorHandler) DeleteConnector(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusNotFound, "connector not found")
 		return
 	}
+	keep, ok := keepItemsParam(w, r)
+	if !ok {
+		return
+	}
 	if err := h.repo.DeleteConnector(r.Context(), connectorID); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true})
+	out := map[string]interface{}{"success": true, "keep_items": keep}
+	if h.items != nil {
+		n, err := h.items.RemoveConnection(r.Context(), orgID, connectorID, actorIDFromRequest(r), keep)
+		if err != nil {
+			h.log.Error("connector removed but its items were not settled", "connector_id", connectorID, "keep_items", keep, "error", err)
+			writeError(w, http.StatusInternalServerError, "the connector was removed, but its items could not be updated — try again")
+			return
+		}
+		if keep {
+			out["items_kept"] = n
+		} else {
+			out["items_trashed"] = n
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// ConnectionItems settles a removed connection's synced items
+// (*provenance.Store): kept as owned knowledge, or moved to the trash.
+type ConnectionItems interface {
+	RemoveConnection(ctx context.Context, orgID, connectionID, actorID string, keepItems bool) (int, error)
+}
+
+// SetConnectionItems enables DELETE /connectors/{id}?keep_items=… .
+func (h *ConnectorHandler) SetConnectionItems(c ConnectionItems) { h.items = c }
+
+// keepItemsParam reads ?keep_items=true|false (default true: removing a
+// connection never deletes knowledge unless asked to).
+func keepItemsParam(w http.ResponseWriter, r *http.Request) (bool, bool) {
+	switch v := r.URL.Query().Get("keep_items"); v {
+	case "", "true", "1":
+		return true, true
+	case "false", "0":
+		return false, true
+	default:
+		writeError(w, http.StatusBadRequest, "keep_items must be true or false")
+		return false, false
+	}
+}
+
+func actorIDFromRequest(r *http.Request) string {
+	if rc := types.FromContext(r.Context()); rc != nil && rc.Identity != nil {
+		return rc.Identity.UserID.String()
+	}
+	return ""
 }
 
 // ─── POST /api/v1/connectors/{id}/sync ───────────────────────────────────────
@@ -284,7 +336,14 @@ func (h *ConnectorHandler) TriggerSync(w http.ResponseWriter, r *http.Request) {
 	}
 
 	job, err := h.engine.TriggerSync(r.Context(), orgID, connectorID)
-	if err != nil {
+	switch {
+	case errors.Is(err, infrastructure.ErrConnectionNotFound):
+		writeError(w, http.StatusNotFound, "connector not found")
+		return
+	case errors.Is(err, infrastructure.ErrConnectionUnusable):
+		writeError(w, http.StatusConflict, err.Error())
+		return
+	case err != nil:
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -407,21 +466,25 @@ func (h *ConnectorHandler) HandleWebhook(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	// Slack URL verification challenge (must be answered before processing)
-	if challenge, isChallenge := webhooks.ParseSlackChallenge(rawBody); isChallenge {
-		writeJSON(w, http.StatusOK, map[string]string{"challenge": challenge})
-		return
-	}
-
 	headers := map[string]string{}
 	for k := range r.Header {
 		headers[k] = r.Header.Get(k)
 	}
 
+	// Verified first — Slack signs its url_verification handshake too, so
+	// the challenge is only echoed for a genuine request.
 	result, err := h.webhookCtl.HandleWebhookRequest(r.Context(), providerName, headers, rawBody)
 	if err != nil {
-		h.log.Error("webhook processing failed", "provider", providerName, "error", err)
-		writeError(w, http.StatusBadRequest, err.Error())
+		h.log.Warn("webhook processing failed", "provider", providerName, "error", err)
+		status := http.StatusBadRequest
+		if errors.Is(err, webhooks.ErrWebhookRejected) {
+			status = http.StatusUnauthorized
+		}
+		writeError(w, status, err.Error())
+		return
+	}
+	if result.Challenge != "" {
+		writeJSON(w, http.StatusOK, map[string]string{"challenge": result.Challenge})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "data": result})
@@ -648,6 +711,11 @@ func (h *ConnectorHandler) redirectToApp(w http.ResponseWriter, r *http.Request,
 // connector was requested rides in the signed state, since the callback
 // URL is fixed by whatever's registered with the provider and can only
 // ever carry the shared config key back.
+//
+// An optional ?connector_id=<uuid> marks this as a reconnect of an existing
+// connector: after that row is proven to belong to the caller's org it is
+// added to the signed state as well, so the callback rebinds that exact row
+// (see Callback).
 func (h *ConnectorHandler) Authorize(w http.ResponseWriter, r *http.Request) {
 	if h.oauth == nil || h.stateSigner == nil {
 		writeError(w, http.StatusServiceUnavailable, "OAuth is not configured on this deployment")
@@ -665,7 +733,29 @@ func (h *ConnectorHandler) Authorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	state, err := h.stateSigner.Sign(reqCtx.Identity.OrganizationID, reqCtx.Identity.UserID, providerKey)
+	// Optional connector_id names the exact row a reconnect is authorized to
+	// rebind (the web caller sends it from the connection the user clicked
+	// "Reconnect" on). It is signed only after proving the row belongs to the
+	// caller's org — a scoped GetConnector is the proof, since it cannot
+	// return a row outside that org. An id that doesn't resolve inside the
+	// org is dropped and treated as absent rather than rejected: the flow
+	// falls back to the legacy (org, provider) match instead of stranding the
+	// user, and a connecting attacker still cannot name someone else's row.
+	// A connector id that names a different provider than the URL is also
+	// dropped — that can only come from a mismatched or forged link.
+	var connectorID uuid.UUID
+	if raw := r.URL.Query().Get("connector_id"); raw != "" {
+		parsed, perr := uuid.Parse(raw)
+		if perr != nil {
+			writeError(w, http.StatusBadRequest, "connector_id must be a valid UUID")
+			return
+		}
+		if c, cerr := h.repo.GetConnector(r.Context(), reqCtx.Identity.OrganizationID.String(), parsed.String()); cerr == nil && c != nil && c.ProviderName == providerKey {
+			connectorID = parsed
+		}
+	}
+
+	state, err := h.stateSigner.Sign(reqCtx.Identity.OrganizationID, reqCtx.Identity.UserID, providerKey, connectorID)
 	if err != nil {
 		h.log.Error("failed to sign oauth state", "provider", providerKey, "error", err)
 		writeError(w, http.StatusInternalServerError, "failed to start authorization")
@@ -686,6 +776,11 @@ func (h *ConnectorHandler) Authorize(w http.ResponseWriter, r *http.Request) {
 // always the shared "microsoft" key, never the specific connector. The
 // specific connector name travels in the signed state instead (see
 // Authorize above) and is what everything downstream actually uses.
+//
+// When the state also carries a connector id (a reconnect), that exact row
+// is rebound — after being re-checked against the org — instead of the
+// first (org, provider) row being fuzzy-matched, so two connections sharing
+// a provider can't be conflated.
 func (h *ConnectorHandler) Callback(w http.ResponseWriter, r *http.Request) {
 	urlProviderKey := chi.URLParam(r, "provider")
 
@@ -699,7 +794,7 @@ func (h *ConnectorHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	orgID, _, providerKey, err := h.stateSigner.Verify(r.URL.Query().Get("state"))
+	orgID, _, providerKey, signedConnectorID, err := h.stateSigner.Verify(r.URL.Query().Get("state"))
 	if err != nil {
 		h.log.Warn("oauth callback: invalid state", "provider", urlProviderKey, "error", err)
 		h.redirectToApp(w, r, "oauth_error=invalid_state")
@@ -738,16 +833,35 @@ func (h *ConnectorHandler) Callback(w http.ResponseWriter, r *http.Request) {
 	}
 	payloadBytes, _ := json.Marshal(payload)
 
-	// Reuse an existing connector for this org+provider rather than creating
-	// a duplicate row every time someone re-authorizes (e.g. to refresh
-	// scopes, or after manually disconnecting).
 	orgIDStr := orgID.String()
-	existing, _ := h.repo.ListConnectors(r.Context(), orgIDStr)
+
+	// A reconnect state names the exact row it is authorized to rebind. The
+	// state is signed, but do not trust the id on its own: the row could have
+	// been deleted or moved out of this org during the up-to-ten minutes the
+	// user spent on the provider's consent screen. One org-scoped GetConnector
+	// is cheap defence in depth, and it also confirms the row's provider
+	// matches what the state says. If it does not resolve, fall through to the
+	// legacy (org, provider) match below rather than binding credentials to a
+	// foreign row or stranding the user — the same behavior as when no id was
+	// ever signed.
 	var connector *domain.Connector
-	for _, c := range existing {
-		if c.ProviderName == providerKey {
+	if signedConnectorID != uuid.Nil {
+		if c, cerr := h.repo.GetConnector(r.Context(), orgIDStr, signedConnectorID.String()); cerr == nil && c != nil && c.ProviderName == providerKey {
 			connector = c
-			break
+		}
+	}
+
+	// No named connector (first-time connect, a legacy state, or a named row
+	// that no longer resolves): reuse an existing connector for this
+	// org+provider rather than creating a duplicate row every time someone
+	// re-authorizes (e.g. to refresh scopes, or after manually disconnecting).
+	if connector == nil {
+		existing, _ := h.repo.ListConnectors(r.Context(), orgIDStr)
+		for _, c := range existing {
+			if c.ProviderName == providerKey {
+				connector = c
+				break
+			}
 		}
 	}
 	now := time.Now()

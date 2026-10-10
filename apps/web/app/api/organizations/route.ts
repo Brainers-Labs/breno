@@ -5,7 +5,6 @@ import {
   authHeaders,
   setAuthCookie,
   setRefreshCookie,
-  setEditionCookie,
 } from '@/lib/server/backend';
 
 // GET /api/organizations — the orgs the caller belongs to (switcher data).
@@ -42,7 +41,6 @@ export async function POST(request: NextRequest) {
       const res = NextResponse.json(data, { status: response.status });
       setAuthCookie(res, data.data.access_token);
       if (data.data.refresh_token) setRefreshCookie(res, data.data.refresh_token);
-      if (data.data.account_type) setEditionCookie(res, data.data.account_type);
       return res;
     }
     return NextResponse.json(data, { status: response.status });

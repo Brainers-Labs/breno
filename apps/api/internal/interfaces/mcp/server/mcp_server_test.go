@@ -98,7 +98,7 @@ func TestTenantIsolation(t *testing.T) {
 // executed. Before H0.7 the server logged a warning and proceeded.
 func TestTenantIsolation_NoSessionDenied(t *testing.T) {
 	reg := registry.NewToolRegistry()
-	reg.RegisterTool("secret_tool", "", nil,
+	reg.RegisterTool("list_documents", "", nil,
 		func(ctx context.Context, args map[string]interface{}) (interface{}, error) {
 			return "LEAKED", nil
 		})
@@ -118,7 +118,7 @@ func TestTenantIsolation_NoSessionDenied(t *testing.T) {
 func TestTenantIsolation_ValidOrgAllowed(t *testing.T) {
 	reg := registry.NewToolRegistry()
 	executed := false
-	reg.RegisterTool("scoped_tool", "", nil,
+	reg.RegisterTool("list_sources", "", nil,
 		func(ctx context.Context, args map[string]interface{}) (interface{}, error) {
 			org, err := OrgFromContext(ctx)
 			if err != nil {
@@ -132,7 +132,7 @@ func TestTenantIsolation_ValidOrgAllowed(t *testing.T) {
 	sess := NewSession(uuid.New(), uuid.New())
 	ctx := ContextWithSession(context.Background(), sess)
 
-	params, _ := json.Marshal(map[string]interface{}{"name": "scoped_tool"})
+	params, _ := json.Marshal(map[string]interface{}{"name": "list_sources"})
 	msg := &protocol.JSONRPCMessage{JSONRPC: "2.0", Method: "tools/call", Params: params, ID: 1}
 	resp := srv.HandleMessage(ctx, msg)
 	if resp.Error != nil {

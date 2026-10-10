@@ -17,6 +17,13 @@ import (
 	"company-brain/api/internal/shared/types"
 )
 
+// requestLogger is the logger these middlewares log through. It is a var only
+// so a test can point it at a buffer and read what was written: production
+// always gets logger.Log(), the process-wide structured logger. The access log
+// is the line an operator joins to a trace, and it can only be asserted by
+// capturing the output.
+var requestLogger = logger.Log
+
 // ResponseWriterWrapper intercepts status codes written to standard writer
 type ResponseWriterWrapper struct {
 	http.ResponseWriter
@@ -76,9 +83,15 @@ func RequestLogger(next http.Handler) http.Handler {
 		next.ServeHTTP(rw, r)
 
 		duration := time.Since(start)
-		log := logger.WithRequestID(r.Context(), logger.Log())
+		log := logger.WithRequestID(r.Context(), requestLogger())
 
-		log.Info("Request completed",
+		// InfoContext, not Info: the logger's traceHandler reads the span out of
+		// the record's context, and Info hands it context.Background(). The
+		// access log is the one line an operator joins to a trace by hand, so
+		// without this it is the one line that never carries the trace id —
+		// even though the server span is still live here (Tracing ends it
+		// after this middleware returns).
+		log.InfoContext(r.Context(), "Request completed",
 			slog.String("method", r.Method),
 			slog.String("path", r.URL.Path),
 			slog.Int("status", rw.StatusCode),
@@ -93,8 +106,8 @@ func Recovery(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
 			if err := recover(); err != nil {
-				log := logger.WithRequestID(r.Context(), logger.Log())
-				log.Error("Request panic recovered",
+				log := logger.WithRequestID(r.Context(), requestLogger())
+				log.ErrorContext(r.Context(), "Request panic recovered",
 					slog.Any("error", err),
 					slog.String("stack", string(debug.Stack())),
 				)
@@ -111,7 +124,10 @@ func CORS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Request-ID, X-User-ID, X-Trace-ID, X-Hackathon-Token")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Request-ID, X-User-ID, X-Trace-ID, X-Hackathon-Token, Mcp-Session-Id, MCP-Protocol-Version, Last-Event-ID")
+		// MCP clients read the session id from the initialize response and
+		// the OAuth challenge from a 401.
+		w.Header().Set("Access-Control-Expose-Headers", "Mcp-Session-Id, WWW-Authenticate")
 
 		if r.Method == "OPTIONS" {
 			w.WriteHeader(http.StatusNoContent)
@@ -122,6 +138,24 @@ func CORS(next http.Handler) http.Handler {
 }
 
 // 5. Timeout Middleware
+// TimeoutByPath applies long to requests whose path starts with one of
+// longPrefixes (answer generation: retrieval, generation, critic and grounding
+// audit are several model calls) and def to everything else.
+func TimeoutByPath(def, long time.Duration, longPrefixes ...string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		short, extended := Timeout(def)(next), Timeout(long)(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			for _, p := range longPrefixes {
+				if strings.HasPrefix(r.URL.Path, p) {
+					extended.ServeHTTP(w, r)
+					return
+				}
+			}
+			short.ServeHTTP(w, r)
+		})
+	}
+}
+
 func Timeout(duration time.Duration) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -150,8 +184,8 @@ func Timeout(duration time.Duration) func(http.Handler) http.Handler {
 				// PDF upload panicked here and crashed/restarted the server.
 				defer func() {
 					if err := recover(); err != nil {
-						log := logger.WithRequestID(r.Context(), logger.Log())
-						log.Error("Request panic recovered (timeout goroutine)",
+						log := logger.WithRequestID(r.Context(), requestLogger())
+						log.ErrorContext(r.Context(), "Request panic recovered (timeout goroutine)",
 							slog.Any("error", err),
 							slog.String("stack", string(debug.Stack())),
 						)

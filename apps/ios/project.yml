@@ -1,0 +1,74 @@
+name: Breno
+options:
+  bundleIdPrefix: ai.breno
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: ""
+targets:
+  Breno:
+    type: application
+    platform: iOS
+    sources: [Breno]
+    info:
+      path: Breno/Info.plist
+      properties:
+        CFBundleDisplayName: Breno
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        NSMicrophoneUsageDescription: "Breno records voice notes only while you hold the microphone button, to turn what you say into text."
+        NSCameraUsageDescription: "Breno opens the camera only when you tap to capture a photo, to turn what's in it into text."
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        # Base URL of the Breno API. Overridable on the sign-in screen.
+        BrenoAPIBaseURL: "http://localhost:8080"
+    entitlements:
+      path: Breno/Breno.entitlements
+      properties:
+        aps-environment: development
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ai.breno.app
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+  BrenoTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [BrenoTests]
+    dependencies:
+      - target: Breno
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+  BrenoUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [BrenoUITests]
+    dependencies:
+      - target: Breno
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Breno
+schemes:
+  Breno:
+    build:
+      targets:
+        Breno: all
+        BrenoTests: [test]
+        BrenoUITests: [test]
+    test:
+      targets: [BrenoTests]
+  BrenoLive:
+    build:
+      targets:
+        Breno: all
+        BrenoUITests: [test]
+    test:
+      targets: [BrenoUITests]

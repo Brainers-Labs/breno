@@ -135,7 +135,7 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
   };
 
   const panel = 'rounded-2xl p-12 text-center border flex flex-col items-center';
-  const secondaryBtn = 'mt-2 px-5 py-2 rounded-xl text-sm font-medium border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors';
+  const secondaryBtn = 'mt-2 px-5 py-2 rounded-xl text-sm font-medium border border-hairline text-secondary hover:bg-surface-subtle transition-colors';
 
   return (
     <div className="w-full">
@@ -143,8 +143,8 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
         <div
           className={`rounded-2xl p-12 text-center cursor-pointer transition-all border-2 border-dashed flex flex-col items-center ${
             isDragging
-              ? 'border-indigo-500 bg-indigo-500/5 scale-[1.01]'
-              : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/40 hover:border-indigo-500 hover:bg-indigo-500/5'
+              ? 'border-action-primary bg-action-primary/5 scale-[1.01]'
+              : 'border-hairline bg-surface-subtle hover:border-action-primary hover:bg-action-primary/5'
           }`}
           onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
           onDragLeave={() => setIsDragging(false)}
@@ -164,47 +164,47 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
             className="hidden"
             id="upload-file-input"
           />
-          <UploadCloud size={44} className="text-indigo-500 mb-4" />
-          <h3 className="text-lg font-semibold text-slate-800 dark:text-slate-200 mb-1">
+          <UploadCloud size={44} className="text-action-primary mb-4" />
+          <h3 className="text-lg font-semibold text-primary mb-1">
             {isDragging ? 'Drop screenshot or file to upload' : 'Upload Document or Screenshot'}
           </h3>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mb-1">
-            Drag &amp; drop, <span className="text-indigo-500 underline">browse</span>, or paste screenshot (<kbd className="px-1.5 py-0.5 text-xs bg-slate-200 dark:bg-slate-800 rounded font-mono">Cmd+V</kbd> / <kbd className="px-1.5 py-0.5 text-xs bg-slate-200 dark:bg-slate-800 rounded font-mono">Ctrl+V</kbd>)
+          <p className="text-sm text-secondary mb-1">
+            Drag &amp; drop, <span className="text-action-primary underline">browse</span>, or paste screenshot (<kbd className="px-1.5 py-0.5 text-xs bg-surface-subtle rounded font-mono">Cmd+V</kbd> / <kbd className="px-1.5 py-0.5 text-xs bg-surface-subtle rounded font-mono">Ctrl+V</kbd>)
           </p>
-          <p className="text-xs text-slate-400 dark:text-slate-500">Supports PDF, DOCX, TXT, MD, PNG, JPG, WEBP · Max {MAX_SIZE_MB}MB</p>
+          <p className="text-xs text-secondary">Supports PDF, DOCX, TXT, MD, PNG, JPG, WEBP · Max {MAX_SIZE_MB}MB</p>
         </div>
       )}
 
       {state === 'uploading' && (
-        <div className={`${panel} border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/40`} id="upload-progress-state">
-          <Loader2 size={40} className="text-indigo-500 mb-4 animate-spin" />
-          <p className="text-lg font-semibold text-slate-800 dark:text-slate-200 mb-1">
+        <div className={`${panel} border-hairline bg-surface-subtle`} id="upload-progress-state">
+          <Loader2 size={40} className="text-intelligence-accent mb-4 animate-spin" />
+          <p className="text-lg font-semibold text-primary mb-1">
             {isImageUpload ? 'Extracting perception with Vision OCR…' : 'Uploading…'}
           </p>
-          <p className="text-xs text-slate-500 mb-2">
+          <p className="text-xs text-secondary mb-2">
             {isImageUpload ? 'Reading on-screen text, dates, tables, and commitments' : 'Validating content and hashing'}
           </p>
-          <div className="w-full max-w-xs h-1.5 my-3 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
-            <div className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500 transition-[width] duration-200" style={{ width: `${progress}%` }} />
+          <div className="w-full max-w-xs h-1.5 my-3 bg-surface-subtle rounded-full overflow-hidden">
+            <div className="h-full rounded-full bg-gradient-to-r from-[#F59E0B] to-[#C4B5FD] transition-[width] duration-200" style={{ width: `${progress}%` }} />
           </div>
-          <p className="text-sm text-slate-500 dark:text-slate-400">{progress}%</p>
+          <p className="text-sm text-secondary">{progress}%</p>
         </div>
       )}
 
       {state === 'success' && result && (
-        <div className={`${panel} border-emerald-500/30 bg-emerald-500/[0.06]`} id="upload-success-state">
-          <CheckCircle2 size={40} className="text-emerald-500 mb-4" />
-          <p className="text-lg font-semibold text-slate-800 dark:text-slate-200 mb-1">Upload Complete!</p>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mb-4">{result.metadata.filename}</p>
+        <div className={`${panel} border-hairline bg-surface-subtle`} id="upload-success-state">
+          <CheckCircle2 size={40} className="text-secondary mb-4" />
+          <p className="text-lg font-semibold text-primary mb-1">Upload Complete!</p>
+          <p className="text-sm text-secondary mb-4">{result.metadata.filename}</p>
           <div className="flex gap-4 justify-center mb-5">
             {[
               ['Words', result.metadata.word_count.toLocaleString()],
               ['Pages', String(result.metadata.page_count)],
               ['Status', result.status],
             ].map(([label, value]) => (
-              <div key={label} className="bg-slate-100 dark:bg-white/5 rounded-xl px-4 py-3 flex flex-col gap-1">
-                <span className="text-[10px] uppercase tracking-wider text-slate-500">{label}</span>
-                <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">{value}</span>
+              <div key={label} className="bg-surface-subtle rounded-xl px-4 py-3 flex flex-col gap-1">
+                <span className="text-[10px] uppercase tracking-wider text-secondary">{label}</span>
+                <span className="text-sm font-semibold text-primary">{value}</span>
               </div>
             ))}
           </div>
@@ -213,21 +213,21 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
       )}
 
       {state === 'duplicate' && result && (
-        <div className={`${panel} border-amber-500/30 bg-amber-500/[0.06]`} id="upload-duplicate-state">
-          <AlertTriangle size={40} className="text-amber-500 mb-4" />
-          <p className="text-lg font-semibold text-slate-800 dark:text-slate-200 mb-1">Duplicate Detected</p>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mb-2">This document already exists in your knowledge base.</p>
-          <p className="text-xs text-slate-500 mb-4">SHA-256: <code className="text-amber-600 dark:text-amber-400">{result.metadata.content_hash.slice(0, 16)}…</code></p>
+        <div className={`${panel} border-hairline bg-surface-subtle`} id="upload-duplicate-state">
+          <AlertTriangle size={40} className="text-secondary mb-4" />
+          <p className="text-lg font-semibold text-primary mb-1">Duplicate Detected</p>
+          <p className="text-sm text-secondary mb-2">This document already exists in your knowledge base.</p>
+          <p className="text-xs text-secondary mb-4">SHA-256: <code className="text-secondary">{result.metadata.content_hash.slice(0, 16)}…</code></p>
           <button className={secondaryBtn} onClick={reset} id="upload-new-btn">Upload Different File</button>
         </div>
       )}
 
       {state === 'failed' && (
-        <div className={`${panel} border-red-500/30 bg-red-500/[0.06]`} id="upload-failed-state">
-          <XCircle size={40} className="text-red-500 mb-4" />
-          <p className="text-lg font-semibold text-slate-800 dark:text-slate-200 mb-1">Upload Failed</p>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mb-4">{errorMessage}</p>
-          <button className="mt-2 px-5 py-2 rounded-xl text-sm font-medium bg-indigo-600 hover:bg-indigo-500 text-white transition-colors" onClick={reset} id="upload-retry-btn">Try Again</button>
+        <div className={`${panel} border-hairline bg-surface-subtle`} id="upload-failed-state">
+          <XCircle size={40} className="text-secondary mb-4" />
+          <p className="text-lg font-semibold text-primary mb-1">Upload Failed</p>
+          <p className="text-sm text-secondary mb-4">{errorMessage}</p>
+          <button className="mt-2 px-5 py-2 rounded-xl text-sm font-medium bg-action-primary hover:bg-action-primary-hover text-action-primary-text transition-colors" onClick={reset} id="upload-retry-btn">Try Again</button>
         </div>
       )}
     </div>

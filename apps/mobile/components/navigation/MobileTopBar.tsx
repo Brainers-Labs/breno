@@ -7,6 +7,7 @@ import {
   Modal,
   StyleSheet,
   TouchableOpacity,
+  Image,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColorScheme } from 'react-native';
@@ -42,50 +43,24 @@ export function MobileTopBar() {
           styles.header,
           {
             paddingTop: insets.top + 8,
-            backgroundColor: isDark ? '#0F0F10' : '#FAFAFA',
-            borderBottomColor: isDark ? '#262626' : '#EFEFEF',
+            backgroundColor: isDark ? '#071412' : '#F7F8F4',
+            borderBottomColor: isDark ? 'rgba(205, 237, 224, 0.08)' : '#E5EBE7',
           },
         ]}
       >
         <View style={styles.topRow}>
-          {/* Brand + Workspace Switcher Pill */}
-          <View style={styles.brandContainer}>
-            <Text
-              style={[
-                styles.brandTitle,
-                { color: isDark ? '#FAFAFA' : '#0F0F10' },
-              ]}
-            >
-              breno
-            </Text>
-
-            {/* PWA Workspace Switcher Pill */}
-            <Pressable
-              onPress={() => setWorkspaceModalOpen(true)}
-              style={({ pressed }) => [
-                styles.workspacePill,
-                {
-                  backgroundColor: isDark ? '#1C1C1F' : '#EFEFEF',
-                  borderColor: isDark ? '#2E2E33' : '#DEDEDE',
-                  opacity: pressed ? 0.8 : 1,
-                },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.workspaceText,
-                  { color: isDark ? '#FAFAFA' : '#0F0F10' },
-                ]}
-              >
-                {activeWorkspace}
-              </Text>
-              <ChevronDown
-                size={13}
-                color={isDark ? '#A1A1AA' : '#6F6F6F'}
-                strokeWidth={2.2}
-              />
-            </Pressable>
-          </View>
+          {/* Brand Logo */}
+          <Pressable
+            onPress={() => setWorkspaceModalOpen(true)}
+            style={styles.brandContainer}
+            accessibilityLabel="Workspace switch"
+          >
+            <Image
+              source={isDark ? require('@/assets/logo-full-dark.png') : require('@/assets/logo-full-light.png')}
+              style={styles.brandLogo}
+              resizeMode="contain"
+            />
+          </Pressable>
 
           {/* Right Actions: Search, Notifications, Avatar */}
           <View style={styles.actionsContainer}>
@@ -95,13 +70,13 @@ export function MobileTopBar() {
               style={({ pressed }) => [
                 styles.iconButton,
                 {
-                  backgroundColor: isDark ? '#1C1C1F' : '#EFEFEF',
+                  backgroundColor: isDark ? '#0D2924' : '#E8EFEB',
                   opacity: pressed ? 0.75 : 1,
                 },
               ]}
               accessibilityLabel="Search"
             >
-              <Search size={16} color={isDark ? '#D4D4D8' : '#3D3D3D'} />
+              <Search size={16} color={isDark ? '#CDEDE0' : '#3D3D3D'} />
             </Pressable>
 
             {/* Notification Bell */}
@@ -109,13 +84,13 @@ export function MobileTopBar() {
               style={({ pressed }) => [
                 styles.iconButton,
                 {
-                  backgroundColor: isDark ? '#1C1C1F' : '#EFEFEF',
+                  backgroundColor: isDark ? '#0D2924' : '#E8EFEB',
                   opacity: pressed ? 0.75 : 1,
                 },
               ]}
               accessibilityLabel="Alerts"
             >
-              <Bell size={16} color={isDark ? '#D4D4D8' : '#3D3D3D'} />
+              <Bell size={16} color={isDark ? '#CDEDE0' : '#3D3D3D'} />
             </Pressable>
 
             {/* User Profile Avatar with Initial */}
@@ -123,7 +98,7 @@ export function MobileTopBar() {
               style={({ pressed }) => [
                 styles.avatarButton,
                 {
-                  backgroundColor: isDark ? '#FAFAFA' : '#0F0F10',
+                  backgroundColor: isDark ? '#176B5B' : '#0D2924',
                   opacity: pressed ? 0.85 : 1,
                 },
               ]}
@@ -132,7 +107,7 @@ export function MobileTopBar() {
               <Text
                 style={[
                   styles.avatarText,
-                  { color: isDark ? '#0F0F10' : '#FAFAFA' },
+                  { color: '#FFFFFF' },
                 ]}
               >
                 I
@@ -159,7 +134,7 @@ export function MobileTopBar() {
             style={[
               styles.sheetContainer,
               {
-                backgroundColor: isDark ? '#111111' : '#FAFAFA',
+                backgroundColor: isDark ? '#0D2924' : '#F7F8F4',
                 paddingBottom: Math.max(insets.bottom + 16, 24),
               },
             ]}
@@ -168,7 +143,7 @@ export function MobileTopBar() {
               <View
                 style={[
                   styles.dragHandle,
-                  { backgroundColor: isDark ? '#3D3D3D' : '#DEDEDE' },
+                  { backgroundColor: isDark ? 'rgba(205, 237, 224, 0.20)' : '#D0D8D4' },
                 ]}
               />
             </View>
@@ -177,7 +152,7 @@ export function MobileTopBar() {
               <Text
                 style={[
                   styles.sheetTitle,
-                  { color: isDark ? '#FAFAFA' : '#0F0F10' },
+                  { color: isDark ? '#F7F8F4' : '#161B19' },
                 ]}
               >
                 Workspaces
@@ -186,10 +161,10 @@ export function MobileTopBar() {
                 onPress={() => setWorkspaceModalOpen(false)}
                 style={[
                   styles.closeButton,
-                  { backgroundColor: isDark ? '#1E1E1E' : '#EFEFEF' },
+                  { backgroundColor: isDark ? 'rgba(205, 237, 224, 0.10)' : '#E8EFEB' },
                 ]}
               >
-                <X size={15} color={isDark ? '#B5B5B5' : '#6F6F6F'} />
+                <X size={15} color={isDark ? '#CDEDE0' : '#4D5753'} />
               </TouchableOpacity>
             </View>
 
@@ -206,12 +181,12 @@ export function MobileTopBar() {
                     style={[
                       styles.workspaceItem,
                       {
-                        backgroundColor: isDark ? '#1A1A1E' : '#FFFFFF',
+                        backgroundColor: isDark ? '#112F29' : '#FFFFFF',
                         borderColor: selected
-                          ? isDark
-                            ? '#FAFAFA'
-                            : '#0F0F10'
-                          : 'transparent',
+                          ? '#176B5B'
+                          : isDark
+                            ? 'rgba(205, 237, 224, 0.10)'
+                            : '#E5EBE7',
                       },
                     ]}
                   >
@@ -219,25 +194,25 @@ export function MobileTopBar() {
                       <View
                         style={[
                           styles.wsIconCircle,
-                          { backgroundColor: isDark ? '#26262B' : '#EFEFEF' },
+                          { backgroundColor: isDark ? '#0D2924' : '#E8EFEB' },
                         ]}
                       >
                         {ws.type === 'personal' ? (
                           <UserIcon
                             size={16}
-                            color={isDark ? '#FAFAFA' : '#0F0F10'}
+                            color={isDark ? '#CDEDE0' : '#161B19'}
                           />
                         ) : (
                           <Building2
                             size={16}
-                            color={isDark ? '#FAFAFA' : '#0F0F10'}
+                            color={isDark ? '#CDEDE0' : '#161B19'}
                           />
                         )}
                       </View>
                       <Text
                         style={[
                           styles.wsName,
-                          { color: isDark ? '#FAFAFA' : '#0F0F10' },
+                          { color: isDark ? '#F7F8F4' : '#161B19' },
                         ]}
                       >
                         {ws.name}
@@ -246,7 +221,7 @@ export function MobileTopBar() {
                     {selected && (
                       <Check
                         size={18}
-                        color={isDark ? '#FAFAFA' : '#0F0F10'}
+                        color="#176B5B"
                         strokeWidth={2.5}
                       />
                     )}
@@ -269,7 +244,7 @@ export function MobileTopBar() {
           style={[
             styles.searchOverlay,
             {
-              backgroundColor: isDark ? '#0F0F10' : '#FAFAFA',
+              backgroundColor: isDark ? '#071412' : '#F7F8F4',
               paddingTop: insets.top + 8,
             },
           ]}
@@ -279,21 +254,21 @@ export function MobileTopBar() {
               style={[
                 styles.searchInputContainer,
                 {
-                  backgroundColor: isDark ? '#1A1A1E' : '#EFEFEF',
-                  borderColor: isDark ? '#3D3D3D' : '#DEDEDE',
+                  backgroundColor: isDark ? '#0D2924' : '#FFFFFF',
+                  borderColor: isDark ? 'rgba(205, 237, 224, 0.12)' : '#E5EBE7',
                 },
               ]}
             >
-              <Search size={16} color={isDark ? '#A1A1AA' : '#6F6F6F'} />
+              <Search size={16} color={isDark ? '#8FD8BF' : '#6F6F6F'} />
               <TextInput
                 autoFocus
                 value={searchQuery}
                 onChangeText={setSearchQuery}
                 placeholder="Search your knowledge base..."
-                placeholderTextColor={isDark ? '#71717A' : '#A1A1AA'}
+                placeholderTextColor={isDark ? '#7C8581' : '#9BA8A3'}
                 style={[
                   styles.searchInput,
-                  { color: isDark ? '#FAFAFA' : '#0F0F10' },
+                  { color: isDark ? '#F7F8F4' : '#161B19' },
                 ]}
               />
             </View>
@@ -304,7 +279,7 @@ export function MobileTopBar() {
               <Text
                 style={[
                   styles.cancelSearchText,
-                  { color: isDark ? '#FAFAFA' : '#0F0F10' },
+                  { color: isDark ? '#8FD8BF' : '#176B5B' },
                 ]}
               >
                 Cancel
@@ -316,7 +291,7 @@ export function MobileTopBar() {
             <Text
               style={[
                 styles.searchPromptText,
-                { color: isDark ? '#71717A' : '#A1A1AA' },
+                { color: isDark ? '#7C8581' : '#9BA8A3' },
               ]}
             >
               Search notes, meetings, and commitments...
@@ -343,13 +318,10 @@ const styles = StyleSheet.create({
   brandContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
   },
-  brandTitle: {
-    fontSize: 24,
-    fontFamily: 'Satoshi-Bold',
-    fontWeight: '800',
-    letterSpacing: -0.5,
+  brandLogo: {
+    width: 95,
+    height: 28,
   },
   workspacePill: {
     flexDirection: 'row',
@@ -391,7 +363,7 @@ const styles = StyleSheet.create({
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 15, 16, 0.55)',
+    backgroundColor: 'rgba(7, 20, 18, 0.65)',
     justifyContent: 'flex-end',
   },
   sheetContainer: {

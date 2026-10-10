@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 140" fill="none">
+  <defs>
+    <linearGradient id="pg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E4E4E7"/></linearGradient>
+    <filter id="s" x="-20%" y="-20%" width="140%" height="160%"><feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#18181B" flood-opacity="0.14"/></filter>
+  </defs>
+  <g filter="url(#s)" transform="translate(150 118)">
+    <rect x="-34" y="-92" width="68" height="88" rx="6" fill="url(#pg)" stroke="#D4D4D8" transform="rotate(-62)"/>
+    <rect x="-34" y="-92" width="68" height="88" rx="6" fill="url(#pg)" stroke="#D4D4D8" transform="rotate(-46)"/>
+    <rect x="-34" y="-92" width="68" height="88" rx="6" fill="#DDD6FE" stroke="#C4B5FD" transform="rotate(-30)"/>
+    <rect x="-34" y="-92" width="68" height="88" rx="6" fill="url(#pg)" stroke="#D4D4D8" transform="rotate(-14)"/>
+    <rect x="-34" y="-92" width="68" height="88" rx="6" fill="#FEF3C7" stroke="#F59E0B" stroke-opacity="0.5" transform="rotate(2)"/>
+    <g transform="rotate(2)">
+      <rect x="-24" y="-80" width="40" height="5" rx="2.5" fill="#F59E0B" opacity="0.7"/>
+      <rect x="-24" y="-68" width="48" height="4" rx="2" fill="#D4D4D8"/>
+      <rect x="-24" y="-58" width="44" height="4" rx="2" fill="#D4D4D8"/>
+      <rect x="-24" y="-48" width="30" height="4" rx="2" fill="#D4D4D8"/>
+    </g>
+  </g>
+</svg>

@@ -1,43 +1,41 @@
 package actions
 
-import (
-	"testing"
-
-	"company-brain/api/internal/workspace"
-)
+import "testing"
 
 func TestSupportsAction(t *testing.T) {
 	cases := []struct {
-		wsType    workspace.Type
 		connector string
 		action    string
 		want      bool
 	}{
-		{workspace.TypePersonal, "slack", "slack_post", false},
-		{workspace.TypeOrganization, "slack", "slack_post", true},
-		{workspace.TypePersonal, "gmail", "email_send", true},
-		{workspace.TypePersonal, "email", "email_send", true},
-		{workspace.TypeOrganization, "gmail", "email_send", false},
-		{workspace.TypePersonal, "calendar", "calendar_create", true},
-		{workspace.TypeOrganization, "github", "github_issue_create", true},
-		{workspace.TypePersonal, "github", "github_issue_create", false},
-		{workspace.TypeOrganization, "unknown", "slack_post", false},
-		{workspace.TypePersonal, "slack", "email_send", false},
-		{workspace.TypeOrganization, "slack", "unknown_action", false},
+		{"slack", "slack_post", true},
+		{"gmail", "email_send", true},
+		{"email", "email_send", true},
+		{"calendar", "calendar_create", true},
+		{"github", "github_issue_create", true},
+		{"jira", "jira_issue_create", true},
+		{"whatsapp", "whatsapp_send", true},
+		{"unknown", "slack_post", false},
+		{"slack", "email_send", false},
+		{"slack", "unknown_action", false},
 	}
 	for _, c := range cases {
-		got := SupportsAction(c.wsType, c.connector, c.action)
-		if got != c.want {
-			t.Fatalf("SupportsAction(%s,%s,%s)=%v want %v", c.wsType, c.connector, c.action, got, c.want)
+		if got := SupportsAction(c.connector, c.action); got != c.want {
+			t.Errorf("SupportsAction(%s,%s)=%v want %v", c.connector, c.action, got, c.want)
 		}
 	}
 }
 
+// One product: the same catalog applies to every workspace, so a solo
+// workspace can post to Slack and a team workspace can send email.
 func TestAllowedToAct(t *testing.T) {
-	if err := AllowedToAct(workspace.TypePersonal, "slack", "slack_post"); err != ErrToolNotAllowedForWorkspace {
-		t.Fatalf("personal slack should be denied: %v", err)
+	if err := AllowedToAct("slack", "slack_post"); err != nil {
+		t.Fatalf("slack_post should be allowed: %v", err)
 	}
-	if err := AllowedToAct(workspace.TypeOrganization, "slack", "slack_post"); err != nil {
-		t.Fatalf("org slack should be allowed: %v", err)
+	if err := AllowedToAct("gmail", "email_send"); err != nil {
+		t.Fatalf("email_send should be allowed: %v", err)
+	}
+	if err := AllowedToAct("slack", "nope"); err != ErrToolNotAllowedForWorkspace {
+		t.Fatalf("unknown action: err=%v", err)
 	}
 }

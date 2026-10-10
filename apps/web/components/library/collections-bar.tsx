@@ -56,7 +56,7 @@ export function CollectionsBar({
 
   if (loading) {
     return (
-      <div className="flex items-center gap-2 text-ink-500">
+      <div className="flex items-center gap-2 text-secondary">
         <Loader2 size={13} className="animate-spin" />
       </div>
     );
@@ -69,8 +69,8 @@ export function CollectionsBar({
           key={c.id}
           className={`group inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1 rounded-full border text-xs font-semibold transition ${
             activeId === c.id
-              ? 'border-ink-1000 dark:border-paper-0 bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000'
-              : 'border-ink-150 dark:border-ink-700 text-ink-700 dark:text-ink-150 hover:border-ink-500'
+              ? 'border-primary bg-primary text-canvas'
+              : 'border-hairline text-primary hover:border-hairline-strong'
           }`}
         >
           <button onClick={() => onSelect(activeId === c.id ? null : c.id)}>
@@ -97,12 +97,12 @@ export function CollectionsBar({
             else if (e.key === 'Escape') { setCreating(false); setNewName(''); }
           }}
           placeholder="Collection name"
-          className="w-36 px-3 py-1 rounded-full border border-ink-150 dark:border-ink-700 bg-transparent text-xs outline-none text-ink-1000 dark:text-paper-0"
+          className="w-36 px-3 py-1 rounded-full border border-hairline bg-transparent text-xs outline-none text-primary"
         />
       ) : (
         <button
           onClick={() => setCreating(true)}
-          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-dashed border-ink-150 dark:border-ink-700 text-xs font-semibold text-ink-500 hover:border-ink-500 hover:text-ink-1000 dark:hover:text-paper-0 transition"
+          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-dashed border-hairline text-xs font-semibold text-secondary hover:border-hairline-strong hover:text-primary transition"
         >
           <FolderPlus size={13} /> New collection
         </button>

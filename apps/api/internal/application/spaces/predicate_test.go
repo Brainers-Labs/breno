@@ -17,6 +17,8 @@ func TestDocReadPredicateShape(t *testing.T) {
 		"sh.subject_id = $4::uuid",    // per-object shares bind the caller
 		"sh.object_type = 'document'", // shares are typed
 		"ks.deleted_at IS NULL",       // deleted spaces grant nothing
+		// private items: their creator only (migration 090)
+		"d.visibility IS DISTINCT FROM 'private' OR d.created_by = $4::uuid",
 	} {
 		if !strings.Contains(p, want) {
 			t.Fatalf("predicate missing %q:\n%s", want, p)
@@ -51,7 +53,9 @@ func TestReadSeamsUseThePredicate(t *testing.T) {
 		if err != nil {
 			t.Fatalf("read %s: %v", seam, err)
 		}
-		if !strings.Contains(string(b), "spaces.DocReadPredicate(") {
+		// access.DocReadPredicate composes spaces.DocReadPredicate with the
+		// sensitivity-label rule; either form enforces ADR-010.
+		if !strings.Contains(string(b), "spaces.DocReadPredicate(") && !strings.Contains(string(b), "access.DocReadPredicate(") {
 			t.Errorf("%s does not apply spaces.DocReadPredicate — ADR-010 read seam unenforced", seam)
 		}
 	}

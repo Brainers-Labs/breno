@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { CheckCircle2, XCircle } from "lucide-react";
 
 export interface ConfirmExecuteProps {
   workspaceId?: string;
@@ -63,26 +64,36 @@ export function ConfirmExecute({
   return (
     <div className="rounded-xl border p-4 space-y-3">
       <p className="text-sm font-semibold">Actions — Gated write-back (org: slack, personal: denied)</p>
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-secondary">
         Ladder 0-3 only, workspace allow-list, sensitivity grant, audit trail. Personal Slack → 403 TOOL_NOT_ALLOWED.
       </p>
       {status === "idle" && (
-        <button onClick={request} className="rounded-md bg-slate-900 text-white px-3 py-1.5 text-xs">
+        <button onClick={request} className="rounded-md bg-action-primary text-action-primary-text px-3 py-1.5 text-xs">
           Request action
         </button>
       )}
       {status === "requested" && (
-        <button onClick={confirm} className="rounded-md bg-amber-600 text-white px-3 py-1.5 text-xs">
+        <button onClick={confirm} className="rounded-md bg-action-primary text-action-primary-text px-3 py-1.5 text-xs">
           Confirm (same actor, still member)
         </button>
       )}
       {status === "approved" && (
-        <button onClick={execute} className="rounded-md bg-emerald-600 text-white px-3 py-1.5 text-xs">
+        <button onClick={execute} className="rounded-md bg-action-primary text-action-primary-text px-3 py-1.5 text-xs">
           Execute
         </button>
       )}
-      {status === "executed" && <p className="text-xs text-emerald-700">Executed — audit action.executed recorded.</p>}
-      {status === "error" && <p className="text-xs text-rose-600">Denied — check workspace tool allow-list or sensitivity grant.</p>}
+      {status === "executed" && (
+        <p className="flex items-center gap-1 text-xs text-secondary">
+          <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+          Executed — audit action.executed recorded.
+        </p>
+      )}
+      {status === "error" && (
+        <p className="flex items-center gap-1 text-xs text-secondary">
+          <XCircle className="w-3.5 h-3.5" aria-hidden="true" />
+          Denied — check workspace tool allow-list or sensitivity grant.
+        </p>
+      )}
     </div>
   );
 }

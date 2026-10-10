@@ -7,9 +7,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/url"
+	"strconv"
+	"strings"
 	"time"
 
 	"company-brain/api/internal/connector/domain"
@@ -35,6 +36,10 @@ type JiraProvider struct {
 	baseURL    string
 	projectKey string
 	client     *http.Client
+	// siteURL is the Jira site people open issues on (serverInfo.baseUrl),
+	// resolved once per run; through Atlassian's API gateway baseURL is not
+	// a browsable address.
+	siteURL string
 }
 
 func NewJiraProvider() *JiraProvider {
@@ -53,7 +58,7 @@ func (p *JiraProvider) Manifest() domain.ConnectorManifest {
 		LogoURL:          "https://wac-cdn.atlassian.com/assets/img/favicons/atlassian/favicon.png",
 		Scopes:           []string{"read:jira-work", "read:jira-user"},
 		SupportedObjects: []string{"issues", "comments"},
-		RateLimits:       domain.RateLimitConfig{RequestsPerMin: 60, BurstSize: 10},
+		RateLimits:       domain.RateLimitConfig{RequestsPerMin: 500, BurstSize: 10},
 		Capabilities:     p.Capabilities(),
 		Implemented:      true,
 	}
@@ -66,6 +71,8 @@ func (p *JiraProvider) Capabilities() domain.ConnectorCapabilities {
 		SupportsPolling:     true,
 		SupportsIncremental: true,
 		SupportsWebhook:     true,
+		IngestKinds:         []string{"issues"},
+		DeletionSync:        true,
 	}
 }
 
@@ -143,11 +150,12 @@ type jiraIssue struct {
 			AccountID string `json:"accountId"`
 		} `json:"assignee"`
 		Reporter *struct {
-			AccountID string `json:"accountId"`
+			AccountID   string `json:"accountId"`
+			DisplayName string `json:"displayName"`
 		} `json:"reporter"`
-		Labels  []string  `json:"labels"`
-		Created time.Time `json:"created"`
-		Updated time.Time `json:"updated"`
+		Labels  []string `json:"labels"`
+		Created jiraTime `json:"created"`
+		Updated jiraTime `json:"updated"`
 	} `json:"fields"`
 }
 
@@ -156,21 +164,37 @@ type jiraIssue struct {
 // granularity, so the checkpoint carries a few seconds of unavoidable
 // overlap — harmless since ingestion upserts by ExternalID.
 func (p *JiraProvider) SyncIssues(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
+	if lc, ok := parseListCursor(cp.CheckpointValue); ok {
+		return p.continueIssueListing(ctx, lc)
+	}
 	jql := "order by updated asc"
-	if cp.CheckpointValue != "" {
-		jql = fmt.Sprintf(`updated >= "%s" order by updated asc`, cp.CheckpointValue)
+	cur := parsePaged(cp.CheckpointValue)
+	if cur.Since != "" {
+		// JQL dates are "yyyy/MM/dd HH:mm" (minute granularity); the
+		// checkpoint is RFC3339.
+		since := cur.Since
+		if t, err := time.Parse(time.RFC3339, since); err == nil {
+			since = t.UTC().Format("2006/01/02 15:04")
+		}
+		jql = fmt.Sprintf(`updated >= "%s" order by updated asc`, since)
 	}
 	if p.projectKey != "" {
 		prefix := fmt.Sprintf(`project = "%s" and `, p.projectKey)
 		jql = prefix + jql
 	}
 
-	const pageSize = 100
+	const (
+		pageSize = 100
+		maxPages = 20 // per batch (2,000 issues); more batches while HasMore
+	)
 	var issues []*domain.CanonicalIssue
-	startAt := 0
-	newest := cp.CheckpointValue
+	startAt, _ := strconv.Atoi(cur.Page) // resume where a previous batch left off
+	newest := cur.newestOf()
+	site := p.browseBase(ctx)
+	next := ""
 
-	for {
+	for page := 0; page < maxPages; page++ {
+		next = ""
 		q := url.Values{
 			"jql":        {jql},
 			"startAt":    {fmt.Sprintf("%d", startAt)},
@@ -187,25 +211,31 @@ func (p *JiraProvider) SyncIssues(ctx context.Context, cp *domain.SyncCheckpoint
 			if it.Fields.Assignee != nil {
 				assignee = &it.Fields.Assignee.AccountID
 			}
-			reporter := ""
+			reporter, reporterName := "", ""
 			if it.Fields.Reporter != nil {
-				reporter = it.Fields.Reporter.AccountID
+				reporter, reporterName = it.Fields.Reporter.AccountID, it.Fields.Reporter.DisplayName
+			}
+			link := ""
+			if site != "" {
+				link = site + "/browse/" + it.Key
 			}
 			issues = append(issues, &domain.CanonicalIssue{
-				ExternalID:  "jira-" + it.Key,
-				Title:       it.Fields.Summary,
-				Description: adfToPlainText(it.Fields.Description),
-				Status:      it.Fields.Status.Name,
-				Priority:    it.Fields.Priority.Name,
-				AssigneeID:  assignee,
-				ReporterID:  reporter,
-				Labels:      it.Fields.Labels,
-				Metadata:    map[string]string{"jira_key": it.Key, "self_url": it.Self},
-				CreatedAt:   it.Fields.Created,
-				UpdatedAt:   it.Fields.Updated,
+				ExternalID:   "jira-" + it.Key,
+				Title:        it.Fields.Summary,
+				Description:  adfToPlainText(it.Fields.Description),
+				Status:       it.Fields.Status.Name,
+				Priority:     it.Fields.Priority.Name,
+				AssigneeID:   assignee,
+				ReporterID:   reporter,
+				ReporterName: reporterName,
+				SourceURL:    link,
+				Labels:       it.Fields.Labels,
+				Metadata:     map[string]string{"jira_key": it.Key, "self_url": it.Self},
+				CreatedAt:    it.Fields.Created.Time,
+				UpdatedAt:    it.Fields.Updated.Time,
 			})
-			if it.Fields.Updated.Format(time.RFC3339) > newest {
-				newest = it.Fields.Updated.Format(time.RFC3339)
+			if it.Fields.Updated.UTC().Format(time.RFC3339) > newest {
+				newest = it.Fields.Updated.UTC().Format(time.RFC3339)
 			}
 		}
 
@@ -213,14 +243,124 @@ func (p *JiraProvider) SyncIssues(ctx context.Context, cp *domain.SyncCheckpoint
 		if len(result.Issues) < pageSize || startAt >= result.Total {
 			break
 		}
+		next = strconv.Itoa(startAt)
 	}
+	checkpoint, hasMore := cur.next(next, newest)
 
-	return &domain.SyncResult{
+	res := &domain.SyncResult{
 		ObjectType:    "issues",
 		Issues:        issues,
-		NewCheckpoint: newest,
+		NewCheckpoint: checkpoint,
+		HasMore:       hasMore,
 		ItemsTotal:    len(issues),
-	}, nil
+	}
+	// Resolved/closed is not deleted. Jira reports no deletions to a JQL
+	// poll, so a complete listing of every issue key in scope lets the
+	// knowledge layer trash deleted (or moved-away) issues. A project with
+	// more issues than one batch can enumerate carries the listing into the
+	// next batch instead of discarding every key it had gathered.
+	if !hasMore {
+		ids, next, err := p.listIssueKeys(ctx, 0, nil)
+		switch {
+		case err != nil:
+			// Never reconcile on a partial listing; make the gap visible.
+			res.ListingTruncated = true
+		case next == 0:
+			res.ListingComplete, res.ListedIDs = true, ids
+		default:
+			res.HasMore = true
+			res.NewCheckpoint = encodeListCursor(listCursor{Base: checkpoint, Next: strconv.Itoa(next), IDs: ids})
+		}
+	}
+	return res, nil
+}
+
+// continueIssueListing resumes an issue-key listing whose pages outran a
+// single batch. Content is skipped while it runs; Base restores the content
+// checkpoint when the listing finishes.
+func (p *JiraProvider) continueIssueListing(ctx context.Context, lc *listCursor) (*domain.SyncResult, error) {
+	start, _ := strconv.Atoi(lc.Next)
+	ids, next, err := p.listIssueKeys(ctx, start, lc.IDs)
+	if err != nil {
+		return nil, fmt.Errorf("jira: list issues: %w", err)
+	}
+	nextStr := ""
+	if next != 0 {
+		nextStr = strconv.Itoa(next)
+	}
+	return listingBatch("issues", lc.Base, nextStr, ids), nil
+}
+
+// maxJiraListPages caps the deletion listing (100 keys per page).
+const maxJiraListPages = 50
+
+// listIssueKeys appends up to maxJiraListPages pages of issue keys in scope
+// (the project, else every issue the credential can see) to ids, starting at
+// the 0-based offset start. next == 0 means the listing is complete;
+// otherwise it is the offset the next batch resumes from.
+func (p *JiraProvider) listIssueKeys(ctx context.Context, start int, ids []string) ([]string, int, error) {
+	jql := "order by key asc"
+	if p.projectKey != "" {
+		jql = fmt.Sprintf(`project = "%s" order by key asc`, p.projectKey)
+	}
+	startAt := start
+	for page := 0; page < maxJiraListPages; page++ {
+		q := url.Values{
+			"jql":        {jql},
+			"startAt":    {fmt.Sprint(startAt)},
+			"maxResults": {"100"},
+			"fields":     {"updated"},
+		}
+		var result jiraSearchResult
+		if err := p.get(ctx, "/rest/api/3/search?"+q.Encode(), &result); err != nil {
+			return nil, 0, err
+		}
+		for _, it := range result.Issues {
+			ids = append(ids, "jira-"+it.Key)
+		}
+		startAt += len(result.Issues)
+		if len(result.Issues) == 0 || startAt >= result.Total {
+			return ids, 0, nil
+		}
+	}
+	return ids, startAt, nil
+}
+
+// browseBase is the site issues are opened on ("https://acme.atlassian.net"),
+// "" when unknown.
+func (p *JiraProvider) browseBase(ctx context.Context) string {
+	if p.siteURL != "" {
+		return p.siteURL
+	}
+	if !strings.Contains(p.baseURL, "api.atlassian.com") {
+		p.siteURL = strings.TrimRight(p.baseURL, "/")
+		return p.siteURL
+	}
+	var info struct {
+		BaseURL string `json:"baseUrl"`
+	}
+	if err := p.get(ctx, "/rest/api/3/serverInfo", &info); err == nil {
+		p.siteURL = strings.TrimRight(info.BaseURL, "/")
+	}
+	return p.siteURL
+}
+
+// jiraTime parses Jira's timestamps ("2026-01-03T10:00:00.000+0000"), which
+// aren't RFC3339 (no colon in the offset).
+type jiraTime struct{ time.Time }
+
+func (t *jiraTime) UnmarshalJSON(b []byte) error {
+	s := strings.Trim(string(b), `"`)
+	if s == "" || s == "null" {
+		return nil
+	}
+	for _, layout := range []string{"2006-01-02T15:04:05.000-0700", "2006-01-02T15:04:05-0700", time.RFC3339Nano} {
+		if v, err := time.Parse(layout, s); err == nil {
+			t.Time = v
+			return nil
+		}
+	}
+	return fmt.Errorf("jira: unrecognised time %q", s)
 }
 
 // adfToPlainText extracts readable text from Jira's Atlassian Document
@@ -278,11 +418,8 @@ func (p *JiraProvider) get(ctx context.Context, path string, out interface{}) er
 	if err != nil {
 		return err
 	}
-	if resp.StatusCode == http.StatusTooManyRequests {
-		return fmt.Errorf("jira: rate limited (retry-after %s)", resp.Header.Get("Retry-After"))
-	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return fmt.Errorf("jira: %s returned %d: %.200s", path, resp.StatusCode, string(body))
+		return domain.NewHTTPError("jira "+path, resp, body)
 	}
 	return json.Unmarshal(body, out)
 }
@@ -323,19 +460,8 @@ func (p *JiraProvider) ExecuteAction(ctx context.Context, workspaceID, actorID u
 	}
 
 	if p.token == "" || p.email == "" || p.baseURL == "" {
-		slog.Info("jira_issue_create stub", slog.String("workspace_id", workspaceID.String()), slog.String("actor_id", actorID.String()), slog.String("summary", pl.Summary))
-		out, _ := json.Marshal(map[string]any{
-			"ok":          true,
-			"stub":        true,
-			"id":          "10001",
-			"key":         fmt.Sprintf("%s-101", projKey),
-			"self":        fmt.Sprintf("%s/rest/api/3/issue/10001", p.baseURL),
-			"summary":     pl.Summary,
-			"description": pl.Description,
-			"project_key": projKey,
-			"issue_type":  issueType,
-		})
-		return json.RawMessage(out), nil
+		// Never report success for something that did not happen.
+		return nil, fmt.Errorf("Jira %w", ErrActionNotConnected)
 	}
 
 	bodyMap := map[string]any{

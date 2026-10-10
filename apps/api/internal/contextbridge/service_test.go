@@ -100,7 +100,7 @@ type fakeAudit struct {
 	entries []auditEntry
 }
 type auditEntry struct {
-	orgID, actorID uuid.UUID
+	orgID, actorID                            uuid.UUID
 	action, resourceType, resourceID, outcome string
 }
 
@@ -358,7 +358,7 @@ func TestE2EAcmeScenario(t *testing.T) {
 	actor := mustUUID()
 	members := map[string]bool{
 		actor.String() + ":" + personal.String(): true,
-		actor.String() + ":" + org.String(): true,
+		actor.String() + ":" + org.String():      true,
 	}
 	// personal calendar event with Acme
 	content := "meeting with Acme investor tomorrow"

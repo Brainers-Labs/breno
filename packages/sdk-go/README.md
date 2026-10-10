@@ -1,62 +1,98 @@
-# Breno Go SDK — @company-brain/sdk-go
+# company-brain/sdk-go
 
-Go client for Breno's Knowledge Portability layer (MCP + Context API seed).
-
-## Workspace discipline (arch §4)
-
-Every retrieval is explicit: `workspace_id, actor, permissions, scope, sensitivity`.
-The SDK never relies on a server-side "current workspace" implicit — you must pass
-`workspace_id` per call or configure it once on the client.
+Go client for Breno's public REST API: read, search, ask, export and add
+knowledge with a personal access token (Settings → Connect AI). See
+`docs/api/README.md` for scopes, rate limits and errors.
 
 ```go
-import sdk "company-brain/sdk-go/client"
+import (
+	"company-brain/sdk-go/client"
+	apierrors "company-brain/sdk-go/errors"
+	"company-brain/sdk-go/models"
+)
 
-// Per-client workspace (personal)
-personalID := "workspace-personal-uuid"
-client := sdk.NewClient(sdk.Config{
-    BaseURL: "https://api.breno.ai/api/v1",
-    Token:   os.Getenv("BRENO_TOKEN"),
-}, sdk.WithWorkspace(personalID))
-
-// Explicit per-call override — takes precedence over client default
-records, err := client.Memory.Recall(ctx, orgWorkspaceID, "proposal Q3")
-if err != nil {
-    var apiErr *errors.APIError
-    if errors.AsAPIError(err, &apiErr) && apiErr.Code == errors.CodeForbidden {
-        // 403 / workspace boundary / sensitivity denied
-    }
-}
-
-// Switch workspace on same client (e.g., after workspace switcher)
-client.WithWorkspace(orgWorkspaceID)
-ok, err := client.Memory.ConsolidateWithWorkspace(ctx, orgWorkspaceID)
-
-// Backward compat: no workspace set logs WARN and falls back to JWT active workspace.
-// Do not rely on fallback in production — always set workspace.
+c := client.NewClient(client.Config{
+	BaseURL: "https://breno.example.com", // or …/api/v1
+	Token:   os.Getenv("BRENO_TOKEN"),    // sirmx_mcp_…
+})
 ```
 
-## Headers
+## Read (scope `read`)
 
-`X-Workspace-ID` is sent on every request when a workspace is configured, either via
-`WithWorkspace` or per-method `workspaceID` param. Server validates `workspace_id`
-against token's `org_id` / `mcp_tokens.workspace_id` and `labelEnforcer`.
+```go
+page, err := c.ListDocuments(ctx, client.ListOptions{SourceType: "note", Owner: "me", Limit: 50})
+if page.HasMore() {
+	next, _ := c.ListDocuments(ctx, page.Next())
+	_ = next
+}
+
+it := c.Documents(client.ListOptions{UpdatedSince: time.Now().AddDate(0, 0, -7)})
+for it.Next(ctx) {
+	d := it.Document()
+	fmt.Println(d.Title, d.Sensitivity)
+}
+if err := it.Err(); err != nil { … }
+
+cards, _ := c.ListDocumentCards(ctx, client.ListOptions{Tag: "customers"})
+doc, _ := c.GetDocument(ctx, id)
+text, _ := c.GetText(ctx, id)        // any item's full text
+note, _ := c.GetContent(ctx, noteID) // notes only
+hits, _ := c.Search(ctx, "data retention policy", "")
+sources, _ := c.ListSources(ctx)     // connectors + connections with sync status
+```
+
+## Ask (scope `ask`)
+
+```go
+a, err := c.Ask(ctx, models.AskRequest{Question: "What did we decide about Q3?"})
+for _, cite := range a.Evidence {
+	if cite.Source != nil {
+		fmt.Println(cite.Source.URL)
+	}
+}
+
+s, err := c.AskStream(ctx, models.AskRequest{Question: "Summarise last week"})
+defer s.Close()
+for s.Next() {
+	if ev := s.Event(); ev.Type == "chunk" {
+		fmt.Print(ev.Text)
+	}
+}
+```
+
+## Export (scope `export`)
+
+```go
+bundle, err := c.Export(ctx)            // everything readable, or c.Export(ctx, id1, id2)
+f, _ := os.Create("breno-export.zip")
+_, err = c.ExportZip(ctx, f)
+```
+
+## Write (scope `write`)
+
+```go
+f, _ := os.Open("report.pdf")
+up, err := c.UploadFile(ctx, "report.pdf", f, client.UploadOptions{Visibility: "private"})
+cap, err := c.CaptureURL(ctx, models.CaptureRequest{URL: "https://example.com/post"})
+n, err := c.CaptureNote(ctx, "Standup 8 Oct", "- shipped the API", "")
+_, err = c.UpdateNote(ctx, n.ID, models.ContentUpdate{PlainText: "- shipped the API\n- docs"}) // your own notes only
+```
 
 ## Errors
 
-Typed `*errors.APIError` with `Code`:
+Non-2xx responses return `*errors.APIError` (`Status`, `Code`, `Message`,
+`Details`, `RetryAfter`). Helpers: `IsUnauthorized`, `IsForbidden`,
+`IsInsufficientScope`, `IsNotFound`, `IsRateLimited`.
 
-- `FORBIDDEN` — generic 403
-- `WORKSPACE_BOUNDARY` — cross-workspace attempt (`boundary` in body)
-- `SENSITIVITY_DENIED` — `sensitivity` label not granted (`confidential`/`restricted`)
-- `NOT_FOUND`, `INVALID_REQUEST`
+```go
+if apierrors.IsRateLimited(err) {
+	e, _ := apierrors.As(err)
+	time.Sleep(e.RetryAfter)
+}
+```
 
-Use `errors.IsForbidden(err)` to handle all 403 variants.
+## Development
 
-## What can be retrieved per workspace type
-
-| Workspace | Can retrieve | Requires grant / scope |
-|---|---|---|
-| personal | memory recall (own), document read (own), graph search (own) | `read:documents` if via MCP `read` scope |
-| organization | same + spaces + workflow execution + export bundle | `read:memory`/`read:documents` via MCP `read`, `ask` for grounded Q&A, `export` for bundles; `confidential` docs need `label_grants` |
-
-Cross-workspace reads require explicit `ContextBridge` consent — not via SDK/MCP alone.
+`go test ./...` runs every method against an `httptest` server, and
+`models/models_spec_test.go` checks each model's JSON fields against the
+schemas in `docs/openapi.yaml`.

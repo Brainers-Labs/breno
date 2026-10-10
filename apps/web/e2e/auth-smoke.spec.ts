@@ -31,10 +31,9 @@ test('successful login redirects to the dashboard', async ({ page }) => {
         data: {
           access_token: 'e2e-test-token',
           refresh_token: 'e2e-refresh',
-          role: 'Admin',
-          account_type: 'organization',
+          role: 'owner',
           plan: 'basic',
-          user: { id: 'u1', email: 'admin@company-brain.dev', name: 'Admin', role: 'Admin', account_type: 'organization', plan: 'basic' },
+          user: { id: 'u1', email: 'admin@company-brain.dev', name: 'Admin', role: 'owner', plan: 'team' },
         },
       }),
     });
@@ -53,5 +52,5 @@ test('successful login redirects to the dashboard', async ({ page }) => {
   await page.locator('input[type="password"]').fill('password123');
   await page.getByRole('button', { name: /sign in/i }).click();
 
-  await expect(page).toHaveURL(/\/dashboard/, { timeout: 15_000 });
+  await expect(page).toHaveURL(/\/library/, { timeout: 15_000 });
 });

@@ -59,7 +59,7 @@ func TestWhatsApp_LinkAndCapture(t *testing.T) {
 		_, _ = pool.Exec(ctx, `DELETE FROM whatsapp_links WHERE org_id = $1`, orgID)
 		_, _ = pool.Exec(ctx, `DELETE FROM organizations WHERE id = $1`, orgID)
 	})
-	mustExec(t, pool, `INSERT INTO organizations (id, name) VALUES ($1,'WA Org')`, orgID)
+	mustExec(t, context.Background(), pool, `INSERT INTO organizations (id, name) VALUES ($1,'WA Org')`, orgID)
 
 	ingestor := &fakeWhatsAppIngestor{docID: "doc-123"}
 	tagger := &fakeWhatsAppTagger{}

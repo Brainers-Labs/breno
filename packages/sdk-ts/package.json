@@ -1,11 +1,18 @@
 {
   "name": "@brainers/sdk-ts",
-  "version": "1.0.0",
-  "description": "TypeScript SDK Client wrapper for BrainersOS Platform APIs",
-  "main": "dist/client.js",
-  "types": "dist/client.d.ts",
+  "version": "2.0.0",
+  "description": "TypeScript client for Breno's public REST API: read, search, ask, export and add knowledge with a personal access token",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
-    "build": "tsc"
+    "build": "tsc",
+    "test": "tsc && node --test test/*.test.mjs"
   },
   "devDependencies": {
     "typescript": "^5.0.0"

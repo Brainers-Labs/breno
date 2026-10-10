@@ -12,6 +12,7 @@ func TestIsValidStatus(t *testing.T) {
 		{string(StatusApproved), true},
 		{string(StatusExecuted), true},
 		{string(StatusDenied), true},
+		{string(StatusExpired), true},
 		{"unknown", false},
 		{"", false},
 	}
@@ -23,16 +24,15 @@ func TestIsValidStatus(t *testing.T) {
 }
 
 func TestActionRequiresApproval(t *testing.T) {
-	a := &Action{LadderLevel: 1}
-	if a.RequiresApproval() {
-		t.Fatal("level 1 should not require approval")
+	for status, want := range map[Status]bool{
+		StatusPending: true, StatusRequiresApproval: true,
+		StatusApproved: false, StatusExecuted: false, StatusDenied: false, StatusExpired: false,
+	} {
+		if got := (&Action{Status: status}).RequiresApproval(); got != want {
+			t.Errorf("%s: RequiresApproval() = %v, want %v", status, got, want)
+		}
 	}
-	a.LadderLevel = 2
-	if !a.RequiresApproval() {
-		t.Fatal("level 2 should require approval")
-	}
-	a.LadderLevel = 3
-	if !a.RequiresApproval() {
-		t.Fatal("level 3 should require approval")
+	if !(&Action{Status: StatusExpired}).IsTerminal() {
+		t.Fatal("an expired action is final")
 	}
 }

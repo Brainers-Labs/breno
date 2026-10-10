@@ -55,12 +55,12 @@ export const HealthTrendChart: React.FC<Props> = ({ data, ariaLabel }) => {
             <Area
               type="monotone"
               dataKey="score"
-              stroke="#2563EB"
+              stroke="var(--intelligence-accent)"
               strokeWidth={2}
-              fill="#2563EB"
+              fill="var(--intelligence-accent)"
               fillOpacity={0.1}
               isAnimationActive={false}
-              dot={{ r: 2, fill: '#2563EB', strokeWidth: 0 }}
+              dot={{ r: 2, fill: 'var(--intelligence-accent)', strokeWidth: 0 }}
               activeDot={{ r: 4 }}
             />
           </AreaChart>

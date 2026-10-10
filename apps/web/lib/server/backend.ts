@@ -1,5 +1,7 @@
 import type { NextRequest, NextResponse } from 'next/server';
 
+import { outboundTraceHeaders } from './tracing';
+
 // Single source of truth for the Go API origin used by every BFF route.
 //
 // NEXT_PUBLIC_API_URL may be given with or without a trailing "/api/v1" — both
@@ -42,6 +44,9 @@ export function authHeaders(request: NextRequest): Record<string, string> {
     'Content-Type': 'application/json',
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...(workspaceId ? { 'X-Workspace-ID': workspaceId } : {}),
+    // Ties this call to the request that caused it, so the API's span is a
+    // child of the BFF's instead of the root of a second trace (10E).
+    ...outboundTraceHeaders(),
   };
 }
 
@@ -102,16 +107,8 @@ export function refreshTokenFromRequest(request: NextRequest): string | undefine
   return request.cookies.get(REFRESH_COOKIE)?.value;
 }
 
-export function setEditionCookie(res: NextResponse, edition: string): void {
-  res.cookies.set('sirmx_edition', edition, {
-    httpOnly: false,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
-    path: '/',
-    maxAge: SESSION_MAX_AGE,
-  });
-}
-
+// The pre-075 edition cookie (sirmx_edition) is no longer set — there is one
+// product. Logout still clears it so browsers drop a stale value.
 export function clearEditionCookie(res: NextResponse): void {
   res.cookies.set('sirmx_edition', '', {
     httpOnly: false,

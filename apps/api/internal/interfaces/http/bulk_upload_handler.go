@@ -3,6 +3,7 @@ package http
 import (
 	"archive/zip"
 	"bytes"
+	"company-brain/api/internal/application/docattr"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -113,6 +114,15 @@ func (h *DocumentHandler) UploadBulk(w http.ResponseWriter, r *http.Request) {
 			"a bulk import is capped at 200 files per request — split the import and try again", nil)
 		return
 	}
+
+	// A bulk import (Markdown files, an Obsidian/Notion zip) belongs to the
+	// importing user; visibility applies to every file in the batch.
+	vis, ok := docattr.NormalizeVisibility(r.FormValue("visibility"))
+	if !ok {
+		response.Error(w, http.StatusBadRequest, "INVALID_VISIBILITY", "visibility must be 'workspace' or 'private'", nil)
+		return
+	}
+	ctx = docattr.WithSourceType(docattr.WithVisibility(ctx, vis), docattr.SourceImport)
 
 	queued := 0
 	for _, pf := range pending {

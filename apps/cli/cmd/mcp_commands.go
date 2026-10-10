@@ -1,51 +1,75 @@
 package cmd
 
 import (
-	"bufio"
-	"encoding/json"
+	"context"
+	"fmt"
 	"os"
+	"os/signal"
+	"strings"
 
+	"company-brain/cli/internal/mcpproxy"
 	"github.com/spf13/cobra"
 )
 
 var (
+	mcpToken    string
+	mcpEndpoint string
+
 	serveCmd = &cobra.Command{
 		Use:   "serve",
-		Short: "Start service listeners: MCP gateways",
+		Short: "Start local bridges (MCP over stdio)",
 	}
 
 	serveMcpCmd = &cobra.Command{
 		Use:   "mcp",
-		Short: "Start the BrainersOS Model Context Protocol (MCP) server on stdio transport",
-		Run: func(cmd *cobra.Command, args []string) {
-			globalCtx.Logger.Println("Starting MCP stdio server proxy...")
+		Short: "Bridge a local MCP client (stdio) to your Breno knowledge",
+		Long: `Runs an MCP server on stdio for clients that launch a command (Claude Desktop,
+Cursor, Claude Code). Every message is forwarded to Breno's MCP endpoint
+(Streamable HTTP) with a scoped MCP token, so the client gets exactly the real
+tools that token's scopes grant — search, fetch, list_documents, list_sources
+(read), ask_knowledge (ask), export_knowledge (export), capture_note and
+capture_url (write) — under the same permissions as the token's owner.
 
-			scanner := bufio.NewScanner(os.Stdin)
+Create a token in Breno → Connect AI, then either pass --token or set
+BRENO_MCP_TOKEN. The endpoint defaults to <profile api_url>/mcp/external;
+override it with --url or BRENO_MCP_URL (e.g. https://api.example.com/mcp).
 
-			for scanner.Scan() {
-				line := scanner.Bytes()
-				if len(line) == 0 {
-					continue
-				}
-
-				var rawMsg map[string]interface{}
-				if err := json.Unmarshal(line, &rawMsg); err != nil {
-					continue
-				}
-
-				respBytes, err := globalCtx.Client.Post("/mcp/rpc", rawMsg)
-				if err != nil {
-					continue
-				}
-
-				_, _ = os.Stdout.Write(respBytes)
-				_, _ = os.Stdout.Write([]byte("\n"))
+Example (Claude Desktop config):
+  {"mcpServers": {"breno": {"command": "brainers", "args": ["serve", "mcp"],
+    "env": {"BRENO_MCP_TOKEN": "sirmx_mcp_..."}}}}`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			token := firstNonEmpty(mcpToken, os.Getenv("BRENO_MCP_TOKEN"), os.Getenv("BRAINERS_MCP_TOKEN"))
+			if token == "" {
+				return fmt.Errorf("an MCP token is required: create one in Breno → Connect AI and pass --token or set BRENO_MCP_TOKEN")
 			}
+			if !strings.HasPrefix(token, "sirmx_mcp_") {
+				return fmt.Errorf("that is not an MCP token (they start with sirmx_mcp_); create one in Breno → Connect AI")
+			}
+			endpoint := firstNonEmpty(mcpEndpoint, os.Getenv("BRENO_MCP_URL"))
+			if endpoint == "" {
+				endpoint = strings.TrimRight(globalCtx.Client.GetBaseURL(), "/") + "/mcp/external"
+			}
+			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+			defer stop()
+			p := &mcpproxy.Proxy{Endpoint: endpoint, Token: token, Log: os.Stderr}
+			globalCtx.Logger.Printf("MCP stdio bridge → %s", endpoint)
+			return p.Run(ctx, os.Stdin, os.Stdout)
 		},
 	}
 )
 
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if v = strings.TrimSpace(v); v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
 func init() {
+	serveMcpCmd.Flags().StringVar(&mcpToken, "token", "", "MCP token (sirmx_mcp_…); default $BRENO_MCP_TOKEN")
+	serveMcpCmd.Flags().StringVar(&mcpEndpoint, "url", "", "MCP endpoint; default $BRENO_MCP_URL or <api_url>/mcp/external")
 	serveCmd.AddCommand(serveMcpCmd)
 	rootCmd.AddCommand(serveCmd)
 }

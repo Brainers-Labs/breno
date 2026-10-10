@@ -2,8 +2,6 @@ package attention
 
 import (
 	"fmt"
-
-	"company-brain/api/internal/workspace"
 )
 
 // LadderLevel declares the autonomy rung (vision §3.2 Layer 4).
@@ -24,10 +22,10 @@ type AutonomyDecision struct {
 	RequiresApproval bool        `json:"requires_approval"`
 }
 
-// Decide maps a ScoreResult + workspace type + user preference overrides
-// to an autonomy level. UserPrefs may contain per-level thresholds or
-// max-level caps keyed as "max_level" (0-3).
-func Decide(score ScoreResult, workspaceType workspace.Type, userPrefs map[string]int) AutonomyDecision {
+// Decide maps a ScoreResult + user preference overrides to an autonomy
+// level. UserPrefs may contain per-level thresholds or max-level caps keyed
+// as "max_level" (0-3).
+func Decide(score ScoreResult, userPrefs map[string]int) AutonomyDecision {
 	level := decideLevel(score)
 	reason := levelReason(level, score)
 
@@ -52,12 +50,6 @@ func Decide(score ScoreResult, workspaceType workspace.Type, userPrefs map[strin
 			reason = "forced by user preference"
 		}
 	}
-
-	// Workspace-type nuance: personal workspace is more permissive for
-	// suggest/prepare (same thresholds), organization is stricter — but
-	// for Phase 2 we keep the heuristic identical and only log the type.
-	// Future phases may tighten org thresholds.
-	_ = workspaceType
 
 	return AutonomyDecision{
 		Level:            level,

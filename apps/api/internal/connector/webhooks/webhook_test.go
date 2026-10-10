@@ -22,23 +22,23 @@ func sign(secret string, body []byte) string {
 }
 
 func TestVerifySignature_ValidSignature(t *testing.T) {
-	t.Setenv("WEBHOOK_SECRET_SLACK", "server-side-secret")
+	t.Setenv("WEBHOOK_SECRET_ZENDESK", "server-side-secret")
 	c := testController()
 	body := []byte(`{"event":"message"}`)
 	headers := map[string]string{"X-Signature": sign("server-side-secret", body)}
 
-	if err := c.verifySignature("slack", headers, body); err != nil {
+	if err := c.verifySignature("zendesk", headers, body); err != nil {
 		t.Fatalf("expected valid signature to pass, got: %v", err)
 	}
 }
 
 func TestVerifySignature_RejectsWrongSignature(t *testing.T) {
-	t.Setenv("WEBHOOK_SECRET_SLACK", "server-side-secret")
+	t.Setenv("WEBHOOK_SECRET_ZENDESK", "server-side-secret")
 	c := testController()
 	body := []byte(`{"event":"message"}`)
 	headers := map[string]string{"X-Signature": sign("attacker-secret", body)}
 
-	if err := c.verifySignature("slack", headers, body); err == nil {
+	if err := c.verifySignature("zendesk", headers, body); err == nil {
 		t.Fatal("expected signature from wrong secret to be rejected")
 	}
 }
@@ -46,7 +46,7 @@ func TestVerifySignature_RejectsWrongSignature(t *testing.T) {
 func TestVerifySignature_IgnoresCallerSuppliedSecret(t *testing.T) {
 	// The old implementation read the secret from X-Webhook-Secret, letting
 	// callers self-sign payloads. That header must be ignored now.
-	t.Setenv("WEBHOOK_SECRET_SLACK", "server-side-secret")
+	t.Setenv("WEBHOOK_SECRET_ZENDESK", "server-side-secret")
 	c := testController()
 	body := []byte(`{"event":"message"}`)
 	headers := map[string]string{
@@ -54,7 +54,7 @@ func TestVerifySignature_IgnoresCallerSuppliedSecret(t *testing.T) {
 		"X-Signature":      sign("attacker-secret", body),
 	}
 
-	if err := c.verifySignature("slack", headers, body); err == nil {
+	if err := c.verifySignature("zendesk", headers, body); err == nil {
 		t.Fatal("expected self-signed payload to be rejected")
 	}
 }
@@ -63,7 +63,7 @@ func TestVerifySignature_RejectsUnsignedOutsideDevelopment(t *testing.T) {
 	t.Setenv("APP_ENV", "production")
 	c := testController()
 
-	if err := c.verifySignature("slack", map[string]string{}, []byte(`{}`)); err == nil {
+	if err := c.verifySignature("zendesk", map[string]string{}, []byte(`{}`)); err == nil {
 		t.Fatal("expected unsigned webhook to be rejected outside development")
 	}
 }
@@ -72,7 +72,7 @@ func TestVerifySignature_AllowsUnsignedInDevelopment(t *testing.T) {
 	t.Setenv("APP_ENV", "development")
 	c := testController()
 
-	if err := c.verifySignature("slack", map[string]string{}, []byte(`{}`)); err != nil {
+	if err := c.verifySignature("zendesk", map[string]string{}, []byte(`{}`)); err != nil {
 		t.Fatalf("expected dev-mode unsigned webhook to pass, got: %v", err)
 	}
 }

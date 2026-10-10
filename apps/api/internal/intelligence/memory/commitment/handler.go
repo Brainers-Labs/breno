@@ -195,8 +195,13 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 
 	scope := req.Scope
-	if scope == "" {
-		scope = "organization"
+	switch scope {
+	case "":
+		scope = domain.ScopePrivate // my promises are mine unless shared
+	case domain.ScopePrivate, domain.ScopeWorkspace:
+	default:
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "scope must be 'private' or 'workspace'", nil)
+		return
 	}
 
 	actorID := reqCtx.Identity.UserID
@@ -246,18 +251,29 @@ func (h *Handler) UpdateStatus(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req struct {
-		Status string `json:"status"`
+		Status string     `json:"status"`
+		Due    *time.Time `json:"due,omitempty"` // set to snooze: a later due, reset to pending
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		response.Error(w, http.StatusBadRequest, "INVALID_BODY", "invalid request body", nil)
 		return
 	}
-
-	if req.Status == "" {
-		req.Status = StatusDone
+	if req.Due != nil && !req.Due.After(time.Now()) {
+		response.Error(w, http.StatusBadRequest, "INVALID_DUE", "due must be in the future", nil)
+		return
 	}
 
-	if err := UpdateCommitmentStatus(r.Context(), h.engine, h.recaller, wsID, commitmentID, req.Status); err != nil {
+	if req.Status == "" {
+		// A bare PATCH marks done, as before; PATCH {"due": ...} alone is a
+		// snooze, which should never leave the commitment marked done.
+		if req.Due != nil {
+			req.Status = StatusPending
+		} else {
+			req.Status = StatusDone
+		}
+	}
+
+	if err := UpdateCommitmentStatus(r.Context(), h.engine, h.recaller, wsID, commitmentID, req.Status, req.Due); err != nil {
 		response.Error(w, http.StatusInternalServerError, "UPDATE_FAILED", err.Error(), nil)
 		return
 	}
@@ -265,5 +281,6 @@ func (h *Handler) UpdateStatus(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, http.StatusOK, map[string]any{
 		"id":     commitmentID,
 		"status": req.Status,
+		"due":    req.Due,
 	}, nil)
 }

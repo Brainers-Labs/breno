@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"time"
 
+	"company-brain/api/internal/application/platform"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -92,6 +93,10 @@ func (s *Service) collect(ctx context.Context, query string, args ...interface{}
 // the row (foreign keys and audit integrity), and it preserves the audit trail
 // with the user id retained but personal identifiers scrubbed — the accepted
 // GDPR posture of anonymization over destruction.
+//
+// It is the administrator's path, so it asserts that the user is a member of
+// the workspace the administrator is acting in. Self-service account deletion
+// has no such tenant to assert against and calls EraseAccount instead.
 func (s *Service) EraseUser(ctx context.Context, orgID, userID uuid.UUID) error {
 	var member bool
 	if err := s.pool.QueryRow(ctx,
@@ -102,7 +107,15 @@ func (s *Service) EraseUser(ctx context.Context, orgID, userID uuid.UUID) error 
 	if !member {
 		return fmt.Errorf("user is not a member of this organization")
 	}
+	return s.EraseAccount(ctx, userID)
+}
 
+// EraseAccount anonymizes an account outright — the self-service path behind
+// DELETE /me, where the person is erasing themselves and there is no workspace
+// whose membership could be asserted. The erasure itself is identical: the row
+// stays so audit and history keep their foreign keys, with every personal
+// identifier scrubbed.
+func (s *Service) EraseAccount(ctx context.Context, userID uuid.UUID) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -124,6 +137,11 @@ func (s *Service) EraseUser(ctx context.Context, orgID, userID uuid.UUID) error 
 		return err
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM notifications WHERE user_id=$1`, userID); err != nil {
+		return err
+	}
+	// The account is erased everywhere, so every external MCP token it ever
+	// minted — in any workspace — stops working now.
+	if _, err := tx.Exec(ctx, platform.RevokeUserTokensSQL, userID); err != nil {
 		return err
 	}
 

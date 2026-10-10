@@ -10,7 +10,9 @@ type Repository interface {
 	// Records (Working, Long-Term, Org)
 	SaveRecord(ctx context.Context, r *MemoryRecord) error
 	GetRecord(ctx context.Context, orgID uuid.UUID, layer MemoryLayer, key string) (*MemoryRecord, error)
-	GetRecordByID(ctx context.Context, id uuid.UUID) (*MemoryRecord, error)
+	// GetRecordByID is tenant-scoped: a record belonging to another org is
+	// reported as not found, never returned.
+	GetRecordByID(ctx context.Context, orgID uuid.UUID, id uuid.UUID) (*MemoryRecord, error)
 	DeleteRecord(ctx context.Context, orgID uuid.UUID, layer MemoryLayer, key string) error
 	ListRecords(ctx context.Context, orgID uuid.UUID, layer MemoryLayer) ([]*MemoryRecord, error)
 	ListRecordsFiltered(ctx context.Context, orgID uuid.UUID, layer MemoryLayer, allowedSensitivities []string) ([]*MemoryRecord, error)

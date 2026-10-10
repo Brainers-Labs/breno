@@ -32,26 +32,26 @@ func TestQuiz_Lifecycle(t *testing.T) {
 	}
 	pool := testPool(t)
 	client := &postgres.Client{Pool: pool}
-	ctx := context.Background()
 
 	orgID := uuid.New()
 	docID := uuid.New()
 	emptyDocID := uuid.New()
 	jobID := uuid.New()
+	ctx := orgScope(orgID)
 	t.Cleanup(func() {
-		_, _ = pool.Exec(ctx, `DELETE FROM quiz_shares WHERE quiz_id IN (SELECT id FROM quizzes WHERE org_id = $1)`, orgID)
-		_, _ = pool.Exec(ctx, `DELETE FROM quiz_questions WHERE org_id = $1`, orgID)
-		_, _ = pool.Exec(ctx, `DELETE FROM quizzes WHERE org_id = $1`, orgID)
+		_, _ = pool.Exec(orgScope(orgID), `DELETE FROM quiz_shares WHERE quiz_id IN (SELECT id FROM quizzes WHERE org_id = $1)`, orgID)
+		_, _ = pool.Exec(orgScope(orgID), `DELETE FROM quiz_questions WHERE org_id = $1`, orgID)
+		_, _ = pool.Exec(orgScope(orgID), `DELETE FROM quizzes WHERE org_id = $1`, orgID)
 		_, _ = pool.Exec(ctx, `DELETE FROM ai_analysis_results WHERE doc_id = $1`, docID)
 		_, _ = pool.Exec(ctx, `DELETE FROM processing_jobs WHERE id = $1`, jobID)
-		_, _ = pool.Exec(ctx, `DELETE FROM documents WHERE org_id = $1`, orgID)
+		_, _ = pool.Exec(orgScope(orgID), `DELETE FROM documents WHERE org_id = $1`, orgID)
 		_, _ = pool.Exec(ctx, `DELETE FROM organizations WHERE id = $1`, orgID)
 	})
-	mustExec(t, pool, `INSERT INTO organizations (id, name) VALUES ($1,'Quiz Org')`, orgID)
-	mustExec(t, pool, `INSERT INTO documents (id, org_id, title, content_hash, status) VALUES ($1,$2,'Second brain','deadbeef','completed')`, docID, orgID)
-	mustExec(t, pool, `INSERT INTO documents (id, org_id, title, content_hash, status) VALUES ($1,$2,'Still processing','cafebabe','processing')`, emptyDocID, orgID)
-	mustExec(t, pool, `INSERT INTO processing_jobs (id, doc_id, status) VALUES ($1,$2,'completed')`, jobID, docID)
-	mustExec(t, pool, `INSERT INTO ai_analysis_results (id, doc_id, job_id, summary) VALUES (gen_random_uuid(),$1,$2,'The enteric nervous system is called the second brain.')`, docID, jobID)
+	mustExec(t, context.Background(), pool, `INSERT INTO organizations (id, name) VALUES ($1,'Quiz Org')`, orgID)
+	mustExec(t, orgScope(orgID), pool, `INSERT INTO documents (id, org_id, title, content_hash, status) VALUES ($1,$2,'Second brain','deadbeef','completed')`, docID, orgID)
+	mustExec(t, orgScope(orgID), pool, `INSERT INTO documents (id, org_id, title, content_hash, status) VALUES ($1,$2,'Still processing','cafebabe','processing')`, emptyDocID, orgID)
+	mustExec(t, context.Background(), pool, `INSERT INTO processing_jobs (id, doc_id, status) VALUES ($1,$2,'completed')`, jobID, docID)
+	mustExec(t, context.Background(), pool, `INSERT INTO ai_analysis_results (id, doc_id, job_id, summary) VALUES (gen_random_uuid(),$1,$2,'The enteric nervous system is called the second brain.')`, docID, jobID)
 
 	provider := &fakeQuizProvider{json: "```json\n" + `{
 		"questions": [

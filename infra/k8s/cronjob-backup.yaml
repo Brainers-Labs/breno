@@ -1,19 +1,43 @@
-# Hourly backup of Postgres to object storage, giving RPO <= 1h (H2.5).
-# Uses pg_dump custom format; the WAL-archiving path for RPO in seconds is
-# documented in docs/operations/DISASTER_RECOVERY.md and configured on the
-# database, not here.
+# Hourly backup of Breno's Postgres to object storage: RPO <= 1h, restorable
+# from a cold cluster.
+#
+# Failure mode this prevents (and the one it replaces): the previous version of
+# this file ran pg_dump as brainers_app into an emptyDir. brainers_app is the
+# role the tenant RLS policies are written against, so pg_dump died on the first
+# FORCE-RLS table with "query would be affected by row-level security policy";
+# and an emptyDir is discarded when the pod exits, so even a successful dump
+# would have gone nowhere. The job could not have produced a backup.
+#
+# What makes it work now:
+#   * brainers_backup (migration 099) carries BYPASSRLS, so the dump is every
+#     tenant's rows; brainers_app must never have it (the API's production
+#     fail-fast refuses to boot on a role with BYPASSRLS).
+#   * The archive is age-encrypted to a public key before it leaves the pod, so
+#     this job holds nothing that can decrypt what it writes.
+#   * It ships to the same S3-compatible store the app uses (S3_ENDPOINT /
+#     S3_BUCKET, R2 or S3 or MinIO), and prunes objects older than the
+#     retention window.
+#
+# The emptyDir below is scratch space for the ciphertext between dump and
+# upload, not the backup's destination.
+#
+# The image is built from infra/docker/backup/Dockerfile:
+#   docker build -f infra/docker/backup/Dockerfile -t brainersos/backup:latest .
 apiVersion: batch/v1
 kind: CronJob
 metadata:
   name: brainers-postgres-backup
   namespace: brainers-prod
 spec:
-  schedule: "0 * * * *" # top of every hour
+  schedule: "0 * * * *" # top of every hour; RPO <= 1h
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3
   jobTemplate:
     spec:
+      # A backup that overruns its hour must not stack up behind itself; the
+      # next run waits (Forbid) and the alert fires instead.
+      activeDeadlineSeconds: 1800
       backoffLimit: 2
       template:
         spec:
@@ -21,25 +45,46 @@ spec:
           securityContext:
             runAsNonRoot: true
             runAsUser: 65532
+            seccompProfile:
+              type: RuntimeDefault
           containers:
             - name: backup
-              image: pgvector/pgvector:pg17
-              command: ["/bin/sh", "-c"]
-              args:
-                - >
-                  set -e;
-                  STAMP=$(date -u +%Y%m%dT%H%M%SZ);
-                  pg_dump -Fc -h "$DB_HOST" -U "$DB_USER" -d "$DB_NAME"
-                  > "/backup/postgres-${STAMP}.dump";
-                  echo "backup written: postgres-${STAMP}.dump"
+              image: brainersos/backup:latest
+              command: ["/usr/local/bin/backup-postgres.sh"]
               envFrom:
+                # DB_HOST / DB_PORT / DB_NAME from the app's own secret, so the
+                # backup cannot drift onto a different database than the app.
                 - secretRef:
                     name: brainers-api-secrets
+                # S3_*, DB_BACKUP_PASSWORD, BACKUP_AGE_RECIPIENT and the
+                # retention window. Listed second on purpose: when two envFrom
+                # sources define a key, the last one wins, so the backup's own
+                # bucket and credential override anything the app secret holds.
+                # A separate secret because this credential reads every
+                # tenant's rows and must not ride along with the API's.
+                - secretRef:
+                    name: brainers-backup-secrets
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              resources:
+                limits:
+                  cpu: "1"
+                  memory: 512Mi
+                requests:
+                  cpu: 100m
+                  memory: 128Mi
               volumeMounts:
-                - name: backup
+                - name: scratch
                   mountPath: /backup
+                - name: tmp
+                  mountPath: /tmp
           volumes:
-            # In production, back this with a PVC bound to object storage or a
-            # sidecar that syncs to s3://brainers-backups.
-            - name: backup
+            - name: scratch
+              emptyDir: {}
+            # readOnlyRootFilesystem needs a writable /tmp for rclone's config.
+            - name: tmp
               emptyDir: {}

@@ -1,0 +1,241 @@
+# ==============================================================================
+# Breno — live end-to-end stack (workstream 10D)
+#
+# The smallest stack that is genuinely real: Postgres + pgvector, Redis, MinIO
+# and the API built from this repo — plus Neo4j, which is not optional here.
+# The API's bootstrap calls neo4j.VerifyConnectivity() and exits if the graph
+# is unreachable (apps/api/internal/infrastructure/database/neo4j/neo4j.go,
+# called from bootstrap/container.go), so a stack without Neo4j never serves a
+# request. Nothing in this file is mocked: the specs in apps/web/e2e-live drive
+# this API through HTTP and a real browser.
+#
+# Host ports are chosen to collide with nothing the owner already runs:
+#   8080 ischool-api, 5434 ischool-postgres, 3002 ischool-gotenberg,
+#   8091 ischool-ai-sidecar, 5433 breno-pg, 6380 breno-redis.
+#
+# Bring up + tear down through scripts/e2e-live.sh; do not `docker compose up`
+# this file by hand and expect the web suite to find it — the runner also
+# builds and starts the Next.js server that talks to this API.
+#
+#   docker compose -f docker-compose.e2e.yml up -d --build
+#   docker compose -f docker-compose.e2e.yml down -v
+#
+# MinIO is pulled from Docker Hub (bitnamilegacy/minio), not from quay.io as
+# docker-compose.yml does: quay.io now answers 401 UNAUTHORIZED for anonymous
+# pulls of quay.io/minio/minio, and the image is gone from Docker Hub under
+# minio/*. It is the same MinIO server — same S3 API, same /minio/health/live,
+# same MINIO_ROOT_USER/PASSWORD — only a different publisher.
+#
+# AI provider credentials are NOT secrets in this file. They are passed through
+# from the host environment so the same file works on a laptop and in CI:
+# set QWEN_API_KEY (or GEMINI_API_KEY / GLM_API_KEY / OPENAI_API_KEY /
+# ANTHROPIC_API_KEY) before running, or the "answer with a citation" step in
+# the live suite has no model to generate an answer with and is reported
+# SKIPPED (see docs/runbooks/e2e-live.md).
+# ==============================================================================
+
+name: breno-e2e
+
+services:
+  # 1. PostgreSQL + pgvector — relational index and evidence store.
+  postgres:
+    image: pgvector/pgvector:pg17
+    container_name: breno-e2e-postgres
+    environment:
+      POSTGRES_USER: breno
+      POSTGRES_PASSWORD: breno
+      POSTGRES_DB: breno_e2e
+    ports:
+      - "5435:5432"
+    volumes:
+      - e2e_postgres_data:/var/lib/postgresql/data
+    networks:
+      - breno-e2e
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U breno -d breno_e2e"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  # 2. Neo4j — required to boot the API (see the header). Small heaps: this
+  #    stack runs beside the owner's other work, not alone on the machine.
+  neo4j:
+    image: neo4j:5.26-community
+    container_name: breno-e2e-neo4j
+    environment:
+      NEO4J_AUTH: neo4j/breno_e2e_pass
+      # Neo4j 5 naming (server.memory.*), not the 4.x dbms.memory.* — 5.x
+      # rejects an unrecognized setting instead of ignoring it.
+      NEO4J_server_memory_heap_initial__size: 256m
+      NEO4J_server_memory_heap_max__size: 512m
+      NEO4J_server_memory_pagecache_size: 256m
+    ports:
+      - "7475:7474"
+      - "7688:7687"
+    volumes:
+      - e2e_neo4j_data:/data
+    networks:
+      - breno-e2e
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:7474/ || exit 1"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+      start_period: 20s
+
+  # 3. Redis — cache, rate-limit counters and MCP session end-state.
+  redis:
+    image: redis:7-alpine
+    container_name: breno-e2e-redis
+    ports:
+      - "6385:6379"
+    networks:
+      - breno-e2e
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  # 4. MinIO — the S3-compatible object store the API writes uploads and
+  #    export archives to (STORAGE_DRIVER=s3). Real PutObject/GetObject, so a
+  #    downloaded export is streamed out of object storage, not off disk.
+  minio:
+    image: bitnamilegacy/minio:latest
+    container_name: breno-e2e-minio
+    environment:
+      MINIO_ROOT_USER: breno_e2e_minio
+      MINIO_ROOT_PASSWORD: breno_e2e_minio_secret
+      # The bucket the S3 driver expects to already exist. Creating it is a
+      # deliberate, separate step in real S3/R2 too; minio-init below makes it
+      # deterministic rather than relying on this one.
+      MINIO_DEFAULT_BUCKETS: breno-e2e
+    ports:
+      - "9010:9000"
+      - "9011:9001"
+    volumes:
+      - e2e_minio_data:/bitnami/minio/data
+    networks:
+      - breno-e2e
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:9000/minio/health/live"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+  # 5. Creates the bucket and exits. MINIO_DEFAULT_BUCKETS does this too, but
+  #    this is the step the API's depends_on waits on, so the API never starts
+  #    against a store whose bucket does not exist yet. It reuses the minio
+  #    image (mc is bundled at /opt/bitnami/minio-client/bin) rather than
+  #    pulling a second one.
+  minio-init:
+    image: bitnamilegacy/minio:latest
+    container_name: breno-e2e-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      # `$$` is escaped for compose: the shell must see `$`, not compose's
+      # interpolation (which silently blanks `$i` and turns this into a
+      # retry loop that can never count down).
+      - |
+        i=0
+        until mc alias set local http://minio:9000 breno_e2e_minio breno_e2e_minio_secret >/dev/null 2>&1 && mc mb --ignore-existing local/breno-e2e >/dev/null 2>&1; do
+          i=$$((i + 1))
+          if [ "$$i" -gt 90 ]; then echo "minio did not become ready" >&2; exit 1; fi
+          sleep 2
+        done
+        echo "bucket breno-e2e ready"
+    networks:
+      - breno-e2e
+
+  # 6. The API, built from this repo (infra/docker/backend/Dockerfile.prod).
+  #    MIGRATE_ON_START applies migrations/postgres/*.sql before it serves, in
+  #    the same command, so a healthy API is a migrated API — there is no
+  #    separate migrate step for the runner to wait on.
+  api:
+    build:
+      context: .
+      dockerfile: infra/docker/backend/Dockerfile.prod
+    image: breno-e2e-api:local
+    container_name: breno-e2e-api
+    environment:
+      APP_ENV: development
+      APP_PORT: "8080"
+      # --- Postgres ---
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_USER: breno
+      DB_PASSWORD: breno
+      DB_NAME: breno_e2e
+      DB_SSLMODE: disable
+      MIGRATE_ON_START: "true"
+      # --- Redis ---
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      # --- Neo4j ---
+      NEO4J_URI: bolt://neo4j:7687
+      NEO4J_USER: neo4j
+      NEO4J_PASSWORD: breno_e2e_pass
+      # --- Object storage (MinIO) ---
+      STORAGE_DRIVER: s3
+      S3_ENDPOINT: http://minio:9000
+      S3_BUCKET: breno-e2e
+      S3_REGION: us-east-1
+      S3_ACCESS_KEY_ID: breno_e2e_minio
+      S3_SECRET_ACCESS_KEY: breno_e2e_minio_secret
+      # --- Session / at-rest secrets: throwaway values, this stack only ---
+      JWT_SECRET: breno-e2e-throwaway-jwt-secret-not-for-any-real-deployment
+      CREDENTIAL_ENCRYPTION_KEY: breno-e2e-throwaway-credential-key-32b-min
+      # --- Public origins this stack answers as ---
+      API_BASE_URL: http://localhost:8090
+      FRONTEND_URL: http://localhost:3200
+      # --- AI provider, passed through from the host (empty ok, see header) ---
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_API_BASE: ${GEMINI_API_BASE:-}
+      GEMINI_MODEL_NAME: ${GEMINI_MODEL_NAME:-}
+      QWEN_API_KEY: ${QWEN_API_KEY:-}
+      QWEN_API_BASE: ${QWEN_API_BASE:-}
+      QWEN_MODEL_NAME: ${QWEN_MODEL_NAME:-}
+      GLM_API_KEY: ${GLM_API_KEY:-}
+      GLM_API_BASE: ${GLM_API_BASE:-}
+      GLM_MODEL_NAME: ${GLM_MODEL_NAME:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # --- Tracing (10E). Empty means "off": the tracer is a no-op unless the
+      # endpoint is set, so the default run needs no collector. Point it at
+      # something on the host (host.docker.internal:4318) to capture spans from
+      # a live request — that is how the ask pipeline's traces were verified.
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:-breno-api}
+    ports:
+      - "8090:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      neo4j:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    networks:
+      - breno-e2e
+    healthcheck:
+      # /ready checks the datastores, not just that the process is up.
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/api/v1/health/ready"]
+      interval: 3s
+      timeout: 5s
+      retries: 60
+      start_period: 30s
+
+volumes:
+  e2e_postgres_data:
+  e2e_neo4j_data:
+  e2e_minio_data:
+
+networks:
+  breno-e2e:
+    driver: bridge

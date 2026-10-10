@@ -121,6 +121,20 @@ func (c *Client) SendInvitation(ctx context.Context, to, orgName, role, rawToken
 	return c.send(ctx, to, fmt.Sprintf("You've been invited to join %s on Breno", orgName), html)
 }
 
+// SendDeletionReceipt confirms an erasure and lists what it removed. It is the
+// last email the account or workspace receives, so it is a record rather than
+// a notification: the counts are the ones the purge actually measured, and the
+// body says plainly that nothing was kept.
+func (c *Client) SendDeletionReceipt(ctx context.Context, to, subject string, lines []string) error {
+	html, err := renderTemplateData(deletionReceiptTemplate, struct {
+		Lines []string
+	}{Lines: lines})
+	if err != nil {
+		return err
+	}
+	return c.send(ctx, to, subject, html)
+}
+
 func firstNameOr(name, fallback string) string {
 	if name == "" {
 		return fallback
@@ -129,6 +143,10 @@ func firstNameOr(name, fallback string) string {
 }
 
 func renderTemplate(tpl string, data map[string]string) (string, error) {
+	return renderTemplateData(tpl, data)
+}
+
+func renderTemplateData(tpl string, data any) (string, error) {
 	t, err := template.New("email").Parse(tpl)
 	if err != nil {
 		return "", err
@@ -177,3 +195,14 @@ var invitationTemplate = shellOpen + `
 <p style="font-size:15px;color:#374151;line-height:1.6;margin-bottom:24px;">You've been invited to join <strong>{{.OrgName}}</strong> on Breno as {{.Role}}.</p>
 <a href="{{.Link}}" style="` + buttonStyle + `">Accept invitation</a>
 ` + shellClose
+
+// The receipt closes with what happened rather than the shell's "you can
+// ignore this" — an erasure is not a request someone might not have made.
+const receiptShellClose = `<div style="margin-top:32px;padding-top:24px;border-top:1px solid #eeeeee;font-size:12px;color:#9ca3af;">This receipt is the only record left. The data it describes has been erased and cannot be restored.</div>
+</div></div>`
+
+var deletionReceiptTemplate = shellOpen + `
+<p style="font-size:15px;color:#111111;margin-bottom:16px;">Deletion complete</p>
+<p style="font-size:15px;color:#374151;line-height:1.6;margin-bottom:16px;">Everything Breno held for this was erased. This is what went:</p>
+<ul style="font-size:14px;color:#374151;line-height:1.7;padding-left:18px;margin-bottom:24px;">{{range .Lines}}<li>{{.}}</li>{{end}}</ul>
+` + receiptShellClose

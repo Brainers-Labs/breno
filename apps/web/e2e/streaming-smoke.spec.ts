@@ -80,3 +80,37 @@ test('falls back to blocking ask when streaming is flag-disabled', async ({ page
   await expect(page.getByText('Our retention policy is 30 days.').first()).toBeVisible();
   expect(blockingCalled).toBe(true);
 });
+
+test('an answer shows what the workspace remembered and when it was true', async ({ page }) => {
+  const withContext = {
+    ...doneData,
+    answer: 'In March the pricing policy was Policy A (10% annual discount); it changed to Policy B on July 1.',
+    context: {
+      intent: { kind: 'as_of', as_of: '2026-03-31T23:59:59Z' },
+      facts: [{ id: 'f1', key: 'policy:pricing', text: 'Pricing Policy A: 10% annual discount', status: 'Superseded',
+        valid_from: '2026-01-01T00:00:00Z', valid_until: '2026-07-01T00:00:00Z', verification: 'unverified', private: false, kind: 'fact' }],
+      later_versions: [{ id: 'f2', key: 'policy:pricing', text: 'Pricing Policy B: 20% annual discount', status: 'Observed',
+        valid_from: '2026-07-01T00:00:00Z', verification: 'unverified', private: false, kind: 'fact' }],
+      decisions: [],
+    },
+  };
+  await page.route('**/api/search/ask/stream**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'text/event-stream',
+      body: `event: chunk\ndata: {"text":"In March…"}\n\nevent: done\ndata: ${JSON.stringify(withContext)}\n\n`,
+    })
+  );
+  await page.goto('/search');
+  await page.getByPlaceholder(/ask a question/i).first().fill('What was our pricing policy in March 2026?');
+  await page.getByRole('button', { name: /^search$/i }).first().click();
+
+  const panel = page.getByTestId('memory-context').first();
+  await expect(panel).toBeVisible();
+  await expect(panel.getByText(/Based on 1 remembered fact · as of/)).toBeVisible();
+  await panel.getByRole('button').click();
+  await expect(panel.getByText('True at the time')).toBeVisible();
+  await expect(panel.getByText('Pricing Policy A: 10% annual discount')).toBeVisible();
+  await expect(panel.getByText('Changed later')).toBeVisible();
+  await expect(panel.getByText('Pricing Policy B: 20% annual discount')).toBeVisible();
+});

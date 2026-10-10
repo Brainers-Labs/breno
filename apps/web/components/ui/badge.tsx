@@ -11,13 +11,15 @@ export const Badge: React.FC<BadgeProps> = ({
   ...props
 }) => {
   const variantStyles = {
-    primary: "bg-primary/10 text-primary border-primary/20 dark:bg-electric/15 dark:text-electric dark:border-transparent",
-    secondary: "bg-secondary/10 text-secondary border-secondary/20 dark:bg-white/[0.06] dark:text-av-mist dark:border-transparent",
-    accent: "bg-accent/10 text-accent border-accent/20 dark:bg-violet/15 dark:text-violet dark:border-transparent",
-    success: "bg-success/10 text-success border-success/20 dark:bg-av-emerald/15 dark:text-av-emerald dark:border-transparent",
-    warning: "bg-warning/10 text-warning border-warning/20 dark:bg-av-amber/15 dark:text-av-amber dark:border-transparent",
-    danger: "bg-error/10 text-error border-error/20 dark:bg-red-500/15 dark:text-red-400 dark:border-transparent",
-    info: "bg-info/10 text-info border-info/20 dark:bg-av-cyan/15 dark:text-av-cyan dark:border-transparent",
+    primary: "bg-action-primary/10 text-action-primary border-action-primary/20",
+    secondary: "bg-surface-subtle text-secondary border-hairline",
+    accent: "bg-brand-lavender/15 text-brand-lavender border-brand-lavender/20",
+    // Status is conveyed by icon + label, not color — success/warning/danger/info
+    // all render as the same neutral chip; callers pair this with a lucide icon.
+    success: "bg-surface-subtle text-secondary border-hairline",
+    warning: "bg-surface-subtle text-secondary border-hairline",
+    danger: "bg-surface-subtle text-secondary border-hairline",
+    info: "bg-surface-subtle text-secondary border-hairline",
   };
 
   return (

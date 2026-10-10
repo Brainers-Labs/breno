@@ -25,7 +25,7 @@ test('org settings save persists across reload', async ({ page, request }) => {
   await page.getByPlaceholder(/admin@company-brain\.dev/i).fill(email);
   await page.locator('input[type="password"]').fill(password);
   await page.getByRole('button', { name: /sign in/i }).click();
-  await expect(page).toHaveURL(/\/dashboard/, { timeout: 20_000 });
+  await expect(page).toHaveURL(/\/library/, { timeout: 20_000 });
 
   await page.goto('/admin/settings');
 

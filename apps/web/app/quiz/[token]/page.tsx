@@ -37,30 +37,30 @@ export default function SharedQuizPage() {
   }, [token]);
 
   return (
-    <div className="min-h-screen bg-paper-0 dark:bg-ink-1000 flex flex-col items-center px-4 py-10">
+    <div className="min-h-screen bg-canvas flex flex-col items-center px-4 py-10">
       <div className="mb-8">
         <LogoMark size={30} />
       </div>
 
       <div className="w-full max-w-lg">
         {state === 'loading' && (
-          <div className="py-16 flex flex-col items-center gap-3 text-ink-500">
+          <div className="py-16 flex flex-col items-center gap-3 text-secondary">
             <Loader2 size={24} className="animate-spin" />
             <p className="text-sm">Loading challenge…</p>
           </div>
         )}
 
         {state === 'error' && (
-          <div className="py-16 flex flex-col items-center gap-2 text-center text-ink-500">
-            <p className="text-sm font-semibold text-ink-1000 dark:text-paper-0">This quiz link isn&rsquo;t available</p>
+          <div className="py-16 flex flex-col items-center gap-2 text-center text-secondary">
+            <p className="text-sm font-semibold text-primary">This quiz link isn&rsquo;t available</p>
             <p className="text-xs max-w-xs">It may have been revoked, or the card it was made from no longer has one.</p>
           </div>
         )}
 
         {state === 'ready' && quiz && (
           <>
-            <div className="mb-4 flex items-center gap-2 justify-center text-xs font-semibold text-ink-500">
-              <Sparkles size={13} className="text-violet" /> Someone shared a quiz with you
+            <div className="mb-4 flex items-center gap-2 justify-center text-xs font-semibold text-secondary">
+              <Sparkles size={13} className="text-brand-lavender" /> Someone shared a quiz with you
             </div>
             <QuizRunner questions={quiz.questions} onDone={() => setState('done')} />
           </>
@@ -68,8 +68,8 @@ export default function SharedQuizPage() {
 
         {state === 'done' && (
           <div className="py-16 flex flex-col items-center gap-2 text-center">
-            <p className="text-sm font-semibold text-ink-1000 dark:text-paper-0">Nice work.</p>
-            <p className="text-xs text-ink-500">You can close this page now.</p>
+            <p className="text-sm font-semibold text-primary">Nice work.</p>
+            <p className="text-xs text-secondary">You can close this page now.</p>
           </div>
         )}
       </div>

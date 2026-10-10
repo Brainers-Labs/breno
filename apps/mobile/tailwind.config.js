@@ -5,25 +5,38 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        // New scheme per Image 1/2 — map to existing web tokens
-        background: '#FAFAFA', // light Ivory (Image 2) — was #F8FAFC
-        surface: '#FAFAFA',
-        paper: { 0: '#FAFAFA' },
+        background: '#FFFDF7', // Warm Cream
+        surface: '#FFFFFF',
+        paper: { 0: '#FFFDF7' },
         ink: {
-          1000: '#0F0F10', // dark Charcoal (Image 2) — was #000000
-          900: '#111111',
-          700: '#3D3D3D',
-          500: '#6F6F6F',
-          300: '#B5B5B5',
-          150: '#DEDEDE',
-          75: '#EFEFEF',
+          1000: '#18181B', // Deep Zinc
+          900: '#27272A',
+          700: '#3F3F46',
+          500: '#71717A',  // Muted Zinc
+          300: '#A1A1AA',
+          150: '#E4E4E7',  // Hairline border
+          75: '#F4F4F5',
         },
-        space: '#0F0F10', // dark bg — Image 1
-        violet: '#8A5CF6',
-        electric: '#6366F1',
-        neon: '#3D9BFF',
-        primary: '#2563EB',
-        accent: '#7C3AED',
+        space: '#09090B', // Obsidian
+        brand: {
+          deep: '#09090B',
+          forest: '#18181B',
+          emerald: '#EA580C',
+          mint: '#F59E0B',
+          softMint: '#FEF3C7',
+          lavender: '#C4B5FD',
+          orange: '#F97316',
+          amber: '#F59E0B',
+          ivory: '#FFFDF7',
+          graphite: '#18181B',
+          stone: '#71717A',
+          mist: '#E4E4E7',
+        },
+        violet: '#C4B5FD',
+        electric: '#EA580C',
+        neon: '#F59E0B',
+        primary: '#EA580C',
+        accent: '#F97316',
       },
       fontFamily: {
         satoshi: ['Satoshi'],

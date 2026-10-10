@@ -3,6 +3,7 @@ package repositories
 import (
 	"company-brain/api/internal/domain/entities"
 	"context"
+	"time"
 )
 
 type DocumentRepository interface {
@@ -11,7 +12,6 @@ type DocumentRepository interface {
 	// handlers must use GetByIDForOrg so tenants cannot read across orgs.
 	GetByID(ctx context.Context, id string) (*entities.Document, error)
 	GetByIDForOrg(ctx context.Context, id string, orgID string) (*entities.Document, error)
-	GetByHash(ctx context.Context, hash string) (*entities.Document, error)
 	// GetBySourceURL finds an org's existing capture of a URL, so re-capturing
 	// the same link returns the original document instead of a duplicate.
 	// Returns (nil, nil) when the org has not captured that URL.
@@ -41,4 +41,47 @@ type DocumentRepository interface {
 	DeleteLink(ctx context.Context, orgID, idA, idB string) error
 	// LinkedDocumentIDs returns the ids of every document manually linked to docID.
 	LinkedDocumentIDs(ctx context.Context, orgID, docID string) ([]string, error)
+}
+
+// DocumentHashLookup is the content-hash dedupe lookup. It is always scoped to
+// one org: a hash match in another workspace is not a duplicate, and must
+// never leak that workspace's document id. Kept off DocumentRepository so the
+// many test fakes of that interface don't all need a stub.
+type DocumentHashLookup interface {
+	// GetByHashForOrg returns orgID's live (not soft-deleted) document with
+	// this SHA-256, preferring a non-failed one, or ErrNotFound.
+	GetByHashForOrg(ctx context.Context, hash string, orgID string) (*entities.Document, error)
+}
+
+// DocumentDedupeCandidates lists every live copy of a hash / source URL in one
+// org, in dedupe preference order, so the dedupe seam can skip copies the
+// caller may not read and still find one they can. Optional (like
+// DocumentHashLookup) so test fakes need no stub.
+type DocumentDedupeCandidates interface {
+	DedupeCandidatesByHash(ctx context.Context, hash string, orgID string) ([]*entities.Document, error)
+	DedupeCandidatesByURL(ctx context.Context, sourceURL string, orgID string) ([]*entities.Document, error)
+}
+
+// DocumentListFilter narrows a document listing. Empty fields don't filter.
+type DocumentListFilter struct {
+	SourceType string // upload|note|link|meeting|voice|photo|import|connector
+	Status     string // queued|processing|completed|failed
+	SpaceID    string
+	Tag        string
+	CreatedBy  string // owner user id
+	Query      string // case-insensitive title substring
+	// UpdatedSince keeps items changed at or after this time.
+	UpdatedSince *time.Time
+}
+
+// IsZero reports whether no filter is set.
+func (f DocumentListFilter) IsZero() bool {
+	return f == (DocumentListFilter{})
+}
+
+// DocumentFilteredLister lists a filtered page at the DB level. Optional
+// (like DocumentHashLookup) so test fakes need no stub; without it filters
+// are refused rather than silently ignored.
+type DocumentFilteredLister interface {
+	ListByOrgFiltered(ctx context.Context, orgID string, f DocumentListFilter, limit, offset int) ([]*entities.Document, error)
 }

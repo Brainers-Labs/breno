@@ -1,9 +1,11 @@
 package infrastructure
 
 import (
+	"company-brain/api/internal/infrastructure/database/postgres"
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/google/uuid"
 	"time"
 
 	"company-brain/api/internal/connector/domain"
@@ -12,8 +14,13 @@ import (
 
 // PostgresConnectorRepository implements domain.ConnectorRepository using PostgreSQL.
 type PostgresConnectorRepository struct {
-	db *pgxpool.Pool
+	db     *pgxpool.Pool
+	cipher CredentialCipher
 }
+
+// SetCredentialCipher enables encryption of connector credentials at rest.
+// Without it, credentials are stored as supplied (development only).
+func (r *PostgresConnectorRepository) SetCredentialCipher(c CredentialCipher) { r.cipher = c }
 
 // NewPostgresConnectorRepository creates a new Postgres-backed repository.
 func NewPostgresConnectorRepository(db *pgxpool.Pool) *PostgresConnectorRepository {
@@ -34,13 +41,14 @@ func (r *PostgresConnectorRepository) CreateConnector(ctx context.Context, c *do
 
 func (r *PostgresConnectorRepository) GetConnector(ctx context.Context, orgID, connectorID string) (*domain.Connector, error) {
 	row := r.db.QueryRow(ctx, `
-		SELECT id, org_id, name, provider_name, state, sync_policy, enabled, created_at, updated_at, deleted_at
-		FROM connectors WHERE id=$1 AND org_id=$2 AND deleted_at IS NULL`, connectorID, orgID)
+		SELECT id, org_id, name, provider_name, state, sync_policy, enabled, created_at, updated_at, deleted_at,
+		       COALESCE(connected_by, created_by)::text
+		FROM connectors WHERE id=$1 AND org_id=$2 AND auth_backend = 'native' AND deleted_at IS NULL`, connectorID, orgID)
 
 	c := &domain.Connector{}
 	var state, policy string
 	err := row.Scan(&c.ID, &c.OrgID, &c.Name, &c.ProviderName, &state, &policy, &c.Enabled,
-		&c.CreatedAt, &c.UpdatedAt, &c.DeletedAt)
+		&c.CreatedAt, &c.UpdatedAt, &c.DeletedAt, &c.CreatedBy)
 	if err != nil {
 		return nil, fmt.Errorf("connector not found: %w", err)
 	}
@@ -52,7 +60,7 @@ func (r *PostgresConnectorRepository) GetConnector(ctx context.Context, orgID, c
 func (r *PostgresConnectorRepository) ListConnectors(ctx context.Context, orgID string) ([]*domain.Connector, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT id, org_id, name, provider_name, state, sync_policy, enabled, created_at, updated_at
-		FROM connectors WHERE org_id=$1 AND deleted_at IS NULL ORDER BY created_at DESC`, orgID)
+		FROM connectors WHERE org_id=$1 AND auth_backend = 'native' AND deleted_at IS NULL ORDER BY created_at DESC`, orgID)
 	if err != nil {
 		return nil, err
 	}
@@ -96,26 +104,60 @@ func (r *PostgresConnectorRepository) DeleteConnector(ctx context.Context, conne
 // ─── Credentials ─────────────────────────────────────────────────────────────
 
 func (r *PostgresConnectorRepository) SaveCredential(ctx context.Context, cred *domain.ConnectorCredential) error {
-	_, err := r.db.Exec(ctx, `
+	if orgID, err := uuid.Parse(cred.OrgID); err == nil {
+		ctx = postgres.ScopeToOrg(ctx, orgID)
+	}
+	sealed, err := sealCredential(r.cipher, cred.EncryptedPayload)
+	if err != nil {
+		return err
+	}
+	_, err = r.db.Exec(ctx, `
 		INSERT INTO connector_credentials (connector_id, org_id, auth_type, encrypted_payload, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, $5, $6)
 		ON CONFLICT (connector_id) DO UPDATE
 		SET auth_type=$3, encrypted_payload=$4, updated_at=$6`,
-		cred.ConnectorID, cred.OrgID, cred.AuthType, cred.EncryptedPayload, cred.CreatedAt, time.Now())
+		cred.ConnectorID, cred.OrgID, cred.AuthType, sealed, cred.CreatedAt, time.Now())
 	return err
 }
 
 func (r *PostgresConnectorRepository) GetCredential(ctx context.Context, connectorID string) (*domain.ConnectorCredential, error) {
+	ctx = r.scopeToConnectorOrg(ctx, connectorID)
 	row := r.db.QueryRow(ctx,
 		`SELECT connector_id, org_id, auth_type, encrypted_payload, created_at, updated_at
 		 FROM connector_credentials WHERE connector_id=$1`, connectorID)
 	c := &domain.ConnectorCredential{}
-	return c, row.Scan(&c.ConnectorID, &c.OrgID, &c.AuthType, &c.EncryptedPayload, &c.CreatedAt, &c.UpdatedAt)
+	if err := row.Scan(&c.ConnectorID, &c.OrgID, &c.AuthType, &c.EncryptedPayload, &c.CreatedAt, &c.UpdatedAt); err != nil {
+		return c, err
+	}
+	// Callers (providers) receive the opened payload; sealing is purely a
+	// storage concern of this repository.
+	opened, err := openCredential(r.cipher, c.EncryptedPayload)
+	if err != nil {
+		return c, err
+	}
+	c.EncryptedPayload = opened
+	return c, nil
 }
 
 func (r *PostgresConnectorRepository) DeleteCredential(ctx context.Context, connectorID string) error {
+	ctx = r.scopeToConnectorOrg(ctx, connectorID)
 	_, err := r.db.Exec(ctx, `DELETE FROM connector_credentials WHERE connector_id=$1`, connectorID)
 	return err
+}
+
+// scopeToConnectorOrg scopes background work (sync schedulers, token
+// refresh) to the org owning connectorID so row-level security on
+// connector_credentials admits its row. A request context keeps its own org,
+// so a request can never read another org's credential by connector ID.
+func (r *PostgresConnectorRepository) scopeToConnectorOrg(ctx context.Context, connectorID string) context.Context {
+	if _, ok := postgres.OrgIDFromContext(ctx); ok {
+		return ctx
+	}
+	var orgID uuid.UUID
+	if err := r.db.QueryRow(ctx, `SELECT org_id FROM connectors WHERE id = $1`, connectorID).Scan(&orgID); err != nil {
+		return ctx
+	}
+	return postgres.WithOrgID(ctx, orgID)
 }
 
 // ─── Configuration ────────────────────────────────────────────────────────────
@@ -164,41 +206,42 @@ func (r *PostgresConnectorRepository) SaveCheckpoint(ctx context.Context, cp *do
 // ─── Sync Jobs ────────────────────────────────────────────────────────────────
 
 func (r *PostgresConnectorRepository) CreateSyncJob(ctx context.Context, job *domain.SyncJob) error {
+	trigger := job.Trigger
+	if trigger == "" {
+		trigger = domain.TriggerManual
+	}
 	_, err := r.db.Exec(ctx, `
 		INSERT INTO sync_jobs (id, connector_id, org_id, state, items_processed, items_failed,
-		bytes_downloaded, api_calls_count, retry_count, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+		bytes_downloaded, api_calls_count, retry_count, created_at, provider, triggered_by, progress)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
 		job.ID, job.ConnectorID, job.OrgID, string(job.State),
 		job.ItemsProcessed, job.ItemsFailed, job.BytesDownloaded,
-		job.APICallsCount, job.RetryCount, job.CreatedAt)
+		job.APICallsCount, job.RetryCount, job.CreatedAt, job.Provider, string(trigger), progressJSON(job))
 	return err
 }
 
+// UpdateSyncJob writes a job's state and counters without a lease check —
+// only for jobs outside the queue (the queue's own writes are lease-guarded,
+// see PGQueue).
 func (r *PostgresConnectorRepository) UpdateSyncJob(ctx context.Context, job *domain.SyncJob) error {
 	_, err := r.db.Exec(ctx, `
 		UPDATE sync_jobs SET state=$1, items_processed=$2, items_failed=$3,
 		bytes_downloaded=$4, api_calls_count=$5, error_message=$6, retry_count=$7,
-		started_at=$8, finished_at=$9 WHERE id=$10`,
+		started_at=$8, finished_at=$9, progress=$10, batches=$11, updated_at=now() WHERE id=$12`,
 		string(job.State), job.ItemsProcessed, job.ItemsFailed, job.BytesDownloaded,
 		job.APICallsCount, job.ErrorMessage, job.RetryCount,
-		job.StartedAt, job.FinishedAt, job.ID)
+		job.StartedAt, job.FinishedAt, progressJSON(job), job.Batches, job.ID)
 	return err
 }
 
 func (r *PostgresConnectorRepository) GetSyncJob(ctx context.Context, jobID string) (*domain.SyncJob, error) {
-	row := r.db.QueryRow(ctx, `SELECT id, connector_id, org_id, state, items_processed, items_failed,
-		bytes_downloaded, api_calls_count, error_message, retry_count, started_at, finished_at, created_at
-		FROM sync_jobs WHERE id=$1`, jobID)
-	job := &domain.SyncJob{}
-	var state string
-	return job, row.Scan(&job.ID, &job.ConnectorID, &job.OrgID, &state,
-		&job.ItemsProcessed, &job.ItemsFailed, &job.BytesDownloaded, &job.APICallsCount,
-		&job.ErrorMessage, &job.RetryCount, &job.StartedAt, &job.FinishedAt, &job.CreatedAt)
+	return scanJob(r.db.QueryRow(ctx, `SELECT `+jobCols+` FROM sync_jobs WHERE id=$1`, jobID))
 }
 
+// ListSyncJobs returns a connection's latest jobs, newest first, with each
+// job's per-kind progress and errors.
 func (r *PostgresConnectorRepository) ListSyncJobs(ctx context.Context, connectorID string, limit int) ([]*domain.SyncJob, error) {
-	rows, err := r.db.Query(ctx, `SELECT id, connector_id, org_id, state, items_processed, items_failed,
-		retry_count, started_at, finished_at, created_at FROM sync_jobs
+	rows, err := r.db.Query(ctx, `SELECT `+jobCols+` FROM sync_jobs
 		WHERE connector_id=$1 ORDER BY created_at DESC LIMIT $2`, connectorID, limit)
 	if err != nil {
 		return nil, err
@@ -206,17 +249,13 @@ func (r *PostgresConnectorRepository) ListSyncJobs(ctx context.Context, connecto
 	defer rows.Close()
 	var jobs []*domain.SyncJob
 	for rows.Next() {
-		j := &domain.SyncJob{}
-		var state string
-		if err := rows.Scan(&j.ID, &j.ConnectorID, &j.OrgID, &state,
-			&j.ItemsProcessed, &j.ItemsFailed, &j.RetryCount,
-			&j.StartedAt, &j.FinishedAt, &j.CreatedAt); err != nil {
+		j, err := scanJob(rows)
+		if err != nil {
 			return nil, err
 		}
-		j.State = domain.SyncJobState(state)
 		jobs = append(jobs, j)
 	}
-	return jobs, nil
+	return jobs, rows.Err()
 }
 
 // ─── Sync Logs ────────────────────────────────────────────────────────────────

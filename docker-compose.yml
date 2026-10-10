@@ -122,7 +122,7 @@ services:
       dockerfile: infra/docker/backend/Dockerfile
     container_name: cb-backend
     restart: always
-    mem_limit: 768m
+    mem_limit: 2048m
     env_file:
       - .env
     environment:
@@ -131,7 +131,17 @@ services:
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - NEO4J_URI=bolt://neo4j:7687
-      - GOMEMLIMIT=512MiB
+      # Traces export to the tempo service below. otlptracehttp appends
+      # /v1/traces to this origin itself, so give the bare origin, not the full
+      # path. Unset it (as .env.example leaves it) and tracing is a no-op.
+      - OTEL_EXPORTER_OTLP_ENDPOINT=${OTEL_EXPORTER_OTLP_ENDPOINT:-http://tempo:4318}
+      - GOMEMLIMIT=1536MiB
+      # Dev only: one `docker compose up` gets a working schema. Outside
+      # development the default is already false and migrations are a
+      # pre-deploy step (`apps/api/cmd/migrate`), because a rolling update of
+      # several replicas would otherwise race to alter the schema as a role
+      # that must not have DDL.
+      - MIGRATE_ON_START=true
     ports:
       - "${APP_PORT:-8080}:8080"
     volumes:
@@ -233,6 +243,27 @@ services:
     depends_on:
       - prometheus
 
+  # Trace store for the same local stack: the API exports OTLP here (see the
+  # backend's OTEL_EXPORTER_OTLP_ENDPOINT) and the Grafana datasource above
+  # queries it back. Same modest, single-node shape as Prometheus/Grafana —
+  # local filesystem storage, not a production trace backend. No healthcheck:
+  # the image is distroless (no shell/wget), matching its Prometheus/Grafana
+  # neighbours, which have none either.
+  tempo:
+    image: grafana/tempo:2.8.2
+    container_name: cb-tempo
+    restart: always
+    mem_limit: 512m
+    command: -config.file=/etc/tempo.yaml
+    volumes:
+      - ./infra/monitoring/tempo/tempo.yml:/etc/tempo.yaml:ro
+      - tempo_data:/var/tempo
+    ports:
+      - "${TEMPO_PORT:-3200}:3200" # HTTP API / Grafana datasource
+      - "${TEMPO_OTLP_PORT:-4318}:4318" # OTLP/HTTP, for an API run outside compose
+    networks:
+      - cb-network
+
   # ----------------------------------------------------------------------------
   # 7. Admin Debugging Tools (Disabled by default, enabled via --profile debug)
   # ----------------------------------------------------------------------------
@@ -268,6 +299,8 @@ volumes:
   prometheus_data:
     driver: local
   grafana_data:
+    driver: local
+  tempo_data:
     driver: local
 
 networks:

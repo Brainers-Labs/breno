@@ -1,0 +1,98 @@
+# Hourly backup of Nango's own Postgres (nango.yaml) — the store that holds
+# every connection's tokens. Separate from cronjob-backup.yaml, which dumps
+# Breno's company_brain: different database, different secret
+# (brainers-nango-secrets), and a different restore story — see
+# docs/operations/NANGO_SCALING.md. Losing this database means reconnecting
+# every provider; restoring it without the same NANGO_ENCRYPTION_KEY restores
+# the rows but not the tokens, which stay unreadable.
+#
+# Failure mode this prevents: the same one cronjob-backup.yaml had. Nango's
+# database has no RLS policies of its own, so brainers_app-style RLS failures
+# do not apply here — but a dump into an emptyDir still leaves nothing behind
+# when the pod exits. Rows must reach object storage, encrypted and pruned,
+# exactly as Breno's own backup does, or the connections are one pod restart
+# away from being unrecoverable.
+#
+# Same RPO reasoning as the Breno backup: hourly gives RPO <= 1h. Nango's Redis
+# is NOT backed up — it holds locks and cached state that rebuild on their own,
+# so it carries no owner data to lose.
+#
+# Uses the same image as cronjob-backup.yaml because it is the same pg_dump ->
+# age -> rclone path; only the credentials and the bucket prefix differ.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: brainers-nango-backup
+  namespace: brainers-prod
+spec:
+  # Half past the hour, so it does not run alongside the Breno dump.
+  schedule: "30 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      activeDeadlineSeconds: 1800
+      backoffLimit: 2
+      template:
+        spec:
+          restartPolicy: OnFailure
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: backup
+              image: brainersos/backup:latest
+              command: ["/usr/local/bin/backup-postgres.sh"]
+              env:
+                # The script's Postgres-shaped inputs, pointed at Nango's
+                # database, plus a prefix that keeps the two backup sets from
+                # colliding in one bucket.
+                - name: DB_HOST
+                  valueFrom: { secretKeyRef: { name: brainers-nango-secrets, key: NANGO_DB_HOST } }
+                - name: DB_PORT
+                  valueFrom: { secretKeyRef: { name: brainers-nango-secrets, key: NANGO_DB_PORT } }
+                - name: DB_NAME
+                  valueFrom: { secretKeyRef: { name: brainers-nango-secrets, key: NANGO_DB_NAME } }
+                - name: DB_BACKUP_USER
+                  valueFrom: { secretKeyRef: { name: brainers-nango-secrets, key: NANGO_DB_USER } }
+                - name: DB_BACKUP_PASSWORD
+                  valueFrom: { secretKeyRef: { name: brainers-nango-secrets, key: NANGO_DB_PASSWORD } }
+                - name: BACKUP_PREFIX
+                  value: "nango"
+                # Nango has none of Breno's tables, so the count query is told
+                # which ones to look for; a name that does not exist in the
+                # deployed schema is skipped, not fatal. Confirm this list
+                # against the Nango version actually running — it is the record
+                # a restore is checked against.
+                - name: BACKUP_COUNT_TABLES
+                  value: "_nango_connections _nango_configs _nango_environments"
+              envFrom:
+                # S3_*, BACKUP_AGE_RECIPIENT, retention.
+                - secretRef:
+                    name: brainers-backup-secrets
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              resources:
+                limits:
+                  cpu: "1"
+                  memory: 512Mi
+                requests:
+                  cpu: 100m
+                  memory: 128Mi
+              volumeMounts:
+                - name: scratch
+                  mountPath: /backup
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: scratch
+              emptyDir: {}
+            - name: tmp
+              emptyDir: {}

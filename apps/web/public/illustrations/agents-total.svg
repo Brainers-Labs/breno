@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 140" fill="none">
+  <defs>
+    <radialGradient id="p1" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.55" stop-color="#F4F4F5"/><stop offset="1" stop-color="#D4D4D8"/></radialGradient>
+    <radialGradient id="p2" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.6" stop-color="#FEF3C7"/><stop offset="1" stop-color="#F59E0B" stop-opacity="0.55"/></radialGradient>
+    <radialGradient id="p3" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.6" stop-color="#DDD6FE"/><stop offset="1" stop-color="#C4B5FD"/></radialGradient>
+    <filter id="s" x="-20%" y="-20%" width="140%" height="160%"><feDropShadow dx="0" dy="6" stdDeviation="5" flood-color="#18181B" flood-opacity="0.16"/></filter>
+  </defs>
+  <g filter="url(#s)">
+    <ellipse cx="72" cy="62" rx="24" ry="30" fill="url(#p1)"/>
+    <ellipse cx="118" cy="56" rx="26" ry="33" fill="url(#p3)"/>
+    <ellipse cx="160" cy="72" rx="22" ry="28" fill="url(#p1)"/>
+    <ellipse cx="96" cy="94" rx="27" ry="32" fill="url(#p2)"/>
+    <ellipse cx="142" cy="102" rx="25" ry="30" fill="url(#p1)"/>
+  </g>
+  <g fill="#18181B" opacity="0.55">
+    <circle cx="66" cy="56" r="1.8"/><circle cx="76" cy="56" r="1.8"/>
+    <circle cx="112" cy="50" r="1.8"/><circle cx="123" cy="50" r="1.8"/>
+    <circle cx="90" cy="88" r="1.8"/><circle cx="101" cy="88" r="1.8"/>
+    <circle cx="137" cy="96" r="1.8"/><circle cx="147" cy="96" r="1.8"/>
+    <circle cx="155" cy="66" r="1.8"/><circle cx="165" cy="66" r="1.8"/>
+  </g>
+</svg>

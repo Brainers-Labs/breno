@@ -27,8 +27,8 @@ type WorkflowGate interface {
 
 // Engine ties Scorer + Ladder + workspace boundary + optional approval gate.
 type Engine struct {
-	scorer      Scorer
-	membership  MembershipChecker
+	scorer        Scorer
+	membership    MembershipChecker
 	notifications NotificationSink
 	workflowGate  WorkflowGate
 	log           *slog.Logger
@@ -63,14 +63,13 @@ func (e *Engine) Evaluate(ctx context.Context, ws workspace.Workspace, actorID u
 	if err != nil {
 		return nil, err
 	}
-	decision := Decide(score, ws.Type, nil)
+	decision := Decide(score, nil)
 	routed, err := e.route(ctx, ws, actorID, event, score, decision)
 	if err != nil {
 		return nil, err
 	}
 	e.log.Info("attention evaluated",
 		slog.String("workspace_id", ws.ID.String()),
-		slog.String("workspace_type", string(ws.Type)),
 		slog.String("actor_id", actorID.String()),
 		slog.Int("level", int(decision.Level)),
 		slog.Float64("overall_score", score.OverallScore),
@@ -88,7 +87,7 @@ func (e *Engine) EvaluateWithPrefs(ctx context.Context, ws workspace.Workspace, 
 	if err != nil {
 		return nil, err
 	}
-	decision := Decide(score, ws.Type, prefs)
+	decision := Decide(score, prefs)
 	routed, err := e.route(ctx, ws, actorID, event, score, decision)
 	if err != nil {
 		return nil, err
@@ -147,10 +146,24 @@ func (e *Engine) route(ctx context.Context, ws workspace.Workspace, actorID uuid
 		}
 		return "suggest", nil
 	case LevelPrepare, LevelAskApproval:
+		// Attention levels decide how loudly to surface an event, not whether
+		// anything may run: connector actions are authorized only by
+		// actionpolicy + approvals (ADR-013).
 		if e.workflowGate != nil {
 			if err := e.workflowGate.RequestApproval(ctx, ws.ID, actorID, event, decision); err != nil {
 				return "", err
 			}
+		} else if e.notifications != nil {
+			title := "Needs your attention: " + event.Title
+			if event.Title == "" {
+				title = "Needs your attention"
+			}
+			msg, _ := json.Marshal(map[string]interface{}{
+				"event_id": event.ID.String(),
+				"reason":   decision.Reason,
+				"score":    score.OverallScore,
+			})
+			_ = e.notifications.Schedule(ctx, ws.ID, actorID, title, string(msg))
 		}
 		if decision.Level == LevelPrepare {
 			return "prepare", nil

@@ -21,8 +21,22 @@ func NewLocalStorage(basePath string) storage.Storage {
 	return &LocalStorage{basePath: basePath}
 }
 
+// resolve maps a stored relative path to its location under basePath and
+// refuses anything that could leave it (absolute paths, "..", Windows
+// reserved names). Stored paths are generated server-side
+// (storage.GenerateDatedPath), so a refusal here means a bug or tampering.
+func (s *LocalStorage) resolve(relPath string) (string, error) {
+	if !filepath.IsLocal(relPath) {
+		return "", fmt.Errorf("refusing storage path outside the storage root: %q", relPath)
+	}
+	return filepath.Join(s.basePath, relPath), nil
+}
+
 func (s *LocalStorage) Save(ctx context.Context, relPath string, data io.Reader) (int64, error) {
-	fullPath := filepath.Join(s.basePath, relPath)
+	fullPath, err := s.resolve(relPath)
+	if err != nil {
+		return 0, err
+	}
 	dir := filepath.Dir(fullPath)
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return 0, fmt.Errorf("failed to create storage directories: %w", err)
@@ -43,7 +57,10 @@ func (s *LocalStorage) Save(ctx context.Context, relPath string, data io.Reader)
 }
 
 func (s *LocalStorage) Get(ctx context.Context, relPath string) (io.ReadCloser, error) {
-	fullPath := filepath.Join(s.basePath, relPath)
+	fullPath, err := s.resolve(relPath)
+	if err != nil {
+		return nil, err
+	}
 	file, err := os.Open(fullPath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open storage file: %w", err)
@@ -52,7 +69,10 @@ func (s *LocalStorage) Get(ctx context.Context, relPath string) (io.ReadCloser, 
 }
 
 func (s *LocalStorage) Delete(ctx context.Context, relPath string) error {
-	fullPath := filepath.Join(s.basePath, relPath)
+	fullPath, err := s.resolve(relPath)
+	if err != nil {
+		return err
+	}
 	if err := os.Remove(fullPath); err != nil {
 		if os.IsNotExist(err) {
 			return nil
@@ -63,8 +83,11 @@ func (s *LocalStorage) Delete(ctx context.Context, relPath string) error {
 }
 
 func (s *LocalStorage) Exists(ctx context.Context, relPath string) (bool, error) {
-	fullPath := filepath.Join(s.basePath, relPath)
-	_, err := os.Stat(fullPath)
+	fullPath, err := s.resolve(relPath)
+	if err != nil {
+		return false, err
+	}
+	_, err = os.Stat(fullPath)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return false, nil
@@ -75,7 +98,10 @@ func (s *LocalStorage) Exists(ctx context.Context, relPath string) (bool, error)
 }
 
 func (s *LocalStorage) Stat(ctx context.Context, relPath string) (int64, error) {
-	fullPath := filepath.Join(s.basePath, relPath)
+	fullPath, err := s.resolve(relPath)
+	if err != nil {
+		return 0, err
+	}
 	info, err := os.Stat(fullPath)
 	if err != nil {
 		return 0, err

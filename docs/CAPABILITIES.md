@@ -1,5 +1,13 @@
 # Capability Matrix
 
+> **Scope note.** This matrix is not the product roadmap. It is the set of capabilities
+> proven by a named test. For what the product does and how far along each feature is, see
+> [`mvp/feature-inventory-and-milestones.md`](mvp/feature-inventory-and-milestones.md); for
+> the engineering rules, [`ENGINEERING_PRINCIPLES.md`](ENGINEERING_PRINCIPLES.md).
+>
+> Rows here stay valid whether or not a surface is currently visible: **hidden surfaces are
+> still tested and still belong in this table** (`AGENTS.md` §2 — hidden, not deleted).
+
 Every production capability below is backed by a test. `scripts/docs-lint.sh`
 (run in CI) parses the **Test** column and fails the build if any referenced
 test file or function no longer exists — so this table cannot drift from the

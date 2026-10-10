@@ -32,7 +32,7 @@ func isOrgAdmin(r *http.Request) bool {
 	}
 	for _, role := range reqCtx.Identity.Roles {
 		switch strings.ToLower(role.Name) {
-		case "admin", "super admin", "org admin", "owner":
+		case "admin", "super admin", "super_admin", "org admin", "owner":
 			return true
 		}
 	}
@@ -170,15 +170,9 @@ func (h *SpacesHandler) ShareDocument(w http.ResponseWriter, r *http.Request) {
 	}
 	actor := userIDFromRequest(r)
 	docID := chi.URLParam(r, "id")
-	// Only someone who can read the document may share it (6.4: sharing is a
-	// capability of access, not a backdoor around it).
-	if !isOrgAdmin(r) {
-		readable, err := h.svc.CanRead(r.Context(), orgID, docID, actor)
-		if err != nil || !readable {
-			response.Error(w, http.StatusNotFound, "NOT_FOUND", "document not found", nil)
-			return
-		}
-	}
+	// Write access to the document (read + spaces.WriteRule) is enforced by
+	// the route guard (DocumentHandler.RequireDocAccess): sharing is a
+	// capability of access, not a backdoor around it (6.4).
 	sh, err := h.svc.ShareDocument(r.Context(), orgID, docID, req.UserID, actor)
 	if err != nil {
 		response.Error(w, http.StatusConflict, "SHARE_FAILED", err.Error(), nil)
@@ -209,7 +203,7 @@ func (h *SpacesHandler) RevokeShare(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "authenticated organization required", nil)
 		return
 	}
-	if err := h.svc.RevokeShare(r.Context(), orgID, chi.URLParam(r, "share_id")); err != nil {
+	if err := h.svc.RevokeShare(r.Context(), orgID, chi.URLParam(r, "id"), chi.URLParam(r, "share_id")); err != nil {
 		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
 		return
 	}

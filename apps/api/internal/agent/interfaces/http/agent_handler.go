@@ -2,6 +2,7 @@ package http
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 
 	"company-brain/api/internal/agent/application"
 	"company-brain/api/internal/agent/domain"
+	"company-brain/api/internal/approvals"
 	"company-brain/api/internal/infrastructure/storage"
 	decisionApp "company-brain/api/internal/intelligence/decision"
 	planningApp "company-brain/api/internal/intelligence/planning"
@@ -28,7 +30,6 @@ type AgentHandler struct {
 	decision     *decisionApp.DecisionEngine
 	reflection   *reflectionApp.ReflectionEngine
 	storage      storage.Storage
-	accountType  OrgAccountTypeReader
 }
 
 func NewAgentHandler(
@@ -39,7 +40,6 @@ func NewAgentHandler(
 	decision *decisionApp.DecisionEngine,
 	reflection *reflectionApp.ReflectionEngine,
 	store storage.Storage,
-	accountType OrgAccountTypeReader,
 ) *AgentHandler {
 	return &AgentHandler{
 		orchestrator: orch,
@@ -49,23 +49,7 @@ func NewAgentHandler(
 		decision:     decision,
 		reflection:   reflection,
 		storage:      store,
-		accountType:  accountType,
 	}
-}
-
-// personalAgentNames is the curated Agent Runtime catalog shown to personal
-// accounts. Connecting external tools (ConnectorAgent), organizational
-// policy checks (ComplianceAgent), and the multi-step workflow/weekly-org-
-// digest internals (ExecutiveAgent, Digest*) are all organization concepts —
-// there's no "org" to connect a tool to or a team to digest for in a single-
-// user personal brain. Org accounts still see every registered agent,
-// unfiltered, exactly as before this filtering existed.
-var personalAgentNames = map[string]bool{
-	"SearchAgent":       true,
-	"DocumentAgent":     true,
-	"ReportAgent":       true,
-	"QuizAgent":         true,
-	"NotificationAgent": true,
 }
 
 func (h *AgentHandler) RegisterRoutes(r chi.Router) {
@@ -82,6 +66,7 @@ func (h *AgentHandler) RegisterRoutes(r chi.Router) {
 		r.Get("/runs/{id}", h.GetRun)
 		r.Get("/runs/{id}/steps", h.ListSteps)
 		r.Post("/steps/{step_id}/approve", h.ApproveStep)
+		r.Post("/steps/{step_id}/reject", h.RejectStep)
 		r.Post("/versions/{version_id}/run", h.SubmitWorkflowRun)
 		r.Post("/runs/{id}/cancel", h.CancelRun)
 		r.Post("/runs/{id}/retry", h.ResumeRun)
@@ -108,28 +93,12 @@ func (h *AgentHandler) getIdentity(w http.ResponseWriter, r *http.Request) (uuid
 }
 
 func (h *AgentHandler) ListAgents(w http.ResponseWriter, r *http.Request) {
-	orgID, ok := h.getIdentity(w, r)
-	if !ok {
+	if _, ok := h.getIdentity(w, r); !ok {
 		return
 	}
 
+	// Every workspace gets the same agents (one product).
 	agents := h.orchestrator.GetRegistry().List()
-
-	// Fails open to the full, unfiltered list on any lookup error or an
-	// account_type other than "personal" — this is the exact behavior every
-	// account had before this filtering existed, so a lookup hiccup can only
-	// ever show more agents than intended, never break the page.
-	if h.accountType != nil {
-		if at, err := h.accountType.AccountType(r.Context(), orgID); err == nil && at == "personal" {
-			var filtered []domain.Agent
-			for _, a := range agents {
-				if personalAgentNames[a.Name()] {
-					filtered = append(filtered, a)
-				}
-			}
-			agents = filtered
-		}
-	}
 
 	type agentResp struct {
 		Name string `json:"name"`
@@ -137,6 +106,10 @@ func (h *AgentHandler) ListAgents(w http.ResponseWriter, r *http.Request) {
 	}
 	var resp []agentResp
 	for _, a := range agents {
+		// The Custom runtime only runs agents defined under /agents/definitions.
+		if a.Name() == "Custom" {
+			continue
+		}
 		resp = append(resp, agentResp{Name: a.Name(), Role: a.Role()})
 	}
 
@@ -172,6 +145,10 @@ func (h *AgentHandler) SubmitTask(w http.ResponseWriter, r *http.Request) {
 
 	if req.Inputs == nil {
 		req.Inputs = json.RawMessage("{}")
+	}
+	if req.AgentName == "Custom" {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "custom agents run from their definition: POST /agents/definitions/{id}/run", nil)
+		return
 	}
 
 	t, err := h.orchestrator.SubmitTask(r.Context(), orgID, userID, req.AgentName, req.Goal, req.Inputs)
@@ -370,7 +347,11 @@ func (h *AgentHandler) SubmitWorkflowRun(w http.ResponseWriter, r *http.Request)
 		Context map[string]interface{} `json:"context"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
-	run, err := h.workflow.SubmitRun(r.Context(), orgID, versionID, body.Context, map[string]interface{}{"source": "api"})
+	source := map[string]interface{}{"source": "api"}
+	if rc := types.FromContext(r.Context()); rc != nil && rc.Identity != nil {
+		source["user_id"] = rc.Identity.UserID.String()
+	}
+	run, err := h.workflow.SubmitRun(r.Context(), orgID, versionID, body.Context, source)
 	if err != nil {
 		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
 		return
@@ -378,25 +359,51 @@ func (h *AgentHandler) SubmitWorkflowRun(w http.ResponseWriter, r *http.Request)
 	response.JSON(w, http.StatusAccepted, run, nil)
 }
 
-func (h *AgentHandler) ApproveStep(w http.ResponseWriter, r *http.Request) {
-	orgID, ok := h.getIdentity(w, r)
-	if !ok {
+func (h *AgentHandler) ApproveStep(w http.ResponseWriter, r *http.Request) { h.decideStep(w, r, true) }
+func (h *AgentHandler) RejectStep(w http.ResponseWriter, r *http.Request)  { h.decideStep(w, r, false) }
+
+// decideStep settles a workflow approval gate through the approval system:
+// the caller must hold an approver role and the approval must be unexpired.
+func (h *AgentHandler) decideStep(w http.ResponseWriter, r *http.Request, approve bool) {
+	rc := types.FromContext(r.Context())
+	if rc == nil || rc.Identity == nil {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Unauthenticated request", nil)
 		return
 	}
-
-	stepIDStr := chi.URLParam(r, "step_id")
-	stepID, err := uuid.Parse(stepIDStr)
+	stepID, err := uuid.Parse(chi.URLParam(r, "step_id"))
 	if err != nil {
 		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid step ID format", nil)
 		return
 	}
-
-	if errApprove := h.workflow.ApproveStep(r.Context(), orgID, stepID); errApprove != nil {
-		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", errApprove.Error(), nil)
+	var body struct {
+		Note string `json:"note"`
+	}
+	if r.ContentLength > 0 {
+		_ = json.NewDecoder(r.Body).Decode(&body)
+	}
+	role := ""
+	if len(rc.Identity.Roles) > 0 {
+		role = rc.Identity.Roles[0].Name
+	}
+	res, err := h.workflow.DecideStep(r.Context(), rc.Identity.OrganizationID, stepID, rc.Identity.UserID, role, approve, body.Note)
+	if err != nil {
+		switch {
+		case errors.Is(err, application.ErrStepNotFound):
+			response.Error(w, http.StatusNotFound, "NOT_FOUND", "workflow step not found", nil)
+		case errors.Is(err, application.ErrStepNotSuspended):
+			response.Error(w, http.StatusConflict, "NOT_SUSPENDED", err.Error(), nil)
+		case errors.Is(err, approvals.ErrNotEligible):
+			response.Error(w, http.StatusForbidden, "NOT_AN_APPROVER", "You can't decide this approval.", nil)
+		case errors.Is(err, approvals.ErrExpired):
+			response.Error(w, http.StatusGone, "APPROVAL_EXPIRED", "This approval expired.", nil)
+		case errors.Is(err, approvals.ErrNotPending):
+			response.Error(w, http.StatusConflict, "APPROVAL_DECIDED", "This approval has already been decided.", nil)
+		default:
+			response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "could not decide the step", nil)
+		}
 		return
 	}
-
-	response.JSON(w, http.StatusOK, map[string]string{"status": "approved"}, nil)
+	response.JSON(w, http.StatusOK, res, nil)
 }
 
 func (h *AgentHandler) CancelRun(w http.ResponseWriter, r *http.Request) {
@@ -612,6 +619,9 @@ func (h *AgentHandler) CreateWorkflow(w http.ResponseWriter, r *http.Request) {
 		registered[a.Name()] = true
 	}
 	for _, s := range req.Steps {
+		if _, governed := application.GovernedDefinitionID(s.AgentName); governed {
+			continue // resolved (and checked) when the step runs
+		}
 		if !registered[s.AgentName] {
 			response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "unknown agent in step: "+s.AgentName, nil)
 			return
@@ -650,5 +660,20 @@ func (h *AgentHandler) ListTemplates(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
 		return
 	}
-	response.JSON(w, http.StatusOK, tmpls, nil)
+	// Each template with its active version: its steps and, for workflows
+	// that run a workspace agent, which one.
+	type item struct {
+		*domain.WorkflowTemplate
+		VersionID  *uuid.UUID      `json:"version_id,omitempty"`
+		Definition json.RawMessage `json:"definition,omitempty"`
+	}
+	out := make([]item, 0, len(tmpls))
+	for _, t := range tmpls {
+		it := item{WorkflowTemplate: t}
+		if v, err := h.workflow.GetRepo().GetActiveVersion(r.Context(), t.ID); err == nil && v != nil {
+			it.VersionID, it.Definition = &v.ID, v.Definition
+		}
+		out = append(out, it)
+	}
+	response.JSON(w, http.StatusOK, out, nil)
 }

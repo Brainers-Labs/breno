@@ -1,12 +1,14 @@
 package search
 
 import (
+	"company-brain/api/internal/contextengine"
+	"company-brain/api/internal/governance/access"
 	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
-	"sort"
 	"strings"
+	"time"
 
 	memDomain "company-brain/api/internal/intelligence/memory/domain"
 	"github.com/google/uuid"
@@ -36,6 +38,7 @@ type MemorySource interface {
 	// has no embedder — callers fall back to substring Recall.
 	RecallSemantic(ctx context.Context, orgID uuid.UUID, layer memDomain.MemoryLayer, query string, limit int) ([]*memDomain.MemoryRecord, error)
 	Observe(ctx context.Context, orgID uuid.UUID, layer memDomain.MemoryLayer, key string, val json.RawMessage, prov memDomain.Provenance) error
+	ObserveWithEnvelope(ctx context.Context, orgID uuid.UUID, layer memDomain.MemoryLayer, key string, val json.RawMessage, prov memDomain.Provenance, env memDomain.Envelope) error
 }
 
 // FlagChecker is the feature-flag gate (satisfied by featureflags.Service).
@@ -75,6 +78,43 @@ type ContextOrchestrator struct {
 	graph  GraphSource // optional — canonical identity section
 	flags  FlagChecker
 	log    *slog.Logger
+	access MemoryAccessFilter // read rule for recalled memory (see filterMemory)
+}
+
+// MemoryAccessFilter applies the document read rule to recalled memory
+// (satisfied by *access.Checker).
+type MemoryAccessFilter interface {
+	FilterMemory(ctx context.Context, caller access.Caller, recs []*memDomain.MemoryRecord) ([]*memDomain.MemoryRecord, error)
+	FilterDecisions(ctx context.Context, caller access.Caller, ds []*memDomain.DecisionMemory) ([]*memDomain.DecisionMemory, error)
+}
+
+// SetAccessFilter wires the read rule for memory recall. Without it, recall
+// fails closed to visible, public/internal memories not derived from documents.
+func (o *ContextOrchestrator) SetAccessFilter(f MemoryAccessFilter) { o.access = f }
+
+// filterMemory drops memories the asker may not see: someone else's private
+// memories, sensitivities without a grant, and anything derived from a
+// document the asker cannot read (e.g. "doc:<id>" mirrors, qa evidence).
+func (o *ContextOrchestrator) filterMemory(ctx context.Context, orgUUID uuid.UUID, recs []*memDomain.MemoryRecord) []*memDomain.MemoryRecord {
+	caller := access.FromContext(ctx)
+	caller.OrgID = orgUUID.String()
+	if o.access != nil {
+		out, err := o.access.FilterMemory(ctx, caller, recs)
+		if err != nil {
+			o.log.Warn("memory access filter failed — recalling nothing", "error", err)
+			return nil
+		}
+		return out
+	}
+	viewer, _ := uuid.Parse(caller.UserID)
+	out := make([]*memDomain.MemoryRecord, 0, len(recs))
+	for _, r := range recs {
+		sens := r.Sensitivity
+		if r.VisibleTo(viewer) && (sens == "" || sens == "public" || sens == "internal") && len(access.MemoryDocRefs(r)) == 0 {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 func NewContextOrchestrator(memory MemorySource, flags FlagChecker, log *slog.Logger) *ContextOrchestrator {
@@ -183,29 +223,91 @@ func (o *ContextOrchestrator) Enabled(ctx context.Context, orgID string) bool {
 	return o != nil && o.flags != nil && o.flags.IsEnabled(ctx, orgID, OrchestratorFlag)
 }
 
-// MemorySection recalls organizational memory relevant to the question and
-// renders it as a labeled, token-bounded context section. Returns ("", 0)
-// when nothing relevant is remembered — the answer path then behaves exactly
-// as before, which is what makes the G3 A/B clean.
-func (o *ContextOrchestrator) MemorySection(ctx context.Context, orgID string, question string) (string, int) {
+// TemporalMemory is the versioned side of memory (satisfied by the memory
+// engine). Optional: without it the packet holds current recall only.
+type TemporalMemory interface {
+	ValidAt(ctx context.Context, orgID uuid.UUID, t time.Time, limit int) ([]*memDomain.MemoryRecord, error)
+	ChangedSince(ctx context.Context, orgID uuid.UUID, since time.Time, limit int) ([]*memDomain.MemoryRecord, error)
+	ListDecisions(ctx context.Context, orgID uuid.UUID) ([]*memDomain.DecisionMemory, error)
+}
+
+// packetSources adapts the orchestrator's memory to contextengine.Sources.
+type packetSources struct{ o *ContextOrchestrator }
+
+func (s packetSources) Recall(ctx context.Context, orgID uuid.UUID, question string) []*memDomain.MemoryRecord {
+	return s.o.filterMemory(ctx, orgID, s.o.recall(ctx, orgID, question))
+}
+
+func (s packetSources) ListValidAt(ctx context.Context, orgID uuid.UUID, t time.Time, limit int) ([]*memDomain.MemoryRecord, error) {
+	if tm, ok := s.o.memory.(TemporalMemory); ok {
+		recs, err := tm.ValidAt(ctx, orgID, t, limit)
+		return s.o.filterMemory(ctx, orgID, recs), err
+	}
+	return nil, nil
+}
+
+func (s packetSources) ListChangedSince(ctx context.Context, orgID uuid.UUID, since time.Time, limit int) ([]*memDomain.MemoryRecord, error) {
+	if tm, ok := s.o.memory.(TemporalMemory); ok {
+		recs, err := tm.ChangedSince(ctx, orgID, since, limit)
+		return s.o.filterMemory(ctx, orgID, recs), err
+	}
+	return nil, nil
+}
+
+func (s packetSources) ListDecisions(ctx context.Context, orgID uuid.UUID) ([]*memDomain.DecisionMemory, error) {
+	tm, ok := s.o.memory.(TemporalMemory)
+	if !ok {
+		return nil, nil
+	}
+	ds, err := tm.ListDecisions(ctx, orgID)
+	if err != nil || len(ds) == 0 {
+		return ds, err
+	}
+	if s.o.access == nil {
+		return nil, nil // decisions cite evidence; without the rule, show none
+	}
+	caller := access.FromContext(ctx)
+	caller.OrgID = orgID.String()
+	return s.o.access.FilterDecisions(ctx, caller, ds)
+}
+
+// ContextPacket compiles the typed context packet for a question (docs 06
+// §8) and renders its prompt section. The packet is also returned to the
+// caller as the answer's visible provenance. Returns ("", 0, packet) when
+// nothing relevant is remembered.
+func (o *ContextOrchestrator) ContextPacket(ctx context.Context, orgID string, question string) (string, int, *contextengine.Packet) {
 	orgUUID, err := uuid.Parse(orgID)
 	if err != nil {
-		return "", 0
+		return "", 0, nil
 	}
+	p := contextengine.NewBuilder(packetSources{o}).Build(ctx, orgUUID, question)
+	section := contextengine.Render(p, memoryBudgetTokens*4)
+	if section == "" {
+		return "", 0, p
+	}
+	return section, len(p.Facts) + len(p.Changes) + len(p.Decisions) + len(p.Conflicts), p
+}
 
-	seen := map[uuid.UUID]*memDomain.MemoryRecord{}
+// MemorySection renders the context packet's prompt section (kept for
+// callers that only need the text, e.g. the agents' memory tool).
+func (o *ContextOrchestrator) MemorySection(ctx context.Context, orgID string, question string) (string, int) {
+	section, n, _ := o.ContextPacket(ctx, orgID, question)
+	return section, n
+}
+
+// recall finds memories relevant to the question: semantic first (matches by
+// meaning), then substring terms for exact identifiers.
+func (o *ContextOrchestrator) recall(ctx context.Context, orgUUID uuid.UUID, question string) []*memDomain.MemoryRecord {
+	seen := map[uuid.UUID]bool{}
 	var ordered []*memDomain.MemoryRecord
 	add := func(recs []*memDomain.MemoryRecord) {
 		for _, r := range recs {
-			if _, dup := seen[r.ID]; !dup {
-				seen[r.ID] = r
+			if !seen[r.ID] {
+				seen[r.ID] = true
 				ordered = append(ordered, r)
 			}
 		}
 	}
-	// Semantic recall first (039): matches by meaning, so "K8s rollout" can
-	// recall a Kubernetes-deployment memory. Substring term recall remains
-	// as the fallback for exact identifiers the embedding may miss.
 	for _, layer := range []memDomain.MemoryLayer{memDomain.LayerWorking, memDomain.LayerLongTerm} {
 		recs, err := o.memory.RecallSemantic(ctx, orgUUID, layer, question, maxRecalledMemories)
 		if err != nil {
@@ -223,39 +325,7 @@ func (o *ContextOrchestrator) MemorySection(ctx context.Context, orgID string, q
 			add(recs)
 		}
 	}
-	if len(ordered) == 0 {
-		return "", 0
-	}
-	// User corrections are authoritative: they outrank every prior answer,
-	// regardless of usage-based recall ranking (Gate G4 — a correction must
-	// visibly change the next related answer).
-	sort.SliceStable(ordered, func(i, j int) bool {
-		ci := strings.HasPrefix(ordered[i].Key, "correction:")
-		cj := strings.HasPrefix(ordered[j].Key, "correction:")
-		return ci && !cj
-	})
-	if len(ordered) > maxRecalledMemories {
-		ordered = ordered[:maxRecalledMemories]
-	}
-
-	var b strings.Builder
-	b.WriteString("## Organizational memory (recalled from prior interactions — secondary to Evidence; USER CORRECTION entries override prior answers)\n")
-	used := 0
-	count := 0
-	for _, r := range ordered {
-		line := fmt.Sprintf("- [%s memory, confidence %.2f] %s\n", r.Layer, r.Confidence, compactValue(r.Value))
-		lineTokens := len(line) / 4 // chars→tokens heuristic, consistent with chunker
-		if used+lineTokens > memoryBudgetTokens {
-			break
-		}
-		b.WriteString(line)
-		used += lineTokens
-		count++
-	}
-	if count == 0 {
-		return "", 0
-	}
-	return b.String(), count
+	return ordered
 }
 
 // ObserveInteraction writes an answered question into working memory so
@@ -275,10 +345,24 @@ func (o *ContextOrchestrator) ObserveInteraction(ctx context.Context, orgID, his
 	if err != nil {
 		return err
 	}
-	return o.memory.Observe(ctx, orgUUID, memDomain.LayerWorking, "qa:"+historyID, val, memDomain.Provenance{
+	// A question and its answer belong to the person who asked: the answer may
+	// quote their private memories, so it must never become visible to the
+	// rest of the workspace. Without an identified asker, keep nothing.
+	asker := memDomain.ViewerFrom(ctx)
+	if asker == uuid.Nil {
+		return nil
+	}
+	return o.memory.ObserveWithEnvelope(ctx, orgUUID, memDomain.LayerWorking, "qa:"+historyID, val, memDomain.Provenance{
+		CreatedBy:      asker,
 		Reason:         "ask_brain interaction",
 		ConversationID: historyID,
 		EvidenceRefs:   docs,
+	}, memDomain.Envelope{
+		WorkspaceID: orgUUID,
+		OwnerID:     &asker,
+		Scope:       memDomain.ScopePrivate,
+		Sensitivity: "internal",
+		Permissions: json.RawMessage(`{}`),
 	})
 }
 

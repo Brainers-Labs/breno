@@ -1,52 +1,50 @@
 import { test, expect } from '@playwright/test';
 
-// PE Phase A: a personal user who also belongs to an organization can see both
-// in the sidebar org switcher and switch between them. Switching re-mints the
-// session and lands on the new org's edition home (/dashboard for organization).
+// One product: a person can belong to several workspaces (their own and ones
+// they were invited into). The top-bar switcher lists them by their real
+// names, with role and size, re-mints the session on selection and lands on
+// the same home in every workspace.
 
-const personalLogin = {
+const login = {
   success: true,
-  data: { access_token: 'e2e-personal-token', refresh_token: 'r', role: 'Admin', account_type: 'personal', plan: 'free' },
+  data: { access_token: 'e2e-token', refresh_token: 'r', role: 'owner', plan: 'solo', onboarding_completed: true },
 };
 
-const twoOrgs = {
+const twoWorkspaces = {
   success: true,
   data: {
     organizations: [
-      { org_id: 'p-1', name: "Maya's Brain", account_type: 'personal', plan: 'free', role: 'Admin', is_active: true },
-      { org_id: 'o-1', name: 'Acme Inc', account_type: 'organization', plan: 'basic', role: 'Admin', is_active: false },
+      { org_id: 'p-1', name: "Maya's workspace", plan: 'solo', member_count: 1, role: 'owner', is_active: true },
+      { org_id: 'o-1', name: 'Acme Inc', plan: 'team', member_count: 12, role: 'member', is_active: false },
     ],
   },
 };
 
-test('the org switcher lists memberships and switches org + edition', async ({ page }) => {
+test('the workspace switcher lists memberships and switches workspace', async ({ page }) => {
   await page.route('**/api/auth/login', (route) =>
     route.fulfill({
       status: 200,
-      headers: { 'Set-Cookie': 'token=e2e-personal-token; Path=/; SameSite=Lax' },
+      headers: { 'Set-Cookie': 'token=e2e-token; Path=/; SameSite=Lax' },
       contentType: 'application/json',
-      body: JSON.stringify(personalLogin),
+      body: JSON.stringify(login),
     })
   );
   await page.route('**/api/auth/refresh', (r) =>
     r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: { refreshed: true } }) })
   );
   await page.route('**/api/organizations', (r) =>
-    r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(twoOrgs) })
+    r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(twoWorkspaces) })
   );
-  // Switching returns an organization-edition session; the client routes to /dashboard.
-  await page.route('**/api/auth/switch-org', (r) =>
-    r.fulfill({
+  let switchedTo = '';
+  await page.route('**/api/auth/switch-org', (r) => {
+    switchedTo = r.request().postDataJSON().org_id;
+    return r.fulfill({
       status: 200,
-      headers: { 'Set-Cookie': 'token=e2e-org-token; Path=/; SameSite=Lax' },
+      headers: { 'Set-Cookie': 'token=e2e-acme-token; Path=/; SameSite=Lax' },
       contentType: 'application/json',
-      body: JSON.stringify({ success: true, data: { access_token: 'e2e-org-token', refresh_token: 'r', role: 'Admin', account_type: 'organization', plan: 'basic', org_id: 'o-1' } }),
-    })
-  );
-  // Let both home pages render without live data.
-  await page.route('**/api/graph/statistics', (r) =>
-    r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: {} }) })
-  );
+      body: JSON.stringify({ success: true, data: { access_token: 'e2e-acme-token', refresh_token: 'r', role: 'member', plan: 'team', org_id: 'o-1' } }),
+    });
+  });
   await page.route('**/api/documents**', (r) =>
     r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: [] }) })
   );
@@ -55,18 +53,14 @@ test('the org switcher lists memberships and switches org + edition', async ({ p
   await page.locator('input[type="email"]').fill('maya@example.com');
   await page.locator('input[type="password"]').fill('password123');
   await page.getByRole('button', { name: /sign in/i }).click();
-
-  // Personal edition opens on the Library.
   await expect(page).toHaveURL(/\/library/, { timeout: 15_000 });
 
-  // The switcher labels the active org-of-one "Personal" — its auto-generated
-  // backend name is an implementation detail the personal shell hides.
-  await expect(page.getByRole('button', { name: /Personal/i }).first()).toBeVisible();
+  // The active workspace shows its real name — no "Personal" edition label.
+  await page.getByRole('button', { name: /Maya's workspace/i }).first().click();
+  await expect(page.getByText(/owner · Just you/i).first()).toBeVisible();
+  await expect(page.getByText(/member · 12 people/i).first()).toBeVisible();
 
-  // Open it and switch into the organization (real orgs keep their names).
-  await page.getByRole('button', { name: /Personal/i }).first().click();
   await page.getByRole('button', { name: /Acme Inc/i }).first().click();
-
-  // Switching lands on the organization edition home.
-  await expect(page).toHaveURL(/\/dashboard/, { timeout: 15_000 });
+  await expect(page).toHaveURL(/\/library/, { timeout: 15_000 });
+  expect(switchedTo).toBe('o-1');
 });

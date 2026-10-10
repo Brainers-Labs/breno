@@ -171,7 +171,7 @@ func (mr *mockMemoryRepo) SaveRecord(ctx context.Context, r *memoryDom.MemoryRec
 func (mr *mockMemoryRepo) GetRecord(ctx context.Context, orgID uuid.UUID, layer memoryDom.MemoryLayer, key string) (*memoryDom.MemoryRecord, error) {
 	return nil, nil
 }
-func (mr *mockMemoryRepo) GetRecordByID(ctx context.Context, id uuid.UUID) (*memoryDom.MemoryRecord, error) {
+func (mr *mockMemoryRepo) GetRecordByID(ctx context.Context, orgID uuid.UUID, id uuid.UUID) (*memoryDom.MemoryRecord, error) {
 	return nil, nil
 }
 func (mr *mockMemoryRepo) DeleteRecord(ctx context.Context, orgID uuid.UUID, layer memoryDom.MemoryLayer, key string) error {

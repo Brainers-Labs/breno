@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -54,7 +55,7 @@ func (p *expiringOnceProvider) Manifest() domain.ConnectorManifest {
 	return domain.ConnectorManifest{ProviderName: "expiring-test", Implemented: true}
 }
 func (p *expiringOnceProvider) Capabilities() domain.ConnectorCapabilities {
-	return domain.ConnectorCapabilities{}
+	return domain.ConnectorCapabilities{IngestKinds: []string{"documents"}}
 }
 func (p *expiringOnceProvider) Initialize(context.Context, *domain.ConnectorConfiguration) error {
 	return nil
@@ -125,7 +126,7 @@ func TestSyncEngine_RunSync_RefreshesExpiredCredentialAndRetries(t *testing.T) {
 	cfg := &domain.ConnectorConfiguration{ConnectorID: "conn-1"}
 	job := &domain.SyncJob{ID: uuid.NewString(), ConnectorID: "conn-1", OrgID: "org-1", CreatedAt: time.Now()}
 
-	engine.runSync(context.Background(), job, connector, provider, cred, cfg)
+	engine.runSync(context.Background(), job, connector, provider, cred, cfg, nil)
 
 	if !provider.refreshCalled {
 		t.Error("expected RefreshCredentials to be called after an ErrCredentialExpired failure")
@@ -144,5 +145,23 @@ func TestSyncEngine_RunSync_RefreshesExpiredCredentialAndRetries(t *testing.T) {
 	}
 	if job.State != domain.SyncJobCompleted {
 		t.Errorf("expected the job to complete after the successful retry, got state %q", job.State)
+	}
+}
+
+type panickingProvider struct{ expiringOnceProvider }
+
+func (p *panickingProvider) SyncDocuments(context.Context, *domain.SyncCheckpoint) (*domain.SyncResult, error) {
+	panic("provider bug")
+}
+
+// A panicking provider fails its job instead of crashing the process.
+func TestRunSyncRecoversFromProviderPanic(t *testing.T) {
+	engine := NewSyncEngine(NewConnectorRegistry(), &fakeEngineRepo{}, NewEventBus(), slog.Default())
+	job := &domain.SyncJob{ID: uuid.NewString(), ConnectorID: "conn-p", OrgID: "org-1", CreatedAt: time.Now()}
+	engine.runSync(context.Background(), job, &domain.Connector{ID: "conn-p", OrgID: "org-1", ProviderName: "buggy"},
+		&panickingProvider{}, &domain.ConnectorCredential{ConnectorID: "conn-p", EncryptedPayload: []byte(`{"token":"t"}`)},
+		&domain.ConnectorConfiguration{ConnectorID: "conn-p"}, nil)
+	if job.State != domain.SyncJobFailed || job.ErrorMessage == nil || !strings.Contains(*job.ErrorMessage, "internal error") {
+		t.Fatalf("job %+v", job)
 	}
 }

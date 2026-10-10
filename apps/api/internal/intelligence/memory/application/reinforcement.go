@@ -10,8 +10,8 @@ import (
 	"github.com/google/uuid"
 )
 
-func (e *MemoryEngine) ProcessFeedback(ctx context.Context, memoryID uuid.UUID, rating string, correctionVal string) error {
-	rec, err := e.repo.GetRecordByID(ctx, memoryID)
+func (e *MemoryEngine) ProcessFeedback(ctx context.Context, orgID uuid.UUID, memoryID uuid.UUID, rating string, correctionVal string) error {
+	rec, err := e.repo.GetRecordByID(ctx, orgID, memoryID)
 	if err != nil {
 		return fmt.Errorf("memory record not found: %w", err)
 	}
@@ -64,8 +64,8 @@ func (e *MemoryEngine) ProcessFeedback(ctx context.Context, memoryID uuid.UUID, 
 	return e.repo.SaveRecord(ctx, rec)
 }
 
-func (e *MemoryEngine) AdjustConfidence(ctx context.Context, memoryID uuid.UUID, confidence float64) error {
-	rec, err := e.repo.GetRecordByID(ctx, memoryID)
+func (e *MemoryEngine) AdjustConfidence(ctx context.Context, orgID uuid.UUID, memoryID uuid.UUID, confidence float64) error {
+	rec, err := e.repo.GetRecordByID(ctx, orgID, memoryID)
 	if err != nil {
 		return err
 	}
@@ -132,13 +132,21 @@ func (e *MemoryEngine) ApplyAdaptiveDecay(ctx context.Context, orgID uuid.UUID) 
 	return nil
 }
 
-func (e *MemoryEngine) GetDecayHistory(ctx context.Context, id uuid.UUID) ([]map[string]interface{}, error) {
+// GetDecayHistory returns decay history for one of orgID's memory records.
+// memory_decay_history carries no org_id, so tenancy is enforced by joining
+// to the owning record — history for another org's record returns empty.
+func (e *MemoryEngine) GetDecayHistory(ctx context.Context, orgID uuid.UUID, id uuid.UUID) ([]map[string]interface{}, error) {
 	if e.db == nil {
 		return []map[string]interface{}{}, nil
 	}
 
-	query := `SELECT id, entity_id, old_score, new_score, reason, timestamp FROM memory_decay_history WHERE entity_id = $1 ORDER BY timestamp DESC`
-	rows, err := e.db.Query(ctx, query, id)
+	query := `SELECT h.id, h.entity_id, h.old_score, h.new_score, h.reason, h.timestamp
+		FROM memory_decay_history h
+		JOIN memory_records m ON m.id = h.entity_id
+		WHERE h.entity_id = $1 AND m.org_id = $2
+		  AND (m.scope <> 'private' OR m.owner_id = $3)
+		ORDER BY h.timestamp DESC`
+	rows, err := e.db.Query(ctx, query, id, orgID, domain.ViewerFrom(ctx))
 	if err != nil {
 		return nil, err
 	}

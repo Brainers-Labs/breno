@@ -17,20 +17,20 @@ func (a *QueryAnalyzer) Analyze(ctx context.Context, query string) (*search.Stru
 	sq := &search.StructuredQuery{
 		OriginalQuery: query,
 		SearchMode:    "AUTO",
-		Filters:       make(map[string]string),
+		Metadata:      make(map[string]string),
 		Entities:      []string{},
 	}
 
 	orgRegex := regexp.MustCompile(`(?i)(?:in|for|at)\s+([a-zA-Z0-9_\-\s]+)(?:corp|inc|ltd|co)`)
 	if matches := orgRegex.FindStringSubmatch(query); len(matches) > 1 {
 		orgName := strings.TrimSpace(matches[1])
-		sq.Filters["organization"] = orgName
+		sq.Metadata["organization"] = orgName
 		sq.Entities = append(sq.Entities, strings.ToUpper(orgName))
 	}
 
 	docRegex := regexp.MustCompile(`(?i)(?:document|file|pdf|doc)\s+([a-zA-Z0-9_\-\.]+)(?:\.pdf|\.txt|\.docx)?`)
 	if matches := docRegex.FindStringSubmatch(query); len(matches) > 1 {
-		sq.Filters["filename"] = strings.TrimSpace(matches[1])
+		sq.Metadata["filename"] = strings.TrimSpace(matches[1])
 	}
 
 	words := strings.Fields(query)

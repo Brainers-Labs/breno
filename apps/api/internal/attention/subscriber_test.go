@@ -48,7 +48,7 @@ func TestAttentionEventSubscriber(t *testing.T) {
 	orgID := uuid.New()
 	actorID := uuid.New()
 
-	ws := workspace.Workspace{ID: orgID, Type: workspace.TypeOrganization, Name: "Acme"}
+	ws := workspace.Workspace{ID: orgID, Name: "Acme"}
 	wsReader := &fakeWSReader{ws: map[uuid.UUID]workspace.Workspace{orgID: ws}}
 	scorer := NewRuleScorer()
 	engine := NewEngine(scorer, nil, nil)

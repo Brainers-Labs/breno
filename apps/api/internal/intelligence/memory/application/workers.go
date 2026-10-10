@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"time"
 
+	"company-brain/api/internal/infrastructure/database/postgres"
+	"company-brain/api/internal/intelligence/memory/domain"
 	"github.com/google/uuid"
 )
 
@@ -52,7 +54,9 @@ func (w *WorkerPool) forEachOrg(ctx context.Context, fn func(ctx context.Context
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		fn(ctx, orgID)
+		// Maintenance works on every memory in the org (private ones too), and
+		// the connection is scoped to that org for row-level security.
+		fn(domain.AsSystem(postgres.WithOrgID(ctx, orgID)), orgID)
 	}
 	return nil
 }

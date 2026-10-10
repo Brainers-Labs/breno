@@ -17,7 +17,7 @@ import (
 func TestHandlerRequestConfirmExecute(t *testing.T) {
 	orgID := mustUUID()
 	actor := mustUUID()
-	ws := workspace.Workspace{ID: orgID, Type: workspace.TypeOrganization, Name: "org"}
+	ws := workspace.Workspace{ID: orgID, Name: "org"}
 	members := map[string]bool{actor.String() + ":" + orgID.String(): true}
 	wsMap := map[uuid.UUID]workspace.Workspace{orgID: ws}
 	svc, _, _ := setupService(members, wsMap, false, nil, nil)
@@ -83,7 +83,7 @@ func TestHandlerRequestConfirmExecute(t *testing.T) {
 func TestHandlerGetAndList(t *testing.T) {
 	orgID := mustUUID()
 	actor := mustUUID()
-	ws := workspace.Workspace{ID: orgID, Type: workspace.TypeOrganization, Name: "org"}
+	ws := workspace.Workspace{ID: orgID, Name: "org"}
 	members := map[string]bool{actor.String() + ":" + orgID.String(): true}
 	wsMap := map[uuid.UUID]workspace.Workspace{orgID: ws}
 	svc, _, _ := setupService(members, wsMap, false, nil, nil)
@@ -93,15 +93,21 @@ func TestHandlerGetAndList(t *testing.T) {
 	// create one action via service
 	a, _ := svc.RequestAction(context.Background(), ws, actor, nil, "slack", "slack_post", json.RawMessage(`{"text":"hi"}`))
 	// Get
-	req := httptest.NewRequest(http.MethodGet, "/actions/"+a.ID.String(), nil)
-	rctx := chi.NewRouteContext()
-	rctx.URLParams.Add("id", a.ID.String())
-	ctx := context.WithValue(context.Background(), chi.RouteCtxKey, rctx)
-	req = req.WithContext(ctx)
-	w := httptest.NewRecorder()
-	h.Get(w, req)
-	if w.Code != http.StatusOK {
-		t.Fatalf("get got %d %s", w.Code, w.Body.String())
+	getAs := func(orgID uuid.UUID) int {
+		req := httptest.NewRequest(http.MethodGet, "/actions/"+a.ID.String(), nil)
+		rctx := chi.NewRouteContext()
+		rctx.URLParams.Add("id", a.ID.String())
+		ctx := context.WithValue(types.ToContext(context.Background(), &types.RequestContext{Identity: &types.Identity{UserID: actor, OrganizationID: orgID}}), chi.RouteCtxKey, rctx)
+		w := httptest.NewRecorder()
+		h.Get(w, req.WithContext(ctx))
+		return w.Code
+	}
+	if code := getAs(orgID); code != http.StatusOK {
+		t.Fatalf("get got %d", code)
+	}
+	// Another workspace can't read it by id.
+	if code := getAs(mustUUID()); code != http.StatusNotFound {
+		t.Fatalf("cross-workspace get got %d, want 404", code)
 	}
 	// List
 	req2 := httptest.NewRequest(http.MethodGet, "/actions?workspace_id="+orgID.String(), nil)
@@ -115,7 +121,7 @@ func TestHandlerGetAndList(t *testing.T) {
 	req3 := httptest.NewRequest(http.MethodGet, "/actions/invalid", nil)
 	rctx3 := chi.NewRouteContext()
 	rctx3.URLParams.Add("id", "invalid")
-	req3 = req3.WithContext(context.WithValue(context.Background(), chi.RouteCtxKey, rctx3))
+	req3 = req3.WithContext(context.WithValue(types.ToContext(context.Background(), rc), chi.RouteCtxKey, rctx3))
 	w3 := httptest.NewRecorder()
 	h.Get(w3, req3)
 	if w3.Code != http.StatusBadRequest {
@@ -125,7 +131,7 @@ func TestHandlerGetAndList(t *testing.T) {
 
 func TestHandlerAuthRequired(t *testing.T) {
 	orgID := mustUUID()
-	ws := workspace.Workspace{ID: orgID, Type: workspace.TypeOrganization, Name: "org"}
+	ws := workspace.Workspace{ID: orgID, Name: "org"}
 	members := map[string]bool{}
 	wsMap := map[uuid.UUID]workspace.Workspace{orgID: ws}
 	svc, _, _ := setupService(members, wsMap, false, nil, nil)
@@ -151,7 +157,7 @@ func TestHandlerAuthRequired(t *testing.T) {
 func TestHandlerDeny(t *testing.T) {
 	orgID := mustUUID()
 	actor := mustUUID()
-	ws := workspace.Workspace{ID: orgID, Type: workspace.TypeOrganization, Name: "org"}
+	ws := workspace.Workspace{ID: orgID, Name: "org"}
 	members := map[string]bool{actor.String() + ":" + orgID.String(): true}
 	wsMap := map[uuid.UUID]workspace.Workspace{orgID: ws}
 	svc, _, _ := setupService(members, wsMap, false, nil, nil)
@@ -184,5 +190,20 @@ func TestHandlerDeny(t *testing.T) {
 	}
 	if resp.Data.Status != StatusDenied {
 		t.Fatalf("expected StatusDenied, got %v", resp.Data.Status)
+	}
+}
+
+func TestListRejectsOtherWorkspace(t *testing.T) {
+	wsID := mustUUID()
+	actor := mustUUID()
+	h := NewHandler(&Service{}, nil)
+	req := httptest.NewRequest("GET", "/?workspace_id="+mustUUID().String(), nil)
+	req = req.WithContext(types.ToContext(req.Context(), &types.RequestContext{
+		Identity: &types.Identity{UserID: actor, OrganizationID: wsID},
+	}))
+	w := httptest.NewRecorder()
+	h.List(w, req)
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("listing another workspace's actions: status %d, want 403", w.Code)
 	}
 }

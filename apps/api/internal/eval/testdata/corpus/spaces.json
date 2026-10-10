@@ -1,0 +1,6 @@
+[
+  { "slug": "platform", "name": "Platform" },
+  { "slug": "people", "name": "People" },
+  { "slug": "finance", "name": "Finance" },
+  { "slug": "commercial", "name": "Commercial" }
+]

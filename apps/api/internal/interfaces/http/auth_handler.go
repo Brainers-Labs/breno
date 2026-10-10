@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"company-brain/api/internal/application/platform"
-	"company-brain/api/internal/shared/emailvalidator"
 	"company-brain/api/internal/shared/response"
 	"company-brain/api/internal/shared/types"
 	"github.com/google/uuid"
@@ -24,6 +23,33 @@ func NewAuthHandler(authSvc *platform.AuthService) *AuthHandler {
 type LoginRequest struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`
+}
+
+// VerifyMFA finishes a two-factor password sign-in.
+func (h *AuthHandler) VerifyMFA(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		MFAToken string `json:"mfa_token"`
+		Code     string `json:"code"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil || req.MFAToken == "" || req.Code == "" {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "mfa_token and code are required", nil)
+		return
+	}
+	result, err := h.authSvc.VerifyMFA(r.Context(), req.MFAToken, req.Code)
+	if err != nil {
+		switch {
+		case errors.Is(err, platform.ErrMFACode):
+			response.Error(w, http.StatusUnauthorized, "MFA_CODE_INVALID", err.Error(), nil)
+		case errors.Is(err, platform.ErrMFAChallenge):
+			response.Error(w, http.StatusUnauthorized, "MFA_CHALLENGE_EXPIRED", err.Error(), nil)
+		case errors.Is(err, platform.ErrMFAUnavailable):
+			response.Error(w, http.StatusServiceUnavailable, "MFA_UNAVAILABLE", err.Error(), nil)
+		default:
+			response.Error(w, http.StatusInternalServerError, "INTERNAL", "couldn't finish signing in", nil)
+		}
+		return
+	}
+	response.JSON(w, http.StatusOK, result, nil)
 }
 
 func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
@@ -58,16 +84,19 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 }
 
 type RegisterRequest struct {
-	Email            string `json:"email"`
-	Name             string `json:"name"`
-	Password         string `json:"password"`
+	Email         string `json:"email"`
+	Name          string `json:"name"`
+	Password      string `json:"password"`
+	WorkspaceName string `json:"workspace_name"`
+	// OrganizationName is the pre-075 name for WorkspaceName.
 	OrganizationName string `json:"organization_name"`
-	AccountType      string `json:"account_type"`
-	Plan             string `json:"plan"`
+	// Plan is optional: solo (default) | team | organization | enterprise.
+	Plan string `json:"plan"`
 }
 
-// Register performs self-serve signup: a new organization plus its first
-// (Admin) user, returning a session so the client is immediately logged in.
+// Register performs self-serve signup: the user plus their first workspace
+// (which they own), returning a session so the client is immediately logged
+// in. There is one product — no edition to choose.
 func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 	var req RegisterRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -89,29 +118,18 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 		req.Name = req.Email
 	}
 
-	req.AccountType = strings.TrimSpace(strings.ToLower(req.AccountType))
-	if req.AccountType == "" {
-		req.AccountType = "personal"
+	workspaceName := strings.TrimSpace(req.WorkspaceName)
+	if workspaceName == "" {
+		workspaceName = strings.TrimSpace(req.OrganizationName)
 	}
-
-	if req.AccountType == "organization" {
-		if emailvalidator.IsPersonalEmail(req.Email) {
-			response.Error(w, http.StatusBadRequest, "WORK_EMAIL_REQUIRED", "organization accounts require a corporate or work email address (e.g. name@company.com)", nil)
-			return
-		}
-		if strings.TrimSpace(req.OrganizationName) == "" {
-			response.Error(w, http.StatusBadRequest, "ORGANIZATION_NAME_REQUIRED", "organization name is required for organization accounts", nil)
-			return
-		}
-	}
-
-	if strings.TrimSpace(req.OrganizationName) == "" {
-		req.OrganizationName = req.Name + "'s Brain"
+	if _, err := platform.NormalizePlan(req.Plan); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_PLAN", "plan must be solo, team, organization or enterprise", nil)
+		return
 	}
 
 	device := r.Header.Get("User-Agent")
 	ip := r.RemoteAddr
-	result, err := h.authSvc.Register(r.Context(), req.Email, req.Name, req.Password, req.OrganizationName, req.AccountType, req.Plan, device, "", "", ip, "")
+	result, err := h.authSvc.Register(r.Context(), req.Email, req.Name, req.Password, workspaceName, req.Plan, device, "", "", ip, "")
 	if err != nil {
 		if errors.Is(err, platform.ErrEmailTaken) {
 			response.Error(w, http.StatusConflict, "EMAIL_TAKEN", err.Error(), nil)
@@ -362,14 +380,12 @@ func (h *AuthHandler) ListOrganizations(w http.ResponseWriter, r *http.Request) 
 }
 
 type CreateOrganizationRequest struct {
-	Name        string `json:"name"`
-	AccountType string `json:"account_type"`
-	Plan        string `json:"plan"`
+	Name string `json:"name"`
+	Plan string `json:"plan"`
 }
 
-// CreateOrganization spins up a new organization for the authenticated user and
-// switches them into it as Admin, returning a fresh session (new token +
-// edition). This is the personal→organization upgrade path.
+// CreateOrganization creates another workspace for the authenticated user and
+// switches them into it as its owner, returning a fresh session.
 func (h *AuthHandler) CreateOrganization(w http.ResponseWriter, r *http.Request) {
 	reqCtx := types.FromContext(r.Context())
 	if reqCtx == nil || reqCtx.Identity == nil {
@@ -383,7 +399,11 @@ func (h *AuthHandler) CreateOrganization(w http.ResponseWriter, r *http.Request)
 	}
 	device := r.Header.Get("User-Agent")
 	ip := r.RemoteAddr
-	result, err := h.authSvc.CreateOrganizationForUser(r.Context(), reqCtx.Identity.UserID, req.Name, req.AccountType, req.Plan, device, "", "", ip, "United States")
+	if _, err := platform.NormalizePlan(req.Plan); err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_PLAN", "plan must be solo, team, organization or enterprise", nil)
+		return
+	}
+	result, err := h.authSvc.CreateOrganizationForUser(r.Context(), reqCtx.Identity.UserID, req.Name, req.Plan, device, "", "", ip, "United States")
 	if err != nil {
 		if errors.Is(err, platform.ErrOrgNameRequired) {
 			response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", err.Error(), nil)

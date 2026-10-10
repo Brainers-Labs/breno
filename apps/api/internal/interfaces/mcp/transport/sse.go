@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"company-brain/api/internal/infrastructure/database/postgres"
 	"company-brain/api/internal/interfaces/mcp/protocol"
 	"company-brain/api/internal/interfaces/mcp/server"
 	"company-brain/api/internal/shared/response"
@@ -25,6 +26,26 @@ func identity(r *http.Request) (orgID, userID uuid.UUID, ok bool) {
 		return uuid.Nil, uuid.Nil, false
 	}
 	return reqCtx.Identity.OrganizationID, reqCtx.Identity.UserID, true
+}
+
+// internalSession is the session for a signed-in user (session JWT): it has
+// no token scopes, so it acts with the user's own permissions over the same
+// real, allow-listed tools external tokens use — never anything simulated.
+// The user's role ids come from the authenticated identity.
+func internalSession(r *http.Request, orgID, userID uuid.UUID) *server.Session {
+	sess := server.NewSession(orgID, userID)
+	if reqCtx := types.FromContext(r.Context()); reqCtx != nil && reqCtx.Identity != nil {
+		var roles []uuid.UUID
+		for _, ro := range reqCtx.Identity.Roles {
+			if ro.ID != uuid.Nil {
+				roles = append(roles, ro.ID)
+			}
+		}
+		if len(roles) > 0 {
+			sess.SetMetadata("role_ids", roles)
+		}
+	}
+	return sess
 }
 
 type SSETransport struct {
@@ -65,7 +86,7 @@ func (t *SSETransport) HandleSSE(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
 
-	sess := server.NewSession(orgID, userID)
+	sess := internalSession(r, orgID, userID)
 	msgChan := make(chan *protocol.JSONRPCMessage, 50)
 
 	t.mu.Lock()
@@ -130,7 +151,7 @@ func (t *SSETransport) HandleMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sessionCtx := server.ContextWithSession(r.Context(), sess)
+	sessionCtx := server.ContextWithSession(postgres.WithOrgID(r.Context(), sess.OrganizationID), sess)
 	resp := t.mcpServer.HandleMessage(sessionCtx, &msg)
 
 	if resp != nil {
@@ -144,6 +165,8 @@ func (t *SSETransport) HandleMessage(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, http.StatusOK, map[string]bool{"success": true}, nil)
 }
 
+// HandleRPC serves one JSON-RPC message for a signed-in user (session JWT),
+// e.g. the web app or the CLI's legacy proxy. It reaches only the real tools.
 func (t *SSETransport) HandleRPC(w http.ResponseWriter, r *http.Request) {
 	var msg protocol.JSONRPCMessage
 	if errDec := json.NewDecoder(r.Body).Decode(&msg); errDec != nil {
@@ -156,14 +179,15 @@ func (t *SSETransport) HandleRPC(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "MCP requires an authenticated caller", nil)
 		return
 	}
-	sess := server.NewSession(orgID, userID)
-	sessionCtx := server.ContextWithSession(r.Context(), sess)
+	sess := internalSession(r, orgID, userID)
+	sessionCtx := server.ContextWithSession(postgres.WithOrgID(r.Context(), orgID), sess)
 
 	resp := t.mcpServer.HandleMessage(sessionCtx, &msg)
 	if resp != nil {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(resp)
 	} else {
-		response.JSON(w, http.StatusOK, map[string]bool{"success": true}, nil)
+		// A notification: accepted, nothing to answer.
+		w.WriteHeader(http.StatusAccepted)
 	}
 }

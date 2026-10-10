@@ -89,8 +89,10 @@ type WorkflowStep struct {
 	StepOrder     int                `json:"step_order"`
 	RetryCount    int                `json:"retry_count"`
 	MaxRetries    int                `json:"max_retries"`
-	CreatedAt     time.Time          `json:"created_at"`
-	UpdatedAt     time.Time          `json:"updated_at"`
+	// ApprovalID links a HumanApproval gate to its entry in /approvals.
+	ApprovalID *uuid.UUID `json:"approval_id,omitempty"`
+	CreatedAt  time.Time  `json:"created_at"`
+	UpdatedAt  time.Time  `json:"updated_at"`
 }
 
 type TransitionRule struct {

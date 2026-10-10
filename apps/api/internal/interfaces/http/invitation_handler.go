@@ -53,6 +53,8 @@ func (h *InvitationHandler) CreateInvitation(w http.ResponseWriter, r *http.Requ
 			response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "invite_type must be email or link, and email invites need a valid address", nil)
 		case errors.Is(err, platform.ErrAlreadyMember):
 			response.Error(w, http.StatusConflict, "ALREADY_MEMBER", err.Error(), nil)
+		case errors.Is(err, platform.ErrInvalidRole):
+			response.Error(w, http.StatusBadRequest, "INVALID_ROLE", err.Error(), nil)
 		default:
 			response.Error(w, http.StatusInternalServerError, "INVITE_FAILED", "could not create invitation", nil)
 		}

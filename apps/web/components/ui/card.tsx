@@ -9,8 +9,8 @@ export const Card = React.forwardRef<HTMLDivElement, CardProps>(
     return (
       <div
         ref={ref}
-        className={`rounded-lg bg-surface dark:bg-av-surface/90 dark:backdrop-blur-xl border border-slate-200/70 dark:border-white/[0.08] shadow-card hover:shadow-card-hover dark:shadow-[0_1px_2px_rgba(0,0,0,0.24),0_1px_3px_rgba(0,0,0,0.32)] dark:hover:shadow-[0_4px_16px_rgba(0,0,0,0.35)] dark:hover:border-white/[0.14] transition-all duration-200 p-6 overflow-hidden ${
-          glass ? "glass-panel dark:bg-av-surface/70" : ""
+        className={`rounded-lg bg-surface dark:backdrop-blur-xl border border-hairline hover:border-hairline-strong shadow-card hover:shadow-card-hover transition-all duration-200 p-6 overflow-hidden ${
+          glass ? "glass-panel dark:bg-surface/70" : ""
         } ${className}`}
         {...props}
       >
@@ -36,7 +36,7 @@ export const CardTitle: React.FC<React.HTMLAttributes<HTMLHeadingElement>> = ({
   children,
   ...props
 }) => (
-  <h3 className={`font-display text-base font-bold text-slate-900 dark:text-white tracking-tight ${className}`} {...props}>
+  <h3 className={`font-display text-base font-bold text-primary tracking-tight ${className}`} {...props}>
     {children}
   </h3>
 );
@@ -46,7 +46,7 @@ export const CardDescription: React.FC<React.HTMLAttributes<HTMLParagraphElement
   children,
   ...props
 }) => (
-  <p className={`text-xs text-slate-400 dark:text-av-faint font-medium ${className}`} {...props}>
+  <p className={`text-xs text-secondary font-medium ${className}`} {...props}>
     {children}
   </p>
 );
@@ -61,4 +61,4 @@ export const CardFooter: React.FC<React.HTMLAttributes<HTMLDivElement>> = ({
   className = "",
   children,
   ...props
-}) => <div className={`flex items-center justify-end gap-3 mt-6 pt-4 border-t border-slate-100 dark:border-white/[0.08] ${className}`} {...props}>{children}</div>;
+}) => <div className={`flex items-center justify-end gap-3 mt-6 pt-4 border-t border-hairline ${className}`} {...props}>{children}</div>;

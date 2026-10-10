@@ -21,6 +21,10 @@ type Config struct {
 	Build      BuildInfo
 	Zoom       ZoomConfig
 	WhatsApp   WhatsAppConfig
+	Search     SearchConfig
+	// SecurityWarnings are the production-safety rules a non-production
+	// deployment is currently breaking. Bootstrap logs each once at WARN.
+	SecurityWarnings []string
 }
 
 type TranscribeConfig struct {
@@ -100,6 +104,13 @@ type DBConfig struct {
 	Name       string
 	SSLMode    string
 	RLSEnforce bool
+	// MigrateOnStart applies pending migrations during API startup. True in
+	// development — one command to get a working database — and false
+	// everywhere else, where the schema is a pre-deploy step (`cmd/migrate`)
+	// run by a role that has DDL and before any new replica takes traffic.
+	// See container.go for what happens to a non-development API that starts
+	// on a schema it does not match.
+	MigrateOnStart bool
 }
 
 type RedisConfig struct {
@@ -134,16 +145,16 @@ type LogConfig struct {
 // an uploaded audio file. Inert (routes registered but no-op) until all four
 // are set — same unset-key-degrades-quietly contract as Storage/Sentry.
 //
-// MeetingOrgID is a deliberate single-tenant simplification: a Server-to-
-// Server OAuth app is registered against one Zoom account, so this pass maps
-// that one account's recordings to one configured org rather than building a
-// full per-org Zoom account-linking flow (out of scope for this pass).
+// Recordings are routed per workspace: each workspace links its Zoom account
+// id (Settings → Workspace; zoom_accounts, migration 089) and the webhook
+// routes by the payload's account_id, rejecting unlinked accounts. The former
+// ZOOM_MEETING_ORG_ID (every recording to one hardcoded org) was removed and
+// is ignored if still set.
 type ZoomConfig struct {
 	AccountID     string
 	ClientID      string
 	ClientSecret  string
 	WebhookSecret string
-	MeetingOrgID  string
 }
 
 // WhatsAppConfig wires the WhatsApp Business Cloud API webhook (PE Phase G):
@@ -160,6 +171,14 @@ type WhatsAppConfig struct {
 	// DisplayNumber is the human-readable number Settings tells a user to
 	// text — PhoneNumberID is an opaque Graph API id, not dialable.
 	DisplayNumber string
+}
+
+// SearchConfig switches retrieval behaviour that is under evaluation rather
+// than settled (8C). Fusion is "weights" (default) or "rrf"; RRFK overrides the
+// reciprocal-rank constant, which exists only so an A/B can sweep it.
+type SearchConfig struct {
+	Fusion string
+	RRFK   int
 }
 
 type BuildInfo struct {
@@ -199,6 +218,12 @@ func LoadConfig() (*Config, error) {
 	dbName := getEnv("DB_NAME", "company_brain_dev")
 	dbSSLMode := getEnv("DB_SSLMODE", "disable")
 	dbRLSEnforce, _ := strconv.ParseBool(getEnv("DB_RLS_ENFORCE", "false"))
+	// Auto-migrate is a development convenience, not a deployment mechanism:
+	// outside development every replica would race to alter the schema during
+	// rollout, as a role that must not have DDL. cmd/migrate is the deploy
+	// step; MIGRATE_ON_START=true stays available for a non-production
+	// environment that is not using it.
+	migrateOnStart, _ := strconv.ParseBool(getEnv("MIGRATE_ON_START", strconv.FormatBool(appEnv == "development")))
 
 	// 3. Redis Configuration
 	redisHost := getEnv("REDIS_HOST", "localhost")
@@ -233,6 +258,22 @@ func LoadConfig() (*Config, error) {
 		if strings.HasPrefix(neo4jURI, "bolt://") || strings.HasPrefix(neo4jURI, "neo4j://") {
 			return nil, fmt.Errorf("NEO4J_URI must use TLS (bolt+s:// or neo4j+s://) when APP_ENV=%q, got %q", appEnv, neo4jURI)
 		}
+	}
+
+	// Production safety (tenant isolation + secrets at rest): refuse to boot
+	// a production API that would silently run without them.
+	securityWarnings, err := checkProductionSafety(safetyInputs{
+		Env:            appEnv,
+		RLSEnforce:     dbRLSEnforce,
+		CredentialKey:  os.Getenv("CREDENTIAL_ENCRYPTION_KEY"),
+		CredentialKeys: os.Getenv("CREDENTIAL_ENCRYPTION_KEYS"),
+		DBUser:         dbUser,
+		DBPassword:     dbPassword,
+		Neo4jPassword:  neo4jPassword,
+		JWTSecret:      os.Getenv("JWT_SECRET"),
+	})
+	if err != nil {
+		return nil, err
 	}
 
 	// 6. Log Configuration
@@ -276,7 +317,6 @@ func LoadConfig() (*Config, error) {
 	zoomClientID := getEnv("ZOOM_CLIENT_ID", "")
 	zoomClientSecret := getEnv("ZOOM_CLIENT_SECRET", "")
 	zoomWebhookSecret := getEnv("ZOOM_WEBHOOK_SECRET", "")
-	zoomMeetingOrgID := getEnv("ZOOM_MEETING_ORG_ID", "")
 
 	// 9. WhatsApp Cloud API webhook (unset -> inert).
 	whatsappVerifyToken := getEnv("WHATSAPP_VERIFY_TOKEN", "")
@@ -284,6 +324,12 @@ func LoadConfig() (*Config, error) {
 	whatsappPhoneNumberID := getEnv("WHATSAPP_PHONE_NUMBER_ID", "")
 	whatsappAppSecret := getEnv("WHATSAPP_APP_SECRET", "")
 	whatsappDisplayNumber := getEnv("WHATSAPP_DISPLAY_NUMBER", "")
+
+	// 10. Retrieval fusion (8C). "weights" is the default so that deploying
+	// this code changes no answer; "rrf" is opt-in per environment until the
+	// eval set shows it retrieves better (docs/baselines/).
+	searchFusion := getEnv("SEARCH_FUSION", "weights")
+	searchRRFK, _ := strconv.Atoi(getEnv("SEARCH_RRF_K", "60"))
 
 	cfg := &Config{
 		App: AppConfig{
@@ -301,14 +347,16 @@ func LoadConfig() (*Config, error) {
 			},
 		},
 		DB: DBConfig{
-			Host:       dbHost,
-			Port:       dbPort,
-			User:       dbUser,
-			Password:   dbPassword,
-			Name:       dbName,
-			SSLMode:    dbSSLMode,
-			RLSEnforce: dbRLSEnforce,
+			Host:           dbHost,
+			Port:           dbPort,
+			User:           dbUser,
+			Password:       dbPassword,
+			Name:           dbName,
+			SSLMode:        dbSSLMode,
+			RLSEnforce:     dbRLSEnforce,
+			MigrateOnStart: migrateOnStart,
 		},
+		SecurityWarnings: securityWarnings,
 		Redis: RedisConfig{
 			Host:     redisHost,
 			Port:     redisPort,
@@ -347,7 +395,6 @@ func LoadConfig() (*Config, error) {
 			ClientID:      zoomClientID,
 			ClientSecret:  zoomClientSecret,
 			WebhookSecret: zoomWebhookSecret,
-			MeetingOrgID:  zoomMeetingOrgID,
 		},
 		WhatsApp: WhatsAppConfig{
 			VerifyToken:   whatsappVerifyToken,
@@ -356,6 +403,7 @@ func LoadConfig() (*Config, error) {
 			AppSecret:     whatsappAppSecret,
 			DisplayNumber: whatsappDisplayNumber,
 		},
+		Search: SearchConfig{Fusion: searchFusion, RRFK: searchRRFK},
 	}
 
 	return cfg, nil

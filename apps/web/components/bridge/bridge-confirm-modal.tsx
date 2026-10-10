@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { CheckCircle2 } from "lucide-react";
 
 export interface BridgeConfirmModalProps {
   content?: string;
@@ -85,36 +86,41 @@ export function BridgeConfirmModal({
   return (
     <div className="rounded-xl border p-4 space-y-3">
       <p className="text-sm font-semibold">Context Bridge — Personal → Work</p>
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-secondary">
         Detects Acme-like entity in personal content and proposes using work context. Opt-in, audited, no standing merge.
       </p>
       {status === "idle" && (
-        <button onClick={detect} className="rounded-md bg-slate-900 text-white px-3 py-1.5 text-xs">
+        <button onClick={detect} className="rounded-md bg-action-primary text-action-primary-text px-3 py-1.5 text-xs">
           Check for bridgeable context
         </button>
       )}
       {status === "propose" && (
         <div className="space-y-2">
-          <p className="text-xs bg-amber-50 border border-amber-200 rounded p-2">{message}</p>
-          <button onClick={request} className="rounded-md bg-amber-600 text-white px-3 py-1.5 text-xs">
+          <p className="text-xs bg-surface-subtle border border-hairline rounded p-2">{message}</p>
+          <button onClick={request} className="rounded-md bg-action-primary text-action-primary-text px-3 py-1.5 text-xs">
             Request bridge
           </button>
         </div>
       )}
       {status === "awaiting" && (
         <div className="space-y-2">
-          <p className="text-xs text-slate-600">Bridge {bridgeId.slice(0, 8)} pending — explicit consent required.</p>
+          <p className="text-xs text-secondary">Bridge {bridgeId.slice(0, 8)} pending — explicit consent required.</p>
           <div className="flex gap-2">
-            <button onClick={confirm} className="rounded-md bg-emerald-600 text-white px-3 py-1.5 text-xs">
+            <button onClick={confirm} className="rounded-md bg-action-primary text-action-primary-text px-3 py-1.5 text-xs">
               Confirm and retrieve
             </button>
-            <button onClick={onClose} className="rounded-md border px-3 py-1.5 text-xs">
+            <button onClick={onClose} className="rounded-md border border-hairline px-3 py-1.5 text-xs">
               Cancel
             </button>
           </div>
         </div>
       )}
-      {status === "done" && <p className="text-xs text-emerald-700">Bridged — org context retrieved with audit trail.</p>}
+      {status === "done" && (
+        <p className="flex items-center gap-1 text-xs text-secondary">
+          <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+          Bridged — org context retrieved with audit trail.
+        </p>
+      )}
     </div>
   );
 }

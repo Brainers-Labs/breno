@@ -57,6 +57,8 @@ func (p *ZendeskProvider) Capabilities() domain.ConnectorCapabilities {
 		SupportsPAT:         true,
 		SupportsPolling:     true,
 		SupportsIncremental: true,
+		IngestKinds:         []string{"issues"},
+		DeletionSync:        true,
 	}
 }
 
@@ -141,6 +143,7 @@ func (p *ZendeskProvider) SyncIssues(ctx context.Context, cp *domain.SyncCheckpo
 	}
 
 	var issues []*domain.CanonicalIssue
+	var deleted []string
 	cursor := cp.CheckpointValue
 	const maxPages = 5
 
@@ -151,6 +154,12 @@ func (p *ZendeskProvider) SyncIssues(ctx context.Context, cp *domain.SyncCheckpo
 		}
 
 		for _, t := range result.Tickets {
+			if t.Status == "deleted" {
+				// The incremental export reports deleted tickets with this
+				// status (solved/closed are not deletions).
+				deleted = append(deleted, fmt.Sprintf("zendesk-%d", t.ID))
+				continue
+			}
 			var assignee *string
 			if t.AssigneeID != nil {
 				id := fmt.Sprintf("%d", *t.AssigneeID)
@@ -165,6 +174,7 @@ func (p *ZendeskProvider) SyncIssues(ctx context.Context, cp *domain.SyncCheckpo
 				AssigneeID:  assignee,
 				ReporterID:  fmt.Sprintf("%d", t.RequesterID),
 				Labels:      t.Tags,
+				SourceURL:   fmt.Sprintf("https://%s.zendesk.com/agent/tickets/%d", p.subdomain, t.ID),
 				Metadata:    map[string]string{"subdomain": p.subdomain, "url": t.URL},
 				CreatedAt:   t.CreatedAt,
 				UpdatedAt:   t.UpdatedAt,
@@ -181,6 +191,7 @@ func (p *ZendeskProvider) SyncIssues(ctx context.Context, cp *domain.SyncCheckpo
 	return &domain.SyncResult{
 		ObjectType:    "issues",
 		Issues:        issues,
+		Deleted:       deleted,
 		NewCheckpoint: cursor,
 		ItemsTotal:    len(issues),
 	}, nil
@@ -205,11 +216,8 @@ func (p *ZendeskProvider) get(ctx context.Context, path string, out interface{})
 	if err != nil {
 		return err
 	}
-	if resp.StatusCode == http.StatusTooManyRequests {
-		return fmt.Errorf("zendesk: rate limited (retry-after %s)", resp.Header.Get("Retry-After"))
-	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return fmt.Errorf("zendesk: %s returned %d: %.200s", path, resp.StatusCode, string(body))
+		return domain.NewHTTPError("zendesk "+path, resp, body)
 	}
 	return json.Unmarshal(body, out)
 }

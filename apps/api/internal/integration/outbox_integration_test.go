@@ -2,7 +2,6 @@ package integration
 
 import (
 	"context"
-	"os"
 	"sync"
 	"testing"
 	"time"
@@ -11,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"company-brain/api/internal/events"
+	"company-brain/api/internal/infrastructure/database/postgres/postgrestest"
 )
 
 // countingSink records delivered events (stands in for the bus).
@@ -40,18 +40,22 @@ func (s *countingSink) count(id string) int {
 	return s.seen[id]
 }
 
+// outboxTestPool is testPool's pool, and shares its tenant-scoping hook: the
+// outbox is a global queue (event_outbox is deliberately exempt from row-level
+// security) but the rows it delivers are not, so the tests here read and write
+// tenant tables through the same scoped path the API uses.
 func outboxTestPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	dsn := os.Getenv("TEST_PG_DSN")
-	if dsn == "" {
-		t.Skip("TEST_PG_DSN not set")
-	}
-	pool, err := pgxpool.New(context.Background(), dsn)
-	if err != nil {
-		t.Fatalf("connect: %v", err)
-	}
-	t.Cleanup(pool.Close)
-	return pool
+	return postgrestest.Pool(t)
+}
+
+// outboxTestOrg creates the workspace the events belong to. An event always
+// belongs to a workspace — the outbox row carries org_id and the FK says so —
+// so a test that invents an org id is testing a state the database will not
+// accept.
+func outboxTestOrg(t *testing.T, pool *pgxpool.Pool) uuid.UUID {
+	t.Helper()
+	return seedOrg(t, pool, "Outbox Org")
 }
 
 // TestOutbox_CommittedEventsDeliverExactlyOnce is the H2.1 acceptance test:
@@ -60,6 +64,7 @@ func outboxTestPool(t *testing.T) *pgxpool.Pool {
 func TestOutbox_CommittedEventsDeliverExactlyOnce(t *testing.T) {
 	pool := outboxTestPool(t)
 	ctx := context.Background()
+	org := outboxTestOrg(t, pool)
 	writer := events.NewOutboxWriter()
 	sink := newCountingSink()
 	dispatcher := events.NewOutboxDispatcher(pool, sink, nil)
@@ -75,7 +80,7 @@ func TestOutbox_CommittedEventsDeliverExactlyOnce(t *testing.T) {
 	if err != nil {
 		t.Fatalf("begin: %v", err)
 	}
-	if err := writer.WriteTx(ctx, tx, &events.CloudEvent{ID: committedID, Type: events.SystemBooted, OrgID: uuid.New()}); err != nil {
+	if err := writer.WriteTx(ctx, tx, &events.CloudEvent{ID: committedID, Type: events.SystemBooted, OrgID: org}); err != nil {
 		t.Fatalf("write committed: %v", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -84,7 +89,7 @@ func TestOutbox_CommittedEventsDeliverExactlyOnce(t *testing.T) {
 
 	// Rolled-back transaction → event must NOT be delivered.
 	tx2, _ := pool.Begin(ctx)
-	_ = writer.WriteTx(ctx, tx2, &events.CloudEvent{ID: rolledBackID, Type: events.SystemBooted, OrgID: uuid.New()})
+	_ = writer.WriteTx(ctx, tx2, &events.CloudEvent{ID: rolledBackID, Type: events.SystemBooted, OrgID: org})
 	_ = tx2.Rollback(ctx)
 
 	// Drain a few times; delivery must be exactly once for the committed event.
@@ -107,6 +112,7 @@ func TestOutbox_CommittedEventsDeliverExactlyOnce(t *testing.T) {
 func TestOutbox_FailedDeliveryRetains(t *testing.T) {
 	pool := outboxTestPool(t)
 	ctx := context.Background()
+	org := outboxTestOrg(t, pool)
 	writer := events.NewOutboxWriter()
 	sink := newCountingSink()
 	dispatcher := events.NewOutboxDispatcher(pool, sink, nil)
@@ -116,7 +122,7 @@ func TestOutbox_FailedDeliveryRetains(t *testing.T) {
 	t.Cleanup(func() { _, _ = pool.Exec(ctx, "DELETE FROM event_outbox WHERE id = $1", id) })
 
 	tx, _ := pool.Begin(ctx)
-	_ = writer.WriteTx(ctx, tx, &events.CloudEvent{ID: id, Type: events.SystemBooted, OrgID: uuid.New()})
+	_ = writer.WriteTx(ctx, tx, &events.CloudEvent{ID: id, Type: events.SystemBooted, OrgID: org})
 	_ = tx.Commit(ctx)
 
 	dispatcher.RunOnceForTest(ctx)

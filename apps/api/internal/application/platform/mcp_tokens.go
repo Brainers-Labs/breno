@@ -17,8 +17,10 @@ import (
 const mcpTokenPrefix = "sirmx_mcp_"
 
 // ValidMCPScopes are the capabilities an external AI client can be granted.
-// read = list/read documents, ask = grounded Q&A, export = knowledge bundles.
-var ValidMCPScopes = []string{"read", "ask", "export"}
+// read = search/fetch/list documents and sources, ask = grounded Q&A,
+// export = knowledge bundles, write = capture notes and links (owned by the
+// token's user).
+var ValidMCPScopes = []string{"read", "ask", "export", "write"}
 
 var (
 	// ErrMCPTokenInvalid covers unknown, revoked, and expired tokens alike, so
@@ -110,7 +112,7 @@ func (s *MCPTokenService) ListTokens(ctx context.Context, orgID, userID uuid.UUI
 	rows, err := s.pg.Pool.Query(ctx, `
 		SELECT id, name, scopes, created_at, expires_at, last_used_at
 		FROM mcp_access_tokens
-		WHERE org_id = $1 AND user_id = $2 AND revoked_at IS NULL
+		WHERE org_id = $1 AND user_id = $2 AND revoked_at IS NULL AND oauth_grant_id IS NULL
 		ORDER BY created_at DESC`, orgID, userID)
 	if err != nil {
 		return nil, err
@@ -131,7 +133,7 @@ func (s *MCPTokenService) ListTokens(ctx context.Context, orgID, userID uuid.UUI
 func (s *MCPTokenService) RevokeToken(ctx context.Context, orgID, userID, id uuid.UUID) error {
 	ct, err := s.pg.Pool.Exec(ctx, `
 		UPDATE mcp_access_tokens SET revoked_at = NOW()
-		WHERE id = $1 AND org_id = $2 AND user_id = $3 AND revoked_at IS NULL`, id, orgID, userID)
+		WHERE id = $1 AND org_id = $2 AND user_id = $3 AND revoked_at IS NULL AND oauth_grant_id IS NULL`, id, orgID, userID)
 	if err != nil {
 		return err
 	}
@@ -148,7 +150,7 @@ func (s *MCPTokenService) AdminListTokens(ctx context.Context, orgID uuid.UUID) 
 		       COALESCE(u.email, t.user_id::text) AS user_email
 		FROM mcp_access_tokens t
 		LEFT JOIN users u ON u.id = t.user_id
-		WHERE t.org_id = $1 AND t.revoked_at IS NULL
+		WHERE t.org_id = $1 AND t.revoked_at IS NULL AND t.oauth_grant_id IS NULL
 		ORDER BY t.created_at DESC`, orgID)
 	if err != nil {
 		return nil, err
@@ -201,7 +203,7 @@ func (s *MCPTokenService) AdminListTokensWithOwner(ctx context.Context, orgID uu
 		       COALESCE(u.email, t.user_id::text) AS user_email
 		FROM mcp_access_tokens t
 		LEFT JOIN users u ON u.id = t.user_id
-		WHERE t.org_id = $1 AND t.revoked_at IS NULL
+		WHERE t.org_id = $1 AND t.revoked_at IS NULL AND t.oauth_grant_id IS NULL
 		ORDER BY t.created_at DESC`, orgID)
 	if err != nil {
 		return nil, err
@@ -219,24 +221,54 @@ func (s *MCPTokenService) AdminListTokensWithOwner(ctx context.Context, orgID uu
 }
 
 // VerifyToken resolves a raw bearer token to its identity, failing closed on
-// unknown, revoked, or expired tokens. last_used_at is updated best-effort.
+// unknown, revoked, or expired tokens — and on tokens whose owner is no longer
+// an active member of the token's workspace, whose account is not active
+// (disabled, erased, soft-deleted), or whose workspace is deleted or scheduled
+// for deletion. All of it is one indexed lookup (token_hash is unique) joined
+// to the owner, membership and workspace rows, so revoking access anywhere in
+// the product takes effect on the token's next call. last_used_at is updated
+// best-effort.
 func (s *MCPTokenService) VerifyToken(ctx context.Context, raw string) (*MCPTokenIdentity, error) {
 	if !strings.HasPrefix(raw, mcpTokenPrefix) {
 		return nil, ErrMCPTokenInvalid
 	}
 	var id MCPTokenIdentity
 	var tokenID uuid.UUID
-	var expiresAt, revokedAt *time.Time
 	err := s.pg.Pool.QueryRow(ctx, `
-		SELECT id, org_id, user_id, scopes, expires_at, revoked_at
-		FROM mcp_access_tokens WHERE token_hash = $1`,
-		hashMCPToken(raw)).Scan(&tokenID, &id.OrgID, &id.UserID, &id.Scopes, &expiresAt, &revokedAt)
+		SELECT t.id, t.org_id, t.user_id, t.scopes
+		FROM mcp_access_tokens t
+		JOIN users u ON u.id = t.user_id
+		JOIN organization_members om ON om.org_id = t.org_id AND om.user_id = t.user_id
+		JOIN organizations o ON o.id = t.org_id
+		WHERE t.token_hash = $1
+		  AND t.revoked_at IS NULL
+		  AND (t.expires_at IS NULL OR t.expires_at > NOW())
+		  AND u.deleted_at IS NULL AND u.status = 'active'
+		  AND om.deleted_at IS NULL
+		  AND o.deleted_at IS NULL AND o.deletion_scheduled_for IS NULL`,
+		hashMCPToken(raw)).Scan(&tokenID, &id.OrgID, &id.UserID, &id.Scopes)
 	if err != nil {
-		return nil, ErrMCPTokenInvalid
-	}
-	if revokedAt != nil || (expiresAt != nil && time.Now().After(*expiresAt)) {
 		return nil, ErrMCPTokenInvalid
 	}
 	_, _ = s.pg.Pool.Exec(ctx, `UPDATE mcp_access_tokens SET last_used_at = NOW() WHERE id = $1`, tokenID)
 	return &id, nil
 }
+
+// RevokeMemberTokensSQL / RevokeUserTokensSQL / RevokeOrgTokensSQL revoke
+// tokens when access ends (member removal, account erasure, workspace
+// deletion). They are exported as SQL so callers can run them inside the same
+// transaction as the change that ends access. VerifyToken would already
+// reject these tokens; revoking makes it permanent and visible in the token
+// lists, so restoring a membership or workspace never silently revives them.
+//
+// Each also revokes the matching OAuth grants (oauth_server.go), so a
+// connected app's refresh token dies with the access it was minted under.
+// The grant update runs as a data-modifying CTE: one statement, same args.
+const (
+	RevokeMemberTokensSQL = `WITH g AS (UPDATE oauth_grants SET revoked_at = NOW(), revoke_reason = 'membership ended' WHERE org_id = $1 AND user_id = $2 AND revoked_at IS NULL)
+		UPDATE mcp_access_tokens SET revoked_at = NOW() WHERE org_id = $1 AND user_id = $2 AND revoked_at IS NULL`
+	RevokeUserTokensSQL = `WITH g AS (UPDATE oauth_grants SET revoked_at = NOW(), revoke_reason = 'account closed' WHERE user_id = $1 AND revoked_at IS NULL)
+		UPDATE mcp_access_tokens SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL`
+	RevokeOrgTokensSQL = `WITH g AS (UPDATE oauth_grants SET revoked_at = NOW(), revoke_reason = 'workspace deleted' WHERE org_id = $1 AND revoked_at IS NULL)
+		UPDATE mcp_access_tokens SET revoked_at = NOW() WHERE org_id = $1 AND revoked_at IS NULL`
+)

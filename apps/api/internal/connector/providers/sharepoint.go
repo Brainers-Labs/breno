@@ -39,9 +39,12 @@ func (p *SharePointProvider) Manifest() domain.ConnectorManifest {
 		LogoURL:          "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e1/Microsoft_Office_SharePoint_%282019%E2%80%93present%29.svg/120px-Microsoft_Office_SharePoint_%282019%E2%80%93present%29.svg.png",
 		Scopes:           []string{"Sites.Read.All", "Files.Read.All"},
 		SupportedObjects: []string{"documents"},
-		RateLimits:       domain.RateLimitConfig{RequestsPerMin: 60, BurstSize: 10},
-		Capabilities:     p.Capabilities(),
-		Implemented:      true,
+		// Microsoft Graph meters the SharePoint/OneDrive service as one
+		// 1,250-RU-per-minute pool per app per tenant, and this provider
+		// divides it the same way OneDriveProvider does (~2 RU per call).
+		RateLimits:   domain.RateLimitConfig{RequestsPerMin: 500, BurstSize: 10},
+		Capabilities: p.Capabilities(),
+		Implemented:  true,
 	}
 }
 
@@ -51,6 +54,8 @@ func (p *SharePointProvider) Capabilities() domain.ConnectorCapabilities {
 		SupportsPolling:     true,
 		SupportsIncremental: true,
 		SupportsAttachments: true,
+		IngestKinds:         []string{"documents"},
+		DeletionSync:        true,
 	}
 }
 
@@ -105,6 +110,7 @@ func (p *SharePointProvider) SyncDocuments(ctx context.Context, cp *domain.SyncC
 	}
 
 	var docs []*domain.CanonicalDocument
+	var deleted []string
 	var skipped int
 	nextLink := path
 	deltaLink := cp.CheckpointValue
@@ -121,7 +127,11 @@ func (p *SharePointProvider) SyncDocuments(ctx context.Context, cp *domain.SyncC
 		}
 
 		for _, item := range result.Value {
-			if item.Deleted != nil || item.File == nil {
+			if item.isDeleted() {
+				deleted = append(deleted, "sharepoint-"+item.ID) // tombstone
+				continue
+			}
+			if item.File == nil {
 				continue
 			}
 			if !isTextLikeName(item.Name) || item.AdditionalDownloadURLKey == "" {
@@ -133,17 +143,7 @@ func (p *SharePointProvider) SyncDocuments(ctx context.Context, cp *domain.SyncC
 				skipped++
 				continue
 			}
-			docs = append(docs, &domain.CanonicalDocument{
-				ExternalID:  "sharepoint-" + item.ID,
-				Title:       item.Name,
-				Content:     string(content),
-				ContentType: "text/plain",
-				Size:        item.Size,
-				SourceURL:   item.WebURL,
-				Tags:        []string{"sharepoint"},
-				Metadata:    map[string]string{"site_id": p.siteID},
-				UpdatedAt:   item.LastModifiedDateTime,
-			})
+			docs = append(docs, driveDocument("sharepoint-", item, content, map[string]string{"site_id": p.siteID}))
 		}
 
 		if result.Delta != "" {
@@ -158,5 +158,6 @@ func (p *SharePointProvider) SyncDocuments(ctx context.Context, cp *domain.SyncC
 		NewCheckpoint: deltaLink,
 		ItemsTotal:    len(docs),
 		ItemsSkipped:  skipped,
+		Deleted:       deleted,
 	}, nil
 }

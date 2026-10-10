@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -60,6 +59,8 @@ func (p *GoogleCalendarProvider) Capabilities() domain.ConnectorCapabilities {
 		SupportsOAuth:       true,
 		SupportsPolling:     true,
 		SupportsIncremental: true,
+		// Connects only: SyncDocuments ingests no events yet (M3 honesty).
+		IngestKinds: []string{},
 	}
 }
 
@@ -277,18 +278,8 @@ func (p *GoogleCalendarProvider) ExecuteAction(ctx context.Context, workspaceID,
 
 	token, err := p.getToken(ctx)
 	if err != nil || token == "" {
-		slog.Info("calendar_create stub", slog.String("workspace_id", workspaceID.String()), slog.String("actor_id", actorID.String()), slog.String("summary", pl.Summary))
-		out, _ := json.Marshal(map[string]any{
-			"ok":          true,
-			"stub":        true,
-			"event_id":    "stub-" + uuid.New().String(),
-			"summary":     pl.Summary,
-			"description": pl.Description,
-			"start_time":  pl.StartTime,
-			"end_time":    pl.EndTime,
-			"attendees":   pl.Attendees,
-		})
-		return json.RawMessage(out), nil
+		// Never report success for something that did not happen.
+		return nil, fmt.Errorf("Google Calendar %w", ErrActionNotConnected)
 	}
 
 	eventBody := map[string]any{

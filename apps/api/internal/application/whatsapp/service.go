@@ -7,6 +7,7 @@
 package whatsapp
 
 import (
+	"company-brain/api/internal/application/docattr"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -123,16 +124,17 @@ func (s *Service) verifyLinkCode(ctx context.Context, phoneNumber, text string) 
 	return ct.RowsAffected() > 0, nil
 }
 
-// resolveOrg returns the org a verified phone number is linked to.
-func (s *Service) resolveOrg(ctx context.Context, phoneNumber string) (uuid.UUID, bool) {
-	var orgID uuid.UUID
+// resolveOrg returns the org a verified phone number is linked to, and the
+// user who linked it (the owner of everything sent from that number).
+func (s *Service) resolveOrg(ctx context.Context, phoneNumber string) (uuid.UUID, uuid.UUID, bool) {
+	var orgID, userID uuid.UUID
 	err := s.pg.Pool.QueryRow(ctx, `
-		SELECT org_id FROM whatsapp_links
-		WHERE phone_number = $1 AND verified_at IS NOT NULL`, phoneNumber).Scan(&orgID)
+		SELECT org_id, user_id FROM whatsapp_links
+		WHERE phone_number = $1 AND verified_at IS NOT NULL`, phoneNumber).Scan(&orgID, &userID)
 	if err != nil {
-		return uuid.Nil, false
+		return uuid.Nil, uuid.Nil, false
 	}
-	return orgID, true
+	return orgID, userID, true
 }
 
 // InboundMessage is one message from the WhatsApp webhook, already unwrapped
@@ -151,8 +153,8 @@ type InboundMessage struct {
 func (s *Service) HandleInbound(ctx context.Context, msg InboundMessage) {
 	phoneNumber := NormalizePhone(msg.From)
 
-	if orgID, linked := s.resolveOrg(ctx, phoneNumber); linked {
-		s.ingest(ctx, orgID, msg)
+	if orgID, userID, linked := s.resolveOrg(ctx, phoneNumber); linked {
+		s.ingest(docattr.WithCreator(ctx, userID.String()), orgID, msg)
 		return
 	}
 
@@ -220,7 +222,7 @@ func (s *Service) ingestAudio(ctx context.Context, orgID uuid.UUID, mediaID stri
 	if err != nil || strings.TrimSpace(resp.Text) == "" {
 		return
 	}
-	s.ingestNote(ctx, orgID, resp.Text)
+	s.ingestNote(docattr.WithSourceType(ctx, docattr.SourceVoice), orgID, resp.Text)
 }
 
 // NormalizePhone strips everything but digits, so "+1 (555) 123-4567" and

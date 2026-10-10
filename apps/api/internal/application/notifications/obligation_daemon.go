@@ -64,15 +64,46 @@ type commitmentPayload struct {
 	AlertedAt string `json:"alerted_at,omitempty"`
 }
 
-// CheckAndAlert checks unalerted commitments due within 60 minutes and dispatches inbox notifications.
+// CheckAndAlert checks unalerted commitments due within 60 minutes and
+// notifies the person who made each promise. memory_records is under
+// row-level security, so workspaces are checked one at a time.
 func (d *ObligationDaemon) CheckAndAlert(ctx context.Context) (int, error) {
+	orgRows, err := d.pg.Pool.Query(ctx, `SELECT id FROM organizations WHERE deleted_at IS NULL`)
+	if err != nil {
+		return 0, err
+	}
+	var orgIDs []uuid.UUID
+	for orgRows.Next() {
+		var id uuid.UUID
+		if orgRows.Scan(&id) == nil {
+			orgIDs = append(orgIDs, id)
+		}
+	}
+	orgRows.Close()
+
+	total := 0
+	for _, orgID := range orgIDs {
+		if ctx.Err() != nil {
+			return total, ctx.Err()
+		}
+		n, err := d.checkOrg(postgres.WithOrgID(ctx, orgID), orgID)
+		if err != nil {
+			return total, err
+		}
+		total += n
+	}
+	return total, nil
+}
+
+func (d *ObligationDaemon) checkOrg(ctx context.Context, orgID uuid.UUID) (int, error) {
 	rows, err := d.pg.Pool.Query(ctx, `
-		SELECT m.id, m.org_id, m.key, m.value, u.id AS target_user_id
+		SELECT m.id, m.org_id, m.key, m.value, m.owner_id AS target_user_id
 		FROM memory_records m
-		LEFT JOIN users u ON u.org_id = m.org_id
-		WHERE (m.category = 'what_i_promised' OR m.key LIKE 'commitment:%')
+		WHERE m.org_id = $1
+		  AND (m.category = 'what_i_promised' OR m.key LIKE 'commitment:%')
+		  AND m.owner_id IS NOT NULL
 		ORDER BY m.created_at DESC
-		LIMIT 100`)
+		LIMIT 100`, orgID)
 	if err != nil {
 		return 0, err
 	}
@@ -146,8 +177,8 @@ func (d *ObligationDaemon) CheckAndAlert(ctx context.Context) (int, error) {
 		updatedBytes, _ := json.Marshal(c.rawJSON)
 
 		_, _ = d.pg.Pool.Exec(ctx, `
-			UPDATE memory_records SET value = $1 WHERE id = $2`,
-			updatedBytes, c.recordID)
+			UPDATE memory_records SET value = $1 WHERE id = $2 AND org_id = $3`,
+			updatedBytes, c.recordID, orgID)
 
 		alerted++
 	}

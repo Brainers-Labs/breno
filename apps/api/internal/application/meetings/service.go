@@ -5,10 +5,12 @@
 package meetings
 
 import (
+	"company-brain/api/internal/application/docattr"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -44,6 +46,12 @@ type textIngestor interface {
 // `meeting` so they're filterable in Library, without a new metadata column.
 type docTagger interface {
 	UpdateTags(ctx context.Context, id string, orgID string, tags []string) error
+}
+
+// decisionRecorder records a meeting's decisions with their lineage (the
+// memory engine). Optional: without it decisions stay notes in memory only.
+type decisionRecorder interface {
+	RecordDecision(ctx context.Context, d *memoryDom.DecisionMemory) error
 }
 
 // memoryBridger writes meeting decisions and action items to Personal Memory taxonomy.
@@ -176,7 +184,16 @@ func (s *Service) CreateFromTranscript(ctx context.Context, orgID, userID uuid.U
 	// joins the knowledge base, tagged `meeting` so it's filterable in Library.
 	// A failure here never fails the meeting itself.
 	if s.ingestor != nil {
-		if docID, err := s.ingestor.IngestTextWithID(ctx, orgID.String(), "meeting", title+".md", transcript); err == nil && docID != "" && s.tagger != nil {
+		// The person who added the meeting owns its transcript item; a Zoom
+		// webhook has no user (uuid.Nil → no owner).
+		ictx := docattr.WithSourceType(docattr.WithCreator(ctx, userID.String()), docattr.SourceMeeting)
+		docID, err := s.ingestor.IngestTextWithID(ictx, orgID.String(), "meeting", title+".md", transcript)
+		if err != nil {
+			// Logged, not swallowed: a transcript that never reaches the
+			// knowledge base is invisible to search, so the failure must be
+			// findable even though the meeting itself still saves.
+			slog.Warn("meeting transcript ingest failed", "meeting_id", meetingID, "org_id", orgID, "error", err)
+		} else if docID != "" && s.tagger != nil {
 			_ = s.tagger.UpdateTags(ctx, docID, orgID.String(), []string{"meeting"})
 		}
 	}
@@ -208,6 +225,21 @@ func (s *Service) CreateFromTranscript(ctx context.Context, orgID, userID uuid.U
 					Category:    memoryDom.CategoryWhatHappened,
 				},
 			)
+			// Decision lineage (docs 07 §2): the decision, when it was made
+			// and the meeting it came from, so "why did we…" can be traced.
+			if rec, ok := s.memEngine.(decisionRecorder); ok {
+				name := decTrimmed
+				if len([]rune(name)) > 200 {
+					name = string([]rune(name)[:200]) + "…"
+				}
+				_ = rec.RecordDecision(ctx, &memoryDom.DecisionMemory{
+					ID: uuid.New(), OrgID: orgID, DecisionName: name, DecidedBy: userID,
+					Description:  fmt.Sprintf("Decided in the meeting “%s”", title),
+					EvidenceRefs: []string{"meeting:" + meetingID.String()},
+					DecidedAt:    createdAt, CreatedAt: time.Now(), UpdatedAt: time.Now(),
+					Status: "active", SourceType: "meeting", SourceID: meetingID.String(),
+				})
+			}
 		}
 
 		for _, item := range items {
@@ -227,8 +259,9 @@ func (s *Service) CreateFromTranscript(ctx context.Context, orgID, userID uuid.U
 				memoryDom.Provenance{CreatedBy: userID, Reason: "action_item"},
 				memoryDom.Envelope{
 					WorkspaceID: orgID,
+					OwnerID:     &userID,
 					Sensitivity: "internal",
-					Scope:       "personal",
+					Scope:       memoryDom.ScopePrivate,
 					Category:    memoryDom.CategoryWhatIPromised,
 				},
 			)
@@ -325,9 +358,15 @@ func (s *Service) GetMeeting(ctx context.Context, orgID uuid.UUID, id uuid.UUID)
 	}
 	_ = json.Unmarshal(decisionsJSON, &m.Decisions)
 
+	// Id breaks the tie: the items of one meeting are inserted in a single
+	// transaction, so `created_at` (CURRENT_TIMESTAMP, i.e. transaction time)
+	// is identical for every one of them, and a sort on it alone is free to
+	// reorder them between reads — a status update moving a row's heap tuple
+	// is enough to flip it. Without the tie-break the same meeting's list
+	// comes back in a different order each time it is read.
 	rows, err := s.pg.Pool.Query(ctx, `
 		SELECT id, text, owner, status FROM meeting_action_items
-		WHERE meeting_id = $1 ORDER BY created_at`, id)
+		WHERE meeting_id = $1 ORDER BY created_at, id`, id)
 	if err != nil {
 		return nil, err
 	}

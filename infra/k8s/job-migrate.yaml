@@ -1,0 +1,92 @@
+# Pre-deploy schema migration (10B).
+#
+# The API no longer migrates on startup. That mattered for three reasons: every
+# new replica raced to apply the same files during a rollout; the migration ran
+# as whatever role the API connects as, which in production must not have DDL;
+# and a slow migration counted against the API's own startup probe, so a table
+# rewrite could kill the deployment instead of just taking a while.
+#
+# This Job runs the migrator from the same image as the API — one artifact to
+# promote, and the .sql files are exactly the ones that build was compiled
+# against — under a connection string for a role that does have DDL. The binary
+# takes a pg_advisory_lock, so an overlapping run queues rather than racing.
+#
+# Helm users: the annotations make this a pre-install/pre-upgrade hook, so it
+# completes before any new API pod is created. Without Helm, run it as a deploy
+# step and wait for completion before rolling the Deployment:
+#
+#   kubectl -n brainers-prod delete job brainers-migrate --ignore-not-found
+#   kubectl -n brainers-prod apply -f infra/k8s/job-migrate.yaml
+#   kubectl -n brainers-prod wait --for=condition=complete job/brainers-migrate --timeout=15m
+#
+# If it fails, the deploy stops here — which is the point. New code meeting an
+# old schema fails every request that touches the changed column.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: brainers-migrate
+  namespace: brainers-prod
+  labels:
+    app: migrate
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "-5"
+    # Keep a failed Job around to read its logs; drop a successful one so the
+    # next upgrade can create it again under the same name.
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  # A migration that fails is almost always a bad statement, not a flaky
+  # network — retrying it just fails again while holding the advisory lock. One
+  # retry covers a database that was briefly unreachable.
+  backoffLimit: 1
+  # Bounded so a wedged migration cannot sit on the lock until the deploy is
+  # cancelled by hand. Longer than the binary's own 10-minute migration timeout
+  # so that timeout is the thing that fires, with a useful error.
+  activeDeadlineSeconds: 900
+  template:
+    metadata:
+      labels:
+        app: migrate
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migrate
+          image: brainersos/api:latest
+          # Same image, different binary: the ENTRYPOINT is the API server, so
+          # the command has to be replaced, not appended to.
+          command: ["/app/company-brain-migrate"]
+          args: ["apply"]
+          env:
+            - name: APP_ENV
+              value: "production"
+          envFrom:
+            # MIGRATION_DATABASE_URL must be present here (see
+            # secret.example.yaml): a role with DDL, distinct from the API's.
+            # The DB_* fallback works, but falls back to the API's role — use
+            # it only in an environment where that role already has DDL.
+            - secretRef:
+                name: brainers-api-secrets
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

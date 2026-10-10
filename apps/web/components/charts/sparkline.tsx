@@ -13,7 +13,7 @@ interface Props {
 // Sparkline draws a tiny trend line as inline SVG — no layout measurement, so
 // it renders reliably at any size. Returns null for fewer than 2 points so it
 // never implies a trend that isn't there.
-export const Sparkline: React.FC<Props> = ({ data, color = '#2563EB', width = 72, height = 24, className }) => {
+export const Sparkline: React.FC<Props> = ({ data, color = 'var(--action-primary)', width = 72, height = 24, className }) => {
   if (!data || data.length < 2) return null;
 
   const min = Math.min(...data);

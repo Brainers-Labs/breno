@@ -31,8 +31,14 @@ func Init(ctx context.Context, serviceName, version, env string) (func(context.C
 		return nil, fmt.Errorf("create OTLP exporter: %w", err)
 	}
 
-	res, err := resource.Merge(resource.Default(), resource.NewWithAttributes(
-		semconv.SchemaURL,
+	// NewSchemaless, not NewWithAttributes(semconv.SchemaURL, ...): the SDK's
+	// resource.Default() already carries a schema URL, and it is the one the
+	// installed SDK version defines, which is not the version this package
+	// imports. resource.Merge refuses two different non-empty schema URLs, so
+	// naming ours here made Init fail — and with it the whole process — the
+	// moment an endpoint was configured. The attributes are the same either
+	// way; only the (empty) schema URL differs.
+	res, err := resource.Merge(resource.Default(), resource.NewSchemaless(
 		semconv.ServiceName(serviceName),
 		semconv.ServiceVersion(version),
 		semconv.DeploymentEnvironment(env),

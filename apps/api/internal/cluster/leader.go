@@ -16,6 +16,14 @@ import (
 const (
 	KeyAIWorker       int64 = 0x4252_4149_0001
 	KeyConnectorSched int64 = 0x4252_4149_0002
+	KeyRoutines       int64 = 0x4252_4149_0003
+	KeyIntegrations   int64 = 0x4252_4149_0004
+	KeySecuritySweep  int64 = 0x4252_4149_0005
+	KeyAutoTopUp      int64 = 0x4252_4149_0006
+	KeyLegacyRelink   int64 = 0x4252_4149_0007
+	KeyExportSweep    int64 = 0x4252_4149_0008
+	KeyImportSweep    int64 = 0x4252_4149_0009
+	KeyHygieneSweep   int64 = 0x4252_4149_000a
 )
 
 // Leader coordinates single-runner background work across replicas.

@@ -161,7 +161,7 @@ capturePageBtn.addEventListener('click', async () => {
     const data = await res.json();
     if (res.ok && (data.data?.status || data.success)) {
       const docId = data.data?.document_id;
-      const libraryUrl = docId ? `${apiBase}/library/${docId}` : `${apiBase}/library`;
+      const libraryUrl = docId ? `${apiBase}/knowledge/${docId}` : `${apiBase}/knowledge`;
       showStatus(captureStatus, 'success', '✓ Successfully queued capture!', libraryUrl, 'View in Breno →');
       btnText.textContent = 'Captured!';
     } else {
@@ -208,7 +208,7 @@ captureSnippetBtn.addEventListener('click', async () => {
     const data = await res.json();
     if (res.ok) {
       const docId = data.data?.document_id;
-      const libraryUrl = docId ? `${apiBase}/library/${docId}` : `${apiBase}/library`;
+      const libraryUrl = docId ? `${apiBase}/knowledge/${docId}` : `${apiBase}/knowledge`;
       showStatus(captureStatus, 'success', '✓ Snippet saved to personal library!', libraryUrl, 'View note →');
       captureSnippetBtn.textContent = 'Saved!';
     } else {
@@ -224,60 +224,74 @@ captureSnippetBtn.addEventListener('click', async () => {
   }
 });
 
-// Capture Visible Viewport Screenshot with Vision OCR perception
+// Capture the visible part of the tab as a screenshot. It goes to the
+// token-authenticated /browsing/capture endpoint (multipart, field "file"),
+// which saves it into the token's workspace and reads its text with the
+// server's vision provider. (It used to post to /documents/upload, which only
+// accepts a signed-in web session, so it always failed with 401.)
+const SCREENSHOT_LABEL = 'Save screenshot';
 const captureScreenshotBtn = document.getElementById('captureScreenshotBtn');
 if (captureScreenshotBtn) {
+  captureScreenshotBtn.textContent = SCREENSHOT_LABEL;
   captureScreenshotBtn.addEventListener('click', async () => {
-    const { apiBase, token } = await chrome.storage.local.get(['apiBase', 'token']);
-    if (!apiBase || !token) {
+    const { apiBase: rawBase, token } = await chrome.storage.local.get(['apiBase', 'token']);
+    if (!rawBase || !token) {
       showStatus(captureStatus, 'error', 'Please configure Settings first.');
       return;
     }
+    const apiBase = rawBase.replace(/\/+$/, '');
+
+    const resetButton = () => {
+      captureScreenshotBtn.disabled = false;
+      captureScreenshotBtn.textContent = SCREENSHOT_LABEL;
+    };
 
     captureScreenshotBtn.disabled = true;
-    captureScreenshotBtn.textContent = 'Capturing viewport...';
+    captureScreenshotBtn.textContent = 'Capturing...';
     captureStatus.style.display = 'none';
 
+    let dataUrl;
     try {
-      chrome.tabs.captureVisibleTab(null, { format: 'png' }, async (dataUrl) => {
-        if (!dataUrl) {
-          showStatus(captureStatus, 'error', 'Could not capture active tab viewport.');
-          captureScreenshotBtn.disabled = false;
-          captureScreenshotBtn.textContent = '📸 Screenshot & Vision OCR';
-          return;
-        }
-
-        captureScreenshotBtn.textContent = 'Analyzing with Vision OCR...';
-
-        const res = await fetch(dataUrl);
-        const blob = await res.blob();
-        const file = new File([blob], `screenshot-${Date.now()}.png`, { type: 'image/png' });
-
-        const formData = new FormData();
-        formData.append('file', file);
-
-        const uploadRes = await fetch(`${apiBase}/api/v1/documents/upload`, {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-          body: formData,
-        });
-
-        const data = await uploadRes.json();
-        if (uploadRes.ok && data.success) {
-          showStatus(captureStatus, 'success', '✓ Screenshot & perception committed to Personal Memory!');
-          captureScreenshotBtn.textContent = 'Captured!';
-        } else {
-          showStatus(captureStatus, 'error', data.error?.message || 'Screenshot upload failed.');
-          captureScreenshotBtn.disabled = false;
-          captureScreenshotBtn.textContent = '📸 Screenshot & Vision OCR';
-        }
-      });
+      dataUrl = await chrome.tabs.captureVisibleTab(null, { format: 'png' });
     } catch {
-      showStatus(captureStatus, 'error', 'Error during screenshot capture.');
-      captureScreenshotBtn.disabled = false;
-      captureScreenshotBtn.textContent = '📸 Screenshot & Vision OCR';
+      dataUrl = null;
+    }
+    if (!dataUrl) {
+      showStatus(captureStatus, 'error', 'Could not capture this tab. Browser pages and the Web Store cannot be captured.');
+      resetButton();
+      return;
+    }
+
+    captureScreenshotBtn.textContent = 'Reading screenshot...';
+    try {
+      const blob = await (await fetch(dataUrl)).blob();
+      const formData = new FormData();
+      formData.append('file', new File([blob], 'screenshot.png', { type: 'image/png' }));
+      if (currentTab?.url) formData.append('url', currentTab.url);
+      if (currentTab?.title) formData.append('title', currentTab.title);
+
+      const res = await fetch(`${apiBase}/api/v1/browsing/capture`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body: formData,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        const docId = data.data?.document_id;
+        const libraryUrl = docId ? `${apiBase}/knowledge/${docId}` : `${apiBase}/knowledge`;
+        const text = data.data?.duplicate ? 'This screenshot is already in your knowledge.' : 'Screenshot saved. Breno is reading it now.';
+        showStatus(captureStatus, 'success', text, libraryUrl, 'View in Breno');
+        captureScreenshotBtn.textContent = 'Saved';
+      } else if (res.status === 401) {
+        showStatus(captureStatus, 'error', 'Your access token was rejected. Check it in Settings.');
+        resetButton();
+      } else {
+        showStatus(captureStatus, 'error', data.error?.message || 'Screenshot could not be saved.');
+        resetButton();
+      }
+    } catch {
+      showStatus(captureStatus, 'error', 'Network error connecting to Breno.');
+      resetButton();
     }
   });
 }

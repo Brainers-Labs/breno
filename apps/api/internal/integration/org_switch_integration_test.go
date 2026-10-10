@@ -41,8 +41,8 @@ func TestOrgSwitch_MultiOrgLifecycle(t *testing.T) {
 		_, _ = pool.Exec(ctx, `DELETE FROM users WHERE email = $1`, email)
 	})
 
-	// Register as a personal account — one org, and it must be active.
-	reg, err := svc.Register(ctx, email, "Switch Tester", "originalPass1", "Personal", "personal", "", "dev", "", "", "127.0.0.1", "")
+	// Register — one workspace (Solo plan), owned by the user and active.
+	reg, err := svc.Register(ctx, email, "Switch Tester", "originalPass1", "", "", "dev", "", "", "127.0.0.1", "")
 	if err != nil {
 		t.Fatalf("register: %v", err)
 	}
@@ -53,17 +53,20 @@ func TestOrgSwitch_MultiOrgLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list after register: %v", err)
 	}
-	if len(orgs) != 1 || !orgs[0].IsActive || orgs[0].AccountType != "personal" {
-		t.Fatalf("expected one active personal org after register, got %+v", orgs)
+	if len(orgs) != 1 || !orgs[0].IsActive || orgs[0].Plan != "solo" || orgs[0].Role != "owner" || orgs[0].MemberCount != 1 {
+		t.Fatalf("expected one active solo workspace owned by the user, got %+v", orgs)
+	}
+	if orgs[0].Name != "Switch Tester's workspace" {
+		t.Fatalf("expected default workspace name, got %q", orgs[0].Name)
 	}
 
-	// Create a second (organization) — this switches into it as Admin.
-	created, err := svc.CreateOrganizationForUser(ctx, userID, "Acme Inc", "organization", "", "dev", "", "", "127.0.0.1", "")
+	// Create a second workspace on the Team plan — this switches into it as owner.
+	created, err := svc.CreateOrganizationForUser(ctx, userID, "Acme Inc", "team", "dev", "", "", "127.0.0.1", "")
 	if err != nil {
 		t.Fatalf("create org: %v", err)
 	}
-	if created.AccountType != "organization" || created.Role != "Admin" {
-		t.Fatalf("expected organization/Admin session, got type=%s role=%s", created.AccountType, created.Role)
+	if created.Plan != "team" || created.Role != "owner" {
+		t.Fatalf("expected team/owner session, got plan=%s role=%s", created.Plan, created.Role)
 	}
 	acmeOrg := created.OrgID
 
@@ -88,7 +91,7 @@ func TestOrgSwitch_MultiOrgLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("switch to personal: %v", err)
 	}
-	if sw.AccountType != "personal" || sw.OrgID != personalOrg {
+	if sw.Plan != "solo" || sw.OrgID != personalOrg {
 		t.Fatalf("switch did not land on personal org: %+v", sw)
 	}
 

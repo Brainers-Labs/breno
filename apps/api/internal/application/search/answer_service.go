@@ -1,10 +1,12 @@
 package search
 
 import (
+	"company-brain/api/internal/contextengine"
 	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"sort"
 	"strings"
 	"time"
 
@@ -12,9 +14,9 @@ import (
 	"company-brain/api/internal/ai/providers"
 	"company-brain/api/internal/domain/search"
 	domainTrust "company-brain/api/internal/domain/trust"
+	"company-brain/api/internal/governance/access"
 	"company-brain/api/internal/observability/metrics"
 	"company-brain/api/internal/observability/tracing"
-	"company-brain/api/internal/shared/types"
 	appTrust "company-brain/api/internal/trust"
 	"company-brain/api/internal/websearch"
 	"github.com/google/uuid"
@@ -85,6 +87,39 @@ type Meter interface {
 	Record(ctx context.Context, orgID, metric string, quantity int64)
 }
 
+// Billing charges the coin wallet for a delivered answer (ADR-014: 1 coin).
+// Narrow interface (satisfied structurally by *billing.Service) so this
+// package takes no dependency on billing. orgID is a string here to match
+// this package's own convention; parsed to uuid.UUID at each call site.
+type Billing interface {
+	Debit(ctx context.Context, orgID uuid.UUID, coins int64, idempotencyKey, reason string) error
+}
+
+// answerCoins is ADR-014's flat per-answer price ("An answer (Ask), briefing
+// or document summary — 1 coin, plus model cost above a threshold"). The
+// "plus model cost above a threshold" half isn't implemented yet — no
+// threshold has been set — so this is the flat floor only, same caveat as
+// the rest of the rate card ("to be tuned with real cost data").
+const answerCoins = 1
+
+// chargeForAnswer debits the flat per-answer price, best-effort — a
+// delivered answer is never un-delivered over a billing hiccup. Shared by
+// both answer-generation paths (the full pipeline and conversationalReply),
+// keyed by historyID so each is charged exactly once even if called twice
+// for the same entry.
+func (s *AnswerService) chargeForAnswer(ctx context.Context, orgID, historyID string) {
+	if s.billing == nil {
+		return
+	}
+	orgUUID, err := uuid.Parse(orgID)
+	if err != nil {
+		return
+	}
+	if err := s.billing.Debit(ctx, orgUUID, answerCoins, "answer_"+historyID, "answer delivered"); err != nil {
+		slog.Warn("search: failed to charge for an answer", "history_id", historyID, "error", err)
+	}
+}
+
 // CatalogProvider supplies a bounded listing of the org's saved items (titles
 // + one-line summaries) as a context section. It makes collection-level
 // questions ("what's in my library?", "do I have anything about X?")
@@ -127,6 +162,7 @@ type AnswerService struct {
 	trustEngine  *appTrust.TrustEngine
 	telemetry    *appTrust.TelemetryCollector
 	meter        Meter
+	billing      Billing
 	orchestrator *ContextOrchestrator // optional — P3 context orchestration (flag-gated)
 	critic       *CriticService       // optional — P4.1 verifier loop (flag-gated)
 	catalog      CatalogProvider      // optional — PE library-catalog context
@@ -152,6 +188,10 @@ func (s *AnswerService) SetContextOrchestrator(o *ContextOrchestrator) { s.orche
 
 // SetMeter enables usage metering on the answer path.
 func (s *AnswerService) SetMeter(m Meter) { s.meter = m }
+
+// SetBilling enables coin charging on the answer path — safe to never call
+// (billing stays off, same as every other optional integration).
+func (s *AnswerService) SetBilling(b Billing) { s.billing = b }
 
 // SetResolver enables per-org model selection (PE audit item 8): when an org
 // has picked a default provider in Settings, chat generation uses it instead
@@ -206,8 +246,8 @@ func NewAnswerService(
 // existing document-grounded behavior; "web" answers from live web search
 // only; "both" combines them. Unrecognized values fall back to "knowledge" —
 // permissive, like the existing mode parameter.
-func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, mode string, sources string, documentID string, userID string, conversationID string) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
-	return s.askPipeline(ctx, orgID, question, mode, sources, documentID, nil, userID, conversationID)
+func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, mode string, sources string, documentID string, filters *search.Filters, userID string, conversationID string) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
+	return s.askPipeline(ctx, orgID, question, mode, sources, documentID, filters, nil, userID, conversationID)
 }
 
 // AskStream runs the identical RAG pipeline but delivers generation text
@@ -216,8 +256,8 @@ func (s *AnswerService) Ask(ctx context.Context, orgID string, question string, 
 // and the returned history entry — the final answer with any hallucination
 // warning and the real confidence — is only available once the audit
 // completes. Streaming changes delivery, not trust.
-func (s *AnswerService) AskStream(ctx context.Context, orgID string, question string, mode string, sources string, documentID string, onChunk func(text string), userID string, conversationID string) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
-	return s.askPipeline(ctx, orgID, question, mode, sources, documentID, onChunk, userID, conversationID)
+func (s *AnswerService) AskStream(ctx context.Context, orgID string, question string, mode string, sources string, documentID string, filters *search.Filters, onChunk func(text string), userID string, conversationID string) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
+	return s.askPipeline(ctx, orgID, question, mode, sources, documentID, filters, onChunk, userID, conversationID)
 }
 
 // webSearchSection runs the optional web-search provider and formats a
@@ -255,7 +295,7 @@ func (s *AnswerService) webSearchSection(ctx context.Context, question string) (
 	return section, len(results)
 }
 
-func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question string, mode string, sources string, documentID string, onChunk func(text string), userID string, conversationID string) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
+func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question string, mode string, sources string, documentID string, filters *search.Filters, onChunk func(text string), userID string, conversationID string) (*search.SearchHistoryEntry, []*search.RetrievalCandidate, error) {
 	// "web" alone skips document-grounded retrieval entirely (no catalog,
 	// memory, graph, or chunk search) — an explicit ask for live-web-only
 	// answers must not get org knowledge mixed back in.
@@ -284,18 +324,27 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 		return nil, nil, err
 	}
 	sq.OrgID = orgID
-	// The requesting identity comes from the authenticated context, never the
-	// payload — retrievers bind it to the ADR-010 space predicate. Absent an
-	// identity (internal callers), retrieval sees commons + open spaces only.
-	if reqCtx := types.FromContext(ctx); reqCtx != nil && reqCtx.Identity != nil && reqCtx.Identity.UserID != uuid.Nil {
-		sq.UserID = reqCtx.Identity.UserID.String()
-	}
+	// The reader comes from the authenticated context (or a caller pinned by
+	// a non-HTTP entry point such as MCP), never the payload. It is pinned on
+	// ctx so every seam — retrieval arms, catalog, memory recall, graph
+	// identities, the citation gate — applies the same access.DocReadPredicate.
+	// Absent an identity, everything fails closed to commons/open spaces and
+	// public/internal knowledge.
+	caller := access.FromContext(ctx)
+	caller.OrgID = orgID
+	ctx = access.WithCaller(ctx, caller)
+	BindCaller(ctx, sq)
 	if mode != "" {
 		sq.SearchMode = mode
 	}
 	if documentID != "" {
-		sq.Filters["document_id"] = documentID
+		sq.Metadata["document_id"] = documentID
 	}
+	// The caller's filters ride on the structured query, so every arm narrows
+	// before its LIMIT — an answer grounded in "the 15 best passages overall,
+	// minus the ones the filter excluded" is a worse answer than one grounded
+	// in the 15 best passages inside the slice the person asked about.
+	sq.Filters = filters
 
 	// Small-talk / platform-meta questions are decided before retrieval runs
 	// at all, not after. Routing this off the post-retrieval evidence
@@ -381,13 +430,14 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 	// orchestrator's primary use case.
 	memorySection := ""
 	memoryCount := 0
+	var packet *contextengine.Packet
 	graphSection := ""
 	graphCount := 0
 	catalogSection := ""
 	catalogCount := 0
 	if useKnowledge {
 		if s.orchestrator.Enabled(ctx, orgID) {
-			memorySection, memoryCount = s.orchestrator.MemorySection(ctx, orgID, question)
+			memorySection, memoryCount, packet = s.orchestrator.ContextPacket(ctx, orgID, question)
 			graphSection, graphCount = s.orchestrator.GraphSection(ctx, orgID, question)
 		}
 
@@ -460,7 +510,7 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 	// general knowledge, plainly disclosed as not drawn from the user's own
 	// records (see conversationalReply and its prompt for the exact framing,
 	// including the "say so if uncertain" and "don't invent live data" rules).
-	if !MeetsEvidenceThreshold(bestScore, candidateCount) {
+	if !s.ranker.Fusion().MeetsEvidenceThreshold(bestScore, candidateCount) {
 		return s.conversationalReply(ctx, orgID, question, historyID, sq.SearchMode, startTime, onChunk, useWeb, userID, conversationID)
 	}
 
@@ -660,7 +710,7 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 		ConfidenceBounds: audit.Score,
 	}))
 
-	answerContent := aiResp.Content
+	answerContent := stripUnknownCitations(aiResp.Content, includedChunks)
 	overallConfidence := bestScore * audit.Score
 	if audit.Score < 0.6 {
 		if disclosesGeneralKnowledge(answerContent) {
@@ -715,6 +765,9 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 			docList = append(docList, id)
 		}
 	}
+	// Sorted so the stored citations read in the same order every time; a map
+	// range would reshuffle a reopened conversation's citations between loads.
+	sort.Strings(docList)
 	entList := []string{}
 	for id := range retrievedEntities {
 		entList = append(entList, id)
@@ -740,6 +793,11 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 		Feedback:             "",
 		TokensUsed:           aiResp.TotalTokens,
 	}
+	// Visible provenance: the remembered facts and decisions the answer used,
+	// with when each was true (docs 06 §6).
+	if packet != nil && !packet.Empty() {
+		entry.Context, _ = json.Marshal(packet)
+	}
 
 	// Record execution metrics in analytics & history DB
 	auditWrite("search_history", historyID, s.repo.SaveHistory(ctx, entry))
@@ -753,6 +811,7 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 			s.meter.Record(ctx, orgID, "llm_tokens", int64(aiResp.TotalTokens))
 		}
 	}
+	s.chargeForAnswer(ctx, orgID, historyID)
 
 	// Commit telemetry trace
 	hallucinationRate := 0.0
@@ -865,6 +924,7 @@ func (s *AnswerService) conversationalReply(
 			s.meter.Record(ctx, orgID, "llm_tokens", int64(aiResp.TotalTokens))
 		}
 	}
+	s.chargeForAnswer(ctx, orgID, historyID)
 	s.telemetry.CommitTrace(ctx, historyID, 0.0)
 	return entry, nil, nil
 }

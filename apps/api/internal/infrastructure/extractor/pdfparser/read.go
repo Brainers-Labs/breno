@@ -4,7 +4,7 @@
 
 // Package pdf implements reading of PDF files.
 //
-// Overview
+// # Overview
 //
 // PDF is Adobe's Portable Document Format, ubiquitous on the internet.
 // A PDF document is a complex data format built on a fairly simple structure.
@@ -43,7 +43,6 @@
 // they are implemented only in terms of the Value API and could be moved outside
 // the package. Equally important, traversal of other PDF data structures can be implemented
 // in other packages as needed.
-//
 package pdf // import "rsc.io/pdf"
 
 // BUG(rsc): The package is incomplete, although it has been used successfully on some
@@ -602,7 +601,7 @@ func (v Value) RawString() string {
 	return x
 }
 
-// Text returns v's string value interpreted as a ``text string'' (defined in the PDF spec)
+// Text returns v's string value interpreted as a “text string” (defined in the PDF spec)
 // and converted to UTF-8.
 // If v.Kind() != String, Text returns the empty string.
 func (v Value) Text() string {
@@ -791,7 +790,7 @@ func (e *errorReadCloser) Close() error {
 
 // Reader returns the data contained in the stream v.
 // If v.Kind() != Stream, Reader returns a ReadCloser that
-// responds to all reads with a ``stream not present'' error.
+// responds to all reads with a “stream not present” error.
 func (v Value) Reader() io.ReadCloser {
 	x, ok := v.data.(stream)
 	if !ok {
@@ -818,6 +817,37 @@ func (v Value) Reader() io.ReadCloser {
 	}
 
 	return ioutil.NopCloser(rd)
+}
+
+// RawReader returns the stream's bytes after decryption but before any
+// /Filter is applied. Breno addition (see FORK_NOTES.md): image streams use
+// filters this package doesn't decode (DCTDecode is a JPEG file as-is,
+// CCITTFaxDecode needs the image dimensions), so the OCR fallback decodes
+// them itself.
+func (v Value) RawReader() io.ReadCloser {
+	x, ok := v.data.(stream)
+	if !ok {
+		return &errorReadCloser{fmt.Errorf("stream not present")}
+	}
+	var rd io.Reader
+	rd = io.NewSectionReader(v.r.f, x.offset, v.Key("Length").Int64())
+	if v.r.key != nil {
+		rd = decryptStream(v.r.key, v.r.useAES, x.ptr, rd)
+	}
+	return ioutil.NopCloser(rd)
+}
+
+// DecodeFilter applies one of the non-image filters this package implements
+// (ASCII85Decode, ASCIIHexDecode, RunLengthDecode, FlateDecode without a
+// predictor) and fully buffers the result, turning the package's panics on
+// malformed input into an error. Breno addition.
+func DecodeFilter(rd io.Reader, name string, param Value) (out []byte, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			out, err = nil, fmt.Errorf("decode %s: %v", name, r)
+		}
+	}()
+	return ioutil.ReadAll(applyFilter(rd, name, param))
 }
 
 func applyFilter(rd io.Reader, name string, param Value) io.Reader {

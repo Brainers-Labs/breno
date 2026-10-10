@@ -1,36 +1,22 @@
 package actions
 
-import (
-	"company-brain/api/internal/workspace"
-)
-
-// allowList maps workspace type → connector → allowed actions.
-// Personal: Calendar/Gmail/WhatsApp ; Org: Slack/GitHub/Jira (arch §6).
-var allowList = map[workspace.Type]map[string][]string{
-	workspace.TypePersonal: {
-		"gmail":    {"email_send"},
-		"email":    {"email_send"},
-		"calendar": {"calendar_create"},
-		"whatsapp": {"whatsapp_send"},
-	},
-	workspace.TypeOrganization: {
-		"slack":  {"slack_post"},
-		"github": {"github_issue_create"},
-		"jira":   {"jira_issue_create"},
-	},
+// supportedActions is the catalog of connector actions Breno can execute.
+// It is the same for every workspace (one product): whether an action can
+// actually run is decided by the connector being connected, the member's
+// permissions, sensitivity labels and approval — never by an edition.
+var supportedActions = map[string][]string{
+	"gmail":    {"email_send"},
+	"email":    {"email_send"},
+	"calendar": {"calendar_create"},
+	"whatsapp": {"whatsapp_send"},
+	"slack":    {"slack_post"},
+	"github":   {"github_issue_create"},
+	"jira":     {"jira_issue_create"},
 }
 
-// SupportsAction reports whether workspace type may invoke connector+action.
-func SupportsAction(wsType workspace.Type, connectorKey, action string) bool {
-	m, ok := allowList[wsType]
-	if !ok {
-		return false
-	}
-	acts, ok := m[connectorKey]
-	if !ok {
-		return false
-	}
-	for _, a := range acts {
+// SupportsAction reports whether connector+action is in the catalog.
+func SupportsAction(connectorKey, action string) bool {
+	for _, a := range supportedActions[connectorKey] {
 		if a == action {
 			return true
 		}
@@ -38,9 +24,10 @@ func SupportsAction(wsType workspace.Type, connectorKey, action string) bool {
 	return false
 }
 
-// AllowedToAct returns ErrToolNotAllowedForWorkspace if not supported.
-func AllowedToAct(wsType workspace.Type, connectorKey, action string) error {
-	if !SupportsAction(wsType, connectorKey, action) {
+// AllowedToAct returns ErrToolNotAllowedForWorkspace if the action is not in
+// the catalog.
+func AllowedToAct(connectorKey, action string) error {
+	if !SupportsAction(connectorKey, action) {
 		return ErrToolNotAllowedForWorkspace
 	}
 	return nil

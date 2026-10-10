@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"company-brain/api/internal/application/portability"
+	"company-brain/api/internal/governance/access"
 	"company-brain/api/internal/infrastructure/database/postgres"
 	"github.com/google/uuid"
 )
@@ -31,17 +32,17 @@ func TestPortability_ExportImportShare(t *testing.T) {
 	}
 	pool := testPool(t)
 	client := &postgres.Client{Pool: pool}
-	ctx := context.Background()
 
 	orgA := uuid.New()
 	orgB := uuid.New()
 	orgC := uuid.New()
 	docID := uuid.New()
 	userID := uuid.New()
+	ctx := orgScope(orgA)
 
 	t.Cleanup(func() {
-		_, _ = pool.Exec(ctx, `DELETE FROM evidence WHERE doc_id = $1`, docID)
-		_, _ = pool.Exec(ctx, `DELETE FROM documents WHERE id = $1`, docID)
+		_, _ = pool.Exec(orgScope(orgA), `DELETE FROM evidence WHERE doc_id = $1`, docID)
+		_, _ = pool.Exec(orgScope(orgA), `DELETE FROM documents WHERE id = $1`, docID)
 		_, _ = pool.Exec(ctx, `DELETE FROM organization_members WHERE user_id = $1`, userID)
 		_, _ = pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, userID)
 		_, _ = pool.Exec(ctx, `DELETE FROM organizations WHERE id = ANY($1)`, []uuid.UUID{orgA, orgB, orgC})
@@ -49,11 +50,11 @@ func TestPortability_ExportImportShare(t *testing.T) {
 
 	// Seed: orgs A/B/C; a completed document in A with two evidence spans; and a
 	// user who belongs to B (the allowed share target) but not C.
-	mustExec(t, pool, `INSERT INTO organizations (id, name) VALUES ($1,'Org A'),($2,'Org B'),($3,'Org C')`, orgA, orgB, orgC)
-	mustExec(t, pool, `INSERT INTO users (id, email, name, status) VALUES ($1,$2,'U','active')`, userID, "port-"+uuid.NewString()[:8]+"@example.com")
-	mustExec(t, pool, `INSERT INTO organization_members (org_id, user_id, role) VALUES ($1,$2,'Admin')`, orgB, userID)
-	mustExec(t, pool, `INSERT INTO documents (id, org_id, title, content_hash, storage_path, status) VALUES ($1,$2,'Quarterly Notes','hash-port','','completed')`, docID, orgA)
-	mustExec(t, pool, `INSERT INTO evidence (doc_id, extracted_text, confidence_score) VALUES ($1,'The roadmap ships in Q3.',0.9),($1,'Budget is approved.',0.8)`, docID)
+	mustExec(t, context.Background(), pool, `INSERT INTO organizations (id, name) VALUES ($1,'Org A'),($2,'Org B'),($3,'Org C')`, orgA, orgB, orgC)
+	mustExec(t, context.Background(), pool, `INSERT INTO users (id, email, name, status) VALUES ($1,$2,'U','active')`, userID, "port-"+uuid.NewString()[:8]+"@example.com")
+	mustExec(t, context.Background(), pool, `INSERT INTO organization_members (org_id, user_id, role) VALUES ($1,$2,'admin')`, orgB, userID)
+	mustExec(t, orgScope(orgA), pool, `INSERT INTO documents (id, org_id, title, content_hash, storage_path, status) VALUES ($1,$2,'Quarterly Notes','hash-port','','completed')`, docID, orgA)
+	mustExec(t, orgScope(orgA), pool, `INSERT INTO evidence (doc_id, extracted_text, confidence_score) VALUES ($1,'The roadmap ships in Q3.',0.9),($1,'Budget is approved.',0.8)`, docID)
 
 	docRepo := postgres.NewDocumentRepository(client)
 	evRepo := postgres.NewEvidenceRepository(client)
@@ -64,7 +65,7 @@ func TestPortability_ExportImportShare(t *testing.T) {
 	svc := portability.NewService(client, docRepo, evRepo, entRepo, relRepo, anRepo, ing)
 
 	// Export org A.
-	bundle, err := svc.Export(ctx, orgA.String(), nil)
+	bundle, err := svc.Export(ctx, access.Caller{OrgID: orgA.String(), UserID: userID.String()}, nil)
 	if err != nil {
 		t.Fatalf("export: %v", err)
 	}
@@ -89,7 +90,7 @@ func TestPortability_ExportImportShare(t *testing.T) {
 
 	// Share A's doc into org B (member) — allowed.
 	ing.calls = nil
-	if _, err := svc.ShareToOrg(ctx, orgA.String(), orgB.String(), userID, []string{docID.String()}); err != nil {
+	if _, err := svc.ShareToOrg(ctx, access.Caller{OrgID: orgA.String(), UserID: userID.String()}, orgB.String(), []string{docID.String()}); err != nil {
 		t.Fatalf("share to member org: %v", err)
 	}
 	if len(ing.calls) != 1 || ing.calls[0].org != orgB.String() || ing.calls[0].provider != "shared" {
@@ -98,7 +99,7 @@ func TestPortability_ExportImportShare(t *testing.T) {
 
 	// Share into org C (not a member) — refused, and nothing ingested.
 	ing.calls = nil
-	if _, err := svc.ShareToOrg(ctx, orgA.String(), orgC.String(), userID, []string{docID.String()}); err != portability.ErrNotAMemberOfTarget {
+	if _, err := svc.ShareToOrg(ctx, access.Caller{OrgID: orgA.String(), UserID: userID.String()}, orgC.String(), []string{docID.String()}); err != portability.ErrNotAMemberOfTarget {
 		t.Fatalf("expected ErrNotAMemberOfTarget sharing to non-member org, got %v", err)
 	}
 	if len(ing.calls) != 0 {

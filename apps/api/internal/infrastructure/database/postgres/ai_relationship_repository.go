@@ -16,9 +16,13 @@ const (
 		   confidence_score, source_text, chunk_id, metadata, created_at)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11);
 	`
+	// source_text and chunk_id are nullable but scan into plain strings; an
+	// extraction that set neither would fail the scan. The export reads every
+	// relationship of every item, so it coalesces them like the entity list.
 	aiRelListByDoc = `
 		SELECT id, doc_id, job_id, from_entity_id, to_entity_id, relation_type,
-		       confidence_score, source_text, chunk_id, metadata::text, created_at
+		       confidence_score, COALESCE(source_text,''), COALESCE(chunk_id,''),
+		       COALESCE(metadata::text,''), created_at
 		FROM ai_relationships WHERE doc_id = $1 ORDER BY created_at ASC;
 	`
 	aiRelDeleteByDoc = `DELETE FROM ai_relationships WHERE doc_id = $1;`
@@ -68,7 +72,8 @@ func (r *AIRelationshipRepositoryImpl) ListByDocument(ctx context.Context, docID
 func (r *AIRelationshipRepositoryImpl) ListValidAt(ctx context.Context, orgID string, t time.Time, limit int) ([]*entities.AIRelationship, error) {
 	rows, err := r.client.Pool.Query(ctx, `
 		SELECT rel.id, rel.doc_id, rel.job_id, rel.from_entity_id, rel.to_entity_id, rel.relation_type,
-		       rel.confidence_score, rel.source_text, rel.chunk_id, rel.metadata::text, rel.created_at
+		       rel.confidence_score, COALESCE(rel.source_text,''), COALESCE(rel.chunk_id,''),
+		       COALESCE(rel.metadata::text,''), rel.created_at
 		FROM ai_relationships rel
 		JOIN documents d ON d.id = rel.doc_id
 		WHERE d.org_id = $1

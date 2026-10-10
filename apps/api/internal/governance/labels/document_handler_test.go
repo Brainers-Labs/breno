@@ -20,28 +20,42 @@ type fakeDocRepo struct {
 }
 
 func (f *fakeDocRepo) Create(_ context.Context, _ *entities.Document) error { return nil }
-func (f *fakeDocRepo) GetByID(_ context.Context, _ string) (*entities.Document, error) { return nil, nil }
+func (f *fakeDocRepo) GetByID(_ context.Context, _ string) (*entities.Document, error) {
+	return nil, nil
+}
 func (f *fakeDocRepo) GetByIDForOrg(_ context.Context, id, _ string) (*entities.Document, error) {
 	if d, ok := f.docs[id]; ok {
 		return d, nil
 	}
 	return nil, errDocNotFound
 }
-func (f *fakeDocRepo) GetByHash(_ context.Context, _ string) (*entities.Document, error) { return nil, nil }
-func (f *fakeDocRepo) GetBySourceURL(_ context.Context, _, _ string) (*entities.Document, error) { return nil, nil }
-func (f *fakeDocRepo) ListByOrg(_ context.Context, _ string) ([]*entities.Document, error) { return nil, nil }
-func (f *fakeDocRepo) ListByOrgPage(_ context.Context, _ string, _, _ int) ([]*entities.Document, error) { return nil, nil }
+func (f *fakeDocRepo) GetByHash(_ context.Context, _ string) (*entities.Document, error) {
+	return nil, nil
+}
+func (f *fakeDocRepo) GetBySourceURL(_ context.Context, _, _ string) (*entities.Document, error) {
+	return nil, nil
+}
+func (f *fakeDocRepo) ListByOrg(_ context.Context, _ string) ([]*entities.Document, error) {
+	return nil, nil
+}
+func (f *fakeDocRepo) ListByOrgPage(_ context.Context, _ string, _, _ int) ([]*entities.Document, error) {
+	return nil, nil
+}
 func (f *fakeDocRepo) ListByOrgPaginated(_ context.Context, _, _ string, _ int) ([]*entities.Document, string, error) {
 	return nil, "", nil
 }
-func (f *fakeDocRepo) Update(_ context.Context, _ *entities.Document) error { return nil }
+func (f *fakeDocRepo) Update(_ context.Context, _ *entities.Document) error        { return nil }
 func (f *fakeDocRepo) UpdateTags(_ context.Context, _, _ string, _ []string) error { return nil }
-func (f *fakeDocRepo) Delete(_ context.Context, _ string) error { return nil }
-func (f *fakeDocRepo) CreateShare(_ context.Context, _ string) (string, error) { return "", nil }
-func (f *fakeDocRepo) GetByShareToken(_ context.Context, _ string) (*entities.Document, error) { return nil, nil }
+func (f *fakeDocRepo) Delete(_ context.Context, _ string) error                    { return nil }
+func (f *fakeDocRepo) CreateShare(_ context.Context, _ string) (string, error)     { return "", nil }
+func (f *fakeDocRepo) GetByShareToken(_ context.Context, _ string) (*entities.Document, error) {
+	return nil, nil
+}
 func (f *fakeDocRepo) CreateLink(_ context.Context, _, _, _, _ string) error { return nil }
-func (f *fakeDocRepo) DeleteLink(_ context.Context, _, _, _ string) error { return nil }
-func (f *fakeDocRepo) LinkedDocumentIDs(_ context.Context, _, _ string) ([]string, error) { return nil, nil }
+func (f *fakeDocRepo) DeleteLink(_ context.Context, _, _, _ string) error    { return nil }
+func (f *fakeDocRepo) LinkedDocumentIDs(_ context.Context, _, _ string) ([]string, error) {
+	return nil, nil
+}
 
 var errDocNotFound = fmtError("not found")
 
@@ -76,10 +90,10 @@ func TestDocumentSensitivityEnforcementHRvsStaff(t *testing.T) {
 
 	// Simulate handler enforce check directly (no HTTP layer — service/enforcer is the source).
 	cases := []struct {
-		name   string
-		userID uuid.UUID
+		name    string
+		userID  uuid.UUID
 		roleIDs []uuid.UUID
-		wantOK bool
+		wantOK  bool
 	}{
 		{"HR with confidential grant succeeds", hrUser, []uuid.UUID{hrRole}, true},
 		{"staff without grant denied", staffUser, []uuid.UUID{staffRole}, false},

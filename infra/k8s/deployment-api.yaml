@@ -46,6 +46,21 @@ spec:
           env:
             - name: APP_PORT
               value: "8080"
+            # Explicit, though it is also the non-development default: the
+            # schema is applied by job-migrate.yaml before this Deployment
+            # rolls, and the API only verifies it is not behind. Stated here
+            # so nobody has to read config.go to know that.
+            - name: MIGRATE_ON_START
+              value: "false"
+            # Integrations through self-hosted Nango (nango.yaml, ADR-015):
+            # in-cluster for API calls, public for the browser's Connect UI.
+            # nango-service load-balances across the 2+ Nango replicas, so this
+            # points at the Service, never at a pod. NANGO_SECRET_KEY comes from
+            # brainers-api-secrets. Scale/verify: docs/operations/NANGO_SCALING.md.
+            - name: NANGO_SERVER_URL
+              value: "http://nango-service:3003"
+            - name: NANGO_PUBLIC_SERVER_URL
+              value: "https://nango.brainers.example.com"
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

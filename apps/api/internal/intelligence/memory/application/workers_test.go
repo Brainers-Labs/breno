@@ -84,7 +84,7 @@ func TestWorkerDecayPassCoversAllOrgs(t *testing.T) {
 	pool.runDecayPass(context.Background())
 
 	for _, rec := range recs {
-		decayed, err := repo.GetRecordByID(context.Background(), rec.ID)
+		decayed, err := repo.GetRecordByID(context.Background(), rec.OrgID, rec.ID)
 		if err != nil {
 			t.Fatalf("failed to fetch record for org %s: %v", rec.OrgID, err)
 		}

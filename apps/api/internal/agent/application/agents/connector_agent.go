@@ -14,7 +14,7 @@ import (
 // ReportAgent — cannot connect anything itself: an agent task is a fire-
 // and-forget submit-then-poll run with no live channel back to a human, so
 // it cannot pause mid-task to collect a credential. Real connecting happens
-// on the Connectors page (Admin -> Connectors, real OAuth/credential entry,
+// on the Sync sources page (Workspace -> Sync sources, real OAuth/credential entry,
 // entirely separate from the Agent Runtime) — this agent's job is to ground
 // its advice in what's real and point the user there, not to pretend it can
 // do the connecting.
@@ -37,7 +37,7 @@ func NewConnectorAgent(resolver LLMResolver, status Retriever) *ConnectorAgent {
 				"- If the goal names something already connected (state Connected, Healthy, or Syncing), say so plainly "+
 				"and stop there — don't pad the answer with advice for something that's already done.\n"+
 				"- If the goal names something on the list that isn't connected yet, tell the user plainly to connect it "+
-				"from the Connectors page (Admin -> Connectors, /admin/connectors) — that page handles the real OAuth or "+
+				"from the Sync sources page (Workspace -> Sync sources, /admin/connectors) — that page handles the real OAuth or "+
 				"credential entry; this agent cannot collect credentials or connect anything itself.\n"+
 				"- Only after establishing the above may you add brief, specific advice: what should be synced, "+
 				"recommended sync cadence, and data-governance risks.",

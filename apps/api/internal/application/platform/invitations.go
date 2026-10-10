@@ -89,8 +89,12 @@ func (s *InvitationService) CreateInvitation(ctx context.Context, orgID, invited
 	if inviteType != "email" && inviteType != "link" {
 		return nil, ErrInvitationBadRequest
 	}
+	role = strings.ToLower(strings.TrimSpace(role))
 	if role == "" {
-		role = "Standard User"
+		role = RoleMember
+	}
+	if !InvitableRole(role) {
+		return nil, ErrInvalidRole
 	}
 	var emailPtr *string
 	if inviteType == "email" {
@@ -304,13 +308,17 @@ func (s *InvitationService) ApproveRequest(ctx context.Context, orgID, id uuid.U
 
 // addMember inserts (or re-activates) a membership. Re-activation matters: a user
 // removed from an org and re-invited should rejoin rather than hit the unique
-// constraint. Never downgrades an existing active Admin silently.
+// constraint. An active member keeps their current role: accepting an invite
+// must never change it (it could otherwise demote the owner).
 func (s *InvitationService) addMember(ctx context.Context, orgID, userID uuid.UUID, role string) error {
 	_, err := s.pg.Pool.Exec(ctx, `
 		INSERT INTO organization_members (org_id, user_id, role)
 		VALUES ($1, $2, $3)
 		ON CONFLICT (org_id, user_id)
-		DO UPDATE SET deleted_at = NULL, deleted_by = NULL, role = EXCLUDED.role, updated_at = NOW()`,
+		DO UPDATE SET
+			role = CASE WHEN organization_members.deleted_at IS NULL
+			            THEN organization_members.role ELSE EXCLUDED.role END,
+			deleted_at = NULL, deleted_by = NULL, updated_at = NOW()`,
 		orgID, userID, role)
 	if err != nil {
 		return fmt.Errorf("failed to add member: %w", err)

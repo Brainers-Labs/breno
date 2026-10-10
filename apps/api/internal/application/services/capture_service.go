@@ -23,8 +23,10 @@ import (
 	"github.com/google/uuid"
 
 	"company-brain/api/internal/ai/providers"
+	"company-brain/api/internal/application/docattr"
 	"company-brain/api/internal/domain/entities"
 	"company-brain/api/internal/domain/repositories"
+	"company-brain/api/internal/infrastructure/extractor"
 	"company-brain/api/internal/metering"
 	"company-brain/api/internal/shared/httpclient"
 )
@@ -77,6 +79,69 @@ type CaptureService struct {
 	meterSvc    usageMeter
 	transcriber providers.Transcriber
 	log         *slog.Logger
+	// extractors reads links that serve a file (PDF, Office, CSV, images)
+	// with the same extractors as uploads. Nil: file links are refused.
+	extractors extractor.Registry
+	// newClient and checkURL default to the SSRF-safe client and checks;
+	// tests swap them to reach an httptest server on loopback.
+	newClient func(timeout time.Duration) *http.Client
+	checkURL  func(u *url.URL) error
+	// reader applies the shared read rule to URL dedupe (see DedupeReader).
+	reader DedupeReader
+}
+
+// SetReadAccess applies the shared read rule to URL dedupe (*access.Checker).
+func (s *CaptureService) SetReadAccess(r DedupeReader) { s.reader = r }
+
+// findCapture returns the org's existing capture of targetURL (or, for
+// captures made before normalisation, of rawURL as typed) that the caller
+// on ctx may be pointed at.
+func (s *CaptureService) findCapture(ctx context.Context, orgID, targetURL, rawURL string) (*entities.Document, error) {
+	urls := []string{targetURL}
+	if rawURL != targetURL {
+		urls = append(urls, rawURL)
+	}
+	for _, u := range urls {
+		var cands []*entities.Document
+		if c, ok := s.docRepo.(repositories.DocumentDedupeCandidates); ok {
+			list, err := c.DedupeCandidatesByURL(ctx, u, orgID)
+			if err != nil {
+				return nil, err
+			}
+			cands = list
+		} else {
+			doc, err := s.docRepo.GetBySourceURL(ctx, u, orgID)
+			if err != nil {
+				return nil, err
+			}
+			if doc != nil {
+				cands = []*entities.Document{doc}
+			}
+		}
+		doc, err := firstDedupeMatch(ctx, s.reader, orgID, cands)
+		if err != nil || doc != nil {
+			return doc, err
+		}
+	}
+	return nil, nil
+}
+
+// SetExtractors lets links that point at files (a PDF, a spreadsheet…) be
+// read with the upload extractors instead of readability.
+func (s *CaptureService) SetExtractors(r extractor.Registry) { s.extractors = r }
+
+func (s *CaptureService) client(timeout time.Duration) *http.Client {
+	if s.newClient != nil {
+		return s.newClient(timeout)
+	}
+	return httpclient.SSRFSafeClient(timeout)
+}
+
+func (s *CaptureService) urlSafe(u *url.URL) error {
+	if s.checkURL != nil {
+		return s.checkURL(u)
+	}
+	return httpclient.IsURLSafe(u)
 }
 
 func NewCaptureService(
@@ -135,7 +200,10 @@ func (s *CaptureService) QueueCaptureBulk(ctx context.Context, orgID string, url
 	for _, u := range urls {
 		r := BulkCaptureResult{URL: u}
 
-		doc, job, err := s.QueueCapture(ctx, orgID, u, depth, nil)
+		// No per-URL content-type probe in bulk: hundreds of HEAD requests
+		// would hold the request for minutes. Unsupported links in a bulk
+		// import fail during processing with the same message instead.
+		doc, job, err := s.queueCapture(ctx, orgID, u, depth, nil, false, nil)
 		switch {
 		case err == nil:
 			r.Status = "queued"
@@ -145,7 +213,7 @@ func (s *CaptureService) QueueCaptureBulk(ctx context.Context, orgID string, url
 			}
 		case errors.Is(err, ErrUploadLimitReached):
 			r.Status, r.Code, r.Error = "rejected", "PLAN_LIMIT", err.Error()
-		case errors.Is(err, ErrSpotifyUnresolved), errors.Is(err, ErrTranscriptionUnavailable):
+		case errors.Is(err, ErrSpotifyUnresolved), errors.Is(err, ErrTranscriptionUnavailable), IsUnsupportedContent(err):
 			r.Status, r.Code, r.Error = "rejected", "SOURCE_UNSUPPORTED", err.Error()
 		default:
 			r.Status, r.Code, r.Error = "rejected", "INVALID", err.Error()
@@ -156,14 +224,34 @@ func (s *CaptureService) QueueCaptureBulk(ctx context.Context, orgID string, url
 	return results, nil
 }
 
-// QueueCapture checks caps, deduplicates, and creates a queued document and processing job.
+// QueueCapture checks caps, deduplicates, and creates a queued document and
+// processing job. A link whose server says it serves a type Breno can't
+// read is refused (ErrUnsupportedContent) before anything is queued.
 func (s *CaptureService) QueueCapture(ctx context.Context, orgID string, targetURL string, depth string, tags []string) (*entities.Document, *entities.ProcessingJob, error) {
+	return s.queueCapture(ctx, orgID, targetURL, depth, tags, true, nil)
+}
+
+// QueueCaptureReportingDuplicate is QueueCapture that also reports whether the
+// link was already in the workspace (so clients can say so).
+func (s *CaptureService) QueueCaptureReportingDuplicate(ctx context.Context, orgID string, targetURL string, depth string, tags []string) (*entities.Document, *entities.ProcessingJob, bool, error) {
+	var dup bool
+	doc, job, err := s.queueCapture(ctx, orgID, targetURL, depth, tags, true, &dup)
+	return doc, job, dup, err
+}
+
+func (s *CaptureService) queueCapture(ctx context.Context, orgID string, rawURL string, depth string, tags []string, probe bool, dup *bool) (*entities.Document, *entities.ProcessingJob, error) {
+	// Normalise first so the same page captured with a different fragment,
+	// tracking parameters or host case dedupes to one item.
+	targetURL, err := NormalizeCaptureURL(rawURL)
+	if err != nil {
+		return nil, nil, err
+	}
 	// Validate URL safety first to prevent SSRF
 	u, err := url.Parse(targetURL)
 	if err != nil {
 		return nil, nil, fmt.Errorf("invalid URL: %w", err)
 	}
-	if err := httpclient.IsURLSafe(u); err != nil {
+	if err := s.urlSafe(u); err != nil {
 		return nil, nil, fmt.Errorf("SSRF validation failed: %w", err)
 	}
 
@@ -183,12 +271,18 @@ func (s *CaptureService) QueueCapture(ctx context.Context, orgID string, targetU
 
 	// 2. URL deduplication check, indexed on (source_url) rather than scanning
 	// every document the org owns.
-	existing, err := s.docRepo.GetBySourceURL(ctx, targetURL, orgID)
+	// Only a capture the caller may read counts (DedupeReader): someone
+	// else's private capture, or one in a space / under a label the caller
+	// cannot open, is captured separately rather than revealed.
+	existing, err := s.findCapture(ctx, orgID, targetURL, strings.TrimSpace(rawURL))
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed checking for an existing capture: %w", err)
 	}
 	if existing != nil {
 		s.log.Info("URL already captured for this organization, returning existing document", "url", targetURL, "doc_id", existing.ID)
+		if dup != nil {
+			*dup = true
+		}
 		job, err := s.jobRepo.GetByDocumentID(ctx, existing.ID)
 		if err != nil {
 			// The document outlived its job; queue a fresh one so the capture
@@ -209,11 +303,30 @@ func (s *CaptureService) QueueCapture(ctx context.Context, orgID string, targetU
 		return existing, job, nil
 	}
 
+	// Ask the server what the link serves before queueing, so an
+	// unsupported type is a clear 422 now rather than a failed item later.
+	// Hosts and media with their own capture paths are not probed.
+	if probe && !s.hasDedicatedPath(u) {
+		if ct, ok := s.probeContentType(ctx, targetURL); ok {
+			kind, _ := classifyLink(ct, u)
+			switch {
+			case kind == linkUnsupported:
+				return nil, nil, &ErrUnsupportedContent{ContentType: mediaTypeOnly(ct)}
+			case kind == linkAudio && s.transcriber == nil:
+				return nil, nil, ErrTranscriptionUnavailable
+			case kind == linkFile && s.extractors == nil:
+				return nil, nil, &ErrUnsupportedContent{ContentType: mediaTypeOnly(ct)}
+			}
+		}
+	}
+
 	now := time.Now()
 	docID := uuid.NewString()
 	captureMeta := fmt.Sprintf(`{"depth":%q,"source_url":%q}`, depth, targetURL)
 
-	// Create queued document record
+	// Create queued document record, attributed to whoever captured it.
+	attr := docattr.From(ctx)
+	sourceType := attr.SourceTypeOr(docattr.SourceLink)
 	doc := &entities.Document{
 		ID:              docID,
 		OrgID:           orgID,
@@ -226,6 +339,9 @@ func (s *CaptureService) QueueCapture(ctx context.Context, orgID string, targetU
 		SourceURL:       &targetURL,
 		CaptureMetadata: &captureMeta,
 		Tags:            tags,
+		CreatedBy:       attr.CreatedByPtr(),
+		Visibility:      attr.Visibility,
+		SourceType:      &sourceType,
 	}
 
 	if err := s.docRepo.Create(ctx, doc); err != nil {
@@ -262,7 +378,7 @@ func (s *CaptureService) ProcessCapture(ctx context.Context, doc *entities.Docum
 	if err != nil {
 		return fmt.Errorf("invalid source URL: %w", err)
 	}
-	if err := httpclient.IsURLSafe(u); err != nil {
+	if err := s.urlSafe(u); err != nil {
 		return fmt.Errorf("SSRF verification failed: %w", err)
 	}
 
@@ -298,10 +414,12 @@ func (s *CaptureService) ProcessCapture(ctx context.Context, doc *entities.Docum
 		}
 
 	default:
-		mode = "article"
-		var a article
-		a, err = s.fetchGeneralWebpage(ctx, targetURL)
-		extractedText, extractedTitle, ogImage = a.text, a.title, a.image
+		// Branch on what the server actually serves: a PDF or spreadsheet
+		// behind a link goes through the file extractors (readability on a
+		// PDF stored binary garbage), audio through transcription.
+		var l fetchedLink
+		l, err = s.fetchLink(ctx, targetURL, doc.OrgID)
+		mode, extractedText, extractedTitle, ogImage = l.mode, l.text, l.title, l.image
 	}
 
 	if err != nil {
@@ -644,7 +762,7 @@ func (s *CaptureService) transcribedSeconds(resp providers.TranscribeResponse, p
 // are not articles (a search results page, an app shell) defeat it, so a
 // tag-strip remains as the fallback rather than failing the capture outright.
 func (s *CaptureService) fetchGeneralWebpage(ctx context.Context, targetURL string) (article, error) {
-	client := httpclient.SSRFSafeClient(15 * time.Second)
+	client := s.client(15 * time.Second)
 	req, _ := http.NewRequestWithContext(ctx, "GET", targetURL, nil)
 	resp, err := client.Do(req)
 	if err != nil {

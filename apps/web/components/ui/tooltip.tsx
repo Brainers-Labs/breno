@@ -31,7 +31,7 @@ export const Tooltip: React.FC<TooltipProps> = ({ content, children, position = 
       {visible && (
         <div
           role="tooltip"
-          className={`absolute ${positionClasses[position]} z-toast px-2.5 py-1.5 rounded-lg bg-slate-900 text-white text-[10px] font-semibold shadow-md pointer-events-none select-none transition-opacity duration-150 ${
+          className={`absolute ${positionClasses[position]} z-toast px-2.5 py-1.5 rounded-lg bg-brand-forest text-brand-white text-[10px] font-semibold shadow-md pointer-events-none select-none transition-opacity duration-150 ${
             wrap ? "max-w-[280px] whitespace-normal text-left leading-relaxed" : "whitespace-nowrap"
           }`}
         >

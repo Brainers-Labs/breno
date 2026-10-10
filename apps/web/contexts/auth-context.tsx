@@ -7,8 +7,10 @@ import { AuthUser, getStoredUser, storeUser, clearUser } from '@/lib/auth';
 interface AuthContextType {
   user: AuthUser | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
-  register: (name: string, email: string, password: string, accountType: string, organizationName?: string) => Promise<{ success: boolean; home?: string; error?: string }>;
+  login: (email: string, password: string) => Promise<{ success: boolean; error?: string; mfaToken?: string }>;
+  // Finish a two-factor sign-in started by login (which returned mfaToken).
+  verifyMFA: (mfaToken: string, code: string, email: string) => Promise<{ success: boolean; error?: string }>;
+  register: (name: string, email: string, password: string, workspaceName?: string, plan?: string) => Promise<{ success: boolean; home?: string; error?: string }>;
   logout: () => Promise<void>;
   // Merge a change (e.g. an updated display name) into the current user and
   // persist it, so surfaces reading `user` — sidebar, header, reload — reflect
@@ -18,15 +20,17 @@ interface AuthContextType {
   // this works from a logged-out (null) state, and syncs both localStorage
   // and this context's in-memory user in one call.
   setSessionUser: (user: AuthUser) => void;
-  // Switch the active organization (re-mints the session) or create a new one
-  // and switch into it. Both return the edition-appropriate home path so the
-  // caller can navigate there.
+  // Switch the active workspace (re-mints the session) or create a new one
+  // and switch into it. Both return the home path to navigate to.
   switchOrg: (orgId: string) => Promise<{ success: boolean; home?: string; error?: string }>;
-  createOrg: (name: string, accountType: string, plan?: string) => Promise<{ success: boolean; home?: string; error?: string }>;
+  createOrg: (name: string, plan?: string) => Promise<{ success: boolean; home?: string; error?: string }>;
   isAuthenticated: boolean;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
+// One product: every workspace lands on the same home.
+const HOME_PATH = '/knowledge';
 
 // Session-mutating requests must not overlap. The silent refresh ROTATES the
 // refresh token and re-sets the session cookies; if one is in flight while a
@@ -111,21 +115,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Map a backend session payload to the client display profile and persist
   // it. The login/register payloads return role at the top level
   // (data.data.role) with no nested user object, so the role fallback must
-  // read data.data.role — reading only data.data.user?.role silently drops
-  // every admin to 'Standard User' and hides the admin nav.
+  // read data.data.role — reading only data.data.user?.role would drop every
+  // owner/admin to 'member' and hide the Workspace hub.
   const applySession = useCallback((sessionData: any, email: string) => {
     const authUser: AuthUser = {
       id: sessionData.user?.id || sessionData.id || '',
       email: sessionData.user?.email || email,
       name: sessionData.user?.name || sessionData.user?.email || email,
-      role: sessionData.user?.role || sessionData.role || 'Standard User',
-      // Personal is the safe default when a session response is somehow
-      // ambiguous — DashboardLayout shows the org shell only for a
-      // positively-confirmed "organization", so defaulting this to
-      // 'organization' silently pushed personal accounts into the
-      // enterprise dashboard whenever this fallback fired.
-      account_type: sessionData.user?.account_type || sessionData.account_type || 'personal',
-      plan: sessionData.user?.plan || sessionData.plan || 'basic',
+      // Least privilege when a session payload is somehow ambiguous.
+      role: sessionData.user?.role || sessionData.role || 'member',
+      plan: sessionData.user?.plan || sessionData.plan || 'solo',
       onboarding_completed: sessionData.user?.onboarding_completed ?? sessionData.onboarding_completed ?? false,
       card_tour_completed: sessionData.user?.card_tour_completed ?? sessionData.card_tour_completed ?? false,
       // Fail open (default true): an older session payload without this
@@ -146,6 +145,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
       const data = await res.json();
 
+      if (res.ok && data.data?.mfa_required) {
+        return { success: false, mfaToken: data.data.mfa_token as string };
+      }
       if (res.ok && data.success && data.data) {
         // The BFF already set the httpOnly session cookie; we only persist the
         // display profile for the client UI.
@@ -166,17 +168,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [applySession]);
 
+  const verifyMFA = useCallback(async (mfaToken: string, code: string, email: string) => {
+    try {
+      const res = await fetch('/api/auth/mfa/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mfa_token: mfaToken, code }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success && data.data?.access_token) {
+        applySession(data.data, email);
+        return { success: true };
+      }
+      return { success: false, error: data.error?.message || 'That code didn’t work' };
+    } catch {
+      return { success: false, error: 'Network error. Please try again.' };
+    }
+  }, [applySession]);
+
   // Registration returns the same session payload as login and the BFF logs
-  // the user straight in (sets the httpOnly cookie). Persisting the profile
-  // here — rather than bouncing to /login with nothing stored — is what makes
-  // the admin nav (Connectors, Providers, Governance…) appear immediately for
-  // the org creator, who is provisioned as Organization Owner / Admin.
-  const register = useCallback(async (name: string, email: string, password: string, accountType: string, organizationName?: string) => {
+  // the user straight in (sets the httpOnly cookie). The new user owns their
+  // first workspace, so persisting the profile here is what makes the
+  // Workspace hub appear immediately.
+  const register = useCallback(async (name: string, email: string, password: string, workspaceName?: string, plan?: string) => {
     try {
       const res = await fetch('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, email, password, account_type: accountType, organization_name: organizationName }),
+        body: JSON.stringify({ name, email, password, workspace_name: workspaceName, plan }),
       });
       const data = await res.json();
 
@@ -187,8 +206,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } catch {
           /* ignore */
         }
-        const home = accountType === 'personal' ? '/library' : '/dashboard';
-        return { success: true, home };
+        return { success: true, home: HOME_PATH };
       }
 
       return { success: false, error: data.error?.message || 'Registration failed. Please try again.' };
@@ -197,9 +215,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [applySession]);
 
-  // A switch/create returns a LoginResult (org_id/role/account_type/plan) but no
-  // user object, so we keep the existing profile's identity (id/email/name) and
-  // overlay the new org's role + edition. Returns the edition home path.
+  // A switch/create returns a LoginResult (org_id/role/plan) but no user
+  // object, so we keep the existing profile's identity (id/email/name) and
+  // overlay the new workspace's role and plan. Returns the home path.
   const applyOrgSession = useCallback((sessionData: any): string => {
     sessionHandoffInProgress = true;
     const prev = getStoredUser();
@@ -207,16 +225,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       id: prev?.id || sessionData.user_id || '',
       email: prev?.email || '',
       name: prev?.name || prev?.email || '',
-      role: sessionData.role || prev?.role || 'Standard User',
-      account_type: sessionData.account_type || prev?.account_type || 'organization',
-      plan: sessionData.plan || prev?.plan || 'basic',
+      role: sessionData.role || 'member',
+      plan: sessionData.plan || 'solo',
       onboarding_completed: sessionData.onboarding_completed ?? prev?.onboarding_completed ?? false,
       card_tour_completed: sessionData.card_tour_completed ?? prev?.card_tour_completed ?? false,
       email_verified: sessionData.email_verified ?? prev?.email_verified ?? true,
     };
     storeUser(authUser);
     startTransition(() => setUser(authUser));
-    return authUser.account_type === 'personal' ? '/library' : '/dashboard';
+    return HOME_PATH;
   }, []);
 
   const switchOrg = useCallback((orgId: string) => enqueueSessionOp(async () => {
@@ -230,24 +247,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (res.ok && data.success && data.data) {
         return { success: true, home: applyOrgSession(data.data) };
       }
-      return { success: false, error: data.error?.message || 'Could not switch organization' };
+      return { success: false, error: data.error?.message || 'Could not switch workspace' };
     } catch {
       return { success: false, error: 'Network error. Please try again.' };
     }
   }), [applyOrgSession]);
 
-  const createOrg = useCallback((name: string, accountType: string, plan?: string) => enqueueSessionOp(async () => {
+  const createOrg = useCallback((name: string, plan?: string) => enqueueSessionOp(async () => {
     try {
       const res = await fetch('/api/organizations', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, account_type: accountType, plan }),
+        body: JSON.stringify({ name, plan }),
       });
       const data = await res.json();
       if (res.ok && data.success && data.data?.access_token) {
         return { success: true, home: applyOrgSession(data.data) };
       }
-      return { success: false, error: data.error?.message || 'Could not create organization' };
+      return { success: false, error: data.error?.message || 'Could not create workspace' };
     } catch {
       return { success: false, error: 'Network error. Please try again.' };
     }
@@ -287,7 +304,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, updateUser, setSessionUser, switchOrg, createOrg, isAuthenticated: !!user }}>
+    <AuthContext.Provider value={{ user, loading, login, verifyMFA, register, logout, updateUser, setSessionUser, switchOrg, createOrg, isAuthenticated: !!user }}>
       {children}
     </AuthContext.Provider>
   );

@@ -22,6 +22,8 @@ type NotionProvider struct {
 	token   string
 	apiBase string
 	client  *http.Client
+	// users caches user id → name for one provider instance (a sync run).
+	users map[string]string
 }
 
 func NewNotionProvider() *NotionProvider {
@@ -56,6 +58,8 @@ func (p *NotionProvider) Capabilities() domain.ConnectorCapabilities {
 		SupportsPolling:     true,
 		SupportsIncremental: true,
 		SupportsAttachments: true,
+		IngestKinds:         []string{"documents"},
+		DeletionSync:        true,
 	}
 }
 
@@ -111,6 +115,13 @@ type notionPage struct {
 	Properties     map[string]notionProperty  `json:"properties"`
 	Parent         map[string]interface{}     `json:"parent"`
 	CreatedBy      map[string]json.RawMessage `json:"created_by"`
+	LastEditedBy   struct {
+		ID string `json:"id"`
+	} `json:"last_edited_by"`
+	// Archived / InTrash: deleted in Notion (the search API normally omits
+	// such pages; when it does return one it is a tombstone).
+	Archived bool `json:"archived"`
+	InTrash  bool `json:"in_trash"`
 }
 
 type notionProperty struct {
@@ -136,21 +147,41 @@ func (pg notionPage) title() string {
 }
 
 // SyncDocuments searches every page the integration has been shared with,
-// newest-edited first, stopping once it reaches a page already seen in a
-// prior sync (last_edited_time <= checkpoint). Each page's block children
-// are flattened into plain text.
+// newest-edited first. Pages edited since the checkpoint (within the first
+// maxPages search pages) are fetched and flattened into plain text; the
+// search then continues to the end, ids only, so a COMPLETE listing lets the
+// knowledge layer trash pages deleted (or unshared) in Notion. Archived
+// pages the search returns are reported as deleted.
 func (p *NotionProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
+	cur := parsePaged(cp.CheckpointValue)
 	var checkpointTime time.Time
-	if cp.CheckpointValue != "" {
-		checkpointTime, _ = time.Parse(time.RFC3339, cp.CheckpointValue)
+	if cur.Since != "" {
+		checkpointTime, _ = time.Parse(time.RFC3339, cur.Since)
 	}
 
-	var docs []*domain.CanonicalDocument
+	res := &domain.SyncResult{ObjectType: "documents"}
 	newest := checkpointTime
-	cursor := ""
-	const maxPages = 5 // 5 * 100 = 500 pages per sync run
+	if t, err := time.Parse(time.RFC3339, cur.Newest); err == nil && t.After(newest) {
+		newest = t
+	}
+	const (
+		maxPages     = 10 // 10 * 100 = 1,000 pages fetched per batch
+		maxListPages = 50 // listing cap: 5,000 pages
+	)
+	// A backfill batch resumes the content pass where the previous batch
+	// stopped; it reads content only (a listing that didn't start at the
+	// top is never complete).
+	cursor := cur.Page
+	resuming := cursor != ""
+	listPages := maxListPages
+	if resuming {
+		listPages = maxPages
+	}
+	contentNext := ""
+	reachedCheckpoint := false
+	complete := false
 
-	for page := 0; page < maxPages; page++ {
+	for page := 0; page < listPages; page++ {
 		reqBody := map[string]interface{}{
 			"filter":    map[string]string{"value": "page", "property": "object"},
 			"sort":      map[string]string{"direction": "descending", "timestamp": "last_edited_time"},
@@ -162,17 +193,30 @@ func (p *NotionProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheck
 
 		var result notionSearchResult
 		if err := p.post(ctx, "/search", reqBody, &result); err != nil {
-			return nil, fmt.Errorf("notion: search: %w", err)
+			if page < maxPages && !reachedCheckpoint {
+				// Still gathering content: fail the run (the checkpoint must
+				// not move past pages that were never read).
+				return nil, fmt.Errorf("notion: search: %w", err)
+			}
+			break // the listing pass failed: content stands, no reconciliation
 		}
 
-		reachedCheckpoint := false
 		for _, pg := range result.Results {
 			if pg.Object != "page" {
 				continue
 			}
+			id := "notion-" + pg.ID
+			if pg.Archived || pg.InTrash {
+				res.Deleted = append(res.Deleted, id)
+				continue
+			}
+			res.ListedIDs = append(res.ListedIDs, id)
+			if reachedCheckpoint || page >= maxPages {
+				continue
+			}
 			if !checkpointTime.IsZero() && !pg.LastEditedTime.After(checkpointTime) {
 				reachedCheckpoint = true
-				break
+				continue
 			}
 			if pg.LastEditedTime.After(newest) {
 				newest = pg.LastEditedTime
@@ -182,13 +226,14 @@ func (p *NotionProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheck
 			if err != nil {
 				content = "" // don't fail the whole sync over one unreadable page
 			}
-			docs = append(docs, &domain.CanonicalDocument{
-				ExternalID:  "notion-" + pg.ID,
+			res.Documents = append(res.Documents, &domain.CanonicalDocument{
+				ExternalID:  id,
 				Title:       pg.title(),
 				Content:     content,
 				ContentType: "text/plain",
 				Size:        int64(len(content)),
 				SourceURL:   pg.URL,
+				Author:      p.userName(ctx, pg.LastEditedBy.ID),
 				Tags:        []string{"notion"},
 				Metadata:    map[string]string{"notion_page_id": pg.ID},
 				CreatedAt:   pg.CreatedTime,
@@ -196,22 +241,68 @@ func (p *NotionProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheck
 			})
 		}
 
-		if reachedCheckpoint || !result.HasMore || result.NextCursor == nil {
+		if !result.HasMore || result.NextCursor == nil {
+			complete = true
 			break
 		}
 		cursor = *result.NextCursor
+		if page == maxPages-1 && !reachedCheckpoint {
+			contentNext = cursor // content left for the next batch
+		}
+	}
+	if resuming {
+		complete = false
 	}
 
-	newCheckpoint := cp.CheckpointValue
+	newestValue := cur.Since
 	if !newest.IsZero() {
-		newCheckpoint = newest.UTC().Format(time.RFC3339)
+		newestValue = newest.UTC().Format(time.RFC3339)
 	}
-	return &domain.SyncResult{
-		ObjectType:    "documents",
-		Documents:     docs,
-		NewCheckpoint: newCheckpoint,
-		ItemsTotal:    len(docs),
-	}, nil
+	res.NewCheckpoint, res.HasMore = cur.next(contentNext, newestValue)
+	res.ItemsTotal = len(res.Documents)
+	res.ListingComplete = complete
+	if !complete {
+		res.ListedIDs = nil
+		// Notion's listing is the very search walk the content pass rides,
+		// so unlike the providers whose listing is its own paged API it is
+		// not yet carried into the next batch: a search larger than
+		// maxListPages, or a content backfill that spanned batches, yields no
+		// complete listing. Reconciliation is skipped rather than faked, and
+		// surfaced so the gap is not silent. Making it resumable needs a
+		// dedicated ids-only search pass; until then Notion reconciles
+		// deletions only when one batch enumerates the whole search.
+		res.ListingTruncated = true
+	}
+	return res, nil
+}
+
+// userName resolves a Notion user id to a display name (cached; "" when it
+// can't be read — bots, missing user:read capability).
+func (p *NotionProvider) userName(ctx context.Context, id string) string {
+	if id == "" {
+		return ""
+	}
+	if p.users == nil {
+		p.users = map[string]string{}
+	}
+	if n, ok := p.users[id]; ok {
+		return n
+	}
+	var u struct {
+		Name   string `json:"name"`
+		Person struct {
+			Email string `json:"email"`
+		} `json:"person"`
+	}
+	name := ""
+	if err := p.get(ctx, "/users/"+id, &u); err == nil {
+		name = u.Name
+		if name == "" {
+			name = u.Person.Email
+		}
+	}
+	p.users[id] = name
+	return name
 }
 
 // pageContent flattens a page's top-level block children into plain text.
@@ -331,11 +422,8 @@ func (p *NotionProvider) do(ctx context.Context, method, path string, body inter
 	if err != nil {
 		return err
 	}
-	if resp.StatusCode == http.StatusTooManyRequests {
-		return fmt.Errorf("notion: rate limited (retry-after %s)", resp.Header.Get("Retry-After"))
-	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return fmt.Errorf("notion: %s returned %d: %.200s", path, resp.StatusCode, string(respBody))
+		return domain.NewHTTPError("notion "+path, resp, respBody)
 	}
 	if out == nil {
 		return nil

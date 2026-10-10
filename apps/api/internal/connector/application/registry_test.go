@@ -78,3 +78,21 @@ func TestConnectorRegistry_Register_PanicsOnDuplicate(t *testing.T) {
 	r.Register(fakeProvider{name: "slack"})
 	r.Register(fakeProvider{name: "slack"})
 }
+
+// Each Resolve of a constructor-registered provider is a new instance, so
+// concurrent syncs for different workspaces never share credentials.
+func TestResolveReturnsFreshInstances(t *testing.T) {
+	r := NewConnectorRegistry()
+	r.RegisterFactory(func() domain.ConnectorProvider { return &fakeProvider{name: "github"} })
+	a, err := r.Resolve("github")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := r.Resolve("github")
+	if a == b {
+		t.Fatal("two resolves must not share a provider instance")
+	}
+	if len(r.ListManifests()) != 1 || !r.IsRegistered("github") {
+		t.Fatal("the constructed prototype supplies the manifest")
+	}
+}

@@ -132,13 +132,42 @@ type SyncResult struct {
 	ItemsTotal    int                    `json:"items_total"`
 	ItemsSkipped  int                    `json:"items_skipped"`
 	HasMore       bool                   `json:"has_more"`
+	// Deleted lists external ids the source reported as deleted (Graph
+	// delta @removed/deleted, Notion archived, Zendesk deleted tickets…).
+	// Closed/resolved/archived-as-done is not deleted.
+	Deleted []string `json:"deleted,omitempty"`
+	// ListingComplete: the provider enumerated EVERY live item of this
+	// object type in this run (ListedIDs plus the items returned above).
+	// Only then may the knowledge layer treat a previously synced item that
+	// is missing from the listing as deleted at the source. A partial,
+	// capped or failed listing must leave this false.
+	ListingComplete bool     `json:"listing_complete,omitempty"`
+	ListedIDs       []string `json:"listed_ids,omitempty"`
+	// ListingTruncated: a full listing of the live set was attempted but
+	// could not be finished (the provider's enumeration is capped and this
+	// source is larger than the cap, or the listing call failed). The sync
+	// must not read the missing items as deleted; the engine surfaces this
+	// so the incompleteness is visible rather than silent.
+	ListingTruncated bool `json:"listing_truncated,omitempty"`
 }
 
-// WebhookResult captures the outcome of processing a webhook event.
+// WebhookResult captures the outcome of processing a webhook event. It
+// never claims work that wasn't done: SyncsQueued counts the incremental
+// syncs actually queued for the connections the event mapped to.
 type WebhookResult struct {
 	Acknowledged bool   `json:"acknowledged"`
 	EventType    string `json:"event_type"`
-	ItemsQueued  int    `json:"items_queued"`
+	// Connections is how many of Breno's connections the event belongs to.
+	Connections int `json:"connections"`
+	// SyncsQueued is how many syncs were queued (or coalesced into one
+	// already waiting).
+	SyncsQueued int `json:"syncs_queued"`
+	// ItemsApplied is how many single-item changes (a Slack message edit or
+	// deletion) were applied to the knowledge layer. Zero for an event that
+	// was handled as a sync instead.
+	ItemsApplied int `json:"items_applied"`
+	// Challenge is a provider handshake to echo back (Slack url_verification).
+	Challenge string `json:"-"`
 }
 
 // TestResult represents the outcome of a sandbox connection test.

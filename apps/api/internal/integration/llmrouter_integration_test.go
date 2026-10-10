@@ -33,7 +33,6 @@ func TestResolver_For_ResolutionOrderAndCaching(t *testing.T) {
 		t.Skip("TEST_PG_DSN not set; skipping integration test")
 	}
 	pool := testPool(t)
-	ctx := context.Background()
 	client := &postgres.Client{Pool: pool}
 
 	cipher, err := security.NewCipher("a-test-encryption-key-at-least-32-bytes!")
@@ -44,12 +43,13 @@ func TestResolver_For_ResolutionOrderAndCaching(t *testing.T) {
 	resolver := llmrouter.NewResolver(client, cipher, fallback)
 
 	orgID := uuid.New()
+	ctx := orgScope(orgID)
 	t.Cleanup(func() {
-		_, _ = pool.Exec(ctx, `DELETE FROM agent_model_bindings WHERE org_id = $1`, orgID)
-		_, _ = pool.Exec(ctx, `DELETE FROM provider_settings WHERE org_id = $1`, orgID)
-		_, _ = pool.Exec(ctx, `DELETE FROM organizations WHERE id = $1`, orgID)
+		_, _ = pool.Exec(orgScope(orgID), `DELETE FROM agent_model_bindings WHERE org_id = $1`, orgID)
+		_, _ = pool.Exec(orgScope(orgID), `DELETE FROM provider_settings WHERE org_id = $1`, orgID)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM organizations WHERE id = $1`, orgID)
 	})
-	mustExec(t, pool, `INSERT INTO organizations (id, name) VALUES ($1,'LLM Router Org')`, orgID)
+	mustExec(t, context.Background(), pool, `INSERT INTO organizations (id, name) VALUES ($1,'LLM Router Org')`, orgID)
 
 	t.Run("no provider configured falls back to the env default", func(t *testing.T) {
 		got := resolver.For(ctx, orgID, "planner")
@@ -63,7 +63,7 @@ func TestResolver_For_ResolutionOrderAndCaching(t *testing.T) {
 	if err != nil {
 		t.Fatalf("encrypt: %v", err)
 	}
-	mustExec(t, pool, `INSERT INTO provider_settings (org_id, provider_name, model_name, endpoint, api_key_encrypted, enabled, is_default, priority)
+	mustExec(t, orgScope(orgID), pool, `INSERT INTO provider_settings (org_id, provider_name, model_name, endpoint, api_key_encrypted, enabled, is_default, priority)
 		VALUES ($1, 'org-default', 'model-org-default', 'https://example.test/v1', $2, true, true, 1)`, orgID, defaultKeyEnc)
 
 	t.Run("a configured org default is used once its key decrypts", func(t *testing.T) {
@@ -86,9 +86,9 @@ func TestResolver_For_ResolutionOrderAndCaching(t *testing.T) {
 	if err != nil {
 		t.Fatalf("encrypt: %v", err)
 	}
-	mustExec(t, pool, `INSERT INTO provider_settings (org_id, provider_name, model_name, endpoint, api_key_encrypted, enabled, is_default, priority)
+	mustExec(t, orgScope(orgID), pool, `INSERT INTO provider_settings (org_id, provider_name, model_name, endpoint, api_key_encrypted, enabled, is_default, priority)
 		VALUES ($1, 'per-agent', 'model-per-agent', 'https://example.test/v1', $2, true, false, 2)`, orgID, perAgentKeyEnc)
-	mustExec(t, pool, `INSERT INTO agent_model_bindings (org_id, agent_name, provider_name) VALUES ($1, 'planner', 'per-agent')`, orgID)
+	mustExec(t, orgScope(orgID), pool, `INSERT INTO agent_model_bindings (org_id, agent_name, provider_name) VALUES ($1, 'planner', 'per-agent')`, orgID)
 
 	t.Run("a per-agent binding overrides the org default for that one agent", func(t *testing.T) {
 		bound := resolver.For(ctx, orgID, "planner")
@@ -120,18 +120,18 @@ func TestResolver_For_NoCipherAlwaysFallsBack(t *testing.T) {
 		t.Skip("TEST_PG_DSN not set; skipping integration test")
 	}
 	pool := testPool(t)
-	ctx := context.Background()
 	client := &postgres.Client{Pool: pool}
 	fallback := fakeFallbackProvider{}
 	resolver := llmrouter.NewResolver(client, nil, fallback) // no cipher
 
 	orgID := uuid.New()
+	ctx := orgScope(orgID)
 	t.Cleanup(func() {
-		_, _ = pool.Exec(ctx, `DELETE FROM provider_settings WHERE org_id = $1`, orgID)
-		_, _ = pool.Exec(ctx, `DELETE FROM organizations WHERE id = $1`, orgID)
+		_, _ = pool.Exec(orgScope(orgID), `DELETE FROM provider_settings WHERE org_id = $1`, orgID)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM organizations WHERE id = $1`, orgID)
 	})
-	mustExec(t, pool, `INSERT INTO organizations (id, name) VALUES ($1,'No Cipher Org')`, orgID)
-	mustExec(t, pool, `INSERT INTO provider_settings (org_id, provider_name, model_name, endpoint, api_key_encrypted, enabled, is_default, priority)
+	mustExec(t, context.Background(), pool, `INSERT INTO organizations (id, name) VALUES ($1,'No Cipher Org')`, orgID)
+	mustExec(t, orgScope(orgID), pool, `INSERT INTO provider_settings (org_id, provider_name, model_name, endpoint, api_key_encrypted, enabled, is_default, priority)
 		VALUES ($1, 'org-default', 'model-org-default', 'https://example.test/v1', $2, true, true, 1)`, orgID, []byte("some-encrypted-bytes"))
 
 	got := resolver.For(ctx, orgID, "any-agent")

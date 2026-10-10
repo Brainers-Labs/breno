@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -17,7 +18,12 @@ import (
 	"company-brain/api/internal/domain/entities"
 	"company-brain/api/internal/domain/repositories"
 	"company-brain/api/internal/infrastructure/database/postgres"
+	"company-brain/api/internal/observability/metrics"
+	"company-brain/api/internal/observability/tracing"
+	appErrors "company-brain/api/internal/shared/errors"
 	"github.com/google/uuid"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 )
 
 // AIPipelineService orchestrates the 14-stage AI extraction pipeline.
@@ -38,12 +44,37 @@ type AIPipelineService struct {
 	chunker        chunking.Chunker
 	embedIndexer   EvidenceIndexer    // optional — semantic retrieval indexing
 	entityResolver EntityResolverPort // optional — canonical identity (035)
-	captureSvc     *CaptureService    // optional
+	capturer       URLCapturer        // optional — URL captures
+	queue          repositories.ProcessingJobQueue
+	retryBase      time.Duration
+	retryCap       time.Duration
+	lease          time.Duration
+	wake           func()
 	log            *slog.Logger
 }
 
+// URLCapturer fetches a URL document's content into evidence. Satisfied by
+// *CaptureService; an interface so tests can stub the network.
+type URLCapturer interface {
+	ProcessCapture(ctx context.Context, doc *entities.Document) error
+}
+
 func (s *AIPipelineService) SetCaptureService(cs *CaptureService) {
-	s.captureSvc = cs
+	if cs == nil {
+		s.capturer = nil
+		return
+	}
+	s.capturer = cs
+}
+
+// SetURLCapturer wires any URLCapturer (tests stub the fetcher with this).
+func (s *AIPipelineService) SetURLCapturer(c URLCapturer) { s.capturer = c }
+
+// ChunkPruner deletes chunk embeddings a re-index no longer produced: indexes
+// >= keep on evidenceID, and every chunk of the document's other evidence
+// rows. Optional on the EvidenceIndexer (search.EmbeddingService has it).
+type ChunkPruner interface {
+	PruneChunks(ctx context.Context, docID, evidenceID string, keep int) error
 }
 
 // EvidenceIndexer stores embeddings for evidence chunks so semantic retrieval
@@ -86,7 +117,7 @@ func NewAIPipelineService(
 	chunker chunking.Chunker,
 	log *slog.Logger,
 ) *AIPipelineService {
-	return &AIPipelineService{
+	svc := &AIPipelineService{
 		docRepo:       docRepo,
 		evRepo:        evRepo,
 		jobRepo:       jobRepo,
@@ -96,118 +127,306 @@ func NewAIPipelineService(
 		projectionSvc: projectionSvc,
 		provider:      provider,
 		chunker:       chunker,
+		retryBase:     DefaultRetryBase,
+		retryCap:      DefaultRetryCap,
+		lease:         DefaultJobLease,
 		log:           log,
 	}
+	// The postgres job repository is also the lease queue (migration 089).
+	if q, ok := jobRepo.(repositories.ProcessingJobQueue); ok {
+		svc.queue = q
+	}
+	return svc
 }
 
-// ProcessJob runs the complete 14-stage pipeline for a single processing job.
+// ProcessJob claims one queued job and runs it — the entry point for direct
+// callers. The background pool claims in batches (AIWorkerService) and calls
+// RunClaimed. A job that is not queued, or is already held by another worker,
+// returns ErrJobNotClaimable: claiming is atomic (FOR UPDATE SKIP LOCKED), so
+// a manual trigger and the poller can never both run the same job.
 func (s *AIPipelineService) ProcessJob(ctx context.Context, jobID string) error {
+	if s.queue == nil {
+		return errors.New("processing queue unavailable")
+	}
+	workerID := directWorkerLabel + "-" + uuid.NewString()
+	job, err := s.queue.ClaimByID(ctx, jobID, workerID, s.lease)
+	if err != nil {
+		if errors.Is(err, appErrors.ErrNotFound) {
+			return ErrJobNotClaimable
+		}
+		return err
+	}
+	return s.RunClaimed(ctx, job, workerID)
+}
+
+// RunClaimed runs a job the caller holds (claimed under workerID). The lease
+// is renewed while the run lasts, so a long transcription is not mistaken for
+// a dead worker; losing the lease (the reaper reclaimed it) cancels the run.
+//
+// Outcome: success completes the job (with an enrichment warning when only
+// enrichment failed); a transient failure re-queues it with exponential
+// backoff until max_attempts; a permanent failure, or the last attempt, marks
+// the job and its document failed with the reason.
+func (s *AIPipelineService) RunClaimed(ctx context.Context, job *entities.ProcessingJob, workerID string) error {
 	start := time.Now()
 
-	// ── STAGE 1: Load queued processing job ──────────────────────────────────
-	job, err := s.getJobByID(ctx, jobID)
-	if err != nil {
-		return fmt.Errorf("stage 1 — load job: %w", err)
-	}
-	if job.Status != "queued" {
-		return fmt.Errorf("stage 1 — job %s is not queued (status: %s)", jobID, job.Status)
-	}
+	// Root span for this pipeline run. The worker pool has no HTTP request to
+	// parent it, so the run gets its own trace root; the org id is an attribute
+	// so a trace can be filtered per workspace.
+	ctx, span := tracing.Start(ctx, "ingestion.pipeline")
+	span.SetAttributes(
+		attribute.String("brainers.org_id", job.OrgID),
+		attribute.String("brainers.job_id", job.ID),
+		attribute.String("brainers.doc_id", job.DocID),
+		attribute.Int("brainers.attempt", job.Attempts),
+	)
+	defer span.End()
 
 	// Engage the owning tenant for the rest of the pipeline so that, under RLS,
 	// the worker can read/write this job's evidence and documents. processing_jobs
-	// is not RLS-protected, so loading the job above works without an org set.
+	// is not RLS-protected, so claiming the job works without an org set.
 	if job.OrgID != "" {
 		if orgUUID, perr := uuid.Parse(job.OrgID); perr == nil {
 			ctx = postgres.WithOrgID(ctx, orgUUID)
 		}
 	}
 
-	doc, err := s.docRepo.GetByID(ctx, job.DocID)
-	if err != nil {
-		return fmt.Errorf("stage 1 — load document: %w", err)
-	}
+	runCtx, cancelRun := context.WithCancel(ctx)
+	defer cancelRun()
+	go s.keepLease(runCtx, cancelRun, job.ID, workerID)
 
-	if doc.SourceURL != nil && *doc.SourceURL != "" && doc.Status == "queued" {
-		if s.captureSvc == nil {
-			return fmt.Errorf("stage 1 — document requires capture, but captureSvc is nil")
+	warning, runErr := s.execute(runCtx, job, start)
+
+	// Record the outcome even if the parent context is being cancelled
+	// (shutdown): an unrecorded outcome would leave the job to the reaper.
+	outCtx := context.WithoutCancel(ctx)
+	if runErr == nil {
+		if err := s.queue.Complete(outCtx, job.ID, workerID, warning); err != nil {
+			s.log.WarnContext(ctx, "could not complete job — lease lost?", "job_id", job.ID, "error", err)
+			return err
 		}
-		if err := s.captureSvc.ProcessCapture(ctx, doc); err != nil {
-			// Terminal, like every later stage: leaving the job "queued" here
-			// made the worker retry a doomed capture (bad credentials, dead
-			// source) every tick forever, with no backoff — observed live as a
-			// day-long 401 loop. Re-capturing the URL re-queues it deliberately.
-			_ = s.jobRepo.UpdateStatus(ctx, jobID, "failed", err.Error())
-			doc.Status = "failed"
-			doc.UpdatedAt = time.Now()
-			_ = s.docRepo.Update(ctx, doc)
-			return fmt.Errorf("stage 1 — process capture: %w", err)
-		}
+		s.setDocStatus(outCtx, job.DocID, "completed")
+		metrics.CountIngestionJob("completed")
+		s.log.InfoContext(ctx, "ai pipeline completed", "job_id", job.ID, "doc_id", job.DocID,
+			"enrichment_warning", warning, "elapsed_ms", time.Since(start).Milliseconds())
+		return nil
 	}
 
-	s.log.Info("ai pipeline started",
-		"job_id", jobID,
-		"doc_id", job.DocID,
-		"provider", s.provider.Name(),
-		"prompt_version", prompts.Version,
-	)
+	span.RecordError(runErr)
+	span.SetStatus(codes.Error, runErr.Error())
 
-	// Mark job as processing
-	if err := s.jobRepo.UpdateStatus(ctx, jobID, "processing", ""); err != nil {
-		return fmt.Errorf("stage 1 — mark processing: %w", err)
+	reason := runErr.Error()
+	permanent := IsPermanent(runErr)
+	var retryAt *time.Time
+	switch {
+	case ctx.Err() != nil:
+		// Shutdown, not the job's fault: due again immediately.
+		t := time.Now()
+		retryAt = &t
+	case !permanent && job.Attempts < job.MaxAttempts:
+		t := time.Now().Add(Backoff(job.Attempts, s.retryBase, s.retryCap))
+		retryAt = &t
 	}
-
-	pipelineErr := s.runPipeline(ctx, job, start)
-	if pipelineErr != nil {
-		s.log.Error("ai pipeline failed",
-			"job_id", jobID,
-			"doc_id", job.DocID,
-			"error", pipelineErr,
-			"elapsed_ms", time.Since(start).Milliseconds(),
-		)
-		_ = s.jobRepo.UpdateStatus(ctx, jobID, "failed", pipelineErr.Error())
-		// Update document status to failed
-		if doc, err := s.docRepo.GetByID(ctx, job.DocID); err == nil {
-			doc.Status = "failed"
-			doc.UpdatedAt = time.Now()
-			_ = s.docRepo.Update(ctx, doc)
-		}
-		return pipelineErr
+	if err := s.queue.Fail(outCtx, job.ID, workerID, reason, retryAt); err != nil {
+		s.log.WarnContext(ctx, "could not record job failure — lease lost?", "job_id", job.ID, "error", err)
+		return runErr
 	}
-
-	return nil
+	if retryAt != nil {
+		s.setDocStatus(outCtx, job.DocID, "queued")
+		metrics.CountIngestionJob("retried")
+		s.log.WarnContext(ctx, "ai pipeline failed — will retry", "job_id", job.ID, "doc_id", job.DocID,
+			"attempt", job.Attempts, "max_attempts", job.MaxAttempts, "retry_at", *retryAt, "error", runErr)
+	} else {
+		s.setDocStatus(outCtx, job.DocID, "failed")
+		metrics.CountIngestionJob("failed")
+		s.log.ErrorContext(ctx, "ai pipeline failed", "job_id", job.ID, "doc_id", job.DocID,
+			"attempt", job.Attempts, "permanent", permanent, "error", runErr,
+			"elapsed_ms", time.Since(start).Milliseconds())
+	}
+	return runErr
 }
 
-func (s *AIPipelineService) runPipeline(ctx context.Context, job *entities.ProcessingJob, start time.Time) error {
-	jobID := job.ID
+// keepLease renews the job's lease every third of its length until the run
+// ends; if the lease is gone (reaped and possibly re-claimed elsewhere) the
+// run is cancelled so two workers never keep processing one job.
+func (s *AIPipelineService) keepLease(ctx context.Context, cancel context.CancelFunc, jobID, workerID string) {
+	every := s.lease / 3
+	if every <= 0 {
+		every = time.Second
+	}
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			if err := s.queue.RenewLease(ctx, jobID, workerID, s.lease); err != nil {
+				if errors.Is(err, appErrors.ErrNotFound) {
+					s.log.WarnContext(ctx, "job lease lost — cancelling run", "job_id", jobID)
+					cancel()
+					return
+				}
+				s.log.WarnContext(ctx, "job lease renewal failed", "job_id", jobID, "error", err)
+			}
+		}
+	}
+}
+
+// execute runs capture (URL documents) and the pipeline for a claimed job,
+// returning the enrichment warning on success.
+func (s *AIPipelineService) execute(ctx context.Context, job *entities.ProcessingJob, start time.Time) (string, error) {
+	doc, err := s.docRepo.GetByID(ctx, job.DocID)
+	if err != nil {
+		// Trashed or purged before it was processed: retrying can't help.
+		if errors.Is(err, appErrors.ErrNotFound) {
+			return "", Permanent(errors.New("the item was deleted before it could be processed"))
+		}
+		return "", fmt.Errorf("load document: %w", err)
+	}
+
+	// ── STAGE 1: Capture (URL documents) ─────────────────────────────────────
+	// Fetch when nothing has been captured yet, or when a manual retry asked
+	// for a re-fetch (force_capture). An automatic retry after a later-stage
+	// failure reuses the captured text, so a transient embedding outage never
+	// re-downloads or re-transcribes (and re-meters) a podcast.
+	if doc.SourceURL != nil && *doc.SourceURL != "" {
+		evidence, err := s.evRepo.ListByDocument(ctx, doc.ID)
+		if err != nil {
+			return "", fmt.Errorf("stage 1 — load evidence: %w", err)
+		}
+		if job.ForceCapture || len(evidence) == 0 {
+			if s.capturer == nil {
+				return "", Permanent(errors.New("stage 1 — document requires capture, but no capture service is configured"))
+			}
+			captureCtx, captureSpan := tracing.Start(ctx, "ingestion.capture")
+			captureErr := s.capturer.ProcessCapture(captureCtx, doc)
+			if captureErr != nil {
+				captureSpan.RecordError(captureErr)
+				captureSpan.SetStatus(codes.Error, captureErr.Error())
+			}
+			captureSpan.End()
+			if captureErr != nil {
+				return "", fmt.Errorf("stage 1 — capture: %w", captureErr)
+			}
+			if job.ForceCapture {
+				if err := s.queue.ClearForceCapture(ctx, job.ID); err != nil {
+					s.log.WarnContext(ctx, "could not clear force_capture", "job_id", job.ID, "error", err)
+				}
+			}
+		}
+	}
+
+	s.setDocStatus(ctx, job.DocID, "processing")
+	s.log.InfoContext(ctx, "ai pipeline started", "job_id", job.ID, "doc_id", job.DocID, "attempt", job.Attempts,
+		"provider", s.providerName(), "prompt_version", prompts.Version)
+
+	return s.runPipeline(ctx, job, start)
+}
+
+func (s *AIPipelineService) providerName() string {
+	if s.provider == nil {
+		return "none"
+	}
+	return s.provider.Name()
+}
+
+// runPipeline makes the document searchable first, then enriches it.
+//
+// Stages 2–5b (text → chunks → embeddings) are what search needs; a failure
+// there is a real failure (retried if transient). Enrichment — entities,
+// relationships, graph, summary, tags — only needs the LLM, and its failure
+// (no key, outage, unparseable output) must not take search down with it: the
+// document completes, searchable, with an enrichment warning.
+func (s *AIPipelineService) runPipeline(ctx context.Context, job *entities.ProcessingJob, start time.Time) (string, error) {
 	docID := job.DocID
 
-	// ── STAGE 2: Load extracted text from evidence ────────────────────────────
+	// ── STAGE 2: Load extracted text from evidence (newest row) ─────────────
 	evidenceList, err := s.evRepo.ListByDocument(ctx, docID)
-	if err != nil || len(evidenceList) == 0 {
-		return fmt.Errorf("stage 2 — no extracted text found for document %s", docID)
+	if err != nil {
+		return "", fmt.Errorf("stage 2 — load evidence: %w", err)
 	}
-	rawText := evidenceList[0].ExtractedText
+	if len(evidenceList) == 0 {
+		return "", Permanent(fmt.Errorf("stage 2 — no extracted text found for document %s", docID))
+	}
+	evidence := evidenceList[0]
 
 	// ── STAGE 3: Load document metadata ──────────────────────────────────────
 	doc, err := s.docRepo.GetByID(ctx, docID)
 	if err != nil {
-		return fmt.Errorf("stage 3 — load document: %w", err)
+		return "", fmt.Errorf("stage 3 — load document: %w", err)
 	}
 
 	// ── STAGE 4: Normalize whitespace ────────────────────────────────────────
-	normalized := normalizeText(rawText)
+	normalized := normalizeText(evidence.ExtractedText)
 	if strings.TrimSpace(normalized) == "" {
-		return fmt.Errorf("stage 4 — document has no extractable text after normalization")
+		return "", Permanent(errors.New("stage 4 — document has no extractable text after normalization"))
 	}
 
 	// ── STAGE 5: Chunk document ───────────────────────────────────────────────
+	_, chunkSpan := tracing.Start(ctx, "ingestion.chunk")
 	chunks, err := s.chunker.Chunk(normalized)
 	if err != nil {
-		return fmt.Errorf("stage 5 — chunking failed: %w", err)
+		chunkSpan.RecordError(err)
+		chunkSpan.SetStatus(codes.Error, err.Error())
+		chunkSpan.End()
+		return "", Permanent(fmt.Errorf("stage 5 — chunking failed: %w", err))
 	}
-	s.log.Info("document chunked", "job_id", jobID, "chunk_count", len(chunks))
+	chunkSpan.SetAttributes(attribute.Int("brainers.chunk_count", len(chunks)))
+	chunkSpan.End()
+	s.log.InfoContext(ctx, "document chunked", "job_id", job.ID, "chunk_count", len(chunks))
 
-	// ── STAGES 6–11: Per-chunk extraction loop ────────────────────────────────
+	// ── STAGE 5b: Embed every chunk, then drop stale ones ────────────────────
+	// Per-chunk: whole documents can exceed the embedding model's input cap,
+	// and passage-level vectors retrieve with far better precision. An
+	// embedding failure fails the run (and is retried): a "completed" item
+	// that search cannot find is the failure this ordering exists to prevent.
+	if s.embedIndexer != nil {
+		embedCtx, embedSpan := tracing.Start(ctx, "ingestion.embed")
+		embedSpan.SetAttributes(attribute.Int("brainers.chunk_count", len(chunks)))
+		for _, chunk := range chunks {
+			if err := s.embedIndexer.IndexEvidenceChunk(embedCtx, evidence.ID, chunk.Index, chunk.Text); err != nil {
+				embedSpan.RecordError(err)
+				embedSpan.SetStatus(codes.Error, err.Error())
+				embedSpan.End()
+				return "", fmt.Errorf("stage 5b — embedding chunk %d: %w", chunk.Index, err)
+			}
+		}
+		// An edit that shortened a note leaves vectors for chunk indexes the
+		// new text no longer has (upserts only overwrite 0..n-1), and a
+		// re-capture leaves the previous evidence row's vectors. Both would
+		// keep answering with text that is gone.
+		if p, ok := s.embedIndexer.(ChunkPruner); ok {
+			if err := p.PruneChunks(embedCtx, docID, evidence.ID, len(chunks)); err != nil {
+				embedSpan.RecordError(err)
+				embedSpan.SetStatus(codes.Error, err.Error())
+				embedSpan.End()
+				return "", fmt.Errorf("stage 5b — pruning stale chunks: %w", err)
+			}
+		}
+		embedSpan.End()
+		s.log.InfoContext(ctx, "chunk embeddings indexed", "doc_id", docID, "chunks", len(chunks))
+	}
+
+	// ── STAGES 6–14: Enrichment ──────────────────────────────────────────────
+	enrichCtx, enrichSpan := tracing.Start(ctx, "ingestion.enrich")
+	warning := s.enrich(enrichCtx, job, doc, chunks, normalized, start)
+	enrichSpan.End()
+	return warning, nil
+}
+
+// enrich runs extraction, graph projection, summary and auto-tagging. It
+// never fails the job; it returns a user-facing warning when enrichment did
+// not (fully) happen, which the job records and the document API exposes.
+func (s *AIPipelineService) enrich(ctx context.Context, job *entities.ProcessingJob, doc *entities.Document, chunks []chunking.Chunk, normalized string, start time.Time) string {
+	jobID, docID := job.ID, job.DocID
+	if s.provider == nil {
+		return "Searchable, but not enriched: no AI model is configured."
+	}
+	if len(chunks) == 0 {
+		return ""
+	}
+
 	var (
 		allEntities      []*entities.AIEntity
 		allRelationships []*entities.AIRelationship
@@ -215,7 +434,6 @@ func (s *AIPipelineService) runPipeline(ctx context.Context, job *entities.Proce
 		totalTokens      int
 		summaries        []string
 	)
-
 	// tempID → persistent UUID mapping for relationship resolution across chunks
 	tempIDToDBID := make(map[string]string)
 
@@ -226,15 +444,15 @@ func (s *AIPipelineService) runPipeline(ctx context.Context, job *entities.Proce
 	depth := depthFromCaptureMetadata(doc.CaptureMetadata)
 
 	for _, chunk := range chunks {
+		if ctx.Err() != nil {
+			return "Searchable, but enrichment was interrupted."
+		}
 		chunkEntities, chunkRels, chunkScore, tokens, summary, err := s.processChunk(ctx, chunk, docID, jobID, doc.Title, depth, tempIDToDBID)
 		if err != nil {
-			// A single bad chunk shouldn't sink the job — log and skip. But we
-			// count failures so a wholesale extraction failure (e.g. a bad LLM
-			// key or an outage) is surfaced below, not silently "completed".
+			// A single bad chunk shouldn't sink enrichment — log and skip.
 			chunkFailures++
 			lastChunkErr = err
-			s.log.Warn("chunk processing failed — skipping",
-				"job_id", jobID, "chunk_id", chunk.ID, "error", err)
+			s.log.WarnContext(ctx, "chunk enrichment failed — skipping", "job_id", jobID, "chunk_id", chunk.ID, "error", err)
 			continue
 		}
 		allEntities = append(allEntities, chunkEntities...)
@@ -246,19 +464,30 @@ func (s *AIPipelineService) runPipeline(ctx context.Context, job *entities.Proce
 		}
 	}
 
-	// If every chunk failed extraction, the document produced no knowledge —
-	// that is a failure, not a success. Marking it "completed" (as this
-	// pipeline used to) hid a dead/misconfigured LLM behind a green status.
-	if len(chunks) > 0 && chunkFailures == len(chunks) {
-		msg := fmt.Sprintf("extraction failed for all %d chunk(s): %v", len(chunks), lastChunkErr)
-		if err := s.jobRepo.UpdateStatus(ctx, jobID, "failed", msg); err != nil {
-			s.log.Error("failed to mark job failed after total extraction failure", "job_id", jobID, "error", err)
-		}
-		doc.Status = "failed"
-		doc.UpdatedAt = time.Now()
-		_ = s.docRepo.Update(ctx, doc)
-		s.log.Error("ai pipeline failed — no chunks extracted", "job_id", jobID, "doc_id", docID, "chunks", len(chunks))
-		return fmt.Errorf("ai pipeline: %s", msg)
+	// Every chunk failed: the document is searchable (stage 5b) but produced
+	// no knowledge. Report it rather than pretending enrichment happened.
+	if chunkFailures == len(chunks) {
+		s.log.ErrorContext(ctx, "enrichment failed for every chunk — document stays searchable",
+			"job_id", jobID, "doc_id", docID, "chunks", len(chunks), "error", lastChunkErr)
+		return fmt.Sprintf("Searchable, but not enriched: the AI model failed on all %d section(s) (%v).", len(chunks), lastChunkErr)
+	}
+
+	// ── STAGE 11b: Retire the item's previous extraction ─────────────────────
+	// A re-run — a re-capture, an edit that re-indexes, a retry — extracts the
+	// item again from scratch. The last run's mentions and edges are not a
+	// second opinion to be added to; they are the previous answer, and leaving
+	// them is how one document ends up mentioning the same person four times
+	// and the graph keeps asserting a relationship the text no longer does.
+	//
+	// They go *here*, and not a line earlier: every path that could not produce
+	// a replacement has already returned (no model, no chunks, every chunk
+	// failed, interrupted mid-way), so an enrichment that failed leaves the
+	// knowledge that was there untouched. Only a run with something to write
+	// clears the way for it.
+	if err := s.replaceExtraction(ctx, docID); err != nil {
+		// Not fatal — the new mentions are still written — but the item may now
+		// hold both extractions until a re-run clears them.
+		s.log.WarnContext(ctx, "could not clear the item's previous extraction", "job_id", jobID, "doc_id", docID, "error", err)
 	}
 
 	// ── STAGE 12: Resolve canonical identity, then persist mentions ──────────
@@ -268,48 +497,26 @@ func (s *AIPipelineService) runPipeline(ctx context.Context, job *entities.Proce
 		if s.entityResolver != nil && job.OrgID != "" {
 			canonicalID, err := s.entityResolver.Resolve(ctx, job.OrgID, entity.EntityType, entity.Name, entity.Description, entity.ConfidenceScore)
 			if err != nil {
-				s.log.Warn("entity resolution failed — mention persists unresolved",
+				s.log.WarnContext(ctx, "entity resolution failed — mention persists unresolved",
 					"name", entity.Name, "type", entity.EntityType, "error", err)
 			} else {
 				entity.CanonicalID = canonicalID
 			}
 		}
 		if err := s.entityRepo.Create(ctx, entity); err != nil {
-			s.log.Warn("failed to persist entity", "name", entity.Name, "error", err)
+			s.log.WarnContext(ctx, "failed to persist entity", "name", entity.Name, "error", err)
 		}
 	}
 
 	// ── STAGE 13: Persist relationships ──────────────────────────────────────
 	for _, rel := range allRelationships {
 		if err := s.relationRepo.Create(ctx, rel); err != nil {
-			s.log.Warn("failed to persist relationship", "type", rel.RelationType, "error", err)
+			s.log.WarnContext(ctx, "failed to persist relationship", "type", rel.RelationType, "error", err)
 		}
 	}
 
 	// ── STAGE 13b: Sync to Neo4j knowledge graph ─────────────────────────────
 	s.syncToNeo4j(ctx, job, doc)
-
-	// ── STAGE 13c: Index evidence embeddings for semantic retrieval ──────────
-	// Non-fatal: entities/graph are already persisted and lexical retrieval
-	// still works without vectors — but log loudly, because silent embedding
-	// failures leave semantic search returning nothing.
-	// Per-chunk, reusing the stage-5 chunks: whole documents can exceed the
-	// embedding model's 8K-token input cap (observed live with 50K-char audit
-	// reports), and passage-level vectors retrieve with far better precision.
-	if s.embedIndexer != nil {
-		evidenceID := evidenceList[0].ID
-		var embedFailures int
-		for _, chunk := range chunks {
-			if err := s.embedIndexer.IndexEvidenceChunk(ctx, evidenceID, chunk.Index, chunk.Text); err != nil {
-				embedFailures++
-				s.log.Error("chunk embedding indexing failed — semantic search will miss this passage",
-					"evidence_id", evidenceID, "doc_id", docID, "chunk", chunk.Index, "error", err)
-			}
-		}
-		if embedFailures == 0 {
-			s.log.Info("chunk embeddings indexed", "doc_id", docID, "chunks", len(chunks))
-		}
-	}
 
 	// ── STAGE 14: Persist analysis result summary ─────────────────────────────
 	overallConfidence := confidence.Aggregate(chunkScores)
@@ -319,13 +526,12 @@ func (s *AIPipelineService) runPipeline(ctx context.Context, job *entities.Proce
 	// One cheap call per document off the brief just computed. Only fills a
 	// blank slate: a user who tagged at capture time curated their library
 	// deliberately, and the machine does not edit their filing system.
-	// Non-fatal like every presentation stage — extraction that succeeded is
-	// never thrown away over a tagging blip.
 	s.autoTagDocument(ctx, job.OrgID, docID, doc.Tags, doc.Title, combinedSummary, normalized)
 	rawOutputJSON, _ := json.Marshal(map[string]interface{}{
 		"entity_count":       len(allEntities),
 		"relationship_count": len(allRelationships),
 		"chunks_processed":   len(chunks),
+		"chunks_failed":      chunkFailures,
 		"total_tokens":       totalTokens,
 	})
 
@@ -345,28 +551,43 @@ func (s *AIPipelineService) runPipeline(ctx context.Context, job *entities.Proce
 		RawOutput:         string(rawOutputJSON),
 	}
 	if err := s.analysisRepo.Upsert(ctx, analysis); err != nil {
-		s.log.Warn("failed to persist analysis result", "error", err)
+		s.log.WarnContext(ctx, "failed to persist analysis result", "error", err)
 	}
 
-	// Mark job completed
-	if err := s.jobRepo.UpdateStatus(ctx, jobID, "completed", ""); err != nil {
-		return fmt.Errorf("stage 14 — mark completed: %w", err)
+	s.log.InfoContext(ctx, "enrichment completed", "job_id", jobID, "doc_id", docID,
+		"entities", len(allEntities), "relationships", len(allRelationships),
+		"confidence", overallConfidence, "tokens_used", totalTokens)
+
+	if chunkFailures > 0 {
+		return fmt.Sprintf("Partly enriched: %d of %d section(s) could not be analysed.", chunkFailures, len(chunks))
 	}
+	return ""
+}
 
-	// Update document status to completed
-	doc.Status = "completed"
-	doc.UpdatedAt = time.Now()
-	_ = s.docRepo.Update(ctx, doc)
-
-	s.log.Info("ai pipeline completed",
-		"job_id", jobID,
-		"doc_id", docID,
-		"entities", len(allEntities),
-		"relationships", len(allRelationships),
-		"confidence", overallConfidence,
-		"tokens_used", totalTokens,
-		"elapsed_ms", time.Since(start).Milliseconds(),
-	)
+// replaceExtraction clears the mentions and edges an earlier run wrote for this
+// document, so a re-run replaces the item's extraction instead of adding a
+// second copy of it to the first.
+//
+// Relationships are deleted explicitly even though ai_relationships' ends
+// cascade from ai_entities (006), because the intent should be readable here
+// and because it is the delete that also takes an edge whose mentions a full
+// re-extraction happens to reproduce verbatim (same chunk, same ids — the
+// cascade would leave it, the doc-scoped delete does not).
+//
+// No concurrent run can interleave: the queue's claim skips a document with a
+// job already in flight and takes one job per document (jobClaim), so this
+// clears exactly what the run before it wrote.
+func (s *AIPipelineService) replaceExtraction(ctx context.Context, docID string) error {
+	if s.relationRepo != nil {
+		if err := s.relationRepo.DeleteByDocument(ctx, docID); err != nil {
+			return fmt.Errorf("clear relationships: %w", err)
+		}
+	}
+	if s.entityRepo != nil {
+		if err := s.entityRepo.DeleteByDocument(ctx, docID); err != nil {
+			return fmt.Errorf("clear entities: %w", err)
+		}
+	}
 	return nil
 }
 
@@ -398,7 +619,7 @@ func (s *AIPipelineService) briefFromSummaries(ctx context.Context, docTitle str
 		UserPrompt:   p.User,
 	})
 	if err != nil {
-		s.log.Warn("summary reduce failed — falling back to the joined section summaries",
+		s.log.WarnContext(ctx, "summary reduce failed — falling back to the joined section summaries",
 			"doc_title", docTitle, "error", err)
 		return joined
 	}
@@ -452,7 +673,7 @@ func (s *AIPipelineService) processChunk(
 		return nil, nil, confidence.Score{}, 0, "", fmt.Errorf("stage 7 — model call: %w", err)
 	}
 
-	s.log.Info("model call completed",
+	s.log.InfoContext(ctx, "model call completed",
 		"chunk_id", chunk.ID,
 		"tokens", resp.TotalTokens,
 		"finish_reason", resp.FinishReason,
@@ -462,7 +683,7 @@ func (s *AIPipelineService) processChunk(
 	extracted, err := schema.ParseAndValidate(resp.Content)
 	validationPassed := err == nil
 	if err != nil {
-		s.log.Warn("schema validation failed — continuing with partial extraction",
+		s.log.WarnContext(ctx, "schema validation failed — continuing with partial extraction",
 			"chunk_id", chunk.ID, "error", err)
 		// Return a zero-confidence empty result rather than aborting
 		return nil, nil, confidence.Score{}, resp.TotalTokens, "", fmt.Errorf("stage 9 — validation: %w", err)
@@ -497,7 +718,7 @@ func (s *AIPipelineService) processChunk(
 		fromID, fromOK := tempIDToDBID[r.FromTempID]
 		toID, toOK := tempIDToDBID[r.ToTempID]
 		if !fromOK || !toOK {
-			s.log.Warn("skipping relationship — could not resolve entity IDs",
+			s.log.WarnContext(ctx, "skipping relationship — could not resolve entity IDs",
 				"from", r.FromTempID, "to", r.ToTempID)
 			continue
 		}
@@ -526,7 +747,7 @@ func (s *AIPipelineService) syncToNeo4j(
 	doc *entities.Document,
 ) {
 	if err := s.projectionSvc.ProjectJob(ctx, job, doc); err != nil {
-		s.log.Warn("neo4j sync: projection failed", "job_id", job.ID, "error", err)
+		s.log.WarnContext(ctx, "neo4j sync: projection failed", "job_id", job.ID, "error", err)
 	}
 }
 

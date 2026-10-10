@@ -83,26 +83,26 @@ function AccountPane() {
   return (
     <div className="space-y-5">
       <div>
-        <label className="text-[10px] font-bold uppercase tracking-wider text-ink-500">Full name</label>
+        <label className="text-[10px] font-bold uppercase tracking-wider text-secondary">Full name</label>
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
-          className="mt-1.5 w-full px-3 py-2 rounded-lg border border-ink-150 dark:border-ink-700 bg-transparent text-sm outline-none text-ink-1000 dark:text-paper-0 focus:border-ink-500"
+          className="mt-1.5 w-full px-3 py-2 rounded-lg border border-hairline bg-transparent text-sm outline-none text-primary focus:border-hairline-strong"
         />
       </div>
       <div>
-        <label className="text-[10px] font-bold uppercase tracking-wider text-ink-500">Email</label>
-        <div className="mt-1.5 flex items-center gap-2 px-3 py-2 rounded-lg border border-ink-075 dark:border-ink-700 text-sm text-ink-500">
+        <label className="text-[10px] font-bold uppercase tracking-wider text-secondary">Email</label>
+        <div className="mt-1.5 flex items-center gap-2 px-3 py-2 rounded-lg border border-hairline text-sm text-secondary">
           <Mail size={14} /> {user?.email}
         </div>
-        <p className="mt-1 text-[11px] text-ink-500">Email can&rsquo;t be changed here.</p>
+        <p className="mt-1 text-[11px] text-secondary">Email can&rsquo;t be changed here.</p>
       </div>
-      <div className="flex items-center justify-between pt-2 border-t border-ink-075 dark:border-ink-700">
-        <span className="text-xs text-ink-500">Role: <span className="font-semibold text-ink-700 dark:text-ink-150">{user?.role || 'Member'}</span></span>
+      <div className="flex items-center justify-between pt-2 border-t border-hairline">
+        <span className="text-xs text-secondary">Role: <span className="font-semibold text-primary">{user?.role || 'Member'}</span></span>
         <button
           onClick={save}
           disabled={saving}
-          className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 text-xs font-bold disabled:opacity-40 transition"
+          className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-primary text-canvas text-xs font-bold disabled:opacity-40 transition"
         >
           {saving ? <Loader2 size={13} className="animate-spin" /> : saved ? <Save size={13} /> : <Save size={13} />}
           {saved ? 'Saved' : 'Save'}
@@ -111,11 +111,11 @@ function AccountPane() {
       <div className="flex items-center gap-2">
         <button
           onClick={replayIntro}
-          className="text-xs font-semibold text-ink-500 hover:text-ink-1000 dark:hover:text-paper-0 underline underline-offset-2 transition"
+          className="text-xs font-semibold text-secondary hover:text-primary underline underline-offset-2 transition"
         >
           Replay welcome intro
         </button>
-        {introReset && <span className="text-[11px] text-ink-500">You&rsquo;ll see it next time you sign in.</span>}
+        {introReset && <span className="text-[11px] text-secondary">You&rsquo;ll see it next time you sign in.</span>}
       </div>
     </div>
   );
@@ -125,14 +125,14 @@ function AppearancePane() {
   const { theme, setTheme } = useTheme();
   return (
     <div className="space-y-3">
-      <label className="text-[10px] font-bold uppercase tracking-wider text-ink-500">Theme</label>
+      <label className="text-[10px] font-bold uppercase tracking-wider text-secondary">Theme</label>
       <div className="flex gap-2">
         {(['light', 'dark'] as const).map((t) => (
           <button
             key={t}
             onClick={() => setTheme(t)}
             className={`flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-lg border text-sm font-semibold transition ${
-              theme === t ? 'border-ink-1000 dark:border-paper-0 bg-ink-075 dark:bg-ink-700 text-ink-1000 dark:text-paper-0' : 'border-ink-150 dark:border-ink-700 text-ink-500 hover:border-ink-500'
+              theme === t ? 'border-primary bg-surface-subtle text-primary' : 'border-hairline text-secondary hover:border-hairline-strong'
             }`}
           >
             {t === 'light' ? <Sun size={15} /> : <Moon size={15} />}
@@ -166,8 +166,8 @@ function PreferencesPane() {
   return (
     <div className="space-y-5">
       <div className="space-y-3">
-        <label className="text-[10px] font-bold uppercase tracking-wider text-ink-500">Default summary depth</label>
-        <p className="text-xs text-ink-500 -mt-1.5">Used when you add new content, until you change it for that item.</p>
+        <label className="text-[10px] font-bold uppercase tracking-wider text-secondary">Default summary depth</label>
+        <p className="text-xs text-secondary -mt-1.5">Used when you add new content, until you change it for that item.</p>
         <div className="flex flex-col gap-2">
           {[
             { value: 'concise', label: 'Concise summary' },
@@ -178,21 +178,21 @@ function PreferencesPane() {
               key={opt.value}
               onClick={() => update(opt.value)}
               className={`flex items-center justify-between px-3.5 py-2.5 rounded-lg border text-sm transition ${
-                depth === opt.value ? 'border-ink-1000 dark:border-paper-0 text-ink-1000 dark:text-paper-0 font-semibold' : 'border-ink-150 dark:border-ink-700 text-ink-500 hover:border-ink-500'
+                depth === opt.value ? 'border-primary text-primary font-semibold' : 'border-hairline text-secondary hover:border-hairline-strong'
               }`}
             >
               {opt.label}
-              {depth === opt.value && <span className="h-2 w-2 rounded-full bg-ink-1000 dark:bg-paper-0" />}
+              {depth === opt.value && <span className="h-2 w-2 rounded-full bg-primary" />}
             </button>
           ))}
         </div>
       </div>
 
-      <div className="pt-4 border-t border-ink-075 dark:border-ink-700 space-y-3">
-        <label className="text-[10px] font-bold uppercase tracking-wider text-ink-500">
+      <div className="pt-4 border-t border-hairline space-y-3">
+        <label className="text-[10px] font-bold uppercase tracking-wider text-secondary">
           Autonomy Ladder Ceiling (Levels 0–3)
         </label>
-        <p className="text-xs text-ink-500 -mt-1.5">
+        <p className="text-xs text-secondary -mt-1.5">
           Sets maximum autonomy ceiling for actions. Level 4–5 are pre-MVP blocked.
         </p>
         <div className="grid grid-cols-1 gap-2">
@@ -208,15 +208,15 @@ function PreferencesPane() {
               onClick={() => updateAutonomy(opt.level)}
               className={`flex flex-col text-left px-3.5 py-2 rounded-lg border text-sm transition ${
                 maxAutonomy === opt.level
-                  ? 'border-indigo-600 bg-indigo-50/50 dark:bg-indigo-950/30 text-ink-900 dark:text-paper-0 font-semibold'
-                  : 'border-ink-150 dark:border-ink-700 text-ink-500 hover:border-ink-400'
+                  ? 'border-brand-emerald bg-brand-soft-mint/20 dark:bg-brand-forest text-primary font-semibold'
+                  : 'border-hairline text-secondary hover:border-hairline-strong'
               }`}
             >
               <div className="flex items-center justify-between w-full">
-                <span className="font-semibold text-xs text-ink-900 dark:text-paper-100">{opt.label}</span>
-                {maxAutonomy === opt.level && <span className="h-2 w-2 rounded-full bg-indigo-600" />}
+                <span className="font-semibold text-xs text-primary">{opt.label}</span>
+                {maxAutonomy === opt.level && <span className="h-2 w-2 rounded-full bg-brand-emerald" />}
               </div>
-              <span className="text-[11px] text-ink-500 font-normal mt-0.5">{opt.desc}</span>
+              <span className="text-[11px] text-secondary font-normal mt-0.5">{opt.desc}</span>
             </button>
           ))}
         </div>
@@ -245,14 +245,14 @@ function TTSPane() {
   return (
     <div className="space-y-5">
       <div>
-        <label className="text-[10px] font-bold uppercase tracking-wider text-ink-500">Voice</label>
+        <label className="text-[10px] font-bold uppercase tracking-wider text-secondary">Voice</label>
         {voices.length === 0 ? (
-          <p className="mt-1.5 text-xs text-ink-500">No voices available in this browser.</p>
+          <p className="mt-1.5 text-xs text-secondary">No voices available in this browser.</p>
         ) : (
           <select
             value={voiceURI}
             onChange={(e) => updateVoice(e.target.value)}
-            className="mt-1.5 w-full px-3 py-2 rounded-lg border border-ink-150 dark:border-ink-700 bg-transparent text-sm outline-none text-ink-1000 dark:text-paper-0"
+            className="mt-1.5 w-full px-3 py-2 rounded-lg border border-hairline bg-transparent text-sm outline-none text-primary"
           >
             <option value="">System default</option>
             {voices.map(v => (
@@ -262,23 +262,23 @@ function TTSPane() {
         )}
       </div>
       <div>
-        <label className="text-[10px] font-bold uppercase tracking-wider text-ink-500">Speed — {rate.toFixed(1)}x</label>
+        <label className="text-[10px] font-bold uppercase tracking-wider text-secondary">Speed — {rate.toFixed(1)}x</label>
         <input
           type="range" min={0.5} max={1.5} step={0.1} value={rate}
           onChange={(e) => updateRate(Number(e.target.value))}
-          className="mt-1.5 w-full accent-ink-1000 dark:accent-paper-0"
+          className="mt-1.5 w-full accent-primary"
         />
       </div>
-      <p className="text-[11px] text-ink-500 pt-2 border-t border-ink-075 dark:border-ink-700">Used by the Listen button on a card's Notebook tab.</p>
+      <p className="text-[11px] text-secondary pt-2 border-t border-hairline">Used by the Listen button on a card's Notebook tab.</p>
     </div>
   );
 }
 
 function QuizPane() {
   return (
-    <div className="rounded-lg border border-ink-075 dark:border-ink-700 p-4 space-y-2">
-      <p className="text-sm font-semibold text-ink-1000 dark:text-paper-0">Set a reminder</p>
-      <p className="text-xs text-ink-500">
+    <div className="rounded-lg border border-hairline p-4 space-y-2">
+      <p className="text-sm font-semibold text-primary">Set a reminder</p>
+      <p className="text-xs text-secondary">
         On the <Link href="/agents" className="font-semibold underline underline-offset-2">Agents page</Link>, give
         NotificationAgent a goal like &ldquo;remind me to review my due cards tomorrow at 6pm&rdquo; and it&rsquo;ll ping the
         bell icon when it&rsquo;s time. Automatic streak and challenge-completion notifications are still planned for a
@@ -367,7 +367,7 @@ function ModelPane() {
 
   if (loading) {
     return (
-      <div className="py-10 flex justify-center text-ink-500">
+      <div className="py-10 flex justify-center text-secondary">
         <Loader2 size={20} className="animate-spin" />
       </div>
     );
@@ -377,11 +377,15 @@ function ModelPane() {
 
   return (
     <div className="space-y-3">
-      <p className="text-sm text-ink-700 dark:text-ink-150">
+      <p className="text-sm text-primary">
         Pick which model Breno uses to chat and generate. Qwen and GLM work out of the box; Claude, ChatGPT and
         Gemini need your own API key.
       </p>
-      {err && <p className="text-xs text-error">{err}</p>}
+      {err && (
+        <p className="flex items-center gap-1.5 text-xs text-primary">
+          <AlertTriangle size={12} className="shrink-0" /> {err}
+        </p>
+      )}
       <div className="space-y-2">
         {MODEL_CATALOG.map(({ name, label, defaultModel, endpoint, needsKey }) => {
           const row = rows[name];
@@ -389,24 +393,24 @@ function ModelPane() {
           const isEditing = editing === name;
           const usable = !needsKey || row?.api_key_set;
           return (
-            <div key={name} className="rounded-lg border border-ink-075 dark:border-ink-700 p-3">
+            <div key={name} className="rounded-lg border border-hairline p-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-sm font-semibold text-ink-1000 dark:text-paper-0 truncate">{label}</span>
+                  <span className="text-sm font-semibold text-primary truncate">{label}</span>
                   {isActive && (
-                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-violet/10 text-violet text-[10px] font-bold uppercase tracking-wide">
+                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-brand-emerald/10 text-brand-emerald dark:text-brand-mint text-[10px] font-bold uppercase tracking-wide">
                       <Check size={10} /> Active
                     </span>
                   )}
                   {needsKey && (
-                    <span className="text-[10px] text-ink-500">{row?.api_key_set ? 'key saved' : 'needs your key'}</span>
+                    <span className="text-[10px] text-secondary">{row?.api_key_set ? 'key saved' : 'needs your key'}</span>
                   )}
                 </div>
                 {!isActive && (
                   <button
                     onClick={() => (needsKey && !row?.api_key_set ? setEditing(name) : activate(name, defaultModel, endpoint))}
                     disabled={saving}
-                    className="shrink-0 px-2.5 py-1 rounded-lg border border-ink-150 dark:border-ink-700 text-xs font-semibold text-ink-700 dark:text-ink-150 hover:border-ink-500 disabled:opacity-50 transition"
+                    className="shrink-0 px-2.5 py-1 rounded-lg border border-hairline text-xs font-semibold text-primary hover:border-hairline-strong disabled:opacity-50 transition"
                   >
                     Use this
                   </button>
@@ -414,7 +418,7 @@ function ModelPane() {
                 {isActive && needsKey && (
                   <button
                     onClick={() => setEditing(name)}
-                    className="shrink-0 text-xs font-semibold text-ink-500 hover:text-ink-1000 dark:hover:text-paper-0 transition"
+                    className="shrink-0 text-xs font-semibold text-secondary hover:text-primary transition"
                   >
                     Update key
                   </button>
@@ -423,32 +427,32 @@ function ModelPane() {
               {isEditing && (
                 <div className="mt-2.5 space-y-2">
                   <div className="flex items-center gap-1.5">
-                    <KeyRound size={12} className="text-ink-500 shrink-0" />
+                    <KeyRound size={12} className="text-secondary shrink-0" />
                     <input
                       type="password"
                       value={keyInput}
                       onChange={e => setKeyInput(e.target.value)}
                       placeholder={`Your ${label.split(' (')[0]} API key`}
-                      className="flex-1 px-2.5 py-1.5 rounded-lg border border-ink-150 dark:border-ink-700 bg-transparent text-xs outline-none text-ink-1000 dark:text-paper-0"
+                      className="flex-1 px-2.5 py-1.5 rounded-lg border border-hairline bg-transparent text-xs outline-none text-primary"
                     />
                   </div>
                   <input
                     value={modelInput}
                     onChange={e => setModelInput(e.target.value)}
                     placeholder={`Model (default: ${defaultModel})`}
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-ink-150 dark:border-ink-700 bg-transparent text-xs outline-none text-ink-1000 dark:text-paper-0"
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-hairline bg-transparent text-xs outline-none text-primary"
                   />
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => activate(name, defaultModel, endpoint, keyInput.trim() || undefined, modelInput.trim() || undefined)}
                       disabled={saving || (!row?.api_key_set && !keyInput.trim())}
-                      className="px-3 py-1.5 rounded-lg bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 text-xs font-bold disabled:opacity-40 transition"
+                      className="px-3 py-1.5 rounded-lg bg-primary text-canvas text-xs font-bold disabled:opacity-40 transition"
                     >
                       {saving ? <Loader2 size={12} className="animate-spin" /> : 'Save & use'}
                     </button>
                     <button
                       onClick={() => { setEditing(null); setKeyInput(''); setModelInput(''); }}
-                      className="text-xs font-semibold text-ink-500 hover:text-ink-1000 dark:hover:text-paper-0 transition"
+                      className="text-xs font-semibold text-secondary hover:text-primary transition"
                     >
                       Cancel
                     </button>
@@ -456,7 +460,7 @@ function ModelPane() {
                 </div>
               )}
               {!usable && !isEditing && (
-                <p className="mt-1 text-[11px] text-ink-500">Add your API key to use this model.</p>
+                <p className="mt-1 text-[11px] text-secondary">Add your API key to use this model.</p>
               )}
             </div>
           );
@@ -469,10 +473,10 @@ function ModelPane() {
 function APIPane() {
   return (
     <div className="space-y-3">
-      <p className="text-sm text-ink-700 dark:text-ink-150">Connect an external AI client (Claude, an IDE, any MCP client) to your knowledge over MCP.</p>
+      <p className="text-sm text-primary">Connect an external AI client (Claude, an IDE, any MCP client) to your knowledge over MCP.</p>
       <Link
         href="/ai-access"
-        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 text-xs font-bold hover:opacity-90 transition"
+        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-primary text-canvas text-xs font-bold hover:opacity-90 transition"
       >
         <Plug size={13} /> Open API & MCP settings
       </Link>
@@ -531,55 +535,59 @@ function WhatsAppPane() {
   return (
     <div className="space-y-5">
       <div>
-        <label className="text-[10px] font-bold uppercase tracking-wider text-ink-500">Link your WhatsApp</label>
-        <p className="mt-1 text-xs text-ink-500">
+        <label className="text-[10px] font-bold uppercase tracking-wider text-secondary">Link your WhatsApp</label>
+        <p className="mt-1 text-xs text-secondary">
           Text a link, voice note, or thought to your linked number and it&rsquo;s saved straight to your library.
         </p>
       </div>
 
       {status?.verified ? (
-        <div className="flex items-center gap-2 p-3 rounded-lg border border-success/30 bg-success/5 text-sm text-ink-700 dark:text-ink-150">
-          <CheckCircle2 size={15} className="text-success shrink-0" />
+        <div className="flex items-center gap-2 p-3 rounded-lg border border-hairline bg-surface-subtle text-sm text-primary">
+          <CheckCircle2 size={15} className="text-primary shrink-0" />
           <span>Linked to <span className="font-semibold">{status.phone_number}</span></span>
         </div>
       ) : (
         <>
           <div>
-            <label className="text-[10px] font-bold uppercase tracking-wider text-ink-500">Your phone number</label>
+            <label className="text-[10px] font-bold uppercase tracking-wider text-secondary">Your phone number</label>
             <input
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="+1 555 123 4567"
-              className="mt-1.5 w-full px-3 py-2 rounded-lg border border-ink-150 dark:border-ink-700 bg-transparent text-sm outline-none text-ink-1000 dark:text-paper-0 focus:border-ink-500"
+              className="mt-1.5 w-full px-3 py-2 rounded-lg border border-hairline bg-transparent text-sm outline-none text-primary focus:border-hairline-strong"
             />
           </div>
           <button
             onClick={requestCode}
             disabled={loading}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 text-xs font-bold disabled:opacity-40 transition"
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-primary text-canvas text-xs font-bold disabled:opacity-40 transition"
           >
             {loading ? <Loader2 size={13} className="animate-spin" /> : <MessageCircle size={13} />}
             {loading ? 'Requesting…' : 'Get a code'}
           </button>
 
           {code && (
-            <div className="p-3.5 rounded-lg border border-ink-150 dark:border-ink-700 space-y-2">
-              <p className="text-xs text-ink-500">
+            <div className="p-3.5 rounded-lg border border-hairline space-y-2">
+              <p className="text-xs text-secondary">
                 Text this code to {code.display_number || "the platform's WhatsApp number"} from {phone.trim() || 'your phone'}:
               </p>
               <div className="flex items-center gap-2">
-                <span className="text-lg font-bold tracking-widest text-ink-1000 dark:text-paper-0">{code.code}</span>
-                <button onClick={copyCode} className="p-1.5 rounded-md hover:bg-ink-075 dark:hover:bg-ink-700 transition text-ink-500">
-                  {copied ? <CheckCircle2 size={14} className="text-success" /> : <Copy size={14} />}
+                <span className="text-lg font-bold tracking-widest text-primary">{code.code}</span>
+                <button onClick={copyCode} className="p-1.5 rounded-md hover:bg-surface-subtle transition text-secondary">
+                  {copied ? <CheckCircle2 size={14} className="text-primary" /> : <Copy size={14} />}
                 </button>
               </div>
-              <p className="text-[11px] text-ink-500">Expires {new Date(code.expires_at).toLocaleTimeString()}.</p>
+              <p className="text-[11px] text-secondary">Expires {new Date(code.expires_at).toLocaleTimeString()}.</p>
             </div>
           )}
         </>
       )}
 
-      {error && <p className="text-xs text-error">{error}</p>}
+      {error && (
+        <p className="flex items-center gap-1.5 text-xs text-primary">
+          <AlertTriangle size={12} className="shrink-0" /> {error}
+        </p>
+      )}
     </div>
   );
 }
@@ -632,56 +640,56 @@ function PrivacyPane() {
   return (
     <div className="space-y-6">
       <div>
-        <label className="text-[10px] font-bold uppercase tracking-wider text-ink-500">Download my data</label>
-        <p className="mt-1 text-xs text-ink-500">
+        <label className="text-[10px] font-bold uppercase tracking-wider text-secondary">Download my data</label>
+        <p className="mt-1 text-xs text-secondary">
           A copy of everything tied to your account — profile, sessions, login history, and notifications — as a JSON file.
         </p>
         <button
           onClick={downloadData}
           disabled={exporting}
-          className="mt-2.5 flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-ink-150 dark:border-ink-700 text-xs font-bold text-ink-700 dark:text-ink-150 hover:border-ink-500 disabled:opacity-40 transition"
+          className="mt-2.5 flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-hairline text-xs font-bold text-primary hover:border-hairline-strong disabled:opacity-40 transition"
         >
           {exporting ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
           {exporting ? 'Preparing…' : 'Download my data'}
         </button>
       </div>
 
-      <div className="pt-4 border-t border-ink-075 dark:border-ink-700">
-        <label className="text-[10px] font-bold uppercase tracking-wider text-error">Delete my account</label>
-        <p className="mt-1 text-xs text-ink-500">
+      <div className="pt-4 border-t border-hairline">
+        <label className="text-[10px] font-bold uppercase tracking-wider text-primary">Delete my account</label>
+        <p className="mt-1 text-xs text-secondary">
           Permanently erases your profile and sessions. This can&rsquo;t be undone.
         </p>
 
         {!confirmOpen ? (
           <button
             onClick={() => setConfirmOpen(true)}
-            className="mt-2.5 flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-error text-xs font-bold text-error hover:bg-error/10 transition"
+            className="mt-2.5 flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-hairline-strong text-xs font-bold text-primary hover:bg-surface-subtle transition"
           >
             <AlertTriangle size={13} /> Delete my account
           </button>
         ) : (
-          <div className="mt-2.5 rounded-lg border border-error/40 bg-error/5 p-3.5 space-y-2.5">
-            <p className="text-xs text-ink-700 dark:text-ink-150">
+          <div className="mt-2.5 rounded-lg border border-hairline-strong bg-surface-subtle p-3.5 space-y-2.5">
+            <p className="text-xs text-primary">
               Type <span className="font-bold">DELETE</span> to confirm. This is permanent.
             </p>
             <input
               value={confirmText}
               onChange={(e) => setConfirmText(e.target.value)}
               placeholder="DELETE"
-              className="w-full px-3 py-2 rounded-lg border border-ink-150 dark:border-ink-700 bg-transparent text-sm outline-none text-ink-1000 dark:text-paper-0 focus:border-error"
+              className="w-full px-3 py-2 rounded-lg border border-hairline bg-transparent text-sm outline-none text-primary focus:border-hairline-strong"
             />
             <div className="flex items-center gap-2">
               <button
                 onClick={deleteAccount}
                 disabled={confirmText !== 'DELETE' || deleting}
-                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-error text-white text-xs font-bold disabled:opacity-40 transition"
+                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border-2 border-hairline-strong text-primary font-bold text-xs disabled:opacity-40 transition"
               >
                 {deleting ? <Loader2 size={13} className="animate-spin" /> : <AlertTriangle size={13} />}
                 {deleting ? 'Deleting…' : 'Permanently delete'}
               </button>
               <button
                 onClick={() => { setConfirmOpen(false); setConfirmText(''); }}
-                className="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 transition"
+                className="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-secondary hover:bg-surface-subtle transition"
               >
                 Cancel
               </button>
@@ -690,7 +698,11 @@ function PrivacyPane() {
         )}
       </div>
 
-      {error && <p className="text-xs text-error">{error}</p>}
+      {error && (
+        <p className="flex items-center gap-1.5 text-xs text-primary">
+          <AlertTriangle size={12} className="shrink-0" /> {error}
+        </p>
+      )}
     </div>
   );
 }
@@ -728,20 +740,20 @@ export function SettingsModal() {
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-modal bg-ink-1000/40 backdrop-blur-sm flex items-center justify-center px-4" onClick={() => setOpen(false)}>
+    <div className="fixed inset-0 z-modal bg-brand-deep/40 backdrop-blur-sm flex items-center justify-center px-4" onClick={() => setOpen(false)}>
       <div
         ref={panelRef}
-        className="w-full max-w-2xl h-[520px] bg-paper-0 dark:bg-ink-900 border border-ink-150 dark:border-ink-700 rounded-2xl shadow-2xl overflow-hidden flex"
+        className="w-full max-w-2xl h-[520px] bg-surface border border-hairline rounded-2xl shadow-2xl overflow-hidden flex"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="w-48 shrink-0 border-r border-ink-075 dark:border-ink-700 flex flex-col justify-between py-4">
+        <div className="w-48 shrink-0 border-r border-hairline flex flex-col justify-between py-4">
           <nav className="flex flex-col gap-0.5 px-2">
             {NAV.map(({ id, label, icon: Icon }) => (
               <button
                 key={id}
                 onClick={() => setPane(id)}
                 className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-left transition ${
-                  pane === id ? 'bg-ink-075 dark:bg-ink-700 text-ink-1000 dark:text-paper-0' : 'text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700'
+                  pane === id ? 'bg-surface-subtle text-primary' : 'text-secondary hover:bg-surface-subtle'
                 }`}
               >
                 <Icon size={14} /> {label}
@@ -750,16 +762,16 @@ export function SettingsModal() {
           </nav>
           <a
             href="mailto:support@breno.io"
-            className="mx-2 flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 transition"
+            className="mx-2 flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-secondary hover:bg-surface-subtle transition"
           >
             <HelpCircle size={14} /> Help & Feedback
           </a>
         </div>
 
         <div className="flex-1 flex flex-col min-w-0">
-          <div className="flex items-center justify-between px-6 py-4 border-b border-ink-075 dark:border-ink-700">
-            <h2 className="text-base font-bold text-ink-1000 dark:text-paper-0">{NAV.find(n => n.id === pane)?.label}</h2>
-            <button onClick={() => setOpen(false)} aria-label="Close" className="h-8 w-8 flex items-center justify-center rounded-full text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 transition">
+          <div className="flex items-center justify-between px-6 py-4 border-b border-hairline">
+            <h2 className="text-base font-bold text-primary">{NAV.find(n => n.id === pane)?.label}</h2>
+            <button onClick={() => setOpen(false)} aria-label="Close" className="h-8 w-8 flex items-center justify-center rounded-full text-secondary hover:bg-surface-subtle transition">
               <X size={16} />
             </button>
           </div>

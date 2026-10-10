@@ -26,7 +26,24 @@ return count
 
 type RateLimiter struct {
 	redisClient *redis.Client
-	log         *slog.Logger
+	// store, when set, replaces Redis as the window counter (tests and
+	// single-process tools). Production uses Redis.
+	store CounterStore
+	log   *slog.Logger
+}
+
+// CounterStore increments a fixed-window counter: the first increment of a
+// key starts its window.
+type CounterStore interface {
+	Incr(ctx context.Context, key string, window time.Duration) (int64, error)
+}
+
+// NewRateLimiterWithStore builds a limiter over a custom counter store.
+func NewRateLimiterWithStore(store CounterStore, log *slog.Logger) *RateLimiter {
+	if log == nil {
+		log = slog.Default()
+	}
+	return &RateLimiter{store: store, log: log}
 }
 
 func NewRateLimiter(redisClient *redis.Client, log *slog.Logger) *RateLimiter {
@@ -38,6 +55,13 @@ func NewRateLimiter(redisClient *redis.Client, log *slog.Logger) *RateLimiter {
 
 // count runs the atomic increment; ok is false when Redis is unavailable.
 func (l *RateLimiter) count(ctx context.Context, key string, window time.Duration) (int64, bool) {
+	if l == nil {
+		return 0, false
+	}
+	if l.store != nil {
+		n, err := l.store.Incr(ctx, key, window)
+		return n, err == nil
+	}
 	if l.redisClient == nil || l.redisClient.Client == nil {
 		return 0, false
 	}

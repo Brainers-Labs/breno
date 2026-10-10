@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	Prefix         = "commitment:"
+	Prefix           = "commitment:"
 	StatusPending    = "pending"
 	StatusResurfaced = "resurfaced"
 	StatusDone       = "done"

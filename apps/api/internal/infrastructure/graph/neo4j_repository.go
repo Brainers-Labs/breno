@@ -1296,3 +1296,87 @@ func (r *Neo4jRepository) GetHealthScoreHistory(ctx context.Context, orgID strin
 	}
 	return history, rows.Err()
 }
+
+// errGraphUnavailable: no Neo4j driver is configured.
+var errGraphUnavailable = fmt.Errorf("graph: neo4j is not configured")
+
+// PurgeDocument removes a permanently deleted document's projection: the
+// :Document node and its SUPPORTED_BY edges, the document's id from every
+// entity-to-entity edge (edges supported by no remaining document go), and
+// entities no remaining document supports (lifecycle.GraphPurger).
+func (r *Neo4jRepository) PurgeDocument(ctx context.Context, docID string) error {
+	if r == nil || r.client == nil || r.client.Driver == nil {
+		return errGraphUnavailable
+	}
+	session := r.client.Driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeWrite})
+	defer session.Close(ctx)
+	_, err := session.ExecuteWrite(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
+		steps := []string{
+			// Entities this document supported — re-checked after it goes.
+			`MATCH (e:Entity)-[:SUPPORTED_BY]->(d:Document {id: $id})
+			 SET e.purge_candidate = true`,
+			`MATCH (:Entity)-[r]->(:Entity) WHERE r.doc_ids IS NOT NULL AND $id IN r.doc_ids
+			 SET r.doc_ids = [x IN r.doc_ids WHERE x <> $id], r.doc_count = size([x IN r.doc_ids WHERE x <> $id])`,
+			`MATCH (:Entity)-[r]->(:Entity) WHERE r.doc_ids IS NOT NULL AND size(r.doc_ids) = 0
+			 DELETE r`,
+			`MATCH (d:Document {id: $id}) DETACH DELETE d`,
+			`MATCH (e:Entity {purge_candidate: true})
+			 WHERE NOT (e)-[:SUPPORTED_BY]->(:Document)
+			 DETACH DELETE e`,
+			`MATCH (e:Entity {purge_candidate: true}) REMOVE e.purge_candidate`,
+		}
+		for _, q := range steps {
+			res, err := tx.Run(ctx, q, map[string]interface{}{"id": docID})
+			if err != nil {
+				return nil, err
+			}
+			if _, err := res.Consume(ctx); err != nil {
+				return nil, err
+			}
+		}
+		return nil, nil
+	})
+	if err != nil {
+		return fmt.Errorf("graph: purge document %s: %w", docID, err)
+	}
+	return nil
+}
+
+// PurgeOrganization removes everything a workspace projected into the graph
+// and reports how many nodes went. Every node this repository writes carries
+// the resolved org_id (documents via SyncDocument, entities and the evidence
+// edges between them via SyncEntities), so one DETACH DELETE takes the nodes
+// and the relationships together — no per-document walk, and no entity left
+// behind because no surviving document happened to support it.
+//
+// It is deliberately the whole tenant: a workspace being erased must not leave
+// a single node that names it.
+func (r *Neo4jRepository) PurgeOrganization(ctx context.Context, orgID uuid.UUID) (int64, error) {
+	if r == nil || r.client == nil || r.client.Driver == nil {
+		return 0, errGraphUnavailable
+	}
+	session := r.client.Driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeWrite})
+	defer session.Close(ctx)
+	var deleted int64
+	_, err := session.ExecuteWrite(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
+		res, err := tx.Run(ctx,
+			`MATCH (n) WHERE n.org_id = $org_id DETACH DELETE n RETURN count(n) AS deleted`,
+			map[string]interface{}{"org_id": orgID.String()})
+		if err != nil {
+			return nil, err
+		}
+		record, err := res.Single(ctx)
+		if err != nil {
+			return nil, err
+		}
+		n, _ := record.Get("deleted")
+		if v, ok := n.(int64); ok {
+			deleted = v
+		}
+		return nil, nil
+	})
+	if err != nil {
+		return 0, fmt.Errorf("graph: purge organization %s: %w", orgID, err)
+	}
+	return deleted, nil
+}

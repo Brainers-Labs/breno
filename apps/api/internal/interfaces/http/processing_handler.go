@@ -3,15 +3,20 @@ package http
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 
 	"company-brain/api/internal/application/dto"
 	"company-brain/api/internal/application/services"
+	"company-brain/api/internal/application/spaces"
 	"company-brain/api/internal/domain/repositories"
+	"company-brain/api/internal/governance/access"
 	"company-brain/api/internal/shared/response"
+	"company-brain/api/internal/shared/types"
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 )
 
 // ProcessingHandler exposes AI processing control and result endpoints.
@@ -26,8 +31,17 @@ type ProcessingHandler struct {
 	entityRepo   repositories.AIEntityRepository
 	relationRepo repositories.AIRelationshipRepository
 	analysisRepo repositories.AIAnalysisResultRepository
+	spaces       *spaces.Service // optional — per-item write check on bulk actions
+	access       *access.Checker // optional — sensitivity labels on bulk actions
 	log          *slog.Logger
 }
+
+// SetSpaces enables the knowledge write rule (spaces.WriteRule) on bulk
+// actions: items the caller can't change are rejected, not queued.
+func (h *ProcessingHandler) SetSpaces(s *spaces.Service) { h.spaces = s }
+
+// SetAccess applies the shared read rule (spaces + sensitivity) to bulk actions.
+func (h *ProcessingHandler) SetAccess(c *access.Checker) { h.access = c }
 
 func NewProcessingHandler(
 	pipeline *services.AIPipelineService,
@@ -49,8 +63,16 @@ func NewProcessingHandler(
 	}
 }
 
-// TriggerProcessing handles POST /api/v1/processing/run/{documentId}
-// Manually triggers AI processing for a specific document.
+// TriggerProcessing handles POST /api/v1/processing/run/{documentId} — the
+// Retry button. It re-runs the document's whole path: the latest job is reset
+// (attempts, error and warning cleared), the document returns to "queued",
+// and a URL capture is re-fetched. The job is then claimed by the worker pool
+// (FOR UPDATE SKIP LOCKED), never run directly here, so a retry and the
+// poller cannot process the same job twice.
+//
+// Retryable: a failed document or job, a queued job (made due now), or a
+// completed job carrying an enrichment warning (re-enrich). A running job or
+// a cleanly completed one is reported as-is.
 func (h *ProcessingHandler) TriggerProcessing(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	docID := chi.URLParam(r, "documentId")
@@ -61,53 +83,54 @@ func (h *ProcessingHandler) TriggerProcessing(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	job, err := h.jobRepo.GetByDocumentID(ctx, docID)
+	doc, err := h.docRepo.GetByIDForOrg(ctx, docID, orgID)
 	if err != nil {
 		response.Error(w, http.StatusNotFound, "NOT_FOUND", "no processing job found for document", nil)
 		return
 	}
-	// The repository call above isn't org-scoped by itself — this job row
-	// carries its own OrgID, so a mismatch here means the document belongs
-	// to another tenant. 404, not 403: existence is not leaked (matches
-	// DocumentHandler.GetDocument's convention).
-	if job.OrgID != orgID {
+	job, err := h.jobRepo.GetByDocumentID(ctx, docID)
+	if err == nil && job.OrgID != orgID {
+		// The job row carries its own OrgID; a mismatch means another
+		// tenant's document. 404, not 403: existence is not leaked.
 		response.Error(w, http.StatusNotFound, "NOT_FOUND", "no processing job found for document", nil)
 		return
 	}
-	if job.Status != "queued" && job.Status != "failed" {
-		response.JSON(w, http.StatusOK, dto.TriggerProcessingResponse{
-			JobID:      job.ID,
-			DocumentID: docID,
-			Status:     job.Status,
-			Message:    "job is already " + job.Status,
-		}, nil)
-		return
-	}
-
-	// Reset to queued so the pipeline will accept it
-	if job.Status == "failed" {
-		if err := h.jobRepo.UpdateStatus(ctx, job.ID, "queued", ""); err != nil {
-			response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to reset job", nil)
+	if err == nil {
+		retryable := doc.Status == "failed" || job.Status == "failed" || job.Status == "queued" ||
+			(job.Status == "completed" && job.EnrichmentWarning != "")
+		if !retryable {
+			response.JSON(w, http.StatusOK, dto.TriggerProcessingResponse{
+				JobID:      job.ID,
+				DocumentID: docID,
+				Status:     job.Status,
+				Message:    "job is already " + job.Status,
+			}, nil)
 			return
 		}
 	}
+	if h.pipeline == nil {
+		response.Error(w, http.StatusServiceUnavailable, "PROCESSING_UNAVAILABLE", "processing is not configured", nil)
+		return
+	}
 
-	// Trigger processing asynchronously. Detach from the request lifetime
-	// (context.WithoutCancel) so the pipeline is not cancelled the moment we
-	// return 202; the org context is preserved for RLS, and ProcessJob also
-	// re-derives the tenant from the job itself.
-	bgCtx := context.WithoutCancel(r.Context())
-	go func() {
-		if err := h.pipeline.ProcessJob(bgCtx, job.ID); err != nil {
-			h.log.Error("manual trigger: processing failed", "job_id", job.ID, "error", err)
-		}
-	}()
+	job, err = h.pipeline.RetryDocument(ctx, orgID, docID)
+	switch {
+	case errors.Is(err, services.ErrJobInFlight):
+		response.JSON(w, http.StatusOK, dto.TriggerProcessingResponse{
+			JobID: job.ID, DocumentID: docID, Status: "processing", Message: "job is already processing",
+		}, nil)
+		return
+	case err != nil:
+		h.log.Error("retry failed", "doc_id", docID, "error", err)
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to queue a retry", nil)
+		return
+	}
 
 	response.JSON(w, http.StatusAccepted, dto.TriggerProcessingResponse{
 		JobID:      job.ID,
 		DocumentID: docID,
-		Status:     "processing",
-		Message:    "AI processing pipeline started",
+		Status:     "queued",
+		Message:    "Queued to run again",
 	}, nil)
 }
 
@@ -167,10 +190,44 @@ func (h *ProcessingHandler) BulkAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var readable map[string]bool
+	if h.access != nil {
+		rc := types.FromContext(ctx)
+		var id *types.Identity
+		if rc != nil {
+			id = rc.Identity
+		}
+		var err error
+		readable, err = h.access.ReadableDocs(ctx, access.CallerFromIdentity(id), req.IDs)
+		if err != nil {
+			response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "could not check access", nil)
+			return
+		}
+	}
+
 	bgCtx := context.WithoutCancel(r.Context())
 	results := make([]BulkActionResult, 0, len(req.IDs))
 	for _, id := range req.IDs {
 		docID := id
+		if readable != nil && !readable[docID] {
+			results = append(results, BulkActionResult{DocumentID: docID, Status: "rejected", Error: "document not found"})
+			continue
+		}
+		if h.spaces != nil {
+			if _, perr := uuid.Parse(docID); perr != nil {
+				results = append(results, BulkActionResult{DocumentID: docID, Status: "rejected", Error: "document not found"})
+				continue
+			}
+			access, aerr := h.spaces.DocumentAccess(ctx, orgID, docID, userIDFromRequest(r), workspaceRole(r), isOrgAdmin(r))
+			if aerr != nil || !access.Readable {
+				results = append(results, BulkActionResult{DocumentID: docID, Status: "rejected", Error: "document not found"})
+				continue
+			}
+			if !access.Writable {
+				results = append(results, BulkActionResult{DocumentID: docID, Status: "rejected", Error: "you can't change this item"})
+				continue
+			}
+		}
 
 		if req.Action == "tag" {
 			if _, err := h.docRepo.GetByIDForOrg(ctx, docID, orgID); err != nil {
@@ -200,18 +257,16 @@ func (h *ProcessingHandler) BulkAction(w http.ResponseWriter, r *http.Request) {
 			results = append(results, BulkActionResult{DocumentID: docID, Status: "queued"})
 			continue
 		}
-		if job.Status == "failed" {
-			if err := h.jobRepo.UpdateStatus(ctx, job.ID, "queued", ""); err != nil {
-				results = append(results, BulkActionResult{DocumentID: docID, Status: "rejected", Error: "failed to reset job"})
-				continue
-			}
+		// Same full-path reset as TriggerProcessing; the worker pool claims
+		// the job, so nothing runs here.
+		if h.pipeline == nil {
+			results = append(results, BulkActionResult{DocumentID: docID, Status: "rejected", Error: "processing is not configured"})
+			continue
 		}
-		jobID := job.ID
-		go func() {
-			if err := h.pipeline.ProcessJob(bgCtx, jobID); err != nil {
-				h.log.Error("bulk action: processing failed", "job_id", jobID, "error", err)
-			}
-		}()
+		if _, err := h.pipeline.RetryDocument(ctx, orgID, docID); err != nil && !errors.Is(err, services.ErrJobInFlight) {
+			results = append(results, BulkActionResult{DocumentID: docID, Status: "rejected", Error: "failed to reset job"})
+			continue
+		}
 		results = append(results, BulkActionResult{DocumentID: docID, Status: "queued"})
 	}
 

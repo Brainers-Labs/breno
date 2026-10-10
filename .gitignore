@@ -60,6 +60,9 @@ build/Release
 
 # Next.js build output
 .next/
+# Every suite builds into its own .next-<name> dir (see next.config distDir /
+# playwright.live.config.ts) so they don't clobber each other's build.
+.next-*/
 out/
 tsconfig.tsbuildinfo
 
@@ -126,6 +129,8 @@ apps/api/storage/
 keys.md
 tools/loadladder/__pycache__/
 tools/loadladder/rung*.json
+# Bytecode from the repo's own Python tooling (scripts/otlp-span-tree.py).
+scripts/__pycache__/
 
 # Local credential scratch files — never commit
 key.md
@@ -153,3 +158,6 @@ docker-compose.override.yml
 
 # Source logo (processed into public/breno-logo.png)
 /logo.png
+
+# GitHub App private keys for self-hosted Nango (never commit)
+infra/docker/nango/*.pem

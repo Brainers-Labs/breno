@@ -55,7 +55,7 @@ function VerifyEmailInner() {
   return (
     <div className="space-y-6 select-none font-sans text-center">
       {status === 'verifying' && (
-        <div className="space-y-3 text-ink-500">
+        <div className="space-y-3 text-secondary">
           <Loader2 size={28} className="mx-auto animate-spin" />
           <p className="text-sm">Verifying your email…</p>
         </div>
@@ -63,14 +63,14 @@ function VerifyEmailInner() {
 
       {status === 'verified' && (
         <div className="space-y-3">
-          <CheckCircle2 size={32} className="mx-auto text-success" />
-          <h2 className="text-lg font-bold tracking-tight text-ink-1000 dark:text-paper-0">Email verified</h2>
+          <CheckCircle2 size={32} className="mx-auto text-secondary" />
+          <h2 className="text-lg font-bold tracking-tight text-primary">Email verified</h2>
           {getStoredUser() ? (
-            <p className="text-sm text-ink-500">Taking you back into Breno…</p>
+            <p className="text-sm text-secondary">Taking you back into Breno…</p>
           ) : (
             <>
-              <p className="text-sm text-ink-500">You can now sign in to your account.</p>
-              <Link href="/login" className="inline-block text-xs text-ink-1000 dark:text-paper-0 underline underline-offset-4 font-semibold">
+              <p className="text-sm text-secondary">You can now sign in to your account.</p>
+              <Link href="/login" className="inline-block text-xs text-primary underline underline-offset-4 font-semibold">
                 Sign in
               </Link>
             </>
@@ -80,9 +80,9 @@ function VerifyEmailInner() {
 
       {status === 'error' && (
         <div className="space-y-3">
-          <AlertCircle size={32} className="mx-auto text-error" />
-          <p className="text-sm text-ink-500">{message}</p>
-          <Link href="/login" className="inline-block text-xs text-ink-1000 dark:text-paper-0 underline underline-offset-4 font-semibold">
+          <AlertCircle size={32} className="mx-auto text-secondary" />
+          <p className="text-sm text-secondary">{message}</p>
+          <Link href="/login" className="inline-block text-xs text-primary underline underline-offset-4 font-semibold">
             Back to sign in
           </Link>
         </div>

@@ -82,15 +82,15 @@ export default function NotificationsPage() {
       <div className="space-y-6 max-w-3xl mx-auto font-sans">
         <div className="flex items-center justify-between gap-4">
           <div>
-            <h2 className="text-2xl font-bold text-slate-800 dark:text-slate-200 tracking-tight flex items-center gap-2">
+            <h2 className="text-2xl font-bold text-primary tracking-tight flex items-center gap-2">
               <Bell size={22} /> Notifications
             </h2>
-            <p className="text-sm text-slate-500 mt-1">Everything that's been delivered to your inbox, most recent first.</p>
+            <p className="text-sm text-secondary mt-1">Everything that's been delivered to your inbox, most recent first.</p>
           </div>
           {unreadCount > 0 && (
             <button
               onClick={markAllRead}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-700 dark:text-slate-300 hover:border-slate-400 dark:hover:border-slate-700 transition shrink-0"
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-hairline text-xs font-bold text-secondary hover:border-hairline-strong transition shrink-0"
             >
               <CheckCheck size={14} /> Mark all read
             </button>
@@ -98,24 +98,24 @@ export default function NotificationsPage() {
         </div>
 
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-          <div className="flex items-center gap-2 h-10 px-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 flex-1">
-            <Search size={14} className="text-slate-400 shrink-0" />
+          <div className="flex items-center gap-2 h-10 px-3.5 rounded-lg border border-hairline bg-surface flex-1">
+            <Search size={14} className="text-secondary shrink-0" />
             <input
               value={query}
               onChange={e => setQuery(e.target.value)}
               placeholder="Search notifications"
-              className="flex-1 bg-transparent text-sm outline-none text-slate-700 dark:text-slate-300 placeholder:text-slate-400"
+              className="flex-1 bg-transparent text-sm outline-none text-secondary placeholder:text-secondary"
             />
           </div>
-          <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shrink-0">
+          <div className="flex items-center gap-1 p-1 rounded-lg bg-surface-subtle border border-hairline shrink-0">
             {(['all', 'unread'] as const).map(f => (
               <button
                 key={f}
                 onClick={() => setFilter(f)}
                 className={`px-3 py-1.5 rounded-md text-xs font-bold capitalize transition ${
                   filter === f
-                    ? 'bg-white dark:bg-slate-800 text-indigo-500 shadow-sm'
-                    : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+                    ? 'bg-surface text-action-primary shadow-sm'
+                    : 'text-secondary hover:text-primary'
                 }`}
               >
                 {f}{f === 'unread' && unreadCount > 0 ? ` (${unreadCount})` : ''}
@@ -125,14 +125,14 @@ export default function NotificationsPage() {
         </div>
 
         {loading ? (
-          <div className="py-16 flex flex-col items-center gap-3 text-slate-400">
+          <div className="py-16 flex flex-col items-center gap-3 text-secondary">
             <Loader2 size={22} className="animate-spin" />
             <p className="text-sm">Loading notifications…</p>
           </div>
         ) : filtered.length === 0 ? (
-          <div className="py-16 flex flex-col items-center gap-2 text-center text-slate-400">
+          <div className="py-16 flex flex-col items-center gap-2 text-center text-secondary">
             <Bell size={22} />
-            <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
+            <p className="text-sm font-semibold text-secondary">
               {query || filter === 'unread' ? 'Nothing matches' : 'Nothing yet'}
             </p>
             <p className="text-xs max-w-xs">
@@ -142,24 +142,24 @@ export default function NotificationsPage() {
             </p>
           </div>
         ) : (
-          <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden bg-white/90 dark:bg-slate-900/40">
+          <div className="divide-y divide-hairline border border-hairline rounded-2xl overflow-hidden bg-surface">
             {filtered.map(n => (
               <div
                 key={n.id}
-                className={`flex items-start gap-3 px-4 py-3.5 transition ${n.read_at ? 'opacity-60' : 'bg-indigo-500/[0.03]'}`}
+                className={`flex items-start gap-3 px-4 py-3.5 transition ${n.read_at ? 'opacity-60' : 'bg-action-primary/[0.03]'}`}
               >
-                {!n.read_at && <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-indigo-500 shrink-0" />}
+                {!n.read_at && <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-action-primary shrink-0" />}
                 <div className={`min-w-0 flex-1 ${n.read_at ? 'pl-3.5' : ''}`}>
-                  <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">{n.title}</p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{n.message}</p>
-                  <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1">{timeAgo(n.created_at)}</p>
+                  <p className="text-sm font-semibold text-primary">{n.title}</p>
+                  <p className="text-xs text-secondary mt-0.5">{n.message}</p>
+                  <p className="text-[10px] text-secondary mt-1">{timeAgo(n.created_at)}</p>
                 </div>
                 {!n.read_at && (
                   <button
                     onClick={() => markRead(n.id)}
                     aria-label="Mark read"
                     title="Mark read"
-                    className="shrink-0 h-7 w-7 flex items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200 transition"
+                    className="shrink-0 h-7 w-7 flex items-center justify-center rounded-full text-secondary hover:bg-surface-elevated hover:text-primary transition"
                   >
                     <Check size={14} />
                   </button>

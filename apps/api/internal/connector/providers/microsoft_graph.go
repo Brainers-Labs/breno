@@ -166,11 +166,8 @@ func (c *msGraphClient) get(ctx context.Context, path string, out interface{}) e
 	if resp.StatusCode == http.StatusUnauthorized {
 		return domain.ErrCredentialExpired
 	}
-	if resp.StatusCode == http.StatusTooManyRequests {
-		return fmt.Errorf("microsoft graph: rate limited (retry-after %s)", resp.Header.Get("Retry-After"))
-	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return fmt.Errorf("microsoft graph: %s returned %d: %.200s", path, resp.StatusCode, string(body))
+		return domain.NewHTTPError("microsoft graph "+path, resp, body)
 	}
 	if out == nil {
 		return nil

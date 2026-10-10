@@ -19,8 +19,34 @@ import (
 const (
 	driveScope   = "https://www.googleapis.com/auth/drive.readonly"
 	driveAPIBase = "https://www.googleapis.com/drive/v3"
-	maxDriveDocs = 20      // files per sync run
+	maxDriveDocs = 100     // files per batch; more batches while HasMore
 	maxDriveByte = 2 << 20 // 2 MB text cap per file
+
+	// Full listing for delete propagation: ids only, 1,000 per call, up to
+	// maxDriveListPages pages per batch. A drive with more files than that
+	// continues the listing in the next batch (a listCursor in the
+	// checkpoint) rather than abandoning it — an abandoned listing silently
+	// disabled reconciliation for exactly the largest drives.
+	driveListPageSize = 1000
+	maxDriveListPages = 25
+
+	// Checkpoint namespacing. A Drive checkpoint is opaque; on the
+	// incremental path it is a Drive Changes API page token. Prefixing it
+	// keeps a legacy timestamp-style checkpoint (the RFC3339 value an earlier
+	// version wrote) unambiguously distinct: anything that is neither empty
+	// nor prefixed degrades to a full first sync rather than being fed to a
+	// time comparison or to changes.list.
+	//
+	//   ""                          no checkpoint: first sync (full backfill)
+	//   "gp:<changes page token>"   Drive Changes API cursor (incremental)
+	//   "bk:<json>"                 first-sync walk in progress (resumable)
+	driveCheckpointTokenPrefix    = "gp:"
+	driveCheckpointBackfillPrefix = "bk:"
+
+	// changes.list: page size 1,000 is the documented maximum; drain up to
+	// this many pages per sync call before handing back for another batch.
+	driveChangePageSize = 1000
+	maxDriveChangePages = 20
 )
 
 // GoogleDriveProvider syncs files from Google Drive using a service account.
@@ -75,6 +101,8 @@ func (p *GoogleDriveProvider) Capabilities() domain.ConnectorCapabilities {
 		SupportsIncremental:  true,
 		SupportsAttachments:  true,
 		SupportsDeleteEvents: true,
+		IngestKinds:          []string{"documents"},
+		DeletionSync:         true,
 	}
 }
 
@@ -175,80 +203,378 @@ func (p *GoogleDriveProvider) token(ctx context.Context) (string, error) {
 	return p.accessToken, nil
 }
 
-// SyncDocuments lists files modified since the checkpoint (RFC3339) and pulls
-// text content: Google Docs are exported as text/plain; plain-text/markdown
-// files are downloaded; other formats are skipped (metadata-only would add
-// noise, not knowledge).
+// SyncDocuments syncs Google Drive incrementally.
+//
+// Two checkpoint shapes drive it (see the checkpoint constants):
+//
+//   - No usable checkpoint (empty, or a legacy timestamp an earlier version
+//     wrote) — first sync: page through files.list to enumerate the drive and
+//     pull its content, then hand over to the Drive Changes API by storing the
+//     account's current startPageToken.
+//   - A `gp:` page token — incremental: page through changes.list, which
+//     reports edits AND removals, resuming exactly where the last page ended.
+//     The page token IS the total order, so a page boundary cannot drop a file
+//     — the bug the old `modifiedTime > '<checkpoint>'` query had (every file
+//     whose modifiedTime fell in the checkpoint's second was excluded forever).
+//
+// Docs checked 2026-10-09:
+//   - Query terms and operators
+//     (https://developers.google.com/drive/api/guides/ref-search-terms): `id`
+//     is not a documented query term at all, so `id > '…'` — and therefore a
+//     composite `modifiedTime = '…' and id > '…'` tie-break — is NOT valid
+//     syntax. `modifiedTime` accepts <=, <, =, !=, >, >= only.
+//   - changes.list
+//     (https://developers.google.com/drive/api/reference/rest/v3/changes/list):
+//     parameters pageToken, pageSize (default 100, max 1,000), includeRemoved,
+//     restrictToMyDrive, supportsAllDrives, includeItemsFromAllDrives, driveId;
+//     response has changes[], nextPageToken (absent at the end, never expires)
+//     and newStartPageToken (present only at the end of the list).
+//   - changes.getStartPageToken
+//     (https://developers.google.com/drive/api/reference/rest/v3/changes/getStartPageToken):
+//     returns startPageToken, which never expires.
+//   - Change fields
+//     (https://developers.google.com/drive/api/reference/rest/v3/changes):
+//     changeType ("file"|"drive"), time, removed, fileId, and file (the
+//     updated File, present while it stays on the change list). Entries are in
+//     chronological order.
 func (p *GoogleDriveProvider) SyncDocuments(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
-	q := []string{"trashed = false"}
-	if cp.CheckpointValue != "" {
-		q = append(q, fmt.Sprintf("modifiedTime > '%s'", cp.CheckpointValue))
+	if lc, ok := parseListCursor(cp.CheckpointValue); ok {
+		return p.continueListing(ctx, lc)
 	}
+	changesToken, backfill := parseDriveCheckpoint(cp.CheckpointValue)
+	if changesToken != "" {
+		return p.syncChanges(ctx, changesToken)
+	}
+	return p.syncBackfill(ctx, backfill)
+}
+
+// driveBackfillCursor is the in-progress state of a first sync: the files.list
+// page to resume from, plus the changes startPageToken captured before the walk
+// began (so edits made while the multi-batch walk runs are still picked up by
+// the changes feed afterwards rather than being missed).
+type driveBackfillCursor struct {
+	Start string `json:"start"`
+	Page  string `json:"page"`
+}
+
+// parseDriveCheckpoint decodes a stored checkpoint into either a changes page
+// token (incremental) or a backfill cursor (first sync). Any value it cannot
+// confidently read — including a legacy RFC3339 timestamp — yields a fresh
+// backfill, never an error and never a time comparison.
+func parseDriveCheckpoint(cp string) (changesToken string, backfill *driveBackfillCursor) {
+	switch {
+	case cp == "":
+		return "", nil
+	case strings.HasPrefix(cp, driveCheckpointTokenPrefix):
+		return strings.TrimPrefix(cp, driveCheckpointTokenPrefix), nil
+	case strings.HasPrefix(cp, driveCheckpointBackfillPrefix):
+		var c driveBackfillCursor
+		if err := json.Unmarshal([]byte(strings.TrimPrefix(cp, driveCheckpointBackfillPrefix)), &c); err == nil && c.Start != "" {
+			return "", &c
+		}
+	}
+	return "", nil
+}
+
+func encodeDriveBackfillCursor(c driveBackfillCursor) string {
+	b, _ := json.Marshal(c)
+	return driveCheckpointBackfillPrefix + string(b)
+}
+
+// driveFile is the subset of a Drive File the sync reads.
+type driveFile struct {
+	ID           string      `json:"id"`
+	Name         string      `json:"name"`
+	MimeType     string      `json:"mimeType"`
+	Trashed      bool        `json:"trashed"`
+	CreatedTime  time.Time   `json:"createdTime"`
+	ModifiedTime time.Time   `json:"modifiedTime"`
+	WebViewLink  string      `json:"webViewLink"`
+	Parents      []string    `json:"parents"`
+	Owners       []driveUser `json:"owners"`
+}
+
+// inFolder reports whether the file sits directly in folderID. Used to keep
+// the changes feed (which is account-wide) inside a folder-scoped sync.
+func (f driveFile) inFolder(folderID string) bool {
+	for _, p := range f.Parents {
+		if p == folderID {
+			return true
+		}
+	}
+	return false
+}
+
+// googleDriveDocument maps a Drive file plus its exported text to a canonical doc.
+func googleDriveDocument(f driveFile, content string) *domain.CanonicalDocument {
+	author := ""
+	if len(f.Owners) > 0 {
+		author = f.Owners[0].name()
+	}
+	return &domain.CanonicalDocument{
+		ExternalID:  "gdrive-" + f.ID,
+		Title:       f.Name,
+		Content:     content,
+		ContentType: "text/plain",
+		Size:        int64(len(content)),
+		SourceURL:   f.WebViewLink,
+		Author:      author,
+		Tags:        []string{"google_drive"},
+		Metadata:    map[string]string{"mime_type": f.MimeType},
+		CreatedAt:   f.CreatedTime,
+		UpdatedAt:   f.ModifiedTime,
+	}
+}
+
+// syncBackfill is the first sync. It walks files.list page by page — the page
+// token, not a timestamp, is the cursor, so nothing is skipped at a page
+// boundary — pulls text content, and on the final page switches to the changes
+// feed by storing the account's current startPageToken. The walk is resumable
+// across the engine's backfill batches.
+func (p *GoogleDriveProvider) syncBackfill(ctx context.Context, cursor *driveBackfillCursor) (*domain.SyncResult, error) {
+	var start, page string
+	if cursor != nil {
+		start, page = cursor.Start, cursor.Page
+	}
+	if start == "" {
+		// Capture the changes cursor BEFORE enumerating: anything edited or
+		// removed while this (possibly multi-batch) walk runs is then reported
+		// by the changes feed rather than silently missed.
+		tok, err := p.getStartPageToken(ctx)
+		if err != nil {
+			return nil, err
+		}
+		start = tok
+	}
+
+	q := []string{"trashed = false"}
 	if p.folderID != "" {
 		q = append(q, fmt.Sprintf("'%s' in parents", p.folderID))
 	}
 	params := url.Values{
 		"q":                         {strings.Join(q, " and ")},
 		"pageSize":                  {fmt.Sprint(maxDriveDocs)},
-		"orderBy":                   {"modifiedTime"},
-		"fields":                    {"files(id,name,mimeType,modifiedTime,webViewLink,owners(emailAddress))"},
+		"fields":                    {"nextPageToken,files(id,name,mimeType,trashed,createdTime,modifiedTime,webViewLink,parents,owners(emailAddress,displayName))"},
 		"supportsAllDrives":         {"true"},
 		"includeItemsFromAllDrives": {"true"},
 	}
+	if page != "" {
+		params.Set("pageToken", page)
+	}
 	var list struct {
-		Files []struct {
-			ID           string    `json:"id"`
-			Name         string    `json:"name"`
-			MimeType     string    `json:"mimeType"`
-			ModifiedTime time.Time `json:"modifiedTime"`
-			WebViewLink  string    `json:"webViewLink"`
-			Owners       []struct {
-				EmailAddress string `json:"emailAddress"`
-			} `json:"owners"`
-		} `json:"files"`
+		NextPageToken string      `json:"nextPageToken"`
+		Files         []driveFile `json:"files"`
 	}
 	if err := p.getJSON(ctx, driveAPIBase+"/files?"+params.Encode(), &list); err != nil {
 		return nil, fmt.Errorf("google_drive: files.list: %w", err)
 	}
 
-	newCheckpoint := cp.CheckpointValue
 	var docs []*domain.CanonicalDocument
 	var skipped int
 	for _, f := range list.Files {
-		if f.ModifiedTime.UTC().Format(time.RFC3339) > newCheckpoint {
-			newCheckpoint = f.ModifiedTime.UTC().Format(time.RFC3339)
-		}
 		content, err := p.fileText(ctx, f.ID, f.MimeType)
 		if err != nil || strings.TrimSpace(content) == "" {
 			skipped++
 			continue
 		}
-		author := ""
-		if len(f.Owners) > 0 {
-			author = f.Owners[0].EmailAddress
-		}
-		docs = append(docs, &domain.CanonicalDocument{
-			ExternalID:  "gdrive-" + f.ID,
-			Title:       f.Name,
-			Content:     content,
-			ContentType: "text/plain",
-			Size:        int64(len(content)),
-			SourceURL:   f.WebViewLink,
-			Author:      author,
-			Tags:        []string{"google_drive"},
-			Metadata:    map[string]string{"mime_type": f.MimeType},
-			UpdatedAt:   f.ModifiedTime,
-		})
+		docs = append(docs, googleDriveDocument(f, content))
 	}
 
-	return &domain.SyncResult{
-		ObjectType:    "documents",
-		Documents:     docs,
-		NewCheckpoint: newCheckpoint,
-		ItemsTotal:    len(docs),
-		ItemsSkipped:  skipped,
-		HasMore:       len(list.Files) == maxDriveDocs,
-	}, nil
+	res := &domain.SyncResult{
+		ObjectType:   "documents",
+		Documents:    docs,
+		ItemsTotal:   len(docs),
+		ItemsSkipped: skipped,
+	}
+	if list.NextPageToken != "" {
+		// More pages to walk: resume this first sync in the next batch,
+		// exactly where this page ended.
+		res.HasMore = true
+		res.NewCheckpoint = encodeDriveBackfillCursor(driveBackfillCursor{Start: start, Page: list.NextPageToken})
+		return res, nil
+	}
+
+	// The walk reached the end. Content is fully enumerated, so every later
+	// sync is incremental from the captured startPageToken. The deletion
+	// reconciliation listing is separate (it must include files whose text we
+	// could not read) and may not fit one batch: start it here and carry it
+	// across batches via a listCursor until every page is in, then reconcile
+	// the files deleted before the changes cursor existed from that listing.
+	base := driveCheckpointTokenPrefix + start
+	res.NewCheckpoint = base
+	ids, next, err := p.listLiveIDs(ctx, "", nil)
+	if err != nil {
+		// A failed listing must never be read as "everything else is
+		// deleted": skip reconciliation, but say so.
+		res.ListingTruncated = true
+		return res, nil
+	}
+	if next == "" {
+		res.ListingComplete, res.ListedIDs = true, ids
+		return res, nil
+	}
+	res.HasMore = true
+	res.NewCheckpoint = encodeListCursor(listCursor{Base: base, Next: next, IDs: ids})
+	return res, nil
+}
+
+// continueListing finishes a reconciliation listing whose pages outran a
+// single batch of the first sync. No content runs here — the backfill already
+// enumerated it — so this only keeps gathering ids until the listing ends,
+// then restores the changes checkpoint the listing began from.
+func (p *GoogleDriveProvider) continueListing(ctx context.Context, lc *listCursor) (*domain.SyncResult, error) {
+	ids, next, err := p.listLiveIDs(ctx, lc.Next, lc.IDs)
+	if err != nil {
+		return nil, fmt.Errorf("google_drive: files.list: %w", err)
+	}
+	return listingBatch("documents", lc.Base, next, ids), nil
+}
+
+// syncChanges walks the Drive Changes API from a saved page token. Each page is
+// applied in chronological order and the token the feed hands back becomes the
+// checkpoint, so a page boundary resumes exactly where the previous page ended.
+// Removals (removed=true, or a trashed file) become tombstones. A change feed
+// is not a complete listing, so ListingComplete is never claimed here.
+func (p *GoogleDriveProvider) syncChanges(ctx context.Context, token string) (*domain.SyncResult, error) {
+	params := url.Values{
+		"pageToken":                 {token},
+		"pageSize":                  {fmt.Sprint(driveChangePageSize)},
+		"includeRemoved":            {"true"},
+		"restrictToMyDrive":         {"false"},
+		"supportsAllDrives":         {"true"},
+		"includeItemsFromAllDrives": {"true"},
+		"fields":                    {"nextPageToken,newStartPageToken,changes(fileId,removed,file(id,name,mimeType,trashed,createdTime,modifiedTime,webViewLink,parents,owners(emailAddress,displayName)))"},
+	}
+	var docs []*domain.CanonicalDocument
+	var deleted []string
+	var skipped int
+	next, newStart := token, ""
+	for page := 0; page < maxDriveChangePages && next != ""; page++ {
+		params.Set("pageToken", next)
+		var resp struct {
+			NextPageToken     string `json:"nextPageToken"`
+			NewStartPageToken string `json:"newStartPageToken"`
+			Changes           []struct {
+				FileID  string     `json:"fileId"`
+				Removed bool       `json:"removed"`
+				File    *driveFile `json:"file"`
+			} `json:"changes"`
+		}
+		if err := p.getJSON(ctx, driveAPIBase+"/changes?"+params.Encode(), &resp); err != nil {
+			return nil, fmt.Errorf("google_drive: changes.list: %w", err)
+		}
+		for _, ch := range resp.Changes {
+			switch {
+			case ch.Removed || ch.File == nil || ch.File.Trashed:
+				// Deleted, trashed, or access lost: report a tombstone.
+				if ch.FileID != "" {
+					deleted = append(deleted, "gdrive-"+ch.FileID)
+				}
+			case p.folderID != "" && !ch.File.inFolder(p.folderID):
+				continue // the changes feed is account-wide; stay in scope
+			default:
+				content, err := p.fileText(ctx, ch.File.ID, ch.File.MimeType)
+				if err != nil || strings.TrimSpace(content) == "" {
+					skipped++
+					continue
+				}
+				docs = append(docs, googleDriveDocument(*ch.File, content))
+			}
+		}
+		if resp.NewStartPageToken != "" {
+			newStart = resp.NewStartPageToken
+		}
+		next = resp.NextPageToken
+	}
+
+	res := &domain.SyncResult{
+		ObjectType:   "documents",
+		Documents:    docs,
+		Deleted:      deleted,
+		ItemsTotal:   len(docs),
+		ItemsSkipped: skipped,
+	}
+	switch {
+	case next != "":
+		// Stopped mid-feed: the next page token resumes exactly here.
+		res.HasMore = true
+		res.NewCheckpoint = driveCheckpointTokenPrefix + next
+	case newStart != "":
+		// Drained to the end: newStartPageToken is the cursor for next time.
+		res.NewCheckpoint = driveCheckpointTokenPrefix + newStart
+	default:
+		res.NewCheckpoint = driveCheckpointTokenPrefix + token
+	}
+	return res, nil
+}
+
+// getStartPageToken returns the account's current Drive changes page token (it
+// never expires) — the cursor every later incremental sync advances from.
+func (p *GoogleDriveProvider) getStartPageToken(ctx context.Context) (string, error) {
+	var out struct {
+		StartPageToken string `json:"startPageToken"`
+	}
+	if err := p.getJSON(ctx, driveAPIBase+"/changes/startPageToken?supportsAllDrives=true", &out); err != nil {
+		return "", fmt.Errorf("google_drive: changes.getStartPageToken: %w", err)
+	}
+	if out.StartPageToken == "" {
+		return "", fmt.Errorf("google_drive: changes.getStartPageToken returned no token")
+	}
+	return out.StartPageToken, nil
+}
+
+type driveUser struct {
+	EmailAddress string `json:"emailAddress"`
+	DisplayName  string `json:"displayName"`
+}
+
+func (u driveUser) name() string {
+	if u.DisplayName != "" {
+		return u.DisplayName
+	}
+	return u.EmailAddress
+}
+
+// listLiveIDs appends up to maxDriveListPages pages of ids of non-trashed
+// files in scope to ids, starting from the page token start ("" = first
+// page). An empty next return means the listing is complete; a non-empty one
+// is the page token the next batch resumes from, so a listing larger than one
+// batch is finished over several batches instead of being dropped.
+func (p *GoogleDriveProvider) listLiveIDs(ctx context.Context, start string, ids []string) ([]string, string, error) {
+	q := []string{"trashed = false"}
+	if p.folderID != "" {
+		q = append(q, fmt.Sprintf("'%s' in parents", p.folderID))
+	}
+	token := start
+	for page := 0; page < maxDriveListPages; page++ {
+		params := url.Values{
+			"q":                         {strings.Join(q, " and ")},
+			"pageSize":                  {fmt.Sprint(driveListPageSize)},
+			"fields":                    {"nextPageToken,files(id)"},
+			"supportsAllDrives":         {"true"},
+			"includeItemsFromAllDrives": {"true"},
+		}
+		if token != "" {
+			params.Set("pageToken", token)
+		}
+		var list struct {
+			NextPageToken string `json:"nextPageToken"`
+			Files         []struct {
+				ID string `json:"id"`
+			} `json:"files"`
+		}
+		if err := p.getJSON(ctx, driveAPIBase+"/files?"+params.Encode(), &list); err != nil {
+			return nil, "", err
+		}
+		for _, f := range list.Files {
+			ids = append(ids, "gdrive-"+f.ID)
+		}
+		if list.NextPageToken == "" {
+			return ids, "", nil
+		}
+		token = list.NextPageToken
+	}
+	return ids, token, nil
 }
 
 // fileText pulls readable text for supported mime types.
@@ -299,7 +625,7 @@ func (p *GoogleDriveProvider) get(ctx context.Context, u string) ([]byte, error)
 		return nil, err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return nil, fmt.Errorf("drive API %d: %.300s", resp.StatusCode, string(body))
+		return nil, domain.NewHTTPError("google_drive API", resp, body)
 	}
 	return body, nil
 }

@@ -1,7 +1,9 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import { Tooltip } from '@/components/ui/tooltip';
+import { providerLabel, sourceDate, type SourceRef } from '@/lib/source-provenance';
 
 // The backend's citation discipline (see apps/api's citation_prompt.txt)
 // embeds `[Chunk ID: <uuid>]` markers inline in the answer text, one per
@@ -16,12 +18,29 @@ const CITATION_RE = /\[Chunk ID:\s*([^\]]+)\]/g;
 export interface CitationEvidence {
   chunk_id: string;
   document_id?: string;
+  // The item this passage came from: title names it, url is its app-relative
+  // link (/knowledge/<id>). Title may be empty when the lookup degrades, so
+  // renderers must treat it as optional.
+  title?: string;
+  url?: string;
   // RetrievalCandidate uses `text`; the /search/ask response DTO uses
   // `source_text` — accept either so callers can pass either shape through.
   text?: string;
   source_text?: string;
   final_score?: number;
   confidence_score?: number;
+  // Where the cited item came from (synced items only).
+  source?: SourceRef;
+}
+
+/** "Google Drive · Maya · updated Mar 3, 2026" for a cited synced item. */
+export function sourceLine(src?: SourceRef): string {
+  if (!src) return '';
+  const parts = [providerLabel(src.provider)];
+  if (src.author) parts.push(src.author);
+  const when = sourceDate(src.updated_at);
+  if (when) parts.push(`updated ${when}`);
+  return parts.join(' · ');
 }
 
 type Segment = { text: string } | { chunkId: string };
@@ -94,6 +113,15 @@ export function CitedAnswer({
         // quality, not match quality, and is often a flat 1 — final_score is
         // the one worth showing as "match", falling back only if it's absent.
         const score = ev.final_score ?? ev.confidence_score;
+        // Where the badge links: the API's own app-relative url, or one built
+        // from the document id so older payloads still link.
+        const href = ev.url || (ev.document_id ? `/knowledge/${encodeURIComponent(ev.document_id)}` : undefined);
+
+        const badge = (
+          <sup className="mx-0.5 inline-flex h-3.5 min-w-[0.9rem] items-center justify-center rounded-full bg-intelligence-accent/15 px-0.5 align-super text-[9px] font-bold leading-none text-intelligence-accent transition-colors hover:bg-intelligence-accent/25 cursor-help">
+            {num}
+          </sup>
+        );
 
         return (
           <Tooltip
@@ -101,20 +129,26 @@ export function CitedAnswer({
             wrap
             content={
               <>
+                {ev.title && <span className="block font-bold not-italic">{ev.title}</span>}
                 {snippet && (
                   <span className="block italic">
                     "{snippet.length > SNIPPET_MAX_LENGTH ? snippet.slice(0, SNIPPET_MAX_LENGTH) + '…' : snippet}"
                   </span>
                 )}
+                {ev.source && <span className="block mt-1 not-italic">{sourceLine(ev.source)}</span>}
                 {score != null && (
-                  <span className="block mt-1 not-italic text-emerald-400">{Math.round(score * 100)}% match</span>
+                  <span className="block mt-1 not-italic text-intelligence-accent">{Math.round(score * 100)}% match</span>
                 )}
               </>
             }
           >
-            <sup className="mx-0.5 inline-flex h-3.5 min-w-[0.9rem] items-center justify-center rounded-full bg-indigo-500/15 px-0.5 align-super text-[9px] font-bold leading-none text-indigo-500 transition-colors hover:bg-indigo-500/25 cursor-help dark:text-indigo-300">
-              {num}
-            </sup>
+            {href ? (
+              <Link href={href} className="no-underline" aria-label={ev.title || 'Open cited source'}>
+                {badge}
+              </Link>
+            ) : (
+              badge
+            )}
           </Tooltip>
         );
       })}

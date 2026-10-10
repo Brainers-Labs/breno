@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 
+	"company-brain/api/internal/governance/access"
 	"company-brain/api/internal/infrastructure/database/postgres"
 )
 
@@ -159,7 +160,10 @@ type CanonicalLookup struct {
 
 // LookupCanonicalContext finds active canonical entities matching a term
 // (name, alias, or trigram similarity), for the answer-context graph section.
-func (r *EntityResolver) LookupCanonicalContext(ctx context.Context, orgID, term string, limit int) ([]*CanonicalLookup, error) {
+// Only identities mentioned in at least one document the caller may read are
+// returned (access.DocReadPredicate) — an entity known solely from a
+// restricted or confidential document stays invisible.
+func (r *EntityResolver) LookupCanonicalContext(ctx context.Context, caller access.Caller, orgID, term string, limit int) ([]*CanonicalLookup, error) {
 	norm := NormalizeEntityName(term)
 	if norm == "" {
 		return nil, nil
@@ -173,8 +177,14 @@ func (r *EntityResolver) LookupCanonicalContext(ctx context.Context, orgID, term
 		  AND (c.normalized_name = $2
 		       OR EXISTS (SELECT 1 FROM entity_aliases a WHERE a.canonical_id = c.id AND a.normalized_alias = $2)
 		       OR similarity(c.normalized_name, $2) >= 0.60)
+		  AND EXISTS (SELECT 1 FROM ai_entities m
+		              JOIN documents d ON d.id = m.doc_id
+		              WHERE (m.canonical_id = c.id
+		                     OR m.canonical_id IN (SELECT mc.id FROM canonical_entities mc WHERE mc.merged_into = c.id))
+		                AND d.org_id = c.org_id AND d.deleted_at IS NULL
+		                AND `+access.DocReadPredicate("d", 4, 5)+`)
 		ORDER BY c.mention_count DESC
-		LIMIT $3`, orgID, norm, limit)
+		LIMIT $3`, orgID, norm, limit, caller.UserArg(), caller.RolesArg())
 	if err != nil {
 		return nil, fmt.Errorf("canonical lookup: %w", err)
 	}

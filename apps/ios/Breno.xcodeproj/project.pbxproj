@@ -1,0 +1,652 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		035BCBF9A0BB44C76437D20C /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 338D3297A7000213E7FCC405 /* Models.swift */; };
+		05B36B35C5A5137182EC3962 /* BrenoApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7296B89191DB32359D37EA23 /* BrenoApp.swift */; };
+		06E1AF1B9B50453E6ACE57D6 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD96D5FD8C0D363FDE600093 /* AppModel.swift */; };
+		079A57B8CC2FBBC970D6A93C /* PushDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD65F2FEED9E5FF4779AC0CF /* PushDelegate.swift */; };
+		0B48620678CB2DCFC31F29E7 /* PhotoButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A4D185EA4E92A221ED7A12F /* PhotoButton.swift */; };
+		248323AC526067DD401F1375 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A02918D9233FA7201FE48A51 /* HomeView.swift */; };
+		2DD49E3D1FE8E777D2B2B68C /* VoiceRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B01727C4DE20FD5B772670C /* VoiceRecorder.swift */; };
+		3CF32432C9C637C541C7BF2D /* KnowledgeCaptureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 137A533EFEDF41BC315E092D /* KnowledgeCaptureTests.swift */; };
+		4374100878250F823340F3CE /* MicButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = D22AFA74E5AE33CD15BDA664 /* MicButton.swift */; };
+		5B632DD900CEF66A3A7F5632 /* KnowledgeCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF1481676019525ABA4D08F0 /* KnowledgeCapture.swift */; };
+		5CD2A7C77032D87F91250157 /* CommitmentsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3440CFCF3BF811013C9FDACE /* CommitmentsView.swift */; };
+		5CE9334525B1EF9C723898C1 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1113D8EA21739946324AF9A /* Theme.swift */; };
+		8C0351390C37A15C83FF8146 /* YouView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3253149A6399B169AE2F50C6 /* YouView.swift */; };
+		98E59515E2D83816ED087892 /* SignInView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 574AEDDF1A105E47AA270C0F /* SignInView.swift */; };
+		98F0F20ACEB3BD02729B24F8 /* CaptureView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B7982FBCC557D9FB23B3D7F /* CaptureView.swift */; };
+		B1ACC4EFA3C7CB5350ED5BDE /* Keychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEDC639FFF453C2117DF49C7 /* Keychain.swift */; };
+		B2372EE5B4984A71A1EA8632 /* APIContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2CBC69694540B1DED26414F3 /* APIContractTests.swift */; };
+		B4ADED99B4FC5725E2F2F8E1 /* LiveJourneyUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A4D1177DA06137CD3E72501 /* LiveJourneyUITests.swift */; };
+		B621D25EDB2ECC2FDBCF567E /* APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55DE0909BCE08F68F0B2EE32 /* APIClient.swift */; };
+		C38891A5791BCDADCF37676E /* ApprovalsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A06E1588027C66000C1284E /* ApprovalsView.swift */; };
+		E67789332365A2B39F53C97D /* AskView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD0E8BECE5C6960477879487 /* AskView.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		5E8BC643EDB8C29420837FE6 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C0A2CE4FD849EF470CB850E3 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 682650853C62D038915520D8;
+			remoteInfo = Breno;
+		};
+		FF4B01F8511787A2102E420F /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C0A2CE4FD849EF470CB850E3 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 682650853C62D038915520D8;
+			remoteInfo = Breno;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		137A533EFEDF41BC315E092D /* KnowledgeCaptureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KnowledgeCaptureTests.swift; sourceTree = "<group>"; };
+		2A4D185EA4E92A221ED7A12F /* PhotoButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoButton.swift; sourceTree = "<group>"; };
+		2CBC69694540B1DED26414F3 /* APIContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIContractTests.swift; sourceTree = "<group>"; };
+		3253149A6399B169AE2F50C6 /* YouView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YouView.swift; sourceTree = "<group>"; };
+		338D3297A7000213E7FCC405 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		3440CFCF3BF811013C9FDACE /* CommitmentsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommitmentsView.swift; sourceTree = "<group>"; };
+		3A06E1588027C66000C1284E /* ApprovalsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApprovalsView.swift; sourceTree = "<group>"; };
+		4A4D1177DA06137CD3E72501 /* LiveJourneyUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveJourneyUITests.swift; sourceTree = "<group>"; };
+		4B01727C4DE20FD5B772670C /* VoiceRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceRecorder.swift; sourceTree = "<group>"; };
+		55DE0909BCE08F68F0B2EE32 /* APIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIClient.swift; sourceTree = "<group>"; };
+		574AEDDF1A105E47AA270C0F /* SignInView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignInView.swift; sourceTree = "<group>"; };
+		684483F2DA60030086C71667 /* BrenoUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = BrenoUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		7296B89191DB32359D37EA23 /* BrenoApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrenoApp.swift; sourceTree = "<group>"; };
+		847A97E6899E995368119710 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		9B7982FBCC557D9FB23B3D7F /* CaptureView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureView.swift; sourceTree = "<group>"; };
+		A02918D9233FA7201FE48A51 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
+		A8B1068C72624AFA30CF1776 /* BrenoTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = BrenoTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		AD65F2FEED9E5FF4779AC0CF /* PushDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushDelegate.swift; sourceTree = "<group>"; };
+		C54EB0929B3899F7FA8F21D4 /* Breno.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Breno.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		CD96D5FD8C0D363FDE600093 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
+		D22AFA74E5AE33CD15BDA664 /* MicButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MicButton.swift; sourceTree = "<group>"; };
+		DEDC639FFF453C2117DF49C7 /* Keychain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Keychain.swift; sourceTree = "<group>"; };
+		E3464FADD99ABCC1D0EA7553 /* Breno.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Breno.entitlements; sourceTree = "<group>"; };
+		F1113D8EA21739946324AF9A /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		FD0E8BECE5C6960477879487 /* AskView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AskView.swift; sourceTree = "<group>"; };
+		FF1481676019525ABA4D08F0 /* KnowledgeCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KnowledgeCapture.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		322D97EA2000A41D359B15F0 /* Core */ = {
+			isa = PBXGroup;
+			children = (
+				55DE0909BCE08F68F0B2EE32 /* APIClient.swift */,
+				CD96D5FD8C0D363FDE600093 /* AppModel.swift */,
+				DEDC639FFF453C2117DF49C7 /* Keychain.swift */,
+				FF1481676019525ABA4D08F0 /* KnowledgeCapture.swift */,
+				D22AFA74E5AE33CD15BDA664 /* MicButton.swift */,
+				338D3297A7000213E7FCC405 /* Models.swift */,
+				2A4D185EA4E92A221ED7A12F /* PhotoButton.swift */,
+				AD65F2FEED9E5FF4779AC0CF /* PushDelegate.swift */,
+				4B01727C4DE20FD5B772670C /* VoiceRecorder.swift */,
+			);
+			path = Core;
+			sourceTree = "<group>";
+		};
+		44D86A028F42D4A24D244BD8 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				7296B89191DB32359D37EA23 /* BrenoApp.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		4C5C4B4E25434511A478BC5D /* Capture */ = {
+			isa = PBXGroup;
+			children = (
+				9B7982FBCC557D9FB23B3D7F /* CaptureView.swift */,
+			);
+			path = Capture;
+			sourceTree = "<group>";
+		};
+		53E544B6F125D30605C57F57 /* BrenoUITests */ = {
+			isa = PBXGroup;
+			children = (
+				4A4D1177DA06137CD3E72501 /* LiveJourneyUITests.swift */,
+			);
+			path = BrenoUITests;
+			sourceTree = "<group>";
+		};
+		72F32E797A44DA326BD1ABCD /* You */ = {
+			isa = PBXGroup;
+			children = (
+				3253149A6399B169AE2F50C6 /* YouView.swift */,
+			);
+			path = You;
+			sourceTree = "<group>";
+		};
+		78C62B2F3F82C748D2CE5021 /* Auth */ = {
+			isa = PBXGroup;
+			children = (
+				574AEDDF1A105E47AA270C0F /* SignInView.swift */,
+			);
+			path = Auth;
+			sourceTree = "<group>";
+		};
+		7F2365551F92E2DF75B4AEF9 /* BrenoTests */ = {
+			isa = PBXGroup;
+			children = (
+				2CBC69694540B1DED26414F3 /* APIContractTests.swift */,
+				137A533EFEDF41BC315E092D /* KnowledgeCaptureTests.swift */,
+			);
+			path = BrenoTests;
+			sourceTree = "<group>";
+		};
+		803A8254110E32D6B999AAD7 /* Approvals */ = {
+			isa = PBXGroup;
+			children = (
+				3A06E1588027C66000C1284E /* ApprovalsView.swift */,
+			);
+			path = Approvals;
+			sourceTree = "<group>";
+		};
+		98E4EF05D9E22E26B121DE98 /* Ask */ = {
+			isa = PBXGroup;
+			children = (
+				FD0E8BECE5C6960477879487 /* AskView.swift */,
+			);
+			path = Ask;
+			sourceTree = "<group>";
+		};
+		9E6AA0359D0BA697E5BCC20E /* Breno */ = {
+			isa = PBXGroup;
+			children = (
+				E3464FADD99ABCC1D0EA7553 /* Breno.entitlements */,
+				847A97E6899E995368119710 /* Info.plist */,
+				44D86A028F42D4A24D244BD8 /* App */,
+				322D97EA2000A41D359B15F0 /* Core */,
+				C89349C9956281E6808812D1 /* Design */,
+				CD3C18EF9967B3361C51253D /* Features */,
+			);
+			path = Breno;
+			sourceTree = "<group>";
+		};
+		9F172E193729263F99BAF235 /* Home */ = {
+			isa = PBXGroup;
+			children = (
+				3440CFCF3BF811013C9FDACE /* CommitmentsView.swift */,
+				A02918D9233FA7201FE48A51 /* HomeView.swift */,
+			);
+			path = Home;
+			sourceTree = "<group>";
+		};
+		C89349C9956281E6808812D1 /* Design */ = {
+			isa = PBXGroup;
+			children = (
+				F1113D8EA21739946324AF9A /* Theme.swift */,
+			);
+			path = Design;
+			sourceTree = "<group>";
+		};
+		CD3C18EF9967B3361C51253D /* Features */ = {
+			isa = PBXGroup;
+			children = (
+				803A8254110E32D6B999AAD7 /* Approvals */,
+				98E4EF05D9E22E26B121DE98 /* Ask */,
+				78C62B2F3F82C748D2CE5021 /* Auth */,
+				4C5C4B4E25434511A478BC5D /* Capture */,
+				9F172E193729263F99BAF235 /* Home */,
+				72F32E797A44DA326BD1ABCD /* You */,
+			);
+			path = Features;
+			sourceTree = "<group>";
+		};
+		E06C1B3AEC1FBC8351B55F93 = {
+			isa = PBXGroup;
+			children = (
+				9E6AA0359D0BA697E5BCC20E /* Breno */,
+				7F2365551F92E2DF75B4AEF9 /* BrenoTests */,
+				53E544B6F125D30605C57F57 /* BrenoUITests */,
+				E42DDF05DE6B869D64FA83C8 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		E42DDF05DE6B869D64FA83C8 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				C54EB0929B3899F7FA8F21D4 /* Breno.app */,
+				A8B1068C72624AFA30CF1776 /* BrenoTests.xctest */,
+				684483F2DA60030086C71667 /* BrenoUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		682650853C62D038915520D8 /* Breno */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4FD469D2EDD8F991CE8C43C5 /* Build configuration list for PBXNativeTarget "Breno" */;
+			buildPhases = (
+				FA0BD2AB5D1C06979DFBA43C /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Breno;
+			packageProductDependencies = (
+			);
+			productName = Breno;
+			productReference = C54EB0929B3899F7FA8F21D4 /* Breno.app */;
+			productType = "com.apple.product-type.application";
+		};
+		9E3C493DA0F65E4639325A62 /* BrenoTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 85936BCA6B138D18D1633592 /* Build configuration list for PBXNativeTarget "BrenoTests" */;
+			buildPhases = (
+				FBC998DB364A608531BBCD33 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				22107E792CEB666B05E48053 /* PBXTargetDependency */,
+			);
+			name = BrenoTests;
+			packageProductDependencies = (
+			);
+			productName = BrenoTests;
+			productReference = A8B1068C72624AFA30CF1776 /* BrenoTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		E4CE0D04560BED068514F861 /* BrenoUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 37AEE7767E6645E1C8C2E3B6 /* Build configuration list for PBXNativeTarget "BrenoUITests" */;
+			buildPhases = (
+				2DAB3C7758A2E76CB62E02C7 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				77D92C92489BA2A243949003 /* PBXTargetDependency */,
+			);
+			name = BrenoUITests;
+			packageProductDependencies = (
+			);
+			productName = BrenoUITests;
+			productReference = 684483F2DA60030086C71667 /* BrenoUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		C0A2CE4FD849EF470CB850E3 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					682650853C62D038915520D8 = {
+						DevelopmentTeam = "";
+					};
+					9E3C493DA0F65E4639325A62 = {
+						DevelopmentTeam = "";
+					};
+					E4CE0D04560BED068514F861 = {
+						DevelopmentTeam = "";
+						TestTargetID = 682650853C62D038915520D8;
+					};
+				};
+			};
+			buildConfigurationList = 8873AD8A75477718ECBBBDF5 /* Build configuration list for PBXProject "Breno" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = E06C1B3AEC1FBC8351B55F93;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = E42DDF05DE6B869D64FA83C8 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				682650853C62D038915520D8 /* Breno */,
+				9E3C493DA0F65E4639325A62 /* BrenoTests */,
+				E4CE0D04560BED068514F861 /* BrenoUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		2DAB3C7758A2E76CB62E02C7 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B4ADED99B4FC5725E2F2F8E1 /* LiveJourneyUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FA0BD2AB5D1C06979DFBA43C /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B621D25EDB2ECC2FDBCF567E /* APIClient.swift in Sources */,
+				06E1AF1B9B50453E6ACE57D6 /* AppModel.swift in Sources */,
+				C38891A5791BCDADCF37676E /* ApprovalsView.swift in Sources */,
+				E67789332365A2B39F53C97D /* AskView.swift in Sources */,
+				05B36B35C5A5137182EC3962 /* BrenoApp.swift in Sources */,
+				98F0F20ACEB3BD02729B24F8 /* CaptureView.swift in Sources */,
+				5CD2A7C77032D87F91250157 /* CommitmentsView.swift in Sources */,
+				248323AC526067DD401F1375 /* HomeView.swift in Sources */,
+				B1ACC4EFA3C7CB5350ED5BDE /* Keychain.swift in Sources */,
+				5B632DD900CEF66A3A7F5632 /* KnowledgeCapture.swift in Sources */,
+				4374100878250F823340F3CE /* MicButton.swift in Sources */,
+				035BCBF9A0BB44C76437D20C /* Models.swift in Sources */,
+				0B48620678CB2DCFC31F29E7 /* PhotoButton.swift in Sources */,
+				079A57B8CC2FBBC970D6A93C /* PushDelegate.swift in Sources */,
+				98E59515E2D83816ED087892 /* SignInView.swift in Sources */,
+				5CE9334525B1EF9C723898C1 /* Theme.swift in Sources */,
+				2DD49E3D1FE8E777D2B2B68C /* VoiceRecorder.swift in Sources */,
+				8C0351390C37A15C83FF8146 /* YouView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FBC998DB364A608531BBCD33 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B2372EE5B4984A71A1EA8632 /* APIContractTests.swift in Sources */,
+				3CF32432C9C637C541C7BF2D /* KnowledgeCaptureTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		22107E792CEB666B05E48053 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 682650853C62D038915520D8 /* Breno */;
+			targetProxy = FF4B01F8511787A2102E420F /* PBXContainerItemProxy */;
+		};
+		77D92C92489BA2A243949003 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 682650853C62D038915520D8 /* Breno */;
+			targetProxy = 5E8BC643EDB8C29420837FE6 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		2D95A142B565FC4C0C013B83 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		35004AB60F90BADB6DCBF701 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = ai.breno.BrenoUITests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Breno;
+			};
+			name = Debug;
+		};
+		5A81C3DFC2092A21B9EC6599 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = ai.breno.BrenoTests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Breno.app/Breno";
+			};
+			name = Release;
+		};
+		6302E8706648BE0B671E048C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				CODE_SIGN_ENTITLEMENTS = Breno/Breno.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Breno/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = ai.breno.app;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		630D06D758FA1FC832DFEEAD /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				CODE_SIGN_ENTITLEMENTS = Breno/Breno.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Breno/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = ai.breno.app;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		91C79AE3865076D8BBCF58E2 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = ai.breno.BrenoTests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Breno.app/Breno";
+			};
+			name = Debug;
+		};
+		9AF9E71D123CCBE9F3AFF4A0 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = ai.breno.BrenoUITests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Breno;
+			};
+			name = Release;
+		};
+		F6A6CA1D4C0B76FA0C43CA6E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = "";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		37AEE7767E6645E1C8C2E3B6 /* Build configuration list for PBXNativeTarget "BrenoUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				35004AB60F90BADB6DCBF701 /* Debug */,
+				9AF9E71D123CCBE9F3AFF4A0 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		4FD469D2EDD8F991CE8C43C5 /* Build configuration list for PBXNativeTarget "Breno" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				6302E8706648BE0B671E048C /* Debug */,
+				630D06D758FA1FC832DFEEAD /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		85936BCA6B138D18D1633592 /* Build configuration list for PBXNativeTarget "BrenoTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				91C79AE3865076D8BBCF58E2 /* Debug */,
+				5A81C3DFC2092A21B9EC6599 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		8873AD8A75477718ECBBBDF5 /* Build configuration list for PBXProject "Breno" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				2D95A142B565FC4C0C013B83 /* Debug */,
+				F6A6CA1D4C0B76FA0C43CA6E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = C0A2CE4FD849EF470CB850E3 /* Project object */;
+}

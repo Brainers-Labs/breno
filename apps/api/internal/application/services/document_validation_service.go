@@ -27,10 +27,15 @@ func NewDocumentValidationService() *DocumentValidationService {
 // Validate runs all validators against an AcquisitionRequest.
 // Returns the first validation error encountered.
 func (s *DocumentValidationService) Validate(req *sources.AcquisitionRequest) error {
-	// 1. Validate filename safety
-	if err := s.filenameValidator.Validate(req.Filename); err != nil {
+	// 1. Normalise the filename into a safe display name. Any Unicode name is
+	// accepted; it never reaches a filesystem path (storage names are
+	// generated server-side), so this only tidies it and fails when nothing
+	// usable is left.
+	clean, err := s.filenameValidator.Sanitize(req.Filename)
+	if err != nil {
 		return fmt.Errorf("filename validation failed: %w", err)
 	}
+	req.Filename = clean
 
 	// 2. Validate extension
 	if err := s.extensionValidator.Validate(req.Filename); err != nil {

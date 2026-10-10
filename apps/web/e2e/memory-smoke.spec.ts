@@ -58,14 +58,14 @@ test('memory page recalls records and consolidates', async ({ page }) => {
 
   await page.goto('/memory');
 
-  await expect(page.getByText('Organizational Memory').first()).toBeVisible();
+  await page.getByRole('button', { name: /workspace memory/i }).first().click();
   await expect(page.getByText('42').first()).toBeVisible();
   await expect(page.getByText('Approval bottleneck').first()).toBeVisible();
 
-  await page.getByPlaceholder(/what does the organization remember/i).first().fill('vacation policy');
+  await page.getByPlaceholder(/what does this workspace remember/i).first().fill('vacation policy');
   await page.getByRole('button', { name: /^recall$/i }).first().click();
   await expect(page.getByText('vacation-policy').first()).toBeVisible();
-  expect(recalled!.layer).toBe('semantic');
+  expect(recalled!.layer).toBe('long_term');
 
   await page.getByRole('button', { name: /consolidate/i }).first().click();
   await expect.poll(() => consolidated).toBe(true);

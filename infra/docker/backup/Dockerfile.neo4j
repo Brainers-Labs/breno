@@ -1,0 +1,38 @@
+# Backup image for the Neo4j knowledge graph: cypher-shell (from the Neo4j
+# distribution, so the client always matches the server), age for encryption,
+# rclone for object storage. Used by infra/k8s/cronjob-neo4j-backup.yaml.
+# Build from the repo root:
+#   docker build -f infra/docker/backup/Dockerfile.neo4j -t brainersos/neo4j-backup:latest .
+#
+# A separate image from Dockerfile because the Neo4j client is a JVM tool that
+# has no business in the Postgres backup pod; the age/rclone stages are shared
+# so both images encrypt and ship the same way.
+
+FROM rclone/rclone:1.68.2 AS rclone
+
+FROM debian:bookworm-slim AS agetool
+ARG AGE_VERSION=1.2.0
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends curl ca-certificates \
+ && rm -rf /var/lib/apt/lists/* \
+ && curl -sSL "https://github.com/FiloSottile/age/releases/download/v${AGE_VERSION}/age-v${AGE_VERSION}-linux-amd64.tar.gz" \
+    | tar -xz -C /usr/local/bin --strip-components=1 age/age age/age-keygen
+
+# Pinned to the server version in docker-compose.yml / infra/k8s: a
+# cypher-shell that drifts ahead of the server is a backup whose failure mode
+# appears only during a restore.
+FROM neo4j:5.26-community
+
+COPY --from=agetool /usr/local/bin/age /usr/local/bin/age
+COPY --from=agetool /usr/local/bin/age-keygen /usr/local/bin/age-keygen
+COPY --from=rclone /usr/local/bin/rclone /usr/local/bin/rclone
+
+COPY scripts/backup-neo4j.sh /usr/local/bin/
+RUN sed -i 's/\r$//' /usr/local/bin/backup-neo4j.sh \
+ && chmod +x /usr/local/bin/backup-neo4j.sh
+
+# Stay as the image's own neo4j user: cypher-shell reads a config directory
+# from HOME, which the image sets up for that account and not for an arbitrary
+# uid. The CronJob sets the matching runAsUser.
+USER neo4j
+CMD ["/usr/local/bin/backup-neo4j.sh"]

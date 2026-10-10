@@ -6,7 +6,7 @@ import { BookOpenCheck, LayoutGrid, MessageSquare, Sparkles } from 'lucide-react
 const SLIDES: { icon: ComponentType<{ size?: number; className?: string }>; title: string; body: string }[] = [
   {
     icon: Sparkles,
-    title: 'Your second brain, with receipts',
+    title: 'Your intelligence layer, with receipts',
     body: 'Breno captures, connects, and recalls what you save — and answers with real citations instead of guesses.',
   },
   {
@@ -50,11 +50,11 @@ export function IntroCarousel({ onDone }: { onDone: () => void }) {
   };
 
   return (
-    <div className="fixed inset-0 z-[300] flex flex-col bg-paper-0 dark:bg-ink-1000 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+    <div className="fixed inset-0 z-[300] flex flex-col bg-canvas pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
       <div className="flex justify-end px-5 pt-4">
         <button
           onClick={onDone}
-          className="text-xs font-semibold text-ink-500 hover:text-ink-1000 dark:hover:text-paper-0 transition"
+          className="text-xs font-semibold text-secondary hover:text-primary transition"
         >
           Skip
         </button>
@@ -65,11 +65,11 @@ export function IntroCarousel({ onDone }: { onDone: () => void }) {
         onTouchStart={onTouchStart}
         onTouchEnd={onTouchEnd}
       >
-        <span className="h-16 w-16 flex items-center justify-center rounded-3xl text-white" style={{ background: 'linear-gradient(135deg, #8A5CF6, #6C3CE9)' }}>
+        <span className="h-16 w-16 flex items-center justify-center rounded-3xl text-action-primary-text bg-gradient-intelligence">
           <Icon size={28} />
         </span>
-        <h1 className="text-xl font-bold text-ink-1000 dark:text-paper-0 leading-snug">{current.title}</h1>
-        <p className="text-sm text-ink-500 leading-relaxed max-w-xs">{current.body}</p>
+        <h1 className="text-xl font-bold text-primary leading-snug">{current.title}</h1>
+        <p className="text-sm text-secondary leading-relaxed max-w-xs">{current.body}</p>
       </div>
 
       <div className="flex flex-col items-center gap-6 px-8 pb-8">
@@ -78,14 +78,14 @@ export function IntroCarousel({ onDone }: { onDone: () => void }) {
             <span
               key={i}
               className={`h-1.5 rounded-full transition-all ${
-                i === index ? 'w-6 bg-violet' : 'w-1.5 bg-ink-150 dark:bg-ink-700'
+                i === index ? 'w-6 bg-brand-lavender' : 'w-1.5 bg-surface-subtle'
               }`}
             />
           ))}
         </div>
         <button
           onClick={goNext}
-          className="w-full max-w-xs h-12 rounded-full bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 text-sm font-bold hover:opacity-90 transition"
+          className="w-full max-w-xs h-12 rounded-full bg-primary text-canvas text-sm font-bold hover:opacity-90 transition"
         >
           {isLast ? 'Get started' : 'Next'}
         </button>

@@ -67,7 +67,7 @@ export default function DashboardPage() {
             <EmptyState
               title={data?.documents ? `${data.documents} Documents Uploaded` : "No Documents Uploaded"}
               description="Upload text logs, markdown files, or transcripts to seed graph entities."
-              icon={<UploadCloud size={32} className="text-slate-300" />}
+              icon={<UploadCloud size={32} className="text-secondary" />}
             />
           </CardContent>
         </Card>

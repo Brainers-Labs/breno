@@ -8,7 +8,7 @@ import { KpiTile } from '@/components/dashboard/kpi-tile';
 import { ProgressBar } from '@/components/ui/progress-bar';
 import { SEVERITY_STYLES, normalizeSeverity } from '@/components/ui/severity';
 import {
-  AlertTriangle, CheckCircle2, GitCompareArrows, Lightbulb, ShieldCheck,
+  AlertCircle, AlertTriangle, CheckCircle2, GitCompareArrows, Lightbulb, ShieldCheck,
   Activity, Percent, Radar as RadarIcon,
 } from 'lucide-react';
 import {
@@ -159,32 +159,32 @@ function TrustPageInner() {
 
   return (
     <DashboardLayout title="Trust & Explainability">
-      <div className="space-y-8 max-w-6xl mx-auto font-sans text-slate-700 dark:text-av-mist">
+      <div className="space-y-8 max-w-6xl mx-auto font-sans text-secondary">
 
         <div className="flex flex-col gap-2">
-          <h2 className="font-display text-2xl font-bold text-slate-800 dark:text-white tracking-tight">Evidence & Trust Console</h2>
-          <p className="text-sm text-slate-500 dark:text-av-faint max-w-xl">
+          <h2 className="font-display text-2xl font-bold text-primary tracking-tight">Evidence & Trust Console</h2>
+          <p className="text-sm text-secondary max-w-xl">
             Grounding audits, knowledge conflicts, and hallucination alerts for this organization&apos;s AI answers.
           </p>
         </div>
 
         {error && (
-          <div className="p-4 border border-red-500/30 bg-red-500/10 rounded-xl text-sm text-red-400">
-            {error}
+          <div className="p-4 border border-hairline bg-surface-subtle rounded-xl text-sm text-secondary flex items-center gap-2">
+            <AlertCircle size={15} className="shrink-0" /> {error}
           </div>
         )}
 
         {/* Answer explanation (deep-linked from Search via ?explain=) */}
         {explainId && (
-          <Card className="p-6 space-y-3 border-electric/30 dark:border-electric/30">
-            <h3 className="font-display font-bold text-slate-800 dark:text-white text-sm flex items-center gap-2">
-              <Lightbulb size={16} className="text-electric" />
+          <Card className="p-6 space-y-3 border-hairline">
+            <h3 className="font-display font-bold text-primary text-sm flex items-center gap-2">
+              <Lightbulb size={16} className="text-intelligence-accent" />
               Why this answer? — reasoning trace {explainId.slice(0, 8)}
             </h3>
             {explanation ? (
-              <pre className="text-xs text-slate-500 dark:text-av-mist whitespace-pre-wrap font-mono leading-relaxed">{explanation}</pre>
+              <pre className="text-xs text-secondary whitespace-pre-wrap font-mono leading-relaxed">{explanation}</pre>
             ) : (
-              <p className="text-xs text-slate-500 dark:text-av-faint">No reasoning trace is available for this answer.</p>
+              <p className="text-xs text-secondary">No reasoning trace is available for this answer.</p>
             )}
           </Card>
         )}
@@ -200,22 +200,22 @@ function TrustPageInner() {
         {/* Platform usage radar + Issues by Risk */}
         <div className="grid lg:grid-cols-2 gap-6">
           <Card className="p-6">
-            <h3 className="font-display font-bold text-slate-800 dark:text-white text-sm flex items-center gap-2 mb-1">
-              <RadarIcon size={16} className="text-electric" />
+            <h3 className="font-display font-bold text-primary text-sm flex items-center gap-2 mb-1">
+              <RadarIcon size={16} className="text-action-primary" />
               Platform Usage
             </h3>
-            <p className="text-[11px] text-slate-400 dark:text-av-faint mb-4">
+            <p className="text-[11px] text-secondary mb-4">
               Relative activity across capabilities, last 30 days — each axis scaled against the org&apos;s own highest metric.
             </p>
             {loading ? (
-              <div className="h-64 rounded-xl bg-slate-200 dark:bg-white/[0.04] animate-pulse" />
+              <div className="h-64 rounded-xl bg-surface-subtle animate-pulse" />
             ) : (
               <ResponsiveContainer width="100%" height={260}>
                 <RadarChart data={radarData} outerRadius="75%">
-                  <PolarGrid stroke="rgba(255,255,255,0.08)" />
-                  <PolarAngleAxis dataKey="axis" tick={{ fill: '#A6ADBB', fontSize: 11, fontWeight: 600 }} />
+                  <PolarGrid stroke="var(--border-default)" />
+                  <PolarAngleAxis dataKey="axis" tick={{ fill: 'var(--text-secondary)', fontSize: 11, fontWeight: 600 }} />
                   <PolarRadiusAxis domain={[0, 100]} tick={false} axisLine={false} />
-                  <Radar dataKey="value" stroke="#6366F1" fill="#6366F1" fillOpacity={0.28} strokeWidth={2} />
+                  <Radar dataKey="value" stroke="var(--action-primary)" fill="var(--action-primary)" fillOpacity={0.28} strokeWidth={2} />
                 </RadarChart>
               </ResponsiveContainer>
             )}
@@ -223,17 +223,17 @@ function TrustPageInner() {
 
           <Card className="p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="font-display font-bold text-slate-800 dark:text-white text-sm flex items-center gap-2">
-                <AlertTriangle size={16} className="text-av-amber dark:text-av-amber" />
+              <h3 className="font-display font-bold text-primary text-sm flex items-center gap-2">
+                <AlertTriangle size={16} className="text-secondary" />
                 Issues by Risk
               </h3>
-              <span className="text-xs font-mono text-slate-500 dark:text-av-faint">{totalOpenIssues} total risk</span>
+              <span className="text-xs font-mono text-secondary">{totalOpenIssues} total risk</span>
             </div>
             {loading ? (
-              <div className="h-40 rounded-xl bg-slate-200 dark:bg-white/[0.04] animate-pulse" />
+              <div className="h-40 rounded-xl bg-surface-subtle animate-pulse" />
             ) : totalOpenIssues === 0 ? (
-              <p className="py-8 text-center text-sm text-slate-600 dark:text-av-faint flex items-center justify-center gap-2">
-                <ShieldCheck size={16} className="text-av-emerald" /> No open trust issues.
+              <p className="py-8 text-center text-sm text-secondary flex items-center justify-center gap-2">
+                <ShieldCheck size={16} className="text-secondary" /> No open trust issues.
               </p>
             ) : (
               <div className="space-y-4">
@@ -253,33 +253,33 @@ function TrustPageInner() {
 
         {/* Alerts */}
         <Card className="p-6 space-y-4">
-          <h3 className="font-display font-bold text-slate-800 dark:text-white text-sm flex items-center gap-2">
-            <AlertTriangle size={16} className="text-av-amber" />
+          <h3 className="font-display font-bold text-primary text-sm flex items-center gap-2">
+            <AlertTriangle size={16} className="text-secondary" />
             Trust Alerts
           </h3>
-          {loading && <div className="h-16 rounded-xl bg-slate-200 dark:bg-white/[0.04] animate-pulse" />}
+          {loading && <div className="h-16 rounded-xl bg-surface-subtle animate-pulse" />}
           {!loading && alerts.length === 0 && (
-            <p className="py-6 text-center text-sm text-slate-600 dark:text-av-faint flex items-center justify-center gap-2">
-              <ShieldCheck size={16} className="text-av-emerald" /> No trust alerts for this organization.
+            <p className="py-6 text-center text-sm text-secondary flex items-center justify-center gap-2">
+              <ShieldCheck size={16} className="text-secondary" /> No trust alerts for this organization.
             </p>
           )}
           <div className="space-y-2">
             {alerts.map(a => {
               const sev = SEVERITY_STYLES[normalizeSeverity(a.severity)];
               return (
-                <div key={a.id} className="flex items-start justify-between gap-4 p-3 bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/[0.06] rounded-xl">
+                <div key={a.id} className="flex items-start justify-between gap-4 p-3 bg-surface-subtle border border-hairline rounded-xl">
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
                       <span className={`text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${sev.chip}`}>
                         {a.severity}
                       </span>
-                      <span className="px-2 py-0.5 rounded bg-white dark:bg-av-canvas border border-slate-200 dark:border-white/[0.08] text-[11px] font-mono text-electric">
+                      <span className="px-2 py-0.5 rounded bg-surface border border-hairline text-[11px] font-mono text-action-primary">
                         {a.alert_type}
                       </span>
                     </div>
-                    <p className="text-xs text-slate-500 dark:text-av-mist">{a.message}</p>
+                    <p className="text-xs text-secondary">{a.message}</p>
                   </div>
-                  <span className="text-[11px] text-slate-600 dark:text-av-faint font-mono whitespace-nowrap">
+                  <span className="text-[11px] text-secondary font-mono whitespace-nowrap">
                     {new Date(a.created_at).toLocaleString()}
                   </span>
                 </div>
@@ -290,21 +290,21 @@ function TrustPageInner() {
 
         {/* Conflicts */}
         <Card className="p-6 space-y-4">
-          <h3 className="font-display font-bold text-slate-800 dark:text-white text-sm flex items-center gap-2">
-            <GitCompareArrows size={16} className="text-electric" />
+          <h3 className="font-display font-bold text-primary text-sm flex items-center gap-2">
+            <GitCompareArrows size={16} className="text-action-primary" />
             Knowledge Conflicts ({pendingConflicts.length} pending)
           </h3>
-          {loading && <div className="h-24 rounded-xl bg-slate-200 dark:bg-white/[0.04] animate-pulse" />}
+          {loading && <div className="h-24 rounded-xl bg-surface-subtle animate-pulse" />}
           {!loading && conflicts.length === 0 && (
-            <p className="py-6 text-center text-sm text-slate-600 dark:text-av-faint flex items-center justify-center gap-2">
-              <CheckCircle2 size={16} className="text-av-emerald" /> No knowledge conflicts detected.
+            <p className="py-6 text-center text-sm text-secondary flex items-center justify-center gap-2">
+              <CheckCircle2 size={16} className="text-secondary" /> No knowledge conflicts detected.
             </p>
           )}
           <div className="space-y-3">
             {conflicts.map(c => (
-              <div key={c.id} className="p-4 bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/[0.06] rounded-xl space-y-3">
+              <div key={c.id} className="p-4 bg-surface-subtle border border-hairline rounded-xl space-y-3">
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-xs font-semibold text-slate-700 dark:text-av-mist font-mono">
+                  <span className="text-xs font-semibold text-secondary font-mono">
                     {c.entity_type}/{c.entity_id} · {c.property_name}
                   </span>
                   <span className={`text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${c.status === 'resolved' ? SEVERITY_STYLES.success.chip : SEVERITY_STYLES.medium.chip}`}>
@@ -313,23 +313,23 @@ function TrustPageInner() {
                 </div>
 
                 <div className="grid md:grid-cols-2 gap-3">
-                  <div className="p-3 rounded-lg bg-white/90 dark:bg-av-canvas/60 border border-slate-200 dark:border-white/[0.06]">
-                    <span className="text-[11px] uppercase font-bold tracking-wider text-slate-500 dark:text-av-faint block mb-1">
+                  <div className="p-3 rounded-lg bg-surface border border-hairline">
+                    <span className="text-[11px] uppercase font-bold tracking-wider text-secondary block mb-1">
                       Value A · {c.source_a_type} ({c.source_a_id.slice(0, 12)})
                     </span>
-                    <p className="text-xs text-slate-700 dark:text-av-mist">{c.val_a}</p>
+                    <p className="text-xs text-secondary">{c.val_a}</p>
                   </div>
-                  <div className="p-3 rounded-lg bg-white/90 dark:bg-av-canvas/60 border border-slate-200 dark:border-white/[0.06]">
-                    <span className="text-[11px] uppercase font-bold tracking-wider text-slate-500 dark:text-av-faint block mb-1">
+                  <div className="p-3 rounded-lg bg-surface border border-hairline">
+                    <span className="text-[11px] uppercase font-bold tracking-wider text-secondary block mb-1">
                       Value B · {c.source_b_type} ({c.source_b_id.slice(0, 12)})
                     </span>
-                    <p className="text-xs text-slate-700 dark:text-av-mist">{c.val_b}</p>
+                    <p className="text-xs text-secondary">{c.val_b}</p>
                   </div>
                 </div>
 
                 {c.status === 'resolved' ? (
-                  <p className="text-[11px] text-slate-500 dark:text-av-faint">
-                    Resolved by <span className="text-slate-500 dark:text-av-mist font-semibold">{c.resolved_by || 'unknown'}</span>
+                  <p className="text-[11px] text-secondary">
+                    Resolved by <span className="text-secondary font-semibold">{c.resolved_by || 'unknown'}</span>
                     {c.resolution_notes ? <> — {c.resolution_notes}</> : null}
                   </p>
                 ) : resolving === c.id ? (
@@ -339,18 +339,18 @@ function TrustPageInner() {
                       value={resolveNotes}
                       onChange={e => setResolveNotes(e.target.value)}
                       placeholder="Resolution notes (which value is correct, and why)"
-                      className="flex-1 px-3 py-2 rounded-lg bg-white dark:bg-av-canvas border border-slate-200 dark:border-white/[0.08] text-xs text-slate-700 dark:text-av-mist placeholder:text-slate-400 dark:placeholder:text-av-faint focus:border-electric/50 focus:outline-none"
+                      className="flex-1 px-3 py-2 rounded-lg bg-surface border border-hairline text-xs text-secondary placeholder:text-secondary focus:border-action-primary focus:outline-none"
                     />
                     <button
                       onClick={() => submitResolve(c.id)}
                       disabled={resolveNotes.trim().length === 0}
-                      className="px-3 py-2 rounded-lg bg-electric hover:bg-electric/90 disabled:opacity-40 text-xs font-bold text-white transition"
+                      className="px-3 py-2 rounded-lg bg-action-primary hover:bg-action-primary-hover disabled:opacity-40 text-xs font-bold text-action-primary-text transition"
                     >
                       Confirm
                     </button>
                     <button
                       onClick={() => { setResolving(null); setResolveNotes(''); }}
-                      className="px-3 py-2 rounded-lg border border-slate-300 dark:border-white/[0.08] text-xs font-semibold text-slate-500 dark:text-av-faint hover:text-slate-900 dark:hover:text-white transition"
+                      className="px-3 py-2 rounded-lg border border-hairline-strong text-xs font-semibold text-secondary hover:text-primary transition"
                     >
                       Cancel
                     </button>
@@ -358,7 +358,7 @@ function TrustPageInner() {
                 ) : (
                   <button
                     onClick={() => setResolving(c.id)}
-                    className="px-3 py-1.5 rounded-lg border border-electric/40 text-[11px] font-bold text-electric hover:bg-electric/10 transition"
+                    className="px-3 py-1.5 rounded-lg border border-action-primary/40 text-[11px] font-bold text-action-primary hover:bg-action-primary/10 transition"
                   >
                     Resolve conflict
                   </button>

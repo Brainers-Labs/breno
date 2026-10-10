@@ -31,12 +31,18 @@
   "include": [
     "**/*.ts",
     "**/*.tsx",
+    ".next-e2e-live/types/**/*.ts",
+    ".next-e2e/types/**/*.ts",
+    ".next-verify/types/**/*.ts",
     ".next/types/**/*.ts",
-    "next-env.d.ts"
+    "next-env.d.ts",
+    ".next-integ/types/**/*.ts"
   ],
   "exclude": [
     "node_modules",
     "e2e",
-    "playwright.config.ts"
+    "playwright.config.ts",
+    "e2e-live",
+    "playwright.live.config.ts"
   ]
 }

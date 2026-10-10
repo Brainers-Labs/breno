@@ -59,3 +59,26 @@ func NewErrorResponse(id interface{}, code int, message string, data interface{}
 		ID: id,
 	}
 }
+
+// MarshalJSON writes "id": null on a response whose request id could not be
+// read (a parse error), as JSON-RPC requires, and omits id on notifications.
+func (m JSONRPCMessage) MarshalJSON() ([]byte, error) {
+	type wire struct {
+		JSONRPC string          `json:"jsonrpc"`
+		Method  string          `json:"method,omitempty"`
+		Params  json.RawMessage `json:"params,omitempty"`
+		Result  json.RawMessage `json:"result,omitempty"`
+		Error   *JSONRPCError   `json:"error,omitempty"`
+	}
+	w := wire{JSONRPC: m.JSONRPC, Method: m.Method, Params: m.Params, Result: m.Result, Error: m.Error}
+	if w.JSONRPC == "" {
+		w.JSONRPC = "2.0"
+	}
+	if m.Method != "" && m.ID == nil {
+		return json.Marshal(w)
+	}
+	return json.Marshal(struct {
+		wire
+		ID interface{} `json:"id"`
+	}{w, m.ID})
+}

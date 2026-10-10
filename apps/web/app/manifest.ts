@@ -1,21 +1,20 @@
 import type { MetadataRoute } from "next";
 
 // PWA manifest (Next.js App Router's native /manifest.webmanifest route —
-// no plugin needed for this part). background_color/theme_color match the
-// dark "space" tone components/chrome/Preloader.tsx already boots into on
-// the marketing site, so the install/launch experience feels continuous
-// with the brand's existing boot screen rather than introducing a new one.
+// no plugin needed for this part). background_color/theme_color match
+// brand-deep (DESIGN.md's Obsidian dark-canvas token), so the install/launch
+// experience feels continuous with the brand's existing boot screen.
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Breno — The Operating System for Human Intelligence",
+    name: "Breno — Your knowledge stays with you",
     short_name: "Breno",
     description:
-      "Your second brain with receipts — capture, connect, and recall what you save, answered with real citations.",
-    start_url: "/library",
+      "Your intelligence layer with receipts — capture, connect, and recall what you save, answered with real citations.",
+    start_url: "/knowledge",
     display: "standalone",
     orientation: "portrait",
-    background_color: "#0A0A0F",
-    theme_color: "#0A0A0F",
+    background_color: "#09090B",
+    theme_color: "#09090B",
     icons: [
       {
         src: "/icons/icon-192.png",

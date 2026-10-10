@@ -5,8 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
-
 	"company-brain/api/internal/metering"
 )
 
@@ -17,21 +15,22 @@ func TestMetering_RecordAndReport(t *testing.T) {
 	ctx := context.Background()
 	svc := metering.NewService(pool)
 
-	orgA := uuid.NewString()
-	orgB := uuid.NewString()
+	orgA := seedOrg(t, pool, "metering org A")
+	orgB := seedOrg(t, pool, "metering org B")
 	t.Cleanup(func() {
-		_, _ = pool.Exec(ctx, "DELETE FROM usage_events WHERE org_id = ANY($1)", []string{orgA, orgB})
+		_, _ = pool.Exec(orgScope(orgA), "DELETE FROM usage_events WHERE org_id = $1", orgA.String())
+		_, _ = pool.Exec(orgScope(orgB), "DELETE FROM usage_events WHERE org_id = $1", orgB.String())
 	})
 
 	// org A: 3 rag queries, 1500 tokens; org B: 1 query.
-	svc.Record(ctx, orgA, metering.MetricRAGQuery, 1)
-	svc.Record(ctx, orgA, metering.MetricRAGQuery, 2)
-	svc.Record(ctx, orgA, metering.MetricLLMTokens, 1500)
-	svc.Record(ctx, orgB, metering.MetricRAGQuery, 1)
+	svc.Record(ctx, orgA.String(), metering.MetricRAGQuery, 1)
+	svc.Record(ctx, orgA.String(), metering.MetricRAGQuery, 2)
+	svc.Record(ctx, orgA.String(), metering.MetricLLMTokens, 1500)
+	svc.Record(ctx, orgB.String(), metering.MetricRAGQuery, 1)
 	// zero/negative quantities are ignored.
-	svc.Record(ctx, orgA, metering.MetricRAGQuery, 0)
+	svc.Record(ctx, orgA.String(), metering.MetricRAGQuery, 0)
 
-	got, err := svc.Report(ctx, orgA, time.Now().Add(-time.Hour))
+	got, err := svc.Report(orgScope(orgA), orgA.String(), time.Now().Add(-time.Hour))
 	if err != nil {
 		t.Fatalf("report: %v", err)
 	}
@@ -47,7 +46,7 @@ func TestMetering_RecordAndReport(t *testing.T) {
 	}
 
 	// org B must not see org A's usage.
-	bReport, _ := svc.Report(ctx, orgB, time.Now().Add(-time.Hour))
+	bReport, _ := svc.Report(orgScope(orgB), orgB.String(), time.Now().Add(-time.Hour))
 	for _, r := range bReport {
 		if r.Metric == metering.MetricRAGQuery && r.Total != 1 {
 			t.Errorf("org B rag_query total = %d, want 1 (cross-tenant leak?)", r.Total)

@@ -86,3 +86,61 @@ func TestStoreCommitment_EmptyText(t *testing.T) {
 		t.Fatal("expected error for empty text")
 	}
 }
+
+func TestUpdateCommitmentStatus_Snooze(t *testing.T) {
+	eng := newFakeEngine()
+	ws := uuid.New()
+	env := domain.Envelope{WorkspaceID: ws, Sensitivity: "internal", Scope: "organization"}
+	now := time.Date(2026, 9, 28, 9, 0, 0, 0, time.UTC)
+	due := ParseDue("I'll send you the proposal tomorrow", now)
+
+	id, err := StoreCommitment(context.Background(), eng, env, "I'll send you the proposal tomorrow", due, domain.Provenance{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Snoozing sets a new due date and keeps (or resets to) pending, never
+	// touching text/context/artifact — exercised via the whole record.
+	nextWeek := now.AddDate(0, 0, 7)
+	if err := UpdateCommitmentStatus(context.Background(), eng, eng, ws, id, StatusPending, &nextWeek); err != nil {
+		t.Fatalf("snooze: %v", err)
+	}
+	records, err := eng.Recall(context.Background(), ws, domain.LayerLongTerm, Prefix+id)
+	if err != nil || len(records) != 1 {
+		t.Fatalf("recall after snooze: %v %d", err, len(records))
+	}
+	cv, err := parseCommitmentValue(records[0].Value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cv.Status != StatusPending || cv.Due == nil || !cv.Due.Equal(nextWeek) || cv.Text != "I'll send you the proposal tomorrow" {
+		t.Fatalf("after snooze: status=%q due=%v text=%q", cv.Status, cv.Due, cv.Text)
+	}
+
+	// A snoozed (still-pending) commitment with a due date a week out must
+	// not resurface in a 24h briefing — the whole point of snoozing it.
+	dueList, err := ListDueCommitments(context.Background(), eng, ws, uuid.New(), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(dueList) != 0 {
+		t.Fatalf("a commitment snoozed a week out must not be due within 24h: %+v", dueList)
+	}
+
+	// Status-only updates (no due) leave the due date untouched.
+	if err := UpdateCommitmentStatus(context.Background(), eng, eng, ws, id, StatusDone, nil); err != nil {
+		t.Fatal(err)
+	}
+	records, _ = eng.Recall(context.Background(), ws, domain.LayerLongTerm, Prefix+id)
+	cv, _ = parseCommitmentValue(records[0].Value)
+	if cv.Status != StatusDone || cv.Due == nil || !cv.Due.Equal(nextWeek) {
+		t.Fatalf("status-only update must not touch due: status=%q due=%v", cv.Status, cv.Due)
+	}
+}
+
+func TestUpdateCommitmentStatus_NotFound(t *testing.T) {
+	eng := newFakeEngine()
+	if err := UpdateCommitmentStatus(context.Background(), eng, eng, uuid.New(), "nope", StatusDone, nil); err == nil {
+		t.Fatal("expected an error for an unknown commitment")
+	}
+}

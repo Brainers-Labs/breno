@@ -12,7 +12,7 @@ export const Skeleton: React.FC<SkeletonProps> = ({
   const shapeClass = shape === "circle" ? "rounded-full" : "rounded-sm";
   return (
     <div
-      className={`animate-pulse bg-slate-200/80 ${shapeClass} ${className}`}
+      className={`animate-pulse bg-surface-subtle ${shapeClass} ${className}`}
       {...props}
     />
   );

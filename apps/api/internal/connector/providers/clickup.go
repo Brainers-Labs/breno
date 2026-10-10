@@ -57,6 +57,7 @@ func (p *ClickUpProvider) Capabilities() domain.ConnectorCapabilities {
 		SupportsPolling:     true,
 		SupportsWebhook:     true,
 		SupportsIncremental: true,
+		IngestKinds:         []string{"issues"},
 	}
 }
 
@@ -125,16 +126,19 @@ type clickupTask struct {
 // checkpoint is stored/compared in that form rather than RFC3339.
 func (p *ClickUpProvider) SyncIssues(ctx context.Context, cp *domain.SyncCheckpoint) (*domain.SyncResult, error) {
 	q := "include_closed=true&order_by=updated&reverse=true"
-	if cp.CheckpointValue != "" {
-		q += "&date_updated_gt=" + cp.CheckpointValue
+	cur := parsePaged(cp.CheckpointValue)
+	if cur.Since != "" {
+		q += "&date_updated_gt=" + cur.Since
 	}
 
 	var issues []*domain.CanonicalIssue
-	newest := cp.CheckpointValue
-	page := 0
-	const maxPages = 5
+	newest := cur.newestOf()
+	page, _ := strconv.Atoi(cur.Page) // resume where a previous batch left off
+	const maxPages = 10               // per batch; the engine runs more batches while HasMore
+	nextPage := ""
 
-	for ; page < maxPages; page++ {
+	for end := page + maxPages; page < end; page++ {
+		nextPage = strconv.Itoa(page + 1)
 		var result struct {
 			Tasks    []clickupTask `json:"tasks"`
 			LastPage bool          `json:"last_page"`
@@ -144,6 +148,7 @@ func (p *ClickUpProvider) SyncIssues(ctx context.Context, cp *domain.SyncCheckpo
 			return nil, fmt.Errorf("clickup: fetch tasks: %w", err)
 		}
 		if len(result.Tasks) == 0 {
+			nextPage = ""
 			break
 		}
 
@@ -180,14 +185,17 @@ func (p *ClickUpProvider) SyncIssues(ctx context.Context, cp *domain.SyncCheckpo
 		}
 
 		if result.LastPage {
+			nextPage = ""
 			break
 		}
 	}
+	checkpoint, hasMore := cur.next(nextPage, newest)
 
 	return &domain.SyncResult{
 		ObjectType:    "issues",
 		Issues:        issues,
-		NewCheckpoint: newest,
+		NewCheckpoint: checkpoint,
+		HasMore:       hasMore,
 		ItemsTotal:    len(issues),
 	}, nil
 }
@@ -218,11 +226,8 @@ func (p *ClickUpProvider) get(ctx context.Context, path string, out interface{})
 	if err != nil {
 		return err
 	}
-	if resp.StatusCode == http.StatusTooManyRequests {
-		return fmt.Errorf("clickup: rate limited (retry-after %s)", resp.Header.Get("Retry-After"))
-	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return fmt.Errorf("clickup: %s returned %d: %.200s", path, resp.StatusCode, string(body))
+		return domain.NewHTTPError("clickup "+path, resp, body)
 	}
 	return json.Unmarshal(body, out)
 }

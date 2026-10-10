@@ -24,7 +24,9 @@ func (f *fakeProvider) Name() string                   { return "fake" }
 // nopIngestor swallows the best-effort transcript ingestion.
 type nopIngestor struct{}
 
-func (nopIngestor) IngestTextWithID(_ context.Context, _, _, _, _ string) (string, error) { return "", nil }
+func (nopIngestor) IngestTextWithID(_ context.Context, _, _, _, _ string) (string, error) {
+	return "", nil
+}
 
 // TestMeetings_Lifecycle exercises PE Phase E against a live DB: a transcript
 // becomes minutes (summary + decisions + owned action items), items toggle, an
@@ -35,16 +37,16 @@ func TestMeetings_Lifecycle(t *testing.T) {
 	}
 	pool := testPool(t)
 	client := &postgres.Client{Pool: pool}
-	ctx := context.Background()
 
 	orgID := uuid.New()
 	userID := uuid.New()
+	ctx := orgScope(orgID)
 	t.Cleanup(func() {
-		_, _ = pool.Exec(ctx, `DELETE FROM meeting_action_items WHERE org_id = $1`, orgID)
-		_, _ = pool.Exec(ctx, `DELETE FROM meetings WHERE org_id = $1`, orgID)
-		_, _ = pool.Exec(ctx, `DELETE FROM organizations WHERE id = $1`, orgID)
+		_, _ = pool.Exec(orgScope(orgID), `DELETE FROM meeting_action_items WHERE org_id = $1`, orgID)
+		_, _ = pool.Exec(orgScope(orgID), `DELETE FROM meetings WHERE org_id = $1`, orgID)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM organizations WHERE id = $1`, orgID)
 	})
-	mustExec(t, pool, `INSERT INTO organizations (id, name) VALUES ($1,'Meet Org')`, orgID)
+	mustExec(t, context.Background(), pool, `INSERT INTO organizations (id, name) VALUES ($1,'Meet Org')`, orgID)
 
 	provider := &fakeProvider{json: "```json\n" + `{
 		"summary": "The team planned Q3.",
@@ -82,8 +84,16 @@ func TestMeetings_Lifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get: %v", err)
 	}
-	if got.ActionItems[0].Status != "done" || got.Transcript == "" {
-		t.Fatalf("detail mismatch: %+v", got.ActionItems[0])
+	// By id, not by position: the read has no promised order beyond
+	// created_at, which is the same instant for every item of the meeting.
+	var toggled *meetings.ActionItem
+	for i := range got.ActionItems {
+		if got.ActionItems[i].ID == itemID.String() {
+			toggled = &got.ActionItems[i]
+		}
+	}
+	if toggled == nil || toggled.Status != "done" || got.Transcript == "" {
+		t.Fatalf("detail mismatch: %+v", got.ActionItems)
 	}
 
 	// List shows one meeting with one open item remaining.

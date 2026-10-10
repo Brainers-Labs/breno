@@ -11,7 +11,13 @@ type RouteContext = { params: Promise<{ provider: string }> }
 // header the Go API's Authenticate middleware expects.
 export async function GET(req: NextRequest, ctx: RouteContext) {
   const { provider } = await ctx.params
-  const res = await fetch(`${API_BASE}/api/v1/connectors/oauth/${provider}/authorize`, {
+  // A reconnect names the exact connection it is re-authorizing; the Go API
+  // folds that id into the signed state so the callback rebinds that row
+  // instead of guessing between connections that share a provider. Forwarded
+  // only when present — a first-time connect omits it.
+  const connectorId = req.nextUrl.searchParams.get('connector_id')
+  const query = connectorId ? `?connector_id=${encodeURIComponent(connectorId)}` : ''
+  const res = await fetch(`${API_BASE}/api/v1/connectors/oauth/${provider}/authorize${query}`, {
     headers: authHeaders(req),
     redirect: 'manual',
   })

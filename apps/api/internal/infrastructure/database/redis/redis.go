@@ -56,3 +56,36 @@ func (c *Client) Ping(ctx context.Context) error {
 	}
 	return c.Client.Ping(ctx).Err()
 }
+
+// DeleteByPrefix removes every key under a prefix and reports how many went.
+//
+// It walks the keyspace with SCAN rather than KEYS: KEYS holds the whole
+// server for the duration of the call, which on a deletion path would stall
+// every other tenant's traffic. This runs once per erased workspace, and its
+// callers retry it — a key that survives one sweep is gone on the next.
+func (c *Client) DeleteByPrefix(ctx context.Context, prefix string) (int64, error) {
+	if c == nil || c.Client == nil {
+		return 0, nil
+	}
+	var (
+		cursor  uint64
+		deleted int64
+	)
+	for {
+		keys, next, err := c.Client.Scan(ctx, cursor, prefix+"*", 256).Result()
+		if err != nil {
+			return deleted, fmt.Errorf("redis: scan %q: %w", prefix, err)
+		}
+		if len(keys) > 0 {
+			n, err := c.Client.Del(ctx, keys...).Result()
+			deleted += n
+			if err != nil {
+				return deleted, fmt.Errorf("redis: delete %q: %w", prefix, err)
+			}
+		}
+		cursor = next
+		if cursor == 0 {
+			return deleted, nil
+		}
+	}
+}

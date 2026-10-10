@@ -1,26 +1,66 @@
 package http
 
 import (
-	"archive/zip"
 	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
-	"regexp"
-	"strings"
 	"time"
 
+	"company-brain/api/internal/application/importer"
 	"company-brain/api/internal/application/portability"
+	"company-brain/api/internal/governance/access"
+	"company-brain/api/internal/middleware"
 	"company-brain/api/internal/shared/response"
+	"github.com/go-chi/chi/v5"
 )
 
 type PortabilityHandler struct {
 	svc *portability.Service
+	// imports is the asynchronous import service (Phase 7B). It is a separate
+	// service from svc because importing needs the ingestion pipeline, which
+	// exporting does not. Optional — nil answers 503.
+	imports *importer.Service
+	// audit records the reads the group's AuditMiddleware cannot see: a
+	// download is a GET, so taking a copy of the workspace out is only in the
+	// audit trail if the handler writes it. Optional — nil logs nothing.
+	audit middleware.AuditSink
 }
 
 func NewPortabilityHandler(svc *portability.Service) *PortabilityHandler {
 	return &PortabilityHandler{svc: svc}
+}
+
+// SetAudit wires the audit sink used for export downloads. Called from
+// bootstrap, where the audit service is constructed after the handlers.
+func (h *PortabilityHandler) SetAudit(sink middleware.AuditSink) { h.audit = sink }
+
+// RegisterRoutes mounts /knowledge. The two export routes are part of the
+// public token API (middleware.PublicAPIRoutes); import and share need a
+// signed-in session.
+func (h *PortabilityHandler) RegisterRoutes(r chi.Router) {
+	r.Post("/export", h.Export)
+	r.Post("/export/zip", h.ExportZip)
+	r.Post("/import", h.Import)
+	r.Post("/share", h.Share)
+
+	// Asynchronous exports (Phase 7A): the same knowledge, as a versioned ZIP
+	// archive that also carries original files, memory, decisions and the
+	// graph, produced by a worker and downloaded when ready.
+	r.Post("/exports", h.CreateExport)
+	r.Get("/exports", h.ListExports)
+	r.Get("/exports/{id}", h.GetExport)
+	r.Get("/exports/{id}/download", h.DownloadExport)
+	r.Delete("/exports/{id}", h.DeleteExport)
+
+	// Asynchronous imports (Phase 7B): the other half. An archive is uploaded,
+	// read by a worker, and turned into items, memory and decisions. Session
+	// only — bringing knowledge in is a write with a person's name on it.
+	r.Post("/imports", h.CreateImport)
+	r.Get("/imports", h.ListImports)
+	r.Get("/imports/{id}", h.GetImport)
+	r.Delete("/imports/{id}", h.DeleteImport)
 }
 
 type exportRequest struct {
@@ -37,7 +77,7 @@ func (h *PortabilityHandler) Export(w http.ResponseWriter, r *http.Request) {
 	}
 	var req exportRequest
 	_ = json.NewDecoder(r.Body).Decode(&req) // body optional
-	bundle, err := h.svc.Export(r.Context(), id.OrganizationID.String(), req.DocIDs)
+	bundle, err := h.svc.Export(r.Context(), access.CallerFromIdentity(id), req.DocIDs)
 	if err != nil {
 		if errors.Is(err, portability.ErrNothingToExport) {
 			response.Error(w, http.StatusNotFound, "NOTHING_TO_EXPORT", "no documents to export", nil)
@@ -46,11 +86,21 @@ func (h *PortabilityHandler) Export(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusInternalServerError, "EXPORT_FAILED", "could not export knowledge", nil)
 		return
 	}
+	// The synchronous JSON bundle is the small, selected-ids path. Anything
+	// bigger belongs in an export job, which streams and does not hold the
+	// answer in memory.
+	if len(bundle.Documents) > portability.MaxSyncItems {
+		response.Error(w, http.StatusRequestEntityTooLarge, "EXPORT_TOO_LARGE",
+			fmt.Sprintf("this selection has %d items; the synchronous export is capped at %d — use POST /knowledge/exports",
+				len(bundle.Documents), portability.MaxSyncItems), nil)
+		return
+	}
 	response.JSON(w, http.StatusOK, bundle, nil)
 }
 
-// ExportZip returns a portable ZIP archive containing one Markdown file per
-// document, formatted with Obsidian-compatible YAML frontmatter and citations.
+// ExportZip returns the same knowledge as a versioned ZIP archive, written by
+// the same writer the asynchronous export uses — so the sync and async paths
+// cannot drift into two formats.
 func (h *PortabilityHandler) ExportZip(w http.ResponseWriter, r *http.Request) {
 	id := identity(r)
 	if id == nil {
@@ -59,7 +109,15 @@ func (h *PortabilityHandler) ExportZip(w http.ResponseWriter, r *http.Request) {
 	}
 	var req exportRequest
 	_ = json.NewDecoder(r.Body).Decode(&req) // body optional
-	bundle, err := h.svc.Export(r.Context(), id.OrganizationID.String(), req.DocIDs)
+
+	// Selected ids, or everything the caller can read — the same selection the
+	// synchronous route has always made, so a member keeps the bounded,
+	// read-rule-filtered export they had. The admin-gated workspace job is the
+	// full archive; this one is capped below and never streams.
+	snap, err := h.svc.Collect(r.Context(), access.CallerFromIdentity(id), portability.CollectOptions{
+		Scope:  portability.ScopeWorkspace,
+		DocIDs: req.DocIDs,
+	})
 	if err != nil {
 		if errors.Is(err, portability.ErrNothingToExport) {
 			response.Error(w, http.StatusNotFound, "NOTHING_TO_EXPORT", "no documents to export", nil)
@@ -68,86 +126,27 @@ func (h *PortabilityHandler) ExportZip(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusInternalServerError, "EXPORT_FAILED", "could not export knowledge", nil)
 		return
 	}
+	if len(snap.Bundle.Items) > portability.MaxSyncItems {
+		response.Error(w, http.StatusRequestEntityTooLarge, "EXPORT_TOO_LARGE",
+			fmt.Sprintf("this selection has %d items; the synchronous export is capped at %d — use POST /knowledge/exports",
+				len(snap.Bundle.Items), portability.MaxSyncItems), nil)
+		return
+	}
 
+	// Built in memory only because the cap above bounds it; the archive is
+	// written by the shared writer, so members, manifest and checksums are
+	// byte-for-byte the same construction as an async export.
 	buf := new(bytes.Buffer)
-	zw := zip.NewWriter(buf)
-
-	safeNameRe := regexp.MustCompile(`[^a-zA-Z0-9_\-\. ]+`)
-
-	for i, doc := range bundle.Documents {
-		title := strings.TrimSpace(doc.Title)
-		if title == "" {
-			title = fmt.Sprintf("document-%d", i+1)
-		}
-		cleanName := strings.TrimSpace(safeNameRe.ReplaceAllString(title, ""))
-		if len(cleanName) > 60 {
-			cleanName = cleanName[:60]
-		}
-		if cleanName == "" {
-			cleanName = fmt.Sprintf("document-%d", i+1)
-		}
-		filename := fmt.Sprintf("%s.md", cleanName)
-
-		var md strings.Builder
-		md.WriteString("---\n")
-		md.WriteString(fmt.Sprintf("title: %q\n", doc.Title))
-		if doc.SourceURL != "" {
-			md.WriteString(fmt.Sprintf("source_url: %q\n", doc.SourceURL))
-		}
-		md.WriteString(fmt.Sprintf("created_at: %q\n", doc.CreatedAt.Format(time.RFC3339)))
-		if len(doc.Entities) > 0 {
-			md.WriteString("tags:\n")
-			for _, ent := range doc.Entities {
-				md.WriteString(fmt.Sprintf("  - %q\n", ent.Name))
-			}
-		}
-		md.WriteString("---\n\n")
-		md.WriteString(fmt.Sprintf("# %s\n\n", doc.Title))
-		if doc.Summary != "" {
-			md.WriteString("## Summary\n\n")
-			md.WriteString(doc.Summary)
-			md.WriteString("\n\n")
-		}
-		if doc.Content != "" {
-			md.WriteString("## Content\n\n")
-			md.WriteString(doc.Content)
-			md.WriteString("\n\n")
-		}
-		if len(doc.Citations) > 0 {
-			md.WriteString("## Citations\n\n")
-			for _, c := range doc.Citations {
-				md.WriteString(fmt.Sprintf("- %s\n", c.Text))
-			}
-			md.WriteString("\n")
-		}
-
-		f, err := zw.Create(filename)
-		if err != nil {
-			continue
-		}
-		_, _ = f.Write([]byte(md.String()))
-	}
-
-	if mf, err := zw.Create("manifest.json"); err == nil {
-		manifestBytes, _ := json.MarshalIndent(map[string]interface{}{
-			"bundle_version": bundle.BundleVersion,
-			"exported_at":    bundle.ExportedAt,
-			"document_count": len(bundle.Documents),
-		}, "", "  ")
-		_, _ = mf.Write(manifestBytes)
-	}
-
-	if err := zw.Close(); err != nil {
-		response.Error(w, http.StatusInternalServerError, "ZIP_FAILED", "failed to compress export archive", nil)
+	if err := portability.WriteArchive(r.Context(), buf, snap); err != nil {
+		response.Error(w, http.StatusInternalServerError, "ZIP_FAILED", "failed to build export archive", nil)
 		return
 	}
 
 	w.Header().Set("Content-Type", "application/zip")
-	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"breno-export-%s.zip\"", time.Now().Format("2006-01-02")))
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"breno-export-%s.zip\"", time.Now().UTC().Format("20060102-1504")))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(buf.Bytes())
 }
-
 
 // Import re-ingests a bundle into the caller's current org.
 func (h *PortabilityHandler) Import(w http.ResponseWriter, r *http.Request) {
@@ -195,7 +194,7 @@ func (h *PortabilityHandler) Share(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "target_org_id and at least one document are required", nil)
 		return
 	}
-	results, err := h.svc.ShareToOrg(r.Context(), id.OrganizationID.String(), req.TargetOrgID, id.UserID, req.DocIDs)
+	results, err := h.svc.ShareToOrg(r.Context(), access.CallerFromIdentity(id), req.TargetOrgID, req.DocIDs)
 	if err != nil {
 		switch {
 		case errors.Is(err, portability.ErrNotAMemberOfTarget):

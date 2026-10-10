@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
+import { AlertCircle } from 'lucide-react';
 import ConfidenceGauge from '@/components/ui/confidence-gauge';
 
 interface Entity {
@@ -113,7 +114,7 @@ export default function AnalysisCard({ docId }: AnalysisCardProps) {
     return (
       <div className="analysis-card analysis-card--processing" id="analysis-processing">
         <div className="analysis-card__processing-icon">
-          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#6366f1" strokeWidth="2">
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" strokeWidth="2">
             <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" strokeLinecap="round"/>
           </svg>
         </div>
@@ -129,7 +130,8 @@ export default function AnalysisCard({ docId }: AnalysisCardProps) {
   if (data.status === 'failed') {
     return (
       <div className="analysis-card analysis-card--failed" id="analysis-failed">
-        <p className="analysis-card__title" style={{ color: '#ef4444' }}>Processing Failed</p>
+        <AlertCircle size={28} color="#A1A1AA" aria-hidden="true" />
+        <p className="analysis-card__title">Processing Failed</p>
         <p className="analysis-card__subtitle">The AI pipeline encountered an error. You may retry processing.</p>
       </div>
     );
@@ -243,86 +245,89 @@ export default function AnalysisCard({ docId }: AnalysisCardProps) {
         </div>
       )}
 
+      {/* This card is an intentionally always-dark "command center" panel (no dark:
+          pairs anywhere in the component), so colors below are the raw, theme-invariant
+          brand tokens from DESIGN.md rather than the light/dark CSS vars. */}
       <style jsx>{`
         .analysis-card {
-          background: rgba(15,23,42,0.6); border: 1px solid #1e293b;
+          background: rgba(24,24,27,0.6); border: 1px solid rgba(255,255,255,0.10);
           border-radius: 20px; padding: 24px; display: flex; flex-direction: column; gap: 20px;
         }
         .analysis-card--loading, .analysis-card--processing, .analysis-card--failed {
           align-items: center; justify-content: center; min-height: 200px; text-align: center; gap: 12px;
         }
         .analysis-card__spinner {
-          width: 32px; height: 32px; border: 3px solid #1e293b; border-top-color: #6366f1;
+          width: 32px; height: 32px; border: 3px solid rgba(255,255,255,0.10); border-top-color: #F59E0B;
           border-radius: 50%; animation: spin 0.8s linear infinite;
         }
         @keyframes spin { to { transform: rotate(360deg); } }
         .analysis-card__processing-icon svg { animation: spin 1.2s linear infinite; }
-        .analysis-card__loading-text, .analysis-card__subtitle { color: #64748b; font-size: 0.9rem; margin: 0; }
-        .analysis-card__title { font-size: 1.1rem; font-weight: 600; color: #f1f5f9; margin: 0; }
+        .analysis-card__loading-text, .analysis-card__subtitle { color: #A1A1AA; font-size: 0.9rem; margin: 0; }
+        .analysis-card__title { font-size: 1.1rem; font-weight: 600; color: #FAFAFA; margin: 0; }
 
         .analysis-card__header {
           display: flex; justify-content: space-between; align-items: flex-start; gap: 16px;
         }
-        .analysis-card__meta { color: #475569; font-size: 0.78rem; margin: 4px 0 0; }
-        
+        .analysis-card__meta { color: #A1A1AA; font-size: 0.78rem; margin: 4px 0 0; }
+
         .analysis-card__summary {
-          background: rgba(99,102,241,0.06); border: 1px solid rgba(99,102,241,0.15);
+          background: rgba(196,181,253,0.08); border: 1px solid rgba(196,181,253,0.20);
           border-radius: 12px; padding: 14px 16px;
         }
-        .analysis-card__summary p { color: #94a3b8; font-size: 0.9rem; margin: 0; line-height: 1.6; }
-        
+        .analysis-card__summary p { color: #A1A1AA; font-size: 0.9rem; margin: 0; line-height: 1.6; }
+
         .analysis-card__stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
         .analysis-stat {
-          background: rgba(255,255,255,0.03); border: 1px solid #1e293b;
+          background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.10);
           border-radius: 12px; padding: 12px; text-align: center;
         }
-        .analysis-stat__value { display: block; font-size: 1.4rem; font-weight: 700; color: #f1f5f9; }
-        .analysis-stat__label { font-size: 0.72rem; color: #475569; text-transform: uppercase; letter-spacing: 0.06em; }
-        
-        .analysis-card__tabs { display: flex; gap: 8px; border-bottom: 1px solid #1e293b; padding-bottom: 8px; }
+        .analysis-stat__value { display: block; font-size: 1.4rem; font-weight: 700; color: #FAFAFA; }
+        .analysis-stat__label { font-size: 0.72rem; color: #A1A1AA; text-transform: uppercase; letter-spacing: 0.06em; }
+
+        .analysis-card__tabs { display: flex; gap: 8px; border-bottom: 1px solid rgba(255,255,255,0.10); padding-bottom: 8px; }
         .analysis-tab {
           background: none; border: none; padding: 6px 16px; font-size: 0.85rem;
-          color: #475569; cursor: pointer; border-radius: 8px; transition: all 0.15s;
+          color: #A1A1AA; cursor: pointer; border-radius: 8px; transition: all 0.15s;
         }
-        .analysis-tab:hover { background: rgba(255,255,255,0.05); color: #94a3b8; }
-        .analysis-tab--active { background: rgba(99,102,241,0.12); color: #6366f1; font-weight: 600; }
-        
+        .analysis-tab:hover { background: rgba(255,255,255,0.05); color: #FAFAFA; }
+        .analysis-tab--active { background: rgba(234,88,12,0.14); color: #F97316; font-weight: 600; }
+
         .analysis-card__list { display: flex; flex-direction: column; gap: 10px; max-height: 400px; overflow-y: auto; }
-        .analysis-card__empty { color: #475569; font-size: 0.9rem; text-align: center; padding: 24px; }
-        
+        .analysis-card__empty { color: #A1A1AA; font-size: 0.9rem; text-align: center; padding: 24px; }
+
         .analysis-item {
-          background: rgba(255,255,255,0.02); border: 1px solid #1e293b;
+          background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.10);
           border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px;
           transition: background 0.15s;
         }
         .analysis-item:hover { background: rgba(255,255,255,0.04); }
         .analysis-item__header { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-        .analysis-item__name { font-weight: 600; color: #e2e8f0; font-size: 0.9rem; flex: 1; }
+        .analysis-item__name { font-weight: 600; color: #FAFAFA; font-size: 0.9rem; flex: 1; }
         .analysis-item__relation-type {
-          background: rgba(139,92,246,0.15); color: #a78bfa;
-          border: 1px solid rgba(139,92,246,0.25);
+          background: rgba(196,181,253,0.15); color: #C4B5FD;
+          border: 1px solid rgba(196,181,253,0.25);
           border-radius: 6px; padding: 2px 8px; font-size: 0.72rem; font-weight: 600;
           letter-spacing: 0.06em;
         }
-        .analysis-item__confidence { font-size: 0.75rem; color: #22c55e; font-weight: 600; margin-left: auto; }
-        .analysis-item__desc { color: #64748b; font-size: 0.82rem; margin: 0; }
+        .analysis-item__confidence { font-size: 0.75rem; color: #F59E0B; font-weight: 600; margin-left: auto; }
+        .analysis-item__desc { color: #A1A1AA; font-size: 0.82rem; margin: 0; }
         .analysis-item__evidence {
-          background: rgba(255,255,255,0.03); border-left: 2px solid #334155;
+          background: rgba(255,255,255,0.03); border-left: 2px solid rgba(255,255,255,0.18);
           padding: 8px 12px; border-radius: 0 8px 8px 0; margin: 0;
-          color: #475569; font-size: 0.8rem; font-style: italic;
+          color: #A1A1AA; font-size: 0.8rem; font-style: italic;
           display: flex; flex-direction: column; gap: 4px;
         }
         .analysis-item__evidence-label {
           font-style: normal; font-size: 0.68rem; font-weight: 600;
-          text-transform: uppercase; letter-spacing: 0.08em; color: #334155;
+          text-transform: uppercase; letter-spacing: 0.08em; color: #A1A1AA;
         }
-        
+
         .analysis-card__pulse-bar {
           width: 100%; max-width: 200px; height: 4px;
-          background: #1e293b; border-radius: 999px; overflow: hidden;
+          background: rgba(255,255,255,0.10); border-radius: 999px; overflow: hidden;
         }
         .analysis-card__pulse-bar-fill {
-          height: 100%; width: 40%; background: linear-gradient(90deg, #6366f1, #8b5cf6);
+          height: 100%; width: 40%; background: linear-gradient(90deg, #F59E0B, #C4B5FD);
           border-radius: 999px; animation: pulse-slide 1.5s ease-in-out infinite;
         }
         @keyframes pulse-slide {

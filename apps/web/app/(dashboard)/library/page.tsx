@@ -256,25 +256,25 @@ function CardsPageInner() {
       <div className="max-w-6xl mx-auto space-y-8">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h2 className="text-2xl font-bold tracking-tight text-ink-1000 dark:text-paper-0">Library</h2>
-            <p className="text-sm text-ink-500 mt-1">Everything you have saved, newest first.</p>
+            <h2 className="text-2xl font-bold tracking-tight text-primary">Library</h2>
+            <p className="text-sm text-secondary mt-1">Everything you have saved, newest first.</p>
           </div>
           <div className="flex items-center gap-2">
             <div className="relative" ref={sortMenuRef}>
               <button
                 onClick={() => setSortMenuOpen(v => !v)}
-                className="flex items-center gap-1.5 h-9 px-3 rounded-lg border border-ink-150 dark:border-ink-700 text-xs font-semibold text-ink-700 dark:text-ink-150 hover:border-ink-500 transition"
+                className="flex items-center gap-1.5 h-9 px-3 rounded-lg border border-hairline text-xs font-semibold text-primary hover:border-hairline-strong transition"
               >
                 <ArrowUpDown size={13} /> <span className="hidden sm:inline">{SORT_OPTIONS.find(o => o.value === sortKey)?.label}</span>
               </button>
               {sortMenuOpen && (
-                <div className="absolute right-0 top-10 w-44 bg-paper-0 dark:bg-ink-900 border border-ink-150 dark:border-ink-700 rounded-xl shadow-lg py-1.5 z-modal">
+                <div className="absolute right-0 top-10 w-44 bg-surface border border-hairline rounded-xl shadow-lg py-1.5 z-modal">
                   {SORT_OPTIONS.map(opt => (
                     <button
                       key={opt.value}
                       onClick={() => updateSort(opt.value)}
                       className={`block w-full text-left px-3.5 py-2 text-xs font-semibold transition ${
-                        sortKey === opt.value ? 'text-ink-1000 dark:text-paper-0' : 'text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700'
+                        sortKey === opt.value ? 'text-primary' : 'text-secondary hover:bg-surface-subtle'
                       }`}
                     >
                       {opt.label}
@@ -283,12 +283,12 @@ function CardsPageInner() {
                 </div>
               )}
             </div>
-            <div className="flex items-center rounded-lg border border-ink-150 dark:border-ink-700 overflow-hidden">
+            <div className="flex items-center rounded-lg border border-hairline overflow-hidden">
               <button
                 onClick={() => updateView('grid')}
                 aria-label="Grid view"
                 aria-pressed={view === 'grid'}
-                className={`h-9 w-9 flex items-center justify-center transition ${view === 'grid' ? 'bg-ink-075 dark:bg-ink-700 text-ink-1000 dark:text-paper-0' : 'text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700'}`}
+                className={`h-9 w-9 flex items-center justify-center transition ${view === 'grid' ? 'bg-surface-subtle text-primary' : 'text-secondary hover:bg-surface-subtle'}`}
               >
                 <LayoutGrid size={14} />
               </button>
@@ -296,7 +296,7 @@ function CardsPageInner() {
                 onClick={() => updateView('list')}
                 aria-label="List view"
                 aria-pressed={view === 'list'}
-                className={`h-9 w-9 flex items-center justify-center border-l border-ink-150 dark:border-ink-700 transition ${view === 'list' ? 'bg-ink-075 dark:bg-ink-700 text-ink-1000 dark:text-paper-0' : 'text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700'}`}
+                className={`h-9 w-9 flex items-center justify-center border-l border-hairline transition ${view === 'list' ? 'bg-surface-subtle text-primary' : 'text-secondary hover:bg-surface-subtle'}`}
               >
                 <List size={14} />
               </button>
@@ -305,7 +305,7 @@ function CardsPageInner() {
                 add-content action, so this would be a redundant second one. */}
             <button
               onClick={() => openAddContent()}
-              className="hidden sm:flex items-center gap-2 px-4 py-2 rounded-lg bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 text-sm font-semibold hover:opacity-90 transition"
+              className="hidden sm:flex items-center gap-2 px-4 py-2 rounded-lg bg-brand-forest dark:bg-brand-white text-brand-white dark:text-primary text-sm font-semibold hover:opacity-90 transition"
             >
               <Plus size={16} /> Add
             </button>
@@ -328,7 +328,7 @@ function CardsPageInner() {
               <button
                 type="button"
                 onClick={() => setShowBridgeModal(true)}
-                className="text-xs text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 underline transition"
+                className="text-xs text-secondary hover:text-primary underline transition"
               >
                 Test Context Bridge (Personal ↔ Work)
               </button>
@@ -337,17 +337,17 @@ function CardsPageInner() {
         </div>
 
         {state === 'loading' && (
-          <div className="py-20 flex flex-col items-center gap-3 text-ink-500">
+          <div className="py-20 flex flex-col items-center gap-3 text-secondary">
             <Loader2 size={28} className="animate-spin" />
             <p className="text-sm">Loading your library…</p>
           </div>
         )}
 
         {state === 'error' && (
-          <div className="py-20 flex flex-col items-center gap-3 text-ink-500">
+          <div className="py-20 flex flex-col items-center gap-3 text-secondary">
             <FileWarning size={30} />
             <p className="text-sm">Could not load your library.</p>
-            <button onClick={load} className="text-sm font-semibold underline underline-offset-4 text-ink-1000 dark:text-paper-0">
+            <button onClick={load} className="text-sm font-semibold underline underline-offset-4 text-primary">
               Try again
             </button>
           </div>
@@ -355,11 +355,11 @@ function CardsPageInner() {
 
         {state === 'ready' && cards.length === 0 && (
           <div className="py-24 flex flex-col items-center gap-3 text-center">
-            <p className="text-lg font-semibold text-ink-1000 dark:text-paper-0">Your library is empty</p>
-            <p className="text-sm text-ink-500 max-w-sm">
+            <p className="text-lg font-semibold text-primary">Your library is empty</p>
+            <p className="text-sm text-secondary max-w-sm">
               Save a link, a video, a podcast or a document and it joins your library — summarised, with its sources.
             </p>
-            <button onClick={() => openAddContent()} className="mt-2 flex items-center gap-2 px-4 py-2 rounded-lg bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 text-sm font-semibold">
+            <button onClick={() => openAddContent()} className="mt-2 flex items-center gap-2 px-4 py-2 rounded-lg bg-brand-forest dark:bg-brand-white text-brand-white dark:text-primary text-sm font-semibold">
               <Plus size={16} /> Save your first thing
             </button>
           </div>
@@ -367,25 +367,25 @@ function CardsPageInner() {
 
         {state === 'ready' && cards.length > 0 && visibleCards.length === 0 && (
           <div className="py-24 flex flex-col items-center gap-3 text-center">
-            <p className="text-lg font-semibold text-ink-1000 dark:text-paper-0">Nothing matches &ldquo;{searchParams.get('q')}&rdquo;</p>
-            <p className="text-sm text-ink-500 max-w-sm">Try a different word, or check the title, summary and tags on your items.</p>
+            <p className="text-lg font-semibold text-primary">Nothing matches &ldquo;{searchParams.get('q')}&rdquo;</p>
+            <p className="text-sm text-secondary max-w-sm">Try a different word, or check the title, summary and tags on your items.</p>
           </div>
         )}
 
         {state === 'ready' && groupEntries.map(([day, items], groupIdx) => (
           <section key={day || 'all'} className="space-y-4">
-            {groupByDay && <h3 className="text-xs font-bold uppercase tracking-widest text-ink-500">{day}</h3>}
+            {groupByDay && <h3 className="text-xs font-bold uppercase tracking-widest text-secondary">{day}</h3>}
             <div className={view === 'grid' ? 'grid gap-5 sm:grid-cols-2 lg:grid-cols-3' : 'flex flex-col gap-3'}>
               {groupIdx === 0 && !query && !activeCollection && view === 'grid' && (
-                <div className="grid grid-cols-2 rounded-xl border border-ink-150 dark:border-ink-700 overflow-hidden">
+                <div className="grid grid-cols-2 rounded-xl border border-hairline overflow-hidden">
                   {QUICK_ADD.map(({ label, type, icon: Icon }) => (
                     <button
                       key={label}
                       onClick={() => openAddContent(type)}
-                      className="group flex flex-col items-center justify-center gap-2 py-6 bg-paper-0 dark:bg-ink-900 hover:bg-ink-075 dark:hover:bg-ink-700 transition border-ink-150 dark:border-ink-700 [&:nth-child(odd)]:border-r [&:nth-child(-n+2)]:border-b"
+                      className="group flex flex-col items-center justify-center gap-2 py-6 bg-surface hover:bg-surface-subtle transition border-hairline [&:nth-child(odd)]:border-r [&:nth-child(-n+2)]:border-b"
                     >
-                      <Icon size={18} className="text-ink-500 group-hover:text-ink-1000 dark:group-hover:text-paper-0 transition" />
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-ink-500 group-hover:text-ink-1000 dark:group-hover:text-paper-0 transition">
+                      <Icon size={18} className="text-secondary group-hover:text-primary dark:group-hover:text-brand-white transition" />
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-secondary group-hover:text-primary dark:group-hover:text-brand-white transition">
                         {label}
                       </span>
                     </button>
@@ -403,8 +403,8 @@ function CardsPageInner() {
                   return (
                     <Link
                       key={card.id}
-                      href={`/library/${card.id}`}
-                      className="group flex items-center gap-4 rounded-xl border border-ink-150 dark:border-ink-700 bg-paper-0 dark:bg-ink-900 px-4 py-3 hover:border-ink-500 dark:hover:border-ink-500 transition"
+                      href={`/knowledge/${card.id}`}
+                      className="group flex items-center gap-4 rounded-xl border border-hairline bg-surface px-4 py-3 hover:border-hairline-strong dark:hover:border-hairline-strong transition"
                     >
                       <input
                         type="checkbox"
@@ -412,7 +412,7 @@ function CardsPageInner() {
                         onClick={e => e.stopPropagation()}
                         onChange={e => { e.stopPropagation(); toggleSelected(card.id); }}
                         aria-label={`Select ${title}`}
-                        className="shrink-0 h-4 w-4 accent-ink-1000 dark:accent-paper-0"
+                        className="shrink-0 h-4 w-4 accent-action-primary"
                       />
                       {card.thumbnail_url && (
                         // eslint-disable-next-line @next/next/no-img-element
@@ -420,19 +420,19 @@ function CardsPageInner() {
                           src={card.thumbnail_url}
                           alt=""
                           loading="lazy"
-                          className="h-12 w-16 rounded-lg object-cover bg-ink-075 dark:bg-ink-700 shrink-0"
+                          className="h-12 w-16 rounded-lg object-cover bg-surface-subtle shrink-0"
                           onError={e => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
                         />
                       )}
                       <div className="min-w-0 flex-1">
-                        <p title={title} className="font-semibold leading-snug text-ink-1000 dark:text-paper-0 truncate">
+                        <p title={title} className="font-semibold leading-snug text-primary truncate">
                           {title}
                         </p>
-                        <p className="text-xs text-ink-500 truncate">
+                        <p className="text-xs text-secondary truncate">
                           {lines[0] ?? (card.status === 'completed' ? 'No summary yet.' : 'Still being read…')}
                         </p>
                       </div>
-                      <div className="hidden sm:flex items-center gap-3 shrink-0 text-[11px] font-semibold text-ink-500">
+                      <div className="hidden sm:flex items-center gap-3 shrink-0 text-[11px] font-semibold text-secondary">
                         {src && <span className="inline-flex items-center gap-1"><Globe size={11} /> {src}</span>}
                         {minutes && <span className="inline-flex items-center gap-1"><Clock size={11} /> {minutes}</span>}
                       </div>
@@ -440,7 +440,7 @@ function CardsPageInner() {
                         <button
                           onClick={e => { e.preventDefault(); e.stopPropagation(); removeFromActiveCollection(card.id); }}
                           aria-label="Remove from this collection"
-                          className="shrink-0 h-6 w-6 flex items-center justify-center rounded-full text-ink-500 hover:bg-ink-075 dark:hover:bg-ink-700 hover:text-ink-1000 dark:hover:text-paper-0 transition"
+                          className="shrink-0 h-6 w-6 flex items-center justify-center rounded-full text-secondary hover:bg-surface-subtle hover:text-primary dark:hover:text-brand-white transition"
                         >
                           <X size={13} />
                         </button>
@@ -452,8 +452,8 @@ function CardsPageInner() {
                 return (
                   <Link
                     key={card.id}
-                    href={`/library/${card.id}`}
-                    className="group relative flex flex-col rounded-xl border border-ink-150 dark:border-ink-700 bg-paper-0 dark:bg-ink-900 overflow-hidden hover:border-ink-500 dark:hover:border-ink-500 transition"
+                    href={`/knowledge/${card.id}`}
+                    className="group relative flex flex-col rounded-xl border border-hairline bg-surface overflow-hidden hover:border-hairline-strong dark:hover:border-hairline-strong transition"
                   >
                     <input
                       type="checkbox"
@@ -461,13 +461,13 @@ function CardsPageInner() {
                       onClick={e => e.stopPropagation()}
                       onChange={e => { e.stopPropagation(); toggleSelected(card.id); }}
                       aria-label={`Select ${title}`}
-                      className="absolute top-2 left-2 z-10 h-4 w-4 accent-ink-1000 dark:accent-paper-0"
+                      className="absolute top-2 left-2 z-10 h-4 w-4 accent-action-primary"
                     />
                     {activeCollection && (
                       <button
                         onClick={e => { e.preventDefault(); e.stopPropagation(); removeFromActiveCollection(card.id); }}
                         aria-label="Remove from this collection"
-                        className="absolute top-2 right-2 z-10 h-6 w-6 flex items-center justify-center rounded-full bg-ink-1000/70 text-paper-0 hover:bg-ink-1000 transition"
+                        className="absolute top-2 right-2 z-10 h-6 w-6 flex items-center justify-center rounded-full bg-brand-forest/70 text-brand-white hover:bg-brand-forest transition"
                       >
                         <X size={13} />
                       </button>
@@ -482,31 +482,31 @@ function CardsPageInner() {
                         src={card.thumbnail_url}
                         alt=""
                         loading="lazy"
-                        className="h-40 w-full object-cover bg-ink-075 dark:bg-ink-700"
+                        className="h-40 w-full object-cover bg-surface-subtle"
                         onError={e => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
                       />
                     )}
                     <div className="flex flex-col gap-2 p-4">
-                      <p title={title} className="font-semibold leading-snug text-ink-1000 dark:text-paper-0 line-clamp-2">
+                      <p title={title} className="font-semibold leading-snug text-primary line-clamp-2">
                         {title}
                       </p>
 
                       {lines.length > 0 ? (
                         <ul className="space-y-1">
                           {lines.slice(0, 3).map((l, i) => (
-                            <li key={i} className="text-xs leading-relaxed text-ink-700 dark:text-ink-150 line-clamp-2">
+                            <li key={i} className="text-xs leading-relaxed text-primary line-clamp-2">
                               {l}
                             </li>
                           ))}
                         </ul>
                       ) : (
-                        <p className="text-xs text-ink-500">
+                        <p className="text-xs text-secondary">
                           {card.status === 'completed' ? 'No summary yet.' : 'Still being read…'}
                         </p>
                       )}
 
                       {(src || minutes) && (
-                        <span className="mt-1 flex items-center gap-3 text-[10px] font-bold tracking-wider text-ink-500">
+                        <span className="mt-1 flex items-center gap-3 text-[10px] font-bold tracking-wider text-secondary">
                           {src && <span className="inline-flex items-center gap-1.5"><Globe size={11} /> {src}</span>}
                           {minutes && <span className="inline-flex items-center gap-1.5"><Clock size={11} /> {minutes}</span>}
                         </span>
@@ -519,7 +519,7 @@ function CardsPageInner() {
                             {card.tags.map(tag => (
                               <span
                                 key={tag}
-                                className="px-2 py-0.5 rounded-md border border-ink-150 dark:border-ink-700 text-[10px] font-semibold text-ink-700 dark:text-ink-150"
+                                className="px-2 py-0.5 rounded-md border border-hairline text-[10px] font-semibold text-primary"
                               >
                                 {tag}
                               </span>
@@ -537,20 +537,20 @@ function CardsPageInner() {
       </div>
 
       {selected.size > 0 && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 flex items-center gap-3 px-4 py-2.5 rounded-xl bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 text-xs font-semibold shadow-xl z-modal">
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 flex items-center gap-3 px-4 py-2.5 rounded-xl bg-brand-forest dark:bg-brand-white text-brand-white dark:text-primary text-xs font-semibold shadow-xl z-modal">
           <span>{selected.size} selected{selected.size >= MAX_BULK_SELECT ? ` (max ${MAX_BULK_SELECT})` : ''}</span>
-          <span className="h-4 w-px bg-paper-0/30 dark:bg-ink-1000/30" />
+          <span className="h-4 w-px bg-surface/30 dark:bg-brand-forest/30" />
           <button onClick={() => runBulkAction('summarize')} disabled={bulkRunning} className="hover:opacity-80 disabled:opacity-40 transition">Summarize</button>
           <button onClick={() => runBulkAction('tag')} disabled={bulkRunning} className="hover:opacity-80 disabled:opacity-40 transition">Tag</button>
           <button onClick={() => runBulkAction('connect')} disabled={bulkRunning} className="hover:opacity-80 disabled:opacity-40 transition">Connect</button>
-          <span className="h-4 w-px bg-paper-0/30 dark:bg-ink-1000/30" />
+          <span className="h-4 w-px bg-surface/30 dark:bg-brand-forest/30" />
           <button onClick={clearSelection} disabled={bulkRunning} aria-label="Clear selection" className="hover:opacity-80 disabled:opacity-40 transition">
             {bulkRunning ? <Loader2 size={13} className="animate-spin" /> : <X size={13} />}
           </button>
         </div>
       )}
       {bulkMsg && (
-        <div className="fixed bottom-20 left-1/2 -translate-x-1/2 px-3.5 py-2 rounded-lg bg-ink-1000 dark:bg-paper-0 text-paper-0 dark:text-ink-1000 text-xs font-semibold shadow-lg z-modal">
+        <div className="fixed bottom-20 left-1/2 -translate-x-1/2 px-3.5 py-2 rounded-lg bg-brand-forest dark:bg-brand-white text-brand-white dark:text-primary text-xs font-semibold shadow-lg z-modal">
           {bulkMsg}
         </div>
       )}

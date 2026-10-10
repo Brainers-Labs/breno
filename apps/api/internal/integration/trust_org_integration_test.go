@@ -21,8 +21,8 @@ func TestTrust_ConflictsAndAlertsAreOrgScoped(t *testing.T) {
 	client := &postgres.Client{Pool: pool}
 	engine := trust.NewTrustEngine(client, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
-	orgA := uuid.New()
-	orgB := uuid.New()
+	orgA := seedOrg(t, pool, "trust org A")
+	orgB := seedOrg(t, pool, "trust org B")
 	ctxA := postgres.WithOrgID(ctx, orgA)
 	ctxB := postgres.WithOrgID(ctx, orgB)
 	entityID := uuid.New().String()

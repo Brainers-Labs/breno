@@ -1,0 +1,349 @@
+package routines
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	agentdomain "company-brain/api/internal/agent/domain"
+	"company-brain/api/internal/agentdefs"
+	"company-brain/api/internal/infrastructure/database/postgres"
+	"company-brain/api/internal/infrastructure/database/postgres/postgrestest"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// Against Postgres (TEST_PG_DSN: a throwaway database with every migration)
+// with a controllable clock and fake agent runtime.
+
+type fakeAgents struct {
+	mu        sync.Mutex
+	defs      map[uuid.UUID]*agentdefs.Definition
+	launchErr error
+	launches  []launch
+	tasks     map[uuid.UUID]*agentdomain.Task
+	order     []uuid.UUID
+}
+
+type launch struct {
+	org, user uuid.UUID
+	role      string
+	goal      string
+}
+
+func (f *fakeAgents) Get(_ context.Context, org, id uuid.UUID) (*agentdefs.Definition, error) {
+	if d, ok := f.defs[id]; ok && d.OrgID == org {
+		return d, nil
+	}
+	return nil, agentdefs.ErrNotFound
+}
+
+func (f *fakeAgents) Launch(_ context.Context, org, user uuid.UUID, role string, id uuid.UUID, goal string, _ json.RawMessage) (*agentdomain.Task, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.launchErr != nil {
+		return nil, f.launchErr
+	}
+	f.launches = append(f.launches, launch{org, user, role, goal})
+	t := &agentdomain.Task{ID: uuid.New(), OrgID: org, Status: agentdomain.StatusRunning}
+	f.tasks[t.ID] = t
+	f.order = append(f.order, t.ID)
+	return t, nil
+}
+
+func (f *fakeAgents) GetTask(_ context.Context, org, id uuid.UUID) (*agentdomain.Task, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if t, ok := f.tasks[id]; ok && t.OrgID == org {
+		return t, nil
+	}
+	return nil, errors.New("no task")
+}
+
+func (f *fakeAgents) finish(i int, status agentdomain.TaskStatus, outputs, errMsg string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	t := f.tasks[f.order[i]]
+	t.Status, t.Outputs, t.ErrorMsg = status, json.RawMessage(outputs), errMsg
+}
+
+type roleMap map[uuid.UUID]string
+
+func (r roleMap) MemberRole(_ context.Context, user, _ uuid.UUID) (string, error) {
+	return r[user], nil
+}
+
+type notes struct {
+	mu   sync.Mutex
+	sent []string
+}
+
+func (n *notes) Notify(_ context.Context, _, _ uuid.UUID, title, msg string) error {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.sent = append(n.sent, title+" | "+msg)
+	return nil
+}
+
+func (n *notes) last() string {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if len(n.sent) == 0 {
+		return ""
+	}
+	return n.sent[len(n.sent)-1]
+}
+
+type env struct {
+	svc          *Service
+	agents       *fakeAgents
+	notes        *notes
+	roles        roleMap
+	org, other   uuid.UUID
+	owner, admin uuid.UUID
+	member       uuid.UUID
+	agent        uuid.UUID
+	clock        time.Time
+	pool         *pgxpool.Pool
+}
+
+// ctx is the context the tests act under: the workspace's own.
+//
+// It is not decoration. Every scheduling table (routines, routine_runs,
+// agent_definitions) is under FORCE row-level security, and the policy reads
+// the workspace from the connection the pool hands out — which it takes from
+// the context. In production the org arrives from the authenticated request or
+// from the scheduler ticking for one workspace; a test that passed a bare
+// context would insert nothing, read nothing, and pass against an empty
+// database while looking like it had proved something.
+func (e *env) ctx() context.Context {
+	return postgres.WithOrgID(context.Background(), e.org)
+}
+
+func setup(t *testing.T) *env {
+	pool := postgrestest.Pool(t)
+	e := &env{org: uuid.New(), other: uuid.New(), owner: uuid.New(), admin: uuid.New(), member: uuid.New(), agent: uuid.New(), pool: pool}
+	ctx := e.ctx()
+	exec := func(q string, args ...any) {
+		if _, err := pool.Exec(ctx, q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO organizations (id, name) VALUES ($1, 'Routines A'), ($2, 'Routines B')`, e.org, e.other)
+	for _, u := range []uuid.UUID{e.owner, e.admin, e.member} {
+		exec(`INSERT INTO users (id, email, name, password_hash, status) VALUES ($1, $2, 'U', 'x', 'active')`, u, u.String()+"@example.com")
+	}
+	exec(`INSERT INTO agent_definitions (id, org_id, name, runtime) VALUES ($1, $2, 'Weekly reporter', 'Custom')`, e.agent, e.org)
+	e.agents = &fakeAgents{defs: map[uuid.UUID]*agentdefs.Definition{
+		e.agent: {ID: e.agent, OrgID: e.org, Name: "Weekly reporter", Status: agentdefs.StatusActive},
+	}, tasks: map[uuid.UUID]*agentdomain.Task{}}
+	e.notes = &notes{}
+	e.roles = roleMap{e.owner: "member", e.admin: "admin", e.member: "member"}
+	e.clock = time.Date(2026, 9, 28, 8, 0, 0, 0, time.UTC) // Monday
+	e.svc = NewService(NewRepository(pool), e.agents, e.agents, e.roles, e.notes, nil, nil)
+	e.svc.now = func() time.Time { return e.clock }
+	return e
+}
+
+func (e *env) actor(u uuid.UUID) Actor { return Actor{OrgID: e.org, UserID: u, Role: e.roles[u]} }
+
+func (e *env) input() Input {
+	return Input{Name: "Monday report", AgentDefinitionID: e.agent, Instructions: "Summarize last week's decisions.",
+		Schedule: Schedule{Kind: KindWeekly, Days: []int{1}, Times: []string{"09:00"}, Timezone: "UTC"}}
+}
+
+func (e *env) runs(t *testing.T, id uuid.UUID) []*Run {
+	runs, err := e.svc.Runs(e.ctx(), e.org, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return runs
+}
+
+func TestRoutineRunsOnScheduleExactlyOnce(t *testing.T) {
+	e := setup(t)
+	ctx := e.ctx()
+	r, err := e.svc.Create(ctx, e.actor(e.owner), e.input())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := time.Date(2026, 9, 28, 9, 0, 0, 0, time.UTC); !r.NextRunAt.Equal(want) || r.AgentName != "Weekly reporter" {
+		t.Fatalf("next %v agent %q", r.NextRunAt, r.AgentName)
+	}
+
+	e.clock = e.clock.Add(30 * time.Minute) // 08:30: not due
+	e.svc.Tick(ctx, e.org)
+	if len(e.agents.launches) != 0 {
+		t.Fatal("ran early")
+	}
+
+	e.clock = time.Date(2026, 9, 28, 9, 0, 20, 0, time.UTC)
+	e.svc.Tick(ctx, e.org)
+	if len(e.agents.launches) != 1 {
+		t.Fatalf("launches %d", len(e.agents.launches))
+	}
+	l := e.agents.launches[0]
+	if l.user != e.owner || l.role != "member" || !strings.Contains(l.goal, "Summarize last week's decisions.") || !strings.Contains(l.goal, "Mon 28 Sep 2026 09:00") {
+		t.Fatalf("launch %+v", l)
+	}
+	got, _ := e.svc.Get(ctx, e.org, r.ID)
+	if want := time.Date(2026, 10, 5, 9, 0, 0, 0, time.UTC); !got.NextRunAt.Equal(want) {
+		t.Fatalf("advanced to %v", got.NextRunAt)
+	}
+
+	// A second replica (or a restart) that still sees the old slot can't
+	// fire it again: the slot's run already exists.
+	if _, err := e.pool.Exec(ctx, `UPDATE routines SET next_run_at = '2026-09-28T09:00:00Z' WHERE id = $1`, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.svc.Tick(ctx, e.org)
+	if len(e.agents.launches) != 1 {
+		t.Fatal("a slot must run exactly once")
+	}
+
+	// The agent finishes with one proposal waiting for approval: the run
+	// records it and the owner is told (destination notify).
+	e.agents.finish(0, agentdomain.StatusSucceeded, `{"result":"3 decisions last week.","action_outcomes":[{"tool":"slack:slack_post","status":"waiting_for_approval"}]}`, "")
+	e.svc.Tick(ctx, e.org)
+	runs := e.runs(t, r.ID)
+	if len(runs) != 1 || runs[0].Status != RunSucceeded || runs[0].Summary != "3 decisions last week." || !strings.Contains(string(runs[0].ActionOutcomes), "waiting_for_approval") {
+		t.Fatalf("run %+v", runs[0])
+	}
+	if n := e.notes.last(); !strings.Contains(n, "Routine: Monday report") || !strings.Contains(n, "1 proposed action is waiting for approval") {
+		t.Fatalf("notification %q", n)
+	}
+}
+
+func TestRoutineFailuresAreReported(t *testing.T) {
+	e := setup(t)
+	ctx := e.ctx()
+	in := e.input()
+	in.Destination = DestHistory
+	r, _ := e.svc.Create(ctx, e.actor(e.owner), in)
+
+	e.clock = time.Date(2026, 9, 28, 9, 1, 0, 0, time.UTC)
+	e.svc.Tick(ctx, e.org)
+	e.agents.finish(0, agentdomain.StatusFailed, `{}`, "model unavailable")
+	e.svc.Tick(ctx, e.org)
+	if runs := e.runs(t, r.ID); runs[0].Status != RunFailed || runs[0].Error != "model unavailable" {
+		t.Fatalf("run %+v", runs[0])
+	}
+	if n := e.notes.last(); !strings.Contains(n, "Routine failed: Monday report") {
+		t.Fatalf("failures always notify, even with history destination: %q", n)
+	}
+
+	// The agent was paused: the routine pauses instead of failing every week.
+	e.agents.launchErr = agentdefs.ErrNotActive
+	e.clock = time.Date(2026, 10, 5, 9, 1, 0, 0, time.UTC)
+	e.svc.Tick(ctx, e.org)
+	got, _ := e.svc.Get(ctx, e.org, r.ID)
+	if got.Status != StatusPaused || !strings.Contains(got.PauseReason, "paused or archived") {
+		t.Fatalf("routine %+v", got)
+	}
+}
+
+func TestMissedSlotIsSkippedNotRunLate(t *testing.T) {
+	e := setup(t)
+	ctx := e.ctx()
+	r, _ := e.svc.Create(ctx, e.actor(e.owner), e.input())
+	e.clock = time.Date(2026, 9, 28, 11, 0, 0, 0, time.UTC) // two hours late
+	e.svc.Tick(ctx, e.org)
+	if len(e.agents.launches) != 0 {
+		t.Fatal("a slot missed by more than the grace period must not run late")
+	}
+	runs := e.runs(t, r.ID)
+	if len(runs) != 1 || runs[0].Status != RunSkipped || !strings.Contains(runs[0].Error, "missed") {
+		t.Fatalf("runs %+v", runs)
+	}
+	got, _ := e.svc.Get(ctx, e.org, r.ID)
+	if want := time.Date(2026, 10, 5, 9, 0, 0, 0, time.UTC); !got.NextRunAt.Equal(want) {
+		t.Fatalf("next %v", got.NextRunAt)
+	}
+}
+
+func TestOwnerWhoLeftPausesRoutine(t *testing.T) {
+	e := setup(t)
+	ctx := e.ctx()
+	r, _ := e.svc.Create(ctx, e.actor(e.owner), e.input())
+	delete(e.roles, e.owner)
+	e.clock = time.Date(2026, 9, 28, 9, 0, 30, 0, time.UTC)
+	e.svc.Tick(ctx, e.org)
+	got, _ := e.svc.Get(ctx, e.org, r.ID)
+	if len(e.agents.launches) != 0 || got.Status != StatusPaused {
+		t.Fatalf("launches %d status %s", len(e.agents.launches), got.Status)
+	}
+}
+
+func TestPermissionsAndIsolation(t *testing.T) {
+	e := setup(t)
+	ctx := e.ctx()
+	viewer := Actor{OrgID: e.org, UserID: uuid.New(), Role: "viewer"}
+	if _, err := e.svc.Create(ctx, viewer, e.input()); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("viewer: %v", err)
+	}
+	bad := e.input()
+	bad.Schedule = Schedule{Kind: KindCron, Cron: "* * * * *"}
+	if _, err := e.svc.Create(ctx, e.actor(e.owner), bad); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("every minute: %v", err)
+	}
+	other := e.input()
+	other.AgentDefinitionID = uuid.New()
+	if _, err := e.svc.Create(ctx, e.actor(e.owner), other); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("unknown agent: %v", err)
+	}
+
+	r, _ := e.svc.Create(ctx, e.actor(e.owner), e.input())
+	if _, err := e.svc.SetPaused(ctx, e.actor(e.member), r.ID, true); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("another member: %v", err)
+	}
+	if _, err := e.svc.SetPaused(ctx, e.actor(e.admin), r.ID, true); err != nil {
+		t.Fatalf("admin: %v", err)
+	}
+	if _, err := e.svc.Get(ctx, e.other, r.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("other workspace: %v", err)
+	}
+
+	// Run now works while paused and leaves the schedule alone.
+	run, err := e.svc.RunNow(ctx, e.actor(e.owner), r.ID)
+	if err != nil || run.Trigger != TriggerManual || len(e.agents.launches) != 1 {
+		t.Fatalf("run now %+v %v", run, err)
+	}
+	// Resuming schedules from now, not the missed slots.
+	e.clock = time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
+	got, _ := e.svc.SetPaused(ctx, e.actor(e.owner), r.ID, false)
+	if want := time.Date(2026, 10, 12, 9, 0, 0, 0, time.UTC); got.Status != StatusActive || !got.NextRunAt.Equal(want) {
+		t.Fatalf("resumed %+v", got)
+	}
+	if err := e.svc.Delete(ctx, e.actor(e.member), r.ID); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("member delete: %v", err)
+	}
+	if err := e.svc.Delete(ctx, e.actor(e.owner), r.ID); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestStuckRunTimesOut(t *testing.T) {
+	e := setup(t)
+	ctx := e.ctx()
+	r, _ := e.svc.Create(ctx, e.actor(e.owner), e.input())
+	e.clock = time.Date(2026, 9, 28, 9, 0, 5, 0, time.UTC)
+	e.svc.Tick(ctx, e.org)
+	e.clock = e.clock.Add(RunTimeout - time.Minute)
+	e.svc.Tick(ctx, e.org)
+	if runs := e.runs(t, r.ID); runs[0].Status != RunRunning {
+		t.Fatalf("still within the timeout: %+v", runs[0])
+	}
+	e.clock = e.clock.Add(2 * time.Minute)
+	e.svc.Tick(ctx, e.org)
+	if runs := e.runs(t, r.ID); runs[0].Status != RunFailed || !strings.Contains(runs[0].Error, "didn't finish") {
+		t.Fatalf("stuck run: %+v", runs[0])
+	}
+	if !strings.Contains(e.notes.last(), "Routine failed") {
+		t.Fatal("a timed-out run must notify")
+	}
+}

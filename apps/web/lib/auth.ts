@@ -7,13 +7,19 @@
 
 const USER_STORAGE_KEY = 'cb_user';
 
+/** A member's role in the active workspace. */
+export type WorkspaceRole = 'owner' | 'super_admin' | 'admin' | 'member' | 'viewer';
+
+/** One plan ladder: a workspace starts Solo and grows. */
+export type Plan = 'solo' | 'team' | 'organization' | 'enterprise';
+
 export interface AuthUser {
   id: string;
   email: string;
   name: string;
-  role: string;
-  account_type?: string;
-  plan?: string;
+  /** Role in the active workspace. */
+  role: WorkspaceRole | string;
+  plan?: Plan | string;
   // Gates the post-registration feature tour — undefined/false shows it.
   onboarding_completed?: boolean;
   // Gates the separate library-item (card detail page) tour — independent
@@ -41,4 +47,14 @@ export function storeUser(user: AuthUser): void {
 
 export function clearUser(): void {
   localStorage.removeItem(USER_STORAGE_KEY);
+}
+
+/** Owners, super admins and admins manage the workspace (members, integrations, audit). */
+export function isWorkspaceAdmin(user: Pick<AuthUser, 'role'> | null | undefined): boolean {
+  return user?.role === 'owner' || user?.role === 'super_admin' || user?.role === 'admin';
+}
+
+/** Viewers can read and ask, but not change anything. */
+export function isReadOnly(user: Pick<AuthUser, 'role'> | null | undefined): boolean {
+  return user?.role === 'viewer';
 }

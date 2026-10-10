@@ -17,13 +17,12 @@ const (
 )
 
 type JWTClaims struct {
-	UserID           uuid.UUID `json:"user_id"`
-	OrganizationID   uuid.UUID `json:"organization_id"`
-	SessionID        uuid.UUID `json:"session_id"`
-	IsSuperAdmin     bool      `json:"is_super_admin"`
-	IsServiceAccount bool      `json:"is_service_account"`
-	Role             string    `json:"role"`
-	ExpiresAt        int64     `json:"-"`
+	UserID         uuid.UUID `json:"user_id"`
+	OrganizationID uuid.UUID `json:"organization_id"`
+	SessionID      uuid.UUID `json:"session_id"`
+	IsSuperAdmin   bool      `json:"is_super_admin"`
+	Role           string    `json:"role"`
+	ExpiresAt      int64     `json:"-"`
 	jwt.RegisteredClaims
 }
 

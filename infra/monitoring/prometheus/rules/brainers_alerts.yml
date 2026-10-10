@@ -21,6 +21,23 @@ groups:
         expr: >-
           histogram_quantile(0.95,
             sum(rate(company_brain_rag_stage_duration_seconds_bucket{stage="generate"}[5m])) by (le))
+      # Captured knowledge still queued for ingestion — the freshness SLI's
+      # leading indicator (processing_jobs, state=queued; migration 089).
+      - record: brainers:ingestion_backlog_queued
+        expr: max(company_brain_ingestion_backlog{state="queued"})
+      # Ingestion pipeline runs that ended in failure over 15m, by outcome.
+      - record: brainers:ingestion_failed_rate15m
+        expr: sum(rate(company_brain_ingestion_jobs_finished_total{outcome="failed"}[15m]))
+      # Connector sync batches that failed, by provider and error class.
+      - record: brainers:sync_failure_rate15m
+        expr: sum by (provider, class) (rate(company_brain_connector_sync_failures_total[15m]))
+      # p95 "due → claimed" schedule lag over 5m — the sync-lag SLI. The
+      # scheduler ticks every 15s and idle workers poll every 2s, so a healthy
+      # job is claimed within roughly one tick.
+      - record: brainers:sync_schedule_lag_p95_5m
+        expr: >-
+          histogram_quantile(0.95,
+            sum(rate(company_brain_connector_sync_schedule_lag_seconds_bucket[5m])) by (le))
 
   - name: brainers-availability
     rules:
@@ -38,6 +55,16 @@ groups:
         annotations:
           summary: "API p95 latency above 1.5s"
           runbook: "docs/operations/RUNBOOK.md#highlatencyp95"
+      # Ask Brain answers make several model calls; the objective is p95 under
+      # 10s for the generate stage (SLO: "a question is answered in 10s for 95%
+      # of requests"). Sustained breach means a provider is degraded.
+      - alert: AskLatencyHigh
+        expr: brainers:rag_generate_p95_5m > 10
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "Ask Brain generate-stage p95 above 10s (latency SLO breach)"
+          runbook: "docs/operations/RUNBOOK.md#asklatencyhigh"
 
   - name: brainers-reliability
     rules:
@@ -90,3 +117,71 @@ groups:
         annotations:
           summary: "Webhook signature rejections are spiking"
           runbook: "docs/operations/RUNBOOK.md#webhookrejectionspike"
+
+  - name: brainers-ingestion-freshness
+    rules:
+      # Objective: captured knowledge is indexed within 15 minutes. A backlog
+      # that stays above 500 queued jobs for 15 minutes means the pipeline
+      # cannot keep up and fresh capture is silently stale.
+      - alert: IngestionBacklogHigh
+        expr: brainers:ingestion_backlog_queued > 500
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "Ingestion backlog above 500 queued jobs (freshness SLO at risk)"
+          runbook: "docs/operations/RUNBOOK.md#ingestionbackloghigh"
+      # A sustained pipeline failure rate means knowledge is being dropped, not
+      # merely delayed — this is the reliability half of the freshness SLO.
+      - alert: IngestionFailureRate
+        expr: brainers:ingestion_failed_rate15m > 0.1
+        for: 15m
+        labels: { severity: critical }
+        annotations:
+          summary: "Ingestion pipeline is failing runs (>0.1/s over 15m)"
+          runbook: "docs/operations/RUNBOOK.md#ingestionfailurerate"
+
+  - name: brainers-connector-sync
+    rules:
+      # Objective: connector sync batches succeed; a sustained per-provider
+      # failure rate means knowledge stops flowing in from that source.
+      - alert: SyncFailureRate
+        expr: brainers:sync_failure_rate15m > 0.1
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "Connector sync failures above 0.1/s ({{ $labels.provider }} / {{ $labels.class }})"
+          runbook: "docs/operations/RUNBOOK.md#syncfailurerate"
+      # Leases being reaped means workers are dying or timing out mid-batch —
+      # work is being redone and the queue is churning.
+      - alert: SyncLeaseChurn
+        expr: sum(rate(company_brain_connector_sync_leases_reaped_total[15m])) > 0.05
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "Connector sync leases are being reaped (workers stalling or dying)"
+          runbook: "docs/operations/RUNBOOK.md#syncleasechurn"
+      # Objective: a due sync job is claimed promptly. Lag is measured from the
+      # moment a connection becomes due to the moment a worker claims it, so
+      # 60s is three-to-four scheduler ticks late — past ordinary jitter, but
+      # still short of the 300s/60m buckets where a source has effectively
+      # stopped syncing. Sustained breach means too few workers for the load,
+      # not a transient spike.
+      - alert: SyncScheduleLagHigh
+        expr: brainers:sync_schedule_lag_p95_5m > 60
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "Connector sync schedule lag p95 above 60s (jobs waiting to be claimed)"
+          runbook: "docs/operations/RUNBOOK.md#syncschedulelaghigh"
+      # Objective: the worker pool keeps the queue drained. The scheduler
+      # enqueues up to 500 due connections per 15s tick against a default pool
+      # of 8 workers, so the "due" gauge naturally spikes on a tick; held above
+      # 200 for 15 minutes it means workers are not draining between ticks and
+      # knowledge from every source is arriving late.
+      - alert: SyncQueueDepthHigh
+        expr: max(company_brain_connector_sync_queue_depth{state="due"}) > 200
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "Connector sync queue depth (due) above 200 — workers cannot keep up"
+          runbook: "docs/operations/RUNBOOK.md#syncqueuedepthhigh"

@@ -1,0 +1,159 @@
+name: Nightly Eval
+
+# The 8D retrieval eval runs in CI on every push against a deterministic local
+# embedder — fast, no secrets, and reproducible, but it matches on words rather
+# than meaning. This workflow runs the *same* corpus and golden set against the
+# real embedding provider, which is the number that describes the product.
+#
+# The gate stays off here on purpose (EVAL_GATE=off): a provider's own variance
+# is not the repository's regression, and what matters across nights is the
+# trend, not any single night's value. The deterministic run in ci.yml is what
+# fails a build. Numbers are appended to docs/baselines/retrieval-quality.md.
+on:
+  schedule:
+    # 03:17 UTC — off the hour, so this does not queue behind every other
+    # nightly job on GitHub's runners.
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+jobs:
+  retrieval-quality:
+    name: Retrieval quality (real embedder)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: company_brain_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.25'
+
+      - name: Apply Migrations
+        env:
+          PGPASSWORD: postgres
+        run: |
+          for f in migrations/postgres/[0-9]*.sql; do
+            psql -h localhost -U postgres -d company_brain_test -v ON_ERROR_STOP=1 -q -f "$f"
+          done
+
+      # A missing secret would otherwise surface as a skipped test, which reads
+      # like a pass in the job summary. Fail loudly instead: a nightly job that
+      # silently stops measuring is worse than one that goes red.
+      - name: Require the provider credential
+        run: |
+          if [ -z "${{ secrets.QWEN_API_KEY }}" ]; then
+            echo "QWEN_API_KEY is not set — the nightly eval cannot run."
+            echo "Add it under Settings → Secrets → Actions."
+            exit 1
+          fi
+
+      - name: Retrieval eval (real embedder)
+        env:
+          TEST_PG_DSN: postgres://postgres:postgres@localhost:5432/company_brain_test
+          QWEN_API_KEY: ${{ secrets.QWEN_API_KEY }}
+          QWEN_API_BASE: ${{ vars.QWEN_API_BASE || 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1' }}
+          EVAL_EMBEDDING: glm
+          # Quoted: bare `off` is a YAML boolean and would reach the test as
+          # "false", which is not one of the values it recognises.
+          EVAL_GATE: "off"
+        run: |
+          # pipefail: the tee below would otherwise hide a failing test behind
+          # its own exit code, and this job's whole purpose is to notice when
+          # the numbers move.
+          set -o pipefail
+          cd apps/api
+          go test ./internal/eval/ -run TestRetrieval_GoldenSet -v 2>&1 | tee /tmp/eval.log
+
+      # The machine-readable line the harness prints, lifted into the job
+      # summary so the trend is visible without opening the log. Quoted into
+      # docs/baselines/retrieval-quality.md by whoever reviews it.
+      - name: Publish the numbers
+        if: always()
+        run: |
+          {
+            echo '## Retrieval eval — real embedder'
+            echo
+            echo '```'
+            grep -E 'EVAL (retrieval|guard)' /tmp/eval.log || echo 'no numbers produced'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # The reduced 9C acceptance run: the shape of the 1,000-connection /
+  # 50-workspace hourly load test (one big tenant, rolling restart), shrunk to
+  # 100 connections over 10 minutes so it fits a nightly. `-gate` exits
+  # non-zero when a criterion the harness can observe is violated, so a
+  # scheduling or fairness regression fails the job rather than being recorded
+  # and ignored. The full acceptance run (1,000 connections, >= 3h, through a
+  # Nango proxy, with DB CPU) is manual — see docs/baselines/1000-connections.md.
+  load-m9-reduced:
+    name: Connector load — reduced 9C (100 connections)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: company_brain_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.25'
+
+      - name: Apply Migrations
+        env:
+          PGPASSWORD: postgres
+        run: |
+          for f in migrations/postgres/[0-9]*.sql; do
+            psql -h localhost -U postgres -d company_brain_test -v ON_ERROR_STOP=1 -q -f "$f"
+          done
+
+      - name: Reduced acceptance run (100 connections, hourly, 10 min)
+        run: |
+          cd apps/api
+          CGO_ENABLED=0 go run ./cmd/loadtest \
+            -dsn "postgres://postgres:postgres@localhost:5432/company_brain_test?sslmode=disable" \
+            -connections 100 -orgs 50 -big-share 0.5 -policy EveryHour \
+            -duration 10m -replicas 3 -workers 8 -tenant-cap 4 -provider-cap 64 \
+            -restart-every 2m -min-completed-jobs 1 \
+            -gate -json /tmp/loadtest.json
+
+      - name: Publish the numbers
+        if: always()
+        run: |
+          {
+            echo '## Connector load — reduced 9C (100 connections, hourly, 10 min)'
+            echo
+            echo '```json'
+            cat /tmp/loadtest.json 2>/dev/null || echo 'no report produced'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

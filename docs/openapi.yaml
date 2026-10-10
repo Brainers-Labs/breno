@@ -14,8 +14,20 @@ security:
   - bearerAuth: []
 
 tags:
+  - name: public-api
+    description: >-
+      The public REST API: the operations a personal access token
+      (bearerToken) may call, each with the scope it needs (x-token-scope).
+      See docs/api/README.md.
   - name: health
   - name: auth
+  - name: security
+  - name: artifacts
+  - name: brands
+  - name: business-brains
+  - name: ai-accounts
+  - name: requests
+  - name: team
   - name: organizations
   - name: invitations
   - name: knowledge
@@ -33,11 +45,27 @@ tags:
   - name: governance
   - name: plugins
   - name: mcp
+  - name: oauth
   - name: connectors
   - name: admin
   - name: notifications
   - name: collections
   - name: browsing
+  - name: workspaces
+  - name: attention
+  - name: labels
+  - name: context-bridge
+  - name: actions
+  - name: approvals
+  - name: integrations
+  - name: routines
+  - name: skills
+  - name: commitments
+  - name: reminders
+  - name: calendar
+  - name: assistant
+  - name: voice
+  - name: photo
 
 paths:
   /health/live:
@@ -128,12 +156,12 @@ paths:
   /organizations:
     get:
       tags: [organizations]
-      summary: List the organizations the caller belongs to
+      summary: List the workspaces the caller belongs to
       responses:
-        "200": { description: Membership list with per-org role and active flag }
+        "200": { description: "Workspaces with plan, member count, the caller's role and the active flag" }
     post:
       tags: [organizations]
-      summary: Create a new organization and switch into it as Admin
+      summary: "Create another workspace (optional plan: solo, team, organization, enterprise) and switch into it as its owner"
       responses:
         "201": { description: New session for the created org }
         "400": { description: Organization name is required }
@@ -186,11 +214,189 @@ paths:
 
   /knowledge/export:
     post:
-      tags: [knowledge]
-      summary: Export org knowledge to a portable bundle (all docs or selected ids)
+      tags: [knowledge, public-api]
+      operationId: exportKnowledge
+      summary: Export knowledge to a portable JSON bundle
+      description: >-
+        The small, synchronous export: the caller's own knowledge, or just
+        doc_ids, as a bundle that POST /knowledge/import accepts. Capped at
+        500 items — use POST /knowledge/exports for anything larger.
+        Audit-logged.
+      x-token-scope: export
+      security: [{ bearerAuth: [] }, { bearerToken: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ExportRequest" }
       responses:
-        "200": { description: A knowledge bundle }
-        "404": { description: No documents to export }
+        "200":
+          description: A knowledge bundle
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data: { $ref: "#/components/schemas/ExportBundle" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "413": { description: More than 500 items; use POST /knowledge/exports }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /knowledge/export/zip:
+    post:
+      tags: [knowledge, public-api]
+      operationId: exportKnowledgeZip
+      summary: Export knowledge as a versioned ZIP archive
+      description: >-
+        The same archive an export job produces — bundle.json, Markdown with
+        YAML front matter, original files, memory, decisions, graph and
+        checksums.sha256 (docs/api/export-format.md) — built by the same writer
+        so the two paths cannot diverge. Synchronous and capped at 500 items;
+        an empty doc_ids exports the caller's own knowledge, not the whole
+        workspace. Audit-logged.
+      x-token-scope: export
+      security: [{ bearerAuth: [] }, { bearerToken: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ExportRequest" }
+      responses:
+        "200":
+          description: ZIP archive
+          content:
+            application/zip:
+              schema: { type: string, format: binary }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "413": { description: More than 500 items; use POST /knowledge/exports }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /knowledge/exports:
+    post:
+      tags: [knowledge, public-api]
+      operationId: createExport
+      summary: Start an asynchronous export
+      description: >-
+        Queues a versioned ZIP archive (breno.export/v2: Markdown with YAML
+        frontmatter, original files, memory, decisions, graph and a checksummed
+        provenance manifest — see docs/api/export-format.md). The worker runs
+        as the requester, so the archive holds exactly what they may read. A
+        caller may have 3 running and 10 per rolling day. Audit-logged.
+      x-token-scope: export
+      security: [{ bearerAuth: [] }, { bearerToken: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                scope:
+                  type: string
+                  enum: [personal, workspace]
+                  default: personal
+                  description: >-
+                    personal exports what the caller created; workspace exports
+                    everything they may read and needs an admin or owner.
+      responses:
+        "202":
+          description: Export queued
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data: { $ref: "#/components/schemas/ExportJob" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: Workspace scope requires a workspace admin }
+        "429": { $ref: "#/components/responses/RateLimited" }
+    get:
+      tags: [knowledge]
+      operationId: listExports
+      summary: List the caller's export jobs
+      description: >-
+        Newest first. `?scope=workspace` also returns other members'
+        workspace-scope jobs, for a workspace admin.
+      parameters:
+        - name: scope
+          in: query
+          schema: { type: string, enum: [personal, workspace] }
+      responses:
+        "200":
+          description: Export jobs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data:
+                    type: object
+                    properties:
+                      exports:
+                        type: array
+                        items: { $ref: "#/components/schemas/ExportJob" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: Workspace scope requires a workspace admin }
+  /knowledge/exports/{id}:
+    get:
+      tags: [knowledge]
+      operationId: getExport
+      summary: Read one export job's status and progress
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      responses:
+        "200":
+          description: The job
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data: { $ref: "#/components/schemas/ExportJob" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404":
+          description: >-
+            No such job, or not the caller's — a job they may not see is
+            reported as absent rather than forbidden
+    delete:
+      tags: [knowledge]
+      operationId: cancelExport
+      summary: Cancel a running export, or discard a finished one's archive
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      responses:
+        "200": { description: Cancelled or discarded }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { description: "No such job, or not the caller's" }
+  /knowledge/exports/{id}/download:
+    get:
+      tags: [knowledge, public-api]
+      operationId: downloadExport
+      summary: Download a finished export archive
+      description: >-
+        Streams the ZIP. `X-Export-SHA256` carries the digest of the whole
+        archive; `checksums.sha256` inside it covers every member. Archives
+        expire 7 days after they finish, after which this returns 409 until a
+        new export is requested.
+      x-token-scope: export
+      security: [{ bearerAuth: [] }, { bearerToken: [] }]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      responses:
+        "200":
+          description: The archive
+          headers:
+            X-Export-SHA256:
+              schema: { type: string }
+              description: SHA-256 of the response body
+          content:
+            application/zip:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: "No such job, or not the caller's" }
+        "409": { description: "The export has not finished, failed or expired" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /knowledge/import:
     post:
       tags: [knowledge]
@@ -198,6 +404,116 @@ paths:
       responses:
         "200": { description: Per-document import results }
         "400": { description: Empty or invalid bundle }
+  /knowledge/imports:
+    post:
+      tags: [knowledge]
+      operationId: createImport
+      summary: Upload an archive to import
+      description: >-
+        Queues an asynchronous import. Accepts a Breno export archive
+        (breno.export/v2, or a v1 bundle), an Obsidian/Markdown vault, or a
+        Notion export; `format` defaults to `auto`, which reads the archive and
+        decides what it is. The worker runs as the uploader, so an item whose
+        owner is not a member of this workspace is attributed to them, and a
+        sensitivity label above their own access is downgraded rather than
+        granted. Re-importing the same archive updates the items it made rather
+        than duplicating them. A caller may have 2 running and 10 per rolling
+        day. Audit-logged. Requires a signed-in session — unlike the export
+        routes, a personal access token cannot import.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: The archive, or a single note
+                format:
+                  type: string
+                  enum: [auto, breno, obsidian, notion]
+                  default: auto
+                filename:
+                  type: string
+      responses:
+        "202":
+          description: Import queued
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data: { $ref: "#/components/schemas/ImportJob" }
+        "400": { description: "Not a multipart upload, no file part, or an unknown format" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { description: "Two imports already running, or ten already today" }
+        "503": { description: Imports are not configured on this deployment }
+    get:
+      tags: [knowledge]
+      operationId: listImports
+      summary: List the caller's import jobs
+      description: >-
+        Newest first. `?scope=workspace` also returns other members' jobs, for
+        a workspace admin.
+      parameters:
+        - name: scope
+          in: query
+          schema: { type: string, enum: [personal, workspace] }
+      responses:
+        "200":
+          description: Import jobs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data:
+                    type: object
+                    properties:
+                      imports:
+                        type: array
+                        items: { $ref: "#/components/schemas/ImportJob" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: Workspace scope requires a workspace admin }
+  /knowledge/imports/{id}:
+    get:
+      tags: [knowledge]
+      operationId: getImport
+      summary: Read one import job's status, progress and report
+      description: >-
+        Once the job has finished, the report says how many items were created,
+        updated, skipped as duplicates and could not be taken whole, with the
+        warnings that explain the last two.
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      responses:
+        "200":
+          description: The job
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data: { $ref: "#/components/schemas/ImportJob" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404":
+          description: >-
+            No such job, or not the caller's — a job they may not see is
+            reported as absent rather than forbidden
+    delete:
+      tags: [knowledge]
+      operationId: cancelImport
+      summary: Cancel a running import, or discard a finished one's upload
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      responses:
+        "200": { description: Cancelled or discarded }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { description: "No such job, or not the caller's" }
   /mcp/tokens:
     get:
       tags: [mcp]
@@ -219,17 +535,79 @@ paths:
         "200": { description: Revoked }
         "404": { description: Not found }
   /mcp/external:
+    description: >-
+      MCP Streamable HTTP endpoint (protocol 2025-06-18; 2025-03-26 and
+      2024-11-05 clients are negotiated). The same handler is mounted at the
+      API root as `/mcp` (outside /api/v1) — the protected resource advertised
+      by the OAuth metadata at `/.well-known/oauth-protected-resource`.
+      Every request carries `Authorization: Bearer sirmx_mcp_…` (a Connect AI
+      token or an OAuth-issued access token). Requests from a browser Origin
+      not on the allow-list are refused with 403 (DNS-rebinding protection).
+      A 401 carries `WWW-Authenticate: Bearer resource_metadata="<API base>/.well-known/oauth-protected-resource"`.
+      Tools by scope — read: search, fetch, list_documents, read_document,
+      list_sources; ask: ask_knowledge (debits coins); export:
+      export_knowledge; write: capture_note, capture_url. Documents are also
+      resources (`breno://document/{id}`, read scope). Tool failures are
+      results with `isError: true`.
     post:
       tags: [mcp]
       security: []
-      summary: External MCP endpoint (JSON-RPC over HTTP, Bearer sirmx_mcp token)
+      summary: Send a JSON-RPC message (or a batch on 2025-03-26)
       description: >-
-        Stateless MCP transport for external AI clients. Authenticates with a
-        long-lived scoped token, not the session JWT; scoped sessions only see
-        the real knowledge tools their scopes grant.
+        `initialize` needs no session and returns an `Mcp-Session-Id` header;
+        every later request must send it (400 when missing, 404 when unknown,
+        expired or ended — re-initialize) and should send
+        `MCP-Protocol-Version` (400 when unsupported). Batches are refused on
+        2025-06-18. Requests are answered with application/json, or with
+        text/event-stream (keep-alive comments, then the response) for a
+        tools/call when the client accepts it. Notifications and responses
+        alone get 202.
+      parameters:
+        - { name: Mcp-Session-Id, in: header, required: false, schema: { type: string } }
+        - { name: MCP-Protocol-Version, in: header, required: false, schema: { type: string, enum: ["2025-06-18", "2025-03-26", "2024-11-05"] } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: "#/components/schemas/JSONRPCMessage"
+                - { type: array, items: { $ref: "#/components/schemas/JSONRPCMessage" } }
       responses:
-        "200": { description: JSON-RPC response }
-        "401": { description: "Missing, invalid, revoked, or expired token" }
+        "200":
+          description: JSON-RPC response(s); `Mcp-Session-Id` header on initialize
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/JSONRPCMessage"
+                  - { type: array, items: { $ref: "#/components/schemas/JSONRPCMessage" } }
+            text/event-stream:
+              schema: { type: string, description: "SSE: `event: message` / `data: <JSON-RPC response>`" }
+        "202": { description: Notifications/responses accepted (no body) }
+        "400": { description: "Parse error, missing Mcp-Session-Id, unsupported MCP-Protocol-Version, or batch on 2025-06-18" }
+        "401": { description: "Missing, invalid, revoked or expired token (WWW-Authenticate: Bearer resource_metadata=…)" }
+        "403": { description: Browser Origin not allowed }
+        "404": { description: "Session unknown, expired or ended — initialize again" }
+        "406": { description: Accept allows neither application/json nor text/event-stream }
+    get:
+      tags: [mcp]
+      security: []
+      summary: Server-to-client stream (not offered)
+      responses:
+        "401": { description: Missing or invalid token }
+        "405": { description: No server-initiated stream; POST messages instead }
+    delete:
+      tags: [mcp]
+      security: []
+      summary: End the session named by Mcp-Session-Id
+      parameters:
+        - { name: Mcp-Session-Id, in: header, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Session ended }
+        "400": { description: Mcp-Session-Id missing }
+        "401": { description: Missing or invalid token }
+        "404": { description: "Session unknown, expired or already ended" }
 
   /knowledge/share:
     post:
@@ -238,6 +616,190 @@ paths:
       responses:
         "200": { description: Per-document share results }
         "403": { description: Not a member of the destination org }
+
+  # OAuth 2.1 authorization server for remote MCP clients (Claude.ai /
+  # Claude Desktop custom connectors, ChatGPT connectors), per the MCP
+  # authorization spec 2025-06-18. These live at the API ROOT (servers: /),
+  # not under /api/v1: issuer = API_BASE_URL, resource = API_BASE_URL/mcp.
+  /.well-known/oauth-protected-resource:
+    servers: [{ url: / }]
+    get:
+      tags: [oauth]
+      security: []
+      summary: RFC 9728 protected resource metadata for the MCP endpoint
+      description: >-
+        {resource: <API base>/mcp, authorization_servers: [<issuer>],
+        scopes_supported, bearer_methods_supported: [header]}. Also served at
+        the path-suffixed form /.well-known/oauth-protected-resource/mcp, which
+        MCP clients try first. The MCP endpoint's 401 points here via
+        WWW-Authenticate resource_metadata.
+      responses:
+        "200": { description: Protected resource metadata (JSON) }
+  /.well-known/oauth-protected-resource/mcp:
+    servers: [{ url: / }]
+    get:
+      tags: [oauth]
+      security: []
+      summary: RFC 9728 metadata, path-suffixed form for the /mcp resource
+      responses:
+        "200": { description: Same document as /.well-known/oauth-protected-resource }
+  /.well-known/oauth-authorization-server:
+    servers: [{ url: / }]
+    get:
+      tags: [oauth]
+      security: []
+      summary: RFC 8414 authorization server metadata
+      description: >-
+        issuer, authorization/token/registration/revocation endpoints,
+        code_challenge_methods_supported [S256], grant_types_supported
+        [authorization_code, refresh_token], response_types_supported [code],
+        token_endpoint_auth_methods_supported [none, client_secret_post,
+        client_secret_basic], scopes_supported.
+      responses:
+        "200": { description: Authorization server metadata (JSON) }
+  /oauth/register:
+    servers: [{ url: / }]
+    post:
+      tags: [oauth]
+      security: []
+      summary: RFC 7591 dynamic client registration (IP rate-limited)
+      description: >-
+        Public clients (token_endpoint_auth_method none, PKCE only) or
+        confidential (client_secret_post / client_secret_basic; the secret is
+        returned once and stored hashed). redirect_uris must be https, or http
+        on localhost / 127.0.0.1 / [::1]; no fragments or credentials.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [redirect_uris]
+              properties:
+                redirect_uris: { type: array, items: { type: string } }
+                token_endpoint_auth_method: { type: string, enum: [none, client_secret_post, client_secret_basic] }
+                client_name: { type: string }
+                client_uri: { type: string }
+                grant_types: { type: array, items: { type: string } }
+                response_types: { type: array, items: { type: string } }
+                scope: { type: string }
+      responses:
+        "201": { description: "Client registered: {client_id, client_secret?, client_id_issued_at, redirect_uris, …}" }
+        "400": { description: "invalid_redirect_uri / invalid_client_metadata" }
+        "429": { description: Too many registrations from this address }
+  /oauth/authorize:
+    servers: [{ url: / }]
+    get:
+      tags: [oauth]
+      security: []
+      summary: Authorization endpoint (code + PKCE S256; resource required)
+      description: >-
+        Validates client_id and exact redirect_uri, response_type=code,
+        code_challenge + code_challenge_method=S256, resource (RFC 8707, must be
+        <API base>/mcp) and scope, then redirects the browser to the web
+        consent page (which signs the user in first if needed). Errors go back
+        to the redirect_uri with state and iss; an unknown client or
+        unregistered redirect_uri is shown, never redirected.
+      parameters:
+        - { name: response_type, in: query, required: true, schema: { type: string, enum: [code] } }
+        - { name: client_id, in: query, required: true, schema: { type: string } }
+        - { name: redirect_uri, in: query, schema: { type: string } }
+        - { name: code_challenge, in: query, required: true, schema: { type: string } }
+        - { name: code_challenge_method, in: query, required: true, schema: { type: string, enum: [S256] } }
+        - { name: resource, in: query, required: true, schema: { type: string } }
+        - { name: scope, in: query, schema: { type: string } }
+        - { name: state, in: query, schema: { type: string } }
+      responses:
+        "302": { description: "To the consent page, or back to the client with an error" }
+        "400": { description: Unknown client or unregistered redirect_uri (HTML) }
+  /oauth/token:
+    servers: [{ url: / }]
+    post:
+      tags: [oauth]
+      security: []
+      summary: Token endpoint (authorization_code, refresh_token)
+      description: >-
+        Form-encoded. authorization_code verifies the client, the single-use
+        code (TTL 60s), the exact redirect_uri, the PKCE verifier and the
+        resource; a replayed code revokes what it issued. Returns a 1-hour
+        sirmx_mcp_* access token (an ordinary MCP access token carrying the
+        granted scopes, user and workspace) and a rotating refresh token;
+        replaying a rotated refresh token revokes the grant.
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [grant_type]
+              properties:
+                grant_type: { type: string, enum: [authorization_code, refresh_token] }
+                code: { type: string }
+                redirect_uri: { type: string }
+                code_verifier: { type: string }
+                refresh_token: { type: string }
+                client_id: { type: string }
+                client_secret: { type: string }
+                resource: { type: string }
+                scope: { type: string }
+      responses:
+        "200": { description: "{access_token, token_type: Bearer, expires_in, refresh_token, scope}" }
+        "400": { description: "invalid_request / invalid_grant / invalid_target / invalid_scope / unsupported_grant_type" }
+        "401": { description: invalid_client }
+  /oauth/revoke:
+    servers: [{ url: / }]
+    post:
+      tags: [oauth]
+      security: []
+      summary: RFC 7009 token revocation
+      description: >-
+        Revoking a refresh token revokes its whole grant (and every access
+        token minted from it); revoking an access token revokes that token.
+        Unknown tokens are a silent 200.
+      responses:
+        "200": { description: Revoked (or nothing to revoke) }
+        "401": { description: invalid_client }
+  /oauth/consent:
+    get:
+      tags: [oauth]
+      summary: Load a pending authorization request for the consent screen
+      description: >-
+        Session-authenticated (called by the web BFF). Claims the request for
+        the caller and returns the client name, redirect host, scopes in plain
+        language, the caller's workspaces and a fresh nonce bound to the
+        request that the decision must echo.
+      parameters:
+        - { name: request, in: query, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Consent request }
+        "404": { description: "Unknown, expired, used, or another user's request" }
+    post:
+      tags: [oauth]
+      summary: Approve or deny a pending authorization request
+      description: >-
+        {request, approve, nonce, org_id, scopes}. Approve issues a one-time
+        code bound to the client, redirect_uri, PKCE challenge, resource, user,
+        workspace and scopes (scopes can only be narrowed); both outcomes are
+        audited. Returns redirect_to for the browser.
+      responses:
+        "200": { description: "{redirect_to}" }
+        "400": { description: No scopes / no workspace }
+        "403": { description: Nonce mismatch or not a member of the workspace }
+        "404": { description: "Unknown, expired or already used request" }
+  /oauth/grants:
+    get:
+      tags: [oauth]
+      summary: Apps the caller has authorized (OAuth grants)
+      responses:
+        "200": { description: "{grants: [{id, client_name, redirect_host, workspace_name, scopes, created_at, last_used_at}]}" }
+  /oauth/grants/{id}:
+    delete:
+      tags: [oauth]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Revoke an authorized app (grant, refresh tokens and its access tokens)
+      responses:
+        "200": { description: Revoked }
+        "404": { description: Not found }
 
   /meetings:
     get:
@@ -301,6 +863,903 @@ paths:
       responses:
         "200": { description: Marked read }
 
+  /me:
+    get:
+      tags: [workspaces]
+      summary: The caller's own profile (id, email, name, role, plan)
+      responses:
+        "200": { description: Profile }
+    put:
+      tags: [workspaces]
+      summary: Update the caller's own profile (name, etc.)
+      responses:
+        "200": { description: Updated profile }
+    delete:
+      tags: [workspaces]
+      operationId: deleteAccount
+      summary: Erase the caller's own account
+      description: >-
+        Self-service account deletion. `confirm` must be the caller's exact
+        email address; when the account has a second factor, `code` must carry
+        a current authenticator code as well. Private items are hard-deleted in
+        every workspace the account's rows still name, and everything derived
+        from them goes with them; items shared with a workspace stay, with
+        their author cleared. Memberships are ended (kept as a record of who
+        was in the workspace), sessions, OAuth grants, MCP tokens and push
+        device tokens are revoked, and the user row is anonymised rather than
+        removed so audit history keeps its foreign keys. Refused with 409 when
+        the caller is the sole owner of a workspace, or when one of their
+        workspaces is under legal hold. Returns the deletion receipt, which is
+        also emailed to the address on the account.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirm]
+              properties:
+                confirm:
+                  type: string
+                  description: The caller's email address, typed exactly.
+                  example: ada@example.com
+                code:
+                  type: string
+                  description: An authenticator or recovery code, required only when the account has MFA enabled.
+                  example: "123456"
+      responses:
+        "200":
+          description: The account was erased
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data: { $ref: "#/components/schemas/DeletionReceipt" }
+        "400": { description: "The typed address did not match, or the second factor was missing or wrong" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { description: "The caller is the sole owner of a workspace, or a workspace of theirs is under legal hold" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /me/deletion:
+    get:
+      tags: [workspaces]
+      operationId: previewAccountDeletion
+      summary: What deleting the caller's own account would do
+      description: >-
+        Answers the question the Settings screen has to ask before anyone types
+        their address: which workspaces the account is in, how many private
+        items would go with it, whether a second factor will be required, and
+        the two things that stop the deletion — sole ownership of a workspace
+        and a legal hold. Blockers are empty when the deletion can proceed.
+      responses:
+        "200":
+          description: The preview
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data:
+                    type: object
+                    properties:
+                      email: { type: string, example: ada@example.com }
+                      workspaces:
+                        type: array
+                        description: The workspaces the account is still a member of.
+                        items: { type: string }
+                      private_items:
+                        type: integer
+                        description: Private items that would be erased, across every workspace the account's rows name — including ones it has left.
+                      mfa_required: { type: boolean }
+                      blockers:
+                        type: array
+                        description: Reasons the deletion would be refused, in the words to show the person.
+                        items: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /me/data-export:
+    post:
+      tags: [knowledge]
+      operationId: createDataExport
+      summary: "Download my data — queue a copy of the caller's knowledge and account data"
+      description: >-
+        A personal export that additionally carries account.json: the profile,
+        authentication events, sessions and notifications an admin DSR export
+        returns today, obtained from the same service. Deliberately
+        member-callable — asking for a copy of your own data is not an
+        administrative act. Poll and download it from /knowledge/exports.
+        Audit-logged.
+      responses:
+        "202":
+          description: Data export queued
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data: { $ref: "#/components/schemas/ExportJob" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /workspaces:
+    get:
+      tags: [workspaces]
+      summary: "List the workspaces the caller belongs to with plan, member count and the caller's role, marking the active one"
+      responses:
+        "200": { description: Workspace summaries }
+  /workspaces/{id}:
+    get:
+      tags: [workspaces]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Get one workspace the caller is a member of
+      responses:
+        "200": { description: Workspace }
+        "404": { description: Not found or not a member }
+
+  /attention/evaluate:
+    post:
+      tags: [attention]
+      summary: Score a captured event (importance, actionability, relevance) and route it on the autonomy ladder (observe, suggest, prepare, ask approval)
+      responses:
+        "200": { description: "Score, ladder decision, and routing outcome" }
+        "400": { description: Invalid event }
+
+  /labels:
+    get:
+      tags: [labels]
+      summary: List the workspace's sensitivity labels
+      responses:
+        "200": { description: Labels }
+    post:
+      tags: [labels]
+      summary: Create a sensitivity label (requires governance:manage)
+      responses:
+        "201": { description: Created }
+        "403": { description: "Caller lacks governance:manage" }
+  /labels/{id}:
+    delete:
+      tags: [labels]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Delete one of the workspace's sensitivity labels (requires governance:manage)
+      responses:
+        "200": { description: Deleted }
+        "403": { description: "Caller lacks governance:manage" }
+  /labels/grants:
+    get:
+      tags: [labels]
+      summary: List role grants that allow reading labelled knowledge
+      responses:
+        "200": { description: Grants }
+    post:
+      tags: [labels]
+      summary: Grant a role or user read access to a sensitivity label (requires governance:manage)
+      responses:
+        "201": { description: Created }
+        "403": { description: "Caller lacks governance:manage" }
+  /labels/grants/{id}:
+    delete:
+      tags: [labels]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Revoke one of the workspace's label grants (requires governance:manage)
+      responses:
+        "200": { description: Revoked }
+        "403": { description: "Caller lacks governance:manage" }
+
+  /context-bridge/request:
+    post:
+      tags: [context-bridge]
+      summary: Request to bring context from one of the caller's workspaces into another; nothing crosses until the caller confirms
+      responses:
+        "202": { description: Pending bridge request }
+        "403": { description: Caller is not a member of both workspaces }
+  /context-bridge/detect:
+    post:
+      tags: [context-bridge]
+      summary: Detect whether a question would benefit from context held in another of the caller's workspaces
+      responses:
+        "200": { description: Detection result }
+  /context-bridge:
+    get:
+      tags: [context-bridge]
+      summary: List the caller's bridge requests
+      responses:
+        "200": { description: Bridge requests }
+  /context-bridge/{id}:
+    get:
+      tags: [context-bridge]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Get one bridge request
+      responses:
+        "200": { description: Bridge request }
+        "404": { description: Not found }
+  /context-bridge/{id}/confirm:
+    post:
+      tags: [context-bridge]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Confirm a pending bridge request
+      responses:
+        "200": { description: Confirmed }
+  /context-bridge/{id}/deny:
+    post:
+      tags: [context-bridge]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Deny a pending bridge request
+      responses:
+        "200": { description: Denied }
+  /context-bridge/{id}/retrieve:
+    post:
+      tags: [context-bridge]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Retrieve the bridged context for a confirmed request
+      responses:
+        "200": { description: Bridged context }
+        "403": { description: Request not confirmed }
+
+  /actions:
+    get:
+      tags: [actions]
+      summary: List actions in the caller's workspace
+      responses:
+        "200": { description: Actions }
+  /actions/request:
+    post:
+      tags: [actions]
+      summary: "Request a connector action. Its registered risk (raised for confidential content) and the requester's role go through the action policy; the action then waits in /approvals for the requester's confirmation (a second approver for critical steps)."
+      responses:
+        "202": { description: "Action waiting for approval (approval_id set)" }
+        "403": { description: "Tool not in the registry, not a member, or denied by policy (POLICY_DENIED)" }
+  /actions/prepare:
+    post:
+      tags: [actions]
+      summary: Draft a connector action payload from a prompt and context, created pending approval
+      responses:
+        "202": { description: Prepared action awaiting approval }
+  /actions/{id}:
+    get:
+      tags: [actions]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Get one action in the active workspace
+      responses:
+        "200": { description: Action }
+        "404": { description: Not found (including actions in other workspaces) }
+  /actions/{id}/confirm:
+    post:
+      tags: [actions]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "The requester confirms their own action (shortcut for approving its approval). Approvers other than the requester use /approvals."
+      responses:
+        "200": { description: Approved }
+        "403": { description: "Not the requester, or not allowed to decide this approval" }
+        "409": { description: Already decided }
+        "410": { description: Approval expired }
+  /actions/{id}/deny:
+    post:
+      tags: [actions]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: The requester withdraws their pending action
+      responses:
+        "200": { description: Denied }
+        "409": { description: Already decided }
+  /actions/{id}/execute:
+    post:
+      tags: [actions]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Execute an approved action through its connector (requester only). Rechecks the approval, membership, registry and sensitivity at execution time."
+      responses:
+        "200": { description: "Executed, with the provider result" }
+        "403": { description: "Action not approved, or not permitted" }
+        "410": { description: The approval expired before execution }
+
+  /integrations:
+    get:
+      tags: [integrations]
+      summary: "Integrations set up for Breno (through self-hosted Nango; auth for 1,000+ APIs) with this workspace's connections to each, and whether the caller can manage them"
+      responses:
+        "200": { description: "{integrations: [{unique_key, provider, display_name, logo, connections}], can_manage}" }
+        "503": { description: Connections are not configured on this server }
+  /integrations/connections:
+    get:
+      tags: [integrations, public-api]
+      operationId: listConnections
+      summary: List connected sources (Nango-backed) with sync status
+      x-token-scope: read
+      security: [{ bearerAuth: [] }, { bearerToken: [] }]
+      responses:
+        "200":
+          description: Connections
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data:
+                    type: object
+                    properties:
+                      connections:
+                        type: array
+                        items: { $ref: "#/components/schemas/Connection" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /integrations/{key}/connect:
+    post:
+      tags: [integrations]
+      parameters: [{ name: key, in: path, required: true, schema: { type: string } }]
+      summary: "Open a Connect UI session for one integration (owners and admins). The session is tied to the workspace and the person connecting; open connect_link, then call /integrations/sync."
+      responses:
+        "200": { description: "{token, connect_link, expires_at}" }
+        "403": { description: Not an owner or admin }
+        "404": { description: Integration not set up }
+  /integrations/sync:
+    post:
+      tags: [integrations]
+      summary: "Record the workspace's connections from Nango (new ones attributed to whoever connected them; removed ones marked disconnected). Idempotent."
+      responses:
+        "200": { description: The workspace's connections }
+  /integrations/connections/{id}:
+    delete:
+      tags: [integrations]
+      parameters:
+        - { $ref: "#/components/parameters/PathId" }
+        - { $ref: "#/components/parameters/KeepItems" }
+      summary: Disconnect (removes the connection and its stored tokens in Nango; owners and admins)
+      description: >-
+        The items the connection synced are kept by default as owned
+        knowledge (they stop syncing and keep their provenance);
+        keep_items=false moves them to the trash, restorable for 30 days.
+      responses:
+        "200": { description: "{status: disconnected, keep_items, items_kept | items_trashed}" }
+        "400": { description: "keep_items is not true or false" }
+        "403": { description: Not an owner or admin }
+        "404": { description: Not found }
+  /integrations/connections/{id}/sync:
+    put:
+      tags: [integrations]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Set whether and how a connection syncs into workspace knowledge (owners and admins): {policy: ManualOnly|EveryHour|EveryDay, config}. Config keys depend on the app (GitHub repository, Slack channels, Drive folder_id, Jira project_key, Gmail query, which is required). The app's native connector reads through Nango's proxy"
+      responses:
+        "200": { description: "{syncable, policy, config, settings, last}" }
+        "400": { description: "Invalid policy or settings, or the app can't sync yet" }
+        "403": { description: Not an owner or admin }
+  /integrations/connections/{id}/sync-now:
+    post:
+      tags: [integrations]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Queue a sync of one connection now (owners and admins). Syncs run on the durable sync queue: the response is the queued job (state Queued) — the connection's already-waiting job when there is one, pulled forward unless it is waiting out a provider's Retry-After or a retry backoff. Follow it in /activity."
+      responses:
+        "202": { description: "The queued sync job {id, state, trigger, attempts, next_attempt_at, …}" }
+        "400": { description: "The app can't sync yet" }
+        "502": { description: "The sync didn't start (the reason is in the message)" }
+  /integrations/connections/{id}/reconnect:
+    post:
+      tags: [integrations]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Re-authorize an existing connection in place (expired or revoked sign-in; owners and admins): opens a Nango Connect UI reconnect session for the SAME connection id, so after /integrations/sync the same row — sync settings, history and attributed items — is Connected again. Open connect_link, then call /integrations/sync."
+      responses:
+        "200": { description: "{token, connect_link, expires_at, connection_id}" }
+        "403": { description: Not an owner or admin }
+        "404": { description: Not found }
+        "409": { description: "The connection no longer exists in Nango — connect the app again" }
+  /integrations/connections/{id}/activity:
+    get:
+      tags: [integrations]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "A connection's sync activity: current state, the last 20 sync jobs, the last 100 log lines and health. Job state is Queued, Running, Completed, PartiallyFailed (some object kinds or items failed — errors_by_kind names them), Failed or Cancelled (merged into another run). trigger is schedule, manual or webhook; attempts counts tries of the current batch; batches counts backfill batches; next_attempt_at is when a queued job runs (debounce, backoff or the provider's Retry-After); kinds is per-object-kind progress {done, items, failed, batches, error, error_class: transient | rate_limited | permanent | auth}."
+      responses:
+        "200": { description: "{state, jobs: [{id, state, trigger, items_processed, items_failed, retry_count, attempts, batches, error, started_at, finished_at, created_at, next_attempt_at, kinds, errors_by_kind}], logs: [{job_id, level, message, created_at}], health: {last_success_sync, last_failed_sync, average_duration_ms}}" }
+        "404": { description: Not found }
+  /integrations/mcp:
+    get:
+      tags: [integrations]
+      summary: "The workspace's remote MCP servers (governed MCP gateway, ADR-017) with their discovered tools and each tool's review state (enabled, risk, changed since review, removed)"
+      responses:
+        "200": { description: "{servers: [{id, name, slug, url, auth_mode, status, last_error, tools: [...]}], can_manage}" }
+  /integrations/mcp/servers:
+    post:
+      tags: [integrations]
+      summary: "Register a remote MCP server (owners and admins) and discover its tools. Tools start disabled at high risk; nothing runs until reviewed. auth_mode is none or nango (connector_id: a workspace connection whose token signs in). https only; private and local addresses are refused"
+      responses:
+        "201": { description: "The server with its tools (an unreachable server is saved in error state)" }
+        "400": { description: "Invalid name, URL or connection" }
+        "403": { description: Not an owner or admin }
+  /integrations/mcp/servers/{id}/refresh:
+    post:
+      tags: [integrations]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Re-discover a server's tools. A tool whose description, schema or annotations changed since review is disabled until reviewed again; tools the server dropped are marked removed"
+      responses:
+        "200": { description: "{server, changes: {added, changed, removed}}" }
+        "403": { description: Not an owner or admin }
+  /integrations/mcp/servers/{id}:
+    delete:
+      tags: [integrations]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Remove a server and its tools (owners and admins)
+      responses:
+        "200": { description: Removed }
+        "404": { description: Not found }
+  /integrations/mcp/tools/{id}:
+    patch:
+      tags: [integrations]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Review a tool: {enabled, risk}. Enabling records the review of its current definition; the tool then runs as the action mcp:<server>/<tool> through policy, approvals and audit, and can be granted to custom agents"
+      responses:
+        "200": { description: The tool }
+        "400": { description: "Invalid risk, or the server no longer offers the tool" }
+        "403": { description: Not an owner or admin }
+  /skills:
+    get:
+      tags: [skills]
+      summary: "The workspace's skills (ADR-019): versioned procedures with their approved version and open drafts, and whether the caller can review"
+      responses:
+        "200": { description: "{skills, can_review}" }
+    post:
+      tags: [skills]
+      summary: "Draft a new skill: name plus purpose, trigger, required_context, steps [{text, tool}], decision_rules, exceptions, approval_points, expected_output, evidence_requirements, success_metrics. Saved as a candidate; no agent uses it until an owner or admin approves it"
+      responses:
+        "201": { description: The skill }
+        "400": { description: Invalid content (e.g. no steps or an unregistered tool) }
+        "403": { description: Viewers can't draft }
+        "409": { description: Name taken }
+  /skills/teach:
+    post:
+      tags: [skills]
+      summary: "Teach Breno: draft a skill from a demonstration. Multipart (name or skill_id, notes, file: audio or screen recording, up to 200 MiB / 30 minutes) or JSON (name or skill_id, notes). Runs in the background: poll the session. The draft is a candidate for review; the recording is deleted after processing"
+      responses:
+        "202": { description: "The teach session (status processing)" }
+        "400": { description: "No demonstration, not audio/video, or video without ffmpeg on the server" }
+        "503": { description: No model configured }
+  /skills/teach/{session}:
+    get:
+      tags: [skills]
+      parameters: [{ name: session, in: path, required: true, schema: { type: string, format: uuid } }]
+      summary: "A teach session: processing (with its stage), drafted (skill_id, result_version) or failed (error)"
+      responses:
+        "200": { description: The session }
+  /skills/{id}:
+    get:
+      tags: [skills]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: One skill with its approved version and drafts
+      responses:
+        "200": { description: The skill }
+  /skills/{id}/versions:
+    get:
+      tags: [skills]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Every version, newest first: candidate, approved, rejected or superseded, with who reviewed it and why"
+      responses:
+        "200": { description: Versions }
+  /skills/{id}/drafts:
+    post:
+      tags: [skills]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Draft the next version of a skill (a candidate)
+      responses:
+        "201": { description: The skill }
+  /skills/{id}/versions/{version}/approve:
+    post:
+      tags: [skills]
+      parameters: [{ $ref: "#/components/parameters/PathId" }, { name: version, in: path, required: true, schema: { type: integer } }]
+      summary: "Approve a candidate (owners and admins): it becomes the version agents follow; the previous one is superseded"
+      responses:
+        "200": { description: The skill }
+        "409": { description: Not a candidate }
+  /skills/{id}/versions/{version}/reject:
+    post:
+      tags: [skills]
+      parameters: [{ $ref: "#/components/parameters/PathId" }, { name: version, in: path, required: true, schema: { type: integer } }]
+      summary: Reject a candidate with a note (owners and admins)
+      responses:
+        "200": { description: The skill }
+  /skills/{id}/versions/{version}/restore:
+    post:
+      tags: [skills]
+      parameters: [{ $ref: "#/components/parameters/PathId" }, { name: version, in: path, required: true, schema: { type: integer } }]
+      summary: "Restore an earlier approved version as a new approved version (owners and admins); history is kept"
+      responses:
+        "200": { description: The skill }
+        "409": { description: "That version was never approved" }
+  /skills/{id}/validate:
+    post:
+      tags: [skills]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Confirm the approved version still describes how the work is done (sets last validated)"
+      responses:
+        "200": { description: The skill }
+  /skills/{id}/archive:
+    post:
+      tags: [skills]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Archive a skill; agents stop following it
+      responses:
+        "200": { description: The skill }
+  /skills/{id}/unarchive:
+    post:
+      tags: [skills]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Restore an archived skill
+      responses:
+        "200": { description: The skill }
+  /routines:
+    get:
+      tags: [routines]
+      summary: "The workspace's routines (ADR-018): governed agents on a schedule, each with its latest run and whether the caller can change it"
+      responses:
+        "200": { description: Routines }
+    post:
+      tags: [routines]
+      summary: "Create a routine owned by the caller. schedule_kind weekly (days 0=Sunday..6, times HH:MM) or cron (five fields), in timezone; runs at least 15 minutes apart. destination notify (results to the owner's notifications) or history. It runs as the owner, under the agent's approval policy"
+      responses:
+        "201": { description: The routine with its next run }
+        "400": { description: "Invalid name, instructions, schedule or agent" }
+        "403": { description: Viewers can't create routines }
+  /skills/library:
+    get:
+      tags: [skills]
+      summary: "The skill library shipped with Breno (SKILL.md entries with category and tag) and toolkits, with this workspace's install state"
+      responses:
+        "200": { description: "{skills, toolkits, can_review}" }
+  /skills/library/{key}:
+    get:
+      tags: [skills]
+      parameters: [{ name: key, in: path, required: true, schema: { type: string } }]
+      summary: One library skill with its SKILL.md body
+      responses:
+        "200": { description: The library skill }
+  /skills/library/{key}/install:
+    post:
+      tags: [skills]
+      parameters: [{ name: key, in: path, required: true, schema: { type: string } }]
+      summary: "Install a library skill into the workspace (idempotent). Approved immediately when a manager installs it; otherwise a draft awaiting review. Only approved skills reach agents"
+      responses:
+        "200": { description: The workspace skill }
+  /skills/toolkits/{key}/install:
+    post:
+      tags: [skills]
+      parameters: [{ name: key, in: path, required: true, schema: { type: string } }]
+      summary: Install every skill in a toolkit
+      responses:
+        "200": { description: The workspace skills }
+  /routines/history:
+    get:
+      tags: [routines]
+      summary: "Every routine run in the workspace, newest first, with its routine and agent names (History view)"
+      responses:
+        "200": { description: Runs }
+  /routines/calendar:
+    get:
+      tags: [routines]
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+      summary: "Calendar entries between from and to (at most 100 days): past runs (kind run, with status) and upcoming slots of active routines (kind scheduled). Routines also accept run_once to run at their next slot and then pause"
+      responses:
+        "200": { description: Occurrences }
+  /routines/{id}:
+    get:
+      tags: [routines]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: One routine
+      responses:
+        "200": { description: The routine }
+        "404": { description: Not found }
+    put:
+      tags: [routines]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Change a routine (its owner, or a workspace owner or admin). The next run is recomputed from now"
+      responses:
+        "200": { description: The routine }
+        "403": { description: "Not the routine's owner, an owner or an admin" }
+    delete:
+      tags: [routines]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Delete a routine and its run history
+      responses:
+        "200": { description: Deleted }
+  /routines/{id}/pause:
+    post:
+      tags: [routines]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Pause a routine
+      responses:
+        "200": { description: The routine }
+  /routines/{id}/resume:
+    post:
+      tags: [routines]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Resume a routine; slots missed while paused don't run"
+      responses:
+        "200": { description: The routine }
+  /routines/{id}/run:
+    post:
+      tags: [routines]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Run a routine now (the schedule is unchanged)
+      responses:
+        "202": { description: The run }
+  /routines/{id}/runs:
+    get:
+      tags: [routines]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Run history, newest first: queued, running, succeeded (summary and action outcomes), failed (error) or skipped (missed while Breno wasn't running)"
+      responses:
+        "200": { description: Runs }
+  /approvals:
+    get:
+      tags: [approvals]
+      summary: "The approvals inbox: connector actions and workflow approval gates waiting for a decision, each with its risk, requester, agent, payload, evidence, expiry and whether the caller can decide it"
+      parameters:
+        - { name: status, in: query, required: false, schema: { type: string, enum: [pending, decided, all] } }
+      responses:
+        "200": { description: Approvals }
+  /approvals/{id}:
+    get:
+      tags: [approvals]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Get one approval in the active workspace
+      responses:
+        "200": { description: Approval }
+        "404": { description: Not found }
+  /approvals/{id}/approve:
+    post:
+      tags: [approvals]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Approve (optional body {note}). Only members whose role is in the approval's approver roles, or the requester when the policy allows it, may decide; never the requester of a critical step. An approved agent action runs immediately."
+      responses:
+        "200": { description: "Decision recorded; subject_error is set if applying it failed" }
+        "403": { description: Not an approver }
+        "404": { description: Not found }
+        "409": { description: Already decided }
+        "410": { description: Expired }
+  /approvals/{id}/reject:
+    post:
+      tags: [approvals]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Reject (optional body {note}); same eligibility rules as approve
+      responses:
+        "200": { description: Decision recorded }
+        "403": { description: Not an approver }
+        "409": { description: Already decided }
+        "410": { description: Expired }
+
+  /commitments:
+    get:
+      tags: [commitments]
+      summary: List the caller's commitments
+      responses:
+        "200": { description: Commitments }
+    post:
+      tags: [commitments]
+      summary: Record a commitment
+      responses:
+        "201": { description: Created }
+  /commitments/detect:
+    post:
+      tags: [commitments]
+      summary: Detect commitments in free text
+      responses:
+        "200": { description: Detected commitments }
+  /commitments/due:
+    get:
+      tags: [commitments]
+      summary: List commitments due within a horizon (e.g. 24h)
+      parameters:
+        - { name: horizon, in: query, schema: { type: string } }
+      responses:
+        "200": { description: Due commitments }
+  /commitments/{id}/status:
+    patch:
+      tags: [commitments]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Update a commitment: {status} marks it (default, when the body has neither field: done); {due} alone snoozes it — a later due date, reset to pending, so it drops out of the due-soon list until then. due must be in the future"
+      responses:
+        "200": { description: "{id, status, due}" }
+        "400": { description: due is not in the future }
+
+  /devices:
+    post:
+      tags: [devices]
+      summary: Register this device's push token ({platform, token}); belongs to the caller, not a workspace. Re-sent on every app launch — the same token is reassigned to whoever registers it most recently
+      responses:
+        "200": { description: "{registered: true}" }
+        "400": { description: "platform must be ios or android, and token is required" }
+  /devices/{token}:
+    delete:
+      tags: [devices]
+      summary: Unregister a device token (sign-out) — scoped to the caller, so it silently no-ops on a token owned by someone else
+      parameters: [{ name: token, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200": { description: "{unregistered: true}" }
+
+  /billing/wallet:
+    get:
+      tags: [billing]
+      summary: This workspace's coin balance and recent ledger entries (purchases, grants, usage, refunds)
+      responses:
+        "200": { description: "{balance, ledger}" }
+  /billing/packs:
+    get:
+      tags: [billing]
+      summary: Purchasable coin packs — only currencies with a configured payment provider are listed (usd via Stripe, ngn via Paystack)
+      responses:
+        "200": { description: Pack list }
+  /billing/settings:
+    get:
+      tags: [billing]
+      summary: "Auto top-up settings (enabled, threshold, pack, saved card label) and whether the caller can change them (owner only)"
+      responses:
+        "200": { description: "{settings, can_change}" }
+  /billing/auto-topup:
+    put:
+      tags: [billing]
+      summary: "Owner only. {enabled, threshold (credits), pack_id (a USD pack)}. When the balance drops below the threshold the saved card is charged off-session for the pack (at most every 30 minutes); credits arrive via the payment_intent.succeeded webhook"
+      responses:
+        "200": { description: Settings }
+        "400": { description: "No saved card, or not a USD pack" }
+  /billing/card/setup:
+    post:
+      tags: [billing]
+      summary: "Owner only. Start a Stripe Checkout setup session to save a card for auto top-up; returns {setup_url}. The checkout.session.completed (mode setup) webhook stores the card"
+      responses:
+        "200": { description: "{setup_url}" }
+        "503": { description: Stripe isn't configured }
+  /billing/card:
+    delete:
+      tags: [billing]
+      summary: Owner only. Forget the saved card (auto top-up turns off)
+      responses:
+        "200": { description: Settings }
+  /billing/invoices:
+    get:
+      tags: [billing]
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      summary: "Credit purchases in the range (default: the last year), each with a receipt number"
+      responses:
+        "200": { description: Invoices }
+  /billing/invoices/export:
+    get:
+      tags: [billing]
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      summary: "A zip of PDF receipts for every purchase in the range (bulk download)"
+      responses:
+        "200": { description: application/zip }
+        "404": { description: No invoices in the range }
+  /billing/invoices/{id}/pdf:
+    get:
+      tags: [billing]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: One receipt as PDF
+      responses:
+        "200": { description: application/pdf }
+  /billing/usage:
+    get:
+      tags: [billing]
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      summary: "Credit spend for the range (default 30 days): daily series, per member (every member listed, with role), per agent and per category. Agent runs, answers and app actions are attributed through their ledger keys; other usage is workspace-level"
+      responses:
+        "200": { description: Usage }
+  /billing/checkout:
+    post:
+      tags: [billing]
+      summary: Start a checkout for a coin pack ({pack_id}); owners/admins only. Returns a checkout_url to redirect to. 503 if that pack's currency has no configured payment provider
+      responses:
+        "200": { description: "{checkout_url}" }
+        "400": { description: unknown pack_id }
+        "403": { description: only a workspace owner or admin can buy coins }
+        "503": { description: that currency's payments aren't configured yet }
+  /billing/webhooks/stripe:
+    post:
+      tags: [billing]
+      summary: Stripe webhook (checkout.session.completed credits the wallet) — verified via the Stripe-Signature header, not authenticated; registered but inert without STRIPE_* env vars
+      responses:
+        "200": { description: "{received: true} or {ignored: true} for other event types" }
+        "400": { description: signature verification failed }
+  /billing/webhooks/paystack:
+    post:
+      tags: [billing]
+      summary: Paystack webhook (charge.success credits the wallet) — verified via the x-paystack-signature header, not authenticated; registered but inert without PAYSTACK_* env vars
+      responses:
+        "200": { description: "{received: true} or {ignored: true} for other event types" }
+        "400": { description: signature verification failed }
+
+  /reminders:
+    post:
+      tags: [reminders]
+      summary: Schedule a reminder for the caller
+      responses:
+        "201": { description: Scheduled }
+  /reminders/pending:
+    get:
+      tags: [reminders]
+      summary: List the caller's pending reminders
+      responses:
+        "200": { description: Pending reminders }
+  /reminders/{id}:
+    patch:
+      tags: [reminders]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Reschedule a reminder
+      responses:
+        "200": { description: Rescheduled }
+    delete:
+      tags: [reminders]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Cancel a reminder
+      responses:
+        "200": { description: Cancelled }
+
+  /calendar/events:
+    get:
+      tags: [calendar]
+      summary: List calendar events in a time range
+      responses:
+        "200": { description: Events }
+    post:
+      tags: [calendar]
+      summary: Create a calendar event
+      responses:
+        "201": { description: Created }
+  /calendar/events/today:
+    get:
+      tags: [calendar]
+      summary: List today's calendar events
+      responses:
+        "200": { description: Events }
+  /calendar/events/{id}:
+    get:
+      tags: [calendar]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Get one calendar event
+      responses:
+        "200": { description: Event }
+        "404": { description: Not found }
+    delete:
+      tags: [calendar]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Delete a calendar event
+      responses:
+        "200": { description: Deleted }
+
+  /assistant/briefing/today:
+    get:
+      tags: [assistant]
+      summary: Get today's briefing (schedule, obligations, recent decisions)
+      responses:
+        "200": { description: Daily briefing }
+  /voice/transcribe:
+    post:
+      tags: [voice]
+      summary: "Transcribe a push-to-talk voice note (multipart field 'file', at most 25 MiB) and return its text"
+      responses:
+        "200": { description: "Transcript text and duration in seconds" }
+        "400": { description: Missing or oversized upload }
+        "502": { description: The transcription provider failed }
+        "503": { description: Voice transcription is not configured on this server }
+  /photo/describe:
+    post:
+      tags: [photo]
+      summary: "Read a captured photo (multipart field 'file', PNG/JPEG/WEBP, at most 15 MiB) with the vision model and return its text, for mobile quick capture. Never returns a placeholder as the photo's content: no vision provider configured, or the call failing, is reported as unavailable rather than shown as text to remember"
+      responses:
+        "200": { description: "Extracted text" }
+        "400": { description: "Missing, oversized, unsupported or unreadable upload" }
+        "503": { description: "Photo capture is not configured on this server, or the vision provider failed" }
+  /assistant/briefing/refresh:
+    post:
+      tags: [assistant]
+      summary: Regenerate today's briefing
+      responses:
+        "200": { description: Regenerated briefing }
+
   /scim/v2/Users:
     get:
       tags: [scim]
@@ -336,11 +1795,26 @@ paths:
 
   /documents:
     get:
-      tags: [documents]
-      summary: List documents (paginated)
+      tags: [documents, public-api]
+      operationId: listDocuments
+      summary: List documents (filtered, paginated)
+      description: >-
+        Items the caller may read under the shared read rule (spaces,
+        sensitivity labels, private items), newest first. A page can hold
+        fewer than `limit` rows when some were filtered by access; page on
+        `meta.has_more`.
+      x-token-scope: read
+      security: [{ bearerAuth: [] }, { bearerToken: [] }]
       parameters:
         - { $ref: "#/components/parameters/Limit" }
         - { $ref: "#/components/parameters/Offset" }
+        - { name: source_type, in: query, schema: { type: string, enum: [upload, note, link, meeting, voice, photo, import, connector] } }
+        - { name: status, in: query, schema: { type: string, enum: [queued, processing, completed, failed] } }
+        - { name: space_id, in: query, schema: { type: string, format: uuid } }
+        - { name: tag, in: query, schema: { type: string } }
+        - { name: owner, in: query, description: "A user id, or \"me\" for the caller's own items", schema: { type: string } }
+        - { name: q, in: query, description: "Case-insensitive title substring", schema: { type: string } }
+        - { name: updated_since, in: query, description: "RFC 3339; items changed at or after this time", schema: { type: string, format: date-time } }
       responses:
         "200":
           description: A page of documents
@@ -349,11 +1823,49 @@ paths:
               schema:
                 type: object
                 properties:
-                  success: { type: boolean }
+                  success: { type: boolean, example: true }
                   data:
                     type: array
                     items: { $ref: "#/components/schemas/Document" }
                   meta: { $ref: "#/components/schemas/PageMeta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /documents/cards:
+    get:
+      tags: [documents, public-api]
+      operationId: listDocumentCards
+      summary: List documents as cards (with summary, word count, connections)
+      x-token-scope: read
+      security: [{ bearerAuth: [] }, { bearerToken: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Offset" }
+        - { name: source_type, in: query, schema: { type: string, enum: [upload, note, link, meeting, voice, photo, import, connector] } }
+        - { name: status, in: query, schema: { type: string, enum: [queued, processing, completed, failed] } }
+        - { name: space_id, in: query, schema: { type: string, format: uuid } }
+        - { name: tag, in: query, schema: { type: string } }
+        - { name: owner, in: query, description: "A user id, or \"me\" for the caller's own items", schema: { type: string } }
+        - { name: q, in: query, description: "Case-insensitive title substring", schema: { type: string } }
+        - { name: updated_since, in: query, description: "RFC 3339; items changed at or after this time", schema: { type: string, format: date-time } }
+      responses:
+        "200":
+          description: A page of cards
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/DocumentCard" }
+                  meta: { $ref: "#/components/schemas/PageMeta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /documents/bulk-action:
     post:
       tags: [documents]
@@ -370,34 +1882,273 @@ paths:
         "400": { description: "Invalid action, empty ids, or over the 100-item cap" }
   /documents/upload:
     post:
-      tags: [documents]
-      summary: Upload a document for ingestion
+      tags: [documents, public-api]
+      operationId: uploadDocument
+      summary: Upload a file for ingestion
+      description: >-
+        The caller (the token's owner) becomes the item's owner. Original
+        filename, MIME type and size are recorded. Up to 25 MB; see
+        /documents/upload/limits for the accepted formats. Identical bytes
+        already in the workspace return the existing item with duplicate=true.
+      x-token-scope: write
+      security: [{ bearerAuth: [] }, { bearerToken: [] }]
       parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/UploadRequest" }
+      responses:
+        "201":
+          description: Ingestion accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data: { $ref: "#/components/schemas/UploadResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /documents/upload/limits:
+    get:
+      tags: [documents]
+      summary: "Per-file size limit and accepted upload formats"
+      description: >-
+        25 MB per file. Formats that need a provider report whether it is
+        configured: audio (M4A, MP3, WAV, OGG) needs transcription; images
+        and scanned PDFs need the vision/OCR provider.
+      responses:
+        "200": { description: "max_file_bytes, max_file_mb, extensions, formats (with availability) and capabilities" }
+  /documents/upload/bulk:
+    post:
+      tags: [documents]
+      summary: "Import many Markdown/text files (or a zip of them) in one request"
+      description: "Items are owned by the importing user and recorded with source_type import."
       requestBody:
         content:
           multipart/form-data:
             schema:
               type: object
-              properties: { file: { type: string, format: binary } }
+              properties:
+                files: { type: array, items: { type: string, format: binary } }
+                visibility: { type: string, enum: [workspace, private], default: workspace }
       responses:
-        "201": { description: Ingestion accepted }
-  /documents/capture:
+        "200": { description: Per-file queued/rejected results }
+        "400": { description: "No files, too many files, or invalid visibility" }
+  /documents/capture/bulk:
     post:
       tags: [documents]
-      summary: Capture content from a URL
-      parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }]
+      summary: "Queue many URLs (a bookmarks import) in one request"
       requestBody:
         content:
           application/json:
             schema:
               type: object
-              required: [url]
+              required: [urls]
               properties:
-                url: { type: string, format: uri }
+                urls: { type: array, items: { type: string, format: uri }, maxItems: 500 }
                 depth: { type: string, enum: [concise, detailed, full-notes] }
+                visibility: { type: string, enum: [workspace, private], default: workspace }
+      responses:
+        "202": { description: Per-URL queued/rejected results }
+        "400": { description: "No URLs or invalid visibility" }
+  /documents/capture:
+    post:
+      tags: [documents, public-api]
+      operationId: captureUrl
+      summary: Capture content from a URL
+      x-token-scope: write
+      security: [{ bearerAuth: [] }, { bearerToken: [] }]
+      parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CaptureRequest" }
       responses:
         "202":
-          description: Ingestion capture accepted
+          description: Capture queued (or the existing capture of this URL, duplicate=true)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data: { $ref: "#/components/schemas/CaptureResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "422": { description: "The link serves a content type Breno can't read; nothing was queued", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /documents/clearance:
+    get:
+      tags: [documents]
+      summary: "Sensitivity labels the caller may read and therefore set"
+      responses:
+        "200": { description: "{ sensitivities: [public, internal, ...] }" }
+  /documents/trash:
+    get:
+      tags: [documents]
+      summary: "Trashed items the caller can read, still restorable (newest first)"
+      description: >-
+        Items deleted in the last 30 days that the caller can read (spaces,
+        sensitivity labels and private items apply as for live items).
+        After 30 days the hygiene sweep purges them, unless the workspace is
+        under legal hold.
+      parameters:
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Offset" }
+      responses:
+        "200":
+          description: Trashed items
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/TrashItem" }
+                  meta: { $ref: "#/components/schemas/PageMeta" }
+  /documents/{id}:
+    get:
+      tags: [documents, public-api]
+      operationId: getDocument
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Get a document
+      description: Unreadable items answer 404 (existence is not revealed).
+      x-token-scope: read
+      security: [{ bearerAuth: [] }, { bearerToken: [] }]
+      responses:
+        "200":
+          description: Document
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data: { $ref: "#/components/schemas/Document" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+    patch:
+      tags: [documents]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Rename an item, set its sensitivity label or visibility"
+      description: >-
+        Requires write access to the item (the knowledge write rule).
+        Changing sensitivity or visibility also requires being the item's
+        owner or a workspace owner/admin; the sensitivity must be one the
+        caller is cleared to read. An item without an owner can't be made
+        private. Returns the updated document.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: { type: string, maxLength: 500 }
+                sensitivity: { type: string, enum: [public, internal, confidential, restricted] }
+                visibility: { type: string, enum: [workspace, private] }
+      responses:
+        "200":
+          description: Updated document
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Document" }
+        "400": { description: "Empty request, empty/too-long title, unknown sensitivity or visibility, or private without an owner" }
+        "403": { description: "No write access, not the owner or a manager, or a sensitivity above the caller's clearance" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [documents]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Move an item to the trash (restorable for 30 days)"
+      description: >-
+        Allowed for workspace owners/admins, owners and contributors of the
+        item's space, and the item's owner. The item disappears from search,
+        answers, graph context, memory recall, MCP and export at once.
+        Audit-logged.
+      responses:
+        "200": { description: Moved to trash }
+        "403": { description: Not allowed to delete this item }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /documents/{id}/text:
+    get:
+      tags: [documents, public-api]
+      operationId: getDocumentText
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Full extracted text of any document
+      x-token-scope: read
+      security: [{ bearerAuth: [] }, { bearerToken: [] }]
+      responses:
+        "200":
+          description: The document's text
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data: { $ref: "#/components/schemas/DocumentText" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /documents/{id}/restore:
+    post:
+      tags: [documents]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Restore a trashed item (within 30 days)"
+      description: "Allowed to whoever could delete the item. Audit-logged."
+      responses:
+        "200":
+          description: Restored document
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Document" }
+        "403": { description: Not allowed to restore this item }
+        "404": { description: "Not in the trash, or not readable by the caller" }
+        "410": { description: "Deleted more than 30 days ago" }
+  /documents/{id}/versions:
+    get:
+      tags: [documents]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "A note's earlier versions (newest first)"
+      description: "Each edit of a note's content keeps the text it replaced as a version."
+      responses:
+        "200":
+          description: Versions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/DocumentVersion" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /documents/{id}/versions/{version}/restore:
+    post:
+      tags: [documents]
+      parameters:
+        - { $ref: "#/components/parameters/PathId" }
+        - { name: version, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      summary: "Make an earlier version a note's current text"
+      description: >-
+        Requires write access. The current text is kept as a new version,
+        then the note is fully re-indexed (chunks rebuilt, stale chunks
+        pruned).
+      responses:
+        "200":
+          description: Restored
           content:
             application/json:
               schema:
@@ -407,27 +2158,12 @@ paths:
                   data:
                     type: object
                     properties:
-                      document_id: { type: string }
-                      job_id: { type: string }
-                      status: { type: string }
-  /documents/{id}:
-    get:
-      tags: [documents]
-      parameters: [{ $ref: "#/components/parameters/PathId" }]
-      summary: Get a document
-      responses:
-        "200":
-          description: Document
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Document" }
-        "404": { $ref: "#/components/responses/NotFound" }
-    delete:
-      tags: [documents]
-      parameters: [{ $ref: "#/components/parameters/PathId" }]
-      summary: Delete a document
-      responses:
-        "200": { description: Deleted }
+                      id: { type: string, format: uuid }
+                      restored_version: { type: integer }
+                      previous_version: { type: integer, description: "Version number that now holds the replaced text" }
+        "400": { description: Invalid version number }
+        "403": { description: "Not editable, or no write access" }
+        "404": { description: "No such document or version" }
   /documents/{id}/status:
     get:
       tags: [documents]
@@ -444,35 +2180,58 @@ paths:
         "200": { description: Analysis }
   /documents/{id}/content:
     get:
-      tags: [documents]
+      tags: [documents, public-api]
+      operationId: getDocumentContent
       parameters: [{ $ref: "#/components/parameters/PathId" }]
-      summary: "Block editor content (notes only, 403 for read-only documents)"
+      summary: "Note content: block JSON and plain text (notes only, 403 for read-only documents)"
+      x-token-scope: read
+      security: [{ bearerAuth: [] }, { bearerToken: [] }]
       responses:
         "200":
           description: Saved block JSON and plain-text fallback
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/DocumentContent" }
-        "403": { description: This document's content is not editable }
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data: { $ref: "#/components/schemas/DocumentContent" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/RateLimited" }
     patch:
-      tags: [documents]
+      tags: [documents, public-api]
+      operationId: updateDocumentContent
       parameters: [{ $ref: "#/components/parameters/PathId" }]
-      summary: "Save block editor content (notes only, 403 for read-only documents)"
+      summary: "Save note content (notes only)"
+      description: >-
+        Saves the note's text and re-queues full re-indexing; when the text
+        changed the previous text is kept as a version (previous_version).
+        With an access token, only notes the token's owner created can be
+        edited (403 TOKEN_OWN_NOTES_ONLY otherwise).
+      x-token-scope: write
+      security: [{ bearerAuth: [] }, { bearerToken: [] }]
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              required: [plain_text]
-              properties:
-                plain_text: { type: string }
-                content_json: {}
+            schema: { $ref: "#/components/schemas/ContentUpdate" }
       responses:
-        "200": { description: Saved }
-        "403": { description: This document's content is not editable }
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data: { $ref: "#/components/schemas/ContentUpdateResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/RateLimited" }
 
   /quiz/due:
     get:
@@ -522,8 +2281,11 @@ paths:
 
   /search/ask:
     post:
-      tags: [search]
-      summary: Ask a grounded question (RAG)
+      tags: [search, public-api]
+      operationId: ask
+      summary: Ask a grounded question (answer with citations)
+      x-token-scope: ask
+      security: [{ bearerAuth: [] }, { bearerToken: [] }]
       requestBody:
         required: true
         content:
@@ -534,41 +2296,77 @@ paths:
           description: Grounded answer with evidence
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/AnswerData" }
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data: { $ref: "#/components/schemas/Answer" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "402": { description: The workspace is out of coins, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /search/ask/stream:
     get:
-      tags: [search]
-      summary: Ask with streamed generation (SSE; flag-gated)
+      tags: [search, public-api]
+      operationId: askStream
+      summary: Ask with streamed generation (server-sent events)
       description: >
-        Server-sent events variant of /search/ask, gated by the org-scoped
-        streaming_answers feature flag (403 when disabled). Emits `chunk`
-        events ({"text"}) as the model generates, then one `done` event
-        carrying the same AnswerData as the blocking endpoint — produced
-        after the grounding audit, so the final payload is trust-gated
-        identically.
+        Server-sent events variant of /search/ask, gated by the workspace's
+        streaming_answers feature flag (403 FEATURE_DISABLED when off). Emits
+        `chunk` events (data: {"text": "…"}) as the answer is generated, then
+        one `done` event whose data is an Answer, produced after the grounding
+        audit; on failure one `error` event (data: {"message": "…"}).
+      x-token-scope: ask
+      security: [{ bearerAuth: [] }, { bearerToken: [] }]
       parameters:
-        - name: question
-          in: query
-          required: true
-          schema: { type: string }
-        - name: mode
-          in: query
-          schema: { type: string }
-        - name: sources
-          in: query
-          description: "knowledge (default), web, or both"
-          schema: { type: string, enum: [knowledge, web, both] }
+        - { name: question, in: query, required: true, schema: { type: string } }
+        - { name: mode, in: query, schema: { type: string } }
+        - { name: sources, in: query, description: "knowledge (default), web, or both", schema: { type: string, enum: [knowledge, web, both] } }
+        - { name: document_id, in: query, schema: { type: string, format: uuid } }
+        - { name: conversation_id, in: query, schema: { type: string } }
       responses:
         "200":
-          description: text/event-stream of chunk events then a done event
-        "403":
-          description: streaming_answers flag disabled for this organization
+          description: "text/event-stream: chunk events, then done (Answer) or error"
+          content:
+            text/event-stream:
+              schema: { type: string }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /search/query:
     post:
-      tags: [search]
-      summary: Retrieve candidates without generation
+      tags: [search, public-api]
+      operationId: searchQuery
+      summary: Retrieve matching passages (no generation)
+      description: >-
+        Hybrid retrieval (semantic, keyword, graph, metadata) under the
+        shared read rule; no language model is called. Each result carries
+        its item's provenance when it was synced from a source.
+      x-token-scope: read
+      security: [{ bearerAuth: [] }, { bearerToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SearchQueryRequest" }
       responses:
-        "200": { description: Candidates }
+        "200":
+          description: Ranked passages
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/SearchResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /search/feedback:
     post:
       tags: [search]
@@ -679,6 +2477,142 @@ paths:
 
   /agents:
     get: { tags: [agents], summary: "Agent runtime (see /agents sub-routes)", responses: { "200": { description: OK } } }
+  /agents/workflows:
+    post:
+      tags: [agents]
+      summary: "Create a workflow {name, description, steps[{node_id, agent_name, goal, depends_on}]}. agent_name is a runtime, HumanApproval (a gate), or agent:<definition id> — a workspace agent run under its current version and approval policy; the person who starts the run is the requester for its approvals"
+      responses:
+        "201": { description: "{template, version_id}" }
+  /agents/workflows/templates:
+    get:
+      tags: [agents]
+      summary: "The workspace's workflows, each with its active version_id and definition (steps)"
+      responses:
+        "200": { description: Workflows }
+  /agents/workflows/steps/{step_id}/approve:
+    post:
+      tags: [agents]
+      parameters: [{ name: step_id, in: path, required: true, schema: { type: string, format: uuid } }]
+      summary: "Approve a suspended HumanApproval step through its approval (approver roles from the step, default owner/admin)"
+      responses:
+        "200": { description: Decision recorded }
+        "403": { description: Not an approver }
+        "404": { description: Step not found in this workspace }
+        "409": { description: "Not suspended, or already decided" }
+        "410": { description: Expired }
+  /agents/workflows/steps/{step_id}/reject:
+    post:
+      tags: [agents]
+      parameters: [{ name: step_id, in: path, required: true, schema: { type: string, format: uuid } }]
+      summary: Reject a suspended HumanApproval step; the step and its run fail
+      responses:
+        "200": { description: Decision recorded }
+        "403": { description: Not an approver }
+        "404": { description: Step not found in this workspace }
+  /agents/definitions:
+    get:
+      tags: [agents]
+      summary: "Governed agents the caller can see (private agents: their owner and workspace managers only), each with avatar, visibility and its current version (instructions, tool grants, autonomy ceiling, approval policy)"
+      parameters:
+        - { name: include_archived, in: query, required: false, schema: { type: boolean } }
+      responses:
+        "200": { description: Agent definitions }
+    post:
+      tags: [agents]
+      summary: "Define an agent (owners and admins). Body: name, description, runtime, instructions, preset (observe|supervised|trusted), tool_grants, max_risk, approval_policy, approver_roles, approval_ttl_minutes, skill_ids, avatar (emoji or short mark), visibility (workspace|private)."
+      responses:
+        "201": { description: Created (version 1) }
+        "400": { description: "Invalid runtime, grants or policy" }
+        "403": { description: Not an owner or admin }
+        "409": { description: Name already used }
+  /agents/definitions/catalog:
+    get:
+      tags: [agents]
+      summary: "What agents are built from: runtimes with their risk, the tool registry with each tool's risk, and the policy presets"
+      responses:
+        "200": { description: Catalog }
+  /agents/definitions/{id}:
+    get:
+      tags: [agents]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Get an agent with its current version
+      responses:
+        "200": { description: Agent }
+        "404": { description: Not found }
+    put:
+      tags: [agents]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Save a new version (owners and admins); earlier versions are kept and running tasks keep theirs"
+      responses:
+        "200": { description: Agent with its new version }
+        "400": { description: Invalid spec (the runtime can't change) }
+        "403": { description: Not an owner or admin }
+    delete:
+      tags: [agents]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Archive an agent (owners and admins)
+      responses:
+        "200": { description: Archived }
+  /agents/definitions/{id}/versions:
+    get:
+      tags: [agents]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Version history, newest first
+      responses:
+        "200": { description: Versions }
+  /agents/definitions/{id}/pause:
+    post:
+      tags: [agents]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Pause an agent; its runs and pending proposals stop
+      responses:
+        "200": { description: Paused }
+  /agents/definitions/{id}/resume:
+    post:
+      tags: [agents]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Resume a paused agent
+      responses:
+        "200": { description: Active }
+  /agents/definitions/{id}/run:
+    post:
+      tags: [agents]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Run the agent's current version for the caller (body: goal, inputs). Its proposed actions go through the action policy one by one; outcomes appear in the task's action_outcomes."
+      responses:
+        "202": { description: Task queued }
+        "403": { description: Denied by the agent's policy }
+        "409": { description: Agent paused or archived }
+  /intelligence/memory/remember:
+    post:
+      tags: [intelligence]
+      summary: "Remember a fact (scope private by default). Remembering a different value under an existing key supersedes the old version, which keeps its validity window; the same value corroborates it. Optional valid_from (RFC 3339 or YYYY-MM-DD) says when it became true."
+      responses:
+        "200": { description: "Recorded; outcome is created, corroborated or superseded (with previous_id)" }
+        "400": { description: "Invalid scope, or valid_from earlier than the version it would replace" }
+        "409": { description: "Key belongs to someone else's private memory, or the fact changed while saving" }
+  /intelligence/memory/versions:
+    get:
+      tags: [intelligence]
+      summary: Every version of a fact the caller can see, oldest first, with validity windows and lineage
+      parameters:
+        - { name: key, in: query, required: true, schema: { type: string } }
+        - { name: layer, in: query, required: false, schema: { type: string, default: long_term } }
+      responses:
+        "200": { description: Versions }
+  /intelligence/memory/decision:
+    post:
+      tags: [intelligence]
+      summary: "Record a decision with rationale, alternatives and evidence. Optional decided_at and supersedes (the decision this one replaces). Decisions from meetings are recorded automatically with the meeting as evidence."
+      responses:
+        "200": { description: Recorded }
+        "400": { description: decision_name missing }
+        "404": { description: The decision to supersede was not found }
+    get:
+      tags: [intelligence]
+      summary: Decisions in the workspace, newest first, with status (active | superseded | reversed) and source
+      responses:
+        "200": { description: Decisions }
   /intelligence/memory:
     get: { tags: [intelligence], summary: "Memory engine (see sub-routes)", responses: { "200": { description: OK } } }
   /governance/policies:
@@ -686,9 +2620,94 @@ paths:
   /plugins:
     get: { tags: [plugins], summary: "Plugin platform (see sub-routes)", responses: { "200": { description: OK } } }
   /mcp:
-    get: { tags: [mcp], summary: "MCP server transport (SSE/stdio)", responses: { "200": { description: OK } } }
+    get: { tags: [mcp], summary: "Internal MCP transport for signed-in users (session JWT; /mcp/sse, /mcp/message, /mcp/rpc) — the same real, allow-listed tools as /mcp/external", responses: { "200": { description: OK } } }
   /connectors:
-    get: { tags: [connectors], summary: "Connector framework (see sub-routes)", responses: { "200": { description: OK } } }
+    get:
+      tags: [connectors, public-api]
+      operationId: listConnectors
+      summary: List the workspace's native connectors and their state
+      x-token-scope: read
+      security: [{ bearerAuth: [] }, { bearerToken: [] }]
+      responses:
+        "200":
+          description: Native connectors
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Connector" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /connectors/catalog:
+    get:
+      tags: [connectors]
+      summary: "Native connector catalog: each provider's manifest (implemented, capabilities incl. ingest_kinds and deletion_sync) plus connects, ingests and ingest_kinds — ingests is true only when the provider's sync really brings content in (Google Calendar connects only)."
+      responses:
+        "200": { description: "{success, data: [{provider_name, display_name, …, implemented, capabilities, connects, ingests, ingest_kinds, deletion_sync}]}" }
+  /connectors/{id}:
+    delete:
+      tags: [connectors]
+      parameters:
+        - { $ref: "#/components/parameters/PathId" }
+        - { $ref: "#/components/parameters/KeepItems" }
+      summary: "Remove a native connector"
+      description: >-
+        The items it synced are kept by default as owned knowledge (they stop
+        syncing and keep their provenance); keep_items=false moves them to
+        the trash, restorable for 30 days.
+      responses:
+        "200": { description: "{success, keep_items, items_kept | items_trashed}" }
+        "400": { description: "keep_items is not true or false" }
+        "404": { description: Not found }
+  /connectors/{id}/jobs:
+    get:
+      tags: [connectors]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "A native connector's last 20 sync jobs, newest first. state is Queued, Running, Completed, PartiallyFailed (some object kinds or items failed; errors_by_kind and error_message say which), Failed or Cancelled. kinds is per-object-kind progress {done, items, failed, batches, error, error_class: transient | rate_limited | permanent | auth}."
+      responses:
+        "200": { description: "{success, data: [{id, connector_id, org_id, state, provider, trigger, items_processed, items_failed, api_calls_count, retry_count, attempts, max_attempts, batches, error_message, next_attempt_at, started_at, finished_at, created_at, kinds, errors_by_kind}]}" }
+        "404": { description: Not found }
+  /connectors/{id}/sync:
+    post:
+      tags: [connectors]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Queue a sync of a native connector now (managers). Returns the queued job — the connector's already-waiting job when there is one (one queued job per connection). Workers on every API replica run it; a large source continues in batches until drained."
+      responses:
+        "202": { description: "{success, data: the queued sync job}" }
+        "404": { description: Not found }
+        "409": { description: "The connection is disconnected or disabled" }
+  /webhooks/{provider}:
+    post:
+      tags: [connectors]
+      security: []
+      parameters:
+        - { name: provider, in: path, required: true, schema: { type: string } }
+      summary: "Provider webhooks (unauthenticated, signature-verified). slack: Events API, verified with the v0 signing secret (SLACK_SIGNING_SECRET) and a 5-minute timestamp window; url_verification is echoed only when signed. github: verified with X-Hub-Signature-256 (GITHUB_WEBHOOK_SECRET); push/issues/pull_request/… events. A verified event is mapped to its connections (Slack team id, GitHub repository or installation) and queues a debounced incremental sync of each; redeliveries are ignored. Other providers: generic X-Signature HMAC."
+      responses:
+        "200": { description: "{success, data: {acknowledged, event_type, connections, syncs_queued, items_applied}} — syncs_queued counts syncs actually queued (0 for an unmapped or duplicate event); items_applied counts single-message changes (Slack message_deleted/message_changed) applied straight to the knowledge layer; or {challenge} for Slack url_verification" }
+        "400": { description: "Malformed payload" }
+        "401": { description: "Signature missing, invalid or stale" }
+  /connectors/{id}/logs:
+    get:
+      tags: [connectors]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "A native connector's last 100 sync log lines"
+      responses:
+        "200": { description: "{success, data: [{id, job_id, log_level, message, created_at}]}" }
+        "404": { description: Not found }
+  /connectors/{id}/health:
+    get:
+      tags: [connectors]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "A native connector's health (last success, last failure, average duration)"
+      responses:
+        "200": { description: "{success, data: {last_success_sync, last_failed_sync, average_duration_ms}}" }
+        "404": { description: "Not found, or never synced" }
   /connectors/{id}/credentials:
     post:
       tags: [connectors]
@@ -709,7 +2728,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
 
   /hygiene/run:
-    post: { tags: [admin], summary: "Run a knowledge pruning pass for the org (P8; org admins)", responses: { "200": { description: Pruning report } } }
+    post: { tags: [admin], summary: "Run a knowledge pruning pass for the org (P8; org admins)", description: "Also purges items trashed more than 30 days ago with everything derived from them (evidence, chunks, entities, graph nodes, memory mirrors, files) — skipped under legal hold.", responses: { "200": { description: "Pruning report (includes purged_documents, legal_hold)" } } }
   /spaces:
     get: { tags: [spaces], summary: "List knowledge spaces with the caller's role (ADR-010)", responses: { "200": { description: Spaces } } }
     post: { tags: [spaces], summary: "Create a knowledge space (creator becomes owner)", responses: { "201": { description: Created } } }
@@ -756,13 +2775,53 @@ paths:
       responses:
         "200": { description: Up to 3 matching library items with a similarity score }
         "403": { description: Feature not enabled for this organization }
+  /browsing/capture:
+    post:
+      tags: [browsing]
+      summary: "Browser extension capture: page, link, highlighted snippet or screenshot"
+      description: >-
+        Authenticated with an MCP token (sirmx_mcp_*); the item is saved into
+        the token's workspace. JSON {url, title, depth, tags} queues a page or
+        link; JSON with "snippet" saves a quoted note; multipart with a PNG,
+        JPEG or WEBP "file" (plus optional url and title) saves a screenshot
+        read by the vision provider. Not gated by augmented_browsing, which
+        covers only /browsing/match.
+      responses:
+        "201": { description: Snippet or screenshot saved }
+        "202": { description: Page or link queued }
+        "422": { description: "The link serves a type that can't be read (or needs transcription that isn't configured)" }
+        "503": { description: Screenshot reading (vision) is not configured }
 
   /users:
     get: { tags: [admin], summary: List users, responses: { "200": { description: Users } } }
     post: { tags: [admin], summary: Invite a user, responses: { "201": { description: Created } } }
   /users/{id}:
-    patch: { tags: [admin], parameters: [{ $ref: "#/components/parameters/PathId" }], summary: Update a user role, responses: { "200": { description: Updated } } }
-    delete: { tags: [admin], parameters: [{ $ref: "#/components/parameters/PathId" }], summary: Delete a user, responses: { "200": { description: Deleted } } }
+    patch:
+      tags: [admin]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Change a member's role to admin, member or viewer (the owner's role changes only by transfer)"
+      responses:
+        "200": { description: Updated }
+        "400": { description: "Role must be admin, member or viewer" }
+        "404": { description: "Not a member of this workspace" }
+        "409": { description: The owner's role can't be changed }
+    delete:
+      tags: [admin]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Remove a member from this workspace (their account and other workspaces are untouched; the owner can't be removed)"
+      responses:
+        "200": { description: Removed }
+        "404": { description: "Not a member of this workspace" }
+        "409": { description: The owner can't be removed }
+  /users/{id}/transfer-ownership:
+    post:
+      tags: [admin]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Make this member the workspace owner; the current owner becomes an admin. Owner only.
+      responses:
+        "200": { description: Transferred }
+        "403": { description: Only the owner can transfer ownership }
+        "404": { description: "Not a member of this workspace" }
   /providers:
     get: { tags: [admin], summary: List AI providers, responses: { "200": { description: Providers } } }
     patch: { tags: [admin], summary: Update provider settings, responses: { "200": { description: Updated } } }
@@ -802,6 +2861,308 @@ paths:
       summary: Export the org's audit trail (SOC 2 evidence)
       responses:
         "200": { description: Audit logs }
+  /auth/mfa/verify:
+    post:
+      tags: [auth]
+      security: []
+      summary: "Finish a two-factor password sign-in: {mfa_token (from /auth/login's mfa_required answer), code (authenticator code or one-time recovery code)}. Five tries, five minutes"
+      responses:
+        "200": { description: The session (same shape as /auth/login) }
+        "401": { description: "MFA_CODE_INVALID or MFA_CHALLENGE_EXPIRED" }
+  /security/settings:
+    get:
+      tags: [security]
+      summary: "The workspace's security posture as the caller sees it: retention_days (0 = keep forever), legal_hold, require_mfa, deletion_scheduled_for, my_mfa_enabled, can_manage, is_owner"
+      responses:
+        "200": { description: Security settings }
+  /security/retention:
+    put:
+      tags: [security]
+      summary: "Set {retention_days: 0|30|90|180|365|730, legal_hold}. Chats, agent runs and routine runs older than the window are deleted daily unless a legal hold is on. Owners, super admins and admins"
+      responses:
+        "200": { description: Security settings }
+        "403": { description: Not a workspace manager }
+  /security/mfa-requirement:
+    put:
+      tags: [security]
+      summary: "Require two-factor sign-in for every member {require_mfa}. Owner or super admin, who must have it on themselves. Members without it get 403 MFA_REQUIRED until they enroll"
+      responses:
+        "200": { description: Security settings }
+  /security/sessions:
+    get:
+      tags: [security]
+      summary: "The caller's live sessions (browser, OS, IP, last activity; current marks this one)"
+      responses:
+        "200": { description: Sessions }
+  /security/sessions/{id}/revoke:
+    post:
+      tags: [security]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Sign one of the caller's sessions out; its token stops working on the next request"
+      responses:
+        "200": { description: Revoked }
+        "404": { description: Not the caller's live session }
+  /security/mfa:
+    get:
+      tags: [security]
+      summary: "The caller's two-factor state: enabled, enabled_at, recovery_codes_left, pending"
+      responses:
+        "200": { description: MFA status }
+  /security/mfa/setup:
+    post:
+      tags: [security]
+      summary: "Start TOTP enrollment: returns {secret, otpauth_url} for an authenticator app; pending until confirmed"
+      responses:
+        "200": { description: Enrollment secret }
+        "503": { description: Server has no CREDENTIAL_ENCRYPTION_KEY }
+  /security/mfa/enable:
+    post:
+      tags: [security]
+      summary: "Confirm enrollment with {code}; returns eight one-time recovery codes (shown once)"
+      responses:
+        "200": { description: "{enabled, recovery_codes}" }
+        "400": { description: Code didn't match }
+  /security/mfa/disable:
+    post:
+      tags: [security]
+      summary: "Turn two-factor off with {code} (authenticator or recovery code)"
+      responses:
+        "200": { description: Disabled }
+  /security/workspace/delete:
+    post:
+      tags: [security]
+      summary: "Owner only. {confirm: the exact workspace name}. Access stops immediately; the workspace is erased after seven days unless restored"
+      responses:
+        "200": { description: Security settings with deletion_scheduled_for }
+        "400": { description: Name didn't match }
+        "403": { description: Not the owner }
+  /security/workspace/restore:
+    post:
+      tags: [security]
+      summary: Owner only. Cancel a scheduled deletion
+      responses:
+        "200": { description: Security settings }
+  /artifacts:
+    get:
+      tags: [artifacts]
+      parameters:
+        - { name: kind, in: query, schema: { type: string, enum: [page, report, dashboard] } }
+        - { name: q, in: query, schema: { type: string } }
+      summary: "Pages, reports and dashboards published in the workspace (agents via breno:artifact_publish, or people), newest first, without their documents"
+      responses:
+        "200": { description: Artifacts }
+    post:
+      tags: [artifacts]
+      summary: "Save an artifact {title, kind, description, html (a complete document, ≤ 2 MiB)}. Private to the workspace"
+      responses:
+        "201": { description: The artifact }
+  /artifacts/{id}:
+    get:
+      tags: [artifacts]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: One artifact with its content_html
+      responses:
+        "200": { description: The artifact }
+    put:
+      tags: [artifacts]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Edit title, kind, description or the document (its creator or a workspace manager)
+      responses:
+        "200": { description: The artifact }
+    delete:
+      tags: [artifacts]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Delete an artifact and its share link
+      responses:
+        "200": { description: Deleted }
+  /artifacts/{id}/share:
+    post:
+      tags: [artifacts]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Share: mints an unguessable read-only link (share_token)"
+      responses:
+        "200": { description: The artifact with share_token }
+    delete:
+      tags: [artifacts]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Stop sharing; the link stops working at once
+      responses:
+        "200": { description: The artifact }
+  /artifacts/shared/{token}:
+    get:
+      tags: [artifacts]
+      security: []
+      parameters: [{ name: token, in: path, required: true, schema: { type: string } }]
+      summary: "Public read of a shared artifact (title, kind, description, content_html, workspace). Rendered by the web app in a sandboxed frame"
+      responses:
+        "200": { description: The shared artifact }
+        "404": { description: Not shared or doesn't exist }
+  /brands:
+    get:
+      tags: [brands]
+      summary: "The workspace's brand profiles, default first. The default profile is given to every governed agent run"
+      responses:
+        "200": { description: Brand profiles }
+    post:
+      tags: [brands]
+      summary: "Set up a brand profile by hand {name, website_url, logo_url, colors (#RRGGBB), fonts, tagline, business, audience, voice, offerings, pricing, dos, donts}. The first profile becomes the default"
+      responses:
+        "201": { description: The profile }
+  /brands/extract:
+    post:
+      tags: [brands]
+      summary: "Create a profile from a website {url}: logo, colors and fonts read from the page and its stylesheets; business, audience, voice, offerings and pricing summarized by the workspace's model from the site's own text (3 credits)"
+      responses:
+        "201": { description: The profile }
+        "402": { description: Out of credits }
+        "502": { description: Website unreachable }
+  /brands/{id}:
+    get:
+      tags: [brands]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: One brand profile
+      responses:
+        "200": { description: The profile }
+    put:
+      tags: [brands]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Edit a brand profile (its creator or a workspace manager)
+      responses:
+        "200": { description: The profile }
+    delete:
+      tags: [brands]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Delete a brand profile
+      responses:
+        "200": { description: Deleted }
+  /brands/{id}/default:
+    post:
+      tags: [brands]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Make this the profile agents use (managers)
+      responses:
+        "200": { description: The profile }
+  /business-brains:
+    get:
+      tags: [business-brains]
+      summary: "Business brains: OpenAI-compatible experts selected agents consult during runs (keys never returned)"
+      responses:
+        "200": { description: Business brains }
+    post:
+      tags: [business-brains]
+      summary: "Connect {name, base_url (https, OpenAI-compatible), model_id, api_key, agent_ids}. Tested with a chat completion before it's saved. Managers only"
+      responses:
+        "201": { description: The connection }
+        "400": { description: Invalid input or the test failed }
+  /business-brains/models:
+    post:
+      tags: [business-brains]
+      summary: "Discover an endpoint's models {base_url, api_key} via GET /models"
+      responses:
+        "200": { description: Model IDs }
+  /business-brains/{id}:
+    put:
+      tags: [business-brains]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Edit and re-test. A new base_url needs the api_key again"
+      responses:
+        "200": { description: The connection }
+    delete:
+      tags: [business-brains]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Disconnect
+      responses:
+        "200": { description: Deleted }
+  /business-brains/{id}/agents:
+    put:
+      tags: [business-brains]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Choose which agents may consult it {agent_ids}"
+      responses:
+        "200": { description: The connection }
+  /business-brains/{id}/test:
+    post:
+      tags: [business-brains]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Run the connection test again and record the result
+      responses:
+        "200": { description: The connection with status }
+  /ai-accounts:
+    get:
+      tags: [ai-accounts]
+      summary: "Your AI accounts, in the order agents try them before workspace credits (key_hint only; keys are never returned)"
+      responses:
+        "200": { description: Accounts }
+    post:
+      tags: [ai-accounts]
+      summary: "Connect {provider: anthropic|openai|openai_compatible, label, api_key, base_url (compatible only), model}. The key is tested before it's stored. A run served entirely by own accounts isn't charged credits. Managers only"
+      responses:
+        "201": { description: The account }
+        "400": { description: Invalid input or the key didn't work }
+  /ai-accounts/order:
+    put:
+      tags: [ai-accounts]
+      summary: "Set the try order {ids} (every account once)"
+      responses:
+        "200": { description: Accounts }
+  /ai-accounts/{id}/enabled:
+    put:
+      tags: [ai-accounts]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Pause or resume an account {enabled}"
+      responses:
+        "200": { description: The account }
+  /ai-accounts/{id}:
+    delete:
+      tags: [ai-accounts]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Remove an account and its stored key
+      responses:
+        "200": { description: Deleted }
+  /integrations/providers:
+    get:
+      tags: [integrations]
+      summary: "The browsable app catalog, searched, filtered and paged on the server: Nango's provider list (live from the configured Nango server, else the bundled snapshot), each with category, logo, status connected | available (this server has a Nango integration) | setup_required, and what connecting it does — connects, ingests (a sync really brings content into knowledge; derived from the implemented syncers, never hand-listed), ingest_kinds (documents | messages | issues | …) and deletion_sync. Without limit every match is returned."
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 200 }, description: "Case-insensitive match on name, key or category" }
+        - { name: category, in: query, schema: { type: string }, description: "Filter-chip group (CRM, Communication, Development, Email, Finance, Marketing, Productivity, Analytics, Support, HR, E-commerce, Design, Legal, Security, Other); All = any" }
+        - { name: status, in: query, schema: { type: string, enum: [all, connected, available, setup_required] } }
+        - { name: ingests, in: query, schema: { type: boolean }, description: "Only apps that do (true) or don't (false) bring knowledge into Breno" }
+        - { name: popular, in: query, schema: { type: boolean } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 0, maximum: 200 }, description: "Page size; 0 or absent = every match" }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0 } }
+      responses:
+        "200": { description: "{providers: [{key, name, category, categories, description, auth_mode, logo_url, popular, status, integration_key, connection_id, connects, ingests, ingest_kinds, deletion_sync}], total (matches), total_all, ingests_all, offset, limit, next_offset (null on the last page), source, nango_configured, can_manage}" }
+        "400": { description: "Invalid status, ingests, limit or offset" }
+  /requests/integrations:
+    get:
+      tags: [requests]
+      summary: The workspace's integration requests
+      responses:
+        "200": { description: Requests }
+    post:
+      tags: [requests]
+      summary: "Ask for an app Breno doesn't connect yet {app_name, app_url, use_case, provider_key}"
+      responses:
+        "201": { description: The request (status open) }
+  /requests/white-label:
+    get:
+      tags: [requests]
+      summary: "The workspace's latest white label application (null if none) and whether the caller may apply"
+      responses:
+        "200": { description: "{application, can_apply}" }
+    post:
+      tags: [requests]
+      summary: "Apply for white label access {company_name, website, contact_name, contact_email, expected_clients, use_case, custom_domain}. Owner or super admin; reviewed by Breno staff"
+      responses:
+        "201": { description: The application (status submitted) }
+        "409": { description: An application is already under review }
+  /team/roles:
+    get:
+      tags: [team]
+      summary: "What each role can do: roles with descriptions and the permission matrix (all | some | none per group) — a description of the server-side rules"
+      responses:
+        "200": { description: "{roles, matrix, notes, my_role}" }
 
 components:
   securitySchemes:
@@ -809,6 +3170,24 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+      description: "Signed-in session (web and mobile apps)."
+    bearerToken:
+      type: http
+      scheme: bearer
+      bearerFormat: "sirmx_mcp_<64 hex>"
+      description: >-
+        Personal access token, created in Settings → Connect AI (the same
+        tokens the MCP endpoint accepts). A token belongs to one member in
+        one workspace, carries scopes, and stops working when it is revoked
+        or expires, or its owner leaves the workspace or is erased. Scopes:
+        `read` (list/read documents, retrieval search, list sources), `ask`
+        (grounded answers), `export` (bundles and ZIP), `write` (upload,
+        capture links, edit the owner's own notes). Each operation names its
+        scope in `x-token-scope`. Tokens work only on operations tagged
+        `public-api`; every other endpoint answers 403 SESSION_REQUIRED.
+        Rate limit: 120 requests/minute per token and 300/minute per IP
+        (429 with Retry-After). OAuth 2.1 clients obtain tokens through the
+        authorization server described at /.well-known/oauth-authorization-server.
   parameters:
     PathId:
       name: id
@@ -823,12 +3202,38 @@ components:
       name: offset
       in: query
       schema: { type: integer, default: 0, minimum: 0 }
+    KeepItems:
+      name: keep_items
+      in: query
+      schema: { type: boolean, default: true }
+      description: "Keep the items the connection synced (default) or move them to the trash (false)."
     IdempotencyKey:
       name: Idempotency-Key
       in: header
       schema: { type: string }
       description: Retry-safe key; a repeated POST replays the stored response.
   responses:
+    BadRequest:
+      description: Invalid request (bad body, parameter or filter)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Forbidden:
+      description: >-
+        Not allowed: SESSION_REQUIRED (an access token on an endpoint outside
+        the public API), INSUFFICIENT_SCOPE (details.required_scope),
+        READ_ONLY_ROLE, or a resource-specific refusal
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    RateLimited:
+      description: Too many requests (RATE_LIMIT_EXCEEDED); retry after Retry-After seconds
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
     Unauthorized:
       description: Missing or invalid credentials
       content:
@@ -840,18 +3245,42 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
   schemas:
+    JSONRPCMessage:
+      type: object
+      description: "A JSON-RPC 2.0 request, notification or response (MCP)"
+      required: [jsonrpc]
+      properties:
+        jsonrpc: { type: string, enum: ["2.0"] }
+        id: { description: "string or number; absent on notifications", nullable: true }
+        method: { type: string, example: tools/call }
+        params: { type: object, additionalProperties: true }
+        result: { type: object, additionalProperties: true }
+        error:
+          type: object
+          properties:
+            code: { type: integer }
+            message: { type: string }
+            data: {}
     Error:
       type: object
+      description: "Error envelope returned by every endpoint"
+      required: [success, error]
       properties:
         success: { type: boolean, example: false }
         error:
           type: object
+          required: [code, message]
           properties:
-            code: { type: string }
+            code: { type: string, example: INSUFFICIENT_SCOPE }
             message: { type: string }
-            details: {}
+            details: { description: "Optional structured details" }
     PageMeta:
       type: object
+      description: >-
+        limit/offset paging. count is the rows returned; has_more is true when
+        the scanned page was full (request offset+limit next). Rows filtered
+        by access make a page shorter without ending paging.
+      required: [limit, offset, count, has_more]
       properties:
         limit: { type: integer }
         offset: { type: integer }
@@ -873,23 +3302,96 @@ components:
         role: { type: string }
     Document:
       type: object
+      description: "A knowledge item (file, note, link, meeting, synced item)"
+      required: [id, org_id, title, status, created_at, updated_at, tags]
       properties:
         id: { type: string, format: uuid }
         org_id: { type: string, format: uuid }
         title: { type: string }
-        status: { type: string }
+        status: { type: string, enum: [queued, processing, completed, failed] }
         content_hash: { type: string }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
+        tags: { type: array, items: { type: string } }
+        source_url: { type: string }
+        thumbnail_url: { type: string }
         content_editable:
           type: boolean
-          description: "True for plain markdown/text-sourced documents the block editor can open"
+          description: "True for notes and plain markdown/text items whose content can be edited"
+        can_edit: { type: boolean, description: "Single-document reads: the caller may change the item" }
+        can_delete: { type: boolean, description: "Single-document reads: the caller may delete (trash) the item" }
+        is_owner: { type: boolean, description: "The caller added this item" }
+        source:
+          description: "Where a synced item came from; absent for items no connection synced"
+          allOf: [{ $ref: "#/components/schemas/SourceRef" }]
+        owner:
+          description: "Who added the item; null for legacy items and connector items with no known creator"
+          nullable: true
+          allOf: [{ $ref: "#/components/schemas/OwnerRef" }]
+        visibility: { type: string, enum: [workspace, private], description: "private: readable by the owner only" }
+        sensitivity: { type: string, enum: [public, internal, confidential, restricted] }
+        source_type: { type: string, enum: [upload, note, link, meeting, voice, photo, import, connector], description: "Absent for legacy items" }
+        original_filename: { type: string }
+        mime_type: { type: string }
+        size_bytes: { type: integer, format: int64 }
+        space_id: { type: string, format: uuid, description: "Absent for items in the workspace commons" }
+        failure_reason: { type: string, description: "status failed: why" }
+        enrichment_warning: { type: string, description: "Searchable, but summary/entity/tag enrichment failed or was partial" }
+        last_error: { type: string, description: "status queued after a transient failure: the error being retried" }
+        retry_at: { type: string, format: date-time, description: "Next automatic retry" }
+        attempts: { type: integer }
+        max_attempts: { type: integer }
+    SourceRef:
+      type: object
+      description: "A synced item's provenance (M5)"
+      properties:
+        provider: { type: string, description: "google_drive, slack, notion, github, jira, …" }
+        connection_id: { type: string, format: uuid }
+        connection_name: { type: string }
+        url: { type: string, description: "Link to the original at its source" }
+        author: { type: string, description: "Who wrote or last edited it at the source" }
+        updated_at: { type: string, format: date-time, description: "When it last changed at the source" }
+        synced_at: { type: string, format: date-time, description: "When Breno last saw it at the source" }
+        syncing: { type: boolean, description: "Still kept in step with its source (false once its connection was removed with its items kept, or after it was restored from a deletion at the source)" }
+    OwnerRef:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, description: "Display name, else email" }
+    TrashItem:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        source_type: { type: string }
+        visibility: { type: string, enum: [workspace, private] }
+        sensitivity: { type: string }
+        space_id: { type: string, format: uuid }
+        owner: { $ref: "#/components/schemas/OwnerRef" }
+        deleted_by: { $ref: "#/components/schemas/OwnerRef" }
+        deletion_reason:
+          type: string
+          enum: [source_deleted, connection_removed]
+          description: "Why an item no person trashed is here; absent for a person's delete"
+        created_at: { type: string, format: date-time }
+        deleted_at: { type: string, format: date-time }
+        purge_after: { type: string, format: date-time, description: "When the item is permanently deleted" }
+        can_restore: { type: boolean }
+    DocumentVersion:
+      type: object
+      properties:
+        version: { type: integer }
+        text: { type: string }
+        content_json: {}
+        edited_by: { $ref: "#/components/schemas/OwnerRef" }
+        created_at: { type: string, format: date-time, description: "When this text was replaced" }
     DocumentContent:
       type: object
+      required: [document_id, plain_text]
       properties:
         document_id: { type: string, format: uuid }
         plain_text: { type: string }
-        content_json: {}
+        content_json: { description: "Saved block-editor JSON; null when never saved from the editor", nullable: true }
     AskRequest:
       type: object
       required: [question]
@@ -900,15 +3402,402 @@ components:
           type: string
           enum: [knowledge, web, both]
           description: "Retrieval legs to use: knowledge (default), web, or both"
-        document_id: { type: string }
+        document_id: { type: string, format: uuid, description: "Answer from this one item only" }
+        conversation_id: { type: string, description: "Groups turns into one conversation" }
+        filters: { $ref: "#/components/schemas/SearchFilters" }
     AnswerData:
+      $ref: "#/components/schemas/Answer"
+    DocumentCard:
       type: object
+      description: "A document with its summary and reading stats, for card lists"
+      required: [id, title, status, created_at, updated_at, tags]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        status: { type: string, enum: [queued, processing, completed, failed] }
+        summary: { type: string }
+        source_url: { type: string }
+        thumbnail_url: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        word_count: { type: integer }
+        connection_count: { type: integer, description: "Entities linked from this item" }
+        tags: { type: array, items: { type: string } }
+        owner:
+          description: "Who added the item; null for legacy items and connector items with no known creator"
+          nullable: true
+          allOf: [{ $ref: "#/components/schemas/OwnerRef" }]
+        visibility: { type: string, enum: [workspace, private], description: "private: readable by the owner only" }
+        sensitivity: { type: string, enum: [public, internal, confidential, restricted] }
+        source_type: { type: string, enum: [upload, note, link, meeting, voice, photo, import, connector], description: "Absent for legacy items" }
+        original_filename: { type: string }
+        mime_type: { type: string }
+        size_bytes: { type: integer, format: int64 }
+        space_id: { type: string, format: uuid, description: "Absent for items in the workspace commons" }
+        failure_reason: { type: string, description: "status failed: why" }
+        enrichment_warning: { type: string, description: "Searchable, but summary/entity/tag enrichment failed or was partial" }
+        last_error: { type: string, description: "status queued after a transient failure: the error being retried" }
+        retry_at: { type: string, format: date-time, description: "Next automatic retry" }
+        attempts: { type: integer }
+        max_attempts: { type: integer }
+    DocumentText:
+      type: object
+      required: [document_id, text]
+      properties:
+        document_id: { type: string, format: uuid }
+        text: { type: string, description: "Full extracted text" }
+    ContentUpdate:
+      type: object
+      required: [plain_text]
+      properties:
+        plain_text: { type: string }
+        content_json: { description: "Optional block-editor JSON" }
+    ContentUpdateResult:
+      type: object
+      required: [id, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        updated_at: { type: string, format: date-time }
+        previous_version: { type: integer, description: "Version number the replaced text was kept as" }
+    SearchFilters:
+      type: object
+      description: >-
+        Narrows retrieval before each arm's top-K is taken, not after: a filter
+        applied to the results would return "the best passages overall, minus
+        the ones asked for". Within a field the values are alternatives (OR);
+        across fields they all apply (AND); an absent field means no opinion.
+      properties:
+        space_ids: { type: array, items: { type: string, format: uuid }, description: "Only items in these spaces (items in the workspace commons have no space)" }
+        source_providers: { type: array, items: { type: string }, description: "Only items synced from these providers (slack, google_drive, notion, github…)" }
+        source_types: { type: array, items: { type: string, enum: [upload, note, link, meeting, voice, photo, import, connector] } }
+        mime_types: { type: array, items: { type: string }, description: "e.g. application/pdf" }
+        tags: { type: array, items: { type: string }, description: "Only items carrying every one of these tags" }
+        owner_ids: { type: array, items: { type: string, format: uuid }, description: "Only items saved by these users" }
+        visibility: { type: array, items: { type: string, enum: [workspace, private] } }
+        date_from: { type: string, description: "Only items changed on or after this day (YYYY-MM-DD) or instant (RFC 3339)" }
+        date_to: { type: string, description: "Only items changed on or before this day (YYYY-MM-DD, whole day) or instant (RFC 3339)" }
+    SearchQueryRequest:
+      type: object
+      required: [query]
+      properties:
+        query: { type: string }
+        mode: { type: string, description: "Retrieval mode; AUTO when omitted" }
+        filters: { $ref: "#/components/schemas/SearchFilters" }
+    SearchResult:
+      type: object
+      description: "A retrieved passage with its scores and provenance"
+      required: [chunk_id, document_id, text]
+      properties:
+        chunk_id: { type: string }
+        document_id: { type: string, format: uuid }
+        title: { type: string, description: "The item this passage came from — a passage alone is not a citable result" }
+        url: { type: string, description: "App-relative link to the item (/knowledge/<id>)" }
+        text: { type: string }
+        method: { type: string, description: "Retrieval arm: semantic, keyword, graph, metadata" }
+        semantic_score: { type: number }
+        keyword_score: { type: number }
+        graph_score: { type: number }
+        freshness_score: { type: number }
+        confidence_score: { type: number }
+        final_score: { type: number }
+        source:
+          description: "Provenance when the item was synced from a source"
+          allOf: [{ $ref: "#/components/schemas/SourceRef" }]
+    Answer:
+      type: object
+      description: "A grounded answer; evidence are the cited passages"
+      required: [answer, evidence]
       properties:
         answer: { type: string }
         confidence: { type: number }
         search_mode: { type: string }
         prompt_version: { type: string }
         model_version: { type: string }
+        retrieval_version: { type: string }
+        processing_time_ms: { type: integer }
         evidence:
           type: array
-          items: { type: object }
+          description: "Citations: each passage carries source (SourceRef) when its item was synced from a connection"
+          items: { $ref: "#/components/schemas/SearchResult" }
+        history_id: { type: string }
+        suggestions: { type: array, items: { type: string } }
+        insufficient_evidence: { type: boolean, description: "The knowledge didn't support an answer" }
+        context:
+          type: object
+          description: >
+            What the workspace remembered that the answer used (facts with
+            validity, changes, decisions, conflicts). Absent when nothing was
+            remembered.
+    ExportRequest:
+      type: object
+      properties:
+        doc_ids:
+          type: array
+          items: { type: string, format: uuid }
+          description: "Export only these items; omit or empty for everything the caller may read"
+    DeletionReceipt:
+      type: object
+      description: >-
+        The record of one erasure, written to an append-only table that has no
+        foreign key to what it describes, so it outlives it. It carries no
+        personal data — a subject id, the workspace's name as it was, and
+        per-table counts. Everything the deletion could not reach is named in
+        leftovers rather than left out.
+      properties:
+        id: { type: string, format: uuid }
+        subject_type: { type: string, enum: [workspace, account] }
+        subject_id: { type: string, format: uuid }
+        subject_label:
+          type: string
+          description: The workspace's name as it was at the time, or "Account".
+          example: Acme
+        requested_by: { type: string, format: uuid, nullable: true }
+        deleted_at: { type: string, format: date-time }
+        rows_deleted:
+          type: object
+          description: Rows removed, keyed by table — only the tables that had any.
+          additionalProperties: { type: integer }
+          example: { documents: 12, memory_records: 4, export_jobs: 1 }
+        files_deleted:
+          type: integer
+          description: Stored originals, export archives and import spools removed from object storage.
+        graph_nodes_deleted: { type: integer }
+        leftovers:
+          type: array
+          description: What could not be removed — files, graph nodes, cached keys, rows a table with no foreign key kept. Empty when the erasure was complete.
+          items: { type: string }
+    ExportJob:
+      type: object
+      description: One asynchronous export (docs/api/export-format.md)
+      properties:
+        id: { type: string, format: uuid }
+        org_id: { type: string, format: uuid }
+        requested_by: { type: string, format: uuid }
+        scope: { type: string, enum: [personal, workspace] }
+        include_account:
+          type: boolean
+          description: "True for a \"download my data\" job: the archive also carries account.json"
+        status:
+          type: string
+          enum: [queued, running, completed, failed, expired, cancelled]
+        progress:
+          type: object
+          description: Worker progress while running (phase, items_total)
+        item_count: { type: integer }
+        bytes: { type: integer, format: int64 }
+        sha256: { type: string, description: "Digest of the archive, once written" }
+        error: { type: string, description: "Why the export failed, if it did" }
+        created_at: { type: string, format: date-time }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time }
+        expires_at:
+          type: string
+          format: date-time
+          description: When the archive stops being downloadable (7 days)
+        attempts: { type: integer }
+    ImportJob:
+      type: object
+      description: One asynchronous import
+      properties:
+        id: { type: string, format: uuid }
+        org_id: { type: string, format: uuid }
+        requested_by: { type: string, format: uuid }
+        format:
+          type: string
+          enum: [auto, breno, obsidian, notion]
+          description: What the caller asked for
+        detected_format:
+          type: string
+          enum: [breno, obsidian, notion]
+          description: What the archive turned out to be
+        filename: { type: string }
+        bytes: { type: integer, format: int64 }
+        status:
+          type: string
+          enum: [queued, running, completed, failed, cancelled]
+        progress:
+          type: object
+          description: Worker progress while running (phase, format, items_total)
+        item_count: { type: integer, description: "How many items the archive held" }
+        created_count: { type: integer }
+        updated_count:
+          type: integer
+          description: "Items this archive had already made here, updated in place"
+        skipped_count:
+          type: integer
+          description: "Items the workspace already held, byte for byte"
+        failed_count:
+          type: integer
+          description: "Items that could not be taken whole; each is named in warnings"
+        warnings:
+          type: array
+          items: { type: string }
+          description: >-
+            An owner who is not a member here, a sensitivity label the caller
+            may not set, a member of the archive that could not be read
+        error: { type: string, description: "Why the import failed, if it did" }
+        created_at: { type: string, format: date-time }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time }
+        expires_at:
+          type: string
+          format: date-time
+          description: When the uploaded archive stops being kept (7 days)
+        attempts: { type: integer }
+    ExportBundle:
+      type: object
+      description: "Portable knowledge bundle (accepted by POST /knowledge/import)"
+      required: [bundle_version, exported_at, documents]
+      properties:
+        bundle_version: { type: string }
+        exported_at: { type: string, format: date-time }
+        source:
+          type: object
+          properties:
+            org_id: { type: string, format: uuid }
+        documents:
+          type: array
+          items: { $ref: "#/components/schemas/BundleDocument" }
+    BundleDocument:
+      type: object
+      required: [title, created_at, content]
+      properties:
+        title: { type: string }
+        source_url: { type: string }
+        created_at: { type: string, format: date-time }
+        summary: { type: string }
+        content: { type: string }
+        entities:
+          type: array
+          items:
+            type: object
+            properties:
+              name: { type: string }
+              type: { type: string }
+              description: { type: string }
+        relationships:
+          type: array
+          items:
+            type: object
+            properties:
+              from: { type: string }
+              to: { type: string }
+              type: { type: string }
+        citations:
+          type: array
+          items:
+            type: object
+            properties:
+              text: { type: string }
+              confidence: { type: number }
+    UploadRequest:
+      type: object
+      required: [file]
+      properties:
+        file: { type: string, format: binary }
+        visibility:
+          type: string
+          enum: [workspace, private]
+          default: workspace
+          description: "private: only the uploader can read the item"
+        source_type:
+          type: string
+          enum: [upload, note, voice, photo]
+          default: upload
+          description: "note: a written note (editable); voice/photo: a transcript or photo description"
+    UploadResult:
+      type: object
+      required: [id, status, duplicate]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string }
+        job_id: { type: string }
+        duplicate: { type: boolean, description: "The workspace already held these bytes; id is the existing item" }
+        reprocessed: { type: boolean, description: "The existing copy had failed and was re-queued" }
+        metadata:
+          type: object
+          properties:
+            filename: { type: string }
+            mime_type: { type: string }
+            size: { type: integer, format: int64 }
+            content_hash: { type: string }
+            word_count: { type: integer }
+            character_count: { type: integer }
+            page_count: { type: integer }
+        created_at: { type: string, format: date-time }
+    CaptureRequest:
+      type: object
+      required: [url]
+      properties:
+        url: { type: string, format: uri }
+        depth: { type: string, enum: [concise, detailed, full-notes], default: detailed }
+        tags: { type: array, items: { type: string } }
+        visibility:
+          type: string
+          enum: [workspace, private]
+          default: workspace
+          description: "private: only the capturer can read the item"
+    CaptureResult:
+      type: object
+      required: [document_id, status, duplicate]
+      properties:
+        document_id: { type: string, format: uuid }
+        job_id: { type: string }
+        status: { type: string }
+        duplicate: { type: boolean, description: "This URL was already captured; document_id is the existing item" }
+    Connector:
+      type: object
+      description: "A native connector (source connected with Breno's own OAuth or credentials)"
+      required: [id, name, provider_name, state]
+      properties:
+        id: { type: string, format: uuid }
+        org_id: { type: string, format: uuid }
+        name: { type: string }
+        provider_name: { type: string }
+        state: { type: string, description: "connected, syncing, error, disconnected, …" }
+        sync_policy: { type: string }
+        enabled: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        deleted_at: { type: string, format: date-time }
+        created_by: { type: string }
+        updated_by: { type: string }
+    Connection:
+      type: object
+      description: "A source connected through the connector hub, with its sync status"
+      required: [id, integration, provider, name, state]
+      properties:
+        id: { type: string, format: uuid }
+        integration: { type: string }
+        provider: { type: string }
+        name: { type: string }
+        state: { type: string }
+        connection_id: { type: string }
+        connected_by: { type: string, format: uuid }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        sync:
+          type: object
+          properties:
+            syncable: { type: boolean }
+            policy: { type: string }
+            config: { type: object, additionalProperties: true }
+            settings:
+              type: array
+              items:
+                type: object
+                properties:
+                  key: { type: string }
+                  label: { type: string }
+                  help: { type: string }
+                  required: { type: boolean }
+                  list: { type: boolean }
+            last:
+              type: object
+              properties:
+                state: { type: string }
+                items_processed: { type: integer }
+                items_failed: { type: integer }
+                error: { type: string }
+                started_at: { type: string, format: date-time }
+                finished_at: { type: string, format: date-time }
