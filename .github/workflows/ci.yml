@@ -384,6 +384,14 @@ jobs:
             ('c0000000-0000-0000-0000-0000000000cc', 'backup-ci@example.com', 'Backup CI', 'active');
           INSERT INTO documents (id, org_id, title, content_hash, status, visibility, created_by) VALUES
             ('c0000000-0000-0000-0000-0000000000dd', 'c0000000-0000-0000-0000-0000000000aa', 'Backed up', 'ci-hash', 'uploaded', 'workspace', 'c0000000-0000-0000-0000-0000000000cc');
+          -- The verification's last assertion joins documents to evidence and
+          -- requires non-empty extracted_text. It is the one thing counts
+          -- cannot prove — a dump can carry the document rows and lose their
+          -- extracted content — so with no evidence row here that assertion
+          -- had nothing to find and could only ever fail. Seeded, it asserts
+          -- what it was written to assert.
+          INSERT INTO evidence (id, doc_id, extracted_text) VALUES
+            ('c0000000-0000-0000-0000-0000000000ee', 'c0000000-0000-0000-0000-0000000000dd', 'Text the restore must still be able to read back.');
           SQL
           psql -h localhost -U postgres -d company_brain_test -v ON_ERROR_STOP=1 \
             -c "ALTER ROLE brainers_backup PASSWORD '${DB_BACKUP_PASSWORD}'"
@@ -408,6 +416,16 @@ jobs:
           cat "$RUNNER_TEMP/age/recipient.txt"
 
       - name: Take a backup
+        # The image's own CMD, with no shell wrapper — the same way
+        # infra/k8s/cronjob-backup.yaml runs it. It used to be wrapped in
+        # `rclone mkdir backup:$S3_BUCKET && …`, which cannot work: the
+        # RCLONE_CONFIG_BACKUP_* variables that define the `backup:` remote are
+        # exported inside backup-postgres.sh, so the command in front of the
+        # script had no remote configured and died with "didn't find section in
+        # config file" before the backup ever started. The mkdir was also
+        # unnecessary — rclone creates the bucket as part of the first upload,
+        # verified against a real MinIO: `rclone copyto` into a bucket that does
+        # not exist returns 0 and leaves the bucket there.
         run: |
           docker run --rm --add-host=host.docker.internal:host-gateway \
             --tmpfs /backup \
@@ -415,8 +433,7 @@ jobs:
             -e DB_HOST -e DB_PORT -e DB_NAME -e DB_BACKUP_USER -e DB_BACKUP_PASSWORD \
             -e S3_BUCKET -e S3_ENDPOINT -e S3_REGION -e S3_ACCESS_KEY_ID -e S3_SECRET_ACCESS_KEY \
             -e BACKUP_AGE_RECIPIENT="$(cat "$RUNNER_TEMP/age/recipient.txt")" \
-            --entrypoint sh brainersos/backup:ci -c \
-            'rclone mkdir backup:$S3_BUCKET && /usr/local/bin/backup-postgres.sh'
+            brainersos/backup:ci
 
       - name: Restore and verify the backup
         # The assertion that matters: the restored database's row counts must
