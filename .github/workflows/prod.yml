@@ -1,9 +1,38 @@
 name: Release Pipeline
 
 # Runs on version tags only. Per-commit correctness lives in ci.yml; this
-# pipeline builds, scans, signs, and publishes a release artifact. It does
+# pipeline tests, builds, scans, signs, and publishes a release artifact. It does
 # not duplicate CI on every push (the previous version did, and pinned an
 # unbuildable Go 1.21).
+#
+# Two gaps this pipeline does not yet close, both of which need a decision
+# rather than a fix, and both of which are recorded here so that whoever reads
+# this file next finds them:
+#
+#   1. The images are published to GHCR, but every manifest under infra/k8s
+#      names `brainersos/*:latest` on Docker Hub. Nothing in this repository
+#      pushes a Docker Hub tag, and GHCR is the one registry the workflow can
+#      reach with the token it already has — so either the manifests move to
+#      ghcr.io/<owner>/<repo>/<name>, or this workflow gains Docker Hub
+#      credentials and pushes both. That is a naming decision about the owner's
+#      registry accounts, not a mechanical fix.
+#   2. Only the API image is published. `infra/docker/frontend/Dockerfile.prod`
+#      exists, `infra/k8s/deployment-web.yaml` expects `brainersos/web:latest`,
+#      and nothing builds it for a release. It cannot simply be added here: the
+#      browser-side value of NEXT_PUBLIC_API_URL is inlined at build time, so a
+#      published web image bakes in one deployment's API origin and is not
+#      portable across environments. Publishing it needs the production origin
+#      (or a decision to publish per environment).
+#
+# One defect that was breaking the pipeline for a mechanical reason is fixed
+# rather than merely recorded: a container registry rejects an uppercase
+# repository name, and `github.repository` preserves the owner's case, so the
+# image path is lowercased before use. This does not choose between the two
+# registries above — it is required for GHCR to accept the tag at all.
+# `ghcr.io/Brainers-Labs/breno/api:v1.0.0` is what this workflow used to
+# compute, and "repository name must be lowercase" is where the only release
+# run it has ever made (v1.0.0, 2026-07-14) failed — after a Test step that
+# reported success with no database behind it.
 on:
   push:
     tags:
@@ -14,22 +43,115 @@ permissions:
   packages: write
   id-token: write # required for cosign keyless (OIDC) signing
 
-env:
-  IMAGE: ghcr.io/${{ github.repository }}/api
+# IMAGE is set by the first step of the release job rather than here, because it
+# has to be lowercased and a `${{ }}` expression cannot do that.
 
 jobs:
   release:
     runs-on: ubuntu-latest
+    services:
+      # A Test step with no database behind it is not a gate: without
+      # TEST_PG_DSN every test that uses postgrestest.Pool calls t.Skip, so the
+      # release pipeline used to report green over exactly the tests it never
+      # ran. Same two-pass shape as the `backend` job in ci.yml.
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: company_brain_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+      # The connector request-budget test (9A) holds its Lua script and its Go
+      # reference implementation to the same policy against a real server, and
+      # skips without one.
+      redis:
+        image: redis:7.2.4
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Resolve the image path
+        # A registry rejects an uppercase repository name, and
+        # github.repository is `Brainers-Labs/breno` — so the tag has to be
+        # lowercased before it is used. This is what killed the v1.0.0 run:
+        # buildx refused `ghcr.io/Brainers-Labs/breno/api:v1.0.0` with
+        # "repository name must be lowercase" and nothing has been published
+        # since. Kept as a shell step because an expression cannot lowercase.
+        run: |
+          echo "IMAGE=ghcr.io/$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')/api" >> "$GITHUB_ENV"
 
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
           go-version: '1.25'
 
-      - name: Test
+      - name: Extensions into template1
+        # The migrator tests create a scratch database, apply every migration to
+        # it and drop it. Those migrations say CREATE EXTENSION IF NOT EXISTS
+        # vector, and vector is not a trusted extension — a non-superuser owner
+        # cannot create it, so the scratch database fails on the first line. A
+        # database created from template1 inherits what template1 has.
+        env:
+          PGPASSWORD: postgres
+        run: |
+          for ext in uuid-ossp pg_trgm vector; do
+            psql -h localhost -U postgres -d template1 -v ON_ERROR_STOP=1 \
+              -c "CREATE EXTENSION IF NOT EXISTS \"$ext\""
+          done
+
+      - name: Apply Migrations
+        env:
+          PGPASSWORD: postgres
+        run: |
+          for f in migrations/postgres/[0-9]*.sql; do
+            echo "applying $f"
+            psql -h localhost -U postgres -d company_brain_test -v ON_ERROR_STOP=1 -f "$f"
+          done
+
+      - name: Create the non-superuser test role
+        # Row-level security is bypassed for superusers and for a table's owner,
+        # and the migrations run as postgres — so a suite connecting as postgres
+        # passes whether or not a policy is right. This role is the one the
+        # policies apply to. The password is job-local: the role is a throwaway
+        # in an ephemeral database, and a credential in the repository is a
+        # credential in every fork.
+        env:
+          PGPASSWORD: postgres
+          RLS_TEST_PASSWORD: ci-rls-test-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          psql -h localhost -U postgres -d company_brain_test -v ON_ERROR_STOP=1 \
+            -v rls_test_password="$RLS_TEST_PASSWORD" \
+            -f scripts/rls-test-role.sql
+
+      - name: Test (unit + integration)
+        env:
+          TEST_PG_DSN: postgres://postgres:postgres@localhost:5432/company_brain_test
+          TEST_REDIS_ADDR: localhost:6379
+        run: cd apps/api && go test -race ./...
+
+      - name: Test as a non-superuser with RLS enforced (10A)
+        # The same suite, as the role the policies bind. A failure here is a
+        # cross-tenant leak, or a query that reached a tenant table without
+        # saying which tenant it was for — neither of which the superuser run
+        # above can see. The image this pipeline publishes is the one that
+        # serves those tenants, so the check belongs on this path too.
+        env:
+          TEST_PG_DSN: postgres://brainers_rls_test:ci-rls-test-${{ github.run_id }}-${{ github.run_attempt }}@localhost:5432/company_brain_test
+          TEST_REDIS_ADDR: localhost:6379
+          DB_RLS_ENFORCE: 'true'
         run: cd apps/api && go test -race ./...
 
       - name: Log in to GHCR

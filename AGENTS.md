@@ -40,9 +40,10 @@ Their routes redirect to `/knowledge` via the `HIDDEN` list in `apps/web/next.co
   palettes and real third-party brand marks).
 - **`docs/openapi.yaml` and `apps/api/internal/apidocs/openapi.yaml` must be byte-identical**
   — `TestEmbeddedSpecMatchesRepo` fails the build otherwise. Edit one, copy to the other.
-- **Migrations:** `migrations/postgres`, next free number **`095`** — re-check the highest
-  number right before creating one. They run at API startup, so they must be safe on
-  existing data.
+- **Migrations:** `migrations/postgres`, next free number **`101`** — re-check the highest
+  number right before creating one (this line said `095` while the directory was already at
+  `100`, so treat it as a hint, not a fact). They run at API startup, so they must be safe
+  on existing data.
 - **Never read `.env` or `keys.md`.** Never commit secrets. Verify with gitleaks in CI.
 - **`apps/mobile`** (Expo) is the owner's superseded WIP — never edit or delete it without
   asking.
