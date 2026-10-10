@@ -19,7 +19,9 @@ const PUBLIC_ROUTES = [
   "/a/",
   // The legal documents. A policy only signed-in users can read is not a
   // policy — the person who needs it most is the one deciding whether to sign
-  // up. They are linked from the landing, login and register footers.
+  // up. Linked from the /login and /register footers, and from each other.
+  // apps/landing is a separate app and does not link them; /privacy, /terms
+  // and /cookies are routes of this one.
   "/privacy",
   "/terms",
   "/cookies"
