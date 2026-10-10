@@ -272,7 +272,13 @@ jobs:
       - name: Install Playwright (ephemeral) + browser
         working-directory: apps/web
         run: |
-          npm install --no-save --no-package-lock @playwright/test@1.61.1
+          # No --no-package-lock here. Without the lockfile npm re-resolves the
+          # whole tree from package.json ranges and dies on a pre-existing
+          # @blocknote/core peer conflict (ERESOLVE on @y/y), so this step
+          # failed before the suite ever ran. The smoke job installs the same
+          # package without that flag and with the lockfile, which is the
+          # difference. --no-save still keeps package.json untouched.
+          npm install --no-save @playwright/test@1.61.1
           npx playwright install --with-deps chromium
 
       - name: Run the live suite
@@ -316,7 +322,13 @@ jobs:
           --health-timeout 5s
           --health-retries 10
       minio:
-        image: quay.io/minio/minio:RELEASE.2025-04-08T15-41-24Z
+        # Bitnami's image, not quay.io/minio/minio: MinIO pulled its public
+        # release images, so the pinned quay tag resolves to "no such
+        # manifest" and the service container never starts — which failed this
+        # job at "Initialize containers", before a single step ran. Same MinIO
+        # server, same S3 API, same /minio/health/live; the e2e compose uses
+        # this publisher for the same reason.
+        image: bitnamilegacy/minio:latest
         env:
           MINIO_ROOT_USER: ci-backup-access
           MINIO_ROOT_PASSWORD: ci-backup-secret

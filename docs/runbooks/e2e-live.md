@@ -57,11 +57,16 @@ Two things are worth knowing and are not obvious from the file:
 - **Neo4j is not optional.** `bootstrap/container.go` calls
   `neo4j.VerifyConnectivity()` at startup and exits if the graph is unreachable,
   so an API container without Neo4j never serves a request.
-- **MinIO comes from Docker Hub, not quay.io.** `quay.io/minio/minio` (the image
-  `docker-compose.yml` uses) now answers `401 UNAUTHORIZED` for anonymous pulls,
-  and the image is gone from Docker Hub under `minio/*`. The Bitnami image is
-  the same MinIO server behind a different publisher — same S3 API, same
-  `MINIO_ROOT_USER`/`MINIO_ROOT_PASSWORD`. `docker-compose.yml` is untouched.
+- **MinIO comes from Docker Hub, not quay.io.** `quay.io/minio/minio` now answers
+  `401 UNAUTHORIZED` for anonymous pulls and resolves to "no such manifest", and
+  the image is gone from Docker Hub under `minio/*`; `quay.io/minio/mc` is gone
+  too. The Bitnami image is the same MinIO server behind a different publisher —
+  same S3 API, same `MINIO_ROOT_USER`/`MINIO_ROOT_PASSWORD`. `docker-compose.yml`
+  and the `backup-images` job in `ci.yml` were both moved to it after their
+  pinned quay tags stopped resolving; two things that only running it shows are
+  recorded in `docker-compose.yml` next to the images (the Bitnami entrypoint
+  restarts MinIO once, so a single `mc mb` loses a race, and `mc mb -p
+  --ignore-existing` is rejected as two forms of one flag).
 
 ## The AI provider — read this before trusting a green run
 

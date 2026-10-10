@@ -61,7 +61,11 @@ cd apps/web && npx tsc --noEmit && npm run build
   `cmd > /tmp/x.log 2>&1; echo EXIT=$?`.
 - Integration tests need a **throwaway Postgres on `localhost:5433`** and **skip silently
   without `TEST_PG_DSN`**. Run the full suite **twice on fresh databases** before trusting
-  green. Expect **98 packages ok**.
+  green. Expect **105 packages ok** (this line said `98`; re-count rather than trust it).
+- **`-race` does not run unless you ask for it.** `go.sh` defaults `CGO_ENABLED=0` and the
+  race detector needs cgo, so `go.sh test ./...` passes while `ci.yml`'s `go test -race
+  ./...` fails — which is how a data race in a test double reached `main`. Export
+  `CGO_ENABLED=1` to run what CI runs.
 - **Mutation-check every security rule you add:** remove it, confirm the test fails, restore.
 - Dev login (seeded, dev-only): `admin@company-brain.dev` / `password123`.
 - The full standard, including live checks and client/SDK gates, is
