@@ -16,7 +16,13 @@ const PUBLIC_ROUTES = [
   // Library item share links (item 8) — same no-session-needed shape.
   "/library/shared",
   // Shared artifacts: the unguessable link is the access control.
-  "/a/"
+  "/a/",
+  // The legal documents. A policy only signed-in users can read is not a
+  // policy — the person who needs it most is the one deciding whether to sign
+  // up. They are linked from the landing, login and register footers.
+  "/privacy",
+  "/terms",
+  "/cookies"
 ];
 
 export function middleware(request: NextRequest) {

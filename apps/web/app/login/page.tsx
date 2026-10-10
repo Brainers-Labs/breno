@@ -493,17 +493,17 @@ function LoginPageInner() {
         {/* Bottom Security / Trust Footer */}
         <div className="pt-4 border-t border-hairline text-center space-y-1">
           <div className="flex items-center justify-center gap-4 text-[12px] text-secondary font-medium">
-            <a href="#" className="hover:text-primary transition">
-              Documentation
-            </a>
+            <Link href="/privacy" className="hover:text-primary transition">
+              Privacy
+            </Link>
             <span>•</span>
-            <a href="#" className="hover:text-primary transition">
-              Security & Privacy
-            </a>
+            <Link href="/terms" className="hover:text-primary transition">
+              Terms
+            </Link>
             <span>•</span>
-            <a href="#" className="hover:text-primary transition">
-              Status
-            </a>
+            <Link href="/cookies" className="hover:text-primary transition">
+              Cookies
+            </Link>
           </div>
           <p className="text-[11px] text-secondary">
             Enterprise-grade organizational intelligence • Zero model training on customer data

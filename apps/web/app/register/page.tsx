@@ -464,17 +464,17 @@ function RegisterPageInner() {
 
             {/* Bottom Footer */}
             <div className="mt-6 mb-2 pt-4 border-t border-hairline w-full flex items-center justify-center gap-2.5 text-[12px] text-secondary font-medium select-none">
-              <a href="#" className="hover:text-primary transition">
-                Documentation
-              </a>
+              <Link href="/privacy" className="hover:text-primary transition">
+                Privacy
+              </Link>
               <span className="text-secondary">•</span>
-              <a href="#" className="hover:text-primary transition">
-                Security
-              </a>
-              <span className="text-secondary">•</span>
-              <a href="#" className="hover:text-primary transition">
+              <Link href="/terms" className="hover:text-primary transition">
                 Terms
-              </a>
+              </Link>
+              <span className="text-secondary">•</span>
+              <Link href="/cookies" className="hover:text-primary transition">
+                Cookies
+              </Link>
             </div>
           </div>
         </div>
