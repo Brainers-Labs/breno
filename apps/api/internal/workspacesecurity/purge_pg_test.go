@@ -27,28 +27,37 @@ import (
 // until a customer asked. It fails on the first such table, by name.
 func TestEveryOrgTableCascades(t *testing.T) {
 	e := newTestEnv(t)
+	// pg_catalog, not information_schema. information_schema.constraint_column_usage
+	// filters on ownership of the table a foreign key points AT, so a role that
+	// owns nothing — the application role, and the role this suite runs as when
+	// row-level security is enforced — sees every constraint's columns as absent
+	// and every table below as unreachable. That would make this test fail for a
+	// reason that has nothing to do with the schema, on exactly the role it
+	// exists to protect.
 	rows, err := e.pool.Query(context.Background(), `
-		SELECT c.table_name,
+		SELECT t.relname,
 		       COALESCE((
-		         SELECT rc.delete_rule
-		         FROM information_schema.table_constraints tc
-		         JOIN information_schema.key_column_usage kcu
-		           ON kcu.constraint_name = tc.constraint_name AND kcu.table_schema = tc.table_schema
-		         JOIN information_schema.constraint_column_usage ccu
-		           ON ccu.constraint_name = tc.constraint_name AND ccu.table_schema = tc.table_schema
-		         JOIN information_schema.referential_constraints rc
-		           ON rc.constraint_name = tc.constraint_name AND rc.constraint_schema = tc.table_schema
-		         WHERE tc.constraint_type = 'FOREIGN KEY'
-		           AND tc.table_schema = c.table_schema
-		           AND tc.table_name = c.table_name
-		           AND kcu.column_name = 'org_id'
-		           AND ccu.table_name = 'organizations'
+		         SELECT CASE c.confdeltype
+		                  WHEN 'c' THEN 'CASCADE'
+		                  WHEN 'n' THEN 'SET NULL'
+		                  WHEN 'd' THEN 'SET DEFAULT'
+		                  WHEN 'r' THEN 'RESTRICT'
+		                  ELSE 'NO ACTION'
+		                END
+		         FROM pg_constraint c
+		         JOIN pg_class rt ON rt.oid = c.confrelid
+		         JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY (c.conkey)
+		         WHERE c.contype = 'f'
+		           AND c.conrelid = t.oid
+		           AND a.attname = 'org_id'
+		           AND rt.relname = 'organizations'
+		         LIMIT 1
 		       ), '') AS rule
-		FROM information_schema.columns c
-		JOIN information_schema.tables t
-		  ON t.table_schema = c.table_schema AND t.table_name = c.table_name
-		WHERE c.table_schema = 'public' AND c.column_name = 'org_id' AND t.table_type = 'BASE TABLE'
-		ORDER BY c.table_name`)
+		FROM pg_class t
+		JOIN pg_namespace n ON n.oid = t.relnamespace
+		JOIN pg_attribute col ON col.attrelid = t.oid AND col.attname = 'org_id' AND NOT col.attisdropped
+		WHERE n.nspname = 'public' AND t.relkind = 'r'
+		ORDER BY t.relname`)
 	if err != nil {
 		t.Fatalf("read the catalog: %v", err)
 	}
@@ -142,29 +151,36 @@ func (e *testEnv) seedWorkspace(t *testing.T, org, user uuid.UUID, tag string) s
 	}
 	docID, spaceID, agentID, routineID := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 
-	e.exec(t, `INSERT INTO documents (id, org_id, title, content_hash, status, storage_path, created_by, visibility)
+	// Tenant rows are seeded under the workspace they belong to, because the
+	// policy compares the row's org_id with the connection's app.current_org and
+	// rejects the insert when nothing set it. The rows below that go through
+	// `exec` are in tables migration 100 deliberately leaves unpoliced — the
+	// work queues the dispatcher claims across every workspace, the billing
+	// tables the provider's webhook writes with no session, and the token
+	// lookups that run before the tenant is known.
+	e.execOrg(t, org, `INSERT INTO documents (id, org_id, title, content_hash, status, storage_path, created_by, visibility)
 		VALUES ($1, $2, 'Shared note', $3, 'uploaded', $4, $5, 'workspace')`,
 		docID, org, "hash-"+tag, paths[0], user)
-	e.exec(t, `INSERT INTO documents (org_id, title, content_hash, status, created_by, visibility)
+	e.execOrg(t, org, `INSERT INTO documents (org_id, title, content_hash, status, created_by, visibility)
 		VALUES ($1, 'A private note', $2, 'uploaded', $3, 'private')`, org, "hash-"+tag+"-priv", user)
-	e.exec(t, `INSERT INTO document_versions (org_id, doc_id, version, text) VALUES ($1, $2, 1, 'v1')`, org, docID)
+	e.execOrg(t, org, `INSERT INTO document_versions (org_id, doc_id, version, text) VALUES ($1, $2, 1, 'v1')`, org, docID)
 	e.exec(t, `INSERT INTO export_jobs (org_id, requested_by, scope, storage_path) VALUES ($1, $2, 'workspace', $3)`, org, user, paths[1])
 	e.exec(t, `INSERT INTO import_jobs (org_id, requested_by, storage_path) VALUES ($1, $2, $3)`, org, user, paths[2])
-	e.exec(t, `INSERT INTO knowledge_spaces (id, org_id, slug, name, created_by) VALUES ($1, $2, $3, 'Space', $4)`,
+	e.execOrg(t, org, `INSERT INTO knowledge_spaces (id, org_id, slug, name, created_by) VALUES ($1, $2, $3, 'Space', $4)`,
 		spaceID, org, "space-"+tag, user)
-	e.exec(t, `INSERT INTO agent_definitions (id, org_id, name, runtime) VALUES ($1, $2, 'Researcher', 'builtin')`, agentID, org)
-	e.exec(t, `INSERT INTO agent_versions (definition_id, org_id, version) VALUES ($1, $2, 1)`, agentID, org)
-	e.exec(t, `INSERT INTO routines (id, org_id, owner_id, name, agent_definition_id, instructions, schedule_kind, next_run_at)
+	e.execOrg(t, org, `INSERT INTO agent_definitions (id, org_id, name, runtime) VALUES ($1, $2, 'Researcher', 'builtin')`, agentID, org)
+	e.execOrg(t, org, `INSERT INTO agent_versions (definition_id, org_id, version) VALUES ($1, $2, 1)`, agentID, org)
+	e.execOrg(t, org, `INSERT INTO routines (id, org_id, owner_id, name, agent_definition_id, instructions, schedule_kind, next_run_at)
 		VALUES ($1, $2, $3, 'Weekly digest', $4, 'summarise the week', 'weekly', NOW())`,
 		routineID, org, user, agentID)
-	e.exec(t, `INSERT INTO routine_runs (org_id, routine_id, trigger, scheduled_for) VALUES ($1, $2, 'schedule', NOW())`, org, routineID)
-	e.exec(t, `INSERT INTO decision_memory (org_id, decision_name, rationale) VALUES ($1, 'Adopt Postgres', 'team expertise')`, org)
-	e.exec(t, `INSERT INTO memory_records (org_id, layer, key, value, status) VALUES ($1, 'working', $2, '{}', 'observed')`, org, "key-"+tag)
+	e.execOrg(t, org, `INSERT INTO routine_runs (org_id, routine_id, trigger, scheduled_for) VALUES ($1, $2, 'schedule', NOW())`, org, routineID)
+	e.execOrg(t, org, `INSERT INTO decision_memory (org_id, decision_name, rationale) VALUES ($1, 'Adopt Postgres', 'team expertise')`, org)
+	e.execOrg(t, org, `INSERT INTO memory_records (org_id, layer, key, value, status) VALUES ($1, 'working', $2, '{}', 'observed')`, org, "key-"+tag)
 	e.exec(t, `INSERT INTO coin_wallets (org_id) VALUES ($1)`, org)
 	e.exec(t, `INSERT INTO coin_ledger (org_id, kind, amount, idempotency_key) VALUES ($1, 'grant', 100, $2)`, org, "idem-"+tag)
-	e.exec(t, `INSERT INTO usage_events (org_id, metric) VALUES ($1, 'rag_query')`, org)
-	e.exec(t, `INSERT INTO trust_alerts (org_id, alert_type, severity, message) VALUES ($1, 'conflict', 'medium', 'two sources disagree')`, org)
-	e.exec(t, `INSERT INTO audit_logs (org_id, action, resource_type, outcome) VALUES ($1, 'document.created', 'document', 'success')`, org)
+	e.execOrg(t, org, `INSERT INTO usage_events (org_id, metric) VALUES ($1, 'rag_query')`, org)
+	e.execOrg(t, org, `INSERT INTO trust_alerts (org_id, alert_type, severity, message) VALUES ($1, 'conflict', 'medium', 'two sources disagree')`, org)
+	e.execOrg(t, org, `INSERT INTO audit_logs (org_id, action, resource_type, outcome) VALUES ($1, 'document.created', 'document', 'success')`, org)
 	e.exec(t, `INSERT INTO mcp_access_tokens (org_id, user_id, name, token_hash) VALUES ($1, $2, 'Claude', $3)`, org, user, "tok-"+tag)
 	e.exec(t, `INSERT INTO event_outbox (event_type, payload, org_id) VALUES ('system.booted', '{}', $1)`, org)
 

@@ -8,6 +8,10 @@
 //     documents as unreadable).
 //   - A trashed item can be restored for RetentionDays by anyone who could
 //     delete it (spaces.WriteRule).
+//   - A trashed item can also be deleted for good right away (PurgeNow), by
+//     its owner or a workspace admin. It is the same purge the sweep runs —
+//     nothing is kept back — just asked for rather than waited for, and like
+//     the sweep it refuses to touch a workspace under legal hold.
 //   - After RetentionDays the hygiene sweep purges it — unless the workspace
 //     is under legal hold — removing the row and everything derived from it:
 //     evidence, chunks and embeddings, entity mentions and relationships,
@@ -42,6 +46,10 @@ var (
 	ErrRestoreWindowPassed = errors.New("lifecycle: the restore window has passed")
 	// ErrVersionNotFound: no such version of the document.
 	ErrVersionNotFound = errors.New("lifecycle: version not found")
+	// ErrLegalHold: the workspace is under legal hold, so nothing tied to a
+	// trashed item may be destroyed — not by the retention sweep and not by
+	// someone asking for it now.
+	ErrLegalHold = errors.New("lifecycle: the workspace is under legal hold")
 )
 
 // GraphPurger removes a document's projection from the graph store.
@@ -367,7 +375,7 @@ func (s *Service) PurgeExpired(ctx context.Context, orgID string) (*PurgeReport,
 	}
 	rows.Close()
 	for _, id := range ids {
-		if err := s.purge(ctx, orgID, id, true); err != nil {
+		if err := s.purge(ctx, orgID, id, "", true); err != nil {
 			if errors.Is(err, ErrNotFound) {
 				continue // restored or purged by another replica meanwhile
 			}
@@ -378,6 +386,34 @@ func (s *Service) PurgeExpired(ctx context.Context, orgID string) (*PurgeReport,
 		rep.Purged++
 	}
 	return rep, nil
+}
+
+// PurgeNow permanently deletes a trashed item immediately — the same purge the
+// retention sweep runs, asked for rather than waited for.
+//
+// It refuses a workspace under legal hold (ErrLegalHold): an item whose
+// retention is a compliance obligation cannot be destroyed early by anyone,
+// which is the whole point of the hold. The item must be in the trash, so this
+// is never a way to skip the trash on a live document — the caller deletes it
+// first (Trash), which is what every read seam and the audit trail already
+// know how to describe.
+//
+// Permission (the item's owner, or a workspace admin) is the HTTP layer's job,
+// as it is for restore: this is the operation, not the rule about who may ask.
+func (s *Service) PurgeNow(ctx context.Context, orgID, docID, actorID string) error {
+	org, err := uuid.Parse(orgID)
+	if err != nil {
+		return fmt.Errorf("lifecycle: bad org id: %w", err)
+	}
+	ctx = postgres.ScopeToOrg(ctx, org)
+	hold, err := s.LegalHold(ctx, orgID)
+	if err != nil {
+		return fmt.Errorf("lifecycle: legal hold: %w", err)
+	}
+	if hold {
+		return ErrLegalHold
+	}
+	return s.purge(ctx, orgID, docID, actorID, true)
 }
 
 // PurgePrivateItems hard-deletes every private item a person owns in a
@@ -411,7 +447,7 @@ func (s *Service) PurgePrivateItems(ctx context.Context, orgID, userID string) (
 	rows.Close()
 	purged := 0
 	for _, id := range ids {
-		if err := s.purge(ctx, orgID, id, false); err != nil {
+		if err := s.purge(ctx, orgID, id, "", false); err != nil {
 			if errors.Is(err, ErrNotFound) {
 				continue
 			}
@@ -423,10 +459,14 @@ func (s *Service) PurgePrivateItems(ctx context.Context, orgID, userID string) (
 }
 
 // purge hard-deletes one of a workspace's documents and everything derived
-// from it. requireTrashed is the difference between the retention sweep, which
-// only ever touches what someone threw away, and an account deletion, which
-// takes a person's private items whether they were in the trash or not.
-func (s *Service) purge(ctx context.Context, orgID, docID string, requireTrashed bool) error {
+// from it. requireTrashed is the difference between the retention sweep (and
+// the immediate delete), which only ever touch what someone threw away, and an
+// account deletion, which takes a person's private items whether they were in
+// the trash or not.
+//
+// actorID is who asked, when a person did (the immediate delete). The sweeps
+// pass "" — nobody asked, the schedule did.
+func (s *Service) purge(ctx context.Context, orgID, docID, actorID string, requireTrashed bool) error {
 	tx, err := s.pg.Pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -520,7 +560,14 @@ func (s *Service) purge(ctx context.Context, orgID, docID string, requireTrashed
 			s.log.Warn("lifecycle: purged document's stored file could not be deleted", "doc_id", docID, "path", storagePath, "error", err)
 		}
 	}
-	s.auditWrite(ctx, orgID, "", "document.purged", docID, map[string]any{"file_deleted": storagePath != "" && s.files != nil})
+	details := map[string]any{"file_deleted": storagePath != "" && s.files != nil}
+	if actorID != "" {
+		// A person asked for this one, and the audit trail should say so: the
+		// sweeps' rows have no actor, and "gone, on request" is the record a
+		// permanent delete owes.
+		details["immediate"] = true
+	}
+	s.auditWrite(ctx, orgID, actorID, "document.purged", docID, details)
 	return nil
 }
 

@@ -82,7 +82,7 @@ func TestNangoConnectionSyncsThroughProxy(t *testing.T) {
 	pool := outboxTestPool(t)
 	ctx := context.Background()
 	org := uuid.New()
-	mustExec(t, pool, `INSERT INTO organizations (id, name) VALUES ($1, 'Nango Sync Org')`, org)
+	mustExec(t, context.Background(), pool, `INSERT INTO organizations (id, name) VALUES ($1, 'Nango Sync Org')`, org)
 
 	intRepo := integrations.NewRepository(pool)
 	if err := intRepo.Upsert(ctx, org, "github-pat", "github-pat", "GitHub (token)", "n-gh", nil); err != nil {
@@ -179,7 +179,7 @@ func TestNangoConnectionSyncsThroughProxy(t *testing.T) {
 	}
 	// Apps without a syncing provider are refused clearly.
 	other := uuid.New()
-	mustExec(t, pool, `INSERT INTO connectors (id, org_id, name, provider_name, state, enabled, auth_backend, nango_integration, nango_connection_id)
+	mustExec(t, context.Background(), pool, `INSERT INTO connectors (id, org_id, name, provider_name, state, enabled, auth_backend, nango_integration, nango_connection_id)
 		VALUES ($1, $2, 'Zendesk', 'zendesk', 'Connected', TRUE, 'nango', 'zendesk', 'n-zd')`, other, org)
 	if _, err := svc.SyncNow(ctx, admin, other); err == nil || !strings.Contains(err.Error(), "can't be synced") {
 		t.Fatalf("unsyncable app: %v", err)

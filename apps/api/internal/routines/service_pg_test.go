@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -12,6 +11,8 @@ import (
 
 	agentdomain "company-brain/api/internal/agent/domain"
 	"company-brain/api/internal/agentdefs"
+	"company-brain/api/internal/infrastructure/database/postgres"
+	"company-brain/api/internal/infrastructure/database/postgres/postgrestest"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -111,18 +112,23 @@ type env struct {
 	pool         *pgxpool.Pool
 }
 
+// ctx is the context the tests act under: the workspace's own.
+//
+// It is not decoration. Every scheduling table (routines, routine_runs,
+// agent_definitions) is under FORCE row-level security, and the policy reads
+// the workspace from the connection the pool hands out — which it takes from
+// the context. In production the org arrives from the authenticated request or
+// from the scheduler ticking for one workspace; a test that passed a bare
+// context would insert nothing, read nothing, and pass against an empty
+// database while looking like it had proved something.
+func (e *env) ctx() context.Context {
+	return postgres.WithOrgID(context.Background(), e.org)
+}
+
 func setup(t *testing.T) *env {
-	dsn := os.Getenv("TEST_PG_DSN")
-	if dsn == "" {
-		t.Skip("TEST_PG_DSN not set")
-	}
-	pool, err := pgxpool.New(context.Background(), dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
+	pool := postgrestest.Pool(t)
 	e := &env{org: uuid.New(), other: uuid.New(), owner: uuid.New(), admin: uuid.New(), member: uuid.New(), agent: uuid.New(), pool: pool}
-	ctx := context.Background()
+	ctx := e.ctx()
 	exec := func(q string, args ...any) {
 		if _, err := pool.Exec(ctx, q, args...); err != nil {
 			t.Fatal(err)
@@ -152,7 +158,7 @@ func (e *env) input() Input {
 }
 
 func (e *env) runs(t *testing.T, id uuid.UUID) []*Run {
-	runs, err := e.svc.Runs(context.Background(), e.org, id)
+	runs, err := e.svc.Runs(e.ctx(), e.org, id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +167,7 @@ func (e *env) runs(t *testing.T, id uuid.UUID) []*Run {
 
 func TestRoutineRunsOnScheduleExactlyOnce(t *testing.T) {
 	e := setup(t)
-	ctx := context.Background()
+	ctx := e.ctx()
 	r, err := e.svc.Create(ctx, e.actor(e.owner), e.input())
 	if err != nil {
 		t.Fatal(err)
@@ -215,7 +221,7 @@ func TestRoutineRunsOnScheduleExactlyOnce(t *testing.T) {
 
 func TestRoutineFailuresAreReported(t *testing.T) {
 	e := setup(t)
-	ctx := context.Background()
+	ctx := e.ctx()
 	in := e.input()
 	in.Destination = DestHistory
 	r, _ := e.svc.Create(ctx, e.actor(e.owner), in)
@@ -243,7 +249,7 @@ func TestRoutineFailuresAreReported(t *testing.T) {
 
 func TestMissedSlotIsSkippedNotRunLate(t *testing.T) {
 	e := setup(t)
-	ctx := context.Background()
+	ctx := e.ctx()
 	r, _ := e.svc.Create(ctx, e.actor(e.owner), e.input())
 	e.clock = time.Date(2026, 9, 28, 11, 0, 0, 0, time.UTC) // two hours late
 	e.svc.Tick(ctx, e.org)
@@ -262,7 +268,7 @@ func TestMissedSlotIsSkippedNotRunLate(t *testing.T) {
 
 func TestOwnerWhoLeftPausesRoutine(t *testing.T) {
 	e := setup(t)
-	ctx := context.Background()
+	ctx := e.ctx()
 	r, _ := e.svc.Create(ctx, e.actor(e.owner), e.input())
 	delete(e.roles, e.owner)
 	e.clock = time.Date(2026, 9, 28, 9, 0, 30, 0, time.UTC)
@@ -275,7 +281,7 @@ func TestOwnerWhoLeftPausesRoutine(t *testing.T) {
 
 func TestPermissionsAndIsolation(t *testing.T) {
 	e := setup(t)
-	ctx := context.Background()
+	ctx := e.ctx()
 	viewer := Actor{OrgID: e.org, UserID: uuid.New(), Role: "viewer"}
 	if _, err := e.svc.Create(ctx, viewer, e.input()); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("viewer: %v", err)
@@ -323,7 +329,7 @@ func TestPermissionsAndIsolation(t *testing.T) {
 
 func TestStuckRunTimesOut(t *testing.T) {
 	e := setup(t)
-	ctx := context.Background()
+	ctx := e.ctx()
 	r, _ := e.svc.Create(ctx, e.actor(e.owner), e.input())
 	e.clock = time.Date(2026, 9, 28, 9, 0, 5, 0, time.UTC)
 	e.svc.Tick(ctx, e.org)

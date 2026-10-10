@@ -20,6 +20,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"company-brain/api/internal/infrastructure/database/postgres"
+	"company-brain/api/internal/infrastructure/database/postgres/postgrestest"
 	"company-brain/api/internal/infrastructure/storage/local"
 
 	"github.com/google/uuid"
@@ -37,15 +39,7 @@ type testEnv struct {
 
 func newTestEnv(t *testing.T) *testEnv {
 	t.Helper()
-	dsn := os.Getenv("TEST_PG_DSN")
-	if dsn == "" {
-		t.Skip("TEST_PG_DSN not set")
-	}
-	pool, err := pgxpool.New(context.Background(), dsn)
-	if err != nil {
-		t.Fatalf("connect: %v", err)
-	}
-	t.Cleanup(pool.Close)
+	pool := postgrestest.Pool(t)
 
 	dir := t.TempDir()
 	e := &testEnv{
@@ -113,9 +107,27 @@ func (m *fakeMailer) SendDeletionReceipt(_ context.Context, to, subject string, 
 
 /* -------------------------------------------------------------- helpers */
 
+// exec seeds a row in a table that carries no tenant policy — organizations,
+// users, memberships, sessions. The bare context is enough because no policy
+// is asking it anything.
 func (e *testEnv) exec(t *testing.T, sql string, args ...any) {
 	t.Helper()
 	if _, err := e.pool.Exec(context.Background(), sql, args...); err != nil {
+		t.Fatalf("seed: %s: %v", firstLine(sql), err)
+	}
+}
+
+// execOrg seeds a row in a table under row-level security, naming the workspace
+// the row belongs to.
+//
+// The policy compares the row's org_id with app.current_org, and the pool takes
+// that value from the context the connection is acquired under. A seeding call
+// with a bare context therefore does not insert a row with an empty org — it is
+// rejected, because WITH CHECK has nothing to compare against. This is the same
+// reason the application cannot write a tenant row without knowing its tenant.
+func (e *testEnv) execOrg(t *testing.T, org uuid.UUID, sql string, args ...any) {
+	t.Helper()
+	if _, err := e.pool.Exec(postgres.WithOrgID(context.Background(), org), sql, args...); err != nil {
 		t.Fatalf("seed: %s: %v", firstLine(sql), err)
 	}
 }
@@ -177,10 +189,14 @@ func (e *testEnv) orgScopedTables(t *testing.T) []string {
 	return out
 }
 
+// count counts a workspace's rows in one table. It is scoped to that workspace:
+// under row-level security an unscoped count of a tenant table is zero whatever
+// the table holds, which would make every "the purge left nothing behind"
+// assertion pass for the wrong reason.
 func (e *testEnv) count(t *testing.T, table string, org uuid.UUID) int64 {
 	t.Helper()
 	var n int64
-	if err := e.pool.QueryRow(context.Background(),
+	if err := e.pool.QueryRow(postgres.WithOrgID(context.Background(), org),
 		`SELECT count(*) FROM `+quoteIdent(table)+` WHERE org_id = $1`, org).Scan(&n); err != nil {
 		t.Fatalf("count %s: %v", table, err)
 	}

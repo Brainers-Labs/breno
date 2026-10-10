@@ -195,9 +195,9 @@ func TestPublicAPI_TokenREST(t *testing.T) {
 	for _, n := range []struct {
 		id, owner uuid.UUID
 	}{{noteMine, f.granted}, {noteTheirs, f.plain}} {
-		mustExec(t, f.pool, `INSERT INTO documents (id, org_id, title, content_hash, storage_path, status, created_by, source_type)
+		mustExec(t, orgScope(f.org), f.pool, `INSERT INTO documents (id, org_id, title, content_hash, storage_path, status, created_by, source_type)
 			VALUES ($1,$2,'Note',$3,'notes/n.md','completed',$4,'note')`, n.id, f.org, "hn-"+n.id.String(), n.owner)
-		mustExec(t, f.pool, `INSERT INTO evidence (id, doc_id, extracted_text, confidence_score, metadata) VALUES ($1,$2,'old text',1,'{}')`, uuid.New(), n.id)
+		mustExec(t, orgScope(f.org), f.pool, `INSERT INTO evidence (id, doc_id, extracted_text, confidence_score, metadata) VALUES ($1,$2,'old text',1,'{}')`, uuid.New(), n.id)
 	}
 
 	marks := []string{markNormal, markConf, markSpace, markPriv}
@@ -326,7 +326,7 @@ func TestPublicAPI_TokenREST(t *testing.T) {
 		code, body, _ := srv.call(t, writeGranted, "PATCH", "/documents/"+noteMine.String()+"/content", map[string]string{"plain_text": "new text via API"})
 		want("edit own note", code, 200, body)
 		var text string
-		_ = f.pool.QueryRow(ctx, `SELECT extracted_text FROM evidence WHERE doc_id = $1`, noteMine).Scan(&text)
+		_ = f.pool.QueryRow(orgScope(f.org), `SELECT extracted_text FROM evidence WHERE doc_id = $1`, noteMine).Scan(&text)
 		if text != "new text via API" {
 			t.Errorf("note text = %q", text)
 		}
@@ -368,7 +368,7 @@ func TestPublicAPI_TokenREST(t *testing.T) {
 	t.Run("non-public routes refuse tokens", func(t *testing.T) {
 		all, _ := mintToken(t, f, f.admin, "read", "ask", "export", "write")
 		victim := uuid.New()
-		mustExec(t, f.pool, `INSERT INTO documents (id, org_id, title, content_hash, storage_path, status) VALUES ($1,$2,'Victim',$3,'','completed')`, victim, f.org, "hv-"+victim.String())
+		mustExec(t, orgScope(f.org), f.pool, `INSERT INTO documents (id, org_id, title, content_hash, storage_path, status) VALUES ($1,$2,'Victim',$3,'','completed')`, victim, f.org, "hv-"+victim.String())
 		for _, c := range []struct{ method, path string }{
 			{"DELETE", "/documents/" + victim.String()},
 			{"PATCH", "/documents/" + victim.String()},
@@ -389,7 +389,7 @@ func TestPublicAPI_TokenREST(t *testing.T) {
 			}
 		}
 		var gone bool
-		_ = f.pool.QueryRow(ctx, `SELECT deleted_at IS NOT NULL FROM documents WHERE id = $1`, victim).Scan(&gone)
+		_ = f.pool.QueryRow(orgScope(f.org), `SELECT deleted_at IS NOT NULL FROM documents WHERE id = $1`, victim).Scan(&gone)
 		if gone {
 			t.Error("a token deleted a document")
 		}
@@ -408,14 +408,14 @@ func TestPublicAPI_TokenREST(t *testing.T) {
 		}
 
 		leaver := uuid.New()
-		mustExec(t, f.pool, `INSERT INTO users (id, email, status) VALUES ($1, $2, 'active')`, leaver, "leaver-"+leaver.String()[:8]+"@example.com")
+		mustExec(t, context.Background(), f.pool, `INSERT INTO users (id, email, status) VALUES ($1, $2, 'active')`, leaver, "leaver-"+leaver.String()[:8]+"@example.com")
 		t.Cleanup(func() { _, _ = f.pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, leaver) })
-		mustExec(t, f.pool, `INSERT INTO organization_members (org_id, user_id, role) VALUES ($1,$2,'member')`, f.org, leaver)
+		mustExec(t, context.Background(), f.pool, `INSERT INTO organization_members (org_id, user_id, role) VALUES ($1,$2,'member')`, f.org, leaver)
 		lt, _ := mintToken(t, f, leaver, "read")
 		if code, body, _ := srv.call(t, lt, "GET", "/documents", nil); code != 200 {
 			t.Fatalf("member token: %d %s", code, body)
 		}
-		mustExec(t, f.pool, `UPDATE organization_members SET deleted_at = NOW() WHERE org_id = $1 AND user_id = $2`, f.org, leaver)
+		mustExec(t, context.Background(), f.pool, `UPDATE organization_members SET deleted_at = NOW() WHERE org_id = $1 AND user_id = $2`, f.org, leaver)
 		if code, _, _ := srv.call(t, lt, "GET", "/documents", nil); code != 401 {
 			t.Errorf("removed member's token: %d, want 401", code)
 		}
@@ -427,10 +427,10 @@ func TestPublicAPI_TokenREST(t *testing.T) {
 			t.Fatalf("personal token: %d %s", code, body)
 		}
 		client, grant := uuid.New(), uuid.New()
-		mustExec(t, f.pool, `INSERT INTO oauth_clients (id, client_id, client_name, redirect_uris) VALUES ($1, $2, 'Test connector', '{https://claude.ai/cb}')`, client, "c-"+client.String())
+		mustExec(t, context.Background(), f.pool, `INSERT INTO oauth_clients (id, client_id, client_name, redirect_uris) VALUES ($1, $2, 'Test connector', '{https://claude.ai/cb}')`, client, "c-"+client.String())
 		t.Cleanup(func() { _, _ = f.pool.Exec(context.Background(), `DELETE FROM oauth_clients WHERE id = $1`, client) })
-		mustExec(t, f.pool, `INSERT INTO oauth_grants (id, client_id, org_id, user_id, scopes, resource) VALUES ($1,$2,$3,$4,'{read}','https://api.test/api/v1/mcp')`, grant, client, f.org, f.plain)
-		mustExec(t, f.pool, `UPDATE mcp_access_tokens SET oauth_grant_id = $1 WHERE id = $2`, grant, id)
+		mustExec(t, context.Background(), f.pool, `INSERT INTO oauth_grants (id, client_id, org_id, user_id, scopes, resource) VALUES ($1,$2,$3,$4,'{read}','https://api.test/api/v1/mcp')`, grant, client, f.org, f.plain)
+		mustExec(t, context.Background(), f.pool, `UPDATE mcp_access_tokens SET oauth_grant_id = $1 WHERE id = $2`, grant, id)
 		code, body, _ := srv.call(t, tok, "GET", "/documents", nil)
 		if code != 401 || !strings.Contains(body, "TOKEN_AUDIENCE_MISMATCH") {
 			t.Errorf("OAuth token on REST: %d %s, want 401 TOKEN_AUDIENCE_MISMATCH", code, body)

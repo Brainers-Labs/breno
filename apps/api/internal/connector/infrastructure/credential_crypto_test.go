@@ -5,8 +5,20 @@ import (
 	"errors"
 	"testing"
 
+	"company-brain/api/internal/credentialrotation"
 	"company-brain/api/internal/security"
 )
+
+// The prefix this package writes and the prefix the re-seal walk strips are the
+// same fact in two places. If they drift, the walk reads a sealed credential as
+// though it were the plaintext row that predates encryption: it either destroys
+// the credential or leaves it in the clear, under a column that looks fine.
+func TestSealedPrefixMatchesTheRotationRegistry(t *testing.T) {
+	if !bytes.Equal(sealedCredentialPrefix, credentialrotation.ConnectorEnvelope) {
+		t.Fatalf("sealCredential writes %q but credentialrotation.ConnectorEnvelope is %q",
+			sealedCredentialPrefix, credentialrotation.ConnectorEnvelope)
+	}
+}
 
 func TestCredentialSealRoundTrip(t *testing.T) {
 	c, err := security.NewCipher("test-key")

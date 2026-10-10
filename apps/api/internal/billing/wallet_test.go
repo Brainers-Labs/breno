@@ -2,8 +2,9 @@ package billing
 
 import (
 	"context"
-	"os"
 	"testing"
+
+	"company-brain/api/internal/infrastructure/database/postgres/postgrestest"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -11,18 +12,17 @@ import (
 
 // Against Postgres (TEST_PG_DSN: a throwaway database with every migration),
 // mirroring internal/push/integration_test.go's setup pattern.
+//
+// The pool carries the API's tenant-scoping hook. coin_wallets and coin_ledger
+// are the billing tables the tenant policies leave alone on purpose (see
+// rlsExempt in the postgres package): the payment provider's webhook arrives
+// with no session at all, so a policy keyed on the current workspace would
+// reject the very event that funds the wallet. The hook is here because the
+// wallet is not the only table a wallet test touches.
 
 func setupWallet(t *testing.T) (*Service, *pgxpool.Pool, uuid.UUID) {
 	t.Helper()
-	dsn := os.Getenv("TEST_PG_DSN")
-	if dsn == "" {
-		t.Skip("TEST_PG_DSN not set")
-	}
-	pool, err := pgxpool.New(context.Background(), dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
+	pool := postgrestest.Pool(t)
 
 	orgID := uuid.New()
 	if _, err := pool.Exec(context.Background(), `INSERT INTO organizations (id, name) VALUES ($1, 'Billing Test Org')`, orgID); err != nil {

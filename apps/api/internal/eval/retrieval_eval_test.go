@@ -17,6 +17,7 @@ import (
 	domainSearch "company-brain/api/internal/domain/search"
 	"company-brain/api/internal/governance/access"
 	"company-brain/api/internal/infrastructure/database/postgres"
+	"company-brain/api/internal/infrastructure/database/postgres/postgrestest"
 	infraSearch "company-brain/api/internal/infrastructure/search"
 
 	"github.com/google/uuid"
@@ -146,19 +147,8 @@ func embedderFor(t *testing.T) domainSearch.EmbeddingProvider {
 // never reads vectors a deterministic run wrote.
 func seedCorpus(t *testing.T) *evalCorpus {
 	t.Helper()
-	dsn := os.Getenv("TEST_PG_DSN")
-	if dsn == "" {
-		t.Skip("TEST_PG_DSN not set; skipping the retrieval eval")
-	}
+	pool := postgrestest.Pool(t)
 	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatalf("connect: %v", err)
-	}
-	if err := pool.Ping(ctx); err != nil {
-		t.Fatalf("ping: %v", err)
-	}
-	t.Cleanup(pool.Close)
 
 	docs := loadJSON[corpusDoc](t, "documents.json")
 	spaces := loadJSON[corpusSpace](t, "spaces.json")
@@ -185,7 +175,7 @@ func seedCorpus(t *testing.T) *evalCorpus {
 	for _, s := range spaces {
 		id := uuid.NewSHA1(evalNamespace, []byte("space:"+s.Slug))
 		c.spaceID[s.Slug] = id
-		mustExec(t, pool, `INSERT INTO knowledge_spaces (id, org_id, slug, name, visibility, created_by)
+		mustExecOrg(t, pool, c.org, `INSERT INTO knowledge_spaces (id, org_id, slug, name, visibility, created_by)
 			VALUES ($1,$2,$3,$4,'open',$5)`, id, c.org, s.Slug, s.Name, c.user)
 	}
 
@@ -231,14 +221,14 @@ func seedCorpus(t *testing.T) *evalCorpus {
 			}
 			spaceID = id
 		}
-		mustExec(t, pool, `
+		mustExecOrg(t, pool, c.org, `
 			INSERT INTO documents (id, org_id, title, content_hash, storage_path, status, sensitivity, created_by,
 			                       visibility, source_type, source_provider, mime_type, tags, space_id,
 			                       source_updated_at, created_at)
 			VALUES ($1,$2,$3,$4,'','completed','internal',$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
 			docID, c.org, d.Title, d.Slug, c.userID[d.Owner], d.Visibility, d.SourceType,
 			nullIfEmpty(d.SourceProvider), d.MimeType, d.Tags, spaceID, updated, updated)
-		mustExec(t, pool, `INSERT INTO evidence (id, doc_id, extracted_text, confidence_score, metadata)
+		mustExecOrg(t, pool, c.org, `INSERT INTO evidence (id, doc_id, extracted_text, confidence_score, metadata)
 			VALUES ($1,$2,$3,$4,'{}'::jsonb)`, evID, docID, d.Text, confidenceFor(d.Slug))
 		if d.Chunked {
 			vec, err := embedder.GenerateEmbedding(ctx, d.Text)
@@ -285,6 +275,19 @@ func vectorLiteral(v []float64) string {
 func mustExec(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), sql, args...); err != nil {
+		t.Fatalf("exec %.60s…: %v", sql, err)
+	}
+}
+
+// mustExecOrg seeds a row in a table under row-level security, naming the
+// workspace it belongs to. The corpus lives in one workspace, and the policy on
+// knowledge_spaces, documents and evidence (which derives its tenant from the
+// document it hangs off) compares that workspace with the one the connection
+// carries — which the pool takes from the context. An unscoped seed is not an
+// empty-org row; it is refused.
+func mustExecOrg(t *testing.T, pool *pgxpool.Pool, org uuid.UUID, sql string, args ...any) {
+	t.Helper()
+	if _, err := pool.Exec(postgres.WithOrgID(context.Background(), org), sql, args...); err != nil {
 		t.Fatalf("exec %.60s…: %v", sql, err)
 	}
 }
@@ -356,11 +359,23 @@ func parseDay(s string) *time.Time {
 	return &d
 }
 
+// ctx is the context the eval reads under: the corpus workspace's.
+//
+// It matters whenever the suite runs as a role the policies apply to. documents
+// and evidence are under FORCE row-level security, so a query with nothing in
+// app.current_org returns no rows whatever the corpus holds — and an empty
+// candidate list looks exactly like a retrieval regression. In production the
+// workspace reaches the query the same way: from the authenticated request, or
+// from the worker that adopted the org of the job it picked up.
+func (c *evalCorpus) ctx() context.Context {
+	return postgres.WithOrgID(context.Background(), c.org)
+}
+
 // retrieve runs one question through the analyzer, the arms and ranking — the
 // same three steps HTTP and MCP take.
 func (c *evalCorpus) retrieve(t *testing.T, q corpusQuestion, fusion appSearch.Fusion, ranker *appSearch.RankingService) []*domainSearch.RetrievalCandidate {
 	t.Helper()
-	sq, err := appSearch.NewQueryAnalyzer().Analyze(context.Background(), q.Question)
+	sq, err := appSearch.NewQueryAnalyzer().Analyze(c.ctx(), q.Question)
 	if err != nil {
 		t.Fatalf("analyze %q: %v", q.Question, err)
 	}
@@ -374,11 +389,11 @@ func (c *evalCorpus) retrieve(t *testing.T, q corpusQuestion, fusion appSearch.F
 	sq.RoleIDs = caller.RoleIDs
 	sq.Filters = c.filters(q.Filters)
 
-	candidates, err := c.pipeline(fusion).Retrieve(context.Background(), sq)
+	candidates, err := c.pipeline(fusion).Retrieve(c.ctx(), sq)
 	if err != nil {
 		t.Fatalf("retrieve %q: %v", q.Question, err)
 	}
-	ranked, err := ranker.Rank(context.Background(), caller.OrgID, candidates)
+	ranked, err := ranker.Rank(c.ctx(), caller.OrgID, candidates)
 	if err != nil {
 		t.Fatalf("rank %q: %v", q.Question, err)
 	}

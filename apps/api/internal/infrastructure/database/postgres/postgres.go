@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"company-brain/api/internal/config"
-	"github.com/jackc/pgx/v5"
+	"company-brain/api/internal/observability/dbtrace"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -50,33 +50,17 @@ func NewClient(cfg *config.Config, log *slog.Logger) (*Client, error) {
 	poolConfig.MaxConnIdleTime = 15 * time.Minute
 	poolConfig.MaxConnLifetime = 1 * time.Hour
 
-	// Row-Level Security engagement (H1.1). When enabled, every connection
-	// handed out of the pool has app.current_org set from the request/worker
-	// context just before use, and reset when returned — so the RLS policies
-	// in migration 023 actually filter by tenant instead of sitting inert.
-	// Gated by config so it can be rolled out with the brainers_app role
-	// without changing dev behavior.
+	// Row-Level Security engagement (H1.1). Gated by config so it can be
+	// rolled out with the brainers_app role without changing dev behavior.
 	if cfg.DB.RLSEnforce {
-		poolConfig.BeforeAcquire = func(ctx context.Context, conn *pgx.Conn) bool {
-			org := orgIDFromContext(ctx)
-			// set_config(..., false) = session scope; applied before the
-			// caller sees the connection, so no cross-tenant leak window.
-			if _, err := conn.Exec(ctx, "SELECT set_config('app.current_org', $1, false)", org); err != nil {
-				return false // drop a connection we couldn't scope
-			}
-			return true
-		}
-		poolConfig.AfterRelease = func(conn *pgx.Conn) bool {
-			// Clear the tenant before the connection returns to the pool so a
-			// later acquire without an org context cannot inherit it.
-			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-			defer cancel()
-			if _, err := conn.Exec(ctx, "SELECT set_config('app.current_org', '', false)"); err != nil {
-				return false
-			}
-			return true
-		}
+		ScopeEveryConnection(poolConfig)
 	}
+
+	// OpenTelemetry tracing of every statement (10E). The tracer is inert
+	// without a configured exporter, so it composes with the RLS hook above
+	// without changing its behavior: BeforeAcquire still sets app.current_org
+	// on the connection, and only the spans change when a collector is set.
+	poolConfig.ConnConfig.Tracer = dbtrace.NewTracer()
 
 	pool, err := pgxpool.NewWithConfig(ctx, poolConfig)
 	if err != nil {
@@ -106,6 +90,34 @@ func (c *Client) Close() {
 		c.log.Info("Shutting down PostgreSQL connection pool gracefully")
 		c.Pool.Close()
 	}
+}
+
+// NewClientWithDSN connects to an explicit DSN with a small pool.
+//
+// It exists for the commands that are not the API — the migrator runs before
+// the API exists, as a role the API must not use, and has no business
+// building a full config (which refuses to load without an AI credential and
+// a dozen other settings that have nothing to do with schema changes).
+func NewClientWithDSN(ctx context.Context, dsn string, log *slog.Logger) (*Client, error) {
+	poolConfig, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse postgres dsn: %w", err)
+	}
+	// A migrator is a short-lived single-threaded process: a large pool would
+	// hold connections it never uses, against a database that is possibly
+	// still starting.
+	poolConfig.MaxConns = 4
+	poolConfig.MinConns = 1
+
+	pool, err := pgxpool.NewWithConfig(ctx, poolConfig)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create postgres connection pool: %w", err)
+	}
+	if err := pool.Ping(ctx); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("failed to ping postgres server: %w", err)
+	}
+	return &Client{Pool: pool, log: log}, nil
 }
 
 func (c *Client) Ping(ctx context.Context) error {

@@ -103,7 +103,7 @@ func TestMCPStreamable_ScopeMatrix(t *testing.T) {
 		// Seeded below as an existing readable capture: a duplicate, no fetch.
 		"capture_url": map[string]interface{}{"url": "https://93.184.216.34/mcp-existing"},
 	}
-	mustExec(t, f.pool, `UPDATE documents SET source_url = 'https://93.184.216.34/mcp-existing' WHERE id = $1`, f.docNormal)
+	mustExec(t, orgScope(f.org), f.pool, `UPDATE documents SET source_url = 'https://93.184.216.34/mcp-existing' WHERE id = $1`, f.docNormal)
 
 	for _, sse := range []bool{false, true} {
 		for _, tc := range cases {
@@ -241,7 +241,9 @@ func TestMCPStreamable_ReadRule(t *testing.T) {
 func TestMCPStreamable_CaptureOwnershipAndDuplicates(t *testing.T) {
 	e := newMCPEndpoint(t)
 	f := e.f
-	ctx := context.Background()
+	// The captured row is read back under the org that owns it: under
+	// forced row-level security an unscoped read cannot see it.
+	ctx := orgScope(f.org)
 	c := &mcptest.Client{URL: e.url, Token: e.token(t, f.plain, "write", "read")}
 	if _, err := c.Initialize("2025-06-18"); err != nil {
 		t.Fatal(err)
@@ -302,7 +304,7 @@ func TestMCPStreamable_CaptureOwnershipAndDuplicates(t *testing.T) {
 
 	// A viewer with a write token is refused (as on REST).
 	tok := e.token(t, f.plain, "write")
-	mustExec(t, f.pool, `UPDATE organization_members SET role = 'viewer' WHERE org_id = $1 AND user_id = $2`, f.org, f.plain)
+	mustExec(t, context.Background(), f.pool, `UPDATE organization_members SET role = 'viewer' WHERE org_id = $1 AND user_id = $2`, f.org, f.plain)
 	v := &mcptest.Client{URL: e.url, Token: tok}
 	if _, err := v.Initialize("2025-06-18"); err != nil {
 		t.Fatal(err)
@@ -312,7 +314,7 @@ func TestMCPStreamable_CaptureOwnershipAndDuplicates(t *testing.T) {
 	}
 
 	// Membership removal: the token is rejected with a 401 challenge.
-	mustExec(t, f.pool, `UPDATE organization_members SET deleted_at = NOW() WHERE org_id = $1 AND user_id = $2`, f.org, f.plain)
+	mustExec(t, context.Background(), f.pool, `UPDATE organization_members SET deleted_at = NOW() WHERE org_id = $1 AND user_id = $2`, f.org, f.plain)
 	resp, _ := v.Request("tools/list", nil)
 	if resp.Status != http.StatusUnauthorized || !strings.Contains(resp.Header.Get("WWW-Authenticate"), "invalid_token") {
 		t.Errorf("removed member's token: %d %q", resp.Status, resp.Header.Get("WWW-Authenticate"))

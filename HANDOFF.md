@@ -35,8 +35,8 @@ structurally), using **Breno's own colors only** (DESIGN.md tokens). See `docs/c
 | Branch | State |
 |---|---|
 | `cyndra-replica` | **All current work.** Pushed. This handoff is committed here. This is the source of truth. |
-| `origin/main` | At `903d595`. It does **not** contain any of the work below (not even `bd14ca3`). Nothing has been merged to main. |
-| `origin/feat/breno-ai-landing` | New branch from the owner (2026-10-08): adds a marketing site under `apps/landing/` (109 new files, no overlap with `cyndra-replica`). **Not merged — do not merge it without the owner asking.** |
+| `origin/main` | At `2d98daa` ("Merge branch 'feat/breno-ai-landing'") — the owner merged their landing branch since this handoff was written; it used to be `903d595`. It contains none of the phase 1–10 work. `git rev-list --left-right --count origin/main...cyndra-replica` = **2 / 38**, so the merge is a real reconciliation, not a fast-forward. |
+| `origin/feat/breno-ai-landing` | Merged into `main` by the owner. |
 | `origin/feat/arvix-landing` | Older landing branch. Not merged. |
 
 - If anything ever conflicts with what is on `cyndra-replica`, **`cyndra-replica` wins** (owner's instruction).
@@ -87,7 +87,21 @@ structurally), using **Breno's own colors only** (DESIGN.md tokens). See `docs/c
 | `59ef99b`, `fb09a39` | 5 Provenance & sync | Item provenance in items and every citation; source edits → same item + version; source deletions → trash (never on partial listings); honest "ingests knowledge" catalog; reconnect same connection; durable fair Postgres sync queue; webhooks; metrics; load-test harness |
 | `dc16456` | 6 MCP & API | Streamable HTTP MCP at `/mcp` with real tools (search/fetch/list/ask/export/capture); simulated tools deleted; OAuth 2.1 + DCR for Claude.ai/ChatGPT; personal tokens on a 15-operation REST API; OpenAPI schemas + drift tests; Go/TS SDKs |
 
-Migrations now run through `094` (`migrations/postgres/`).
+6. **Phases 7–10 of the MVP plan — implemented, verified to the extent recorded, pushed.** Phases 7 and 8
+   landed together as `1c66950` (export v2 was `095f590`, committed separately); the rest are one commit each.
+   One qualification on "verified": phase 9's harness is verified by the nightly reduced run, but the full
+   1,000-connection acceptance run it exists to make possible was executed on 2026-10-09 and **failed** — see
+   §8. So phase 9's *code* is verified; its *acceptance criterion* is not met.
+
+| Commit | Phase | Highlights |
+|---|---|---|
+| `095f590` | 7A Export | Async `export_jobs` (095) on the processing-jobs leasing idiom; versioned v2 ZIP (`bundle.json`, Markdown + front matter, original files, memory/decisions/graph, `checksums.sha256`); one collector+writer shared by the API, the sync routes and MCP `export_knowledge`; `POST /me/data-export` |
+| `1c66950` | 7 Portability | Import (Breno bundle / Obsidian vault / Notion export) on `import_jobs` (096), metadata restored rather than re-derived, round trip A → B is a test; self-service `DELETE /me` with a preview; migration 097 puts an `ON DELETE CASCADE` FK to `organizations` on all 88 `org_id` tables so workspace purge is one delete, with a deletion receipt |
+| `a146663` | 8 Retrieval quality | `tsvector` + `ts_rank_cd` keyword arm (098) with a `pg_trgm` identifier fallback; filters moved into each arm's SQL and plumbed through every surface; fusion switchable with a measured A/B (RRF ranked better and is deliberately off — it disturbs the refusal guard); 55-question eval gate in CI |
+| `48013bc` | 9 Scale | Per-provider request budgets in Redis (9A); two Nango replicas behind `nango-service` + a signed auth webhook that queues the first sync (9B); the 1,000-connection load-test harness (9C); per-message items, Slack message tombstones, Drive Changes cursor, cap-aware deletion propagation (9D) |
+| `Phase 10` | 10 Production readiness | RLS on every tenant table (100) with the suite run as a non-superuser too; `pg_class` and cascade tests; backup/restore images + verify job; `cmd/migrate` + advisory lock; OpenTelemetry end to end; the unmocked live e2e suite |
+
+Migrations now run through `100` (`migrations/postgres/`).
 
 ## 5. Product and engineering non-negotiables
 
@@ -173,84 +187,77 @@ Migrations now run through `094` (`migrations/postgres/`).
 ## 8. Known open issues (carry these forward honestly)
 
 Retrieval / API
-- Keyword arm is one `ILIKE` on the whole query; filters apply after top-K, so filtered searches can be thin (Phase 8).
-- REST `/search/query` results have no document title (MCP `search` does).
-- Reopened chat conversations show answers without citation badges (endpoint returns no evidence).
+- Fusion is switchable and RRF measured *better* on the golden set, but it is deliberately left off: it
+  disturbs the refusal guard (an out-of-scope question starts returning low-confidence passages instead of
+  refusing). See the A/B note in Phase 8's entry in the inventory.
+- The GraphSearch agent tool (hidden) matches entities org-wide; it is not filtered to the documents the
+  caller may read.
 
 Sources / sync
-- Nango reconnect and OAuth connectors (Claude.ai/ChatGPT) are untested against live services (need a public https deployment, OAuth apps in Nango). ChatGPT might omit the OAuth `resource` parameter — we require it.
-- Slack/Teams messages are per-sync digests (single deleted message can't be removed); no deletion signal for Slack, Teams, Linear, GitLab, Asana, ClickUp, HubSpot, Salesforce.
-- Full listings are capped per provider; beyond the cap, deletions aren't propagated. Drive can lose files sharing a modified time at a page boundary.
+- Nango reconnect and OAuth connectors (Claude.ai/ChatGPT) are untested against live services (need a public
+  https deployment, OAuth apps in Nango). ChatGPT might omit the OAuth `resource` parameter — we require it.
+- Slack/Teams messages are per-sync digests (single deleted message can't be removed); no deletion signal for
+  Slack, Teams, Linear, GitLab, Asana, ClickUp, HubSpot, Salesforce.
+- Full listings are capped per provider; beyond the cap, deletions aren't propagated. Drive can lose files
+  sharing a modified time at a page boundary.
 - Native OAuth reconnect picks the first connector of a provider when several exist.
-- Concurrency caps exist but no per-provider requests-per-minute budgets; webhook route rate limit (120/min/IP) may throttle busy Slack workspaces.
-- Full 1,000-connection hourly acceptance run through a real Nango proxy + DB CPU measurement not done (harness: `apps/api/cmd/loadtest`).
+- The 1,000-connection acceptance run was executed on 2026-10-09 and **failed its gate**: p95 schedule lag
+  327.66 s against a 300 s budget, and 500 jobs past the 2-minute job timeout. Throughput held — all 1,000
+  connections completed all four hourly syncs, `min_completed_jobs_per_connection` 4, zero jobs lost — so this
+  is a tail-latency failure (job duration p50 0.41 s vs p95 169.87 s), not a capacity one. Two caveats keep it
+  from being a verdict: the run omitted `-base`, so the fake provider was called **directly** and the Nango
+  proxy hop (which Nango's loopback/private-URL refusal makes hard to exercise) is still unmeasured; and the
+  host suspended for ~5 h mid-run, turning a 3-hour run into 8 h 11 m of wall clock. All measured fields, and
+  why the suspend did not manufacture the lag number, are in `docs/baselines/1000-connections.md`. DB CPU is
+  sampled from `docker stats breno-pg`, not from `pg_stat_statements`.
 
 Knowledge model / lifecycle
-- Entities/relationships accumulate across pipeline re-runs of the same item.
-- No "delete permanently now"; purge only via the daily hygiene sweep (not leader-gated; a second replica skips safely).
-- `GraphSearch` agent tool (hidden) isn't filtered per document.
-- Mobile: no "Only me" option, no item detail screen, no share extension/intent.
-
-Security / production readiness (Phase 10)
-- 59 tenant tables still lack forced RLS; tests run as superuser.
-- Backups (`infra/k8s/cronjob-backup.yaml`) write to an emptyDir and fail on forced-RLS tables; no restore drill.
-- Migrations run at API start without an advisory lock; app role can't run DDL in k8s.
-- OpenTelemetry traces not started; 23 of 24 Playwright specs are mocked.
+- Neo4j keeps stale `SUPPORTED_BY` evidence edges across pipeline re-runs of the same item. Phase 10G made
+  the Postgres side clear the previous extraction before writing the new one, but the graph projection only
+  ever `MERGE`s: `MergeEvidenceRelationship()` keys the edge on the Postgres entity id, and a re-run creates
+  new ids, so the edges from the previous run stay attached to the Document node. Purging the item
+  (`DETACH DELETE`) removes them; re-processing without purging does not.
+- Automated purge runs on the daily hygiene sweep, which is leader-gated
+  (`hygiene.StartScheduler` → `leader.DoIfLeader`); a non-leader replica does not run it at all. The
+  self-service `DELETE /knowledge/{id}/permanent` path is synchronous and independent of the sweep.
+- Mobile: no "Only me" option, no item detail screen, no share extension/intent. Quarantined — see §5.
 
 Product decisions recorded
 - Extension capture is not gated by the `augmented_browsing` flag (only the passive banner is). Owner can change.
 - "Only me" visibility is owner-only; admins can't make someone else's item private.
 - OAuth-minted tokens are MCP-audience only (refused on REST).
 
-## 9. Remaining roadmap (phases 7–10)
+Carried from the landing page (`apps/landing`, not on this branch's critical path)
+- 115 unreferenced assets are gitignored but still on disk; deleting them is an open call.
+- Legal pages now exist: `/privacy`, `/terms` and `/cookies`, written from what the code actually does rather
+  than from a template, added to `PUBLIC_ROUTES` in `apps/web/middleware.ts` and linked from the login and
+  register footers (which previously carried `href="#"` stubs pointing at three targets that did not exist).
+  They are **not** lawyer-reviewed and carry six `[BRACKET]` placeholders only the operator can fill — see
+  `docs/legal/README.md`, which lists each placeholder and what grounds every factual claim.
 
-See the phase table and acceptance criteria in `docs/mvp/feature-inventory-and-milestones.md`, and the step-by-step build plan for each remaining phase (workstreams, files, data formats, APIs, tests, acceptance runs) in **`docs/mvp/IMPLEMENTATION_GUIDE.md`**. Summary:
+## 9. Remaining roadmap
 
-**Phase 7 — Portability (M7, M8).**
-- 7A Export: async export jobs; versioned `bundle.json` + Markdown with front matter (id, tags,
-  collections, sensitivity, visibility, space, owner, provenance) + original files + memory + decisions +
-  entity graph + checksummed manifest; members export their own knowledge, admins the workspace; read rule +
-  audit; expiring download; self-service "Download my data" (today admin-gated and knowledge-less, in
-  `internal/compliance/dsr.go`); update `/export`.
-- 7B Import (after 7A fixes the format): Breno ZIP round-trip restoring metadata with no duplicates on
-  re-import; Obsidian/Markdown vault (front matter → tags/dates, wikilinks); Notion export zip; round-trip
-  test A → B.
-- 7C Deletion: self-service account deletion (today `EraseUser` only anonymises), complete workspace purge
-  (non-cascading `users.active_org_id` FK, 44 org tables without FK, Neo4j, object storage), deletion
-  receipt, a test asserting zero rows/objects remain.
+Phases 7, 8, 9 and 10 are implemented and pushed on `cyndra-replica` (see §4). What is left is **not a
+phase** — it is the honesty list in §8 plus the owner's call on merging:
 
-**Phase 8 — Retrieval quality (M6):** `tsvector` keyword arm, filters applied in retrieval, titles in REST
-search, ≥50-question golden set + faithfulness metric gated in CI.
+1. **Whatever §8 still lists.** Each line names the concrete missing piece; none of them block the MVP.
+2. **M9's acceptance run.** It was executed on 2026-10-09 and failed (§8). What would settle it is a controlled
+   re-run: a host that cannot sleep, `-keep` so the tail can be investigated afterwards, and `-base` pointing
+   at a real Nango proxy. Until that passes, M9 stays open and M10's criterion 6 with it.
+3. **A public deployment**, which is the precondition for the Nango/OAuth items above.
 
-**Phase 9 — Scale (M9):** Nango HA + auth webhooks, per-provider rate budgets, run the full 1,000-connection
-acceptance test, dashboards.
+The merge go-ahead was given on 2026-10-09: `cyndra-replica` merges into `main`. Note `main`'s CI is stale —
+42 files would fail `gofmt` there and the branch has diverged by 2 commits — so it is a real reconciliation,
+not a fast-forward.
 
-**Phase 10 — Production readiness (M8, M10):** RLS on every tenant table (+ `pg_class` test), CI as
-non-superuser, unmocked e2e (upload → ask with citation → export), durable backups + restore drill,
-migration job with advisory lock, OpenTelemetry.
+The per-phase acceptance criteria live in `docs/mvp/feature-inventory-and-milestones.md`; the build plan each
+phase was executed against is `docs/mvp/IMPLEMENTATION_GUIDE.md`.
 
-## 10. Your first task: revise the engineering principles
+## 10. The engineering principles task (done)
 
-The written principles lag far behind how the codebase is actually built. Revise them (and any related
-files) so a new contributor — human or agent — learns the real rules from the repo:
-
-- `AGENTS.md` — currently only terminology + palette. Extend it with the MVP scope, hidden-not-deleted
-  rule, the read/write rules, verification standard (§7), OpenAPI dual-copy rule, migration rules,
-  "no fake functionality", "status by icon + label", secrets rules, `apps/mobile` rule, commit conventions.
-- `CONTRIBUTING.md` — still titled "Contributing to sirmX"; bring branding, branching, commits, testing
-  and review rules up to date.
-- `README.md`, `docs/DEVELOPMENT.md` — setup, run, test (incl. throwaway-DB loop, ports, dev login).
-- `docs/Company_Brain_Engineering_Standards.txt` (+ `.docx`) — old "Company Brain" era; supersede it with
-  a current `docs/ENGINEERING_PRINCIPLES.md` (or update and rename) and point other docs at it.
-- `Breno_AI_Master_Documentation/13_ENGINEERING_EXECUTION.md` — reconcile with what was actually built;
-  don't contradict the owner's direction, flag differences instead of silently rewriting vision.
-- `docs/MASTER_PLAN.md`, `docs/backlog.md`, `docs/CAPABILITIES.md` — align with the MVP inventory (or mark
-  superseded and link to it).
-- `DESIGN.md` — keep the palette as the owner defined it; you may add component/usage rules (status by
-  icon + label, data-viz exception) but don't change colors without asking.
-
-Keep edits factual and grounded in the code. Commit them as their own commit, verify nothing else broke,
-push to `cyndra-replica`. Then continue with Phase 7.
+This was completed as `cbe959e` ("docs: revise the engineering principles to match the code") — `AGENTS.md`,
+`CONTRIBUTING.md`, `README.md`, `docs/DEVELOPMENT.md` and a new `docs/ENGINEERING_PRINCIPLES.md` now describe
+the repo as it is actually built. Keep them current when behaviour changes; do not let them drift again.
 
 ## 11. Working with the owner
 

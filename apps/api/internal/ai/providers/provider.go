@@ -1,6 +1,10 @@
 package providers
 
-import "context"
+import (
+	"context"
+
+	"go.opentelemetry.io/otel/trace"
+)
 
 // GenerateRequest is the provider-agnostic request envelope for LLM calls.
 type GenerateRequest struct {
@@ -57,9 +61,20 @@ type StreamingProvider interface {
 // GenerateStreamOrFallback streams when the provider supports it, and
 // otherwise degrades to a blocking Generate delivered as a single chunk —
 // callers get one code path regardless of backend capability.
+//
+// The native-streaming branch is wrapped in one model-call span here, since
+// GenerateStream has no single return to instrument; the blocking branch is
+// already instrumented inside each provider's Generate.
 func GenerateStreamOrFallback(ctx context.Context, p ModelProvider, req GenerateRequest) (<-chan StreamChunk, error) {
 	if sp, ok := p.(StreamingProvider); ok {
-		return sp.GenerateStream(ctx, req)
+		ctx, span := StartGenerate(ctx, providerSystem(p.Name()), providerModel(p.Name()))
+		ch, err := sp.GenerateStream(ctx, req)
+		if err != nil {
+			recordError(span, err)
+			span.End()
+			return nil, err
+		}
+		return endSpanOnTerminal(ch, span), nil
 	}
 	ch := make(chan StreamChunk, 2)
 	go func() {
@@ -73,4 +88,26 @@ func GenerateStreamOrFallback(ctx context.Context, p ModelProvider, req Generate
 		ch <- StreamChunk{Done: true, Response: resp}
 	}()
 	return ch, nil
+}
+
+// endSpanOnTerminal relays the stream unchanged and ends the model-call span
+// when the terminal chunk (Done) passes, recording token usage on success or
+// the mid-stream error otherwise.
+func endSpanOnTerminal(in <-chan StreamChunk, span trace.Span) <-chan StreamChunk {
+	out := make(chan StreamChunk, 16)
+	go func() {
+		defer close(out)
+		defer span.End()
+		for chunk := range in {
+			if chunk.Done {
+				if chunk.Err != nil {
+					recordError(span, chunk.Err)
+				} else {
+					recordUsage(span, chunk.Response)
+				}
+			}
+			out <- chunk
+		}
+	}()
+	return out
 }

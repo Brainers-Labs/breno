@@ -117,9 +117,9 @@ func newIngestFixture(t *testing.T, embedder *fixedEmbedder) *ingestFixture {
 	pool := testPool(t)
 	client := &postgres.Client{Pool: pool}
 	f := &ingestFixture{pool: pool, client: client, org: uuid.New(), embedder: embedder}
-	mustExec(t, pool, `INSERT INTO organizations (id, name) VALUES ($1, 'Ingest Reliability Org')`, f.org)
+	mustExec(t, context.Background(), pool, `INSERT INTO organizations (id, name) VALUES ($1, 'Ingest Reliability Org')`, f.org)
 	t.Cleanup(func() {
-		ctx := context.Background()
+		ctx := orgScope(f.org)
 		_, _ = pool.Exec(ctx, `DELETE FROM evidence_chunk_embeddings WHERE evidence_id IN (SELECT e.id FROM evidence e JOIN documents d ON d.id = e.doc_id WHERE d.org_id = $1)`, f.org)
 		_, _ = pool.Exec(ctx, `DELETE FROM processing_jobs WHERE doc_id IN (SELECT id FROM documents WHERE org_id = $1)`, f.org)
 		_, _ = pool.Exec(ctx, `DELETE FROM evidence WHERE doc_id IN (SELECT id FROM documents WHERE org_id = $1)`, f.org)
@@ -183,7 +183,7 @@ func (f *ingestFixture) job(t *testing.T, id string) *entities.ProcessingJob {
 func (f *ingestFixture) docStatus(t *testing.T, id string) string {
 	t.Helper()
 	var s string
-	if err := f.pool.QueryRow(context.Background(), `SELECT status FROM documents WHERE id = $1`, id).Scan(&s); err != nil {
+	if err := f.pool.QueryRow(f.ctx(), `SELECT status FROM documents WHERE id = $1`, id).Scan(&s); err != nil {
 		t.Fatalf("doc status: %v", err)
 	}
 	return s
@@ -191,7 +191,7 @@ func (f *ingestFixture) docStatus(t *testing.T, id string) string {
 
 func (f *ingestFixture) chunkCount(t *testing.T, docID string) (count, maxIndex int) {
 	t.Helper()
-	if err := f.pool.QueryRow(context.Background(), `
+	if err := f.pool.QueryRow(f.ctx(), `
 		SELECT COUNT(*), COALESCE(MAX(ce.chunk_index), -1)
 		FROM evidence_chunk_embeddings ce JOIN evidence e ON e.id = ce.evidence_id
 		WHERE e.doc_id = $1 AND ce.embedding_vec IS NOT NULL`, docID).Scan(&count, &maxIndex); err != nil {
@@ -215,7 +215,7 @@ func releaseForeign(t *testing.T, pool *pgxpool.Pool, ids []string) {
 	if len(ids) == 0 {
 		return
 	}
-	mustExec(t, pool, `UPDATE processing_jobs SET status='queued', worker_id='', lease_expires_at=NULL, attempts=GREATEST(attempts-1,0) WHERE id = ANY($1::uuid[])`, ids)
+	mustExec(t, context.Background(), pool, `UPDATE processing_jobs SET status='queued', worker_id='', lease_expires_at=NULL, attempts=GREATEST(attempts-1,0) WHERE id = ANY($1::uuid[])`, ids)
 }
 
 // ── tests ────────────────────────────────────────────────────────────────
@@ -337,7 +337,7 @@ func TestReaper_ReclaimsLapsedLeases(t *testing.T) {
 		t.Fatalf("reaper took a job with a live lease: %s", j.Status)
 	}
 
-	mustExec(t, f.pool, `UPDATE processing_jobs SET lease_expires_at = now() - interval '1 second' WHERE id = $1`, job.ID)
+	mustExec(t, context.Background(), f.pool, `UPDATE processing_jobs SET lease_expires_at = now() - interval '1 second' WHERE id = $1`, job.ID)
 	if _, err := f.pipeline.ReapExpired(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -358,7 +358,7 @@ func TestReaper_ReclaimsLapsedLeases(t *testing.T) {
 	}
 
 	// Last attempt timed out: failed with a reason, document failed.
-	mustExec(t, f.pool, `UPDATE processing_jobs SET attempts = max_attempts, lease_expires_at = now() - interval '1 second' WHERE id = $1`, job.ID)
+	mustExec(t, context.Background(), f.pool, `UPDATE processing_jobs SET attempts = max_attempts, lease_expires_at = now() - interval '1 second' WHERE id = $1`, job.ID)
 	if _, err := f.pipeline.ReapExpired(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -377,7 +377,7 @@ func TestReaper_ReclaimsLapsedLeases(t *testing.T) {
 func TestProcessJob_TrashedItemFailsWithoutRetry(t *testing.T) {
 	f := newIngestFixture(t, &fixedEmbedder{})
 	doc, job := f.seedDoc(t, "A note that was deleted before processing.", "", "queued")
-	mustExec(t, f.pool, `UPDATE documents SET deleted_at = now() WHERE id = $1`, doc.ID)
+	mustExec(t, f.ctx(), f.pool, `UPDATE documents SET deleted_at = now() WHERE id = $1`, doc.ID)
 
 	if err := f.pipeline.ProcessJob(context.Background(), job.ID); err == nil {
 		t.Fatal("want an error for a trashed item")
@@ -402,7 +402,7 @@ func TestBackoff_TransientRetriesThenFails(t *testing.T) {
 		wantDelay time.Duration
 	}{{1, 10 * time.Minute}, {2, 20 * time.Minute}, {3, 40 * time.Minute}} {
 		attempt, wantDelay := step.attempt, step.wantDelay
-		mustExec(t, f.pool, `UPDATE processing_jobs SET attempts = $2, next_attempt_at = now() WHERE id = $1`, job.ID, attempt-1)
+		mustExec(t, context.Background(), f.pool, `UPDATE processing_jobs SET attempts = $2, next_attempt_at = now() WHERE id = $1`, job.ID, attempt-1)
 		before := time.Now()
 		if err := f.pipeline.ProcessJob(context.Background(), job.ID); err == nil {
 			t.Fatal("want an error from a failing embedder")
@@ -431,7 +431,7 @@ func TestBackoff_TransientRetriesThenFails(t *testing.T) {
 	}
 
 	// Final attempt: failed for good.
-	mustExec(t, f.pool, `UPDATE processing_jobs SET status='queued', worker_id='', attempts = max_attempts - 1, next_attempt_at = now() WHERE id = $1`, job.ID)
+	mustExec(t, context.Background(), f.pool, `UPDATE processing_jobs SET status='queued', worker_id='', attempts = max_attempts - 1, next_attempt_at = now() WHERE id = $1`, job.ID)
 	_ = f.pipeline.ProcessJob(context.Background(), job.ID)
 	if j := f.job(t, job.ID); j.Status != "failed" || j.ErrorMessage == "" {
 		t.Fatalf("last attempt: status=%s err=%q, want failed with reason", j.Status, j.ErrorMessage)
@@ -471,9 +471,9 @@ func TestRetry_RefetchesURLCaptures(t *testing.T) {
 	doc, job := f.seedDoc(t, "Stale paywall text.", "https://example.com/article", "failed")
 	// The earlier run embedded the stale text, then failed.
 	var oldEv string
-	_ = f.pool.QueryRow(context.Background(), `SELECT id FROM evidence WHERE doc_id = $1`, doc.ID).Scan(&oldEv)
-	mustExec(t, f.pool, `INSERT INTO evidence_chunk_embeddings (evidence_id, chunk_index, chunk_text, model_name) VALUES ($1, 0, 'stale', 'x')`, oldEv)
-	mustExec(t, f.pool, `UPDATE processing_jobs SET status='failed', attempts=5, error_message='capture failed (article): fetch returned HTTP 404' WHERE id = $1`, job.ID)
+	_ = f.pool.QueryRow(f.ctx(), `SELECT id FROM evidence WHERE doc_id = $1`, doc.ID).Scan(&oldEv)
+	mustExec(t, f.ctx(), f.pool, `INSERT INTO evidence_chunk_embeddings (evidence_id, chunk_index, chunk_text, model_name) VALUES ($1, 0, 'stale', 'x')`, oldEv)
+	mustExec(t, context.Background(), f.pool, `UPDATE processing_jobs SET status='failed', attempts=5, error_message='capture failed (article): fetch returned HTTP 404' WHERE id = $1`, job.ID)
 
 	// Re-capturing a healthy item does nothing; a failed one is re-queued.
 	retried, ok, err := f.pipeline.RetryIfFailed(context.Background(), f.org.String(), doc.ID)
@@ -499,7 +499,7 @@ func TestRetry_RefetchesURLCaptures(t *testing.T) {
 		t.Fatalf("after run: status=%s force=%v", j.Status, j.ForceCapture)
 	}
 	var staleLeft int
-	_ = f.pool.QueryRow(context.Background(), `SELECT COUNT(*) FROM evidence_chunk_embeddings WHERE evidence_id = $1`, oldEv).Scan(&staleLeft)
+	_ = f.pool.QueryRow(f.ctx(), `SELECT COUNT(*) FROM evidence_chunk_embeddings WHERE evidence_id = $1`, oldEv).Scan(&staleLeft)
 	if staleLeft != 0 {
 		t.Fatalf("%d vector(s) of the superseded capture survived", staleLeft)
 	}
@@ -581,7 +581,7 @@ func TestZoomWebhook_RoutesByLinkedAccount(t *testing.T) {
 	pool := testPool(t)
 	ctx := context.Background()
 	orgA, orgB := uuid.New(), uuid.New()
-	mustExec(t, pool, `INSERT INTO organizations (id, name) VALUES ($1, 'Zoom A'), ($2, 'Zoom B')`, orgA, orgB)
+	mustExec(t, context.Background(), pool, `INSERT INTO organizations (id, name) VALUES ($1, 'Zoom A'), ($2, 'Zoom B')`, orgA, orgB)
 	t.Cleanup(func() {
 		_, _ = pool.Exec(ctx, `DELETE FROM zoom_accounts WHERE org_id = ANY($1)`, []uuid.UUID{orgA, orgB})
 		_, _ = pool.Exec(ctx, `DELETE FROM organizations WHERE id = ANY($1)`, []uuid.UUID{orgA, orgB})

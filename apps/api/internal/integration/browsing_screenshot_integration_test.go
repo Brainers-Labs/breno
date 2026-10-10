@@ -95,7 +95,7 @@ func TestBrowsingScreenshotCapture_IngestsIntoTokenOrg(t *testing.T) {
 
 	var owner uuid.UUID
 	var text string
-	err := pool.QueryRow(context.Background(), `
+	err := pool.QueryRow(orgScope(org), `
 		SELECT d.org_id, e.extracted_text FROM documents d JOIN evidence e ON e.doc_id = d.id WHERE d.id = $1`,
 		resp.Data.DocumentID).Scan(&owner, &text)
 	if err != nil {

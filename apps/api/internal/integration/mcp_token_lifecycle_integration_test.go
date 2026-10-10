@@ -38,17 +38,17 @@ func newMCPLifecycleFixture(t *testing.T) *mcpLifecycleFixture {
 	}
 	t.Cleanup(func() {
 		_, _ = pool.Exec(ctx, `DELETE FROM mcp_access_tokens WHERE org_id = $1`, f.orgID)
-		_, _ = pool.Exec(ctx, `DELETE FROM audit_logs WHERE org_id = $1`, f.orgID)
+		_, _ = pool.Exec(orgScope(f.orgID), `DELETE FROM audit_logs WHERE org_id = $1`, f.orgID)
 		_, _ = pool.Exec(ctx, `DELETE FROM organization_members WHERE org_id = $1`, f.orgID)
 		_, _ = pool.Exec(ctx, `DELETE FROM organizations WHERE id = $1`, f.orgID)
 		_, _ = pool.Exec(ctx, `DELETE FROM users WHERE id = ANY($1)`, []uuid.UUID{f.ownerID, f.userID})
 	})
-	mustExec(t, pool, `INSERT INTO organizations (id, name) VALUES ($1, 'Token Lifecycle Org')`, f.orgID)
+	mustExec(t, context.Background(), pool, `INSERT INTO organizations (id, name) VALUES ($1, 'Token Lifecycle Org')`, f.orgID)
 	for _, u := range []uuid.UUID{f.ownerID, f.userID} {
-		mustExec(t, pool, `INSERT INTO users (id, email, name, status) VALUES ($1, $2, 'U', 'active')`, u, "tok-"+u.String()[:8]+"@example.com")
+		mustExec(t, context.Background(), pool, `INSERT INTO users (id, email, name, status) VALUES ($1, $2, 'U', 'active')`, u, "tok-"+u.String()[:8]+"@example.com")
 	}
-	mustExec(t, pool, `INSERT INTO organization_members (org_id, user_id, role) VALUES ($1, $2, 'owner')`, f.orgID, f.ownerID)
-	mustExec(t, pool, `INSERT INTO organization_members (org_id, user_id, role) VALUES ($1, $2, 'member')`, f.orgID, f.userID)
+	mustExec(t, context.Background(), pool, `INSERT INTO organization_members (org_id, user_id, role) VALUES ($1, $2, 'owner')`, f.orgID, f.ownerID)
+	mustExec(t, context.Background(), pool, `INSERT INTO organization_members (org_id, user_id, role) VALUES ($1, $2, 'member')`, f.orgID, f.userID)
 
 	f.ownerToken = f.mint(t, f.ownerID)
 	f.memberToken = f.mint(t, f.userID)
@@ -131,10 +131,10 @@ func TestMCPToken_RejectedAfterMemberRemoval(t *testing.T) {
 func TestMCPToken_RejectedWithoutMembershipEvenIfNotRevoked(t *testing.T) {
 	// A membership ended by any path (not only DeleteUser) must stop the token.
 	f := newMCPLifecycleFixture(t)
-	mustExec(t, f.pool, `UPDATE organization_members SET deleted_at = NOW() WHERE org_id = $1 AND user_id = $2`, f.orgID, f.userID)
+	mustExec(t, context.Background(), f.pool, `UPDATE organization_members SET deleted_at = NOW() WHERE org_id = $1 AND user_id = $2`, f.orgID, f.userID)
 	f.mustReject(t, f.memberToken, "soft-deleted membership")
-	mustExec(t, f.pool, `UPDATE organization_members SET deleted_at = NULL WHERE org_id = $1 AND user_id = $2`, f.orgID, f.userID)
-	mustExec(t, f.pool, `UPDATE users SET status = 'disabled' WHERE id = $1`, f.userID)
+	mustExec(t, context.Background(), f.pool, `UPDATE organization_members SET deleted_at = NULL WHERE org_id = $1 AND user_id = $2`, f.orgID, f.userID)
+	mustExec(t, context.Background(), f.pool, `UPDATE users SET status = 'disabled' WHERE id = $1`, f.userID)
 	f.mustReject(t, f.memberToken, "disabled account")
 }
 
@@ -174,6 +174,6 @@ func TestMCPToken_RejectedAfterWorkspaceDeletionScheduled(t *testing.T) {
 
 func TestMCPToken_RejectedForDeletedWorkspace(t *testing.T) {
 	f := newMCPLifecycleFixture(t)
-	mustExec(t, f.pool, `UPDATE organizations SET deleted_at = NOW() WHERE id = $1`, f.orgID)
+	mustExec(t, context.Background(), f.pool, `UPDATE organizations SET deleted_at = NOW() WHERE id = $1`, f.orgID)
 	f.mustReject(t, f.memberToken, "soft-deleted workspace")
 }

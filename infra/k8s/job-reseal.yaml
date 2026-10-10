@@ -1,0 +1,82 @@
+# Credential re-seal (10F).
+#
+# Adding a key to CREDENTIAL_ENCRYPTION_KEYS makes new writes use it; it does
+# nothing for the provider keys, AI account keys, business-brain keys, connector
+# credentials and two-factor secrets already in the database. They stay sealed
+# with the old key, which therefore cannot be removed — and a key that cannot be
+# removed is the key the rotation was for. This Job is the step that moves them:
+# it walks every encrypted column in every workspace and re-seals the values
+# onto the current key, then exits non-zero if anything was left it could not
+# open (which is the signal not to drop the old key yet).
+#
+# Not a CronJob, and deliberately: this is not a schedule, it is one step of an
+# operator's rotation. Run it after adding the new key and before removing the
+# old one:
+#
+#   kubectl -n brainers-prod delete job brainers-reseal --ignore-not-found
+#   kubectl -n brainers-prod apply -f infra/k8s/job-reseal.yaml
+#   kubectl -n brainers-prod wait --for=condition=complete job/brainers-reseal --timeout=30m
+#
+# Dry run first if the database has ever been through a key change before
+# (`args: ["-dry-run"]`): it lists what no configured key opens, while the old
+# key is still there to do something about it.
+#
+# It runs as the API's own role, which has exactly the SELECT and UPDATE it
+# needs — a BYPASSRLS role would work too and would be worse: the walk would
+# stop respecting the tenant boundaries it is walking across.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: brainers-reseal
+  namespace: brainers-prod
+  labels:
+    app: reseal
+spec:
+  # A failure here is a key that does not open a value, and running it again
+  # will find the same one. One retry covers a database that was briefly
+  # unreachable.
+  backoffLimit: 1
+  # Longer than the binary's own 30-minute deadline, so that deadline is the
+  # thing that fires, with an error rather than a SIGKILL.
+  activeDeadlineSeconds: 2100
+  template:
+    metadata:
+      labels:
+        app: reseal
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: reseal
+          image: brainersos/api:latest
+          command: ["/app/company-brain-reseal"]
+          args: ["-timeout", "25m"]
+          envFrom:
+            # DB_* for the connection (or RESEAL_DATABASE_URL to point it
+            # somewhere else) and the credential keys — the ring has to hold
+            # both the new key and the old one for the walk to work at all.
+            - secretRef:
+                name: brainers-api-secrets
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

@@ -1,7 +1,10 @@
 package bootstrap
 
 import (
+	"context"
 	"fmt"
+	"log/slog"
+	"strings"
 
 	"company-brain/api/internal/config"
 	"company-brain/api/internal/domain/repositories"
@@ -31,11 +34,30 @@ func NewContainer(cfg *config.Config) (*Container, error) {
 		return nil, fmt.Errorf("failed to connect to postgres: %w", err)
 	}
 
-	// 2. Run Database Migrations on Startup
-	log.Info("Running PostgreSQL schema migrations...")
-	if err := postgres.RunMigrations(pgClient, log); err != nil {
+	// 2. Schema. In development the API applies migrations itself — one command
+	// to get a working database. Everywhere else they are a pre-deploy step
+	// (`cmd/migrate`), and the API only verifies that it is not about to serve
+	// traffic on a schema it was not built against: production refuses to
+	// start, because a running API whose queries reference a column that does
+	// not exist fails every request that touches it.
+	if cfg.DB.MigrateOnStart {
+		log.Info("Running PostgreSQL schema migrations...")
+		if err := postgres.RunMigrations(pgClient, log); err != nil {
+			pgClient.Close()
+			return nil, fmt.Errorf("failed to execute postgres database migrations: %w", err)
+		}
+	} else if pending, err := postgres.PendingMigrations(context.Background(), pgClient); err != nil {
 		pgClient.Close()
-		return nil, fmt.Errorf("failed to execute postgres database migrations: %w", err)
+		return nil, fmt.Errorf("could not verify the database schema: %w", err)
+	} else if len(pending) > 0 {
+		const detail = "run `migrate` (apps/api/cmd/migrate) as the migration role before deploying this build"
+		if config.IsProduction(cfg.App.Env) {
+			pgClient.Close()
+			return nil, fmt.Errorf("%w: %d pending (%s); %s",
+				postgres.ErrSchemaBehind, len(pending), strings.Join(pending, ", "), detail)
+		}
+		log.Warn("database schema is behind this build; the API will start anyway because APP_ENV is not production",
+			slog.Int("pending", len(pending)), slog.String("files", strings.Join(pending, ", ")))
 	}
 
 	// 3. Initialize Neo4j Client Connection Manager

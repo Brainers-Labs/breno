@@ -4,6 +4,12 @@ This runbook is **tested**, not aspirational. The procedure below was executed
 as a drill on 2026-07-07 (see "Drill record"); the scripts it references live
 in `scripts/`.
 
+For the executable Postgres procedure — the backup role, the object-storage
+CronJobs, the scheduled verification job and a drill that restores the real
+migration-applied schema — see [docs/runbooks/restore.md](../runbooks/restore.md).
+That document also records which parts were executed and which are written but
+untested.
+
 ## Stores and what protects them
 
 | Store | Holds | Backup mechanism |

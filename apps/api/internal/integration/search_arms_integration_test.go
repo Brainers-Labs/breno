@@ -75,10 +75,10 @@ func seedSearchArms(t *testing.T) *searchArmsFixture {
 		_, _ = pool.Exec(ctx, `DELETE FROM users WHERE id = ANY($1)`, []uuid.UUID{f.user, f.other})
 	})
 
-	mustExec(t, pool, `INSERT INTO users (id, email, name, status) VALUES ($1,$2,'U','active'),($3,$4,'V','active')`,
+	mustExec(t, context.Background(), pool, `INSERT INTO users (id, email, name, status) VALUES ($1,$2,'U','active'),($3,$4,'V','active')`,
 		f.user, "arms-"+f.user.String()[:8]+"@example.com", f.other, "arms-"+f.other.String()[:8]+"@example.com")
-	mustExec(t, pool, `INSERT INTO organization_members (org_id, user_id, role) VALUES ($1,$2,'member'),($1,$3,'member')`, org, f.user, f.other)
-	mustExec(t, pool, `INSERT INTO knowledge_spaces (id, org_id, slug, name, visibility, created_by) VALUES ($1,$2,'arms','Arms','open',$3)`, f.space, org, f.user)
+	mustExec(t, context.Background(), pool, `INSERT INTO organization_members (org_id, user_id, role) VALUES ($1,$2,'member'),($1,$3,'member')`, org, f.user, f.other)
+	mustExec(t, orgScope(org), pool, `INSERT INTO knowledge_spaces (id, org_id, slug, name, visibility, created_by) VALUES ($1,$2,'arms','Arms','open',$3)`, f.space, org, f.user)
 
 	recent := time.Now().Add(-10 * 24 * time.Hour)
 	aged := time.Now().Add(-400 * 24 * time.Hour)
@@ -119,7 +119,7 @@ func seedSearchArms(t *testing.T) *searchArmsFixture {
 
 func (f *searchArmsFixture) addDoc(t *testing.T, id uuid.UUID, title, body string, o armDocOpts) {
 	t.Helper()
-	mustExec(t, f.pool, `
+	mustExec(t, orgScope(f.org), f.pool, `
 		INSERT INTO documents (id, org_id, title, content_hash, storage_path, status, sensitivity, created_by,
 		                       visibility, source_type, source_provider, mime_type, tags, space_id, source_updated_at)
 		VALUES ($1,$2,$3,$4,'','completed','internal',$5,$6,$7,$8,$9,$10,$11,$12)`,
@@ -127,9 +127,9 @@ func (f *searchArmsFixture) addDoc(t *testing.T, id uuid.UUID, title, body strin
 
 	ev := uuid.New()
 	f.ev[id] = ev
-	mustExec(t, f.pool, `INSERT INTO evidence (id, doc_id, extracted_text, confidence_score, metadata) VALUES ($1,$2,$3,0.9,'{"topic":"quokka"}'::jsonb)`, ev, id, body)
+	mustExec(t, orgScope(f.org), f.pool, `INSERT INTO evidence (id, doc_id, extracted_text, confidence_score, metadata) VALUES ($1,$2,$3,0.9,'{"topic":"quokka"}'::jsonb)`, ev, id, body)
 	if o.chunked {
-		mustExec(t, f.pool, `INSERT INTO evidence_chunk_embeddings (evidence_id, chunk_index, chunk_text, embedding_vec, model_name)
+		mustExec(t, context.Background(), f.pool, `INSERT INTO evidence_chunk_embeddings (evidence_id, chunk_index, chunk_text, embedding_vec, model_name)
 			VALUES ($1,0,$2,array_fill(0.5::real, ARRAY[1024])::vector,'stub')`, ev, body)
 	} else {
 		// The premise of the un-chunked test: no chunk row exists for this
@@ -225,7 +225,7 @@ func assertDocs(t *testing.T, what string, got map[string]bool, want []uuid.UUID
 // in passing ranked level with one about it.
 func TestKeywordArm_RanksByFullTextRank(t *testing.T) {
 	f := seedSearchArms(t)
-	k, err := f.keyword(t).Retrieve(context.Background(), f.query("zebra", nil))
+	k, err := f.keyword(t).Retrieve(orgScope(f.org), f.query("zebra", nil))
 	if err != nil {
 		t.Fatalf("keyword retrieve: %v", err)
 	}
@@ -256,7 +256,7 @@ func TestKeywordArm_RanksByFullTextRank(t *testing.T) {
 // test tells us the fallback became unnecessary rather than silently passing.
 func TestKeywordArm_IdentifierFallback(t *testing.T) {
 	f := seedSearchArms(t)
-	ctx := context.Background()
+	ctx := orgScope(f.org)
 	k := f.keyword(t)
 
 	fullTextSees := func(doc uuid.UUID, q string) int {
@@ -334,7 +334,7 @@ func TestKeywordArm_IdentifierFallback(t *testing.T) {
 // be invisible to the arm that is supposed to work without the AI stack.
 func TestKeywordArm_UnchunkedEvidenceStaysSearchable(t *testing.T) {
 	f := seedSearchArms(t)
-	k, err := f.keyword(t).Retrieve(context.Background(), f.query("indexed", nil))
+	k, err := f.keyword(t).Retrieve(orgScope(f.org), f.query("indexed", nil))
 	if err != nil {
 		t.Fatalf("keyword retrieve: %v", err)
 	}
@@ -349,7 +349,7 @@ func TestKeywordArm_UnchunkedEvidenceStaysSearchable(t *testing.T) {
 // filter would return the control set and fail the second assertion.
 func TestArms_FiltersApplyInsideTheArm(t *testing.T) {
 	f := seedSearchArms(t)
-	ctx := context.Background()
+	ctx := orgScope(f.org)
 	cutoff := time.Now().Add(-30 * 24 * time.Hour)
 
 	arms := []struct {

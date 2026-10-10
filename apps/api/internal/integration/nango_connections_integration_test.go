@@ -18,8 +18,8 @@ func TestNangoConnections_RepositoryAgainstPostgres(t *testing.T) {
 	pool := outboxTestPool(t)
 	ctx := context.Background()
 	orgA, orgB, user := uuid.New(), uuid.New(), uuid.New()
-	mustExec(t, pool, `INSERT INTO organizations (id,name) VALUES ($1,'Nango A'),($2,'Nango B')`, orgA, orgB)
-	mustExec(t, pool, `INSERT INTO users (id,email,name,password_hash,status) VALUES ($1,$2,'Nango User','hash','active')`, user, user.String()+"@example.com")
+	mustExec(t, context.Background(), pool, `INSERT INTO organizations (id,name) VALUES ($1,'Nango A'),($2,'Nango B')`, orgA, orgB)
+	mustExec(t, context.Background(), pool, `INSERT INTO users (id,email,name,password_hash,status) VALUES ($1,$2,'Nango User','hash','active')`, user, user.String()+"@example.com")
 
 	repo := integrations.NewRepository(pool)
 	for i := 0; i < 2; i++ { // second pass must update, not duplicate

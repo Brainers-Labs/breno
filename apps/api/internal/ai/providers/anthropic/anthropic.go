@@ -71,7 +71,16 @@ type messagesResponse struct {
 	} `json:"usage"`
 }
 
+// Generate calls the Anthropic Messages API wrapped in one model-call span
+// (provider + model + token usage + outcome).
 func (p *Provider) Generate(ctx context.Context, req providers.GenerateRequest) (providers.GenerateResponse, error) {
+	ctx, span := providers.StartGenerate(ctx, "anthropic", p.cfg.Model)
+	resp, err := p.generate(ctx, req)
+	providers.EndGenerate(span, resp, err)
+	return resp, err
+}
+
+func (p *Provider) generate(ctx context.Context, req providers.GenerateRequest) (providers.GenerateResponse, error) {
 	maxTokens := req.MaxTokens
 	if maxTokens <= 0 {
 		maxTokens = 1024

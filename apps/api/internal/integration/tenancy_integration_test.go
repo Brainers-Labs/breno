@@ -5,30 +5,27 @@ package integration
 
 import (
 	"context"
-	"os"
 	"testing"
-	"time"
+
+	"company-brain/api/internal/infrastructure/database/postgres/postgrestest"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// testPool is the suite's connection to the test database, with the API's
+// tenant-scoping hook installed.
+//
+// The hook matters here more than anywhere else: CI applies the migrations as
+// `postgres` and a superuser is exempt from every row-level security policy, so
+// a bare pool makes 30-odd policies look like they are not there. With the hook
+// the pools behave the way the API's does — a query whose context names a
+// workspace sees that workspace's rows, and one whose context names none sees
+// nothing at all. Fixtures are seeded by scoping the context to the org the row
+// belongs to (postgres.WithOrgID); a test that seeds unscoped is asserting on a
+// state the production path cannot produce either.
 func testPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	dsn := os.Getenv("TEST_PG_DSN")
-	if dsn == "" {
-		t.Skip("TEST_PG_DSN not set; skipping integration test")
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	pool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatalf("connect: %v", err)
-	}
-	if err := pool.Ping(ctx); err != nil {
-		t.Fatalf("ping: %v", err)
-	}
-	t.Cleanup(pool.Close)
-	return pool
+	return postgrestest.Pool(t)
 }
 
 // permissionQuery resolves the role -> policy -> permission chain from
@@ -118,18 +115,42 @@ func TestTenantIsolation_RetrievalAndFetch(t *testing.T) {
 	}{
 		{`INSERT INTO organizations (id, name) VALUES ($1,$2), ($3,$4)`,
 			[]interface{}{orgA, "Iso Org A", orgB, "Iso Org B"}},
-		{`INSERT INTO documents (id, org_id, title, content_hash, storage_path, status)
-			VALUES ($1,$2,'Doc A','iso-hash-a','/tmp/a','completed'), ($3,$4,'Doc B','iso-hash-b','/tmp/b','completed')`,
-			[]interface{}{docA, orgA, docB, orgB}},
-		{`INSERT INTO evidence (id, doc_id, extracted_text, confidence_score)
-			VALUES ($1,$2,$3,0.9), ($4,$5,$6,0.9)`,
-			[]interface{}{evA, docA, "org A " + probe, evB, docB, "org B " + probe}},
 	}
 	for _, s := range seed {
 		if _, err := tx.Exec(ctx, s.sql, s.args...); err != nil {
 			t.Fatalf("seed: %v", err)
 		}
 	}
+
+	// documents and evidence are tenant-scoped, and a single transaction holds
+	// one app.current_org at a time, so each tenant's rows are written under
+	// that tenant's scope (WITH CHECK would refuse them otherwise). The reads
+	// below then run under org A.
+	setOrg := func(org string) {
+		t.Helper()
+		if _, err := tx.Exec(ctx, `SELECT set_config('app.current_org', $1, true)`, org); err != nil {
+			t.Fatalf("set current org %s: %v", org, err)
+		}
+	}
+	setOrg(orgA)
+	if _, err := tx.Exec(ctx, `INSERT INTO documents (id, org_id, title, content_hash, storage_path, status)
+		VALUES ($1,$2,'Doc A','iso-hash-a','/tmp/a','completed')`, docA, orgA); err != nil {
+		t.Fatalf("seed doc A: %v", err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO evidence (id, doc_id, extracted_text, confidence_score)
+		VALUES ($1,$2,$3,0.9)`, evA, docA, "org A "+probe); err != nil {
+		t.Fatalf("seed evidence A: %v", err)
+	}
+	setOrg(orgB)
+	if _, err := tx.Exec(ctx, `INSERT INTO documents (id, org_id, title, content_hash, storage_path, status)
+		VALUES ($1,$2,'Doc B','iso-hash-b','/tmp/b','completed')`, docB, orgB); err != nil {
+		t.Fatalf("seed doc B: %v", err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO evidence (id, doc_id, extracted_text, confidence_score)
+		VALUES ($1,$2,$3,0.9)`, evB, docB, "org B "+probe); err != nil {
+		t.Fatalf("seed evidence B: %v", err)
+	}
+	setOrg(orgA)
 
 	// Keyword retrieval shape used by KeywordRetriever: must only see own org.
 	rows, err := tx.Query(ctx, `

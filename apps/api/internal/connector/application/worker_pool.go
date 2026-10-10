@@ -11,7 +11,10 @@ import (
 
 	"company-brain/api/internal/connector/domain"
 	"company-brain/api/internal/observability/metrics"
+	"company-brain/api/internal/observability/tracing"
 	"github.com/google/uuid"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 )
 
 // JobSource is the queue as the worker pool uses it.
@@ -174,6 +177,16 @@ func (p *WorkerPool) RunClaimed(parent context.Context, job *domain.SyncJob) Bat
 
 	ctx, cancel := context.WithTimeout(parent, p.cfg.JobTimeout)
 	defer cancel()
+	// Root span for this background sync batch: no HTTP request parents it, so
+	// it starts its own trace; the org id is an attribute so a trace can be
+	// filtered per workspace.
+	ctx, span := tracing.Start(ctx, "connector.sync")
+	span.SetAttributes(
+		attribute.String("brainers.org_id", job.OrgID),
+		attribute.String("brainers.connector_id", job.ConnectorID),
+		attribute.String("brainers.provider", job.Provider),
+	)
+	defer span.End()
 	var lost bool
 	var lostMu sync.Mutex
 	renewDone := make(chan struct{})
@@ -193,12 +206,12 @@ func (p *WorkerPool) RunClaimed(parent context.Context, job *domain.SyncJob) Bat
 					lostMu.Lock()
 					lost = true
 					lostMu.Unlock()
-					p.log.Warn("sync lease lost; stopping the job here", "job_id", job.ID)
+					p.log.WarnContext(ctx, "sync lease lost; stopping the job here", "job_id", job.ID)
 					cancel()
 					return
 				}
 				if err != nil {
-					p.log.Warn("sync lease renewal failed", "job_id", job.ID, "error", err)
+					p.log.WarnContext(ctx, "sync lease renewal failed", "job_id", job.ID, "error", err)
 				}
 			}
 		}
@@ -222,7 +235,7 @@ func (p *WorkerPool) RunClaimed(parent context.Context, job *domain.SyncJob) Bat
 			outcome = p.engine.Interrupted(bg, job, fmt.Errorf("the sync batch timed out after %s", p.cfg.JobTimeout))
 		default:
 			if err := p.src.Release(bg, job); err != nil {
-				p.log.Warn("sync job not released; the reaper will recover it", "job_id", job.ID, "error", err)
+				p.log.WarnContext(ctx, "sync job not released; the reaper will recover it", "job_id", job.ID, "error", err)
 			}
 		}
 	}
@@ -238,6 +251,13 @@ func (p *WorkerPool) RunClaimed(parent context.Context, job *domain.SyncJob) Bat
 	provider := job.Provider
 	if provider == "" {
 		provider = "unknown"
+	}
+	span.SetAttributes(
+		attribute.String("brainers.sync_state", string(job.State)),
+		attribute.String("brainers.sync_outcome", label),
+	)
+	if job.State == domain.SyncJobFailed {
+		span.SetStatus(codes.Error, "sync job failed")
 	}
 	metrics.ObserveSyncBatch(provider, label, time.Since(start).Seconds())
 	return outcome

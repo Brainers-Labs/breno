@@ -47,7 +47,7 @@ func (e *SyncEngine) ingestResult(ctx context.Context, connector *domain.Connect
 		outcome, err := e.sink.IngestItem(ctx, connector.OrgID, it)
 		if err != nil {
 			failed++
-			e.log.Warn("connector content ingestion failed",
+			e.log.WarnContext(ctx, "connector content ingestion failed",
 				"connector_id", connector.ID, "provider", connector.ProviderName,
 				"item", it.Title, "external_id", it.ExternalID, "error", err)
 			return
@@ -154,7 +154,7 @@ func (e *SyncEngine) ingestResult(ctx context.Context, connector *domain.Connect
 		}
 		trashed, err := e.sink.ReconcileListing(ctx, connector.OrgID, connector.ID, objectType, seen)
 		if err != nil {
-			e.log.Warn("connector reconciliation skipped", "connector_id", connector.ID,
+			e.log.WarnContext(ctx, "connector reconciliation skipped", "connector_id", connector.ID,
 				"object_type", objectType, "error", err)
 		} else if trashed > 0 {
 			outcomes[domain.ItemTrashed] += trashed
@@ -168,7 +168,7 @@ func (e *SyncEngine) ingestResult(ctx context.Context, connector *domain.Connect
 		metrics.CountSyncItems(connector.ProviderName, "failed", failed)
 	}
 	if len(outcomes) > 0 {
-		e.log.Info("connector items applied", "connector_id", connector.ID, "object_type", objectType,
+		e.log.InfoContext(ctx, "connector items applied", "connector_id", connector.ID, "object_type", objectType,
 			"created", outcomes[domain.ItemCreated], "updated", outcomes[domain.ItemUpdated],
 			"unchanged", outcomes[domain.ItemUnchanged], "trashed", outcomes[domain.ItemTrashed],
 			"skipped", outcomes[domain.ItemSkipped], "failed", failed)

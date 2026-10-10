@@ -37,16 +37,16 @@ func TestMeetings_Lifecycle(t *testing.T) {
 	}
 	pool := testPool(t)
 	client := &postgres.Client{Pool: pool}
-	ctx := context.Background()
 
 	orgID := uuid.New()
 	userID := uuid.New()
+	ctx := orgScope(orgID)
 	t.Cleanup(func() {
-		_, _ = pool.Exec(ctx, `DELETE FROM meeting_action_items WHERE org_id = $1`, orgID)
-		_, _ = pool.Exec(ctx, `DELETE FROM meetings WHERE org_id = $1`, orgID)
-		_, _ = pool.Exec(ctx, `DELETE FROM organizations WHERE id = $1`, orgID)
+		_, _ = pool.Exec(orgScope(orgID), `DELETE FROM meeting_action_items WHERE org_id = $1`, orgID)
+		_, _ = pool.Exec(orgScope(orgID), `DELETE FROM meetings WHERE org_id = $1`, orgID)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM organizations WHERE id = $1`, orgID)
 	})
-	mustExec(t, pool, `INSERT INTO organizations (id, name) VALUES ($1,'Meet Org')`, orgID)
+	mustExec(t, context.Background(), pool, `INSERT INTO organizations (id, name) VALUES ($1,'Meet Org')`, orgID)
 
 	provider := &fakeProvider{json: "```json\n" + `{
 		"summary": "The team planned Q3.",

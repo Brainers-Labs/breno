@@ -4,10 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"os"
 	"testing"
 
 	"company-brain/api/internal/governance/actionpolicy"
+	"company-brain/api/internal/infrastructure/database/postgres"
+	"company-brain/api/internal/infrastructure/database/postgres/postgrestest"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -18,16 +19,19 @@ import (
 
 func pgPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	dsn := os.Getenv("TEST_PG_DSN")
-	if dsn == "" {
-		t.Skip("TEST_PG_DSN not set")
-	}
-	pool, err := pgxpool.New(context.Background(), dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-	return pool
+	return postgrestest.Pool(t)
+}
+
+// ctxFor is the context a request from this workspace runs under. mcp_servers,
+// mcp_tools and audit_logs are all under FORCE row-level security, and the
+// policy reads the workspace from the connection the pool hands out — which it
+// takes from the context, the way the auth middleware sets it from the session.
+// A call made with a bare context writes nothing and reads nothing; the
+// cross-workspace assertions below therefore pass their own workspace's
+// context, so what they prove is the query's own org filter and not the policy
+// standing in for it.
+func ctxFor(org uuid.UUID) context.Context {
+	return postgres.WithOrgID(context.Background(), org)
 }
 
 type fixedTokens map[uuid.UUID]string
@@ -58,8 +62,8 @@ func seed(t *testing.T, pool *pgxpool.Pool) (Actor, Actor) {
 
 func TestGatewayLifecycle(t *testing.T) {
 	pool := pgPool(t)
-	ctx := context.Background()
 	admin, otherWS := seed(t, pool)
+	ctx := ctxFor(admin.OrgID)
 	f := &fakeMCP{tools: testTools()}
 	url := startFake(t, f)
 	svc := NewService(NewRepository(pool), devClient(), nil, nil)
@@ -106,7 +110,7 @@ func TestGatewayLifecycle(t *testing.T) {
 	if err != nil || !ok || risk != actionpolicy.RiskMedium {
 		t.Fatalf("registered risk %v %v %v", risk, ok, err)
 	}
-	if _, ok, _ := svc.ToolRisk(ctx, otherWS.OrgID, "linear-tracker/create_issue"); ok {
+	if _, ok, _ := svc.ToolRisk(ctxFor(otherWS.OrgID), otherWS.OrgID, "linear-tracker/create_issue"); ok {
 		t.Fatal("another workspace must not see this tool")
 	}
 	out, err := svc.CallTool(ctx, admin.OrgID, "linear-tracker/create_issue", json.RawMessage(`{"title":"Ship"}`))
@@ -168,8 +172,8 @@ func TestGatewayLifecycle(t *testing.T) {
 
 func TestNangoSignedServer(t *testing.T) {
 	pool := pgPool(t)
-	ctx := context.Background()
 	admin, _ := seed(t, pool)
+	ctx := ctxFor(admin.OrgID)
 	conn := uuid.New()
 	if _, err := pool.Exec(ctx, `INSERT INTO connectors (id, org_id, name, provider_name, state, enabled, auth_backend, nango_integration, nango_connection_id)
 		VALUES ($1, $2, 'Linear', 'linear', 'Connected', TRUE, 'nango', 'linear', 'n-1')`, conn, admin.OrgID); err != nil {
@@ -197,8 +201,8 @@ func ptr[T any](v T) *T { return &v }
 // Refresh, and the change is audited as the system.
 func TestRefreshAllDisablesChangedTools(t *testing.T) {
 	pool := pgPool(t)
-	ctx := context.Background()
 	admin, _ := seed(t, pool)
+	ctx := ctxFor(admin.OrgID)
 	f := &fakeMCP{tools: testTools()}
 	url := startFake(t, f)
 	svc := NewService(NewRepository(pool), devClient(), nil, NewPGAudit(pool))

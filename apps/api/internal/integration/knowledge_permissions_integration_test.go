@@ -35,10 +35,10 @@ import (
 func TestKnowledgeMutationPermissions(t *testing.T) {
 	pool := testPool(t)
 	client := &postgres.Client{Pool: pool}
-	ctx := context.Background()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 
 	org := uuid.New()
+	ctx := orgScope(org)
 	users := map[string]uuid.UUID{
 		"owner": uuid.New(), "admin": uuid.New(), "member": uuid.New(), "viewer": uuid.New(),
 		// outsider: a member with no role in the restricted space.
@@ -56,7 +56,7 @@ func TestKnowledgeMutationPermissions(t *testing.T) {
 		allUsers = append(allUsers, id)
 	}
 	t.Cleanup(func() {
-		c := context.Background()
+		c := orgScope(org)
 		_, _ = pool.Exec(c, `DELETE FROM knowledge_shares WHERE org_id = $1`, org)
 		_, _ = pool.Exec(c, `DELETE FROM documents WHERE org_id = $1`, org)
 		_, _ = pool.Exec(c, `DELETE FROM knowledge_space_members WHERE space_id = ANY($1)`, []uuid.UUID{restricted, open})
@@ -67,22 +67,22 @@ func TestKnowledgeMutationPermissions(t *testing.T) {
 		_, _ = pool.Exec(c, `DELETE FROM users WHERE id = ANY($1)`, allUsers)
 	})
 
-	mustExec(t, pool, `INSERT INTO organizations (id, name) VALUES ($1, 'Knowledge RBAC')`, org)
+	mustExec(t, context.Background(), pool, `INSERT INTO organizations (id, name) VALUES ($1, 'Knowledge RBAC')`, org)
 	for name, id := range users {
-		mustExec(t, pool, `INSERT INTO users (id, email, status) VALUES ($1, $2, 'active')`, id, id.String()+"@example.test")
-		mustExec(t, pool, `INSERT INTO organization_members (org_id, user_id, role) VALUES ($1, $2, $3)`, org, id, wsRole[name])
+		mustExec(t, context.Background(), pool, `INSERT INTO users (id, email, status) VALUES ($1, $2, 'active')`, id, id.String()+"@example.test")
+		mustExec(t, context.Background(), pool, `INSERT INTO organization_members (org_id, user_id, role) VALUES ($1, $2, $3)`, org, id, wsRole[name])
 	}
-	mustExec(t, pool, `INSERT INTO knowledge_spaces (id, org_id, slug, name, visibility, created_by) VALUES
+	mustExec(t, orgScope(org), pool, `INSERT INTO knowledge_spaces (id, org_id, slug, name, visibility, created_by) VALUES
 		($1, $3, $5, 'Restricted', 'restricted', $4),
 		($2, $3, $6, 'Open', 'open', $4)`, restricted, open, org, users["owner"], "r-"+restricted.String()[:8], "o-"+open.String()[:8])
-	mustExec(t, pool, `INSERT INTO knowledge_space_members (space_id, user_id, role) VALUES
+	mustExec(t, context.Background(), pool, `INSERT INTO knowledge_space_members (space_id, user_id, role) VALUES
 		($1, $2, 'owner'), ($1, $3, 'contributor'), ($1, $4, 'viewer'), ($5, $2, 'owner')`,
 		restricted, users["owner"], users["contrib"], users["spaceviewer"], open)
 
 	newDoc := func(space *uuid.UUID) string {
 		t.Helper()
 		id := uuid.New()
-		mustExec(t, pool, `INSERT INTO documents (id, org_id, title, content_hash, storage_path, status, space_id)
+		mustExec(t, orgScope(org), pool, `INSERT INTO documents (id, org_id, title, content_hash, storage_path, status, space_id)
 			VALUES ($1, $2, 'Doc', $3, '', 'completed', $4)`, id, org, "h-"+id.String(), space)
 		return id.String()
 	}

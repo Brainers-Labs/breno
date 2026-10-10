@@ -400,7 +400,7 @@ func (e *SyncEngine) runSync(
 	// a worker goroutine, where a panic would take the whole API down).
 	defer func() {
 		if r := recover(); r != nil {
-			e.log.Error("sync panicked", "connector_id", connector.ID, "provider", connector.ProviderName, "panic", r)
+			e.log.ErrorContext(ctx, "sync panicked", "connector_id", connector.ID, "provider", connector.ProviderName, "panic", r)
 			e.failJob(ctx, job, connector.ID, connector.OrgID, fmt.Errorf("the %s connector hit an internal error", connector.ProviderName), false)
 			outcome = OutcomeFinished
 		}
@@ -492,6 +492,16 @@ func (e *SyncEngine) runSync(
 		// ConnectorID empty, which made every SaveCheckpoint below fail on
 		// the uuid column and silently disabled incremental sync.
 		cp, cpErr := e.repo.GetCheckpoint(ctx, connector.ID, objType)
+		if ctx.Err() != nil {
+			// A cancelled context is the run being shut down, and the read
+			// above fails exactly like "no row yet" does. Left to fall through,
+			// that reconciliation hands the provider an *empty* checkpoint — a
+			// full re-pull of the object — on a connection nothing can be
+			// written back over. The budget check above guards against this;
+			// the checkpoint read needs the same guard, or a graceful shutdown
+			// mid-run costs a re-sync of page one.
+			return OutcomeInterrupted
+		}
 		if cpErr != nil || cp == nil || cp.ConnectorID == "" {
 			cp = &domain.SyncCheckpoint{ConnectorID: connector.ID, ObjectType: objType}
 		}
@@ -503,14 +513,14 @@ func (e *SyncEngine) runSync(
 			if refreshedCred, rerr := provider.RefreshCredentials(ctx, cred); rerr == nil && refreshedCred != nil {
 				cred = refreshedCred
 				if serr := e.repo.SaveCredential(ctx, cred); serr != nil {
-					e.log.Warn("refreshed credential could not be persisted — will need to re-refresh next run",
+					e.log.WarnContext(ctx, "refreshed credential could not be persisted — will need to re-refresh next run",
 						"connector_id", connector.ID, "error", serr)
 				}
 				if aerr := provider.Authenticate(ctx, cred); aerr == nil {
 					result, err = e.syncObjectWithRetry(ctx, job, provider, objType, cp)
 				}
 			} else {
-				e.log.Warn("credential refresh failed", "connector_id", connector.ID, "error", rerr)
+				e.log.WarnContext(ctx, "credential refresh failed", "connector_id", connector.ID, "error", rerr)
 			}
 		}
 		if err != nil {
@@ -561,7 +571,7 @@ func (e *SyncEngine) runSync(
 		// enumeration cap (or one whose listing call failed) quietly stopped
 		// propagating deletions.
 		if result.ListingTruncated {
-			e.log.Warn("delete reconciliation skipped: the source listing was truncated",
+			e.log.WarnContext(ctx, "delete reconciliation skipped: the source listing was truncated",
 				"connector_id", connector.ID, "provider", connector.ProviderName, "object_type", objType)
 			e.appendLog(ctx, job.ID, connector.ID, "warn",
 				fmt.Sprintf("[%s] the source listing was truncated; deletions beyond it are not reconciled for this run", objType))
@@ -573,7 +583,7 @@ func (e *SyncEngine) runSync(
 			cp.CheckpointValue = result.NewCheckpoint
 			cp.UpdatedAt = e.now()
 			if err := e.repo.SaveCheckpoint(ctx, cp); err != nil {
-				e.log.Error("checkpoint save failed — incremental sync degraded to full re-pull",
+				e.log.ErrorContext(ctx, "checkpoint save failed — incremental sync degraded to full re-pull",
 					"connector_id", connector.ID, "object_type", objType, "error", err)
 				e.appendLog(ctx, job.ID, connector.ID, "error",
 					fmt.Sprintf("[%s] checkpoint save failed: %v", objType, err))
@@ -596,7 +606,7 @@ func (e *SyncEngine) runSync(
 				fmt.Sprintf("[%s] synced %d items; more to fetch (batch %d)", objType, result.ItemsTotal, kp.Batches))
 		case result.HasMore:
 			kp.Done = true
-			e.log.Warn("provider reported more items but its cursor did not move; stopping this kind",
+			e.log.WarnContext(ctx, "provider reported more items but its cursor did not move; stopping this kind",
 				"connector_id", connector.ID, "provider", connector.ProviderName, "object_type", objType)
 			e.appendLog(ctx, job.ID, connector.ID, "warn",
 				fmt.Sprintf("[%s] synced %d items; the source reported more but its cursor did not advance", objType, result.ItemsTotal))
@@ -653,7 +663,7 @@ func (e *SyncEngine) recordRoutes(ctx context.Context, provider domain.Connector
 		return
 	}
 	if err := e.routes.SaveRoutes(ctx, wr.WebhookProvider(), connector.OrgID, connector.ID, keys); err != nil {
-		e.log.Warn("webhook routes not saved", "connector_id", connector.ID, "error", err)
+		e.log.WarnContext(ctx, "webhook routes not saved", "connector_id", connector.ID, "error", err)
 	}
 }
 
@@ -680,7 +690,7 @@ func (e *SyncEngine) retryLater(ctx context.Context, job *domain.SyncJob, at tim
 	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
 	defer cancel()
 	if err := e.queue.Requeue(wctx, job, at, progressed); err != nil {
-		e.log.Warn("sync job could not be re-queued", "job_id", job.ID, "error", err)
+		e.log.WarnContext(ctx, "sync job could not be re-queued", "job_id", job.ID, "error", err)
 	}
 	if !at.After(e.now()) {
 		return OutcomeContinue
@@ -737,7 +747,7 @@ func (e *SyncEngine) finish(ctx context.Context, job *domain.SyncJob, connector 
 		_ = e.repo.SaveHealth(ctx, &domain.ConnectorHealth{ConnectorID: connector.ID, LastFailedSync: &finished, UpdatedAt: finished})
 		e.publish(Event{Type: EventConnectorFailed, ConnectorID: connector.ID, OrgID: connector.OrgID,
 			Payload: map[string]interface{}{"job_id": job.ID, "error": *job.ErrorMessage}})
-		e.log.Error("sync failed", "connector_id", connector.ID, "error", *job.ErrorMessage)
+		e.log.ErrorContext(ctx, "sync failed", "connector_id", connector.ID, "error", *job.ErrorMessage)
 		return
 	}
 	_ = e.repo.UpdateConnectorState(ctx, connector.ID, domain.StateHealthy)
@@ -757,7 +767,7 @@ func (e *SyncEngine) finish(ctx context.Context, job *domain.SyncJob, connector 
 		OrgID:       connector.OrgID,
 		Payload:     map[string]interface{}{"job_id": job.ID, "items_processed": job.ItemsProcessed, "state": string(job.State)},
 	})
-	e.log.Info("sync finished", "connector_id", connector.ID, "state", job.State, "items", job.ItemsProcessed,
+	e.log.InfoContext(ctx, "sync finished", "connector_id", connector.ID, "state", job.State, "items", job.ItemsProcessed,
 		"failed", job.ItemsFailed, "batches", job.Batches)
 }
 
@@ -768,7 +778,7 @@ func (e *SyncEngine) persistFinal(ctx context.Context, job *domain.SyncJob) {
 		wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
 		defer cancel()
 		if err := e.queue.Finish(wctx, job); err != nil {
-			e.log.Warn("sync job final state not saved", "job_id", job.ID, "error", err)
+			e.log.WarnContext(ctx, "sync job final state not saved", "job_id", job.ID, "error", err)
 		}
 		return
 	}
@@ -780,7 +790,7 @@ func (e *SyncEngine) saveProgress(ctx context.Context, job *domain.SyncJob) {
 	job.FillErrorsByKind()
 	if e.queue != nil {
 		if err := e.queue.SaveProgress(ctx, job); err != nil && !errors.Is(err, context.Canceled) {
-			e.log.Warn("sync progress not saved", "job_id", job.ID, "error", err)
+			e.log.WarnContext(ctx, "sync progress not saved", "job_id", job.ID, "error", err)
 		}
 		return
 	}
@@ -846,7 +856,7 @@ func (e *SyncEngine) syncObjectWithRetry(
 		if attempt == maxInlineAttempts-1 {
 			break
 		}
-		e.log.Warn("sync attempt failed, retrying", "object_type", objectType, "attempt", attempt+1, "class", class, "error", err)
+		e.log.WarnContext(ctx, "sync attempt failed, retrying", "object_type", objectType, "attempt", attempt+1, "class", class, "error", err)
 		job.RetryCount++
 		if serr := e.sleep(ctx, delay); serr != nil {
 			return nil, err
@@ -882,7 +892,7 @@ func (e *SyncEngine) failJob(ctx context.Context, job *domain.SyncJob, connector
 		OrgID:       orgID,
 		Payload:     map[string]interface{}{"job_id": job.ID, "error": msg, "needs_reauth": needsReauth},
 	})
-	e.log.Error("sync failed", "connector_id", connectorID, "error", err, "needs_reauth", needsReauth)
+	e.log.ErrorContext(ctx, "sync failed", "connector_id", connectorID, "error", err, "needs_reauth", needsReauth)
 }
 
 // appendLog writes a timestamped log message into the sync log table.

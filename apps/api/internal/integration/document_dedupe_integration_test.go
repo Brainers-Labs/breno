@@ -51,17 +51,22 @@ func ingestBytes(t *testing.T, svc *services.DocumentIngestionService, orgID uui
 
 func dedupeOrgs(t *testing.T, pool *pgxpool.Pool, n int) []uuid.UUID {
 	t.Helper()
-	ctx := context.Background()
 	orgs := make([]uuid.UUID, n)
 	for i := range orgs {
 		orgs[i] = uuid.New()
-		mustExec(t, pool, `INSERT INTO organizations (id, name) VALUES ($1, 'Dedupe Org')`, orgs[i])
+		// organizations is the tenant root, not itself under RLS.
+		mustExec(t, context.Background(), pool, `INSERT INTO organizations (id, name) VALUES ($1, 'Dedupe Org')`, orgs[i])
 	}
 	t.Cleanup(func() {
-		_, _ = pool.Exec(ctx, `DELETE FROM processing_jobs WHERE doc_id IN (SELECT id FROM documents WHERE org_id = ANY($1))`, orgs)
-		_, _ = pool.Exec(ctx, `DELETE FROM evidence WHERE doc_id IN (SELECT id FROM documents WHERE org_id = ANY($1))`, orgs)
-		_, _ = pool.Exec(ctx, `DELETE FROM documents WHERE org_id = ANY($1)`, orgs)
-		_, _ = pool.Exec(ctx, `DELETE FROM organizations WHERE id = ANY($1)`, orgs)
+		// documents/evidence are tenant-scoped, so each org's rows are removed
+		// under that org's scope. processing_jobs is a global queue.
+		for _, org := range orgs {
+			c := orgScope(org)
+			_, _ = pool.Exec(c, `DELETE FROM processing_jobs WHERE doc_id IN (SELECT id FROM documents WHERE org_id = $1)`, org)
+			_, _ = pool.Exec(c, `DELETE FROM evidence WHERE doc_id IN (SELECT id FROM documents WHERE org_id = $1)`, org)
+			_, _ = pool.Exec(c, `DELETE FROM documents WHERE org_id = $1`, org)
+		}
+		_, _ = pool.Exec(context.Background(), `DELETE FROM organizations WHERE id = ANY($1)`, orgs)
 	})
 	return orgs
 }
@@ -85,7 +90,7 @@ func TestDedupe_SameBytesInTwoOrgsAreTwoDocuments(t *testing.T) {
 		t.Fatalf("org B was handed org A's document id %s", a.ID)
 	}
 	var owner uuid.UUID
-	if err := pool.QueryRow(context.Background(), `SELECT org_id FROM documents WHERE id = $1`, b.ID).Scan(&owner); err != nil {
+	if err := pool.QueryRow(orgScope(orgs[1]), `SELECT org_id FROM documents WHERE id = $1`, b.ID).Scan(&owner); err != nil {
 		t.Fatalf("load org B's doc: %v", err)
 	}
 	if owner != orgs[1] {
@@ -108,13 +113,13 @@ func TestDedupe_SameOrgReturnsExistingWithFlag(t *testing.T) {
 		t.Fatal("a healthy duplicate must not be reprocessed")
 	}
 	var n int
-	_ = pool.QueryRow(context.Background(), `SELECT COUNT(*) FROM documents WHERE org_id = $1`, orgs[0]).Scan(&n)
+	_ = pool.QueryRow(orgScope(orgs[0]), `SELECT COUNT(*) FROM documents WHERE org_id = $1`, orgs[0]).Scan(&n)
 	if n != 1 {
 		t.Fatalf("want 1 document in the org, got %d", n)
 	}
 
 	// A soft-deleted document is not a duplicate: re-uploading adds it anew.
-	mustExec(t, pool, `UPDATE documents SET deleted_at = NOW() WHERE id = $1`, first.ID)
+	mustExec(t, orgScope(orgs[0]), pool, `UPDATE documents SET deleted_at = NOW() WHERE id = $1`, first.ID)
 	fresh := ingestBytes(t, svc, orgs[0], body)
 	if fresh.Duplicate || fresh.ID == first.ID {
 		t.Fatalf("upload after delete must create a new document, got duplicate=%v id=%s", fresh.Duplicate, fresh.ID)
@@ -126,11 +131,11 @@ func TestDedupe_FailedDocumentIsReprocessed(t *testing.T) {
 	orgs := dedupeOrgs(t, pool, 1)
 	svc := newIngestionForTest(t, pool)
 	body := uniqueNote()
-	ctx := context.Background()
+	ctx := orgScope(orgs[0])
 
 	first := ingestBytes(t, svc, orgs[0], body)
-	mustExec(t, pool, `UPDATE documents SET status = 'failed' WHERE id = $1`, first.ID)
-	mustExec(t, pool, `UPDATE processing_jobs SET status = 'failed' WHERE doc_id = $1`, first.ID)
+	mustExec(t, ctx, pool, `UPDATE documents SET status = 'failed' WHERE id = $1`, first.ID)
+	mustExec(t, ctx, pool, `UPDATE processing_jobs SET status = 'failed' WHERE doc_id = $1`, first.ID)
 
 	retry := ingestBytes(t, svc, orgs[0], body)
 	if retry.ID != first.ID || retry.Duplicate || !retry.Reprocessed {
@@ -157,8 +162,8 @@ func TestDedupe_FailedDocumentIsReprocessed(t *testing.T) {
 	}
 
 	// Evidence missing (failed before text was kept): restored from the upload.
-	mustExec(t, pool, `UPDATE documents SET status = 'failed' WHERE id = $1`, first.ID)
-	mustExec(t, pool, `DELETE FROM evidence WHERE doc_id = $1`, first.ID)
+	mustExec(t, ctx, pool, `UPDATE documents SET status = 'failed' WHERE id = $1`, first.ID)
+	mustExec(t, ctx, pool, `DELETE FROM evidence WHERE doc_id = $1`, first.ID)
 	again := ingestBytes(t, svc, orgs[0], body)
 	if !again.Reprocessed || again.ID != first.ID {
 		t.Fatalf("want reprocess again, got %+v", again)

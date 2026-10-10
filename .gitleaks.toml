@@ -1,0 +1,30 @@
+# gitleaks configuration — used by the "Secret Scanning" job in
+# .github/workflows/ci.yml, which runs `gitleaks detect` from the repo root and
+# picks this file up automatically.
+#
+# The default rules stay on; none is disabled. What follows is one narrowly
+# scoped exception for a test fixture that the `private-key` rule cannot tell
+# apart from a real key:
+#
+#   apps/api/internal/connector/nango/setup_test.go holds two deliberately
+#   unusable PEMs. `pkcs1` is a truncated RSA key whose body is four characters
+#   ("MIIB"), used to prove the Nango setup rejects a key that is not a real
+#   PKCS#1 PEM; the second is a PKCS#8 header used to prove the rejection
+#   message names the format that was wanted. Neither carries key material —
+#   the bodies are a handful of characters — but both begin with the exact
+#   header the rule matches, and gitleaks scans history, so the finding would
+#   fail CI forever.
+#
+# Scoped to that single path on purpose: a finding anywhere else, in any other
+# file, still fails the build. Do not widen this to a rule-wide allowlist.
+#
+# The section is the singular `[allowlist]`. The pinned gitleaks (8.21.2, see
+# the workflow) still reads that form and ignores the newer `[[allowlists]]`
+# spelling — verified against the release binary, not assumed.
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Truncated PEM placeholders in the Nango setup test fixture"
+paths = ['''^apps/api/internal/connector/nango/setup_test\.go$''']

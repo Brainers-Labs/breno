@@ -176,12 +176,12 @@ func TestPostgresMemoryRepository_Executions(t *testing.T) {
 		t.Skip("TEST_PG_DSN not set; skipping integration test")
 	}
 	pool := testPool(t)
-	ctx := context.Background()
 	repo := meminfra.NewPostgresMemoryRepository(pool)
 
 	orgID := seedOrg(t, pool, "memory repo executions")
+	ctx := orgScope(orgID)
 	t.Cleanup(func() {
-		_, _ = pool.Exec(ctx, `DELETE FROM execution_memory WHERE org_id = $1`, orgID)
+		_, _ = pool.Exec(orgScope(orgID), `DELETE FROM execution_memory WHERE org_id = $1`, orgID)
 	})
 
 	now := time.Now().UTC().Truncate(time.Millisecond)
@@ -224,12 +224,12 @@ func TestPostgresMemoryRepository_Conversations(t *testing.T) {
 		t.Skip("TEST_PG_DSN not set; skipping integration test")
 	}
 	pool := testPool(t)
-	ctx := context.Background()
 	repo := meminfra.NewPostgresMemoryRepository(pool)
 
 	orgID, sessionID, userID := seedOrg(t, pool, "memory repo conversations"), uuid.New(), uuid.New()
+	ctx := orgScope(orgID)
 	t.Cleanup(func() {
-		_, _ = pool.Exec(ctx, `DELETE FROM conversation_memory WHERE org_id = $1`, orgID)
+		_, _ = pool.Exec(orgScope(orgID), `DELETE FROM conversation_memory WHERE org_id = $1`, orgID)
 	})
 
 	now := time.Now().UTC().Truncate(time.Millisecond)
@@ -271,12 +271,12 @@ func TestPostgresMemoryRepository_Signals(t *testing.T) {
 		t.Skip("TEST_PG_DSN not set; skipping integration test")
 	}
 	pool := testPool(t)
-	ctx := context.Background()
 	repo := meminfra.NewPostgresMemoryRepository(pool)
 
 	orgID, entityID := seedOrg(t, pool, "memory repo signals"), uuid.New()
+	ctx := orgScope(orgID)
 	t.Cleanup(func() {
-		_, _ = pool.Exec(ctx, `DELETE FROM knowledge_signals WHERE org_id = $1`, orgID)
+		_, _ = pool.Exec(orgScope(orgID), `DELETE FROM knowledge_signals WHERE org_id = $1`, orgID)
 	})
 
 	s := &memdomain.KnowledgeSignal{
@@ -313,21 +313,21 @@ func TestPostgresMemoryRepository_ApplyTimeDecay(t *testing.T) {
 		t.Skip("TEST_PG_DSN not set; skipping integration test")
 	}
 	pool := testPool(t)
-	ctx := context.Background()
 	repo := meminfra.NewPostgresMemoryRepository(pool)
 
 	orgID, entityID := seedOrg(t, pool, "memory repo decay"), uuid.New()
+	ctx := orgScope(orgID)
 	t.Cleanup(func() {
-		_, _ = pool.Exec(ctx, `DELETE FROM knowledge_signals WHERE org_id = $1`, orgID)
-		_, _ = pool.Exec(ctx, `DELETE FROM memory_records WHERE org_id = $1`, orgID)
+		_, _ = pool.Exec(orgScope(orgID), `DELETE FROM knowledge_signals WHERE org_id = $1`, orgID)
+		_, _ = pool.Exec(orgScope(orgID), `DELETE FROM memory_records WHERE org_id = $1`, orgID)
 	})
 
 	freshID, oldID := uuid.New(), uuid.New()
-	mustExec(t, pool, `INSERT INTO knowledge_signals (id, org_id, entity_id, signal_type, raw_score, decayed_score, created_at)
+	mustExec(t, orgScope(orgID), pool, `INSERT INTO knowledge_signals (id, org_id, entity_id, signal_type, raw_score, decayed_score, created_at)
 		VALUES ($1, $2, $3, 'Confirmed', 1.0, 1.0, NOW())`, freshID, orgID, entityID)
 	// Backdated by exactly one half-life (1 day, with halfLifeDays=1 below) —
 	// decayed_score should end up at ~raw_score/2.
-	mustExec(t, pool, `INSERT INTO knowledge_signals (id, org_id, entity_id, signal_type, raw_score, decayed_score, created_at)
+	mustExec(t, orgScope(orgID), pool, `INSERT INTO knowledge_signals (id, org_id, entity_id, signal_type, raw_score, decayed_score, created_at)
 		VALUES ($1, $2, $3, 'Confirmed', 1.0, 1.0, NOW() - INTERVAL '1 day')`, oldID, orgID, entityID)
 
 	if err := repo.ApplyTimeDecay(ctx, 1.0); err != nil {

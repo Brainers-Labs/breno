@@ -67,25 +67,79 @@ func TestLoadConfig_DevToleratesButWarns(t *testing.T) {
 }
 
 func TestCheckProductionSafety_Rules(t *testing.T) {
+	// neo4j is the graph password every case supplies unless it is testing
+	// that rule itself: production refuses an empty one, so a fixture that
+	// left it out would be refused for a reason the case is not about.
+	const neo4j = "a-real-graph-password"
+	safe := func(env string) safetyInputs {
+		return safetyInputs{Env: env, RLSEnforce: true, CredentialKey: "k", DBUser: "brainers_app", DBPassword: "p", Neo4jPassword: neo4j}
+	}
 	cases := []struct {
 		name      string
-		env       string
-		rls       bool
-		key, pass string
+		in        func() safetyInputs
 		wantErr   bool
 		wantWarns int
 	}{
-		{"prod all good", "production", true, "k", "p", false, 0},
-		{"prod case-insensitive", "Production", false, "k", "p", true, 0},
-		{"prod no rls", "production", false, "k", "p", true, 0},
-		{"prod no key", "production", true, "  ", "p", true, 0},
-		{"prod dev password", "production", true, "k", DevAppRolePassword, true, 0},
-		{"staging warns", "staging", false, "", DevAppRolePassword, false, 3},
-		{"dev all good", "development", true, "k", "p", false, 0},
+		{"prod all good", func() safetyInputs { return safe("production") }, false, 0},
+		{"prod case-insensitive", func() safetyInputs { in := safe("Production"); in.RLSEnforce = false; return in }, true, 0},
+		{"prod no rls", func() safetyInputs { in := safe("production"); in.RLSEnforce = false; return in }, true, 0},
+		{"prod no key", func() safetyInputs { in := safe("production"); in.CredentialKey = "  "; return in }, true, 0},
+		{"prod dev password", func() safetyInputs { in := safe("production"); in.DBPassword = DevAppRolePassword; return in }, true, 0},
+		{"prod placeholder key", func() safetyInputs { in := safe("production"); in.CredentialKey = "REPLACE_ME"; return in }, true, 0},
+		{"prod placeholder in the rotation list",
+			func() safetyInputs {
+				in := safe("production")
+				in.CredentialKey = ""
+				in.CredentialKeys = "2:REPLACE_ME,1:original"
+				return in
+			}, true, 0},
+		{"prod malformed rotation list",
+			func() safetyInputs {
+				in := safe("production")
+				in.CredentialKey = ""
+				in.CredentialKeys = "2:new,old"
+				return in
+			}, true, 0},
+		{"prod rotation list with no entries",
+			func() safetyInputs {
+				in := safe("production")
+				in.CredentialKey = ""
+				in.CredentialKeys = ","
+				return in
+			}, true, 0},
+		{"prod neo4j default", func() safetyInputs { in := safe("production"); in.Neo4jPassword = ""; return in }, true, 0},
+		{"prod neo4j compose default", func() safetyInputs { in := safe("production"); in.Neo4jPassword = DevNeo4jPassword; return in }, true, 0},
+		{"prod neo4j placeholder", func() safetyInputs { in := safe("production"); in.Neo4jPassword = "REPLACE_ME"; return in }, true, 0},
+		{"prod placeholder jwt",
+			func() safetyInputs {
+				in := safe("production")
+				in.JWTSecret = "REPLACE_ME_generate_with_openssl_rand_base64_48"
+				return in
+			}, true, 0},
+		// Empty is the JWT provider's to refuse, not this function's: it is
+		// the one that knows what the signing key has to be.
+		{"prod empty jwt is left to the jwt provider",
+			func() safetyInputs { in := safe("production"); in.JWTSecret = ""; return in }, false, 0},
+		// A rotation list the operator has not finished migrating is still a
+		// valid configuration: the old key is held precisely so the values it
+		// sealed stay readable.
+		{"prod mid-rotation", func() safetyInputs {
+			in := safe("production")
+			in.CredentialKey = ""
+			in.CredentialKeys = "2:the-new-key,1:the-original-key"
+			return in
+		}, false, 0},
+		// A single key containing a colon is a key, not a malformed list: only
+		// the list variable has a syntax to get wrong.
+		{"prod single key containing a colon", func() safetyInputs { in := safe("production"); in.CredentialKey = "aa:bb:cc"; return in }, false, 0},
+		{"staging warns", func() safetyInputs {
+			return safetyInputs{Env: "staging", DBUser: "brainers_app", DBPassword: DevAppRolePassword}
+		}, false, 4},
+		{"dev all good", func() safetyInputs { return safe("development") }, false, 0},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			warns, err := checkProductionSafety(c.env, c.rls, c.key, "brainers_app", c.pass)
+			warns, err := checkProductionSafety(c.in())
 			if (err != nil) != c.wantErr {
 				t.Fatalf("err = %v, wantErr %v", err, c.wantErr)
 			}
@@ -93,6 +147,21 @@ func TestCheckProductionSafety_Rules(t *testing.T) {
 				t.Fatalf("warnings = %v, want %d", warns, c.wantWarns)
 			}
 		})
+	}
+}
+
+// The staging case above only counts warnings; this pins down which ones, so
+// the count cannot stay right while the reasons change.
+func TestCheckProductionSafety_NamesEveryProblem(t *testing.T) {
+	warns, err := checkProductionSafety(safetyInputs{Env: "staging", DBUser: "brainers_app", DBPassword: DevAppRolePassword})
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined := strings.Join(warns, "\n")
+	for _, want := range []string{"DB_RLS_ENFORCE", "CREDENTIAL_ENCRYPTION_KEY", "DB_PASSWORD", "NEO4J_PASSWORD"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("no warning names %s:\n%s", want, joined)
+		}
 	}
 }
 

@@ -33,23 +33,24 @@ func quietLog() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, n
 func queueOrg(t *testing.T, pool *pgxpool.Pool, name string) uuid.UUID {
 	t.Helper()
 	org := uuid.New()
-	mustExec(t, pool, `INSERT INTO organizations (id, name) VALUES ($1, $2)`, org, name)
+	mustExec(t, context.Background(), pool, `INSERT INTO organizations (id, name) VALUES ($1, $2)`, org, name)
 	t.Cleanup(func() {
-		c := context.Background()
-		_, _ = pool.Exec(c, `DELETE FROM documents WHERE org_id = $1`, org)
-		_, _ = pool.Exec(c, `DELETE FROM connectors WHERE org_id = $1`, org)
-		_, _ = pool.Exec(c, `DELETE FROM organizations WHERE id = $1`, org)
+		_, _ = pool.Exec(orgScope(org), `DELETE FROM documents WHERE org_id = $1`, org)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM connectors WHERE org_id = $1`, org)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM organizations WHERE id = $1`, org)
 	})
 	return org
 }
 
-// queueConn creates a native connection with a credential.
+// queueConn creates a native connection with a credential. connectors is a
+// pre-tenant lookup (exempt from RLS) but connector_credentials is tenant-scoped,
+// so the credential row is written under the org's scope.
 func queueConn(t *testing.T, pool *pgxpool.Pool, org uuid.UUID, provider, policy string) string {
 	t.Helper()
 	id := uuid.New()
-	mustExec(t, pool, `INSERT INTO connectors (id, org_id, name, provider_name, state, sync_policy, enabled)
+	mustExec(t, orgScope(org), pool, `INSERT INTO connectors (id, org_id, name, provider_name, state, sync_policy, enabled)
 		VALUES ($1, $2, $3, $4, 'Connected', $5, TRUE)`, id, org, provider+"-"+id.String()[:6], provider, policy)
-	mustExec(t, pool, `INSERT INTO connector_credentials (connector_id, org_id, auth_type, encrypted_payload)
+	mustExec(t, orgScope(org), pool, `INSERT INTO connector_credentials (connector_id, org_id, auth_type, encrypted_payload)
 		VALUES ($1, $2, 'token', '{"token":"t"}')`, id, org)
 	return id.String()
 }
@@ -58,7 +59,7 @@ func queueConn(t *testing.T, pool *pgxpool.Pool, org uuid.UUID, provider, policy
 // database, so claim-order assertions see only this test's jobs.
 func isolateQueue(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
-	mustExec(t, pool, `UPDATE sync_jobs SET state = 'Cancelled', finished_at = now() WHERE state IN ('Queued', 'Running')`)
+	mustExec(t, context.Background(), pool, `UPDATE sync_jobs SET state = 'Cancelled', finished_at = now() WHERE state IN ('Queued', 'Running')`)
 }
 
 func enqueue(t *testing.T, q *connInfra.PGQueue, org uuid.UUID, conn string, trigger connDomain.SyncTrigger) *connDomain.SyncJob {
@@ -349,13 +350,31 @@ func TestSyncQueue_LeaseExpiryResumesFromCheckpoint(t *testing.T) {
 	dying, die := context.WithCancel(ctx)
 	done := make(chan connApp.BatchOutcome)
 	go func() { done <- engine.Execute(dying, a) }()
-	time.Sleep(100 * time.Millisecond)
+	// Wait for worker A to actually hang *inside* its third provider call
+	// before killing it. A fixed sleep races the connection setup under a
+	// slower role: cancelling before the batch reaches the source turns a
+	// mid-batch death into a no-op batch, which is not the scenario here.
+	hangDeadline := time.Now().Add(5 * time.Second)
+	for {
+		src.mu.Lock()
+		started := len(src.startedAt)
+		src.mu.Unlock()
+		if started >= 3 {
+			break
+		}
+		if time.Now().After(hangDeadline) {
+			die()
+			<-done
+			t.Fatalf("worker A never reached its third batch (started %d calls)", started)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 	die()
 	if out := <-done; out != connApp.OutcomeInterrupted {
 		t.Fatalf("a killed batch writes nothing final, got %s", out)
 	}
 	// Its lease lapses; the reaper puts the job back.
-	mustExec(t, pool, `UPDATE sync_jobs SET lease_expires_at = now() - interval '1 second' WHERE id = $1`, job.ID)
+	mustExec(t, context.Background(), pool, `UPDATE sync_jobs SET lease_expires_at = now() - interval '1 second' WHERE id = $1`, job.ID)
 	if n, err := q.Reap(ctx, 10); err != nil || n != 1 {
 		t.Fatalf("reaped %d: %v", n, err)
 	}
@@ -479,7 +498,7 @@ func TestSyncQueue_ErrorClasses(t *testing.T) {
 		if again.ID != job.ID || again.NextAttemptAt.Sub(before) < 115*time.Second {
 			t.Fatalf("manual trigger coalesced into %+v", again)
 		}
-		mustExec(t, pool, `UPDATE sync_jobs SET next_attempt_at = now() WHERE id = $1`, job.ID)
+		mustExec(t, context.Background(), pool, `UPDATE sync_jobs SET next_attempt_at = now() WHERE id = $1`, job.ID)
 		if out, j := runOnce(t, q, e, job.ID); out != connApp.OutcomeFinished || j.State != connDomain.SyncJobCompleted {
 			t.Fatalf("after waiting: %s %+v", out, j)
 		}
@@ -499,7 +518,7 @@ func TestSyncQueue_ErrorClasses(t *testing.T) {
 		if d := j.NextAttemptAt.Sub(before); d < 25*time.Second || d > 40*time.Second {
 			t.Fatalf("durable backoff %s, want ~30s", d)
 		}
-		mustExec(t, pool, `UPDATE sync_jobs SET next_attempt_at = now() WHERE id = $1`, job.ID)
+		mustExec(t, context.Background(), pool, `UPDATE sync_jobs SET next_attempt_at = now() WHERE id = $1`, job.ID)
 		out, j = runOnce(t, q, e, job.ID)
 		if out != connApp.OutcomeFinished || j.State != connDomain.SyncJobCompleted || src.docsCalls != 5 || j.Attempts != 2 {
 			t.Fatalf("second batch: %s %+v calls %d", out, j, src.docsCalls)
@@ -514,7 +533,7 @@ func TestSyncQueue_ErrorClasses(t *testing.T) {
 		job, _ := e.TriggerSync(ctx, org.String(), conn)
 		var j *connDomain.SyncJob
 		for i := 0; i < 3; i++ {
-			mustExec(t, pool, `UPDATE sync_jobs SET next_attempt_at = now() WHERE id = $1`, job.ID)
+			mustExec(t, context.Background(), pool, `UPDATE sync_jobs SET next_attempt_at = now() WHERE id = $1`, job.ID)
 			_, j = runOnce(t, q, e, job.ID)
 		}
 		if j.State != connDomain.SyncJobFailed || j.Attempts != 3 || src.docsCalls != 9 {
@@ -591,9 +610,9 @@ func TestSyncQueue_ScheduleBackoffAndIdempotentEnqueue(t *testing.T) {
 	healthy := queueConn(t, pool, org, "schedsrc", "EveryMinute")
 	failing := queueConn(t, pool, org, "schedsrc", "EveryMinute")
 	reconnected := queueConn(t, pool, org, "schedsrc", "EveryMinute")
-	mustExec(t, pool, `UPDATE connectors SET last_sync_at = now() - interval '5 minutes', state = 'Healthy' WHERE id = $1`, healthy)
-	mustExec(t, pool, `UPDATE connectors SET last_sync_at = now() - interval '5 minutes', sync_failures = 3, state = 'Error' WHERE id = $1`, failing)
-	mustExec(t, pool, `UPDATE connectors SET last_sync_at = now() - interval '5 minutes', sync_failures = 3, state = 'Connected' WHERE id = $1`, reconnected)
+	mustExec(t, context.Background(), pool, `UPDATE connectors SET last_sync_at = now() - interval '5 minutes', state = 'Healthy' WHERE id = $1`, healthy)
+	mustExec(t, context.Background(), pool, `UPDATE connectors SET last_sync_at = now() - interval '5 minutes', sync_failures = 3, state = 'Error' WHERE id = $1`, failing)
+	mustExec(t, context.Background(), pool, `UPDATE connectors SET last_sync_at = now() - interval '5 minutes', sync_failures = 3, state = 'Connected' WHERE id = $1`, reconnected)
 
 	due, _ := q.DueForSync(ctx, time.Now())
 	if !containsConnector(due, healthy) || containsConnector(due, failing) || !containsConnector(due, reconnected) {
@@ -644,10 +663,10 @@ func TestSyncQueue_RetentionSweep(t *testing.T) {
 		id  uuid.UUID
 		age string
 	}{{old1, "100 days"}, {old2, "95 days"}, {recent, "1 day"}} {
-		mustExec(t, pool, `INSERT INTO sync_jobs (id, connector_id, org_id, state, created_at, finished_at)
+		mustExec(t, context.Background(), pool, `INSERT INTO sync_jobs (id, connector_id, org_id, state, created_at, finished_at)
 			VALUES ($1, $2, $3, 'Completed', now() - $4::interval, now() - $4::interval)`, j.id, conn, org, j.age)
 	}
-	mustExec(t, pool, `INSERT INTO sync_logs (connector_id, job_id, log_level, message, created_at) VALUES
+	mustExec(t, context.Background(), pool, `INSERT INTO sync_logs (connector_id, job_id, log_level, message, created_at) VALUES
 		($1, $2, 'info', 'old', now() - interval '40 days'), ($1, $3, 'info', 'new', now() - interval '1 day')`, conn, old1, recent)
 
 	logs, jobs, err := q.Sweep(ctx, 30*24*time.Hour, 90*24*time.Hour)
@@ -671,7 +690,7 @@ func TestSyncQueue_RetentionSweep(t *testing.T) {
 	// The latest job of a connection survives even when old.
 	conn2 := queueConn(t, pool, org, "retsrc", "ManualOnly")
 	only := uuid.New()
-	mustExec(t, pool, `INSERT INTO sync_jobs (id, connector_id, org_id, state, created_at, finished_at)
+	mustExec(t, context.Background(), pool, `INSERT INTO sync_jobs (id, connector_id, org_id, state, created_at, finished_at)
 		VALUES ($1, $2, $3, 'Failed', now() - interval '200 days', now() - interval '200 days')`, only, conn2, org)
 	_, _, _ = q.Sweep(ctx, 30*24*time.Hour, 90*24*time.Hour)
 	var n int
@@ -712,7 +731,7 @@ func TestSyncQueue_WebhookMapsToConnectionAndSyncs(t *testing.T) {
 	slackConn := queueConn(t, pool, org, "slack", "WebhookOnly")
 	ghConn := queueConn(t, pool, org, "github", "WebhookOnly")
 	repo := "acme/" + strings.ToLower(uuid.NewString()[:8])
-	mustExec(t, pool, `INSERT INTO connector_configurations (connector_id, config) VALUES ($1, $2)`, ghConn, `{"repository":"`+repo+`"}`)
+	mustExec(t, context.Background(), pool, `INSERT INTO connector_configurations (connector_id, config) VALUES ($1, $2)`, ghConn, `{"repository":"`+repo+`"}`)
 
 	// The first (manual) Slack sync records the team route.
 	first, _ := engine.TriggerSync(ctx, org.String(), slackConn)
@@ -796,12 +815,12 @@ func TestLegacyRelink_OnlyCertainItems(t *testing.T) {
 	jiraA := queueConn(t, pool, org, "jira", "ManualOnly")
 	_ = queueConn(t, pool, org, "jira", "ManualOnly") // two Jira connections: ambiguous
 	// Connections exist before the items were synced.
-	mustExec(t, pool, `UPDATE connectors SET created_at = now() - interval '30 days' WHERE org_id = $1`, org)
+	mustExec(t, context.Background(), pool, `UPDATE connectors SET created_at = now() - interval '30 days' WHERE org_id = $1`, org)
 	lateDrive := queueConn(t, pool, other, "google_drive", "ManualOnly") // created after its items
 
 	doc := func(o uuid.UUID, filename, sourceType string, age string) string {
 		id := uuid.New()
-		mustExec(t, pool, `INSERT INTO documents (id, org_id, title, content_hash, status, original_filename, source_type, created_at)
+		mustExec(t, orgScope(o), pool, `INSERT INTO documents (id, org_id, title, content_hash, status, original_filename, source_type, created_at)
 			VALUES ($1, $2, $3, $4, 'completed', $5, NULLIF($6, ''), now() - $7::interval)`,
 			id, o, filename, uuid.NewString(), filename, sourceType, age)
 		return id.String()
@@ -826,16 +845,17 @@ func TestLegacyRelink_OnlyCertainItems(t *testing.T) {
 	if st2.Linked != 0 || st2.AmbiguousConnection != 1 {
 		t.Fatalf("an item older than its workspace's only connection is not linked: %+v", st2)
 	}
-	link := func(id string) (conn, ext, prov, obj string) {
-		_ = pool.QueryRow(ctx, `SELECT COALESCE(connection_id::text,''), COALESCE(external_id,''), COALESCE(source_provider,''), COALESCE(source_object_type,'')
+	link := func(o uuid.UUID, id string) (conn, ext, prov, obj string) {
+		_ = pool.QueryRow(orgScope(o), `SELECT COALESCE(connection_id::text,''), COALESCE(external_id,''), COALESCE(source_provider,''), COALESCE(source_object_type,'')
 			FROM documents WHERE id = $1`, id).Scan(&conn, &ext, &prov, &obj)
 		return
 	}
-	if c, e, p, o := link(linked); c != drive || e != "gdrive-1AbC_d-9" || p != "google_drive" || o != "documents" {
+	if c, e, p, o := link(org, linked); c != drive || e != "gdrive-1AbC_d-9" || p != "google_drive" || o != "documents" {
 		t.Fatalf("linked item: %s %s %s %s", c, e, p, o)
 	}
+	owner := map[string]uuid.UUID{dupA: org, dupB: org, ambiguous: org, unsafe: org, upload: org, tooEarly: other}
 	for _, id := range []string{dupA, dupB, ambiguous, unsafe, upload, tooEarly} {
-		if c, _, _, _ := link(id); c != "" {
+		if c, _, _, _ := link(owner[id], id); c != "" {
 			t.Fatalf("item %s must stay unlinked, got %s", id, c)
 		}
 	}

@@ -28,8 +28,8 @@ func TestNotifications_ScheduleDeliverAndRead(t *testing.T) {
 		_, _ = pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, userID)
 		_, _ = pool.Exec(ctx, `DELETE FROM organizations WHERE id = $1`, orgID)
 	})
-	mustExec(t, pool, `INSERT INTO organizations (id, name) VALUES ($1,'Notif Org')`, orgID)
-	mustExec(t, pool, `INSERT INTO users (id, email, name, password_hash, status) VALUES ($1,'notif@example.com','Notif User','x','active')`, userID)
+	mustExec(t, context.Background(), pool, `INSERT INTO organizations (id, name) VALUES ($1,'Notif Org')`, orgID)
+	mustExec(t, context.Background(), pool, `INSERT INTO users (id, email, name, password_hash, status) VALUES ($1,'notif@example.com','Notif User','x','active')`, userID)
 
 	svc := notifications.NewService(client)
 
@@ -113,9 +113,9 @@ func TestNotifications_MarkReadIsScopedToOwner(t *testing.T) {
 		_, _ = pool.Exec(ctx, `DELETE FROM users WHERE id IN ($1,$2)`, ownerID, strangerID)
 		_, _ = pool.Exec(ctx, `DELETE FROM organizations WHERE id = $1`, orgID)
 	})
-	mustExec(t, pool, `INSERT INTO organizations (id, name) VALUES ($1,'Notif Org 2')`, orgID)
-	mustExec(t, pool, `INSERT INTO users (id, email, name, password_hash, status) VALUES ($1,'owner@example.com','Owner','x','active')`, ownerID)
-	mustExec(t, pool, `INSERT INTO users (id, email, name, password_hash, status) VALUES ($1,'stranger@example.com','Stranger','x','active')`, strangerID)
+	mustExec(t, context.Background(), pool, `INSERT INTO organizations (id, name) VALUES ($1,'Notif Org 2')`, orgID)
+	mustExec(t, context.Background(), pool, `INSERT INTO users (id, email, name, password_hash, status) VALUES ($1,'owner@example.com','Owner','x','active')`, ownerID)
+	mustExec(t, context.Background(), pool, `INSERT INTO users (id, email, name, password_hash, status) VALUES ($1,'stranger@example.com','Stranger','x','active')`, strangerID)
 
 	svc := notifications.NewService(client)
 	if _, err := svc.Schedule(ctx, orgID, ownerID, "Owner's reminder", "body", time.Now().Add(-time.Minute)); err != nil {

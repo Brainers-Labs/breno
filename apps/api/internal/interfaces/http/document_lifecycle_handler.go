@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"company-brain/api/internal/application/docattr"
+	"company-brain/api/internal/application/dto"
 	"company-brain/api/internal/application/lifecycle"
 	"company-brain/api/internal/application/spaces"
 	"company-brain/api/internal/domain/entities"
@@ -257,6 +258,55 @@ func (h *DocumentHandler) RestoreDocument(w http.ResponseWriter, r *http.Request
 		return
 	}
 	response.JSON(w, http.StatusOK, h.documentResponse(ctx, orgID, doc, h.docAccess(r, orgID, doc)), nil)
+}
+
+// PurgeDocument handles DELETE /api/v1/documents/{id}/permanent: deletes a
+// trashed item for good, now, instead of waiting out the 30-day retention.
+//
+// Nobody but the item's owner or a workspace owner/admin may ask — the same
+// people who may change an item's sensitivity, because this is the one
+// operation that cannot be undone. A workspace under legal hold refuses it
+// (409): the retention window is a compliance promise, and it is not the
+// caller's to shorten.
+func (h *DocumentHandler) PurgeDocument(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	id := chi.URLParam(r, "id")
+	orgID, ok := orgFromRequest(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing tenant identity", nil)
+		return
+	}
+	if h.lifecycle == nil || h.spaces == nil {
+		response.Error(w, http.StatusServiceUnavailable, "UNAVAILABLE", "permanent deletion is not available", nil)
+		return
+	}
+	a, err := h.spaces.TrashedDocumentAccess(ctx, orgID, id, userIDFromRequest(r), workspaceRole(r), isOrgAdmin(r))
+	if err != nil {
+		h.log.Error("purge access check failed", "doc_id", id, "error", err)
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "could not check access", nil)
+		return
+	}
+	if !a.Found || !a.Readable || !h.trashedSensitivityReadable(r, orgID, id) {
+		response.Error(w, http.StatusNotFound, "NOT_FOUND", "no such item in the trash", nil)
+		return
+	}
+	if !a.IsCreator && !isOrgAdmin(r) {
+		response.Error(w, http.StatusForbidden, "FORBIDDEN", "Only the item's owner or a workspace owner or admin can delete it permanently", nil)
+		return
+	}
+	switch err := h.lifecycle.PurgeNow(ctx, orgID, id, userIDFromRequest(r)); {
+	case errors.Is(err, lifecycle.ErrLegalHold):
+		response.Error(w, http.StatusConflict, "LEGAL_HOLD", "This workspace is under legal hold, so items can't be deleted permanently", nil)
+		return
+	case errors.Is(err, lifecycle.ErrNotFound):
+		response.Error(w, http.StatusNotFound, "NOT_FOUND", "no such item in the trash", nil)
+		return
+	case err != nil:
+		h.log.Error("permanent delete failed", "doc_id", id, "error", err)
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "could not delete the item", nil)
+		return
+	}
+	response.JSON(w, http.StatusOK, dto.DeleteResponse{Message: "Deleted permanently"}, nil)
 }
 
 // trashedSensitivityReadable applies the label half of the read rule to a

@@ -186,8 +186,22 @@ func (s *Service) RunAll(ctx context.Context) {
 	}
 }
 
-// StartScheduler prunes every interval until ctx is cancelled.
-func (s *Service) StartScheduler(ctx context.Context, interval time.Duration) {
+// Leader gates the sweep to one replica per tick (cluster.Leader).
+type Leader interface {
+	DoIfLeader(ctx context.Context, key int64, fn func())
+}
+
+// StartScheduler prunes every interval until ctx is cancelled, on the replica
+// holding key.
+//
+// Everything a pass does is already idempotent — each step is a tenant-scoped
+// DELETE, and PurgeExpired steps over an item another replica purged first
+// (ErrNotFound) — so a lost lock or an interrupted sweep costs nothing but the
+// work left undone, which the next tick repeats. The gate is not what makes
+// this correct; it is what keeps three replicas from doing the same full sweep
+// of every workspace at the same moment, which is a lot of load to reach the
+// same end state.
+func (s *Service) StartScheduler(ctx context.Context, leader Leader, key int64, interval time.Duration) {
 	go func() {
 		t := time.NewTicker(interval)
 		defer t.Stop()
@@ -196,7 +210,7 @@ func (s *Service) StartScheduler(ctx context.Context, interval time.Duration) {
 			case <-ctx.Done():
 				return
 			case <-t.C:
-				s.RunAll(ctx)
+				leader.DoIfLeader(ctx, key, func() { s.RunAll(ctx) })
 			}
 		}
 	}()

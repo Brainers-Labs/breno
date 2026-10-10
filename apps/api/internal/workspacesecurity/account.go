@@ -315,25 +315,43 @@ type userReference struct {
 	OrgScoped  bool
 }
 
+// The query reads pg_catalog rather than information_schema, and that is not a
+// style preference.
+//
+// information_schema.constraint_column_usage ends with `WHERE
+// pg_has_role(tblowner, 'USAGE')`, where the owner is the owner of the table
+// the foreign key points AT. The API connects as brainers_app, which owns
+// nothing — every table belongs to whoever ran the migrations — so the view
+// returns no rows at all for it, and this sweep would find no references to
+// erase and report a clean deletion having erased nothing. (Verified against a
+// non-superuser role: 744 rows for the owner, 0 for the application role.)
+// pg_catalog is not privilege-filtered, and the constraint metadata in it is
+// the same schema this repository's migrations define.
 func (s *Service) userReferences(ctx context.Context) ([]userReference, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT tc.table_name, kcu.column_name, rc.delete_rule,
-		       EXISTS (SELECT 1 FROM information_schema.columns oc
-		               WHERE oc.table_schema = tc.table_schema AND oc.table_name = tc.table_name
-		                 AND oc.column_name = 'org_id')
-		FROM information_schema.table_constraints tc
-		JOIN information_schema.key_column_usage kcu
-		  ON kcu.constraint_name = tc.constraint_name AND kcu.table_schema = tc.table_schema
-		JOIN information_schema.constraint_column_usage ccu
-		  ON ccu.constraint_name = tc.constraint_name AND ccu.table_schema = tc.table_schema
-		JOIN information_schema.referential_constraints rc
-		  ON rc.constraint_name = tc.constraint_name AND rc.constraint_schema = tc.table_schema
-		JOIN information_schema.tables t
-		  ON t.table_schema = tc.table_schema AND t.table_name = tc.table_name AND t.table_type = 'BASE TABLE'
-		WHERE tc.constraint_type = 'FOREIGN KEY'
-		  AND tc.table_schema = current_schema()
-		  AND ccu.table_name = 'users'
-		ORDER BY tc.table_name, kcu.column_name`)
+		SELECT t.relname, a.attname,
+		       CASE c.confdeltype
+		           WHEN 'c' THEN 'CASCADE'
+		           WHEN 'n' THEN 'SET NULL'
+		           WHEN 'd' THEN 'SET DEFAULT'
+		           WHEN 'r' THEN 'RESTRICT'
+		           ELSE 'NO ACTION'
+		       END,
+		       EXISTS (SELECT 1 FROM pg_attribute oc
+		               WHERE oc.attrelid = c.conrelid AND oc.attname = 'org_id'
+		                 AND NOT oc.attisdropped)
+		FROM pg_constraint c
+		JOIN pg_class t ON t.oid = c.conrelid
+		JOIN pg_class rt ON rt.oid = c.confrelid
+		JOIN pg_namespace n ON n.oid = t.relnamespace
+		JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY (c.conkey)
+		WHERE c.contype = 'f'
+		  AND n.nspname = current_schema()
+		  AND t.relkind = 'r'
+		  AND rt.relnamespace = t.relnamespace
+		  AND rt.relname = 'users'
+		  AND NOT a.attisdropped
+		ORDER BY t.relname, a.attname`)
 	if err != nil {
 		return nil, err
 	}

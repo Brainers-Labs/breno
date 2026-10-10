@@ -2,45 +2,26 @@ package trust
 
 import (
 	"context"
-	"os"
 	"testing"
 	"time"
 
 	domainSearch "company-brain/api/internal/domain/search"
 	"company-brain/api/internal/domain/trust"
 	"company-brain/api/internal/infrastructure/database/postgres"
+	"company-brain/api/internal/infrastructure/database/postgres/postgrestest"
+
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func testDB(t *testing.T) *postgres.Client {
-	// When TEST_PG_DSN is set (CI), the database is provided on purpose: an
-	// unreachable DB is a real failure, not a reason to skip — skipping here is
-	// how a red suite masquerades as green. Only skip when no DSN is configured
-	// (local dev without a test database).
-	dsn := os.Getenv("TEST_PG_DSN")
-	required := dsn != ""
-	if dsn == "" {
-		dsn = "postgres://postgres:postgres@localhost:5432/company_brain_dev"
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	fail := t.Skipf
-	if required {
-		fail = t.Fatalf
-	}
-
-	pool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		fail("Postgres DSN not available: %v", err)
-	}
-
-	if err := pool.Ping(ctx); err != nil {
-		fail("Postgres DB not reachable: %v", err)
-	}
-
-	return &postgres.Client{Pool: pool}
+	// The pool carries the API's tenant-scoping hook (postgrestest.Pool), not a
+	// bare pgxpool: trust_scores, knowledge_conflicts and trust_alerts are under
+	// FORCE row-level security, and a pool the engine reached without the hook
+	// would have no way to tell the database which workspace a write belongs to.
+	// A DSN that is set and unreachable fails the test; only an unset one skips,
+	// because skipping on an unreachable database is how a red suite masquerades
+	// as green.
+	return &postgres.Client{Pool: postgrestest.Pool(t)}
 }
 
 // testOrg creates the workspace a test's tenant-scoped rows belong to. Since

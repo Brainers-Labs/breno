@@ -28,7 +28,7 @@ import (
 
 func dedupeCleanup(t *testing.T, f *readAccessFixture) {
 	t.Cleanup(func() {
-		ctx := context.Background()
+		ctx := orgScope(f.org)
 		_, _ = f.pool.Exec(ctx, `DELETE FROM processing_jobs WHERE doc_id IN (SELECT id FROM documents WHERE org_id = $1)`, f.org)
 		_, _ = f.pool.Exec(ctx, `DELETE FROM evidence WHERE doc_id IN (SELECT id FROM documents WHERE org_id = $1)`, f.org)
 		_, _ = f.pool.Exec(ctx, `DELETE FROM documents WHERE org_id = $1`, f.org)
@@ -56,7 +56,7 @@ func TestDedupeReadAccess_Upload(t *testing.T) {
 		doc  uuid.UUID
 	}{{"restricted space", f.docS}, {"confidential label", f.docConf}} {
 		body := []byte("# Board pack\n\n" + target.name + " " + uuid.NewString() + "\n")
-		mustExec(t, f.pool, `UPDATE documents SET content_hash = $1 WHERE id = $2`, fmt.Sprintf("%x", sha256.Sum256(body)), target.doc)
+		mustExec(t, orgScope(f.org), f.pool, `UPDATE documents SET content_hash = $1 WHERE id = $2`, fmt.Sprintf("%x", sha256.Sum256(body)), target.doc)
 
 		// HTTP upload (single + bulk share Ingest) as the request identity.
 		id, dup := ingest(f.httpCtx(f.granted), body)
@@ -89,7 +89,7 @@ func TestDedupeReadAccess_Upload(t *testing.T) {
 
 	// A failed restricted item is not "retried" by someone who cannot read it.
 	body := []byte("# Failed board pack " + uuid.NewString() + "\n")
-	mustExec(t, f.pool, `UPDATE documents SET content_hash = $1, status = 'failed' WHERE id = $2`, fmt.Sprintf("%x", sha256.Sum256(body)), f.docS)
+	mustExec(t, orgScope(f.org), f.pool, `UPDATE documents SET content_hash = $1, status = 'failed' WHERE id = $2`, fmt.Sprintf("%x", sha256.Sum256(body)), f.docS)
 	if id, dup := ingest(docattr.WithCreator(context.Background(), f.plain.String()), body); dup || id == f.docS.String() {
 		t.Errorf("plain (creator-only) upload of failed restricted bytes got (%s, duplicate=%v), want a new item", id, dup)
 	}
@@ -109,7 +109,7 @@ func TestDedupeReadAccess_LinkCapture(t *testing.T) {
 	}{{"restricted space", f.docS}, {"confidential label", f.docConf}} {
 		// An IP literal keeps the SSRF check off DNS.
 		link := "https://93.184.216.34/" + uuid.NewString()
-		mustExec(t, f.pool, `UPDATE documents SET source_url = $1 WHERE id = $2`, link, target.doc)
+		mustExec(t, orgScope(f.org), f.pool, `UPDATE documents SET source_url = $1 WHERE id = $2`, link, target.doc)
 
 		res, err := svc.QueueCaptureBulk(f.httpCtx(f.plain), f.org.String(), []string{link}, "")
 		if err != nil || len(res) != 1 || res[0].DocumentID == "" {
@@ -136,10 +136,12 @@ func TestDedupeReadAccess_LinkCapture(t *testing.T) {
 			t.Errorf("%s: granted capture got (%s, duplicate=%v), want duplicate of %s", target.name, doc.ID, dup, target.doc)
 		}
 
-		// Extension path: creator pinned, no request identity.
+		// Extension path: creator pinned, no request identity. The token
+		// middleware scopes the extension's request to its org (the connection
+		// hook reads the org off the context), so the fixture carries it too.
 		link2 := "https://93.184.216.34/" + uuid.NewString()
-		mustExec(t, f.pool, `UPDATE documents SET source_url = $1 WHERE id = $2`, link2, target.doc)
-		res, err = svc.QueueCaptureBulk(docattr.WithCreator(context.Background(), f.plain.String()), f.org.String(), []string{link2}, "")
+		mustExec(t, orgScope(f.org), f.pool, `UPDATE documents SET source_url = $1 WHERE id = $2`, link2, target.doc)
+		res, err = svc.QueueCaptureBulk(postgres.WithOrgID(docattr.WithCreator(context.Background(), f.plain.String()), f.org), f.org.String(), []string{link2}, "")
 		if err != nil || len(res) != 1 || res[0].DocumentID == "" {
 			t.Fatalf("%s: extension capture: %v %+v", target.name, err, res)
 		}
@@ -154,13 +156,13 @@ func TestQuizReadAccess(t *testing.T) {
 	qs := map[uuid.UUID]uuid.UUID{} // doc → question
 	for _, d := range []uuid.UUID{f.docNormal, f.docConf, f.docS, f.docPriv} {
 		quizID, qID := uuid.New(), uuid.New()
-		mustExec(t, f.pool, `INSERT INTO quizzes (id, org_id, doc_id) VALUES ($1,$2,$3)`, quizID, f.org, d)
-		mustExec(t, f.pool, `INSERT INTO quiz_questions (id, quiz_id, org_id, question, options, due_at)
+		mustExec(t, orgScope(f.org), f.pool, `INSERT INTO quizzes (id, org_id, doc_id) VALUES ($1,$2,$3)`, quizID, f.org, d)
+		mustExec(t, orgScope(f.org), f.pool, `INSERT INTO quiz_questions (id, quiz_id, org_id, question, options, due_at)
 			VALUES ($1,$2,$3,'Q?','["a","b"]', CURRENT_TIMESTAMP - interval '1 hour')`, qID, quizID, f.org)
 		qs[d] = qID
 	}
 	svc := quiz.NewService(f.client, nil)
-	ctx := context.Background()
+	ctx := orgScope(f.org)
 
 	for _, u := range []uuid.UUID{f.plain, f.granted, f.admin} {
 		due, err := svc.ListDue(ctx, f.org, f.caller(u), 50)

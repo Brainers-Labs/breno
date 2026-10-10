@@ -67,16 +67,18 @@ func newOAuthFixture(t *testing.T) *oauthFixture {
 			OR id IN (SELECT client_id FROM oauth_authorization_requests WHERE user_id = ANY($2))`, orgs, users)
 		_, _ = pool.Exec(ctx, `DELETE FROM oauth_clients WHERE client_name LIKE 'OAuth IT %'`)
 		_, _ = pool.Exec(ctx, `DELETE FROM mcp_access_tokens WHERE org_id = ANY($1)`, orgs)
-		_, _ = pool.Exec(ctx, `DELETE FROM audit_logs WHERE org_id = ANY($1)`, orgs)
+		for _, org := range orgs {
+			_, _ = pool.Exec(orgScope(org), `DELETE FROM audit_logs WHERE org_id = $1`, org)
+		}
 		_, _ = pool.Exec(ctx, `DELETE FROM organization_members WHERE org_id = ANY($1)`, orgs)
 		_, _ = pool.Exec(ctx, `DELETE FROM organizations WHERE id = ANY($1)`, orgs)
 		_, _ = pool.Exec(ctx, `DELETE FROM users WHERE id = ANY($1)`, users)
 	})
-	mustExec(t, pool, `INSERT INTO organizations (id, name) VALUES ($1, 'OAuth Org'), ($2, 'Other Org')`, f.orgID, f.otherOrg)
+	mustExec(t, context.Background(), pool, `INSERT INTO organizations (id, name) VALUES ($1, 'OAuth Org'), ($2, 'Other Org')`, f.orgID, f.otherOrg)
 	for _, u := range users {
-		mustExec(t, pool, `INSERT INTO users (id, email, name, status) VALUES ($1, $2, 'U', 'active')`, u, "oauth-"+u.String()[:8]+"@example.com")
+		mustExec(t, context.Background(), pool, `INSERT INTO users (id, email, name, status) VALUES ($1, $2, 'U', 'active')`, u, "oauth-"+u.String()[:8]+"@example.com")
 	}
-	mustExec(t, pool, `INSERT INTO organization_members (org_id, user_id, role) VALUES ($1, $2, 'owner'), ($1, $3, 'member'), ($4, $3, 'owner')`,
+	mustExec(t, context.Background(), pool, `INSERT INTO organization_members (org_id, user_id, role) VALUES ($1, $2, 'owner'), ($1, $3, 'member'), ($4, $3, 'owner')`,
 		f.orgID, f.ownerID, f.userID, f.otherOrg)
 	return f
 }
@@ -339,7 +341,7 @@ func TestOAuth_CodeFlowWithPKCE(t *testing.T) {
 		t.Fatal("tokens from a replayed code must be revoked")
 	}
 	var audits int
-	_ = f.pool.QueryRow(context.Background(), `SELECT COUNT(*) FROM audit_logs WHERE org_id = $1 AND resource_type = 'oauth_grant'`, f.orgID).Scan(&audits)
+	_ = f.pool.QueryRow(orgScope(f.orgID), `SELECT COUNT(*) FROM audit_logs WHERE org_id = $1 AND resource_type = 'oauth_grant'`, f.orgID).Scan(&audits)
 	if audits < 2 {
 		t.Fatalf("expected grant create + revoke audit rows, got %d", audits)
 	}
@@ -442,7 +444,7 @@ func TestOAuth_TokensDieWithMembership(t *testing.T) {
 		t.Fatalf("refresh after removal: %+v", r)
 	}
 	// Restoring the membership does not revive the grant.
-	mustExec(t, f.pool, `UPDATE organization_members SET deleted_at = NULL WHERE org_id = $1 AND user_id = $2`, f.orgID, f.userID)
+	mustExec(t, context.Background(), f.pool, `UPDATE organization_members SET deleted_at = NULL WHERE org_id = $1 AND user_id = $2`, f.orgID, f.userID)
 	if r := f.token(t, refreshForm(clientID, res.Refres)); r.Error != "invalid_grant" {
 		t.Fatalf("refresh after restore: %+v", r)
 	}

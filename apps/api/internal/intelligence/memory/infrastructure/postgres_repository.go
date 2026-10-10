@@ -501,6 +501,7 @@ func (r *PostgresMemoryRepository) ListDecisions(ctx context.Context, orgID uuid
 // ─── Executions ──────────────────────────────────────────────────────────────
 
 func (r *PostgresMemoryRepository) SaveExecution(ctx context.Context, e *domain.ExecutionMemory) error {
+	ctx = postgres.ScopeToOrg(ctx, e.OrgID)
 	planBytes, _ := json.Marshal(e.Plan)
 	actBytes, _ := json.Marshal(e.Actions)
 	failBytes, _ := json.Marshal(e.Failures)
@@ -515,6 +516,7 @@ func (r *PostgresMemoryRepository) SaveExecution(ctx context.Context, e *domain.
 }
 
 func (r *PostgresMemoryRepository) ListExecutions(ctx context.Context, orgID uuid.UUID, agentName string) ([]*domain.ExecutionMemory, error) {
+	ctx = postgres.ScopeToOrg(ctx, orgID)
 	rows, err := r.db.Query(ctx, `
 		SELECT id, org_id, agent_name, action_taken, status, goal, plan, actions, results, failures, retries, duration_ms, cost, created_at
 		FROM execution_memory
@@ -545,6 +547,7 @@ func (r *PostgresMemoryRepository) ListExecutions(ctx context.Context, orgID uui
 // ─── Conversations ───────────────────────────────────────────────────────────
 
 func (r *PostgresMemoryRepository) SaveConversation(ctx context.Context, c *domain.ConversationMemory) error {
+	ctx = postgres.ScopeToOrg(ctx, c.OrgID)
 	turnsBytes, _ := json.Marshal(c.Turns)
 	topicsBytes, _ := json.Marshal(c.Topics)
 	entitiesBytes, _ := json.Marshal(c.ReferencedEntities)
@@ -566,6 +569,7 @@ func (r *PostgresMemoryRepository) SaveConversation(ctx context.Context, c *doma
 }
 
 func (r *PostgresMemoryRepository) GetConversation(ctx context.Context, orgID uuid.UUID, sessionID uuid.UUID) (*domain.ConversationMemory, error) {
+	ctx = postgres.ScopeToOrg(ctx, orgID)
 	row := r.db.QueryRow(ctx, `
 		SELECT id, org_id, session_id, user_id, messages, turns, summaries, topics, referenced_entities, created_at, updated_at
 		FROM conversation_memory
@@ -590,6 +594,7 @@ func (r *PostgresMemoryRepository) GetConversation(ctx context.Context, orgID uu
 // ─── Signals ─────────────────────────────────────────────────────────────────
 
 func (r *PostgresMemoryRepository) SaveSignal(ctx context.Context, s *domain.KnowledgeSignal) error {
+	ctx = postgres.ScopeToOrg(ctx, s.OrgID)
 	_, err := r.db.Exec(ctx, `
 		INSERT INTO knowledge_signals (
 			id, org_id, entity_id, user_id, signal_type, question, raw_score, decayed_score, created_at
@@ -600,6 +605,7 @@ func (r *PostgresMemoryRepository) SaveSignal(ctx context.Context, s *domain.Kno
 }
 
 func (r *PostgresMemoryRepository) ListSignals(ctx context.Context, orgID uuid.UUID, entityID uuid.UUID) ([]*domain.KnowledgeSignal, error) {
+	ctx = postgres.ScopeToOrg(ctx, orgID)
 	rows, err := r.db.Query(ctx, `
 		SELECT id, org_id, entity_id, user_id, signal_type, question, raw_score, decayed_score, created_at
 		FROM knowledge_signals

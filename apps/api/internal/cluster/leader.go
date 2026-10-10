@@ -23,6 +23,7 @@ const (
 	KeyLegacyRelink   int64 = 0x4252_4149_0007
 	KeyExportSweep    int64 = 0x4252_4149_0008
 	KeyImportSweep    int64 = 0x4252_4149_0009
+	KeyHygieneSweep   int64 = 0x4252_4149_000a
 )
 
 // Leader coordinates single-runner background work across replicas.

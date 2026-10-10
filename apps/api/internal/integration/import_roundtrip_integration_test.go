@@ -96,8 +96,8 @@ func seedRoundTrip(t *testing.T) *roundTripFixture {
 		_, _ = pool.Exec(ctx, `DELETE FROM users WHERE id = ANY($1)`, []uuid.UUID{f.author, f.migrator})
 	})
 
-	mustExec(t, pool, `INSERT INTO organizations (id, name) VALUES ($1,'Source Workspace'),($2,'Target Workspace')`, f.orgA, f.orgB)
-	mustExec(t, pool, `INSERT INTO users (id, email, name, status) VALUES
+	mustExec(t, context.Background(), pool, `INSERT INTO organizations (id, name) VALUES ($1,'Source Workspace'),($2,'Target Workspace')`, f.orgA, f.orgB)
+	mustExec(t, context.Background(), pool, `INSERT INTO users (id, email, name, status) VALUES
 		($1,$2,'Author','active'),($3,$4,'Migrator','active')`,
 		f.author, "rt-author-"+f.author.String()[:8]+"@example.com",
 		f.migrator, "rt-migrator-"+f.migrator.String()[:8]+"@example.com")
@@ -106,24 +106,26 @@ func seedRoundTrip(t *testing.T) *roundTripFixture {
 	// plain member of B — which is what makes the attribution round trip:
 	// stamping resolves the archive's author email to a member of B, and this
 	// is the only way that can be the same person.
-	mustExec(t, pool, `INSERT INTO organization_members (org_id, user_id, role) VALUES
+	mustExec(t, context.Background(), pool, `INSERT INTO organization_members (org_id, user_id, role) VALUES
 		($1,$3,'admin'),($2,$3,'member'),($2,$4,'admin')`, f.orgA, f.orgB, f.author, f.migrator)
 
 	// The same space on both sides, open, so a space reference can survive.
-	mustExec(t, pool, `INSERT INTO knowledge_spaces (id, org_id, slug, name, visibility, created_by) VALUES
-		($1,$3,'engineering','Engineering','open',$5),
-		($2,$4,'engineering','Engineering','open',$6)`,
-		f.spaceA, f.spaceB, f.orgA, f.orgB, f.author, f.migrator)
+	// Each row belongs to its own workspace, so each is seeded under that
+	// workspace's scope — one statement cannot carry two tenants.
+	mustExec(t, orgScope(f.orgA), pool, `INSERT INTO knowledge_spaces (id, org_id, slug, name, visibility, created_by) VALUES
+		($1,$2,'engineering','Engineering','open',$3)`, f.spaceA, f.orgA, f.author)
+	mustExec(t, orgScope(f.orgB), pool, `INSERT INTO knowledge_spaces (id, org_id, slug, name, visibility, created_by) VALUES
+		($1,$2,'engineering','Engineering','open',$3)`, f.spaceB, f.orgB, f.migrator)
 
 	// A note with tags, a space and history, and a file-backed item whose bytes
 	// must come out byte-identical on the other side.
-	mustExec(t, pool, `INSERT INTO documents
+	mustExec(t, orgScope(f.orgA), pool, `INSERT INTO documents
 		(id, org_id, title, content_hash, storage_path, status, sensitivity, tags,
 		 created_by, space_id, created_at, updated_at)
 		VALUES ($1,$2,'Quarterly review','rt-note-hash','','completed','internal','{planning,q1}',
 		        $3,$4,$5,$6)`,
 		f.noteA, f.orgA, f.author, f.spaceA, f.noteCreated, f.noteUpdated)
-	mustExec(t, pool, `INSERT INTO documents
+	mustExec(t, orgScope(f.orgA), pool, `INSERT INTO documents
 		(id, org_id, title, content_hash, storage_path, status, sensitivity, tags,
 		 created_by, created_at, updated_at, original_filename, mime_type, size_bytes)
 		VALUES ($1,$2,'Launch memo','rt-file-hash',$3,'completed','internal','{launch}',
@@ -131,20 +133,20 @@ func seedRoundTrip(t *testing.T) *roundTripFixture {
 		f.fileA, f.orgA, "uploads/rt/"+f.fileA.String()+"/memo.txt",
 		f.author, f.noteCreated, f.noteUpdated, int64(len(f.fileBlob)))
 
-	mustExec(t, pool, `INSERT INTO evidence (doc_id, extracted_text, confidence_score) VALUES
+	mustExec(t, orgScope(f.orgA), pool, `INSERT INTO evidence (doc_id, extracted_text, confidence_score) VALUES
 		($1,$3,0.9),($2,$4,0.9)`, f.noteA, f.fileA, f.noteText, f.fileText)
 
 	// A superseded revision, so history is part of what must survive.
-	mustExec(t, pool, `INSERT INTO document_versions (org_id, doc_id, version, text, edited_by, created_at)
+	mustExec(t, orgScope(f.orgA), pool, `INSERT INTO document_versions (org_id, doc_id, version, text, edited_by, created_at)
 		VALUES ($1,$2,1,'The quarterly review was moved to the twenty-first.',$3,$4)`,
 		f.orgA, f.noteA, f.author, rtCreated)
 
 	// The author's own folder. Collections are per user, so this is what a
 	// workspace export carries from them and what the import must recreate
 	// for the person doing the importing.
-	mustExec(t, pool, `INSERT INTO collections (id, org_id, user_id, name) VALUES ($1,$2,$3,'Reviews')`,
+	mustExec(t, orgScope(f.orgA), pool, `INSERT INTO collections (id, org_id, user_id, name) VALUES ($1,$2,$3,'Reviews')`,
 		f.collA, f.orgA, f.author)
-	mustExec(t, pool, `INSERT INTO collection_documents (collection_id, doc_id) VALUES ($1,$2)`, f.collA, f.noteA)
+	mustExec(t, orgScope(f.orgA), pool, `INSERT INTO collection_documents (collection_id, doc_id) VALUES ($1,$2)`, f.collA, f.noteA)
 
 	if _, err := f.store.Save(ctx, "uploads/rt/"+f.fileA.String()+"/memo.txt", bytes.NewReader(f.fileBlob)); err != nil {
 		t.Fatalf("seed the original file: %v", err)
@@ -242,7 +244,7 @@ type exportedDoc struct {
 
 func docsIn(t *testing.T, pool *pgxpool.Pool, org uuid.UUID) map[string]exportedDoc {
 	t.Helper()
-	rows, err := pool.Query(context.Background(), `
+	rows, err := pool.Query(orgScope(org), `
 		SELECT id::text, title, tags, sensitivity, created_at, updated_at,
 		       created_by::text, space_id::text, storage_path, original_filename,
 		       mime_type, size_bytes
@@ -266,9 +268,9 @@ func docsIn(t *testing.T, pool *pgxpool.Pool, org uuid.UUID) map[string]exported
 	return out
 }
 
-func versionsOf(t *testing.T, pool *pgxpool.Pool, docID string) map[int]string {
+func versionsOf(t *testing.T, pool *pgxpool.Pool, org uuid.UUID, docID string) map[int]string {
 	t.Helper()
-	rows, err := pool.Query(context.Background(),
+	rows, err := pool.Query(orgScope(org),
 		`SELECT version, text FROM document_versions WHERE doc_id = $1::uuid ORDER BY version`, docID)
 	if err != nil {
 		t.Fatalf("list versions: %v", err)
@@ -449,8 +451,8 @@ func TestImportRoundTrip(t *testing.T) {
 	if !ok {
 		t.Fatalf("the note did not arrive: %v", keysOf(b))
 	}
-	wantVersions := versionsOf(t, f.pool, a["Quarterly review"].id)
-	gotVersions := versionsOf(t, f.pool, noteB.id)
+	wantVersions := versionsOf(t, f.pool, f.orgA, a["Quarterly review"].id)
+	gotVersions := versionsOf(t, f.pool, f.orgB, noteB.id)
 	if len(gotVersions) != len(wantVersions) {
 		t.Fatalf("versions = %v, want %v", gotVersions, wantVersions)
 	}
@@ -466,14 +468,14 @@ func TestImportRoundTrip(t *testing.T) {
 	}
 
 	// --- collections ----------------------------------------------------
-	colls, err := collections.NewService(f.client).List(ctx, f.orgB.String(), f.migrator.String())
+	colls, err := collections.NewService(f.client).List(orgScope(f.orgB), f.orgB.String(), f.migrator.String())
 	if err != nil {
 		t.Fatalf("list B's collections: %v", err)
 	}
 	if len(colls) != 1 || colls[0].Name != "Reviews" {
 		t.Fatalf("collections = %+v, want one named Reviews", colls)
 	}
-	ids, err := collections.NewService(f.client).ListDocumentIDs(ctx, f.orgB.String(), f.migrator.String(), colls[0].ID)
+	ids, err := collections.NewService(f.client).ListDocumentIDs(orgScope(f.orgB), f.orgB.String(), f.migrator.String(), colls[0].ID)
 	if err != nil {
 		t.Fatalf("list the collection's items: %v", err)
 	}
@@ -539,7 +541,7 @@ func TestImportRoundTrip(t *testing.T) {
 	// import left in a state only the importer can see.
 	plainB := f.caller(f.orgB, f.author, "member") // author is a member of B
 	checker := access.NewChecker(f.pool)
-	readable, err := checker.ReadableDocs(ctx, plainB, []string{noteB.id, fileB.id})
+	readable, err := checker.ReadableDocs(orgScope(f.orgB), plainB, []string{noteB.id, fileB.id})
 	if err != nil {
 		t.Fatalf("read the imported items as a member: %v", err)
 	}

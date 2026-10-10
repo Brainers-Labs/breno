@@ -1,0 +1,38 @@
+# Grafana Tempo — the local trace store for the docker-compose stack.
+#
+# The API exports OTLP traces here (see the `tempo` service and the backend's
+# OTEL_EXPORTER_OTLP_ENDPOINT in docker-compose.yml, and
+# apps/api/internal/observability/tracing), and Grafana reads them back through
+# its Tempo datasource. Deliberately modest: single-node, local filesystem
+# storage, no object store and no cluster — the same dev/self-host shape as the
+# Prometheus/Grafana pair beside it, not a production trace backend.
+server:
+  http_listen_port: 3200
+
+# The OTLP receivers the API exports to. Tempo's defaults bind to localhost
+# only, which a sibling container cannot reach, so bind all interfaces
+# explicitly. gRPC is enabled for parity; the Go exporter uses OTLP/HTTP.
+distributor:
+  receivers:
+    otlp:
+      protocols:
+        grpc:
+          endpoint: 0.0.0.0:4317
+        http:
+          endpoint: 0.0.0.0:4318
+
+# Local filesystem storage: the only trace backend Tempo supports in
+# monolithic (single-node) mode, and it is explicitly non-production.
+storage:
+  trace:
+    backend: local
+    local:
+      path: /var/tempo/traces
+    wal:
+      path: /var/tempo/wal
+
+# Bound how long traces are kept so the named volume cannot grow without limit
+# on a dev machine.
+compactor:
+  compaction:
+    block_retention: 48h

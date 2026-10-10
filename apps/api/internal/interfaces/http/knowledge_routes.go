@@ -59,6 +59,10 @@ func (k KnowledgeRoutes) Mount(r chi.Router) {
 		// Restore from the trash: its own guard (the document is deleted),
 		// the delete rule (RestoreDocument).
 		r.Post("/{id}/restore", d.RestoreDocument)
+		// Delete for good, now: owner or admin only, refused under legal hold
+		// (PurgeDocument). Also its own guard — the item is in the trash, so
+		// RequireDocAccess, which only sees live documents, cannot serve it.
+		r.Delete("/{id}/permanent", d.PurgeDocument)
 		r.With(read).Get("/{id}/text", d.GetText)
 		// Block editor (Phase 2): load/save for note-like documents only.
 		r.With(read).Get("/{id}/content", d.GetContent)

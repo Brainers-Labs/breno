@@ -97,7 +97,7 @@ func TestUserStoragePathsFollowCascadeOnly(t *testing.T) {
 	user := e.seedUser(t, "keeper@example.com")
 
 	docID := uuid.New()
-	e.exec(t, `INSERT INTO documents (id, org_id, title, content_hash, status, storage_path, created_by, visibility)
+	e.execOrg(t, org, `INSERT INTO documents (id, org_id, title, content_hash, status, storage_path, created_by, visibility)
 		VALUES ($1, $2, 'Shared note', $3, 'uploaded', $4, $5, 'workspace')`,
 		docID, org, "hash-"+docID.String(), "originals/"+docID.String()+".txt", user)
 	e.exec(t, `INSERT INTO export_jobs (org_id, requested_by, scope, storage_path) VALUES ($1, $2, 'personal', $3)`,
@@ -141,29 +141,32 @@ func TestDeleteAccount(t *testing.T) {
 	}
 
 	privDoc, sharedDoc := uuid.New(), uuid.New()
-	e.exec(t, `INSERT INTO documents (id, org_id, title, content_hash, status, created_by, visibility)
+	e.execOrg(t, org, `INSERT INTO documents (id, org_id, title, content_hash, status, created_by, visibility)
 		VALUES ($1, $2, 'My private note', $3, 'uploaded', $4, 'private')`,
 		privDoc, org, "hash-"+privDoc.String(), leaver)
-	e.exec(t, `INSERT INTO documents (id, org_id, title, content_hash, status, created_by, visibility)
+	e.execOrg(t, org, `INSERT INTO documents (id, org_id, title, content_hash, status, created_by, visibility)
 		VALUES ($1, $2, 'Team runbook', $3, 'uploaded', $4, 'workspace')`,
 		sharedDoc, org, "hash-"+sharedDoc.String(), leaver)
-	// A row in a workspace they already left: still theirs, still swept.
+	// A row in a workspace they already left: still theirs, still swept. It is
+	// seeded under that workspace's own context — the sweep reaches it because
+	// DeleteAccount runs the purge once per membership, and a fixture could not
+	// plant it any other way either.
 	leftDoc := uuid.New()
-	e.exec(t, `INSERT INTO documents (id, org_id, title, content_hash, status, created_by, visibility)
+	e.execOrg(t, other, `INSERT INTO documents (id, org_id, title, content_hash, status, created_by, visibility)
 		VALUES ($1, $2, 'Old note', $3, 'uploaded', $4, 'private')`,
 		leftDoc, other, "hash-"+leftDoc.String(), leaver)
 	e.exec(t, `UPDATE organization_members SET deleted_at = NOW() WHERE org_id = $1 AND user_id = $2`, other, leaver)
 
 	// Derived rows on the private item, which the Phase 4 purge has to take
 	// with it, and the ways back into the account.
-	e.exec(t, `INSERT INTO evidence (id, doc_id, extracted_text) VALUES ($1, $2, 'q')`, uuid.New(), privDoc)
+	e.execOrg(t, org, `INSERT INTO evidence (id, doc_id, extracted_text) VALUES ($1, $2, 'q')`, uuid.New(), privDoc)
 	session := uuid.New()
 	e.exec(t, `INSERT INTO sessions (id, user_id, refresh_token, expires_at, last_activity)
 		VALUES ($1, $2, $3, NOW() + INTERVAL '1 day', NOW())`, session, leaver, "rt-"+session.String())
 	e.exec(t, `INSERT INTO device_tokens (user_id, platform, token) VALUES ($1, 'ios', $2)`, leaver, "push-"+leaver.String())
 	e.exec(t, `INSERT INTO mcp_access_tokens (org_id, user_id, name, token_hash) VALUES ($1, $2, 'Claude', $3)`, org, leaver, "tok-"+leaver.String())
-	e.exec(t, `INSERT INTO conversation_memory (org_id, session_id, user_id, messages) VALUES ($1, $2, $3, '[]')`, org, session, leaver)
-	e.exec(t, `INSERT INTO memory_records (org_id, layer, key, value, status, scope, owner_id)
+	e.execOrg(t, org, `INSERT INTO conversation_memory (org_id, session_id, user_id, messages) VALUES ($1, $2, $3, '[]')`, org, session, leaver)
+	e.execOrg(t, org, `INSERT INTO memory_records (org_id, layer, key, value, status, scope, owner_id)
 		VALUES ($1, 'working', 'private-note', '{}', 'observed', 'private', $2)`, org, leaver)
 
 	t.Run("the preview says what will happen and blocks nothing", func(t *testing.T) {
@@ -205,11 +208,11 @@ func TestDeleteAccount(t *testing.T) {
 			t.Errorf("documents = %d, want only the team's", n)
 		}
 		var title string
-		if err := e.pool.QueryRow(ctx, `SELECT title FROM documents WHERE id = $1`, sharedDoc).Scan(&title); err != nil {
+		if err := e.pool.QueryRow(postgres.WithOrgID(ctx, org), `SELECT title FROM documents WHERE id = $1`, sharedDoc).Scan(&title); err != nil {
 			t.Fatalf("the workspace's own document went with the account: %v", err)
 		}
 		var evidence int
-		if err := e.pool.QueryRow(ctx, `SELECT count(*) FROM evidence WHERE doc_id = $1`, privDoc).Scan(&evidence); err != nil {
+		if err := e.pool.QueryRow(postgres.WithOrgID(ctx, org), `SELECT count(*) FROM evidence WHERE doc_id = $1`, privDoc).Scan(&evidence); err != nil {
 			t.Fatal(err)
 		}
 		if evidence != 0 {
@@ -340,7 +343,7 @@ func TestDeleteAccountSoleOwnerIsBlocked(t *testing.T) {
 	org := e.seedOrg(t, "Solo Workspace")
 	user := e.seedUser(t, "solo@example.com")
 	e.exec(t, `INSERT INTO organization_members (org_id, user_id, role) VALUES ($1, $2, 'owner')`, org, user)
-	e.exec(t, `INSERT INTO documents (org_id, title, content_hash, status, created_by, visibility)
+	e.execOrg(t, org, `INSERT INTO documents (org_id, title, content_hash, status, created_by, visibility)
 		VALUES ($1, 'Private', $2, 'uploaded', $3, 'private')`, org, "hash-"+uuid.NewString(), user)
 
 	preview, err := e.svc.PreviewAccountDeletion(ctx, actorFor(org, user))

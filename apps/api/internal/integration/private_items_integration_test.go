@@ -10,6 +10,7 @@ import (
 
 	domainSearch "company-brain/api/internal/domain/search"
 	"company-brain/api/internal/governance/access"
+	"company-brain/api/internal/infrastructure/database/postgres"
 	dochttp "company-brain/api/internal/interfaces/http"
 	"company-brain/api/internal/interfaces/mcp/server"
 	"github.com/google/uuid"
@@ -39,7 +40,7 @@ func TestReadAccess_PrivateItems(t *testing.T) {
 			c := f.caller(u)
 			sq := &domainSearch.StructuredQuery{OriginalQuery: "Zebra", OrgID: f.org.String(), UserID: c.UserID, RoleIDs: c.RoleIDs,
 				Metadata: map[string]string{"topic": "zebra"}, Entities: []string{"ZEBRA"}, Limit: 10}
-			ctx := context.Background()
+			ctx := postgres.WithOrgID(context.Background(), f.org)
 			k, err := s.keyword.Retrieve(ctx, sq)
 			if err != nil {
 				t.Fatal(err)
@@ -84,7 +85,7 @@ func TestReadAccess_PrivateItems(t *testing.T) {
 
 	t.Run("MCP", func(t *testing.T) {
 		for _, u := range users {
-			ctx := server.ContextWithSession(context.Background(), server.NewScopedSession(f.org, u, nil))
+			ctx := server.ContextWithSession(postgres.WithOrgID(context.Background(), f.org), server.NewScopedSession(f.org, u, nil))
 			s.llm.reset()
 			res, err := s.reg.ExecuteTool(ctx, "ask_knowledge", json.RawMessage(`{"question":"Zebra"}`))
 			if err != nil {
@@ -109,7 +110,7 @@ func TestReadAccess_PrivateItems(t *testing.T) {
 	t.Run("REST export", func(t *testing.T) {
 		h := dochttp.NewPortabilityHandler(s.port)
 		for _, u := range users {
-			b, err := s.port.Export(context.Background(), f.caller(u), nil)
+			b, err := s.port.Export(f.httpCtx(u), f.caller(u), nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -133,7 +134,7 @@ func TestReadAccess_PrivateItems(t *testing.T) {
 			t.Fatal("private clause not found in the read predicate")
 		}
 		c := f.caller(f.admin)
-		err := f.pool.QueryRow(context.Background(), `SELECT EXISTS (SELECT 1 FROM documents d WHERE d.id = $1 AND d.org_id = $2 AND `+withoutPrivate+`)`,
+		err := f.pool.QueryRow(postgres.WithOrgID(context.Background(), f.org), `SELECT EXISTS (SELECT 1 FROM documents d WHERE d.id = $1 AND d.org_id = $2 AND `+withoutPrivate+`)`,
 			f.docPriv, f.org, c.UserArg(), c.RolesArg()).Scan(&adminWouldRead)
 		if err != nil {
 			t.Fatal(err)

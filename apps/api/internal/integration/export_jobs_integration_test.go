@@ -344,7 +344,7 @@ func TestExportJobs_LeaseExpiryAndReaper(t *testing.T) {
 	if err != nil {
 		t.Fatalf("enqueue: %v", err)
 	}
-	mustExec(t, f.pool, `UPDATE export_jobs
+	mustExec(t, context.Background(), f.pool, `UPDATE export_jobs
 		SET status='running', attempts=1, started_at=CURRENT_TIMESTAMP,
 		    lease_expires_at=CURRENT_TIMESTAMP - INTERVAL '1 minute'
 		WHERE id=$1`, job.ID)
@@ -365,7 +365,7 @@ func TestExportJobs_LeaseExpiryAndReaper(t *testing.T) {
 	}
 
 	// Attempts exhausted: the reaper fails the job instead of re-queueing it.
-	mustExec(t, f.pool, `UPDATE export_jobs
+	mustExec(t, context.Background(), f.pool, `UPDATE export_jobs
 		SET status='running', attempts=max_attempts,
 		    lease_expires_at=CURRENT_TIMESTAMP - INTERVAL '1 minute'
 		WHERE id=$1`, job.ID)
@@ -385,7 +385,7 @@ func TestExportJobs_LeaseExpiryAndReaper(t *testing.T) {
 	if err != nil {
 		t.Fatalf("enqueue (live): %v", err)
 	}
-	mustExec(t, f.pool, `UPDATE export_jobs
+	mustExec(t, context.Background(), f.pool, `UPDATE export_jobs
 		SET status='running', attempts=1,
 		    lease_expires_at=CURRENT_TIMESTAMP + INTERVAL '1 minute'
 		WHERE id=$1`, live.ID)
@@ -417,7 +417,7 @@ func TestExportJobs_ExpirySweep(t *testing.T) {
 	if _, err := s.store.Save(ctx, path, strings.NewReader("archive-bytes")); err != nil {
 		t.Fatalf("seed archive: %v", err)
 	}
-	mustExec(t, f.pool, `UPDATE export_jobs
+	mustExec(t, context.Background(), f.pool, `UPDATE export_jobs
 		SET status='completed', storage_path=$2, sha256='deadbeef', bytes=13, item_count=1,
 		    finished_at=CURRENT_TIMESTAMP, expires_at=CURRENT_TIMESTAMP - INTERVAL '1 hour'
 		WHERE id=$1`, job.ID, path)
@@ -491,7 +491,7 @@ func TestExportJobs_DownloadIsAudited(t *testing.T) {
 	if _, err := s.store.Save(ctx, path, strings.NewReader("archive-bytes")); err != nil {
 		t.Fatalf("seed archive: %v", err)
 	}
-	mustExec(t, f.pool, `UPDATE export_jobs
+	mustExec(t, context.Background(), f.pool, `UPDATE export_jobs
 		SET status='completed', storage_path=$2, sha256=$3, bytes=13, item_count=1,
 		    finished_at=CURRENT_TIMESTAMP, expires_at=CURRENT_TIMESTAMP + INTERVAL '7 days'
 		WHERE id=$1`, job.ID, path, hex.EncodeToString(sum[:]))

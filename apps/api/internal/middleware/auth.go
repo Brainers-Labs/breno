@@ -337,13 +337,12 @@ func (m *AuthMiddleware) Authenticate(next http.Handler) http.Handler {
 					permissions := m.permissionsForRoles(r.Context(), mb.roleIDs())
 
 					reqCtx.Identity = &types.Identity{
-						UserID:           claims.UserID,
-						OrganizationID:   claims.OrganizationID,
-						Roles:            mb.identityRoles(),
-						Permissions:      permissions,
-						SessionID:        claims.SessionID,
-						IsSuperAdmin:     claims.IsSuperAdmin,
-						IsServiceAccount: claims.IsServiceAccount,
+						UserID:         claims.UserID,
+						OrganizationID: claims.OrganizationID,
+						Roles:          mb.identityRoles(),
+						Permissions:    permissions,
+						SessionID:      claims.SessionID,
+						IsSuperAdmin:   claims.IsSuperAdmin,
 					}
 					ctx := postgres.WithOrgID(types.ToContext(r.Context(), reqCtx), claims.OrganizationID)
 					next.ServeHTTP(w, r.WithContext(ctx))

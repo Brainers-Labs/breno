@@ -106,17 +106,17 @@ func seedSourceSync(t *testing.T) *syncFixture {
 	f := &syncFixture{pool: pool, org: uuid.New(), owner: uuid.New(), client: &postgres.Client{Pool: pool},
 		src: &fakeSource{items: map[string]fakeItem{}, listing: "complete"}}
 	t.Cleanup(func() {
-		c := context.Background()
+		c := orgScope(f.org)
 		_, _ = pool.Exec(c, `DELETE FROM documents WHERE org_id = $1`, f.org)
-		_, _ = pool.Exec(c, `DELETE FROM connectors WHERE org_id = $1`, f.org)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM connectors WHERE org_id = $1`, f.org)
 		_, _ = pool.Exec(c, `DELETE FROM audit_logs WHERE org_id = $1`, f.org)
-		_, _ = pool.Exec(c, `DELETE FROM organization_members WHERE org_id = $1`, f.org)
-		_, _ = pool.Exec(c, `DELETE FROM organizations WHERE id = $1`, f.org)
-		_, _ = pool.Exec(c, `DELETE FROM users WHERE id = $1`, f.owner)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM organization_members WHERE org_id = $1`, f.org)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM organizations WHERE id = $1`, f.org)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, f.owner)
 	})
-	mustExec(t, pool, `INSERT INTO organizations (id, name) VALUES ($1, 'Source Sync Org')`, f.org)
-	mustExec(t, pool, `INSERT INTO users (id, email, name, status) VALUES ($1, $2, 'Owner', 'active')`, f.owner, f.owner.String()+"@example.test")
-	mustExec(t, pool, `INSERT INTO organization_members (org_id, user_id, role) VALUES ($1, $2, 'owner')`, f.org, f.owner)
+	mustExec(t, context.Background(), pool, `INSERT INTO organizations (id, name) VALUES ($1, 'Source Sync Org')`, f.org)
+	mustExec(t, context.Background(), pool, `INSERT INTO users (id, email, name, status) VALUES ($1, $2, 'Owner', 'active')`, f.owner, f.owner.String()+"@example.test")
+	mustExec(t, context.Background(), pool, `INSERT INTO organization_members (org_id, user_id, role) VALUES ($1, $2, 'owner')`, f.org, f.owner)
 
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	f.repo = connInfra.NewPostgresConnectorRepository(pool)
@@ -137,7 +137,7 @@ func seedSourceSync(t *testing.T) *syncFixture {
 func (f *syncFixture) connector(t *testing.T, name string) string {
 	t.Helper()
 	id := uuid.New()
-	mustExec(t, f.pool, `INSERT INTO connectors (id, org_id, name, provider_name, state, enabled, created_by)
+	mustExec(t, context.Background(), f.pool, `INSERT INTO connectors (id, org_id, name, provider_name, state, enabled, created_by)
 		VALUES ($1, $2, $3, 'fakesrc', 'Connected', TRUE, $4)`, id, f.org, name, f.owner)
 	if err := f.repo.SaveCredential(context.Background(), &connDomain.ConnectorCredential{
 		ConnectorID: id.String(), OrgID: f.org.String(), AuthType: "token", EncryptedPayload: []byte(`{"token":"t"}`), CreatedAt: time.Now(),
@@ -165,7 +165,7 @@ type syncedDoc struct {
 func (f *syncFixture) doc(t *testing.T, connID, extID string) *syncedDoc {
 	t.Helper()
 	var d syncedDoc
-	err := f.pool.QueryRow(context.Background(), `
+	err := f.pool.QueryRow(orgScope(f.org), `
 		SELECT id::text, title, content_hash, COALESCE(source_url,''), COALESCE(source_author,''), COALESCE(source_provider,''),
 		       COALESCE(source_object_type,''), COALESCE(source_type,''), COALESCE(created_by::text,''), COALESCE(sync_state,''),
 		       COALESCE(deletion_reason,''), source_updated_at, source_synced_at, deleted_at IS NOT NULL
@@ -182,7 +182,7 @@ func (f *syncFixture) doc(t *testing.T, connID, extID string) *syncedDoc {
 func (f *syncFixture) count(t *testing.T, q string, args ...any) int {
 	t.Helper()
 	var n int
-	if err := f.pool.QueryRow(context.Background(), q, args...).Scan(&n); err != nil {
+	if err := f.pool.QueryRow(orgScope(f.org), q, args...).Scan(&n); err != nil {
 		t.Fatalf("count: %v", err)
 	}
 	return n
@@ -194,7 +194,7 @@ func (f *syncFixture) count(t *testing.T, q string, args ...any) int {
 // listings never trash anything.
 func TestSourceSync_ProvenanceUpdatesAndDeletes(t *testing.T) {
 	f := seedSourceSync(t)
-	ctx := context.Background()
+	ctx := orgScope(f.org)
 	conn := f.connector(t, "Team Drive")
 	t0 := time.Date(2026, 9, 1, 10, 0, 0, 0, time.UTC)
 	f.src.items = map[string]fakeItem{
@@ -354,7 +354,7 @@ func TestSourceSync_ConnectorDeleteKeepItems(t *testing.T) {
 		r := chi.NewRouter()
 		r.Delete("/connectors/{id}", h.DeleteConnector)
 		req := httptest.NewRequest(http.MethodDelete, "/connectors/"+id+q, nil)
-		req = req.WithContext(types.ToContext(req.Context(), &types.RequestContext{Identity: &types.Identity{UserID: f.owner, OrganizationID: f.org}}))
+		req = req.WithContext(types.ToContext(postgres.WithOrgID(req.Context(), f.org), &types.RequestContext{Identity: &types.Identity{UserID: f.owner, OrganizationID: f.org}}))
 		rec := httptest.NewRecorder()
 		r.ServeHTTP(rec, req)
 		var out map[string]any

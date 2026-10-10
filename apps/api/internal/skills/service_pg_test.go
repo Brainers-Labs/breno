@@ -3,9 +3,11 @@ package skills
 import (
 	"context"
 	"errors"
-	"os"
 	"strings"
 	"testing"
+
+	"company-brain/api/internal/infrastructure/database/postgres"
+	"company-brain/api/internal/infrastructure/database/postgres/postgrestest"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -14,15 +16,7 @@ import (
 // Against Postgres (TEST_PG_DSN: a throwaway database with every migration).
 
 func setupPG(t *testing.T) (*Service, *pgxpool.Pool, Actor, Actor, Actor, uuid.UUID) {
-	dsn := os.Getenv("TEST_PG_DSN")
-	if dsn == "" {
-		t.Skip("TEST_PG_DSN not set")
-	}
-	pool, err := pgxpool.New(context.Background(), dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
+	pool := postgrestest.Pool(t)
 	ctx := context.Background()
 	org, other := uuid.New(), uuid.New()
 	admin, member := uuid.New(), uuid.New()
@@ -62,7 +56,11 @@ func refundContent(purpose string) Content {
 
 func TestSkillLifecycle(t *testing.T) {
 	svc, pool, admin, member, viewer, otherOrg := setupPG(t)
-	ctx := context.Background()
+	// The workspace's own context: skills, skill_versions and audit_logs are
+	// under FORCE row-level security, and the policy reads the workspace off the
+	// connection — which the pool takes from the context, as the auth middleware
+	// sets it from the session.
+	ctx := postgres.WithOrgID(context.Background(), admin.OrgID)
 
 	if _, err := svc.Draft(ctx, viewer, nil, DraftInput{Name: "Refunds", Content: refundContent("x")}); !errors.Is(err, ErrViewer) {
 		t.Fatalf("viewer draft: %v", err)
@@ -150,7 +148,9 @@ func TestSkillLifecycle(t *testing.T) {
 	if got, _ := svc.Approved(ctx, admin.OrgID, []uuid.UUID{sk.ID}, false); len(got) != 0 {
 		t.Fatal("an archived skill must not reach agents")
 	}
-	if _, err := svc.Get(ctx, otherOrg, sk.ID); !errors.Is(err, ErrNotFound) {
+	// Read as the other workspace: its own context, so what refuses this is the
+	// query's org filter and not the policy standing in for it.
+	if _, err := svc.Get(postgres.WithOrgID(context.Background(), otherOrg), otherOrg, sk.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("other workspace: %v", err)
 	}
 	var audits int

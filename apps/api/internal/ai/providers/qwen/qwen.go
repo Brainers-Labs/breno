@@ -115,8 +115,16 @@ type chatResponse struct {
 	} `json:"usage"`
 }
 
-// Generate calls Qwen with retry and exponential backoff.
+// Generate calls Qwen with retry and exponential backoff, wrapped in one
+// model-call span (provider + model + token usage + outcome).
 func (p *Provider) Generate(ctx context.Context, req providers.GenerateRequest) (providers.GenerateResponse, error) {
+	ctx, span := providers.StartGenerate(ctx, "qwen", p.model())
+	resp, err := p.generate(ctx, req)
+	providers.EndGenerate(span, resp, err)
+	return resp, err
+}
+
+func (p *Provider) generate(ctx context.Context, req providers.GenerateRequest) (providers.GenerateResponse, error) {
 	var lastErr error
 	for attempt := 0; attempt <= maxRetries; attempt++ {
 		if attempt > 0 {

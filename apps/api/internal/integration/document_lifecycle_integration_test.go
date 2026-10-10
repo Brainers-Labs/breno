@@ -85,7 +85,7 @@ func seedLifecycle(t *testing.T) *lcFixture {
 		all = append(all, id)
 	}
 	t.Cleanup(func() {
-		c := context.Background()
+		c := orgScope(f.org)
 		_, _ = pool.Exec(c, `DELETE FROM knowledge_shares WHERE org_id = $1`, f.org)
 		_, _ = pool.Exec(c, `DELETE FROM memory_records WHERE org_id = $1`, f.org)
 		_, _ = pool.Exec(c, `DELETE FROM decision_memory WHERE org_id = $1`, f.org)
@@ -99,17 +99,17 @@ func seedLifecycle(t *testing.T) *lcFixture {
 		_, _ = pool.Exec(c, `DELETE FROM organizations WHERE id = $1`, f.org)
 		_, _ = pool.Exec(c, `DELETE FROM users WHERE id = ANY($1)`, all)
 	})
-	mustExec(t, pool, `INSERT INTO organizations (id, name) VALUES ($1, 'Lifecycle Org')`, f.org)
+	mustExec(t, orgScope(f.org), pool, `INSERT INTO organizations (id, name) VALUES ($1, 'Lifecycle Org')`, f.org)
 	for name, id := range f.users {
-		mustExec(t, pool, `INSERT INTO users (id, email, name, status) VALUES ($1, $2, $3, 'active')`, id, id.String()+"@example.test", strings.ToUpper(name[:1])+name[1:])
-		mustExec(t, pool, `INSERT INTO organization_members (org_id, user_id, role) VALUES ($1, $2, $3)`, f.org, id, role[name])
+		mustExec(t, orgScope(f.org), pool, `INSERT INTO users (id, email, name, status) VALUES ($1, $2, $3, 'active')`, id, id.String()+"@example.test", strings.ToUpper(name[:1])+name[1:])
+		mustExec(t, orgScope(f.org), pool, `INSERT INTO organization_members (org_id, user_id, role) VALUES ($1, $2, $3)`, f.org, id, role[name])
 	}
-	mustExec(t, pool, `INSERT INTO knowledge_spaces (id, org_id, slug, name, visibility, created_by) VALUES ($1, $2, $3, 'Board', 'restricted', $4)`,
+	mustExec(t, orgScope(f.org), pool, `INSERT INTO knowledge_spaces (id, org_id, slug, name, visibility, created_by) VALUES ($1, $2, $3, 'Board', 'restricted', $4)`,
 		f.space, f.org, "b-"+f.space.String()[:8], f.users["owner"])
-	mustExec(t, pool, `INSERT INTO knowledge_space_members (space_id, user_id, role) VALUES ($1, $2, 'viewer'), ($1, $3, 'contributor')`,
+	mustExec(t, orgScope(f.org), pool, `INSERT INTO knowledge_space_members (space_id, user_id, role) VALUES ($1, $2, 'viewer'), ($1, $3, 'contributor')`,
 		f.space, f.users["alice"], f.users["bob"])
 	f.labels = uuid.New()
-	mustExec(t, pool, `INSERT INTO knowledge_labels (id, workspace_id, name, sensitivity) VALUES ($1, $2, 'Confidential', 'confidential')`, f.labels, f.org)
+	mustExec(t, orgScope(f.org), pool, `INSERT INTO knowledge_labels (id, workspace_id, name, sensitivity) VALUES ($1, $2, 'Confidential', 'confidential')`, f.labels, f.org)
 
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	f.files = local.NewLocalStorage(t.TempDir())
@@ -211,17 +211,17 @@ func (f *lcFixture) newDoc(t *testing.T, o docOpt) uuid.UUID {
 	if o.text == "" {
 		o.text = "Lifecycle zebra " + id.String()
 	}
-	mustExec(t, f.pool, `INSERT INTO documents (id, org_id, title, content_hash, storage_path, status, created_by, space_id, visibility, deleted_at)
+	mustExec(t, orgScope(f.org), f.pool, `INSERT INTO documents (id, org_id, title, content_hash, storage_path, status, created_by, space_id, visibility, deleted_at)
 		VALUES ($1, $2, 'Doc', $3, $4, 'completed', $5, $6, $7, $8)`, id, f.org, "h-"+id.String(), o.path, creator, space, vis, deleted)
-	mustExec(t, f.pool, `INSERT INTO evidence (id, doc_id, extracted_text, confidence_score, metadata) VALUES ($1, $2, $3, 0.9, '{"topic":"lifecycle"}')`, ev, id, o.text)
-	mustExec(t, f.pool, `INSERT INTO evidence_chunk_embeddings (evidence_id, chunk_index, chunk_text, embedding_vec, model_name) VALUES ($1, 0, $2, array_fill(0.5::real, ARRAY[1024])::vector, 'stub')`, ev, o.text)
+	mustExec(t, orgScope(f.org), f.pool, `INSERT INTO evidence (id, doc_id, extracted_text, confidence_score, metadata) VALUES ($1, $2, $3, 0.9, '{"topic":"lifecycle"}')`, ev, id, o.text)
+	mustExec(t, orgScope(f.org), f.pool, `INSERT INTO evidence_chunk_embeddings (evidence_id, chunk_index, chunk_text, embedding_vec, model_name) VALUES ($1, 0, $2, array_fill(0.5::real, ARRAY[1024])::vector, 'stub')`, ev, o.text)
 	return id
 }
 
 func (f *lcFixture) count(t *testing.T, sql string, args ...any) int {
 	t.Helper()
 	var n int
-	if err := f.pool.QueryRow(context.Background(), sql, args...).Scan(&n); err != nil {
+	if err := f.pool.QueryRow(orgScope(f.org), sql, args...).Scan(&n); err != nil {
 		t.Fatalf("count %q: %v", sql, err)
 	}
 	return n
@@ -262,7 +262,7 @@ func TestDocumentOwnership_DeleteAndPrivate(t *testing.T) {
 		code, body = f.call(t, "alice", http.MethodDelete, "/documents/"+d.String(), nil)
 		want(t, "alice deletes her item", code, body, 200)
 		var by uuid.UUID
-		if err := f.pool.QueryRow(context.Background(), `SELECT deleted_by FROM documents WHERE id = $1 AND deleted_at IS NOT NULL`, d).Scan(&by); err != nil || by != f.users["alice"] {
+		if err := f.pool.QueryRow(orgScope(f.org), `SELECT deleted_by FROM documents WHERE id = $1 AND deleted_at IS NOT NULL`, d).Scan(&by); err != nil || by != f.users["alice"] {
 			t.Errorf("deleted_by = %v (%v), want alice", by, err)
 		}
 		if f.count(t, `SELECT count(*) FROM audit_logs WHERE org_id = $1 AND action = 'document.trashed' AND resource_id = $2`, f.org, d.String()) != 1 {
@@ -364,7 +364,7 @@ func TestPatchDocument_RenameSensitivityVisibility(t *testing.T) {
 		code, body = f.call(t, "alice", http.MethodPatch, path, map[string]string{"sensitivity": "public"})
 		want(t, "owner sets public", code, body, 200)
 
-		mustExec(t, f.pool, `INSERT INTO label_grants (workspace_id, label_id, user_id) VALUES ($1, $2, $3)`, f.org, f.labels, f.users["alice"])
+		mustExec(t, orgScope(f.org), f.pool, `INSERT INTO label_grants (workspace_id, label_id, user_id) VALUES ($1, $2, $3)`, f.org, f.labels, f.users["alice"])
 		code, body = f.call(t, "alice", http.MethodPatch, path, map[string]string{"sensitivity": "Confidential"})
 		want(t, "owner with a grant sets confidential", code, body, 200)
 		code, body = f.call(t, "bob", http.MethodGet, path, nil)
@@ -420,7 +420,7 @@ func lcRetrieval(t *testing.T, f *lcFixture, who string, doc, ev uuid.UUID) map[
 	c := access.Caller{OrgID: f.org.String(), UserID: f.users[who].String(), RoleIDs: access.RoleStrings(access.MembershipRoleIDs("member", false))}
 	sq := &domainSearch.StructuredQuery{OriginalQuery: "Lifecycle", OrgID: f.org.String(), UserID: c.UserID, RoleIDs: c.RoleIDs,
 		Metadata: map[string]string{"topic": "lifecycle"}, Limit: 50}
-	ctx := context.Background()
+	ctx := orgScope(f.org)
 	out := map[string]bool{}
 	k, err := appSearch.NewKeywordRetriever(f.client).Retrieve(ctx, sq)
 	if err != nil {
@@ -461,7 +461,7 @@ func TestTrashRestore(t *testing.T) {
 	f := seedLifecycle(t)
 	d := f.newDoc(t, docOpt{creator: "alice"})
 	var ev uuid.UUID
-	_ = f.pool.QueryRow(context.Background(), `SELECT id FROM evidence WHERE doc_id = $1`, d).Scan(&ev)
+	_ = f.pool.QueryRow(orgScope(f.org), `SELECT id FROM evidence WHERE doc_id = $1`, d).Scan(&ev)
 	path := "/documents/" + d.String()
 
 	for arm, ok := range lcRetrieval(t, f, "bob", d, ev) {
@@ -552,7 +552,7 @@ type derived struct {
 
 func seedDerived(t *testing.T, f *lcFixture, doc uuid.UUID) derived {
 	t.Helper()
-	ctx := context.Background()
+	ctx := orgScope(f.org)
 	sib := f.newDoc(t, docOpt{creator: "bob"})
 	out := derived{doc: doc.String(), sibling: sib.String()}
 	_ = f.pool.QueryRow(ctx, `SELECT id::text FROM evidence WHERE doc_id = $1`, doc).Scan(&out.ev)
@@ -562,54 +562,54 @@ func seedDerived(t *testing.T, f *lcFixture, doc uuid.UUID) derived {
 	if _, err := f.files.Save(ctx, path, strings.NewReader("%PDF-1.4 original bytes")); err != nil {
 		t.Fatal(err)
 	}
-	mustExec(t, f.pool, `UPDATE documents SET storage_path = $2 WHERE id = $1`, doc, path)
+	mustExec(t, orgScope(f.org), f.pool, `UPDATE documents SET storage_path = $2 WHERE id = $1`, doc, path)
 	out.file = path
 
 	job, sibJob := uuid.New(), uuid.New()
-	mustExec(t, f.pool, `INSERT INTO processing_jobs (id, doc_id, org_id, status) VALUES ($1, $2, $3, 'completed'), ($4, $5, $3, 'completed')`, job, doc, f.org, sibJob, sib)
-	mustExec(t, f.pool, `INSERT INTO evidence_embeddings (evidence_id, embedding, model_name, model_version, dimensions, processing_run_id) VALUES ($1, '{0.1}', 'stub', '1', 1, $2)`, out.ev, job)
-	mustExec(t, f.pool, `INSERT INTO ai_analysis_results (doc_id, job_id, summary) VALUES ($1, $2, 'summary')`, doc, job)
+	mustExec(t, orgScope(f.org), f.pool, `INSERT INTO processing_jobs (id, doc_id, org_id, status) VALUES ($1, $2, $3, 'completed'), ($4, $5, $3, 'completed')`, job, doc, f.org, sibJob, sib)
+	mustExec(t, orgScope(f.org), f.pool, `INSERT INTO evidence_embeddings (evidence_id, embedding, model_name, model_version, dimensions, processing_run_id) VALUES ($1, '{0.1}', 'stub', '1', 1, $2)`, out.ev, job)
+	mustExec(t, orgScope(f.org), f.pool, `INSERT INTO ai_analysis_results (doc_id, job_id, summary) VALUES ($1, $2, 'summary')`, doc, job)
 
 	only, shared := uuid.New(), uuid.New()
 	out.canonOnly, out.canonShared = only.String(), shared.String()
-	mustExec(t, f.pool, `INSERT INTO canonical_entities (id, org_id, entity_type, canonical_name, normalized_name) VALUES ($1, $3, 'PROJECT', 'Okapi', $4), ($2, $3, 'PROJECT', 'Zebra', $5)`, only, shared, f.org, "okapi-"+only.String(), "zebra-"+shared.String())
+	mustExec(t, orgScope(f.org), f.pool, `INSERT INTO canonical_entities (id, org_id, entity_type, canonical_name, normalized_name) VALUES ($1, $3, 'PROJECT', 'Okapi', $4), ($2, $3, 'PROJECT', 'Zebra', $5)`, only, shared, f.org, "okapi-"+only.String(), "zebra-"+shared.String())
 	mOnly, mShared, mSib, mSib2 := uuid.New(), uuid.New(), uuid.New(), uuid.New()
-	mustExec(t, f.pool, `INSERT INTO ai_entities (id, doc_id, job_id, entity_type, name, canonical_id) VALUES ($1, $2, $3, 'PROJECT', 'Okapi', $4), ($5, $2, $3, 'PROJECT', 'Zebra', $6)`, mOnly, doc, job, only, mShared, shared)
-	mustExec(t, f.pool, `INSERT INTO ai_entities (id, doc_id, job_id, entity_type, name, canonical_id) VALUES ($1, $2, $3, 'PROJECT', 'Zebra', $4), ($5, $2, $3, 'PROJECT', 'Lion', NULL)`, mSib, sib, sibJob, shared, mSib2)
+	mustExec(t, orgScope(f.org), f.pool, `INSERT INTO ai_entities (id, doc_id, job_id, entity_type, name, canonical_id) VALUES ($1, $2, $3, 'PROJECT', 'Okapi', $4), ($5, $2, $3, 'PROJECT', 'Zebra', $6)`, mOnly, doc, job, only, mShared, shared)
+	mustExec(t, orgScope(f.org), f.pool, `INSERT INTO ai_entities (id, doc_id, job_id, entity_type, name, canonical_id) VALUES ($1, $2, $3, 'PROJECT', 'Zebra', $4), ($5, $2, $3, 'PROJECT', 'Lion', NULL)`, mSib, sib, sibJob, shared, mSib2)
 	rel := uuid.New()
-	mustExec(t, f.pool, `INSERT INTO ai_relationships (id, doc_id, job_id, from_entity_id, to_entity_id, relation_type) VALUES ($1, $2, $3, $4, $5, 'FUNDS')`, rel, doc, job, mOnly, mShared)
+	mustExec(t, orgScope(f.org), f.pool, `INSERT INTO ai_relationships (id, doc_id, job_id, from_entity_id, to_entity_id, relation_type) VALUES ($1, $2, $3, $4, $5, 'FUNDS')`, rel, doc, job, mOnly, mShared)
 	// The sibling's edge was superseded by the purged document's edge (036),
 	// and a discovery candidate is anchored on its mentions (038) — the two
 	// references that used to block the delete.
 	sibRel := uuid.New()
 	out.siblingRel = sibRel.String()
-	mustExec(t, f.pool, `INSERT INTO ai_relationships (id, doc_id, job_id, from_entity_id, to_entity_id, relation_type, superseded_by) VALUES ($1, $2, $3, $4, $5, 'OWNS', $6)`, sibRel, sib, sibJob, mSib, mSib2, rel)
-	mustExec(t, f.pool, `INSERT INTO relationship_candidates (org_id, canonical_a, canonical_b, anchor_mention_a, anchor_mention_b) VALUES ($1, $2, $3, $4, $5)`, f.org, only, shared, mOnly, mShared)
+	mustExec(t, orgScope(f.org), f.pool, `INSERT INTO ai_relationships (id, doc_id, job_id, from_entity_id, to_entity_id, relation_type, superseded_by) VALUES ($1, $2, $3, $4, $5, 'OWNS', $6)`, sibRel, sib, sibJob, mSib, mSib2, rel)
+	mustExec(t, orgScope(f.org), f.pool, `INSERT INTO relationship_candidates (org_id, canonical_a, canonical_b, anchor_mention_a, anchor_mention_b) VALUES ($1, $2, $3, $4, $5)`, f.org, only, shared, mOnly, mShared)
 
 	// Memory mirror + a memory derived from it; decisions from it only and from both.
-	mustExec(t, f.pool, `INSERT INTO memory_records (org_id, layer, key, value, status, scope) VALUES
+	mustExec(t, orgScope(f.org), f.pool, `INSERT INTO memory_records (org_id, layer, key, value, status, scope) VALUES
 		($1, 'long_term', 'doc:'||$2::text, '{"text":"mirror"}', 'Validated', 'workspace'),
 		($1, 'long_term', 'commitment:x', jsonb_build_object('doc_id', $2::text), 'Validated', 'workspace')`, f.org, doc)
 	both := uuid.New()
 	out.decisionBoth = both.String()
-	mustExec(t, f.pool, `INSERT INTO decision_memory (org_id, decision_name, rationale, evidence_refs) VALUES ($1, 'Only', 'r', jsonb_build_array($2::text))`, f.org, doc)
-	mustExec(t, f.pool, `INSERT INTO decision_memory (id, org_id, decision_name, rationale, evidence_refs) VALUES ($1, $2, 'Both', 'r', jsonb_build_array($3::text, $4::text))`, both, f.org, doc, sib)
-	mustExec(t, f.pool, `INSERT INTO decision_memory (org_id, decision_name, rationale, source_type, source_id) VALUES ($1, 'Sourced', 'r', 'document', $2::text)`, f.org, doc)
+	mustExec(t, orgScope(f.org), f.pool, `INSERT INTO decision_memory (org_id, decision_name, rationale, evidence_refs) VALUES ($1, 'Only', 'r', jsonb_build_array($2::text))`, f.org, doc)
+	mustExec(t, orgScope(f.org), f.pool, `INSERT INTO decision_memory (id, org_id, decision_name, rationale, evidence_refs) VALUES ($1, $2, 'Both', 'r', jsonb_build_array($3::text, $4::text))`, both, f.org, doc, sib)
+	mustExec(t, orgScope(f.org), f.pool, `INSERT INTO decision_memory (org_id, decision_name, rationale, source_type, source_id) VALUES ($1, 'Sourced', 'r', 'document', $2::text)`, f.org, doc)
 
 	// Versions, shares, links, collections, citations.
-	mustExec(t, f.pool, `INSERT INTO document_versions (org_id, doc_id, version, text) VALUES ($1, $2, 1, 'old text')`, f.org, doc)
-	mustExec(t, f.pool, `INSERT INTO knowledge_shares (org_id, object_type, object_id, subject_type, subject_id, granted_by) VALUES ($1, 'document', $2, 'user', $3, $3)`, f.org, doc, f.users["bob"])
-	mustExec(t, f.pool, `INSERT INTO document_shares (token, doc_id) VALUES ($1, $2)`, "tok-"+doc.String(), doc)
+	mustExec(t, orgScope(f.org), f.pool, `INSERT INTO document_versions (org_id, doc_id, version, text) VALUES ($1, $2, 1, 'old text')`, f.org, doc)
+	mustExec(t, orgScope(f.org), f.pool, `INSERT INTO knowledge_shares (org_id, object_type, object_id, subject_type, subject_id, granted_by) VALUES ($1, 'document', $2, 'user', $3, $3)`, f.org, doc, f.users["bob"])
+	mustExec(t, orgScope(f.org), f.pool, `INSERT INTO document_shares (token, doc_id) VALUES ($1, $2)`, "tok-"+doc.String(), doc)
 	a, b := doc.String(), sib.String()
 	if b < a {
 		a, b = b, a
 	}
-	mustExec(t, f.pool, `INSERT INTO document_links (id, org_id, doc_id_a, doc_id_b, created_by) VALUES ($1, $2, $3, $4, $5)`, uuid.New(), f.org, a, b, f.users["alice"])
+	mustExec(t, orgScope(f.org), f.pool, `INSERT INTO document_links (id, org_id, doc_id_a, doc_id_b, created_by) VALUES ($1, $2, $3, $4, $5)`, uuid.New(), f.org, a, b, f.users["alice"])
 	coll := uuid.New()
-	mustExec(t, f.pool, `INSERT INTO collections (id, org_id, user_id, name) VALUES ($1, $2, $3, 'C')`, coll, f.org, f.users["alice"])
-	mustExec(t, f.pool, `INSERT INTO collection_documents (collection_id, doc_id) VALUES ($1, $2)`, coll, doc)
-	mustExec(t, f.pool, `INSERT INTO search_provenance (history_id, chunk_id, document_id) VALUES ($1, 'c0', $2)`, uuid.New(), doc.String())
-	mustExec(t, f.pool, `INSERT INTO evidence_links (entity_id, entity_type, evidence_id) VALUES ('e', 'PROJECT', $1)`, out.ev)
+	mustExec(t, orgScope(f.org), f.pool, `INSERT INTO collections (id, org_id, user_id, name) VALUES ($1, $2, $3, 'C')`, coll, f.org, f.users["alice"])
+	mustExec(t, orgScope(f.org), f.pool, `INSERT INTO collection_documents (collection_id, doc_id) VALUES ($1, $2)`, coll, doc)
+	mustExec(t, orgScope(f.org), f.pool, `INSERT INTO search_provenance (history_id, chunk_id, document_id) VALUES ($1, 'c0', $2)`, uuid.New(), doc.String())
+	mustExec(t, orgScope(f.org), f.pool, `INSERT INTO evidence_links (entity_id, entity_type, evidence_id) VALUES ('e', 'PROJECT', $1)`, out.ev)
 	return out
 }
 
@@ -651,7 +651,7 @@ func derivedCounts(t *testing.T, f *lcFixture, d derived) map[string]int {
 
 func TestPurge_RemovesEverythingDerived_AndRespectsLegalHold(t *testing.T) {
 	f := seedLifecycle(t)
-	ctx := context.Background()
+	ctx := orgScope(f.org)
 	doc := f.newDoc(t, docOpt{creator: "alice", deletedAgo: 31 * 24 * time.Hour})
 	d := seedDerived(t, f, doc)
 	recent := f.newDoc(t, docOpt{creator: "alice", deletedAgo: 5 * 24 * time.Hour})
@@ -664,7 +664,7 @@ func TestPurge_RemovesEverythingDerived_AndRespectsLegalHold(t *testing.T) {
 	}
 
 	// Legal hold: nothing tied to the trashed document is touched.
-	mustExec(t, f.pool, `UPDATE organizations SET legal_hold = TRUE WHERE id = $1`, f.org)
+	mustExec(t, orgScope(f.org), f.pool, `UPDATE organizations SET legal_hold = TRUE WHERE id = $1`, f.org)
 	rep, err := f.hyg.Run(ctx, f.org.String())
 	if err != nil {
 		t.Fatal(err)
@@ -685,7 +685,7 @@ func TestPurge_RemovesEverythingDerived_AndRespectsLegalHold(t *testing.T) {
 	}
 
 	// Hold lifted: the next pass purges it all.
-	mustExec(t, f.pool, `UPDATE organizations SET legal_hold = FALSE WHERE id = $1`, f.org)
+	mustExec(t, orgScope(f.org), f.pool, `UPDATE organizations SET legal_hold = FALSE WHERE id = $1`, f.org)
 	rep, err = f.hyg.Run(ctx, f.org.String())
 	if err != nil {
 		t.Fatal(err)
@@ -760,7 +760,7 @@ func TestNoteVersions(t *testing.T) {
 	code, body = f.call(t, "alice", http.MethodPost, path+"/versions/1/restore", nil)
 	want(t, "restore v1", code, body, 200)
 	var cur string
-	_ = f.pool.QueryRow(context.Background(), `SELECT extracted_text FROM evidence WHERE doc_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1`, note).Scan(&cur)
+	_ = f.pool.QueryRow(orgScope(f.org), `SELECT extracted_text FROM evidence WHERE doc_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1`, note).Scan(&cur)
 	if cur != "first draft" {
 		t.Errorf("current text after restore = %q", cur)
 	}
@@ -788,7 +788,7 @@ func TestNoteEditor_WritesTheRowThePipelineIndexes(t *testing.T) {
 	f := seedLifecycle(t)
 	note := f.newDoc(t, docOpt{creator: "alice", path: "n.md", text: "OLD ROW"})
 	newer := uuid.New()
-	mustExec(t, f.pool, `INSERT INTO evidence (id, doc_id, extracted_text, confidence_score, created_at) VALUES ($1, $2, 'NEW ROW', 1, now() + interval '1 second')`, newer, note)
+	mustExec(t, orgScope(f.org), f.pool, `INSERT INTO evidence (id, doc_id, extracted_text, confidence_score, created_at) VALUES ($1, $2, 'NEW ROW', 1, now() + interval '1 second')`, newer, note)
 
 	code, body := f.call(t, "alice", http.MethodGet, "/documents/"+note.String()+"/content", nil)
 	want(t, "load", code, body, 200)
@@ -797,7 +797,7 @@ func TestNoteEditor_WritesTheRowThePipelineIndexes(t *testing.T) {
 	}
 	code, body = f.call(t, "alice", http.MethodPatch, "/documents/"+note.String()+"/content", map[string]any{"plain_text": "EDITED"})
 	want(t, "save", code, body, 200)
-	evs, err := postgres.NewEvidenceRepository(f.client).ListByDocument(context.Background(), note.String())
+	evs, err := postgres.NewEvidenceRepository(f.client).ListByDocument(orgScope(f.org), note.String())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -832,7 +832,7 @@ func TestCreatedBy_UploadAndCapturePaths(t *testing.T) {
 	}
 	load := func(id string) row {
 		var r row
-		err := f.pool.QueryRow(context.Background(), `SELECT created_by::text, visibility, source_type, original_filename, mime_type, size_bytes FROM documents WHERE id = $1`, id).
+		err := f.pool.QueryRow(orgScope(f.org), `SELECT created_by::text, visibility, source_type, original_filename, mime_type, size_bytes FROM documents WHERE id = $1`, id).
 			Scan(&r.createdBy, &r.visibility, &r.sourceType, &r.filename, &r.mime, &r.size)
 		if err != nil {
 			t.Fatalf("load %s: %v", id, err)
@@ -943,7 +943,7 @@ func TestCreatedBy_UploadAndCapturePaths(t *testing.T) {
 func (f *lcFixture) lastDocBy(t *testing.T, who string) string {
 	t.Helper()
 	var id string
-	_ = f.pool.QueryRow(context.Background(), `SELECT id::text FROM documents WHERE org_id = $1 AND created_by = $2 ORDER BY created_at DESC LIMIT 1`, f.org, f.users[who]).Scan(&id)
+	_ = f.pool.QueryRow(orgScope(f.org), `SELECT id::text FROM documents WHERE org_id = $1 AND created_by = $2 ORDER BY created_at DESC LIMIT 1`, f.org, f.users[who]).Scan(&id)
 	return id
 }
 
@@ -972,7 +972,7 @@ func deref(s *string) string {
 // imports record who added the item — through the real ingestion pipeline.
 func TestCreatedBy_NonSessionPaths(t *testing.T) {
 	f := seedLifecycle(t)
-	ctx := context.Background()
+	ctx := postgres.WithOrgID(context.Background(), f.org)
 	ingestion := newIngestionForTest(t, f.pool)
 	sink := services.NewConnectorContentSink(ingestion)
 	alice, bob := f.users["alice"], f.users["bob"]
@@ -1035,7 +1035,7 @@ func TestCreatedBy_NonSessionPaths(t *testing.T) {
 		svc := whatsapp.NewService(f.client, nil, sink, postgres.NewDocumentRepository(f.client))
 		phone := "1555" + strings.ReplaceAll(uuid.NewString()[:7], "-", "1")
 		t.Cleanup(func() {
-			_, _ = f.pool.Exec(context.Background(), `DELETE FROM whatsapp_links WHERE org_id = $1`, f.org)
+			_, _ = f.pool.Exec(orgScope(f.org), `DELETE FROM whatsapp_links WHERE org_id = $1`, f.org)
 		})
 		code, _, err := svc.RequestLink(ctx, f.org, bob, phone)
 		if err != nil {
@@ -1078,8 +1078,8 @@ func TestCreatedBy_NonSessionPaths(t *testing.T) {
 func (f *lcFixture) meetingDoc(t *testing.T, meetingID string) string {
 	t.Helper()
 	var title string
-	_ = f.pool.QueryRow(context.Background(), `SELECT title FROM meetings WHERE id = $1`, meetingID).Scan(&title)
+	_ = f.pool.QueryRow(orgScope(f.org), `SELECT title FROM meetings WHERE id = $1`, meetingID).Scan(&title)
 	var id string
-	_ = f.pool.QueryRow(context.Background(), `SELECT id::text FROM documents WHERE org_id = $1 AND title = $2 ORDER BY created_at DESC LIMIT 1`, f.org, title).Scan(&id)
+	_ = f.pool.QueryRow(orgScope(f.org), `SELECT id::text FROM documents WHERE org_id = $1 AND title = $2 ORDER BY created_at DESC LIMIT 1`, f.org, title).Scan(&id)
 	return id
 }

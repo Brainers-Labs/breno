@@ -104,6 +104,13 @@ type DBConfig struct {
 	Name       string
 	SSLMode    string
 	RLSEnforce bool
+	// MigrateOnStart applies pending migrations during API startup. True in
+	// development — one command to get a working database — and false
+	// everywhere else, where the schema is a pre-deploy step (`cmd/migrate`)
+	// run by a role that has DDL and before any new replica takes traffic.
+	// See container.go for what happens to a non-development API that starts
+	// on a schema it does not match.
+	MigrateOnStart bool
 }
 
 type RedisConfig struct {
@@ -211,6 +218,12 @@ func LoadConfig() (*Config, error) {
 	dbName := getEnv("DB_NAME", "company_brain_dev")
 	dbSSLMode := getEnv("DB_SSLMODE", "disable")
 	dbRLSEnforce, _ := strconv.ParseBool(getEnv("DB_RLS_ENFORCE", "false"))
+	// Auto-migrate is a development convenience, not a deployment mechanism:
+	// outside development every replica would race to alter the schema during
+	// rollout, as a role that must not have DDL. cmd/migrate is the deploy
+	// step; MIGRATE_ON_START=true stays available for a non-production
+	// environment that is not using it.
+	migrateOnStart, _ := strconv.ParseBool(getEnv("MIGRATE_ON_START", strconv.FormatBool(appEnv == "development")))
 
 	// 3. Redis Configuration
 	redisHost := getEnv("REDIS_HOST", "localhost")
@@ -249,7 +262,16 @@ func LoadConfig() (*Config, error) {
 
 	// Production safety (tenant isolation + secrets at rest): refuse to boot
 	// a production API that would silently run without them.
-	securityWarnings, err := checkProductionSafety(appEnv, dbRLSEnforce, os.Getenv("CREDENTIAL_ENCRYPTION_KEY"), dbUser, dbPassword)
+	securityWarnings, err := checkProductionSafety(safetyInputs{
+		Env:            appEnv,
+		RLSEnforce:     dbRLSEnforce,
+		CredentialKey:  os.Getenv("CREDENTIAL_ENCRYPTION_KEY"),
+		CredentialKeys: os.Getenv("CREDENTIAL_ENCRYPTION_KEYS"),
+		DBUser:         dbUser,
+		DBPassword:     dbPassword,
+		Neo4jPassword:  neo4jPassword,
+		JWTSecret:      os.Getenv("JWT_SECRET"),
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -325,13 +347,14 @@ func LoadConfig() (*Config, error) {
 			},
 		},
 		DB: DBConfig{
-			Host:       dbHost,
-			Port:       dbPort,
-			User:       dbUser,
-			Password:   dbPassword,
-			Name:       dbName,
-			SSLMode:    dbSSLMode,
-			RLSEnforce: dbRLSEnforce,
+			Host:           dbHost,
+			Port:           dbPort,
+			User:           dbUser,
+			Password:       dbPassword,
+			Name:           dbName,
+			SSLMode:        dbSSLMode,
+			RLSEnforce:     dbRLSEnforce,
+			MigrateOnStart: migrateOnStart,
 		},
 		SecurityWarnings: securityWarnings,
 		Redis: RedisConfig{

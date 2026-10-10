@@ -64,32 +64,32 @@ func seedReadAccess(t *testing.T) *readAccessFixture {
 		docNormal: uuid.New(), docConf: uuid.New(), docS: uuid.New(),
 		evNormal: uuid.New(), evConf: uuid.New(), evS: uuid.New(),
 		docPriv: uuid.New(), evPriv: uuid.New()}
-	ctx := context.Background()
+	sctx := orgScope(f.org)
 	t.Cleanup(func() {
-		_, _ = pool.Exec(ctx, `DELETE FROM organizations WHERE id = $1`, f.org)
-		_, _ = pool.Exec(ctx, `DELETE FROM users WHERE id = ANY($1)`, []uuid.UUID{f.plain, f.granted, f.admin})
+		_, _ = pool.Exec(context.Background(), `DELETE FROM organizations WHERE id = $1`, f.org)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = ANY($1)`, []uuid.UUID{f.plain, f.granted, f.admin})
 	})
-	mustExec(t, pool, `INSERT INTO organizations (id, name) VALUES ($1, 'Read Access Org')`, f.org)
+	mustExec(t, sctx, pool, `INSERT INTO organizations (id, name) VALUES ($1, 'Read Access Org')`, f.org)
 	for _, u := range []uuid.UUID{f.plain, f.granted, f.admin} {
-		mustExec(t, pool, `INSERT INTO users (id, email, name, status) VALUES ($1, $2, 'U', 'active')`, u, "ra-"+u.String()[:8]+"@example.com")
+		mustExec(t, sctx, pool, `INSERT INTO users (id, email, name, status) VALUES ($1, $2, 'U', 'active')`, u, "ra-"+u.String()[:8]+"@example.com")
 	}
-	mustExec(t, pool, `INSERT INTO organization_members (org_id, user_id, role) VALUES ($1,$2,'member'),($1,$3,'member'),($1,$4,'admin')`, f.org, f.plain, f.granted, f.admin)
+	mustExec(t, sctx, pool, `INSERT INTO organization_members (org_id, user_id, role) VALUES ($1,$2,'member'),($1,$3,'member'),($1,$4,'admin')`, f.org, f.plain, f.granted, f.admin)
 
 	// Confidential label: user grant to `granted`, role grant to the owner/admin role.
 	labelID := uuid.New()
-	mustExec(t, pool, `INSERT INTO knowledge_labels (id, workspace_id, name, sensitivity) VALUES ($1,$2,'Confidential','confidential')`, labelID, f.org)
-	mustExec(t, pool, `INSERT INTO label_grants (workspace_id, label_id, user_id) VALUES ($1,$2,$3)`, f.org, labelID, f.granted)
-	mustExec(t, pool, `INSERT INTO label_grants (workspace_id, label_id, role_id) VALUES ($1,$2,$3)`, f.org, labelID, access.OrgOwnerRoleID)
+	mustExec(t, sctx, pool, `INSERT INTO knowledge_labels (id, workspace_id, name, sensitivity) VALUES ($1,$2,'Confidential','confidential')`, labelID, f.org)
+	mustExec(t, sctx, pool, `INSERT INTO label_grants (workspace_id, label_id, user_id) VALUES ($1,$2,$3)`, f.org, labelID, f.granted)
+	mustExec(t, sctx, pool, `INSERT INTO label_grants (workspace_id, label_id, role_id) VALUES ($1,$2,$3)`, f.org, labelID, access.OrgOwnerRoleID)
 
 	// Restricted space with `granted` and `admin` as members (not `plain`).
 	spaceID := uuid.New()
-	mustExec(t, pool, `INSERT INTO knowledge_spaces (id, org_id, slug, name, visibility, created_by) VALUES ($1,$2,'board','Board','restricted',$3)`, spaceID, f.org, f.admin)
-	mustExec(t, pool, `INSERT INTO knowledge_space_members (space_id, user_id) VALUES ($1,$2),($1,$3)`, spaceID, f.granted, f.admin)
+	mustExec(t, sctx, pool, `INSERT INTO knowledge_spaces (id, org_id, slug, name, visibility, created_by) VALUES ($1,$2,'board','Board','restricted',$3)`, spaceID, f.org, f.admin)
+	mustExec(t, sctx, pool, `INSERT INTO knowledge_space_members (space_id, user_id) VALUES ($1,$2),($1,$3)`, spaceID, f.granted, f.admin)
 
-	mustExec(t, pool, `INSERT INTO documents (id, org_id, title, content_hash, storage_path, status, sensitivity) VALUES ($1,$2,'Normal Title','h1','','completed','internal')`, f.docNormal, f.org)
-	mustExec(t, pool, `INSERT INTO documents (id, org_id, title, content_hash, storage_path, status, sensitivity) VALUES ($1,$2,'Confidential Title','h2','','completed','confidential')`, f.docConf, f.org)
-	mustExec(t, pool, `INSERT INTO documents (id, org_id, title, content_hash, storage_path, status, sensitivity, space_id) VALUES ($1,$2,'Space Title','h3','','completed','internal',$3)`, f.docS, f.org, spaceID)
-	mustExec(t, pool, `INSERT INTO documents (id, org_id, title, content_hash, storage_path, status, sensitivity, created_by, visibility) VALUES ($1,$2,'Private Title','h4','','completed','internal',$3,'private')`, f.docPriv, f.org, f.granted)
+	mustExec(t, sctx, pool, `INSERT INTO documents (id, org_id, title, content_hash, storage_path, status, sensitivity) VALUES ($1,$2,'Normal Title','h1','','completed','internal')`, f.docNormal, f.org)
+	mustExec(t, sctx, pool, `INSERT INTO documents (id, org_id, title, content_hash, storage_path, status, sensitivity) VALUES ($1,$2,'Confidential Title','h2','','completed','confidential')`, f.docConf, f.org)
+	mustExec(t, sctx, pool, `INSERT INTO documents (id, org_id, title, content_hash, storage_path, status, sensitivity, space_id) VALUES ($1,$2,'Space Title','h3','','completed','internal',$3)`, f.docS, f.org, spaceID)
+	mustExec(t, sctx, pool, `INSERT INTO documents (id, org_id, title, content_hash, storage_path, status, sensitivity, created_by, visibility) VALUES ($1,$2,'Private Title','h4','','completed','internal',$3,'private')`, f.docPriv, f.org, f.granted)
 
 	pad := strings.Repeat(" The zebra programme continues with steady progress across every workstream.", 4)
 	for _, e := range []struct {
@@ -97,19 +97,19 @@ func seedReadAccess(t *testing.T) *readAccessFixture {
 		mark    string
 	}{{f.evNormal, f.docNormal, markNormal}, {f.evConf, f.docConf, markConf}, {f.evS, f.docS, markSpace}, {f.evPriv, f.docPriv, markPriv}} {
 		text := "Zebra " + e.mark + pad
-		mustExec(t, pool, `INSERT INTO evidence (id, doc_id, extracted_text, confidence_score, metadata) VALUES ($1,$2,$3,0.9,'{"topic":"zebra"}')`, e.ev, e.doc, text)
-		mustExec(t, pool, `INSERT INTO evidence_chunk_embeddings (evidence_id, chunk_index, chunk_text, embedding_vec, model_name) VALUES ($1,0,$2,array_fill(0.5::real, ARRAY[1024])::vector,'stub')`, e.ev, text)
+		mustExec(t, sctx, pool, `INSERT INTO evidence (id, doc_id, extracted_text, confidence_score, metadata) VALUES ($1,$2,$3,0.9,'{"topic":"zebra"}')`, e.ev, e.doc, text)
+		mustExec(t, sctx, pool, `INSERT INTO evidence_chunk_embeddings (evidence_id, chunk_index, chunk_text, embedding_vec, model_name) VALUES ($1,0,$2,array_fill(0.5::real, ARRAY[1024])::vector,'stub')`, e.ev, text)
 	}
 
 	// Graph identity known only from the confidential document, plus an edge
 	// to a second identity — both must stay invisible to `plain`.
 	job := uuid.New()
-	mustExec(t, pool, `INSERT INTO processing_jobs (id, doc_id, status) VALUES ($1,$2,'completed')`, job, f.docConf)
+	mustExec(t, sctx, pool, `INSERT INTO processing_jobs (id, doc_id, status) VALUES ($1,$2,'completed')`, job, f.docConf)
 	zebra, okapi := uuid.New(), uuid.New()
-	mustExec(t, pool, `INSERT INTO canonical_entities (id, org_id, entity_type, canonical_name, normalized_name, description, mention_count) VALUES ($1,$3,'PROJECT','Zebra','zebra','SECRET-ENTITY-DESC',5),($2,$3,'PROJECT','Okapi','okapi','',1)`, zebra, okapi, f.org)
+	mustExec(t, sctx, pool, `INSERT INTO canonical_entities (id, org_id, entity_type, canonical_name, normalized_name, description, mention_count) VALUES ($1,$3,'PROJECT','Zebra','zebra','SECRET-ENTITY-DESC',5),($2,$3,'PROJECT','Okapi','okapi','',1)`, zebra, okapi, f.org)
 	entZ, entO := uuid.New(), uuid.New()
-	mustExec(t, pool, `INSERT INTO ai_entities (id, doc_id, job_id, entity_type, name, canonical_id) VALUES ($1,$3,$4,'PROJECT','Zebra',$5),($2,$3,$4,'PROJECT','Okapi',$6)`, entZ, entO, f.docConf, job, zebra, okapi)
-	mustExec(t, pool, `INSERT INTO ai_relationships (doc_id, job_id, from_entity_id, to_entity_id, relation_type) VALUES ($1,$2,$3,$4,'FUNDS')`, f.docConf, job, entZ, entO)
+	mustExec(t, sctx, pool, `INSERT INTO ai_entities (id, doc_id, job_id, entity_type, name, canonical_id) VALUES ($1,$3,$4,'PROJECT','Zebra',$5),($2,$3,$4,'PROJECT','Okapi',$6)`, entZ, entO, f.docConf, job, zebra, okapi)
+	mustExec(t, sctx, pool, `INSERT INTO ai_relationships (doc_id, job_id, from_entity_id, to_entity_id, relation_type) VALUES ($1,$2,$3,$4,'FUNDS')`, f.docConf, job, entZ, entO)
 	return f
 }
 
@@ -122,13 +122,15 @@ func (f *readAccessFixture) caller(user uuid.UUID) access.Caller {
 	return access.Caller{OrgID: f.org.String(), UserID: user.String(), RoleIDs: access.RoleStrings(access.MembershipRoleIDs(role, false))}
 }
 
+// httpCtx mirrors what the auth middleware sets on a request: the identity in
+// the types context and the tenant on the postgres context the RLS pool reads.
 func (f *readAccessFixture) httpCtx(user uuid.UUID) context.Context {
 	c := f.caller(user)
 	roles := []types.Role{}
 	for _, r := range c.RoleUUIDs() {
 		roles = append(roles, types.Role{ID: r, Name: "member"})
 	}
-	return types.ToContext(context.Background(), &types.RequestContext{Identity: &types.Identity{UserID: user, OrganizationID: f.org, Roles: roles}})
+	return postgres.WithOrgID(types.ToContext(context.Background(), &types.RequestContext{Identity: &types.Identity{UserID: user, OrganizationID: f.org, Roles: roles}}), f.org)
 }
 
 func docSet(cands []*domainSearch.RetrievalCandidate) map[string]bool {
@@ -300,6 +302,15 @@ type readAccessStack struct {
 }
 
 func buildReadAccessStack(f *readAccessFixture) *readAccessStack {
+	return buildReadAccessStackWith(f, nil)
+}
+
+// buildReadAccessStackWith is buildReadAccessStack with the answer pipeline's
+// generator replaced. Nothing else is substituted — the retrieval arms, the
+// access checker and the trust engine are wired exactly as they are in the
+// normal stack, so a test that uses this one is failing where the pipeline
+// fails and nowhere else. A nil answerProvider means the ordinary stub.
+func buildReadAccessStackWith(f *readAccessFixture, answerProvider providers.ModelProvider) *readAccessStack {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	s := &readAccessStack{llm: &recordingLLM{}, checker: access.NewChecker(f.pool), audit: &recordingAudit{}}
 	s.keyword = appSearch.NewKeywordRetriever(f.client)
@@ -307,9 +318,13 @@ func buildReadAccessStack(f *readAccessFixture) *readAccessStack {
 	s.metadata = appSearch.NewMetadataRetriever(f.client)
 	s.graph = appSearch.NewGraphRetriever(stubGraph{f: f}, s.checker)
 	hybrid := appSearch.NewHybridRetriever(s.keyword, s.semantic, s.graph, s.metadata)
+	generate := providers.ModelProvider(s.llm)
+	if answerProvider != nil {
+		generate = answerProvider
+	}
 	engine := trust.NewTrustEngine(f.client, s.llm, log)
 	s.answer = appSearch.NewAnswerService(appSearch.NewQueryAnalyzer(), hybrid, appSearch.NewRankingService(f.client),
-		appSearch.NewContextBuilder(f.client), appSearch.NewPromptBuilder(), s.llm,
+		appSearch.NewContextBuilder(f.client), appSearch.NewPromptBuilder(), generate,
 		infraSearch.NewPostgresSearchRepository(f.client), appSearch.NewAnalyticsService(log), engine, trust.NewTelemetryCollector(engine, log))
 	s.orch = appSearch.NewContextOrchestrator(stubMemory{f: f}, allFlags{}, log)
 	s.orch.SetGraphSource(appSearch.NewResolverGraphSource(appGraph.NewEntityResolver(f.client, log), appGraph.NewGraphReasoner(f.client, log)))
@@ -343,7 +358,7 @@ func TestReadAccess_EveryPath(t *testing.T) {
 				return &domainSearch.StructuredQuery{OriginalQuery: "Zebra", OrgID: f.org.String(), UserID: c.UserID, RoleIDs: c.RoleIDs,
 					Metadata: map[string]string{"topic": "zebra"}, Entities: []string{"ZEBRA"}, Limit: 10}
 			}
-			ctx := context.Background()
+			ctx := postgres.WithOrgID(context.Background(), f.org)
 			k, err := s.keyword.Retrieve(ctx, sq())
 			if err != nil {
 				t.Fatalf("keyword: %v", err)
@@ -410,11 +425,12 @@ func TestReadAccess_EveryPath(t *testing.T) {
 
 	t.Run("graph connections", func(t *testing.T) {
 		reasoner := appGraph.NewGraphReasoner(f.client, slog.New(slog.NewTextHandler(io.Discard, nil)))
+		ctx := postgres.WithOrgID(context.Background(), f.org)
 		var zebra, okapi string
-		_ = f.pool.QueryRow(context.Background(), `SELECT id::text FROM canonical_entities WHERE org_id=$1 AND normalized_name='zebra'`, f.org).Scan(&zebra)
-		_ = f.pool.QueryRow(context.Background(), `SELECT id::text FROM canonical_entities WHERE org_id=$1 AND normalized_name='okapi'`, f.org).Scan(&okapi)
+		_ = f.pool.QueryRow(ctx, `SELECT id::text FROM canonical_entities WHERE org_id=$1 AND normalized_name='zebra'`, f.org).Scan(&zebra)
+		_ = f.pool.QueryRow(ctx, `SELECT id::text FROM canonical_entities WHERE org_id=$1 AND normalized_name='okapi'`, f.org).Scan(&okapi)
 		for _, u := range users {
-			paths, err := reasoner.FindConnections(context.Background(), f.caller(u), f.org.String(), zebra, okapi, 3)
+			paths, err := reasoner.FindConnections(ctx, f.caller(u), f.org.String(), zebra, okapi, 3)
 			if err != nil {
 				t.Fatalf("connections: %v", err)
 			}
@@ -427,8 +443,9 @@ func TestReadAccess_EveryPath(t *testing.T) {
 	t.Run("MCP ask_knowledge and export_knowledge", func(t *testing.T) {
 		for _, u := range users {
 			// Token sessions carry no roles — `admin` must still get its
-			// role grant via membership resolution.
-			ctx := server.ContextWithSession(context.Background(), server.NewScopedSession(f.org, u, nil))
+			// role grant via membership resolution. The transport puts the
+			// session's org on the postgres context too (see transport/streamable).
+			ctx := server.ContextWithSession(postgres.WithOrgID(context.Background(), f.org), server.NewScopedSession(f.org, u, nil))
 			s.llm.reset()
 			res, err := s.reg.ExecuteTool(ctx, "ask_knowledge", json.RawMessage(`{"question":"Zebra"}`))
 			if err != nil {
@@ -481,7 +498,7 @@ func TestReadAccess_EveryPath(t *testing.T) {
 	t.Run("portability Export and ExportZip", func(t *testing.T) {
 		h := dochttp.NewPortabilityHandler(s.port)
 		for _, u := range users {
-			b, err := s.port.Export(context.Background(), f.caller(u), nil)
+			b, err := s.port.Export(f.httpCtx(u), f.caller(u), nil)
 			if err != nil {
 				t.Fatalf("export: %v", err)
 			}
@@ -516,7 +533,7 @@ func TestReadAccess_EveryPath(t *testing.T) {
 // TestReadAccess_AnonymousFailsClosed: no identity sees commons/internal only.
 func TestReadAccess_AnonymousFailsClosed(t *testing.T) {
 	f := seedReadAccess(t)
-	got, err := access.NewChecker(f.pool).ReadableDocs(context.Background(), access.Caller{OrgID: f.org.String()},
+	got, err := access.NewChecker(f.pool).ReadableDocs(postgres.WithOrgID(context.Background(), f.org), access.Caller{OrgID: f.org.String()},
 		[]string{f.docNormal.String(), f.docConf.String(), f.docS.String()})
 	if err != nil {
 		t.Fatal(err)

@@ -537,9 +537,11 @@ func Run() {
 
 	// Knowledge pruning (P8): daily sweep + on-demand admin endpoint. Each
 	// pass also purges trash older than 30 days (skipped under legal hold).
+	// The sweep is gated to one replica per tick; every step in it is
+	// idempotent, so a lost lock only means the next tick does the work.
 	hygieneSvc := appHygiene.NewService(container.PG, log)
 	hygieneSvc.SetPurger(lifecycleSvc)
-	hygieneSvc.StartScheduler(workerCtx, 24*time.Hour)
+	hygieneSvc.StartScheduler(workerCtx, leaderElector, cluster.KeyHygieneSweep, 24*time.Hour)
 	hygieneHandler := dochttp.NewHygieneHandler(hygieneSvc)
 	processingHandler := dochttp.NewProcessingHandler(
 		aiPipeline,
@@ -1394,11 +1396,33 @@ func Run() {
 		}
 	}()
 
+	// Ingestion backlog sampler (10E): processing_jobs is the work queue the
+	// AI pipeline claims from (migration 089) and, deliberately, is not under
+	// RLS — so one unprivileged aggregate answers "how much captured knowledge
+	// is still waiting to be indexed" for the whole deployment. The gauge is
+	// the leading indicator behind the ingestion-freshness SLO; every replica
+	// sampling the same table just writes the same numbers.
+	go func() {
+		ticker := time.NewTicker(15 * time.Second)
+		defer ticker.Stop()
+		for {
+			sampleIngestionBacklog(workerCtx, container.PG.Pool, log)
+			select {
+			case <-workerCtx.Done():
+				return
+			case <-ticker.C:
+			}
+		}
+	}()
+
 	// 13. Setup Routing Pipeline
 	r := chi.NewRouter()
 
 	// 14. Register Middleware in Explicit Order
 	r.Use(middleware.RequestID)
+	// Server span for every inbound request (10E) — outermost so the whole
+	// request, including the metrics/logging wrappers below, joins one trace.
+	r.Use(middleware.Tracing)
 	r.Use(metrics.HTTPMiddleware)
 	r.Use(middleware.CORS)
 	r.Use(middleware.SecurityHeaders)
@@ -2124,6 +2148,44 @@ func cacheGDSForAllOrgs(ctx context.Context, pool *pgxpool.Pool, twinSvc *appGra
 		}
 		if err := twinSvc.CacheGDSRun(ctx, orgUUID); err != nil {
 			log.Warn("GDS cache: run failed for organization", slog.String("org_id", id), slog.Any("error", err))
+		}
+	}
+}
+
+// sampleIngestionBacklog refreshes the ingestion backlog gauge from the
+// processing_jobs queue. Only the two pending states matter for the SLO
+// (queued = waiting to be claimed, processing = claimed and running); the
+// terminal states are reported too, when present, so a dashboard can show the
+// whole queue at a glance. Bounded label set — the states are a fixed enum
+// (chk_processing_jobs_status), never free text.
+func sampleIngestionBacklog(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger) {
+	rows, err := pool.Query(ctx, `SELECT status, count(*) FROM processing_jobs GROUP BY status`)
+	if err != nil {
+		log.Warn("ingestion backlog sample failed", slog.Any("error", err))
+		return
+	}
+	defer rows.Close()
+
+	seen := map[string]struct{}{}
+	for rows.Next() {
+		var status string
+		var n int64
+		if err := rows.Scan(&status, &n); err != nil {
+			log.Warn("ingestion backlog scan failed", slog.Any("error", err))
+			return
+		}
+		metrics.SetIngestionBacklog(status, int(n))
+		seen[status] = struct{}{}
+	}
+	if err := rows.Err(); err != nil {
+		log.Warn("ingestion backlog sample failed", slog.Any("error", err))
+		return
+	}
+	// A state with no rows must read as zero, not as a stale value from before
+	// the queue drained.
+	for _, status := range []string{"queued", "processing", "completed", "failed", "cancelled"} {
+		if _, ok := seen[status]; !ok {
+			metrics.SetIngestionBacklog(status, 0)
 		}
 	}
 }

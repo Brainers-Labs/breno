@@ -11,6 +11,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"company-brain/api/internal/infrastructure/database/postgres"
 )
 
 type fakeModel struct {
@@ -64,7 +66,10 @@ func waitSession(t *testing.T, tr *Teacher, a Actor, s *TeachSession) *TeachSess
 	t.Helper()
 	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
-		got, err := tr.Session(context.Background(), a.OrgID, s.ID)
+		// teach_sessions is tenant-scoped, so the poll runs under the workspace
+		// the session belongs to — the same context the teacher's own goroutine
+		// adopts before it touches the table.
+		got, err := tr.Session(postgres.WithOrgID(context.Background(), a.OrgID), a.OrgID, s.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -79,7 +84,7 @@ func waitSession(t *testing.T, tr *Teacher, a Actor, s *TeachSession) *TeachSess
 
 func TestTeachFromNotesAndAudio(t *testing.T) {
 	svc, _, admin, member, viewer, _ := setupPG(t)
-	ctx := context.Background()
+	ctx := postgres.WithOrgID(context.Background(), admin.OrgID)
 	model := &fakeModel{reply: draftJSON}
 	tr := NewTeacher(svc, model, &fakeTranscriber{}, &fakeFrames{}, nil)
 
@@ -151,7 +156,7 @@ func TestTeachFromScreenRecording(t *testing.T) {
 		t.Skip("ffmpeg not installed")
 	}
 	svc, _, _, member, _, _ := setupPG(t)
-	ctx := context.Background()
+	ctx := postgres.WithOrgID(context.Background(), member.OrgID)
 	video := filepath.Join(t.TempDir(), "demo.mp4")
 	if out, err := exec.Command("ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=duration=12:size=640x360:rate=10",
 		"-f", "lavfi", "-i", "sine=frequency=440:duration=12", "-shortest", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", video).CombinedOutput(); err != nil {

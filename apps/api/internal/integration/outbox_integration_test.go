@@ -2,7 +2,6 @@ package integration
 
 import (
 	"context"
-	"os"
 	"sync"
 	"testing"
 	"time"
@@ -11,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"company-brain/api/internal/events"
+	"company-brain/api/internal/infrastructure/database/postgres/postgrestest"
 )
 
 // countingSink records delivered events (stands in for the bus).
@@ -40,18 +40,13 @@ func (s *countingSink) count(id string) int {
 	return s.seen[id]
 }
 
+// outboxTestPool is testPool's pool, and shares its tenant-scoping hook: the
+// outbox is a global queue (event_outbox is deliberately exempt from row-level
+// security) but the rows it delivers are not, so the tests here read and write
+// tenant tables through the same scoped path the API uses.
 func outboxTestPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	dsn := os.Getenv("TEST_PG_DSN")
-	if dsn == "" {
-		t.Skip("TEST_PG_DSN not set")
-	}
-	pool, err := pgxpool.New(context.Background(), dsn)
-	if err != nil {
-		t.Fatalf("connect: %v", err)
-	}
-	t.Cleanup(pool.Close)
-	return pool
+	return postgrestest.Pool(t)
 }
 
 // outboxTestOrg creates the workspace the events belong to. An event always

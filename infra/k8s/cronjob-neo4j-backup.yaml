@@ -1,0 +1,81 @@
+# Backup of the Neo4j knowledge graph (entities, relationships, temporal
+# edges) to object storage, on the same hourly RPO as the Postgres backup.
+#
+# Failure mode this prevents: the graph is *derived* — it can be rebuilt from
+# Postgres by re-running extraction for every document — but a rebuild is a
+# queue of thousands of LLM calls and hours of wall clock, so losing it turns a
+# restore into a re-ingestion project. There is no other copy of the merged
+# entity state (entity_aliases, canonical_merges and human conflict decisions
+# are partly human input that no re-extraction reproduces).
+#
+# It uses APOC's streaming Cypher export rather than `neo4j-admin database
+# dump`, which is offline-only on Community edition: a backup that requires the
+# database stopped is a backup that only happens during the incident it was
+# meant to protect against. The export runs against the live server and is
+# refused (non-zero exit) if it produces no graph statements — an empty .cypher
+# full of header comments is indistinguishable from a good one at a glance.
+#
+# The image is built from infra/docker/backup/Dockerfile.neo4j:
+#   docker build -f infra/docker/backup/Dockerfile.neo4j -t brainersos/neo4j-backup:latest .
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: brainers-neo4j-backup
+  namespace: brainers-prod
+spec:
+  # Quarter past, clear of the 00 Postgres dump and the 30 Nango dump, so the
+  # three do not contend for IO or the same rate-limited model of attention.
+  schedule: "15 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      activeDeadlineSeconds: 1800
+      backoffLimit: 2
+      template:
+        spec:
+          restartPolicy: OnFailure
+          securityContext:
+            runAsNonRoot: true
+            # The image's own neo4j user: cypher-shell reads a config directory
+            # from HOME, which exists for this account and not for a bare uid.
+            runAsUser: 7474
+            fsGroup: 7474
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: backup
+              image: brainersos/neo4j-backup:latest
+              command: ["/usr/local/bin/backup-neo4j.sh"]
+              envFrom:
+                # NEO4J_URI / NEO4J_USER / NEO4J_PASSWORD live in the API
+                # secret, because it is the API that holds the graph client.
+                - secretRef:
+                    name: brainers-api-secrets
+                # S3_*, BACKUP_AGE_RECIPIENT, retention. Second so its keys win.
+                - secretRef:
+                    name: brainers-backup-secrets
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              resources:
+                limits:
+                  cpu: "1"
+                  memory: 1Gi
+                requests:
+                  cpu: 100m
+                  memory: 512Mi
+              volumeMounts:
+                - name: scratch
+                  mountPath: /backup
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: scratch
+              emptyDir: {}
+            - name: tmp
+              emptyDir: {}

@@ -18,8 +18,12 @@ import (
 	"company-brain/api/internal/domain/entities"
 	"company-brain/api/internal/domain/repositories"
 	"company-brain/api/internal/infrastructure/database/postgres"
+	"company-brain/api/internal/observability/metrics"
+	"company-brain/api/internal/observability/tracing"
 	appErrors "company-brain/api/internal/shared/errors"
 	"github.com/google/uuid"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 )
 
 // AIPipelineService orchestrates the 14-stage AI extraction pipeline.
@@ -166,6 +170,18 @@ func (s *AIPipelineService) ProcessJob(ctx context.Context, jobID string) error 
 func (s *AIPipelineService) RunClaimed(ctx context.Context, job *entities.ProcessingJob, workerID string) error {
 	start := time.Now()
 
+	// Root span for this pipeline run. The worker pool has no HTTP request to
+	// parent it, so the run gets its own trace root; the org id is an attribute
+	// so a trace can be filtered per workspace.
+	ctx, span := tracing.Start(ctx, "ingestion.pipeline")
+	span.SetAttributes(
+		attribute.String("brainers.org_id", job.OrgID),
+		attribute.String("brainers.job_id", job.ID),
+		attribute.String("brainers.doc_id", job.DocID),
+		attribute.Int("brainers.attempt", job.Attempts),
+	)
+	defer span.End()
+
 	// Engage the owning tenant for the rest of the pipeline so that, under RLS,
 	// the worker can read/write this job's evidence and documents. processing_jobs
 	// is not RLS-protected, so claiming the job works without an org set.
@@ -186,14 +202,18 @@ func (s *AIPipelineService) RunClaimed(ctx context.Context, job *entities.Proces
 	outCtx := context.WithoutCancel(ctx)
 	if runErr == nil {
 		if err := s.queue.Complete(outCtx, job.ID, workerID, warning); err != nil {
-			s.log.Warn("could not complete job — lease lost?", "job_id", job.ID, "error", err)
+			s.log.WarnContext(ctx, "could not complete job — lease lost?", "job_id", job.ID, "error", err)
 			return err
 		}
 		s.setDocStatus(outCtx, job.DocID, "completed")
-		s.log.Info("ai pipeline completed", "job_id", job.ID, "doc_id", job.DocID,
+		metrics.CountIngestionJob("completed")
+		s.log.InfoContext(ctx, "ai pipeline completed", "job_id", job.ID, "doc_id", job.DocID,
 			"enrichment_warning", warning, "elapsed_ms", time.Since(start).Milliseconds())
 		return nil
 	}
+
+	span.RecordError(runErr)
+	span.SetStatus(codes.Error, runErr.Error())
 
 	reason := runErr.Error()
 	permanent := IsPermanent(runErr)
@@ -208,16 +228,18 @@ func (s *AIPipelineService) RunClaimed(ctx context.Context, job *entities.Proces
 		retryAt = &t
 	}
 	if err := s.queue.Fail(outCtx, job.ID, workerID, reason, retryAt); err != nil {
-		s.log.Warn("could not record job failure — lease lost?", "job_id", job.ID, "error", err)
+		s.log.WarnContext(ctx, "could not record job failure — lease lost?", "job_id", job.ID, "error", err)
 		return runErr
 	}
 	if retryAt != nil {
 		s.setDocStatus(outCtx, job.DocID, "queued")
-		s.log.Warn("ai pipeline failed — will retry", "job_id", job.ID, "doc_id", job.DocID,
+		metrics.CountIngestionJob("retried")
+		s.log.WarnContext(ctx, "ai pipeline failed — will retry", "job_id", job.ID, "doc_id", job.DocID,
 			"attempt", job.Attempts, "max_attempts", job.MaxAttempts, "retry_at", *retryAt, "error", runErr)
 	} else {
 		s.setDocStatus(outCtx, job.DocID, "failed")
-		s.log.Error("ai pipeline failed", "job_id", job.ID, "doc_id", job.DocID,
+		metrics.CountIngestionJob("failed")
+		s.log.ErrorContext(ctx, "ai pipeline failed", "job_id", job.ID, "doc_id", job.DocID,
 			"attempt", job.Attempts, "permanent", permanent, "error", runErr,
 			"elapsed_ms", time.Since(start).Milliseconds())
 	}
@@ -241,11 +263,11 @@ func (s *AIPipelineService) keepLease(ctx context.Context, cancel context.Cancel
 		case <-t.C:
 			if err := s.queue.RenewLease(ctx, jobID, workerID, s.lease); err != nil {
 				if errors.Is(err, appErrors.ErrNotFound) {
-					s.log.Warn("job lease lost — cancelling run", "job_id", jobID)
+					s.log.WarnContext(ctx, "job lease lost — cancelling run", "job_id", jobID)
 					cancel()
 					return
 				}
-				s.log.Warn("job lease renewal failed", "job_id", jobID, "error", err)
+				s.log.WarnContext(ctx, "job lease renewal failed", "job_id", jobID, "error", err)
 			}
 		}
 	}
@@ -277,19 +299,26 @@ func (s *AIPipelineService) execute(ctx context.Context, job *entities.Processin
 			if s.capturer == nil {
 				return "", Permanent(errors.New("stage 1 — document requires capture, but no capture service is configured"))
 			}
-			if err := s.capturer.ProcessCapture(ctx, doc); err != nil {
-				return "", fmt.Errorf("stage 1 — capture: %w", err)
+			captureCtx, captureSpan := tracing.Start(ctx, "ingestion.capture")
+			captureErr := s.capturer.ProcessCapture(captureCtx, doc)
+			if captureErr != nil {
+				captureSpan.RecordError(captureErr)
+				captureSpan.SetStatus(codes.Error, captureErr.Error())
+			}
+			captureSpan.End()
+			if captureErr != nil {
+				return "", fmt.Errorf("stage 1 — capture: %w", captureErr)
 			}
 			if job.ForceCapture {
 				if err := s.queue.ClearForceCapture(ctx, job.ID); err != nil {
-					s.log.Warn("could not clear force_capture", "job_id", job.ID, "error", err)
+					s.log.WarnContext(ctx, "could not clear force_capture", "job_id", job.ID, "error", err)
 				}
 			}
 		}
 	}
 
 	s.setDocStatus(ctx, job.DocID, "processing")
-	s.log.Info("ai pipeline started", "job_id", job.ID, "doc_id", job.DocID, "attempt", job.Attempts,
+	s.log.InfoContext(ctx, "ai pipeline started", "job_id", job.ID, "doc_id", job.DocID, "attempt", job.Attempts,
 		"provider", s.providerName(), "prompt_version", prompts.Version)
 
 	return s.runPipeline(ctx, job, start)
@@ -335,11 +364,17 @@ func (s *AIPipelineService) runPipeline(ctx context.Context, job *entities.Proce
 	}
 
 	// ── STAGE 5: Chunk document ───────────────────────────────────────────────
+	_, chunkSpan := tracing.Start(ctx, "ingestion.chunk")
 	chunks, err := s.chunker.Chunk(normalized)
 	if err != nil {
+		chunkSpan.RecordError(err)
+		chunkSpan.SetStatus(codes.Error, err.Error())
+		chunkSpan.End()
 		return "", Permanent(fmt.Errorf("stage 5 — chunking failed: %w", err))
 	}
-	s.log.Info("document chunked", "job_id", job.ID, "chunk_count", len(chunks))
+	chunkSpan.SetAttributes(attribute.Int("brainers.chunk_count", len(chunks)))
+	chunkSpan.End()
+	s.log.InfoContext(ctx, "document chunked", "job_id", job.ID, "chunk_count", len(chunks))
 
 	// ── STAGE 5b: Embed every chunk, then drop stale ones ────────────────────
 	// Per-chunk: whole documents can exceed the embedding model's input cap,
@@ -347,8 +382,13 @@ func (s *AIPipelineService) runPipeline(ctx context.Context, job *entities.Proce
 	// embedding failure fails the run (and is retried): a "completed" item
 	// that search cannot find is the failure this ordering exists to prevent.
 	if s.embedIndexer != nil {
+		embedCtx, embedSpan := tracing.Start(ctx, "ingestion.embed")
+		embedSpan.SetAttributes(attribute.Int("brainers.chunk_count", len(chunks)))
 		for _, chunk := range chunks {
-			if err := s.embedIndexer.IndexEvidenceChunk(ctx, evidence.ID, chunk.Index, chunk.Text); err != nil {
+			if err := s.embedIndexer.IndexEvidenceChunk(embedCtx, evidence.ID, chunk.Index, chunk.Text); err != nil {
+				embedSpan.RecordError(err)
+				embedSpan.SetStatus(codes.Error, err.Error())
+				embedSpan.End()
 				return "", fmt.Errorf("stage 5b — embedding chunk %d: %w", chunk.Index, err)
 			}
 		}
@@ -357,15 +397,22 @@ func (s *AIPipelineService) runPipeline(ctx context.Context, job *entities.Proce
 		// re-capture leaves the previous evidence row's vectors. Both would
 		// keep answering with text that is gone.
 		if p, ok := s.embedIndexer.(ChunkPruner); ok {
-			if err := p.PruneChunks(ctx, docID, evidence.ID, len(chunks)); err != nil {
+			if err := p.PruneChunks(embedCtx, docID, evidence.ID, len(chunks)); err != nil {
+				embedSpan.RecordError(err)
+				embedSpan.SetStatus(codes.Error, err.Error())
+				embedSpan.End()
 				return "", fmt.Errorf("stage 5b — pruning stale chunks: %w", err)
 			}
 		}
-		s.log.Info("chunk embeddings indexed", "doc_id", docID, "chunks", len(chunks))
+		embedSpan.End()
+		s.log.InfoContext(ctx, "chunk embeddings indexed", "doc_id", docID, "chunks", len(chunks))
 	}
 
 	// ── STAGES 6–14: Enrichment ──────────────────────────────────────────────
-	return s.enrich(ctx, job, doc, chunks, normalized, start), nil
+	enrichCtx, enrichSpan := tracing.Start(ctx, "ingestion.enrich")
+	warning := s.enrich(enrichCtx, job, doc, chunks, normalized, start)
+	enrichSpan.End()
+	return warning, nil
 }
 
 // enrich runs extraction, graph projection, summary and auto-tagging. It
@@ -405,7 +452,7 @@ func (s *AIPipelineService) enrich(ctx context.Context, job *entities.Processing
 			// A single bad chunk shouldn't sink enrichment — log and skip.
 			chunkFailures++
 			lastChunkErr = err
-			s.log.Warn("chunk enrichment failed — skipping", "job_id", jobID, "chunk_id", chunk.ID, "error", err)
+			s.log.WarnContext(ctx, "chunk enrichment failed — skipping", "job_id", jobID, "chunk_id", chunk.ID, "error", err)
 			continue
 		}
 		allEntities = append(allEntities, chunkEntities...)
@@ -420,9 +467,27 @@ func (s *AIPipelineService) enrich(ctx context.Context, job *entities.Processing
 	// Every chunk failed: the document is searchable (stage 5b) but produced
 	// no knowledge. Report it rather than pretending enrichment happened.
 	if chunkFailures == len(chunks) {
-		s.log.Error("enrichment failed for every chunk — document stays searchable",
+		s.log.ErrorContext(ctx, "enrichment failed for every chunk — document stays searchable",
 			"job_id", jobID, "doc_id", docID, "chunks", len(chunks), "error", lastChunkErr)
 		return fmt.Sprintf("Searchable, but not enriched: the AI model failed on all %d section(s) (%v).", len(chunks), lastChunkErr)
+	}
+
+	// ── STAGE 11b: Retire the item's previous extraction ─────────────────────
+	// A re-run — a re-capture, an edit that re-indexes, a retry — extracts the
+	// item again from scratch. The last run's mentions and edges are not a
+	// second opinion to be added to; they are the previous answer, and leaving
+	// them is how one document ends up mentioning the same person four times
+	// and the graph keeps asserting a relationship the text no longer does.
+	//
+	// They go *here*, and not a line earlier: every path that could not produce
+	// a replacement has already returned (no model, no chunks, every chunk
+	// failed, interrupted mid-way), so an enrichment that failed leaves the
+	// knowledge that was there untouched. Only a run with something to write
+	// clears the way for it.
+	if err := s.replaceExtraction(ctx, docID); err != nil {
+		// Not fatal — the new mentions are still written — but the item may now
+		// hold both extractions until a re-run clears them.
+		s.log.WarnContext(ctx, "could not clear the item's previous extraction", "job_id", jobID, "doc_id", docID, "error", err)
 	}
 
 	// ── STAGE 12: Resolve canonical identity, then persist mentions ──────────
@@ -432,21 +497,21 @@ func (s *AIPipelineService) enrich(ctx context.Context, job *entities.Processing
 		if s.entityResolver != nil && job.OrgID != "" {
 			canonicalID, err := s.entityResolver.Resolve(ctx, job.OrgID, entity.EntityType, entity.Name, entity.Description, entity.ConfidenceScore)
 			if err != nil {
-				s.log.Warn("entity resolution failed — mention persists unresolved",
+				s.log.WarnContext(ctx, "entity resolution failed — mention persists unresolved",
 					"name", entity.Name, "type", entity.EntityType, "error", err)
 			} else {
 				entity.CanonicalID = canonicalID
 			}
 		}
 		if err := s.entityRepo.Create(ctx, entity); err != nil {
-			s.log.Warn("failed to persist entity", "name", entity.Name, "error", err)
+			s.log.WarnContext(ctx, "failed to persist entity", "name", entity.Name, "error", err)
 		}
 	}
 
 	// ── STAGE 13: Persist relationships ──────────────────────────────────────
 	for _, rel := range allRelationships {
 		if err := s.relationRepo.Create(ctx, rel); err != nil {
-			s.log.Warn("failed to persist relationship", "type", rel.RelationType, "error", err)
+			s.log.WarnContext(ctx, "failed to persist relationship", "type", rel.RelationType, "error", err)
 		}
 	}
 
@@ -486,10 +551,10 @@ func (s *AIPipelineService) enrich(ctx context.Context, job *entities.Processing
 		RawOutput:         string(rawOutputJSON),
 	}
 	if err := s.analysisRepo.Upsert(ctx, analysis); err != nil {
-		s.log.Warn("failed to persist analysis result", "error", err)
+		s.log.WarnContext(ctx, "failed to persist analysis result", "error", err)
 	}
 
-	s.log.Info("enrichment completed", "job_id", jobID, "doc_id", docID,
+	s.log.InfoContext(ctx, "enrichment completed", "job_id", jobID, "doc_id", docID,
 		"entities", len(allEntities), "relationships", len(allRelationships),
 		"confidence", overallConfidence, "tokens_used", totalTokens)
 
@@ -497,6 +562,33 @@ func (s *AIPipelineService) enrich(ctx context.Context, job *entities.Processing
 		return fmt.Sprintf("Partly enriched: %d of %d section(s) could not be analysed.", chunkFailures, len(chunks))
 	}
 	return ""
+}
+
+// replaceExtraction clears the mentions and edges an earlier run wrote for this
+// document, so a re-run replaces the item's extraction instead of adding a
+// second copy of it to the first.
+//
+// Relationships are deleted explicitly even though ai_relationships' ends
+// cascade from ai_entities (006), because the intent should be readable here
+// and because it is the delete that also takes an edge whose mentions a full
+// re-extraction happens to reproduce verbatim (same chunk, same ids — the
+// cascade would leave it, the doc-scoped delete does not).
+//
+// No concurrent run can interleave: the queue's claim skips a document with a
+// job already in flight and takes one job per document (jobClaim), so this
+// clears exactly what the run before it wrote.
+func (s *AIPipelineService) replaceExtraction(ctx context.Context, docID string) error {
+	if s.relationRepo != nil {
+		if err := s.relationRepo.DeleteByDocument(ctx, docID); err != nil {
+			return fmt.Errorf("clear relationships: %w", err)
+		}
+	}
+	if s.entityRepo != nil {
+		if err := s.entityRepo.DeleteByDocument(ctx, docID); err != nil {
+			return fmt.Errorf("clear entities: %w", err)
+		}
+	}
+	return nil
 }
 
 // processChunk runs stages 6–11 for a single document chunk.
@@ -527,7 +619,7 @@ func (s *AIPipelineService) briefFromSummaries(ctx context.Context, docTitle str
 		UserPrompt:   p.User,
 	})
 	if err != nil {
-		s.log.Warn("summary reduce failed — falling back to the joined section summaries",
+		s.log.WarnContext(ctx, "summary reduce failed — falling back to the joined section summaries",
 			"doc_title", docTitle, "error", err)
 		return joined
 	}
@@ -581,7 +673,7 @@ func (s *AIPipelineService) processChunk(
 		return nil, nil, confidence.Score{}, 0, "", fmt.Errorf("stage 7 — model call: %w", err)
 	}
 
-	s.log.Info("model call completed",
+	s.log.InfoContext(ctx, "model call completed",
 		"chunk_id", chunk.ID,
 		"tokens", resp.TotalTokens,
 		"finish_reason", resp.FinishReason,
@@ -591,7 +683,7 @@ func (s *AIPipelineService) processChunk(
 	extracted, err := schema.ParseAndValidate(resp.Content)
 	validationPassed := err == nil
 	if err != nil {
-		s.log.Warn("schema validation failed — continuing with partial extraction",
+		s.log.WarnContext(ctx, "schema validation failed — continuing with partial extraction",
 			"chunk_id", chunk.ID, "error", err)
 		// Return a zero-confidence empty result rather than aborting
 		return nil, nil, confidence.Score{}, resp.TotalTokens, "", fmt.Errorf("stage 9 — validation: %w", err)
@@ -626,7 +718,7 @@ func (s *AIPipelineService) processChunk(
 		fromID, fromOK := tempIDToDBID[r.FromTempID]
 		toID, toOK := tempIDToDBID[r.ToTempID]
 		if !fromOK || !toOK {
-			s.log.Warn("skipping relationship — could not resolve entity IDs",
+			s.log.WarnContext(ctx, "skipping relationship — could not resolve entity IDs",
 				"from", r.FromTempID, "to", r.ToTempID)
 			continue
 		}
@@ -655,7 +747,7 @@ func (s *AIPipelineService) syncToNeo4j(
 	doc *entities.Document,
 ) {
 	if err := s.projectionSvc.ProjectJob(ctx, job, doc); err != nil {
-		s.log.Warn("neo4j sync: projection failed", "job_id", job.ID, "error", err)
+		s.log.WarnContext(ctx, "neo4j sync: projection failed", "job_id", job.ID, "error", err)
 	}
 }
 
