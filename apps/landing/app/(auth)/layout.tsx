@@ -1,12 +1,10 @@
 import Link from "next/link";
 
 import { Wordmark } from "@/components/brand/logo";
-import { ThemeToggle } from "@/components/theme/theme-toggle";
 
 /**
  * Shell for sign-in and sign-up. Deliberately quieter than the marketing
- * pages: the same type and rules, no navigation competing with the form, and
- * the theme toggle kept so the pages are usable in either mode.
+ * pages: the same type and rules, and no navigation competing with the form.
  */
 export default function AuthLayout({
   children,
@@ -18,7 +16,6 @@ export default function AuthLayout({
           <Link href="/" aria-label="Breno home">
             <Wordmark />
           </Link>
-          <ThemeToggle />
         </div>
       </header>
 
@@ -33,7 +30,11 @@ export default function AuthLayout({
               hardest to reconstruct — and keeps them with you across the tools
               you already use.
             </p>
-            <p className="eyebrow mt-8">Breno AI</p>
+            {/* Not "Breno AI". The product is an intelligence layer, and the
+                register is banned in every artifact — the hero carries the
+                same label, so this is also the one place the two surfaces can
+                agree on what the category is called. */}
+            <p className="eyebrow mt-8">Knowledge preservation</p>
           </div>
         </aside>
 

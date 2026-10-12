@@ -1,5 +1,13 @@
 /**
- * Turns the original Legency Media homepage into the Breno AI homepage.
+ * Turns the original Legency Media homepage into the Breno homepage.
+ *
+ * HISTORICAL, with one exception. This script performed the migration on
+ * 2026-10-08 and then stopped being run: the content files have been edited by
+ * hand since, so running it again would revert that work. It is kept because it
+ * is the record of how the layout came across unchanged — which is the whole
+ * argument for the page being the original's layout. The hero list below is
+ * maintained here anyway, because the carousel it replaced was this script's
+ * own invention and not part of the original export.
  *
  * The layout is not retyped. Every element, class and data-astro-cid attribute
  * of the original is carried through untouched, and only two things change:
@@ -111,7 +119,7 @@ const astro = (cid) => ` data-astro-cid-${cid}`;
 // Breno content
 // ---------------------------------------------------------------------------
 
-/** Monochrome wordmarks for the hero strip: the kinds of knowledge Breno keeps. */
+/** What the hero strip lists: the kinds of knowledge Breno keeps. */
 const WALL = [
   "Documents",
   "Meetings",
@@ -125,17 +133,6 @@ const WALL = [
   "Context",
 ];
 
-const logoWallItem = (label) => {
-  const slug = label.toLowerCase();
-  return (
-    `<div data-logo-wall-item="" class="logo-wall__item"${astro("rafju4uq")}>` +
-    `<div data-logo-wall-target-parent="" class="logo-wall__logo"${astro("rafju4uq")}>` +
-    `<div class="logo-wall__logo-before"${astro("rafju4uq")}></div>` +
-    `<div data-logo-wall-target="" class="logo-wall__logo-target"${astro("rafju4uq")}>` +
-    `<img src="/img/keeps/${slug}.svg" loading="lazy" width="160" height="72" alt="${label}" class="logo-wall__logo-img"${astro("rafju4uq")}>` +
-    `</div></div></div>`
-  );
-};
 
 const FOOTER_COLS = [
   {
@@ -251,23 +248,15 @@ function buildHome() {
 
   sub(state, `>Selected clients and website projects</span>`, `>What Breno keeps</span>`);
 
-  // The wall keeps the original markup shape — same wrappers, same classes,
-  // same shuffle hooks — with Breno wordmarks in place of client logos.
-  elem(state, `<div data-logo-wall-list=""`, `<div data-logo-wall-list="" class="logo-wall__list"${astro("rafju4uq")}>${WALL.concat(WALL).map(logoWallItem).join("")}</div>`);
-
-  // The wall also carries a second, visually hidden copy of itself as a list of
-  // names, for screen readers. `clip-path: inset(50%)` hides it from sight but
-  // not from assistive technology, so it is the version a screen-reader user
-  // hears — and it was still reading out the original agency's client roster
-  // under a heading that said "What Breno keeps". The marks are Breno's, so the
-  // names have to be the same words the marks represent.
+  // The hero strip. This was the original site's client-logo carousel, which
+  // is why it sat under a heading about clients; the migration rewrote the
+  // heading and pointed the twenty slots at ten kinds of knowledge, and this
+  // replaces the mechanism altogether. See `breno.css` for the list's styling.
   elem(
     state,
-    `<ul class="logo-wall__names"`,
-    `<ul class="logo-wall__names" aria-label="What Breno keeps"${astro("rafju4uq")}>` +
-      WALL.concat(WALL)
-        .map((label) => `<li${astro("rafju4uq")}>${label}</li>`)
-        .join("") +
+    `<div data-logo-wall-shuffle=`,
+    `<ul class="keeps">` +
+      WALL.map((label) => `<li class="keeps__item">${label}</li>`).join("") +
       `</ul>`
   );
 
@@ -762,27 +751,12 @@ function buildNav() {
   sub(state, `>Get in touch</span>`, `>Request early access</span>`, 3);
   sub(state, `href="/get-in-touch/"`, `href="/register"`, "*");
 
-  // The theme control. The original site had no dark mode, so there is no
-  // markup to carry over and this is the one element added to the navigation.
-  // It is written here rather than in the component so that the bar stays a
-  // single piece of markup; the behaviour is bound by delegation from
-  // ClientInteractions.
-  //
-  // Both icons are always in the markup and the stylesheet shows one or the
-  // other based on the theme, so the control is right on the first paint rather
-  // than after hydration. The label is the one thing that needs JavaScript —
-  // it names the theme being switched to, not the one being shown.
-  const themeToggle =
-    `<button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to dark theme">` +
-    `<svg class="theme-toggle__sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">` +
-    `<circle cx="12" cy="12" r="4.2"/>` +
-    `<path d="M12 2.4v2.2M12 19.4v2.2M4.2 12H2M22 12h-2.2M6.3 6.3 4.8 4.8M19.2 19.2l-1.5-1.5M17.7 6.3l1.5-1.5M4.8 19.2l1.5-1.5"/>` +
-    `</svg>` +
-    `<svg class="theme-toggle__moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">` +
-    `<path d="M20.5 14.3A8.5 8.5 0 0 1 9.7 3.5a8.5 8.5 0 1 0 10.8 10.8Z"/>` +
-    `</svg>` +
-    `</button>`;
-  sub(state, `<button class="tsnav__toggle"`, themeToggle + `<button class="tsnav__toggle"`);
+  // There was a theme control here. It was added by this script and removed on
+  // 2026-10-10, along with the dark theme it switched to: a second palette for
+  // a single-page site bought a second set of contrast decisions and 401 KB of
+  // generated CSS, and the page's argument — that what you put in is still
+  // there later — is not made better by being readable in two colours. The
+  // navigation is the original's bar, unmodified, again.
 
   return state;
 }
@@ -794,18 +768,12 @@ fs.mkdirSync(OUT, { recursive: true });
 const home = buildHome();
 const nav = buildNav();
 
-// The stylesheet gates the whole vision panel behind `is-sticky`: without it
-// the panel loses its grid, its height, its images and all but the first of
-// its three points. The original added the class from its scroll script, which
-// meant a collapsed section whenever that script had not run yet. Setting it
-// in the markup makes the section correct on first paint; the scroll
-// behaviour is layered on top by ClientInteractions.
-re(
-  home,
-  /(<div class="separates__panel)"/g,
-  '$1 is-sticky"',
-  1
-);
+// The vision panel's `is-sticky` is deliberately NOT set here. The stylesheet
+// gates the panel behind that class — without it the three points are an
+// ordinary ruled list — and `ClientInteractions` adds it once it has measured
+// the section and confirmed the visitor has not asked for less motion. The
+// markup carries the plain list, so the section is correct with JavaScript off,
+// under `prefers-reduced-motion`, and on first paint before hydration.
 
 // The arc scene is a UnicornStudio WebGL canvas, and its scene file
 // (/scene/band-loop.json) is not in the export. The SVG arc beneath it is the

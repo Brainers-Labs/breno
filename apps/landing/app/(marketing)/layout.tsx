@@ -1,4 +1,5 @@
 import ClientInteractions from "@/components/marketing/client-interactions";
+import CookieNotice from "@/components/marketing/cookie-notice";
 import Nav from "@/components/marketing/nav";
 import { readContent } from "@/lib/content";
 
@@ -7,9 +8,6 @@ import { readContent } from "@/lib/content";
 // source design untouched.
 import "./styles/bundle.css";
 import "./styles/components.css";
-// Generated from the two above by scripts/build-dark-theme.js: the same rules,
-// scoped to html.dark with lightness inverted. Loaded after them so it wins.
-import "./styles/theme-dark.css";
 // Breno additions. Nothing here changes the layout.
 import "./styles/breno.css";
 
@@ -33,8 +31,14 @@ export default function MarketingLayout({
         Skip to content
       </a>
       <Nav html={navHtml} />
-      <main id="main">{children}</main>
+      {/* `tabIndex={-1}` is what makes the skip link above do its job: without
+          it the browser scrolls to `#main` but leaves focus on the link, so the
+          next Tab returns to the navigation the reader just skipped. */}
+      <main id="main" tabIndex={-1}>
+        {children}
+      </main>
       <div dangerouslySetInnerHTML={{ __html: footerHtml }} />
+      <CookieNotice />
       <ClientInteractions />
     </>
   );

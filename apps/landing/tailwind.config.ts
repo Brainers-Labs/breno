@@ -8,13 +8,16 @@ import type { Config } from "tailwindcss";
  * ink-300 #B5B5B5, ink-150 #DEDEDE, ink-075 #EFEFEF, paper-0 #FFFFFF.
  *
  * Components never name a raw ramp value. They name a *role* (canvas, ink,
- * muted, line…) and the role resolves through a CSS variable that is remapped
- * per theme in globals.css. Dark mode is therefore a designed re-mapping of
- * roles onto the ramp — ink on paper becomes paper on ink — not a filter or a
- * mechanical inversion of the light palette.
+ * muted, line…) and the role resolves through a CSS variable declared in
+ * globals.css. That indirection is what would make a second theme possible
+ * without touching a component — and it is kept deliberately, even though the
+ * landing now has exactly one theme, so that a future re-skin stays a change
+ * to one file.
+ *
+ * `darkMode` is gone: there is no `dark:` variant and no `.dark` class. See
+ * globals.css for why dark mode was removed.
  */
 const config: Config = {
-  darkMode: "class",
   content: [
     "./app/**/*.{js,ts,jsx,tsx,mdx}",
     "./components/**/*.{js,ts,jsx,tsx,mdx}",

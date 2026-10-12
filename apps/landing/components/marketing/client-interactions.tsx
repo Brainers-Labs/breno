@@ -3,7 +3,20 @@
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 
-import { useTheme } from "@/components/theme/theme-provider";
+/**
+ * Read once per mount.
+ *
+ * `globals.css` already damps CSS animation and transition for these visitors,
+ * but every effect below is driven by script — a scroll-pinned panel, an
+ * interval that rewrites a grid — so the media query reaches none of them and
+ * it has to be asked again here. A visitor who changes the setting mid-session
+ * keeps the behaviour they arrived with until they reload; that is a deliberate
+ * trade, because re-running this on the change event would tear down and
+ * rebuild the scroll work under them.
+ */
+function prefersReducedMotion() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
 
 /**
  * The interactive behaviour the migrated markup expects.
@@ -13,10 +26,14 @@ import { useTheme } from "@/components/theme/theme-provider";
  * is the part that decides whether the page is readable: the tier accordions,
  * the hero's cycling strip, and the pinned vision panel. Everything else the
  * original script did was decorative and its absence costs nothing.
+ *
+ * The hero strip's cycling is gone: it swapped ten fixed categories in and out
+ * of eight slots every two seconds, which hid two of them at all times and made
+ * a list of what Breno holds look like a client logo wall. It is a static list
+ * in the markup now, and nothing here needs to run for it.
  */
 export default function ClientInteractions() {
   const pathname = usePathname();
-  const { resolved, setPreference } = useTheme();
 
   useEffect(() => {
     // 1. Tier accordions
@@ -75,88 +92,6 @@ export default function ClientInteractions() {
       };
     }
 
-    // 2. Hero strip. The original never moved a tile. It held eight slots where
-    //    they were and swapped the mark inside one of them every couple of
-    //    seconds, so the band reads as live without the row ever shifting. This
-    //    is that behaviour: the slot count and the marks' positions are the
-    //    design's, and reproducing the motion is part of reproducing the design.
-    //
-    //    Two things the original's markup did for free are load-bearing here.
-    //    The slots that are on show are the first ones in the list — the
-    //    stylesheet hides the rest with `:nth-child`, not with anything this
-    //    script controls — so a swap is a change of contents, never of display.
-    //    And because the marks are laid out twice over, a mark drawn at random
-    //    would eventually land in two visible slots at once; restricting the
-    //    candidates to the marks that are not currently on show keeps the eight
-    //    distinct, which is what the original's twenty clients always were.
-    function initLogoWall() {
-      const walls = document.querySelectorAll<HTMLElement>("[data-logo-wall-cycle-init]");
-      const timers: ReturnType<typeof setInterval>[] = [];
-      const observers: IntersectionObserver[] = [];
-
-      // Mirrors the stylesheet's own breakpoints for this wall.
-      const visibleCount = () => (window.matchMedia("(max-width: 991px)").matches ? 6 : 8);
-
-      walls.forEach((wall) => {
-        const list = wall.querySelector<HTMLElement>("[data-logo-wall-list]");
-        if (!list) return;
-        const items = Array.from(list.querySelectorAll<HTMLElement>("[data-logo-wall-item]"));
-        const images = items.map((item) => item.querySelector<HTMLImageElement>("img"));
-        if (images.some((img) => !img)) return;
-
-        const slot = (i: number) => ({
-          src: images[i]!.getAttribute("src") ?? "",
-          alt: images[i]!.getAttribute("alt") ?? "",
-        });
-
-        // The original idled when the strip was off screen, and it is worth
-        // keeping: this band sits under the hero, so it is out of view on every
-        // visit that does not scroll, and a timer that rewrites twenty images
-        // for nobody is pure cost.
-        let inView = false;
-        const observer = new IntersectionObserver((entries) => {
-          inView = entries.some((entry) => entry.isIntersecting);
-        });
-        observer.observe(wall);
-        observers.push(observer);
-
-        const interval = setInterval(() => {
-          if (!inView || document.hidden) return;
-
-          const shown = visibleCount();
-          if (items.length <= shown) return;
-          const onShow = new Set(
-            images.slice(0, shown).map((img) => img!.getAttribute("alt") ?? "")
-          );
-
-          // The marks that are held back, and so may safely be brought forward.
-          const candidates: number[] = [];
-          for (let h = shown; h < items.length; h++) {
-            if (!onShow.has(images[h]!.getAttribute("alt") ?? "")) candidates.push(h);
-          }
-          if (!candidates.length) return;
-
-          const target = Math.floor(Math.random() * shown);
-          const source = candidates[Math.floor(Math.random() * candidates.length)];
-          const outgoing = slot(target);
-          const incoming = slot(source);
-          for (const [i, next] of [
-            [target, incoming],
-            [source, outgoing],
-          ] as const) {
-            images[i]!.setAttribute("src", next.src);
-            images[i]!.setAttribute("alt", next.alt);
-          }
-        }, 2000);
-
-        timers.push(interval);
-      });
-      return () => {
-        timers.forEach(clearInterval);
-        observers.forEach((observer) => observer.disconnect());
-      };
-    }
-
     // 3. The vision panel. Its three points are stacked in one grid cell and
     //    the three images are stacked behind them, so the section is a
     //    sequence the visitor scrubs through rather than a list they scroll
@@ -186,6 +121,16 @@ export default function ClientInteractions() {
         const steps = Math.min(visuals.length, items.length);
         if (steps < 2) return;
 
+        // The panel is upgraded here rather than in the markup, and that is the
+        // whole of its fallback story. `is-sticky` is what makes the stylesheet
+        // stack the three points in one grid cell and show only the first, so
+        // without this line the section stays what it is in the HTML: an
+        // ordinary list of all three, separated by rules. That is what a
+        // visitor with JavaScript off gets, and it is what a visitor who has
+        // asked for less motion keeps — the sequence without the scrolling.
+        if (prefersReducedMotion()) return;
+        wrap.classList.add("is-sticky");
+
         const textsOf = (item: HTMLElement) =>
           Array.from(item.querySelectorAll<HTMLElement>("[data-sticky-feature-text]"));
 
@@ -204,8 +149,14 @@ export default function ClientInteractions() {
         });
 
         // The spacer holds the panel's place in the flow and supplies the
-        // scroll distance the pin runs for — one viewport height per step
-        // after the first, which is the range the original scrubbed over.
+        // scroll distance the pin runs for. The original scrubbed over one
+        // viewport height per step after the first — 1,800px for three cards,
+        // or roughly 600px of scrolling for a heading and four lines, which
+        // made the page's tallest band (28% of its length) feel slow. The
+        // travel is scaled down to a fraction of a viewport per step: the
+        // sequence still reads as a sequence, but it no longer asks the
+        // visitor to scroll through most of a screen for each sentence.
+        const STEP_TRAVEL = 0.55;
         const spacer = document.createElement("div");
         spacer.style.position = "relative";
         wrap.parentNode?.insertBefore(spacer, wrap);
@@ -266,7 +217,7 @@ export default function ClientInteractions() {
           wrap.style.position = "";
           panelHeight = wrap.offsetHeight;
           pinTop = Math.max(0, (window.innerHeight - panelHeight) / 2);
-          spacer.style.height = `${panelHeight + (steps - 1) * window.innerHeight}px`;
+          spacer.style.height = `${panelHeight + (steps - 1) * window.innerHeight * STEP_TRAVEL}px`;
           wrap.style.position = "absolute";
           wrap.style.left = "0";
           wrap.style.width = "100%";
@@ -281,6 +232,7 @@ export default function ClientInteractions() {
           window.removeEventListener("scroll", onScroll);
           window.removeEventListener("resize", measure);
           if (frame) window.cancelAnimationFrame(frame);
+          wrap.classList.remove("is-sticky");
           wrap.style.position = "";
           wrap.style.top = "";
           wrap.style.left = "";
@@ -297,44 +249,13 @@ export default function ClientInteractions() {
     document.documentElement.classList.add("lenis");
 
     const teardownTiers = initTiers();
-    const teardownWall = initLogoWall();
     const teardownSticky = initStickyFeature();
 
     return () => {
       teardownTiers?.();
-      teardownWall?.();
       teardownSticky?.();
     };
   }, [pathname]);
-
-  // The theme control in the navigation bar, in its own effect so that changing
-  // the theme does not tear down and rebuild the scroll work above — which
-  // would drop the visitor back to the top of the pinned panel every time they
-  // pressed it.
-  //
-  // The button is part of the migrated markup, so it is reached by delegation
-  // rather than by a ref. Which icon it shows is decided by the stylesheet, so
-  // all this does is flip the theme and keep the label honest about where the
-  // next press leads.
-  useEffect(() => {
-    const buttons = Array.from(
-      document.querySelectorAll<HTMLButtonElement>("[data-theme-toggle]")
-    );
-    const next = resolved === "dark" ? "light" : "dark";
-    buttons.forEach((button) => {
-      button.setAttribute("aria-label", `Switch to ${next} theme`);
-      button.setAttribute("aria-pressed", String(resolved === "dark"));
-    });
-
-    const onClick = (event: MouseEvent) => {
-      const button = (event.target as HTMLElement)?.closest?.("[data-theme-toggle]");
-      if (!button) return;
-      setPreference(next);
-    };
-
-    document.addEventListener("click", onClick);
-    return () => document.removeEventListener("click", onClick);
-  }, [resolved, setPreference]);
 
   return null;
 }

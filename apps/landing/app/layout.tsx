@@ -1,9 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Fraunces, Inter, JetBrains_Mono } from "next/font/google";
 
-import { ThemeProvider } from "@/components/theme/theme-provider";
 import { SITE, SITE_URL } from "@/lib/site";
-import { themeInitScript } from "@/lib/theme";
 
 import "./globals.css";
 
@@ -81,28 +79,19 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#FFFFFF" },
-    { media: "(prefers-color-scheme: dark)", color: "#000000" },
-  ],
+  // One theme, one colour. The landing has no dark mode: it is a single-public-
+  // page site whose whole argument is that what you put in is what is still
+  // there later, and a second palette bought nothing but a second set of
+  // contrast decisions. `apps/web` still has its own theme, under its own
+  // tokens, and is untouched by this.
+  themeColor: "#FFFFFF",
 };
 
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    // The inline script below mutates <html>'s class before React hydrates, so
-    // the class list intentionally differs from the server's — that difference
-    // is the point, and suppressHydrationWarning is what keeps it from being
-    // reported as a mismatch.
-    <html
-      lang="en"
-      className={`${display.variable} ${sans.variable} ${mono.variable}`}
-      suppressHydrationWarning
-    >
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
-      </head>
+    <html lang="en" className={`${display.variable} ${sans.variable} ${mono.variable}`}>
       {/*
         No `bg-canvas text-ink` here. The migrated stylesheet sets both on
         `body` as element rules, and a utility class on this attribute would
@@ -111,9 +100,7 @@ export default function RootLayout({
         for the surfaces built from components, which is the layer the
         stylesheet is meant to override.
       */}
-      <body className="min-h-screen">
-        <ThemeProvider>{children}</ThemeProvider>
-      </body>
+      <body className="min-h-screen">{children}</body>
     </html>
   );
 }
