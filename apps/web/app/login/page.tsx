@@ -321,12 +321,16 @@ function LoginPageInner() {
 
         {/* Top Header */}
         <div className="flex items-center justify-between pb-6 border-b border-hairline">
-          <div className="flex items-center gap-2">
+          <a
+            href={process.env.NEXT_PUBLIC_SITE_URL || "https://breno.ng"}
+            className="flex items-center gap-2 hover:opacity-80 transition-opacity"
+            title="Return to Breno Home"
+          >
             <Logo size={26} className="text-primary" />
             <span className="text-[18px] font-black tracking-tight text-primary">
               BRENO
             </span>
-          </div>
+          </a>
 
           <div className="flex items-center gap-1.5 bg-brand-forest text-inverted text-[9.5px] font-bold tracking-widest px-3 py-1 rounded-full uppercase border border-hairline-strong">
             <ShieldCheck size={11} className="text-brand-mint" />

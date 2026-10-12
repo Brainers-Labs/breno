@@ -449,6 +449,36 @@
   background-size: var(--glow-size);
 }
 
+.hero__art[data-astro-cid-lcdefpme] {
+  pointer-events: auto !important;
+  -webkit-mask-image: none !important;
+  mask-image: none !important;
+  overflow: visible !important;
+}
+
+#hero-graph-mount {
+  background: none !important;
+  pointer-events: auto !important;
+  position: absolute;
+  top: 50%;
+  left: 68%;
+  transform: translate(-50%, -50%);
+  width: min(900px, 60vw);
+  height: min(900px, 88vh);
+  z-index: 2;
+}
+
+@media (max-width: 900px) {
+  #hero-graph-mount {
+    position: relative;
+    left: 50%;
+    top: 0;
+    transform: translate(-50%, 0);
+    width: 100%;
+    height: 380px;
+  }
+}
+
 /* Portability — textured, so the glow layers over the dither. */
 .quote[data-astro-cid-lcdefpme] {
   background-image: var(--glow-warm), url(/img/tex-closer.png);

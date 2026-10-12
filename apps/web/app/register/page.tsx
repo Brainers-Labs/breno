@@ -226,12 +226,16 @@ function RegisterPageInner() {
                 BRENO
               </span>
             </div>
-            <div className="flex items-center gap-2.5">
+            <a
+              href={process.env.NEXT_PUBLIC_SITE_URL || "https://breno.ng"}
+              className="flex items-center gap-2.5 hover:opacity-80 transition-opacity"
+              title="Return to Breno Home"
+            >
               <Logo size={28} className="text-primary" />
               <span className="text-[28px] lg:text-[31px] font-extrabold tracking-tight text-primary uppercase font-sans">
                 INTELLIGENCE LAYER
               </span>
-            </div>
+            </a>
             <div className="flex items-center gap-1.5 mt-2 bg-brand-forest text-inverted text-[9px] font-black tracking-widest px-3 py-0.5 rounded-full uppercase shadow-sm border border-hairline-strong">
               <ShieldCheck size={11} className="text-brand-mint" />
               <span>CREATE WORKSPACE</span>

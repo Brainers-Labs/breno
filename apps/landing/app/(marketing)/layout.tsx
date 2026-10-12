@@ -10,6 +10,8 @@ import "./styles/bundle.css";
 import "./styles/components.css";
 // Breno additions. Nothing here changes the layout.
 import "./styles/breno.css";
+// New landing theme and components styling
+import "./styles/landing-theme.css";
 
 /**
  * Chrome for the public marketing surface.

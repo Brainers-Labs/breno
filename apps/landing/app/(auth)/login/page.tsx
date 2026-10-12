@@ -1,13 +1,5 @@
-import type { Metadata } from "next";
-
-import { LoginForm } from "@/components/auth/login-form";
-
-export const metadata: Metadata = {
-  title: "Log in",
-  description: "Log in to Breno.",
-  // A sign-in form is not a landing page; keep it out of the index.
-  robots: { index: false, follow: true },
-};
+import { redirect } from "next/navigation";
+import { APP_URL } from "@/lib/site";
 
 export default async function LoginPage({
   searchParams,
@@ -15,8 +7,6 @@ export default async function LoginPage({
   searchParams: Promise<{ redirect?: string | string[] }>;
 }) {
   const params = await searchParams;
-  const redirect =
-    typeof params.redirect === "string" ? params.redirect : null;
-
-  return <LoginForm redirect={redirect} />;
+  const target = typeof params.redirect === "string" ? `?redirect=${encodeURIComponent(params.redirect)}` : "";
+  redirect(`${APP_URL}/login${target}`);
 }

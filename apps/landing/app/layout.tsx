@@ -1,15 +1,12 @@
 import type { Metadata, Viewport } from "next";
-import { Fraunces, Inter, JetBrains_Mono } from "next/font/google";
+import { Fraunces, Inter, JetBrains_Mono, Inter_Tight } from "next/font/google";
 
 import { SITE, SITE_URL } from "@/lib/site";
 
 import "./globals.css";
 
 /**
- * Three faces, three jobs: Fraunces carries the editorial display voice,
- * Inter stays neutral under it for body copy, and JetBrains Mono marks
- * anything that is evidence rather than prose — section numerals, provenance
- * keys, captions.
+ * Display, sans, mono, and tight grotesque fonts.
  */
 const display = Fraunces({
   subsets: ["latin"],
@@ -28,6 +25,13 @@ const mono = JetBrains_Mono({
   variable: "--font-mono",
   display: "swap",
   weight: ["400", "500"],
+});
+
+const interTight = Inter_Tight({
+  subsets: ["latin"],
+  variable: "--font-inter-tight",
+  display: "swap",
+  weight: ["500", "600", "700"],
 });
 
 export const metadata: Metadata = {
@@ -91,7 +95,10 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${display.variable} ${sans.variable} ${mono.variable}`}>
+    <html
+      lang="en"
+      className={`${display.variable} ${sans.variable} ${mono.variable} ${interTight.variable}`}
+    >
       {/*
         No `bg-canvas text-ink` here. The migrated stylesheet sets both on
         `body` as element rules, and a utility class on this attribute would

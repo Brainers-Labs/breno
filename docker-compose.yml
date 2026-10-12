@@ -203,6 +203,9 @@ services:
       # is the frontend container itself). No browser code reads this var —
       # the browser talks only to the same-origin BFF at /api/*.
       NEXT_PUBLIC_API_URL: "http://cb-backend:8080"
+      NEXT_PUBLIC_SITE_URL: "${SITE_URL:-http://localhost:3001}"
+      NEXT_PUBLIC_APP_URL: "${APP_URL:-http://localhost:3002}"
+      COOKIE_DOMAIN: "${COOKIE_DOMAIN:-}"
       NODE_OPTIONS: "--max-old-space-size=2048"
       HOSTNAME: "0.0.0.0"
       PORT: "3000"
@@ -213,6 +216,36 @@ services:
       # Avoid mounting node_modules from host to prevent OS-level compilation conflicts
       - /app/node_modules
       - /app/apps/web/node_modules
+    networks:
+      - cb-network
+    depends_on:
+      - backend
+
+  # 5b. Next.js Marketing & Landing Site (breno.ng)
+  landing:
+    build:
+      context: .
+      dockerfile: infra/docker/landing/Dockerfile
+    container_name: cb-landing
+    restart: always
+    mem_limit: 2048m
+    env_file:
+      - .env
+    environment:
+      NEXT_PUBLIC_API_URL: "http://cb-backend:8080"
+      NEXT_PUBLIC_SITE_URL: "${SITE_URL:-http://localhost:3001}"
+      NEXT_PUBLIC_APP_URL: "${APP_URL:-http://localhost:3002}"
+      COOKIE_DOMAIN: "${COOKIE_DOMAIN:-}"
+      NODE_OPTIONS: "--max-old-space-size=2048"
+      HOSTNAME: "0.0.0.0"
+      PORT: "3001"
+    ports:
+      - "${LANDING_PORT:-3000}:3001"
+      - "3001:3001"
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - /app/apps/landing/node_modules
     networks:
       - cb-network
     depends_on:

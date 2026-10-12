@@ -11,17 +11,20 @@ import { NextResponse, type NextRequest } from "next/server";
  */
 export function middleware(request: NextRequest) {
   const token = request.cookies.get("token")?.value;
-  if (!token) return NextResponse.next();
+  const appUrl = (
+    process.env.NEXT_PUBLIC_APP_URL ||
+    (process.env.NODE_ENV === "production" ? "https://app.breno.ng" : "http://localhost:3002")
+  ).replace(/\/+$/, "");
 
-  const edition = request.cookies.get("sirmx_edition")?.value;
-  const home = edition === "personal" ? "/library" : "/dashboard";
+  if (token) {
+    const edition = request.cookies.get("sirmx_edition")?.value;
+    const home = edition === "personal" ? "/library" : "/dashboard";
+    return NextResponse.redirect(new URL(`${appUrl}${home}`));
+  }
 
-  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000").replace(
-    /\/+$/,
-    ""
-  );
-
-  return NextResponse.redirect(new URL(`${appUrl}${home}`));
+  const { pathname, search } = request.nextUrl;
+  const target = pathname.startsWith("/register") ? "/register" : "/login";
+  return NextResponse.redirect(new URL(`${appUrl}${target}${search}`));
 }
 
 export const config = {

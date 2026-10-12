@@ -50,6 +50,18 @@ export function authHeaders(request: NextRequest): Record<string, string> {
   };
 }
 
+const COOKIE_DOMAIN = process.env.COOKIE_DOMAIN?.trim() || undefined;
+
+function cookieBase() {
+  return {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax' as const,
+    path: '/',
+    ...(COOKIE_DOMAIN ? { domain: COOKIE_DOMAIN } : {}),
+  };
+}
+
 const AUTH_COOKIE = 'token';
 const SESSION_MAX_AGE = 60 * 60 * 24; // 24h
 
@@ -58,10 +70,7 @@ const SESSION_MAX_AGE = 60 * 60 * 24; // 24h
 // never touches localStorage.
 export function setAuthCookie(res: NextResponse, token: string): void {
   res.cookies.set(AUTH_COOKIE, token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
-    path: '/',
+    ...cookieBase(),
     maxAge: SESSION_MAX_AGE,
   });
 }
@@ -69,10 +78,7 @@ export function setAuthCookie(res: NextResponse, token: string): void {
 // clearAuthCookie removes the session cookie on logout.
 export function clearAuthCookie(res: NextResponse): void {
   res.cookies.set(AUTH_COOKIE, '', {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
-    path: '/',
+    ...cookieBase(),
     maxAge: 0,
   });
 }
@@ -90,6 +96,7 @@ export function setRefreshCookie(res: NextResponse, token: string): void {
     sameSite: 'lax',
     path: REFRESH_PATH,
     maxAge: REFRESH_MAX_AGE,
+    ...(COOKIE_DOMAIN ? { domain: COOKIE_DOMAIN } : {}),
   });
 }
 
@@ -100,6 +107,7 @@ export function clearRefreshCookie(res: NextResponse): void {
     sameSite: 'lax',
     path: REFRESH_PATH,
     maxAge: 0,
+    ...(COOKIE_DOMAIN ? { domain: COOKIE_DOMAIN } : {}),
   });
 }
 

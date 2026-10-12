@@ -10,7 +10,8 @@
  * resolve to the real host rather than localhost.
  */
 export const SITE_URL = (
-  process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3001"
+  process.env.NEXT_PUBLIC_SITE_URL ||
+  (process.env.NODE_ENV === "production" ? "https://breno.ng" : "http://localhost:3001")
 ).replace(/\/+$/, "");
 
 /**
@@ -19,7 +20,8 @@ export const SITE_URL = (
  * origin after a successful sign-in or sign-up.
  */
 export const APP_URL = (
-  process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"
+  process.env.NEXT_PUBLIC_APP_URL ||
+  (process.env.NODE_ENV === "production" ? "https://app.breno.ng" : "http://localhost:3002")
 ).replace(/\/+$/, "");
 
 export const SITE = {

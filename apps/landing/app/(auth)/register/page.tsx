@@ -1,13 +1,5 @@
-import type { Metadata } from "next";
-
-import { RegisterForm } from "@/components/auth/register-form";
-
-export const metadata: Metadata = {
-  title: "Create your account",
-  description: "Create a Breno account.",
-  // A sign-up form is not a landing page; keep it out of the index.
-  robots: { index: false, follow: true },
-};
+import { redirect } from "next/navigation";
+import { APP_URL } from "@/lib/site";
 
 export default async function RegisterPage({
   searchParams,
@@ -15,8 +7,6 @@ export default async function RegisterPage({
   searchParams: Promise<{ redirect?: string | string[] }>;
 }) {
   const params = await searchParams;
-  const redirect =
-    typeof params.redirect === "string" ? params.redirect : null;
-
-  return <RegisterForm redirect={redirect} />;
+  const target = typeof params.redirect === "string" ? `?redirect=${encodeURIComponent(params.redirect)}` : "";
+  redirect(`${APP_URL}/register${target}`);
 }
