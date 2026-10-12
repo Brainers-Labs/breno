@@ -48,7 +48,9 @@ Their routes redirect to `/knowledge` via the `HIDDEN` list in `apps/web/next.co
 - **`apps/mobile`** (Expo) is the owner's superseded WIP — never edit or delete it without
   asking.
 - **Port 8080** is often taken by the owner's other project (`ischool`). Do not kill it.
-- **`cyndra-replica` is the source of truth.** If anything conflicts with it, it wins.
+- **`main` is the source of truth.** If anything conflicts with it, it wins. (Until
+  2026-10-12 this line named `cyndra-replica`; that branch was merged into `main` and
+  deleted, locally and on the remote.)
 
 ## 4. Verification — say what you ran, and what you did not
 
@@ -77,7 +79,7 @@ run" is worth more than an implied one.
 ## 5. Commits
 
 Conventional commits (`feat(scope): …`, `docs(scope): …`), **one commit per verified phase**,
-pushed to `cyndra-replica`, with a body listing what changed. Commit only when the owner
+pushed to `main`, with a body listing what changed. Commit only when the owner
 asks.
 
 ## 6. Reading order for a new session
