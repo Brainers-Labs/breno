@@ -1,165 +1,40 @@
 'use client';
 
-import React, { useRef } from 'react';
-import { FlowCanvas } from './FlowCanvas';
+import React from 'react';
 import { BrandMark } from './BrandMark';
+import { IngestionPreview } from './ingestion/IngestionPreview';
 
 export const BentoGrid: React.FC = () => {
-  const bentoFlowRef = useRef<HTMLDivElement>(null);
-
-  const bentoPairs: [string, string][] = [
-    ['bInput', 'bSp'],
-    ['bInput', 'bBlob'],
-    ['bInput', 'bAir'],
-    ['bSp', 'bAgent'],
-    ['bBlob', 'bAgent'],
-    ['bAir', 'bAgent'],
-    ['bAgent', 'bOut'],
-  ];
-
   return (
     <section className="section" id="platform">
       <div className="container">
-        <p className="eyebrow eyebrow-line reveal">PERSISTENT MEMORY &amp; INTELLIGENCE</p>
+        <p className="eyebrow eyebrow-line reveal">ORGANIZATIONAL MEMORY</p>
         <h2 className="h2 reveal">
-          The Organizational Intelligence
+          One memory for everything
           <br />
-          Layer
+          your team knows
         </h2>
         <p className="section-sub reveal">
-          Institutional context captured across your tools, retained without rewriting, and queryable with complete provenance.
+          Breno captures knowledge from your tools as it changes, keeps every version and where it came from, and answers with citations you can check.
         </p>
 
         <div className="bento-grid">
-          {/* 1. Continuous Context Ingestion */}
+          {/* 1. Capture from every tool: the product's own Sources, Knowledge and Ask screens */}
           <article className="bento-card b-12 reveal">
             <div className="bento-head">
-              <h3>Continuous Context Ingestion</h3>
-              <p>Go from fragmented SaaS silos to unified, verifiable institutional memory.</p>
+              <h3>Capture from every tool, continuously</h3>
+              <p>Connect the tools where your knowledge lives. Breno keeps what changes and shows where every piece came from.</p>
             </div>
-            <div className="bento-viz bviz-flow" ref={bentoFlowRef}>
-              <FlowCanvas
-                id="bentoLinks"
-                containerRef={bentoFlowRef}
-                pairs={bentoPairs}
-              />
-              <div
-                className="node node-lg"
-                id="bInput"
-                style={{ '--x': '2%', '--y': '118px' } as React.CSSProperties}
-              >
-                <div className="node-head">
-                  <span className="node-ico ico-blue">✎</span> Natural Language Query
-                </div>
-                <div className="node-body">Query institutional memory across time and tools</div>
-                <div className="node-quote">
-                  Query: “Why did we choose Postgres over Mongo for the ledger in Q2, and what compliance constraints were raised during the architecture review?”
-                </div>
-                <div className="node-meta">
-                  <span>⌄ View Sources</span>
-                  <span>42 tokens · 0.0 sec</span>
-                </div>
-              </div>
-              <div
-                className="node"
-                id="bSp"
-                style={{ '--x': '27%', '--y': '14px' } as React.CSSProperties}
-              >
-                <div className="node-head">
-                  <span className="node-ico ico-blue">⌕</span> Slack &amp; Teams Ingestion
-                </div>
-                <div className="node-body">Indexes #eng-arch debates and executive decisions</div>
-                <div className="node-meta">
-                  <span>⌄ View Results</span>
-                  <span>0.1 sec</span>
-                </div>
-              </div>
-              <div
-                className="node"
-                id="bBlob"
-                style={{ '--x': '27%', '--y': '168px' } as React.CSSProperties}
-              >
-                <div className="node-head">
-                  <span className="node-ico ico-blue">☁</span> Drive &amp; Notion Ingestion
-                </div>
-                <div className="node-body">Parses ADR-042 and cloud migration risk matrix</div>
-                <div className="node-meta">
-                  <span>⌄ View Results</span>
-                  <span>0.1 sec</span>
-                </div>
-              </div>
-              <div
-                className="node"
-                id="bAir"
-                style={{ '--x': '27%', '--y': '318px' } as React.CSSProperties}
-              >
-                <div className="node-head">
-                  <span className="node-ico ico-blue">⛁</span> GitHub &amp; Jira Ingestion
-                </div>
-                <div className="node-body">
-                  Extracts PR reviews, merged diffs, and compliance tickets
-                </div>
-                <div className="node-meta">
-                  <span>⌄ View Results</span>
-                  <span>0.2 sec</span>
-                </div>
-              </div>
-              <div
-                className="node node-lg node-agent"
-                id="bAgent"
-                style={{ '--x': '50%', '--y': '56px' } as React.CSSProperties}
-              >
-                <div className="node-head">
-                  <span className="node-ico ico-violet">✦</span> Breno Knowledge Engine
-                </div>
-                <div className="node-body">Entity resolution &amp; lineage synthesis</div>
-                <div className="agent-pill">◈ Multi-LLM / Claude 3.5 Sonnet</div>
-                <div className="agent-label">KNOWLEDGE SOURCES</div>
-                <div className="agent-btn">⛁ 14 Connected Repos &amp; Drives</div>
-                <div className="agent-label">EVIDENCE LEDGER</div>
-                <div className="agent-tools">
-                  <i style={{ '--c': '#3B4FFF' } as React.CSSProperties}></i>
-                  <i style={{ '--c': '#1FA971' } as React.CSSProperties}></i>
-                  <i style={{ '--c': '#F6821F' } as React.CSSProperties}></i>
-                  <i style={{ '--c': '#7C5CFF' } as React.CSSProperties}></i>
-                  <span>＋</span>
-                </div>
-                <div className="agent-btn">⚲ Open Graph &amp; MCP</div>
-                <div className="node-meta">
-                  <span>⌄ View Lineage</span>
-                  <span>0 tokens · 0.0 sec</span>
-                </div>
-              </div>
-              <div
-                className="node node-lg node-out"
-                id="bOut"
-                style={{ '--x': '77%', '--y': '96px' } as React.CSSProperties}
-              >
-                <div className="node-head">
-                  <span className="node-ico ico-green">↦</span> Cited Intelligence
-                </div>
-                <div className="node-body">Synthesized answer with immutable provenance</div>
-                <div className="out-tabs">
-                  <span className="active">Text</span>
-                  <span>Evidence Citations</span>
-                  <span className="out-clear">⌫ Clear</span>
-                </div>
-                <div className="node-quote">
-                  Confirmed in ADR-042 (2024-05-14) by @lead-architect for ACID compliance. Infosec approved in Jira SEC-881 subject to TLS 1.3 and tenant KMS encryption (100% confidence).
-                </div>
-                <div className="node-meta">
-                  <span>⌄ View Results</span>
-                  <span>3 Sources · 0.4 sec</span>
-                </div>
-              </div>
+            <div className="bento-viz bviz-ip">
+              <IngestionPreview />
             </div>
           </article>
 
           {/* 2. Deploy Anywhere */}
           <article className="bento-card b-5 reveal">
             <div className="bento-head">
-              <h3>Deploy Anywhere</h3>
-              <p>Multi-tenant cloud, dedicated VPC, or fully on-premise.</p>
+              <h3>Cloud today, private next</h3>
+              <p>Breno runs in the cloud with each workspace isolated. Private deployments are on the roadmap.</p>
             </div>
             <div className="bento-viz bviz-deploy">
               <div className="dep-mountain" aria-hidden="true"></div>
@@ -173,13 +48,13 @@ export const BentoGrid: React.FC = () => {
                 className="dep-chip"
                 style={{ '--dx': '46px', '--dy': '104px' } as React.CSSProperties}
               >
-                ▣&ensp;Private VPC
+                ▣&ensp;Private VPC · soon
               </div>
               <div
                 className="dep-chip"
                 style={{ '--dx': '-60px', '--dy': '176px' } as React.CSSProperties}
               >
-                ⌂&ensp;Air-gapped On-Prem
+                ⌂&ensp;On-premise · soon
               </div>
             </div>
           </article>
@@ -188,7 +63,7 @@ export const BentoGrid: React.FC = () => {
           <article className="bento-card b-7 reveal">
             <div className="bento-head">
               <h3>Security &amp; Provenance</h3>
-              <p>Role-based controls, immutable audit logs, and zero model training.</p>
+              <p>Role-based access, private items, and an audit trail of who did what.</p>
             </div>
             <div className="bento-viz bviz-gov">
               <div className="gov-stats" aria-hidden="true">
@@ -312,38 +187,37 @@ export const BentoGrid: React.FC = () => {
           {/* 4. Human in the Loop */}
           <article className="bento-card b-6 reveal">
             <div className="bento-head">
-              <h3>Human in the Loop</h3>
-              <p>Active human verification before critical context is altered or codified.</p>
+              <h3>You stay in control</h3>
+              <p>Breno proposes links and duplicates. Nothing changes in your memory until you approve it.</p>
             </div>
             <div className="bento-viz bviz-hitl">
-              <span className="wait-tag">❚❚&ensp;Waiting Review</span>
+              <span className="wait-tag">❚❚&ensp;Waiting for review</span>
               <div className="hitl-node">
                 <div className="node-head">
-                  <span className="node-ico ico-blue">✉</span> Request Verification{' '}
+                  <span className="node-ico ico-blue">✉</span> Proposed connection{' '}
                   <span className="node-dots">⋮</span>
                 </div>
                 <div className="node-body">
-                  Surface knowledge contradictions for human review and approval.
+                  Links and duplicates Breno found in your knowledge.
                 </div>
                 <div className="node-meta">
                   <span>⌄ View Details</span>
-                  <span>0 tokens · 0.0 sec</span>
                 </div>
               </div>
               <div className="hitl-msg">
                 <div className="hm-head">
                   <BrandMark className="hm-mark" dark />
                   <strong>Breno</strong>
-                  <span className="hm-app">INTELLIGENCE</span>
+                  <span className="hm-app">MEMORY</span>
                   <span className="hm-time">9:41 AM</span>
                 </div>
-                <div className="hm-sub">Verification needed</div>
+                <div className="hm-sub">Review needed</div>
                 <p className="hm-body">
-                  <strong>Decision Contradiction</strong>. Confluence spec lists v2.1 API retention at 90 days, while Slack #legal thread specifies 365 days. Confirm authoritative retention policy.
+                  <strong>Possible duplicate</strong>. “Onboarding checklist” in Notion and “New-hire checklist” in Google Drive look like the same document. Approve to link them in memory.
                 </p>
                 <div className="hm-actions">
-                  <span className="hm-approve">Confirm 365 Days</span>
-                  <span className="hm-reject">Keep 90 Days</span>
+                  <span className="hm-approve">Approve</span>
+                  <span className="hm-reject">Reject</span>
                 </div>
               </div>
             </div>
@@ -353,7 +227,7 @@ export const BentoGrid: React.FC = () => {
           <article className="bento-card b-6 reveal">
             <div className="bento-head">
               <h3>Model Agnostic</h3>
-              <p>Ground any frontier LLM or private model in your true institutional memory.</p>
+              <p>Use your knowledge in Claude, ChatGPT and Cursor over MCP, or bring any OpenAI-compatible model.</p>
             </div>
             <div className="bento-viz bviz-hex">
               <div className="hex-rows" aria-hidden="true">
@@ -417,15 +291,15 @@ export const BentoGrid: React.FC = () => {
           {/* 6. Living Knowledge Lineage */}
           <article className="bento-card b-7 reveal">
             <div className="bento-head">
-              <h3>Living Knowledge Lineage</h3>
-              <p>Complete revision history for organizational context. Versioned, diffable, auditable.</p>
+              <h3>Version history</h3>
+              <p>Every edit keeps the version before it, who changed it and when. Restore any version.</p>
             </div>
             <div className="bento-viz bviz-adlc">
               <div className="adlc-bar">
-                <span className="adlc-ver">● v7 (Live Graph)</span>
+                <span className="adlc-ver">● Version 7</span>
                 <span className="adlc-spacer"></span>
-                <span className="mockup-chip">▶ Re-index</span>
-                <span className="mockup-chip chip-dark">Export Snapshot ⌄</span>
+                <span className="mockup-chip">↺ Restore</span>
+                <span className="mockup-chip chip-dark">Export ⌄</span>
               </div>
               <div className="adlc-body">
                 <div className="adlc-canvas">
@@ -443,7 +317,7 @@ export const BentoGrid: React.FC = () => {
                 </div>
                 <div className="adlc-panel">
                   <div className="adlc-panel-head">
-                    Latest context changes{' '}
+                    Latest changes{' '}
                     <span className="adlc-toggle">
                       <b className="on">Nodes</b>
                       <b>Edges</b>
@@ -461,14 +335,14 @@ export const BentoGrid: React.FC = () => {
                       +&ensp;&quot;retention&quot;: &quot;365 days with customer-managed KMS keys&quot;
                     </div>
                   </div>
-                  <div className="adlc-pr-label">Verification review:</div>
+                  <div className="adlc-pr-label">Compare versions:</div>
                   <div className="adlc-radio">
-                    <i></i> v6 previous snapshot
+                    <i></i> Version 6
                   </div>
                   <div className="adlc-radio checked">
-                    <i></i> v7 verified update
+                    <i></i> Version 7 (current)
                   </div>
-                  <div className="adlc-btn">Merge into Primary Graph</div>
+                  <div className="adlc-btn">Restore this version</div>
                 </div>
               </div>
             </div>
@@ -477,8 +351,8 @@ export const BentoGrid: React.FC = () => {
           {/* 7. Seamless Tool Ingestion */}
           <article className="bento-card b-5 reveal">
             <div className="bento-head">
-              <h3>Seamless Tool Ingestion</h3>
-              <p>Turnkey connectors for your entire enterprise stack with zero workflow disruption.</p>
+              <h3>Yours to take with you</h3>
+              <p>Export everything, or import from Obsidian and Notion, whenever you choose.</p>
             </div>
             <div className="bento-viz bviz-chat">
               <div className="chat-row you">
@@ -494,7 +368,7 @@ export const BentoGrid: React.FC = () => {
                 <div className="chat-col">
                   <span className="chat-name">Breno Team</span>
                   <div className="chat-bubble">
-                    Yes. Connectors operate passively with granular read-only scopes. We preserve existing access controls so only authorized team members see corresponding context.
+                    Yes. Connectors read from your tools and keep what changes. Access rules carry over, so people only see what they are allowed to.
                   </div>
                 </div>
                 <i className="chat-av av-team">B</i>
@@ -512,7 +386,7 @@ export const BentoGrid: React.FC = () => {
                 <div className="chat-col">
                   <span className="chat-name">Breno Team</span>
                   <div className="chat-bubble">
-                    100% open portability. Everything exports cleanly to standard Markdown, JSONL, and open graph formats whenever you choose.
+                    Yes. Export everything as Markdown with your original files, or as a JSON bundle you can import into another workspace, whenever you choose.
                   </div>
                 </div>
                 <i className="chat-av av-team">B</i>

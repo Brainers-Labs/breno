@@ -27,6 +27,7 @@ const NAV: { label: string; icon: IconName; badge?: boolean }[] = [
 ];
 
 const MIN_SCALE = 0.78;
+const TITLEBAR = 42; // px, matches .dp-titlebar
 
 const fmt = (n: number) => n.toLocaleString('en-US');
 
@@ -36,12 +37,13 @@ export function DashboardPreview() {
   const [drawer, setDrawer] = useState(false);
   const appRef = useRef<HTMLDivElement>(null);
   const pageRef = useRef<HTMLDivElement>(null);
-  const [fit, setFit] = useState({ scale: 1, cropped: false });
+  const [fit, setFit] = useState({ scale: 1, cropped: false, height: 0 });
 
-  // The window is two-thirds of the viewport tall. On wide screens the whole
-  // dashboard is scaled down to fit that height (never below MIN_SCALE; past
-  // it the rest is cropped under a fade). On phones it is not scaled: it shows
-  // the top of the dashboard and fades out.
+  // The window is as tall as the viewport, or as tall as its content when the
+  // content is shorter, so there is never empty space below it. On wide screens
+  // the dashboard is scaled down only if it would not fit (never below
+  // MIN_SCALE; past that the rest fades out). On phones it is not scaled: it
+  // shows the top of the dashboard and fades out.
   useLayoutEffect(() => {
     const app = appRef.current;
     const page = pageRef.current;
@@ -49,10 +51,13 @@ export function DashboardPreview() {
     const run = () => {
       const mobile = window.innerWidth < 768;
       const natural = page.offsetHeight + (mobile ? 48 : 0);
-      const avail = app.clientHeight;
+      const avail = Math.max(320, window.innerHeight - TITLEBAR);
       const scale = mobile ? 1 : Math.min(1, Math.max(MIN_SCALE, avail / natural));
       const cropped = natural * scale > avail + 2;
-      setFit((f) => (Math.abs(f.scale - scale) < 0.004 && f.cropped === cropped ? f : { scale, cropped }));
+      const height = Math.round(Math.min(avail, natural * scale)) + TITLEBAR;
+      setFit((f) =>
+        Math.abs(f.scale - scale) < 0.004 && f.cropped === cropped && Math.abs(f.height - height) < 2 ? f : { scale, cropped, height },
+      );
     };
     run();
     const ro = new ResizeObserver(run);
@@ -93,7 +98,7 @@ export function DashboardPreview() {
 
   return (
     <div className="container mockup-wrap reveal d3">
-      <div className="dp-window" data-mode={mode}>
+      <div className="dp-window" data-mode={mode} style={fit.height ? { height: fit.height } : undefined}>
         <div className="dp-titlebar">
           <div className="dp-dots" aria-hidden="true">
             <i /><i /><i />
