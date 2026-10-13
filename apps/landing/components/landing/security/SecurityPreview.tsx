@@ -50,19 +50,6 @@ const SEED: Ev[] = [
     id: 's1', sev: 'info', title: 'Invited a member', actor: 'Ada L.', detail: '/team/invitations', when: '12 min ago',
     action: 'user:invite', outcome: 'success', resource: 'user · sam@meridian.studio', ip: '203.0.113.24',
   },
-  {
-    id: 's2', sev: 'critical', title: 'Updated · document', actor: 'Sam T.', detail: '/documents/9f2c…/sensitivity', when: '1 h ago',
-    action: 'PATCH /api/v1/documents/9f2c…', outcome: 'refused', resource: 'document · 9f2c…', ip: '203.0.113.77',
-    before: { sensitivity: 'confidential' }, after: { sensitivity: 'public' },
-  },
-  {
-    id: 's3', sev: 'info', title: 'Created · export job', actor: 'Maria K.', detail: '/knowledge/exports', when: '3 h ago',
-    action: 'POST /api/v1/knowledge/exports', outcome: 'success', resource: 'export job · 41ab…', ip: '203.0.113.9',
-  },
-  {
-    id: 's4', sev: 'warning', title: 'Created · document', actor: 'Leo M.', detail: '/documents/upload', when: 'Yesterday',
-    action: 'POST /api/v1/documents/upload', outcome: 'failure', resource: 'document', ip: '203.0.113.51',
-  },
 ];
 
 const SHOWN = 5;

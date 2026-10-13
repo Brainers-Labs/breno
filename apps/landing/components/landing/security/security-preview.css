@@ -80,5 +80,5 @@
 }
 
 /* In the bento card the panels sit on the card's dotted texture. */
-.bviz-sp { min-height: 0 !important; padding: 8px 24px 26px; }
-@media (max-width: 767px) { .bviz-sp { padding: 4px 14px 20px; } }
+.bviz-sp { min-height: 0 !important; padding: 34px 40px 44px; } /* room for the bento dot texture around the panels */
+@media (max-width: 767px) { .bviz-sp { padding: 22px 18px 28px; } }
