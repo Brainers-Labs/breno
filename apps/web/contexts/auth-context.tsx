@@ -1,5 +1,6 @@
 'use client';
 
+import { installSessionRetry } from '@/lib/session-retry';
 import React, { createContext, useContext, useState, useEffect, useCallback, startTransition, ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { AuthUser, getStoredUser, storeUser, clearUser } from '@/lib/auth';
@@ -30,7 +31,7 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 // One product: every workspace lands on the same home.
-const HOME_PATH = '/knowledge';
+const HOME_PATH = '/home';
 
 // Session-mutating requests must not overlap. The silent refresh ROTATES the
 // refresh token and re-sets the session cookies; if one is in flight while a
@@ -40,6 +41,9 @@ const HOME_PATH = '/knowledge';
 // out with "session expired" when two rotations raced). Serializing every
 // session-mutating call through one chain removes the race within a tab.
 let sessionOpChain: Promise<unknown> = Promise.resolve();
+// Installed at module load, not in an effect: a page's own data fetch runs
+// before this provider's effects do, and it is that fetch that can be revoked.
+installSessionRetry(() => sessionOpChain);
 function enqueueSessionOp<T>(op: () => Promise<T>): Promise<T> {
   const run = sessionOpChain.then(op, op);
   // Keep the chain alive regardless of individual op failures.

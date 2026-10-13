@@ -108,7 +108,7 @@ function RegisterPageInner() {
       );
 
       if (result.success) {
-        const dest = result.home || '/knowledge';
+        const dest = result.home || '/home';
         setSuccess('Account created! Redirecting…');
         window.location.replace(dest);
       } else {

@@ -1661,6 +1661,7 @@ func Run() {
 			r.Use(authMiddleware.Authenticate)
 			r.Use(auditMw.For("knowledge"))
 			r.Route("/knowledge", func(r chi.Router) {
+				r.Get("/overview", dochttp.NewOverviewHandler(knowledgeReader, readAccess).Get)
 				portabilityHandler.RegisterRoutes(r)
 			})
 		})

@@ -15,6 +15,7 @@ import {
   ChevronsUpDown,
   Grip,
   Hash,
+  House,
   Library,
   Loader2,
   LogOut,
@@ -55,6 +56,7 @@ interface Org {
 // workflows, skills, Teach, artifacts and brands still exist in code but are
 // hidden: next.config.ts redirects their routes to /knowledge.
 export const NAV = [
+  { label: 'Home', href: '/home', icon: House },
   { label: 'Knowledge', href: '/knowledge', icon: Library },
   { label: 'Sources', href: '/integrations', icon: Hash },
   { label: 'Memory', href: '/memory', icon: Brain },
