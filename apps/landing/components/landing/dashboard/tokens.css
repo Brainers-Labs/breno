@@ -3,7 +3,9 @@
    DESIGN.md), light and dark, switched by data-mode. One definition, two users. */
 
 .dp-window,
-.ip {
+.ip,
+.wp,
+.sp {
   --dp-canvas: #FAFAF8;
   --dp-surface: #FFFFFF;
   --dp-subtle: #F4F4F1;
@@ -31,7 +33,9 @@
 }
 
 .dp-window[data-mode='dark'],
-.ip[data-mode='dark'] {
+.ip[data-mode='dark'],
+.wp[data-mode='dark'],
+.sp[data-mode='dark'] {
   --dp-canvas: #0F0F12;
   --dp-surface: #17171B;
   --dp-subtle: #1E1E23;

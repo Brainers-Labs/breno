@@ -3,6 +3,8 @@
 import React from 'react';
 import { BrandMark } from './BrandMark';
 import { IngestionPreview } from './ingestion/IngestionPreview';
+import { WorkspacePreview } from './workspace/WorkspacePreview';
+import { SecurityPreview } from './security/SecurityPreview';
 
 export const BentoGrid: React.FC = () => {
   return (
@@ -30,157 +32,25 @@ export const BentoGrid: React.FC = () => {
             </div>
           </article>
 
-          {/* 2. Deploy Anywhere */}
+          {/* 2. Cloud today, private next: the app's workspace switcher */}
           <article className="bento-card b-5 reveal">
             <div className="bento-head">
               <h3>Cloud today, private next</h3>
               <p>Breno runs in the cloud with each workspace isolated. Private deployments are on the roadmap.</p>
             </div>
-            <div className="bento-viz bviz-deploy">
-              <div className="dep-mountain" aria-hidden="true"></div>
-              <div
-                className="dep-chip"
-                style={{ '--dx': '-120px', '--dy': '44px' } as React.CSSProperties}
-              >
-                ☁&ensp;Multi-tenant Cloud
-              </div>
-              <div
-                className="dep-chip"
-                style={{ '--dx': '46px', '--dy': '104px' } as React.CSSProperties}
-              >
-                ▣&ensp;Private VPC · soon
-              </div>
-              <div
-                className="dep-chip"
-                style={{ '--dx': '-60px', '--dy': '176px' } as React.CSSProperties}
-              >
-                ⌂&ensp;On-premise · soon
-              </div>
+            <div className="bento-viz bviz-wp">
+              <WorkspacePreview />
             </div>
           </article>
 
-          {/* 3. Security & Provenance */}
+          {/* 3. Access and audit: the app's Access panel and Audit list */}
           <article className="bento-card b-7 reveal">
             <div className="bento-head">
-              <h3>Security &amp; Provenance</h3>
-              <p>Role-based access, private items, and an audit trail of who did what.</p>
+              <h3>Who sees what, and what happened</h3>
+              <p>Choose who can find each item. Every change is recorded in an audit trail that is only ever added to.</p>
             </div>
-            <div className="bento-viz bviz-gov">
-              <div className="gov-stats" aria-hidden="true">
-                <div
-                  className="stat"
-                  style={{ '--sx': '0px', '--sy': '30px', zIndex: 1 } as React.CSSProperties}
-                >
-                  <span className="stat-label">Queries ⓘ</span>
-                  <span className="stat-num">1,082</span>
-                  <span className="stat-base">490</span>
-                  <svg className="spark" viewBox="0 0 60 16">
-                    <path d="M0 13 C 12 13, 18 5, 30 7 S 50 3, 60 9 L 60 16 L 0 16 Z" />
-                  </svg>
-                </div>
-                <div
-                  className="stat"
-                  style={{ '--sx': '148px', '--sy': '16px', zIndex: 2 } as React.CSSProperties}
-                >
-                  <span className="stat-label">Sources ⓘ</span>
-                  <span className="stat-num">214</span>
-                  <span className="stat-base">45</span>
-                  <svg className="spark" viewBox="0 0 60 16">
-                    <path d="M0 12 C 10 12, 16 4, 26 9 S 48 12, 60 6 L 60 16 L 0 16 Z" />
-                  </svg>
-                </div>
-                <div
-                  className="stat"
-                  style={{ '--sx': '296px', '--sy': '34px', zIndex: 3 } as React.CSSProperties}
-                >
-                  <span className="stat-label">Flags ⓘ</span>
-                  <span className="stat-num">3</span>
-                  <span className="stat-base">0</span>
-                  <svg className="spark" viewBox="0 0 60 16">
-                    <path d="M0 14 C 14 14, 22 10, 34 12 S 52 8, 60 12 L 60 16 L 0 16 Z" />
-                  </svg>
-                </div>
-                <div
-                  className="stat stat-tokens"
-                  style={{ '--sx': '444px', '--sy': '0px', zIndex: 4 } as React.CSSProperties}
-                >
-                  <span className="stat-label">Indexed ⓘ</span>
-                  <span className="stat-num">2.4M</span>
-                  <span className="stat-base">30k</span>
-                  <span className="bars">
-                    <i style={{ '--h': '20%' } as React.CSSProperties}></i>
-                    <i style={{ '--h': '62%' } as React.CSSProperties}></i>
-                    <i style={{ '--h': '34%' } as React.CSSProperties}></i>
-                    <i style={{ '--h': '88%' } as React.CSSProperties}></i>
-                  </span>
-                </div>
-              </div>
-              <table className="gov-table">
-                <thead>
-                  <tr>
-                    <th>Domain</th>
-                    <th>Owner</th>
-                    <th>Interface</th>
-                    <th>Queries ↓</th>
-                    <th>Flags ⇅</th>
-                    <th>Context ⇅</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td>Architecture ADRs</td>
-                    <td>
-                      <i className="av" style={{ '--c': '#3B4FFF' } as React.CSSProperties}>
-                        A
-                      </i>
-                      a.osei
-                    </td>
-                    <td>Graph API</td>
-                    <td>412</td>
-                    <td>0</td>
-                    <td>812k</td>
-                  </tr>
-                  <tr>
-                    <td>Customer Ops Context</td>
-                    <td>
-                      <i className="av" style={{ '--c': '#1FA971' } as React.CSSProperties}>
-                        K
-                      </i>
-                      k.ivanov
-                    </td>
-                    <td>Real-time</td>
-                    <td>287</td>
-                    <td>1</td>
-                    <td>1,152k</td>
-                  </tr>
-                  <tr>
-                    <td>Legal &amp; Compliance</td>
-                    <td>
-                      <i className="av" style={{ '--c': '#F6821F' } as React.CSSProperties}>
-                        D
-                      </i>
-                      d.whitfield
-                    </td>
-                    <td>Search</td>
-                    <td>146</td>
-                    <td>2</td>
-                    <td>298k</td>
-                  </tr>
-                  <tr>
-                    <td>Executive Decisions</td>
-                    <td>
-                      <i className="av" style={{ '--c': '#7C5CFF' } as React.CSSProperties}>
-                        M
-                      </i>
-                      m.deitrich
-                    </td>
-                    <td>Portal</td>
-                    <td>98</td>
-                    <td>0</td>
-                    <td>84k</td>
-                  </tr>
-                </tbody>
-              </table>
+            <div className="bento-viz bviz-sp">
+              <SecurityPreview />
             </div>
           </article>
 

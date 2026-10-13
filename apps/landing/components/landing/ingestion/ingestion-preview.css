@@ -125,6 +125,6 @@
   .ip-count { display: none; }
 }
 
-/* In the bento card: let the visual breathe, without the dotted backdrop. */
-.bviz-ip { background: none !important; min-height: 0 !important; padding: 8px 28px 30px; }
+/* In the bento card: the panes sit on the card's dotted texture. */
+.bviz-ip { min-height: 0 !important; padding: 8px 28px 30px; } /* keeps the bento dot texture behind the panes */
 @media (max-width: 767px) { .bviz-ip { padding: 4px 14px 22px; } }
