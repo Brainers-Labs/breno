@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle, AlertTriangle, CheckCircle2, CircleDashed, Clock, History, KeyRound, Loader2, PauseCircle, Unplug, X,
+  type LucideIcon,
 } from 'lucide-react';
 import { Notice, SkeletonRows } from '@/components/page/primitives';
 import { cn } from '@/lib/utils';
@@ -56,7 +57,7 @@ export function ago(iso?: string | null): string {
   return `${Math.round(mins / 1440)}d ago`;
 }
 
-const STATUS: Record<string, { icon: React.ElementType; label: string; spin?: boolean }> = {
+const STATUS: Record<string, { icon: LucideIcon; label: string; spin?: boolean }> = {
   Connected: { icon: CheckCircle2, label: 'Connected' },
   Healthy: { icon: CheckCircle2, label: 'Healthy' },
   Completed: { icon: CheckCircle2, label: 'Completed' },
