@@ -21,16 +21,18 @@ func TestOverview_CountsFollowTheReadRule(t *testing.T) {
 	// Two more workspace-visible items: one failed, one still processing.
 	mustExec(t, sctx, f.pool, `INSERT INTO documents (id, org_id, title, content_hash, storage_path, status, sensitivity) VALUES ($1,$2,'Broken','h5','','failed','internal')`, uuid.New(), f.org)
 	mustExec(t, sctx, f.pool, `INSERT INTO documents (id, org_id, title, content_hash, storage_path, status, sensitivity) VALUES ($1,$2,'Reading','h6','','processing','internal')`, uuid.New(), f.org)
+	// An old item, outside the 30-day window: kept, but not "added" in it.
+	mustExec(t, sctx, f.pool, `INSERT INTO documents (id, org_id, title, content_hash, storage_path, status, sensitivity, source_type, created_at) VALUES ($1,$2,'Old upload','h8','','completed','internal','upload', now() - interval '40 days')`, uuid.New(), f.org)
 	// A deleted item counts for nobody.
 	mustExec(t, sctx, f.pool, `INSERT INTO documents (id, org_id, title, content_hash, storage_path, status, sensitivity, deleted_at) VALUES ($1,$2,'Trashed','h7','','completed','internal', now())`, uuid.New(), f.org)
 
-	// plain: Normal + Broken + Reading. granted: all four seeded + the two.
-	// admin: Normal, Confidential (role grant), Space (member) + the two; the
-	// private item belongs to `granted`, so the admin cannot count it.
+	// plain: Normal + Broken + Reading + Old. granted: all four seeded + the
+	// three. admin: Normal, Confidential (role grant), Space (member) + the
+	// three; the private item belongs to `granted`, so the admin cannot count it.
 	want := map[string]struct{ total, processing, failed int }{
-		"plain":   {3, 1, 1},
-		"granted": {6, 1, 1},
-		"admin":   {5, 1, 1},
+		"plain":   {4, 1, 1},
+		"granted": {7, 1, 1},
+		"admin":   {6, 1, 1},
 	}
 	users := map[string]uuid.UUID{"plain": f.plain, "granted": f.granted, "admin": f.admin}
 	for name, u := range users {
@@ -42,8 +44,39 @@ func TestOverview_CountsFollowTheReadRule(t *testing.T) {
 		if ov.Items.Total != w.total || ov.Items.Processing != w.processing || ov.Items.Failed != w.failed {
 			t.Errorf("%s: items = %+v, want total=%d processing=%d failed=%d", name, ov.Items, w.total, w.processing, w.failed)
 		}
-		if ov.Items.AddedLast7Days != w.total {
-			t.Errorf("%s: added in 7 days = %d, want %d (all were just created)", name, ov.Items.AddedLast7Days, w.total)
+		if ov.Items.AddedLast7Days != w.total-1 {
+			t.Errorf("%s: added in 7 days = %d, want %d (all but the 40-day-old one)", name, ov.Items.AddedLast7Days, w.total-1)
+		}
+
+		// The charts must agree with the figures. Daily is 30 zero-filled
+		// days; its running total ends at the headline total (the old item is
+		// counted in the starting balance, not in any day); today's additions
+		// are everything created today; the origins add up to the total.
+		if len(ov.Daily) != 30 {
+			t.Fatalf("%s: daily has %d points, want 30", name, len(ov.Daily))
+		}
+		last, added := ov.Daily[29], 0
+		for i, d := range ov.Daily {
+			added += d.Added
+			if i > 0 && d.Total != ov.Daily[i-1].Total+d.Added {
+				t.Errorf("%s: running total breaks at %s", name, d.Date)
+			}
+		}
+		if last.Total != w.total || last.Added != w.total-1 || added != w.total-1 {
+			t.Errorf("%s: daily last=%+v sum(added)=%d, want total=%d added=%d", name, last, added, w.total, w.total-1)
+		}
+		if ov.Daily[0].Total != 1 {
+			t.Errorf("%s: window opens with %d kept, want only the 40-day-old item (1)", name, ov.Daily[0].Total)
+		}
+		originSum, sawUpload := 0, false
+		for _, oc := range ov.Origins {
+			originSum += oc.Count
+			if oc.Key == "upload" && oc.Count == 1 {
+				sawUpload = true
+			}
+		}
+		if originSum != w.total || !sawUpload {
+			t.Errorf("%s: origins %+v sum to %d (want %d) / upload seen=%v", name, ov.Origins, originSum, w.total, sawUpload)
 		}
 
 		// The total must equal what the list returns for the same caller.

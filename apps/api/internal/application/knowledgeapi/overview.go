@@ -21,6 +21,28 @@ type Overview struct {
 	Sources    SourceSummary   `json:"sources"`
 	LastExport *ExportSummary  `json:"last_export"`
 	Recent     []*DocumentInfo `json:"recent"`
+	// Daily is the last overviewDays days, oldest first, zero-filled.
+	Daily []DayPoint `json:"daily"`
+	// Origins breaks the readable items down by where they came from, largest
+	// first; its counts add up to Items.Total.
+	Origins []OriginCount `json:"origins"`
+}
+
+// DayPoint is one UTC day. Added is how many of the items kept today were
+// created that day; Total is how many of them existed by the end of it. Both
+// describe the items that exist now, so a since-deleted item is in neither.
+type DayPoint struct {
+	Date  string `json:"date"`
+	Added int    `json:"added"`
+	Total int    `json:"total"`
+}
+
+// OriginCount is the number of items from one origin: a provider (slack,
+// google_drive…) or, for items without one, a source type (upload, note…).
+// Key "other" gathers the smallest origins and any item with neither.
+type OriginCount struct {
+	Key   string `json:"key"`
+	Count int    `json:"count"`
 }
 
 // ItemCounts counts the readable, non-deleted items.
@@ -60,7 +82,11 @@ type ExportSummary struct {
 	Downloadable bool `json:"downloadable"`
 }
 
-const overviewRecent = 5
+const (
+	overviewRecent  = 5
+	overviewDays    = 30
+	overviewOrigins = 5
+)
 
 // Overview builds the Home figures for one caller.
 func (s *Service) Overview(ctx context.Context, caller access.Caller) (*Overview, error) {
@@ -79,6 +105,10 @@ func (s *Service) Overview(ctx context.Context, caller access.Caller) (*Overview
 	).Scan(&o.Items.Total, &o.Items.Processing, &o.Items.Failed, &o.Items.AddedLast7Days)
 	if err != nil {
 		return nil, fmt.Errorf("overview items: %w", err)
+	}
+
+	if err := s.overviewTrend(pctx, caller, o); err != nil {
+		return nil, err
 	}
 
 	srcs, err := s.ListSources(ctx, caller)
@@ -152,4 +182,81 @@ func attentionReason(src *Source) string {
 		return "Recent syncs failed."
 	}
 	return ""
+}
+
+// overviewTrend fills Daily and Origins. Both are read under the same rule as
+// the counts, and Daily's last Total and Origins' sum are checked against
+// Items.Total by the integration tests, so the charts and the figures cannot
+// drift apart.
+func (s *Service) overviewTrend(pctx context.Context, caller access.Caller, o *Overview) error {
+	read := access.DocReadPredicate("d", 2, 3)
+	args := []any{caller.OrgID, caller.UserArg(), caller.RolesArg()}
+
+	// Items kept from before the window, so the running total starts right.
+	var before int
+	if err := s.pg.Pool.QueryRow(pctx, `
+		SELECT COUNT(*) FROM documents d
+		WHERE d.org_id = $1::uuid AND d.deleted_at IS NULL AND `+read+`
+		  AND (d.created_at AT TIME ZONE 'UTC')::date < (now() AT TIME ZONE 'UTC')::date - $4::int`,
+		append(args, overviewDays-1)...).Scan(&before); err != nil {
+		return fmt.Errorf("overview before window: %w", err)
+	}
+
+	rows, err := s.pg.Pool.Query(pctx, `
+		SELECT to_char(g.day, 'YYYY-MM-DD'), COUNT(d.id)
+		FROM generate_series((now() AT TIME ZONE 'UTC')::date - $4::int, (now() AT TIME ZONE 'UTC')::date, interval '1 day') AS g(day)
+		LEFT JOIN documents d
+		       ON d.org_id = $1::uuid AND d.deleted_at IS NULL
+		      AND (d.created_at AT TIME ZONE 'UTC')::date = g.day::date AND `+read+`
+		GROUP BY g.day ORDER BY g.day`,
+		append(args, overviewDays-1)...)
+	if err != nil {
+		return fmt.Errorf("overview daily: %w", err)
+	}
+	defer rows.Close()
+	o.Daily = make([]DayPoint, 0, overviewDays)
+	running := before
+	for rows.Next() {
+		var p DayPoint
+		if err := rows.Scan(&p.Date, &p.Added); err != nil {
+			return err
+		}
+		running += p.Added
+		p.Total = running
+		o.Daily = append(o.Daily, p)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+
+	orows, err := s.pg.Pool.Query(pctx, `
+		SELECT COALESCE(NULLIF(COALESCE(d.source_provider, c.provider_name, ''), ''), NULLIF(d.source_type, ''), 'other') AS origin,
+		       COUNT(*)
+		FROM documents d LEFT JOIN connectors c ON c.id = d.connection_id AND c.org_id = d.org_id
+		WHERE d.org_id = $1::uuid AND d.deleted_at IS NULL AND `+read+`
+		GROUP BY origin ORDER BY COUNT(*) DESC, origin`, args...)
+	if err != nil {
+		return fmt.Errorf("overview origins: %w", err)
+	}
+	defer orows.Close()
+	o.Origins = []OriginCount{}
+	other := 0
+	for orows.Next() {
+		var oc OriginCount
+		if err := orows.Scan(&oc.Key, &oc.Count); err != nil {
+			return err
+		}
+		if oc.Key != "other" && len(o.Origins) < overviewOrigins {
+			o.Origins = append(o.Origins, oc)
+		} else {
+			other += oc.Count
+		}
+	}
+	if err := orows.Err(); err != nil {
+		return err
+	}
+	if other > 0 {
+		o.Origins = append(o.Origins, OriginCount{Key: "other", Count: other})
+	}
+	return nil
 }

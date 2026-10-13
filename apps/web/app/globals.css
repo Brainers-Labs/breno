@@ -34,6 +34,11 @@
   --aurora-warm: rgba(234, 88, 12, 0.22);
   --aurora-violet: rgba(139, 92, 246, 0.26);
 
+  /* Chart gradient: the aurora's own stops (DESIGN.md --border-aurora). */
+  --chart-1: #EA580C;
+  --chart-2: #F59E0B;
+  --chart-3: #8B5CF6;
+
   /* Gradients */
   --gradient-intelligence: linear-gradient(135deg, #27272A 0%, #09090B 100%);
   --gradient-ambient-light: linear-gradient(180deg, #FAFAF8 0%, #FFFFFF 100%);
@@ -68,6 +73,8 @@
 
   --aurora-warm: rgba(234, 88, 12, 0.30);
   --aurora-violet: rgba(196, 181, 253, 0.24);
+
+  --chart-3: #C4B5FD;
 
   /* Gradients */
   --gradient-intelligence: linear-gradient(135deg, #FAFAFA 0%, #D4D4D8 100%);

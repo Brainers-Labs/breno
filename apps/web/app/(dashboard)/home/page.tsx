@@ -5,8 +5,9 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, ArrowUp, CheckCircle2, ChevronRight, Download, Library, Plug, Upload } from 'lucide-react';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
+import { DailyBars, GrowthChart, OriginBars, ReadableRing, type DayPoint } from '@/components/charts/home-charts';
 import {
-  Card, EmptyCard, LinkButton, Notice, PageContainer, PageHeader, SectionCard, SkeletonRows,
+  Button, Card, EmptyCard, LinkButton, Notice, PageContainer, PageHeader, SectionCard, SkeletonRows,
 } from '@/components/page/primitives';
 import { providerLabel } from '@/lib/source-provenance';
 import { timeAgo } from '@/lib/utils';
@@ -30,6 +31,8 @@ interface Overview {
     created_at: string;
     provenance: { source_type?: string; provider?: string; connection_name?: string };
   }[];
+  daily: DayPoint[];
+  origins: { key: string; count: number }[];
 }
 
 export default function HomePage() {
@@ -40,26 +43,43 @@ export default function HomePage() {
   );
 }
 
+// A request can lose a race with the session renewal that runs on page load,
+// or hit the server while it is still starting. Neither means the data is
+// unavailable, so ask a few times before saying so.
+async function fetchOverview(): Promise<Overview> {
+  let message = 'Could not load your overview.';
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt > 0) await new Promise((r) => setTimeout(r, 700 * attempt));
+    try {
+      const res = await fetch('/api/knowledge/overview');
+      const d = await res.json();
+      if (d.success && d.data) return d.data as Overview;
+      message = d.error?.message || message;
+      if (res.status !== 401 && res.status < 500) break;
+    } catch {
+      /* network blip: try again */
+    }
+  }
+  throw new Error(message);
+}
+
 function HomeInner() {
   const router = useRouter();
   const [data, setData] = useState<Overview | null>(null);
   const [error, setError] = useState('');
   const [draft, setDraft] = useState('');
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let live = true;
-    fetch('/api/knowledge/overview')
-      .then((r) => r.json())
-      .then((d) => {
-        if (!live) return;
-        if (d.success && d.data) setData(d.data as Overview);
-        else setError(d.error?.message || 'Could not load your overview.');
-      })
-      .catch(() => live && setError('Could not load your overview.'));
+    setError('');
+    fetchOverview()
+      .then((d) => live && setData(d))
+      .catch((e: Error) => live && setError(e.message));
     return () => {
       live = false;
     };
-  }, []);
+  }, [attempt]);
 
   const ask = (e: React.FormEvent) => {
     e.preventDefault();
@@ -95,7 +115,14 @@ function HomeInner() {
         </button>
       </form>
 
-      {error && <Notice kind="error">{error}</Notice>}
+      {error && (
+        <div className="space-y-3">
+          <Notice kind="error">{error}</Notice>
+          <Button variant="secondary" size="sm" onClick={() => setAttempt((n) => n + 1)}>
+            Try again
+          </Button>
+        </div>
+      )}
       {!data && !error && <SkeletonRows rows={4} />}
       {data && <Body data={data} />}
     </PageContainer>
@@ -149,6 +176,8 @@ function Body({ data }: { data: Overview }) {
         />
       </div>
 
+      <Charts data={data} />
+
       {problems === 0 ? (
         <p className="flex items-center gap-2 text-[13px] text-secondary">
           <CheckCircle2 size={14} /> Everything is syncing and readable.
@@ -195,6 +224,43 @@ function Body({ data }: { data: Overview }) {
       <div className="flex justify-end">
         <LinkButton href="/export" variant="secondary" icon={<Download size={14} />}>Export everything</LinkButton>
       </div>
+    </div>
+  );
+}
+
+const SOURCE_TYPES: Record<string, string> = {
+  upload: 'Uploads', note: 'Notes', link: 'Links', voice: 'Voice', photo: 'Photos',
+  meeting: 'Meetings', import: 'Imports', connector: 'Connected', other: 'Other',
+};
+const originLabel = (key: string) => SOURCE_TYPES[key] ?? providerLabel(key);
+
+function Charts({ data }: { data: Overview }) {
+  const { items, daily, origins } = data;
+  const readable = Math.max(0, items.total - items.processing - items.failed);
+  const addedIn30 = daily.reduce((n, d) => n + d.added, 0);
+  return (
+    <div className="grid gap-4 lg:grid-cols-3">
+      <SectionCard title="Knowledge over time" className="lg:col-span-2" bodyClassName="pt-2">
+        <GrowthChart data={daily} />
+      </SectionCard>
+      <SectionCard title="Read successfully">
+        <ReadableRing readable={readable} total={items.total} processing={items.processing} failed={items.failed} />
+        <p className="mt-3 text-center text-xs text-secondary">
+          {items.processing > 0 ? `${items.processing.toLocaleString()} processing` : 'None processing'}
+          {' · '}
+          {items.failed > 0 ? `${items.failed.toLocaleString()} failed` : 'None failed'}
+        </p>
+      </SectionCard>
+      <SectionCard title="Added per day" className="lg:col-span-2" bodyClassName="pt-2">
+        {addedIn30 === 0 ? (
+          <p className="py-10 text-center text-sm text-secondary">Nothing added in the last 30 days.</p>
+        ) : (
+          <DailyBars data={daily} />
+        )}
+      </SectionCard>
+      <SectionCard title="Where it comes from" bodyClassName="pt-2">
+        <OriginBars data={origins.map((o) => ({ label: originLabel(o.key), count: o.count }))} />
+      </SectionCard>
     </div>
   );
 }
