@@ -1,4 +1,4 @@
-# Agent handoff — Breno, 2026-10-08
+# Agent handoff — Breno, 2026-10-08 (updated 2026-10-13: see §0)
 
 You are picking up a long-running engineering effort on **Breno**. This document tells you where things
 stand, why, and what to do next. Read all of it before changing anything.
@@ -6,6 +6,72 @@ stand, why, and what to do next. Read all of it before changing anything.
 > **Your first job is to understand, not to build.** Read the repository and the documents listed in §3
 > until you can explain the current product scope, the architecture seams in §6, and the verification
 > standard in §7. Then do §10 (revise the engineering principles), then continue the roadmap (§9).
+
+---
+
+## 0. Update — 2026-10-13 (read this first; it supersedes §2 where they disagree)
+
+This session worked on the **landing site** (`apps/landing`) and then **redesigned the dashboard and the
+sign-in/sign-up pages** (`apps/web`) to match the landing. Everything is on `origin/main`.
+
+**Git truth:** `main` is the source of truth and the push target (see `AGENTS.md`). §2's table below is
+stale: `cyndra-replica` was merged into `main` and deleted. The owner edits the landing from another
+machine too, so **`git pull` before you touch anything**; if local disagrees with `main`, `main` wins.
+Commit only when the owner asks; one commit per verified phase.
+
+### What changed this session
+
+| Area | State |
+|---|---|
+| Brand | The owner's final logo icon is in `public/brand/` (`web-logo-icon.png` black on transparent; `fav-dark.png` white glyph on transparent for dark tabs, `fav-light.png` black glyph on transparent for light tabs). The tab icon follows the system colour scheme via `app/layout.tsx`. The icon is inverted to white on dark surfaces by CSS (`.brand-logo-img`, `dark:invert`). Wordmark: Inter Tight, bold, tracking `-0.045em`. |
+| Palette | **The orange palette is retired (owner direction, 2026-10-13).** Action colour is near-black (near-white in dark mode). Warm (`#EA580C`) and violet (`#8B5CF6`/`#C4B5FD`) survive only as glow, border and highlight (the "aurora"). `DESIGN.md` §2 is rewritten to match; `apps/web/app/globals.css` is the source of truth for the variables. |
+| Landing | Next.js. Body = `components/landing/*` (Hero, BentoGrid, Integrations, Certifications, UseCases, Solutions, Cta). **Header and footer are not React**: they are `src/content/nav.html` and `footer.html`, rendered by `components/marketing/nav.tsx` and `app/(marketing)/layout.tsx`; every element carries a `data-astro-cid-*` attribute that the CSS selectors need. Styles: `app/(marketing)/styles/{bundle,components,landing-theme,breno}.css`; **`breno.css` is where this session's overrides live**. `components/landing/Navbar.tsx` / `Footer.tsx` are unused. |
+| Landing UI | Floating header and footer panels with aurora gradients (header from the top, footer from the bottom, fading to transparent); header CTA with a rotating gradient border and an arrow tile that keeps a 0.45em gap at rest and on hover; menu opens on hover (hover-capable pointers only; touch still toggles on click) and reveals in 0.4s; menu links are real pages only (Home, About us, Pricing, Changelog, Contact, Privacy, Terms, Cookies, Log in, Create an account); typewriter hero headline in the warm/violet gradient (`components/landing/TypewriterTitle.tsx`); animated hero grid with a roaming spotlight; redesigned hero buttons; home sections share the header/footer inset via a `.lp` wrapper. |
+| Dashboard (`apps/web`) | Re-themed at the token level (`globals.css`, `tailwind.config.ts`): ~380 uses of `action-primary` and the `brand-*` aliases follow automatically. Sidebar is a floating `.shell-panel` with an aurora and the logo lockup; canvas has `.app-backdrop` + `.app-grid`; Inter / Inter Tight loaded in `app/layout.tsx`. |
+| Sign-in / sign-up | `components/auth/{auth-shell,auth-button,auth-theme-toggle}.tsx`. Animated aurora background, card floats in from the **right**, tagline on the **left** on one line, light/dark toggle top-right, minimal copy. Logic, field ids (`#email`, `#password`, `#do-login`, `#do-register`) and OAuth/SSO buttons unchanged. |
+| Icons | `apps/web`: `app/favicon.ico`, `public/favicon*.png`, `apple-touch-icon.png`, `public/icons/*` regenerated with ffmpeg as the **white mark on a solid black square** (so they read on any background; the transparent black-on-light and white-on-dark PNGs are only for the theme-aware tab icons). `public/favicon-light.png` / `favicon-dark.png` are the transparent variants. |
+
+### Running it locally (what actually worked)
+
+- **Credentials:** `admin@company-brain.dev` / `password123` (seeded, dev only).
+- **Landing:** `npm --prefix apps/landing run dev` → http://localhost:3001. `.claude/launch.json` has a `landing` entry (it uses `npm`, because `bash` resolves to WSL on this machine and fails).
+- **Docker Desktop crashed on start** with `initializing Secrets Engine … rename engine.sock`: a stale unreadable socket file in `%LOCALAPPDATA%\docker-secrets-engine`. It cannot be deleted; renaming the *folder* fixed it (now `docker-secrets-engine.stale-20261013`, safe to delete later).
+- **Ports:** the owner's other project, **`ischool`, auto-starts with Docker Desktop and holds 8080 and 3002. Do not stop it.** The owner's own PostgreSQL 16 holds 5432. So:
+  - data services: `DB_PORT=5433 docker compose up -d postgres neo4j redis minio minio-init` (Postgres 5433, Redis 6380, MinIO 9002/9003, Neo4j 7687).
+  - API: it **does not compile on Windows** (`syscall.Kill`, `Setpgid`); run the compose `backend` service. To publish it on 8090 instead of 8080, use `APP_PORT=8090 DB_PORT=5433 docker compose -f docker-compose.yml -f <override> up -d --build backend` where the override is `services: { backend: { ports: !override ["8090:8090"] } }`. First start downloads Go modules and compiles for several minutes.
+  - web app: `cd apps/web && NEXT_PUBLIC_API_URL=http://localhost:8090 PORT=3222 npm run dev` → http://localhost:3222 (the BFF reads the API URL server-side).
+  - Never read `.env`. `go run` does not need it; compose reads it.
+- **Landing `/login` and `/register` redirect to the app** at `localhost:3002` in dev, which is `ischool`'s Gotenberg, not Breno. Open the app on 3222 directly.
+- **`.next` on OneDrive** corrupts easily (`EINVAL: readlink … .next`). It is gitignored build output: delete it and restart.
+- **Dev server returns one 404 on the first request after a file change.** Reload.
+
+### Known issues carried forward (not caused by this session unless noted)
+
+1. **`apps/landing/package-lock.json` is out of sync with `package.json`**: `three`, `@react-three/fiber`, `@react-three/drei`, `@types/three` are missing (~700 lines). `npm install` fixes `node_modules` and rewrites the lockfile; this session reverted that rewrite to keep the commit scoped, so **`npm ci` fails until someone commits the updated lockfile.**
+2. `apps/web` `tsc` fails in `components/integrations/sync-activity.tsx(91)` — pre-existing.
+3. Hydration mismatch from `SplashScreen` in `components/layout/dashboard-layout.tsx` (Next's "1 Issue" badge) — pre-existing.
+4. The colour sweep in `AGENTS.md` §7 prints 6 hits in `components/three/GraphScene.tsx` (came in with the landing's 3D scene).
+5. During testing the Knowledge page showed 1 item, then 0, the workspace name flipped from "Default Hackathon" to "Breno", and the console had 401s: the session may have expired. Not investigated.
+6. The API logs a trace-export error every few seconds (`tempo` isn't started). Harmless.
+7. A stray 466-byte file named `nul` sits untracked in the repo root. Windows blocks deleting that name normally; remove it from a terminal. **Do not commit it.**
+8. Untracked-asset question from earlier is still open: 115 gitignored files under `apps/landing/public/img`.
+
+### Not verified (be honest about this)
+
+`next build` for either app; any phone-width layout; the dashboard "More" menu and every page behind it; hidden surfaces (agents, workflows, …) which may still show old amber/orange; the two-factor screen (still the old plain card); the register page after the final copy change; the menu's hover-to-open at the wide desktop layout; the animated pieces in motion (the test pane does not tick CSS animations reliably, so animations were checked by computed state, not by eye); a real sign-in and sign-up through the new pages.
+
+### Suggested next steps
+
+1. Walk the rest of the dashboard (More menu and its pages, billing, settings, integrations) for leftover orange/amber and hard-coded hex; the documented chart exceptions (`analysis-card.tsx`, `severity.ts`, `upload-zone.tsx`) are intentional.
+2. Restyle the MFA screen onto `AuthShell`.
+3. Run `next build` for both apps, and a phone-width pass on landing, sign-in, sign-up and the dashboard shell.
+4. Commit the landing lockfile fix (known issue 1).
+5. Landing copy: the menu items keep old labels ("The problem", "How it works") but now point at the nearest real sections; decide whether to rename them. The `Cta` component still carries "Start Keeping What You Already Know" although the footer's closing section with similar copy was removed at the owner's request — ask which they want.
+6. Reconcile the stale parts of §2 and §8 below with `main` before the next phase.
+
+### How the owner works (confirmed again this session)
+
+Terse, visual, iterates quickly ("a little", "10%", "more visible, less visible"). Wants it **verified in a browser**, not asserted. Dislikes overclaiming: say what you did not check. Commits and pushes only on request. Said explicitly: *the repo is the single source of truth.*
 
 ---
 
