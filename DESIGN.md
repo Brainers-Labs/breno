@@ -9,92 +9,69 @@ Breno is a neutral organizational and personal intelligence layer. It preserves 
 
 ## 2. Core Color System & Tokens
 
+> **Revised 2026-10-13 (owner direction):** the product now matches the landing. Sunset Flame (`#EA580C` and its siblings) is no longer a fill, text or control colour; the accent is near-black (white in dark mode). The warm and violet hues survive **only as glow, border and highlight** (the "aurora"). The previous orange palette is retired.
+
 ### Palette Distribution Rule (70 / 20 / 10)
-* **70% Neutral:** Warm Cream (`#FFFDF7`) and Surface White (`#FFFFFF`) in light mode; Obsidian (`#09090B`) and Deep Zinc (`#18181B`) in dark mode.
-* **20% Structural & Atmosphere:** Grounding Zinc (`#18181B` / `#27272A`) for containers, cards, and structural surfaces; Dual-cycle Living Aurora in Amber (`#F59E0B`) and Lavender (`#C4B5FD`) for contextual ambience.
-* **10% Accent:** High-energy Sunset Flame (`#EA580C` / `#F97316`) for active states and primary conversion actions; Amber Spark (`#D97706` / `#F59E0B`) for intelligence status.
+* **70% Neutral:** warm white canvas (`#FAFAF8`) and Surface White (`#FFFFFF`) in light mode; Obsidian (`#09090B`) and `#111113` in dark mode.
+* **20% Structural & Atmosphere:** ink (`#09090B`) for the primary action and structural anchors; the dual-cycle Living Aurora (warm `rgba(234, 88, 12, .22)` and violet `rgba(139, 92, 246, .26)`) for ambience, panel glow and gradient borders.
+* **10% Accent:** the action colour itself, black in light mode and near-white in dark mode, used for primary conversion actions, active navigation and focus.
 
 ### Raw Hex Tokens
-* `brand-deep`: `#09090B` (Obsidian canvas base for dark mode, footers, deep backgrounds)
+* `brand-deep`: `#09090B` (Obsidian canvas base for dark mode, deep backgrounds)
 * `brand-forest`: `#18181B` (Deep Zinc; structural cards, pills, high-contrast anchors)
-* `brand-emerald`: `#EA580C` (Sunset Flame; primary actions, active states, key focus rings)
-* `brand-emerald-hover`: `#C2410C` (Deep sunset hover state)
-* `brand-mint`: `#F59E0B` (Amber intelligence indicator; spark states, glowing waveform indicators)
-* `brand-soft-mint`: `#FEF3C7` (Warm amber tint accent; notification badges, light-mode active fills)
-* `brand-lavender`: `#C4B5FD` (Soft lavender aura; counter-phase intelligence depth)
-* `brand-lavender-soft`: `#DDD6FE` (Gentle violet highlight)
-* `brand-ivory`: `#FFFDF7` (Warm cream primary canvas; editorial background replacing sterile gray)
-* `brand-white`: `#FFFFFF` (Surface card background in light mode; high-contrast typography in dark mode)
-* `brand-graphite`: `#18181B` (Primary typography in light mode; secondary dark surface)
-* `brand-stone`: `#71717A` (Muted/tertiary typography, disabled states)
-* `brand-mist`: `#E4E4E7` (Borders, subtle dividers in light mode)
+* `brand-emerald`: `var(--brand-ink)` (theme-aware ink: `#09090B` light, `#FAFAFA` dark; replaces Sunset Flame)
+* `brand-emerald-hover`: `var(--brand-ink-hover)`
+* `brand-mint`: `var(--brand-ink-soft)` (secondary ink: `#52525B` light, `#A1A1AA` dark; replaces the amber indicator)
+* `brand-soft-mint`: `#F4F4F1` (neutral tint; notification badges, light-mode active fills)
+* `brand-lavender`: `#C4B5FD` (soft lavender; used in glow and highlight only)
+* `brand-lavender-soft`: `#DDD6FE` (gentle violet highlight)
+* `brand-ivory`: `#FFFDF7` (legacy warm cream; the canvas token is now `#FAFAF8`)
+* `brand-white`: `#FFFFFF` (surface in light mode; typography in dark mode)
+* `brand-graphite`: `#18181B` (primary typography in light mode; secondary dark surface)
+* `brand-stone`: `#71717A` (muted typography, disabled states)
+* `brand-mist`: `#E4E4E7` (borders, subtle dividers in light mode)
+
+### Typography
+* Body: **Inter**. Display and wordmark: **Inter Tight**, bold, tight tracking (`-0.045em` on the wordmark).
 
 ### CSS Variables
+The source of truth is `apps/web/app/globals.css`. Summary:
+
 ```css
-:root {
-  /* Light Theme (Default Warm Cream Canvas) */
-  --bg-canvas: #FFFDF7;
-  --bg-surface: #FFFFFF;
-  --bg-surface-subtle: #F4F4F5;
-  --border-default: #E4E4E7;
-  --border-hover: #D4D4D8;
-
-  --text-primary: #18181B;
-  --text-secondary: #71717A;
-  --text-inverted: #FFFFFF;
-
-  --action-primary: #EA580C;
-  --action-primary-hover: #C2410C;
-  --action-primary-text: #FFFFFF;
-
-  --intelligence-accent: #F59E0B;
-  --intelligence-soft: #C4B5FD;
-
-  /* Gradients */
-  --gradient-intelligence: linear-gradient(135deg, #F97316 0%, #EA580C 50%, #C2410C 100%);
-  --gradient-ambient-light: linear-gradient(180deg, #FFFDF7 0%, #FFFFFF 100%);
-  --gradient-aurora-amber: radial-gradient(circle, rgba(245, 158, 11, 0.6) 0%, rgba(251, 191, 36, 0.35) 45%, transparent 70%);
-  --gradient-aurora-purple: radial-gradient(circle, rgba(196, 181, 253, 0.65) 0%, rgba(221, 214, 254, 0.45) 50%, transparent 75%);
+:root {                       /* Light */
+  --bg-canvas: #FAFAF8;  --bg-surface: #FFFFFF;  --bg-surface-subtle: #F4F4F1;
+  --border-default: rgba(9, 9, 11, .12);  --border-hover: rgba(9, 9, 11, .26);
+  --text-primary: #09090B;  --text-secondary: #52525B;  --text-muted: #71717A;
+  --action-primary: #09090B;  --action-primary-hover: #27272A;  --action-primary-text: #FFFFFF;
+  --brand-ink: #09090B;  --brand-ink-hover: #27272A;  --brand-ink-soft: #52525B;
+  --aurora-warm: rgba(234, 88, 12, .22);  --aurora-violet: rgba(139, 92, 246, .26);
+  --border-aurora: linear-gradient(120deg, rgba(234,88,12,.5), rgba(245,158,11,.4) 35%, rgba(139,92,246,.55));
 }
 
-[data-theme="dark"] {
-  /* Dark Theme */
-  --bg-canvas: #09090B;
-  --bg-surface: #18181B;
-  --bg-surface-elevated: #27272A;
-  --border-default: rgba(255, 255, 255, 0.10);
-  --border-hover: rgba(255, 255, 255, 0.18);
-
-  --text-primary: #FAFAFA;
-  --text-secondary: #A1A1AA;
-  --text-muted: #71717A;
-
-  --action-primary: #F97316;
-  --action-primary-hover: #EA580C;
-  --action-primary-text: #FFFFFF;
-
-  --intelligence-accent: #FBBF24;
-  --intelligence-soft: rgba(196, 181, 253, 0.15);
-
-  /* Gradients */
-  --gradient-ambient-dark: radial-gradient(circle at 75% 25%, rgba(234, 88, 12, 0.22), transparent 40%),
-                          radial-gradient(circle at 90% 80%, rgba(196, 181, 253, 0.14), transparent 35%),
-                          #09090B;
+[data-theme="dark"], .dark {  /* Dark */
+  --bg-canvas: #09090B;  --bg-surface: #111113;  --bg-surface-subtle: #18181B;
+  --border-default: rgba(255, 255, 255, .12);  --border-hover: rgba(255, 255, 255, .24);
+  --text-primary: #FAFAFA;  --text-secondary: #A1A1AA;  --text-muted: #8A8A93;
+  --action-primary: #FAFAFA;  --action-primary-hover: #E4E4E7;  --action-primary-text: #09090B;
+  --brand-ink: #FAFAFA;  --brand-ink-hover: #E4E4E7;  --brand-ink-soft: #A1A1AA;
+  --aurora-warm: rgba(234, 88, 12, .24);  --aurora-violet: rgba(196, 181, 253, .18);
 }
 ```
+
+Surfaces: `.shell-panel` (rounded 20px, 1.5px firm outline) with `--aurora-top` / `--aurora-bottom` glows for the sidebar; `.app-backdrop` plus `.app-grid` (hairline grid fading over the top 440px) for the canvas; `.pill-aurora` for badges.
 
 ---
 
 ## 3. Motion & Atmosphere Specifications
 * **Dual-Aurora Oscillation:** Two counter-phase blurred ambient radials (Amber at 8–9s ease-in-out, Lavender at 8–9s with inverse scale and opacity).
 * **Marquee Carousel Edge Dissolve:** CSS horizontal mask `linear-gradient(to right, transparent, black 16%, black 84%, transparent)`.
-* **Action Shadows:** Primary buttons utilize tinted drop shadows matching the action hue (`box-shadow: 0 10px 25px -5px rgba(234, 88, 12, 0.25)`).
+* **Action Shadows:** Primary buttons use a neutral ink drop shadow; the warm/violet aurora is reserved for glows and gradient borders.
 
 ---
 
 ## 4. Component & Usage Rules
 
-These rules govern *how* the palette above may be used. The colours themselves are the owner's and are not changed without asking.
+These rules govern *how* the palette above may be used. The colours themselves are the owner's and are not changed without asking (last changed by the owner on 2026-10-13, see §2).
 
 ### Tokens only
 

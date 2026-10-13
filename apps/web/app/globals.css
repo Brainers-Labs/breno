@@ -3,53 +3,73 @@
 @tailwind utilities;
 
 :root {
-  /* Light Theme (Default Warm Cream Canvas) */
-  --bg-canvas: #FFFDF7;
+  /* Light theme — the landing's palette: warm white canvas, black action,
+     and the warm/violet aurora kept for glows and borders only. */
+  --bg-canvas: #FAFAF8;
   --bg-surface: #FFFFFF;
-  --bg-surface-subtle: #F4F4F5;
-  --bg-surface-elevated: #F4F4F5;
-  --border-default: #E4E4E7;
-  --border-hover: #D4D4D8;
+  --bg-surface-subtle: #F4F4F1;
+  --bg-surface-elevated: #FFFFFF;
+  --border-default: rgba(9, 9, 11, 0.12);
+  --border-hover: rgba(9, 9, 11, 0.26);
 
-  --text-primary: #18181B;
-  --text-secondary: #71717A;
+  --text-primary: #09090B;
+  --text-secondary: #52525B;
   --text-muted: #71717A;
   --text-inverted: #FFFFFF;
 
-  --action-primary: #EA580C;
-  --action-primary-hover: #C2410C;
+  --action-primary: #09090B;
+  --action-primary-hover: #27272A;
   --action-primary-text: #FFFFFF;
 
-  --intelligence-accent: #F59E0B;
-  --intelligence-soft: #C4B5FD;
+  /* Monochrome accent: replaces the old orange/amber text and icon colour. */
+  --brand-ink: #09090B;
+  --brand-ink-hover: #27272A;
+  --brand-ink-soft: #52525B;
+  --intelligence-accent: #3F3F46;
+  --intelligence-soft: rgba(139, 92, 246, 0.10);
+
+  /* The aurora: used only as glow, border and highlight, never as a fill for
+     text or controls. */
+  --border-aurora: linear-gradient(120deg, rgba(234, 88, 12, 0.5), rgba(245, 158, 11, 0.4) 35%, rgba(139, 92, 246, 0.55));
+  --aurora-warm: rgba(234, 88, 12, 0.22);
+  --aurora-violet: rgba(139, 92, 246, 0.26);
 
   /* Gradients */
-  --gradient-intelligence: linear-gradient(135deg, #F97316 0%, #EA580C 50%, #C2410C 100%);
-  --gradient-ambient-light: linear-gradient(180deg, #FFFDF7 0%, #FFFFFF 100%);
+  --gradient-intelligence: linear-gradient(135deg, #27272A 0%, #09090B 100%);
+  --gradient-ambient-light: linear-gradient(180deg, #FAFAF8 0%, #FFFFFF 100%);
   --gradient-aurora-amber: radial-gradient(circle, rgba(245, 158, 11, 0.6) 0%, rgba(251, 191, 36, 0.35) 45%, transparent 70%);
   --gradient-aurora-purple: radial-gradient(circle, rgba(196, 181, 253, 0.65) 0%, rgba(221, 214, 254, 0.45) 50%, transparent 75%);
 }
 
 [data-theme="dark"], .dark {
-  /* Dark Theme */
+  /* Dark theme — monochrome, white action. */
   --bg-canvas: #09090B;
-  --bg-surface: #18181B;
-  --bg-surface-elevated: #27272A;
-  --border-default: rgba(255, 255, 255, 0.10);
-  --border-hover: rgba(255, 255, 255, 0.18);
+  --bg-surface: #111113;
+  --bg-surface-subtle: #18181B;
+  --bg-surface-elevated: #18181B;
+  --border-default: rgba(255, 255, 255, 0.12);
+  --border-hover: rgba(255, 255, 255, 0.24);
 
   --text-primary: #FAFAFA;
   --text-secondary: #A1A1AA;
-  --text-muted: #71717A;
+  --text-muted: #8A8A93;
+  --text-inverted: #09090B;
 
-  --action-primary: #F97316;
-  --action-primary-hover: #EA580C;
-  --action-primary-text: #FFFFFF;
+  --action-primary: #FAFAFA;
+  --action-primary-hover: #E4E4E7;
+  --action-primary-text: #09090B;
 
-  --intelligence-accent: #FBBF24;
-  --intelligence-soft: rgba(196, 181, 253, 0.15);
+  --brand-ink: #FAFAFA;
+  --brand-ink-hover: #E4E4E7;
+  --brand-ink-soft: #A1A1AA;
+  --intelligence-accent: #D4D4D8;
+  --intelligence-soft: rgba(196, 181, 253, 0.14);
+
+  --aurora-warm: rgba(234, 88, 12, 0.24);
+  --aurora-violet: rgba(196, 181, 253, 0.18);
 
   /* Gradients */
+  --gradient-intelligence: linear-gradient(135deg, #FAFAFA 0%, #D4D4D8 100%);
   --gradient-ambient-dark: radial-gradient(circle at 75% 25%, rgba(234, 88, 12, 0.22), transparent 40%),
                           radial-gradient(circle at 90% 80%, rgba(196, 181, 253, 0.14), transparent 35%),
                           #09090B;
@@ -60,8 +80,8 @@
   body {
     padding: 0;
     margin: 0;
-    font-family: -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Oxygen,
-      Ubuntu, Cantarell, Fira Sans, Droid Sans, Helvetica Neue, sans-serif;
+    font-family: var(--font-inter), -apple-system, BlinkMacSystemFont, Segoe UI, Roboto,
+      Helvetica Neue, sans-serif;
     background-color: var(--bg-canvas);
     color: var(--text-primary);
   }
@@ -124,19 +144,56 @@
     border: 1px solid var(--border-default);
   }
 
-  /* Tinted app backdrop so cards read as elevated surfaces */
+  /* App canvas: the landing's warm white with a faint aurora at the top corners
+     and the same hairline grid, fading out by mid-page. */
   .app-backdrop {
-    background-color: #FFFDF7;
+    background-color: var(--bg-canvas);
     background-image:
-      radial-gradient(60rem 60rem at 110% -10%, rgba(245, 158, 11, 0.08), transparent 55%),
-      radial-gradient(50rem 50rem at -10% 0%, rgba(196, 181, 253, 0.10), transparent 50%);
+      radial-gradient(48rem 32rem at 100% -8%, var(--aurora-warm), transparent 65%),
+      radial-gradient(44rem 30rem at 0% -10%, var(--aurora-violet), transparent 62%);
+    background-repeat: no-repeat;
   }
-  :is(.dark) .app-backdrop, [data-theme="dark"] .app-backdrop {
-    background-color: #09090B;
+
+  /* The hairline grid, only across the top of the canvas, fading out. */
+  .app-grid {
+    pointer-events: none;
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 440px;
     background-image:
-      radial-gradient(circle at 75% 25%, rgba(234, 88, 12, 0.22), transparent 40%),
-      radial-gradient(circle at 90% 80%, rgba(196, 181, 253, 0.14), transparent 35%),
-      #09090B;
+      linear-gradient(color-mix(in srgb, var(--text-primary) 6%, transparent) 1px, transparent 1px),
+      linear-gradient(90deg, color-mix(in srgb, var(--text-primary) 6%, transparent) 1px, transparent 1px);
+    background-size: 56px 56px;
+    -webkit-mask-image: linear-gradient(#000 20%, transparent 100%);
+    mask-image: linear-gradient(#000 20%, transparent 100%);
+  }
+
+  /* A floating panel: rounded, firm outline, aurora at one edge. The sidebar
+     uses the top variant and the footer-style panels the bottom one. */
+  .shell-panel {
+    border-radius: 20px;
+    background-color: var(--bg-surface);
+    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--text-primary) 18%, transparent);
+  }
+  .shell-panel--aurora-top {
+    background-image:
+      radial-gradient(60% 18% at 12% 0%, var(--aurora-warm), transparent 72%),
+      radial-gradient(60% 18% at 90% 0%, var(--aurora-violet), transparent 72%);
+    background-repeat: no-repeat;
+  }
+  .shell-panel--aurora-bottom {
+    background-image:
+      radial-gradient(60% 14% at 10% 100%, var(--aurora-warm), transparent 72%),
+      radial-gradient(60% 14% at 92% 100%, var(--aurora-violet), transparent 72%);
+    background-repeat: no-repeat;
+  }
+
+  /* A pill with the landing's soft gradient border. */
+  .pill-aurora {
+    border: 1px solid transparent;
+    background:
+      linear-gradient(var(--bg-surface), var(--bg-surface)) padding-box,
+      var(--border-aurora) border-box;
   }
 
   /* Premium surface: soft elevation that lifts on hover */
@@ -281,4 +338,220 @@
     -webkit-mask-image: radial-gradient(circle 600px at center, black, transparent 75%);
     z-index: 0;
   }
+}
+
+
+/* ------------------------------------------------------------------------- */
+/* Auth: animated aurora background, floating card, header-style button      */
+/* ------------------------------------------------------------------------- */
+
+@property --bd-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+.auth-bg {
+  background-color: var(--bg-canvas);
+  isolation: isolate;
+}
+
+.auth-bg__blob {
+  position: absolute;
+  z-index: 0;
+  border-radius: 9999px;
+  filter: blur(70px);
+  pointer-events: none;
+  will-change: transform;
+}
+
+.auth-bg__blob--warm {
+  width: 52vmax;
+  height: 52vmax;
+  left: -10vmax;
+  top: -14vmax;
+  background: radial-gradient(circle, var(--aurora-warm) 0%, rgba(245, 158, 11, 0.12) 45%, transparent 70%);
+  animation: auth-drift-a 22s ease-in-out infinite alternate;
+}
+
+.auth-bg__blob--violet {
+  width: 56vmax;
+  height: 56vmax;
+  right: -14vmax;
+  bottom: -18vmax;
+  background: radial-gradient(circle, var(--aurora-violet) 0%, rgba(196, 181, 253, 0.12) 50%, transparent 72%);
+  animation: auth-drift-b 26s ease-in-out infinite alternate;
+}
+
+.auth-bg__blob--warm2 {
+  width: 34vmax;
+  height: 34vmax;
+  right: 8vmax;
+  top: -8vmax;
+  background: radial-gradient(circle, var(--aurora-violet) 0%, transparent 68%);
+  opacity: 0.7;
+  animation: auth-drift-c 30s ease-in-out infinite alternate;
+}
+
+.auth-bg__grid {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--text-primary) 5%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--text-primary) 5%, transparent) 1px, transparent 1px);
+  background-size: 56px 56px;
+  -webkit-mask-image: radial-gradient(70% 70% at 50% 40%, #000 20%, transparent 100%);
+  mask-image: radial-gradient(70% 70% at 50% 40%, #000 20%, transparent 100%);
+  animation: auth-grid-drift 40s linear infinite;
+}
+
+@keyframes auth-drift-a {
+  to { transform: translate3d(14vmax, 10vmax, 0) scale(1.15); }
+}
+@keyframes auth-drift-b {
+  to { transform: translate3d(-16vmax, -8vmax, 0) scale(1.1); }
+}
+@keyframes auth-drift-c {
+  to { transform: translate3d(-10vmax, 14vmax, 0) scale(0.9); }
+}
+@keyframes auth-grid-drift {
+  to { background-position: 56px 56px, 56px 56px; }
+}
+
+/* The card enters from the right, then floats very slightly. */
+.auth-card {
+  position: relative;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  background-color: color-mix(in srgb, var(--bg-surface) 82%, transparent);
+  animation:
+    auth-card-in 0.9s cubic-bezier(0.22, 1, 0.36, 1) both,
+    auth-card-float 9s ease-in-out 0.9s infinite alternate;
+}
+
+.auth-tagline {
+  animation: auth-fade-in 1.2s ease 0.4s both;
+}
+
+@keyframes auth-card-in {
+  from { opacity: 0; transform: translate3d(64px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes auth-card-float {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(0, -8px, 0); }
+}
+@keyframes auth-fade-in {
+  from { opacity: 0; transform: translate3d(0, 12px, 0); }
+  to { opacity: 1; transform: none; }
+}
+
+.auth-input {
+  width: 100%;
+  height: 46px;
+  border-radius: 12px;
+  border: 1px solid var(--border-default);
+  background: color-mix(in srgb, var(--bg-surface) 70%, transparent);
+  padding-left: 2.5rem;
+  padding-right: 0.875rem;
+  font-size: 14px;
+  color: var(--text-primary);
+  transition: border-color 0.2s, box-shadow 0.2s, background-color 0.2s;
+}
+.auth-input::placeholder { color: var(--text-muted); }
+.auth-input:focus {
+  outline: none;
+  border-color: var(--text-primary);
+  background: var(--bg-surface);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--text-primary) 10%, transparent);
+}
+
+/* --- the header button, as a form button --------------------------------- */
+.auth-btn {
+  --auth-btn-gap: 8px;
+  position: relative;
+  display: flex;
+  width: 100%;
+  align-items: stretch;
+  gap: var(--auth-btn-gap);
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+
+.auth-btn__label {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 0 1.4rem;
+  border-radius: 14px;
+  border: 2.5px solid transparent;
+  background:
+    linear-gradient(var(--bg-surface), var(--bg-surface)) padding-box,
+    conic-gradient(from var(--bd-angle), #ea580c, #8b5cf6, #c4b5fd, #f59e0b, #8b5cf6, #ea580c) border-box;
+  animation: auth-bd-spin 5s linear infinite;
+}
+
+.auth-btn__tile {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: var(--action-primary);
+  color: var(--action-primary-text);
+  transition: width 0.35s cubic-bezier(0.625, 0.05, 0, 1), margin 0.35s cubic-bezier(0.625, 0.05, 0, 1), opacity 0.2s;
+}
+
+/* Rest: arrow on the right. The leading tile is collapsed. */
+.auth-btn__tile--lead {
+  width: 0;
+  margin-right: calc(var(--auth-btn-gap) * -1);
+  opacity: 0;
+  overflow: hidden;
+}
+
+.auth-btn:hover:not(:disabled) .auth-btn__tile--lead {
+  width: 52px;
+  margin-right: 0;
+  opacity: 1;
+}
+.auth-btn:hover:not(:disabled) .auth-btn__tile--trail {
+  width: 0;
+  margin-left: calc(var(--auth-btn-gap) * -1);
+  opacity: 0;
+  overflow: hidden;
+}
+
+.auth-btn:active:not(:disabled) { transform: scale(0.99); }
+.auth-btn:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 3px; border-radius: 16px; }
+.auth-btn:disabled { cursor: not-allowed; opacity: 0.55; }
+.auth-btn:disabled .auth-btn__label { animation-play-state: paused; }
+
+@keyframes auth-bd-spin { to { --bd-angle: 360deg; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-bg__blob, .auth-bg__grid, .auth-card, .auth-tagline, .auth-btn__label {
+    animation: none !important;
+  }
+}
+
+/* The tagline stays on one line at every width where it shows. */
+.auth-tagline__title {
+  white-space: nowrap;
+  line-height: 1.05;
+  font-size: 2.5vw;
+}
+@media (min-width: 1280px) {
+  .auth-tagline__title { font-size: min(3vw, 3.4rem); }
 }

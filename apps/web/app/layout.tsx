@@ -1,6 +1,6 @@
 import "./globals.css";
 import type { Metadata, Viewport } from "next";
-import { DM_Sans, Space_Grotesk } from "next/font/google";
+import { DM_Sans, Inter, Inter_Tight, Space_Grotesk } from "next/font/google";
 import { satoshi } from "@/lib/landing/fonts";
 import { UIProvider } from "../contexts/ui-context";
 import { ThemeProvider } from "../components/providers/theme-provider";
@@ -11,6 +11,18 @@ const dmSans = DM_Sans({
   variable: "--font-dm-sans",
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
+});
+
+const inter = Inter({
+  variable: "--font-inter",
+  subsets: ["latin"],
+  display: "swap",
+});
+
+const interTight = Inter_Tight({
+  variable: "--font-inter-tight",
+  subsets: ["latin"],
+  display: "swap",
 });
 
 const spaceGrotesk = Space_Grotesk({
@@ -55,7 +67,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className={`${dmSans.variable} ${spaceGrotesk.variable} ${satoshi.variable} bg-canvas text-primary antialiased`}>
+      <body className={`${inter.variable} ${interTight.variable} ${dmSans.variable} ${spaceGrotesk.variable} ${satoshi.variable} bg-canvas text-primary antialiased`}>
         <ServiceWorkerRegistration />
         <ThemeProvider>
           <UIProvider>

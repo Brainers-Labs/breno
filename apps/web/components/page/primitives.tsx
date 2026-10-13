@@ -418,7 +418,7 @@ export function NewBadge({ className }: { className?: string }) {
   return (
     <span
       className={cn(
-        'rounded-full border border-hairline bg-brand-soft-mint px-2 py-px text-[10px] font-semibold text-brand-graphite',
+        'pill-aurora rounded-full px-2 py-px text-[10px] font-semibold text-primary',
         className,
       )}
     >

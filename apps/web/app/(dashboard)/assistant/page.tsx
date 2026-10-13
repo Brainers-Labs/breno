@@ -430,7 +430,7 @@ function AssistantPageInner() {
               <Clock className="w-3.5 h-3.5" />
               Reminders & Obligations
               {reminders.length > 0 && (
-                <span className="w-4 h-4 text-[10px] bg-action-primary text-white rounded-full flex items-center justify-center font-bold">
+                <span className="w-4 h-4 text-[10px] bg-action-primary text-action-primary-text rounded-full flex items-center justify-center font-bold">
                   {reminders.length}
                 </span>
               )}
@@ -725,7 +725,7 @@ function AssistantPageInner() {
                     id="btn-submit-reminder"
                     type="submit"
                     disabled={creatingReminder}
-                    className="w-full bg-action-primary hover:bg-action-primary-hover text-white font-semibold text-xs py-2 rounded-xl transition flex items-center justify-center gap-1.5"
+                    className="w-full bg-action-primary hover:bg-action-primary-hover text-action-primary-text font-semibold text-xs py-2 rounded-xl transition flex items-center justify-center gap-1.5"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     {creatingReminder ? 'Scheduling…' : 'Schedule Reminder'}
@@ -823,7 +823,7 @@ function AssistantPageInner() {
                     <div
                       className={`max-w-2xl px-4 py-3 rounded-2xl text-xs leading-relaxed ${
                         m.role === 'user'
-                          ? 'bg-action-primary text-white font-medium'
+                          ? 'bg-action-primary text-action-primary-text font-medium'
                           : 'bg-surface border border-hairline text-primary shadow-sm'
                       }`}
                     >
@@ -876,7 +876,7 @@ function AssistantPageInner() {
                 id="btn-ask-submit"
                 type="submit"
                 disabled={asking || !input.trim()}
-                className="absolute right-2 bg-action-primary hover:bg-action-primary-hover disabled:opacity-40 text-white p-2 rounded-xl transition"
+                className="absolute right-2 bg-action-primary hover:bg-action-primary-hover disabled:opacity-40 text-action-primary-text p-2 rounded-xl transition"
               >
                 <ArrowUp className="w-4 h-4" />
               </button>
@@ -1019,7 +1019,7 @@ function AssistantPageInner() {
               <button
                 type="submit"
                 disabled={creatingEvent}
-                className="w-full bg-action-primary hover:bg-action-primary-hover text-white font-semibold text-xs py-2 rounded-xl transition"
+                className="w-full bg-action-primary hover:bg-action-primary-hover text-action-primary-text font-semibold text-xs py-2 rounded-xl transition"
               >
                 {creatingEvent ? 'Saving…' : 'Save Event'}
               </button>

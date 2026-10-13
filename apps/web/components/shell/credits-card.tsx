@@ -46,8 +46,6 @@ export function CreditsCard() {
         </span>
         <span className="text-[11px] text-secondary">≈ {coinsToUSD(coins)}</span>
       </div>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/illustrations/credits-coins.svg" alt="" aria-hidden className="pointer-events-none absolute -bottom-1 right-1 h-9 w-[74px] opacity-90" />
     </div>
   );
 }

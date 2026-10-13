@@ -41,18 +41,18 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ title, childre
   }, [router]);
 
   return (
-    <div className="flex h-[100dvh] w-full overflow-hidden bg-canvas font-sans text-primary">
+    <div className="app-backdrop flex h-[100dvh] w-full overflow-hidden font-sans text-primary">
       <SplashScreen ready={!authLoading} />
       <CommandPalette />
       <AddContentModal />
       <InstallPrompt />
 
-      <Suspense fallback={<div className="hidden w-60 shrink-0 border-r border-hairline bg-surface md:block" />}>
+      <Suspense fallback={<div className="hidden w-[264px] shrink-0 md:block" />}>
         <Sidebar mobileOpen={mobileOpen} onMobileClose={() => setMobileOpen(false)} />
       </Suspense>
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <div className="flex h-12 shrink-0 items-center gap-2 border-b border-hairline bg-surface px-3 md:hidden">
+        <div className="flex h-12 shrink-0 items-center gap-2 border-b border-hairline bg-surface/80 px-3 backdrop-blur md:hidden">
           <button
             type="button"
             onClick={() => setMobileOpen(true)}
@@ -64,8 +64,11 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ title, childre
           <span className="text-sm font-semibold text-primary">{title}</span>
         </div>
         <VerifyEmailBanner />
-        <main className="flex-1 overflow-y-auto bg-canvas custom-scrollbar" id="main">
-          {bare ? children : <div className="mx-auto w-full max-w-[1080px] px-5 pb-16 pt-8 md:px-8">{children}</div>}
+        <main className="relative flex-1 overflow-y-auto custom-scrollbar" id="main">
+          <div className="app-grid" aria-hidden="true" />
+          <div className="relative">
+            {bare ? children : <div className="mx-auto w-full max-w-[1080px] px-5 pb-16 pt-8 md:px-8">{children}</div>}
+          </div>
         </main>
       </div>
     </div>

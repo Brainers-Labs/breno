@@ -272,7 +272,7 @@ export default function GovernancePage() {
           <button
             onClick={create}
             disabled={name.trim().length === 0 || creating}
-            className="px-4 py-2.5 rounded-lg bg-action-primary hover:bg-action-primary-hover disabled:opacity-40 text-xs font-bold text-white transition"
+            className="px-4 py-2.5 rounded-lg bg-action-primary hover:bg-action-primary-hover disabled:opacity-40 text-xs font-bold text-action-primary-text transition"
           >
             Create policy
           </button>
@@ -378,7 +378,7 @@ export default function GovernancePage() {
                         <button
                           onClick={() => createLabel(tier)}
                           disabled={!(newLabelName[tier] || '').trim() || labelBusy === tier}
-                          className="px-3 py-2 rounded-lg bg-action-primary hover:bg-action-primary-hover disabled:opacity-40 text-xs font-bold text-white transition"
+                          className="px-3 py-2 rounded-lg bg-action-primary hover:bg-action-primary-hover disabled:opacity-40 text-xs font-bold text-action-primary-text transition"
                         >
                           Define
                         </button>
@@ -421,7 +421,7 @@ export default function GovernancePage() {
                 <button
                   onClick={createGrant}
                   disabled={!grantLabelId || !grantUserId || grantBusy}
-                  className="px-3 py-2.5 rounded-lg bg-action-primary hover:bg-action-primary-hover disabled:opacity-40 text-xs font-bold text-white transition"
+                  className="px-3 py-2.5 rounded-lg bg-action-primary hover:bg-action-primary-hover disabled:opacity-40 text-xs font-bold text-action-primary-text transition"
                 >
                   Grant access
                 </button>

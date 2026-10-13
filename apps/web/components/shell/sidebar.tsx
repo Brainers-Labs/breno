@@ -34,6 +34,7 @@ import { NotificationBell } from '@/components/layout/notification-bell';
 import { NewBadge } from '@/components/page/primitives';
 import { MoreMenu, MORE_PATHS } from './more-menu';
 import { CreditsCard } from './credits-card';
+import { Logo } from '@/components/brand/Logo';
 import { cn } from '@/lib/utils';
 
 interface Conversation {
@@ -142,12 +143,13 @@ export function Sidebar({ mobileOpen, onMobileClose }: { mobileOpen: boolean; on
       )}
       <aside
         className={cn(
-          'fixed inset-y-0 left-0 z-sidebar flex h-[100dvh] flex-col border-r border-hairline bg-surface transition-[width,transform] duration-200 md:static md:translate-x-0',
-          wide ? 'w-60' : 'w-[68px]',
+          'fixed inset-y-0 left-0 z-sidebar flex h-[100dvh] flex-col p-3 transition-[width,transform] duration-200 md:static md:translate-x-0',
+          wide ? 'w-[264px]' : 'w-[92px]',
           mobileOpen ? 'translate-x-0' : '-translate-x-full',
         )}
         aria-label="Main navigation"
       >
+        <div className="shell-panel shell-panel--aurora-top flex min-h-0 flex-1 flex-col">
         <WorkspaceHeader wide={wide} onCollapse={toggleCollapsed} />
 
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2.5 pb-2 custom-scrollbar">
@@ -252,6 +254,7 @@ export function Sidebar({ mobileOpen, onMobileClose }: { mobileOpen: boolean; on
           {wide && <CreditsCard />}
           <FooterRow wide={wide} />
         </div>
+        </div>
       </aside>
     </>
   );
@@ -295,16 +298,20 @@ function WorkspaceHeader({ wide, onCollapse }: { wide: boolean; onCollapse: () =
   };
 
   return (
-    <div ref={ref} className="relative flex items-center gap-1 px-3 pb-1 pt-3.5">
+    <div ref={ref} className="relative px-3 pb-1 pt-4">
+      <Link href="/knowledge" aria-label="Breno home" className={cn('mb-3 flex items-center px-1', !wide && 'justify-center')}>
+        <Logo final size={30} showWordmark={wide} wordmarkClassName="text-[1.35rem]" />
+      </Link>
+      <div className="relative flex items-center gap-1 rounded-xl bg-surface-subtle p-1">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className={cn('flex min-w-0 flex-1 items-center gap-2.5 rounded-lg p-1 text-left hover:bg-surface-subtle', !wide && 'justify-center')}
+        className={cn('flex min-w-0 flex-1 items-center gap-2.5 rounded-lg p-1 text-left hover:bg-surface', !wide && 'justify-center')}
         aria-haspopup="menu"
         aria-expanded={open}
         title={name}
       >
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-primary text-[15px] font-bold text-canvas">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-primary text-[15px] font-bold text-inverted">
           {busy ? <Loader2 size={14} className="animate-spin" /> : name.slice(0, 1).toUpperCase()}
         </span>
         {wide && (
@@ -338,8 +345,9 @@ function WorkspaceHeader({ wide, onCollapse }: { wide: boolean; onCollapse: () =
           <PanelLeft size={12} />
         </button>
       )}
+      </div>
       {open && (
-        <div className="absolute left-3 right-3 top-[58px] z-modal rounded-xl border border-hairline bg-surface p-1.5 shadow-elevated">
+        <div className="absolute left-3 right-3 top-[104px] z-modal rounded-xl border border-hairline bg-surface p-1.5 shadow-elevated">
           <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest text-secondary">Workspaces</p>
           <div className="max-h-64 overflow-y-auto">
             {orgs.map((o) => (
