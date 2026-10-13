@@ -18,9 +18,10 @@
   --dp-action-text: #FFFFFF;
   --dp-warm: rgba(234, 88, 12, 0.22);
   --dp-violet: rgba(139, 92, 246, 0.26);
-  --dp-chart-1: #EA580C;
-  --dp-chart-2: #F59E0B;
-  --dp-chart-3: #8B5CF6;
+  /* The aurora stops, softened: the charts sit quietly on the page. */
+  --dp-chart-1: rgba(234, 88, 12, 0.5);
+  --dp-chart-2: rgba(245, 158, 11, 0.5);
+  --dp-chart-3: rgba(139, 92, 246, 0.5);
   --dp-track: rgba(9, 9, 11, 0.06);
   --dp-grid: 6%;
   --dp-shadow-card: 0 1px 2px rgba(24, 24, 27, 0.04), 0 1px 3px rgba(24, 24, 27, 0.06);
@@ -57,7 +58,9 @@
   --dp-action-text: #09090B;
   --dp-warm: rgba(234, 88, 12, 0.3);
   --dp-violet: rgba(196, 181, 253, 0.24);
-  --dp-chart-3: #C4B5FD;
+  --dp-chart-1: rgba(234, 88, 12, 0.55);
+  --dp-chart-2: rgba(245, 158, 11, 0.55);
+  --dp-chart-3: rgba(196, 181, 253, 0.55);
   --dp-track: rgba(255, 255, 255, 0.08);
   --dp-grid: 8%;
   --dp-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3);
@@ -92,7 +95,7 @@
 
 /* ----------------------------------------------------------------- app body */
 .dp-app {
-  position: relative; display: flex; height: 700px; overflow: hidden;
+  position: relative; display: flex; align-items: stretch; overflow: hidden;
   background-color: var(--dp-canvas);
   background-image:
     radial-gradient(48rem 32rem at 100% -8%, var(--dp-warm), transparent 65%),
@@ -101,7 +104,7 @@
 }
 
 /* ------------------------------------------------------------------ sidebar */
-.dp-side { flex: none; width: 264px; padding: 12px; height: 100%; }
+.dp-side { flex: none; width: 264px; padding: 12px; }
 .dp-panel {
   height: 100%; display: flex; flex-direction: column; min-height: 0; border-radius: 20px; background-color: var(--dp-surface);
   box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--dp-text) 18%, transparent);
@@ -188,7 +191,7 @@
   backdrop-filter: blur(8px); font-size: 13px; font-weight: 560;
 }
 .dp-topbar .dp-icon-btn { width: 36px; height: 36px; color: var(--dp-text); }
-.dp-main { position: relative; flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.dp-main { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .dp-grid-bg {
   pointer-events: none; position: absolute; inset: 0 0 auto 0; height: 440px;
   background-image:
@@ -197,7 +200,7 @@
   background-size: 56px 56px;
   -webkit-mask-image: linear-gradient(#000 20%, transparent 100%); mask-image: linear-gradient(#000 20%, transparent 100%);
 }
-.dp-page { position: relative; max-width: 900px; margin: 0 auto; padding: 36px 32px 64px; display: flex; flex-direction: column; gap: 24px; }
+.dp-page { position: relative; max-width: 900px; margin: 0 auto; padding: 36px 32px 32px; display: flex; flex-direction: column; gap: 24px; }
 .dp-header h3 { font-size: 24px; font-weight: 560; line-height: 1.2; letter-spacing: -0.02em; color: var(--dp-text); }
 
 /* ------------------------------------------------------------------ ask bar */
@@ -321,18 +324,17 @@
   .dp-span2 { grid-column: span 2; }
 }
 @container (max-width: 480px) {
-  .dp-page { padding: 24px 16px 48px; gap: 20px; }
+  .dp-page { padding: 24px 16px 24px; gap: 20px; }
   .dp-chart { height: 170px; }
 }
 
 /* Phones and narrow tablets: the sidebar becomes a drawer behind the menu button. */
 @media (max-width: 767px) {
   .dp-titlebar { padding: 0 12px; }
-    .dp-app { height: 640px; }
-  .dp-topbar { display: flex; }
+    .dp-topbar { display: flex; }
   .dp-hide-sm { display: none; }
   .dp-side {
-    position: absolute; inset: 0 auto 0 0; z-index: 20; width: min(264px, 86%); transform: translateX(-102%); transition: transform .22s ease;
+    position: absolute; top: 0; left: 0; z-index: 20; width: min(264px, 86%); height: min(100%, 660px); transform: translateX(-102%); transition: transform .22s ease;
   }
   .dp-side.is-open { transform: translateX(0); }
   .dp-scrim { position: absolute; inset: 0; z-index: 10; background: rgba(9, 9, 11, 0.32); }
