@@ -163,7 +163,7 @@ export function ActivityDrawer({ source, onClose }: { source: ActivitySource | n
           <History size={16} className="mt-1 text-secondary" aria-hidden />
           <div className="min-w-0 flex-1">
             <h2 className="text-[16px] font-semibold text-primary">Sync activity</h2>
-            <p className="truncate text-[13px] text-secondary">{source.name}</p>
+            <p className="truncate text-[12px] text-secondary">{source.name}</p>
           </div>
           <button type="button" onClick={onClose} aria-label="Close"
             className="flex h-7 w-7 items-center justify-center rounded-full text-secondary hover:bg-surface-subtle hover:text-primary">
@@ -175,7 +175,7 @@ export function ActivityDrawer({ source, onClose }: { source: ActivitySource | n
           {!data && !error && <SkeletonRows rows={4} />}
           {data && (
             <>
-              <section className="grid grid-cols-2 gap-2 text-[12px]">
+              <section className="grid grid-cols-2 gap-2 text-[11.5px]">
                 <Stat label="Current state">{data.state ? <SyncStatus state={data.state} /> : last ? <SyncStatus state={last.state} failed={last.items_failed} /> : 'Not synced yet'}</Stat>
                 <Stat label="Last sync">{last ? ago(last.finished_at || last.started_at || last.created_at) : '—'}</Stat>
                 <Stat label="Last success">{data.health?.last_success_sync ? ago(data.health.last_success_sync) : '—'}</Stat>
@@ -183,9 +183,9 @@ export function ActivityDrawer({ source, onClose }: { source: ActivitySource | n
               </section>
 
               <section>
-                <h3 className="mb-2 text-[13px] font-semibold text-primary">Recent runs</h3>
+                <h3 className="mb-2 text-[12px] font-semibold text-primary">Recent runs</h3>
                 {data.jobs.length === 0 ? (
-                  <p className="text-[12px] text-secondary">No sync has run yet.</p>
+                  <p className="text-[11.5px] text-secondary">No sync has run yet.</p>
                 ) : (
                   <ul className="divide-y divide-hairline rounded-[12px] border border-hairline">
                     {data.jobs.map((j) => (
@@ -221,9 +221,9 @@ export function ActivityDrawer({ source, onClose }: { source: ActivitySource | n
               </section>
 
               <section>
-                <h3 className="mb-2 text-[13px] font-semibold text-primary">Log</h3>
+                <h3 className="mb-2 text-[12px] font-semibold text-primary">Log</h3>
                 {data.logs.length === 0 ? (
-                  <p className="text-[12px] text-secondary">Nothing logged yet.</p>
+                  <p className="text-[11.5px] text-secondary">Nothing logged yet.</p>
                 ) : (
                   <ul className="space-y-1.5">
                     {data.logs.map((l, i) => (
@@ -251,7 +251,7 @@ function Stat({ label, children }: { label: string; children: React.ReactNode })
   return (
     <div className="rounded-[10px] bg-surface-subtle px-3 py-2">
       <p className="text-[11px] text-secondary">{label}</p>
-      <div className="mt-0.5 text-[12px] font-medium text-primary">{children}</div>
+      <div className="mt-0.5 text-[11.5px] font-medium text-primary">{children}</div>
     </div>
   );
 }

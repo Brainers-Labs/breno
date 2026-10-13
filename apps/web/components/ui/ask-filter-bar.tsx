@@ -44,7 +44,7 @@ export function AskFilterBar({ value, onChange }: { value: AskFilters; onChange:
   };
 
   const dateClass =
-    'h-9 w-full rounded-[10px] border border-hairline bg-surface px-3 text-[13px] text-primary outline-none transition focus:border-hairline-strong';
+    'h-9 w-full rounded-[10px] border border-hairline bg-surface px-3 text-[12px] text-primary outline-none transition focus:border-hairline-strong';
 
   return (
     <div className="rounded-[12px] border border-hairline bg-surface">

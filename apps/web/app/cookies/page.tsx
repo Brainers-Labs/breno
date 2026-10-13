@@ -23,13 +23,13 @@ export default function CookiesPage() {
           head={["Name", "What it is for", "Lifetime", "Attributes"]}
           rows={[
             [
-              <code key="n" className="font-mono text-[12px] text-primary">token</code>,
+              <code key="n" className="font-mono text-[11.5px] text-primary">token</code>,
               "Your session. The BFF sends it to the API as a Bearer credential on your behalf.",
               "24 hours",
               "HttpOnly; Secure in production; SameSite=Lax; Path=/",
             ],
             [
-              <code key="n" className="font-mono text-[12px] text-primary">refresh_token</code>,
+              <code key="n" className="font-mono text-[11.5px] text-primary">refresh_token</code>,
               "Renews the session after the short-lived access token expires. It is sent only to the refresh endpoint, never with ordinary requests.",
               "14 days",
               "HttpOnly; Secure in production; SameSite=Lax; Path=/api/auth",
@@ -39,15 +39,15 @@ export default function CookiesPage() {
         <p>
           <strong className="font-semibold text-primary">HttpOnly</strong> means the cookie cannot
           be read by JavaScript, so a script injected into a page cannot steal your session. The
-          session token is never written to <code className="font-mono text-[12px]">localStorage</code>.
+          session token is never written to <code className="font-mono text-[11.5px]">localStorage</code>.
           On logout both cookies are cleared.
         </p>
         <p>
           Two further names may appear in a browser that has used an older version of the product:{" "}
-          <code className="font-mono text-[12px]">sirmx_edition</code>, which is no longer set and
+          <code className="font-mono text-[11.5px]">sirmx_edition</code>, which is no longer set and
           is cleared when you log out, and the workspace hints{" "}
-          <code className="font-mono text-[12px]">breno_active_workspace</code> and{" "}
-          <code className="font-mono text-[12px]">sirmx_active_org</code>, which are only read as a
+          <code className="font-mono text-[11.5px]">breno_active_workspace</code> and{" "}
+          <code className="font-mono text-[11.5px]">sirmx_active_org</code>, which are only read as a
           fallback when deciding which workspace a request belongs to. Nothing in this version
           writes them.
         </p>
@@ -75,39 +75,39 @@ export default function CookiesPage() {
         <LegalList
           items={[
             <>
-              <code className="font-mono text-[12px]">cb-theme</code> — whether you chose the light
+              <code className="font-mono text-[11.5px]">cb-theme</code> — whether you chose the light
               or dark interface.
             </>,
             <>
-              <code className="font-mono text-[12px]">cb_user</code> — a cached copy of your own
+              <code className="font-mono text-[11.5px]">cb_user</code> — a cached copy of your own
               profile, so the interface can render immediately instead of waiting for a round trip.
               It holds no credential.
             </>,
             <>
-              Preferences: <code className="font-mono text-[12px]">breno-default-depth</code>,{" "}
-              <code className="font-mono text-[12px]">breno-autonomy-max-level</code>,{" "}
-              <code className="font-mono text-[12px]">breno-tts-voice</code>,{" "}
-              <code className="font-mono text-[12px]">breno-tts-rate</code>,{" "}
-              <code className="font-mono text-[12px]">breno-library-view</code>,{" "}
-              <code className="font-mono text-[12px]">breno-library-sort</code>,{" "}
-              <code className="font-mono text-[12px]">breno-sidebar-collapsed</code>.
+              Preferences: <code className="font-mono text-[11.5px]">breno-default-depth</code>,{" "}
+              <code className="font-mono text-[11.5px]">breno-autonomy-max-level</code>,{" "}
+              <code className="font-mono text-[11.5px]">breno-tts-voice</code>,{" "}
+              <code className="font-mono text-[11.5px]">breno-tts-rate</code>,{" "}
+              <code className="font-mono text-[11.5px]">breno-library-view</code>,{" "}
+              <code className="font-mono text-[11.5px]">breno-library-sort</code>,{" "}
+              <code className="font-mono text-[11.5px]">breno-sidebar-collapsed</code>.
             </>,
             <>
               One-time notices you have already dismissed:{" "}
-              <code className="font-mono text-[12px]">breno-intro-seen</code>,{" "}
-              <code className="font-mono text-[12px]">breno-install-dismissed</code>,{" "}
-              <code className="font-mono text-[12px]">breno-verify-banner-dismissed</code>,{" "}
-              <code className="font-mono text-[12px]">breno-howto-*</code>.
+              <code className="font-mono text-[11.5px]">breno-intro-seen</code>,{" "}
+              <code className="font-mono text-[11.5px]">breno-install-dismissed</code>,{" "}
+              <code className="font-mono text-[11.5px]">breno-verify-banner-dismissed</code>,{" "}
+              <code className="font-mono text-[11.5px]">breno-howto-*</code>.
             </>,
           ]}
         />
         <p className="font-semibold text-primary">In session storage</p>
         <p>
           A handful of values that only need to survive while the tab is open: where to send you
-          after signing in (<code className="font-mono text-[12px]">post_login_redirect</code>), a
+          after signing in (<code className="font-mono text-[11.5px]">post_login_redirect</code>), a
           first-login hint, whether the splash screen has been shown, and the transient{" "}
-          <code className="font-mono text-[12px]">state</code> and{" "}
-          <code className="font-mono text-[12px]">nonce</code> values that protect the Google,
+          <code className="font-mono text-[11.5px]">state</code> and{" "}
+          <code className="font-mono text-[11.5px]">nonce</code> values that protect the Google,
           GitHub and OIDC sign-in round trips. They are removed as soon as the sign-in completes.
           Closing the tab clears all of it.
         </p>

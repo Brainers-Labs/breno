@@ -179,7 +179,7 @@ function Body({ data }: { data: Overview }) {
       <Charts data={data} />
 
       {problems === 0 ? (
-        <p className="flex items-center gap-2 text-[13px] text-secondary">
+        <p className="flex items-center gap-2 text-[12px] text-secondary">
           <CheckCircle2 size={14} /> Everything is syncing and readable.
         </p>
       ) : (
@@ -285,7 +285,7 @@ function Stat({ label, value, note, href }: { label: string; value: string; note
     <Link href={href} className="block">
       <Card className="h-full px-5 py-4 transition hover:border-hairline-strong">
         <p className="text-xs font-semibold text-secondary">{label}</p>
-        <p className="mt-1 text-[26px] font-semibold tracking-tight text-primary">{value}</p>
+        <p className="mt-1 text-[24px] font-semibold tracking-tight text-primary">{value}</p>
         <p className="mt-1 text-xs text-secondary">{note}</p>
       </Card>
     </Link>

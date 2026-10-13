@@ -70,7 +70,7 @@ const STEPS_HOW = [
         left={
           <MockWindow label="Approval needed">
             <p className="text-[10px] font-semibold text-intelligence-accent">‖ Workflow paused</p>
-            <p className="mt-1 text-[12px] font-semibold text-primary">Send the weekly summary?</p>
+            <p className="mt-1 text-[11.5px] font-semibold text-primary">Send the weekly summary?</p>
             <div className="mt-2 rounded-[6px] border border-hairline p-2 text-[10px] text-primary">This week’s report is ready.</div>
             <div className="mt-2 flex gap-1.5"><MockPill dark><Check size={9} /> Approve</MockPill><MockPill>Decline</MockPill></div>
           </MockWindow>
@@ -154,7 +154,7 @@ function NewWorkflowModal({ open, onClose, agents, onCreated }: { open: boolean;
           <Select ariaLabel="Agent" value={agent} onChange={setAgent} options={agents.map((a) => ({ value: a.id, label: `${avatarFor(a)} ${a.name}${a.status !== 'active' ? ' (paused)' : ''}` }))} />
         </Field>
         <div>
-          <p className="mb-2 text-[13px] font-semibold text-primary">Plan</p>
+          <p className="mb-2 text-[12px] font-semibold text-primary">Plan</p>
           <div className="space-y-1.5">
             {steps.map((s, i) => (
               <React.Fragment key={i}>

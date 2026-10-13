@@ -94,7 +94,7 @@ function AgentDetail() {
         <span className="flex h-14 w-14 items-center justify-center rounded-[14px] border border-hairline bg-surface-subtle text-2xl">{avatarFor(agent)}</span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <h1 className="text-[24px] font-semibold tracking-tight text-primary">{agent.name}</h1>
+            <h1 className="text-[22px] font-semibold tracking-tight text-primary">{agent.name}</h1>
             {agent.visibility === 'private' && <Lock size={14} className="text-secondary" aria-label="Private" />}
           </div>
           <div className="mt-1 flex flex-wrap gap-1.5">
@@ -265,7 +265,7 @@ function AgentSettings({ agent, onSaved }: { agent: AgentDefinition; onSaved: (a
             {PRESETS.map((p) => (
               <label key={p.key} className={cn('flex cursor-pointer items-start gap-3 rounded-[12px] border p-3', preset === p.key ? 'border-action-primary' : 'border-hairline')}>
                 <input type="radio" checked={preset === p.key} onChange={() => setPreset(p.key)} className="mt-1" />
-                <span><span className="block text-[13px] font-semibold text-primary">{p.label}</span><span className="block text-xs text-secondary">{p.detail}</span></span>
+                <span><span className="block text-[12px] font-semibold text-primary">{p.label}</span><span className="block text-xs text-secondary">{p.detail}</span></span>
               </label>
             ))}
           </div>

@@ -172,7 +172,7 @@ export function AIAccountsTab() {
           <SkeletonRows rows={1} />
         ) : accounts.length === 0 ? (
           <div className="rounded-[10px] bg-surface-subtle px-4 py-4">
-            <p className="flex items-center gap-2 text-[13px] font-semibold text-primary"><Layers size={14} /> No accounts yet</p>
+            <p className="flex items-center gap-2 text-[12px] font-semibold text-primary"><Layers size={14} /> No accounts yet</p>
             <p className="mt-0.5 text-xs text-secondary">Until then, Breno uses workspace credits.</p>
           </div>
         ) : (
@@ -182,7 +182,7 @@ export function AIAccountsTab() {
                 <span className="w-5 text-center text-xs font-semibold text-secondary">{i + 1}</span>
                 <IconBubble className="text-[11px] font-bold">{KINDS[a.provider]?.mark ?? 'AI'}</IconBubble>
                 <div className="min-w-0 flex-1">
-                  <p className="text-[13px] font-semibold text-primary">
+                  <p className="text-[12px] font-semibold text-primary">
                     {a.label}
                     {!a.enabled && <Pill className="ml-2 align-middle">Off</Pill>}
                   </p>
@@ -292,7 +292,7 @@ function ConnectForm({ kind, onConnected, compact }: { kind: ProviderKind; onCon
         </div>
       )}
       {compact && <p className="text-xs text-secondary">{meta.blurb}</p>}
-      <ol className="space-y-1.5 text-[13px] text-primary">
+      <ol className="space-y-1.5 text-[12px] text-primary">
         <li className="flex gap-2"><span className="text-secondary">1.</span>
           <span>Create a key in the{' '}
             {meta.consoleUrl ? <a href={meta.consoleUrl} target="_blank" rel="noreferrer" className="font-semibold underline">{meta.console}</a> : <span className="font-semibold">{meta.console}</span>}
@@ -520,7 +520,7 @@ function ModelEndpointsCard() {
           {list.map((p) => (
             <li key={p.provider_name} className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0">
               <div className="min-w-0 flex-1">
-                <p className="flex items-center gap-2 text-[13px] font-semibold text-primary">
+                <p className="flex items-center gap-2 text-[12px] font-semibold text-primary">
                   {p.provider_name}
                   {p.is_default && <Pill><Star size={10} /> Default</Pill>}
                   <Pill>{p.enabled ? <><Check size={10} /> On</> : 'Off'}</Pill>
@@ -567,10 +567,10 @@ function ModelEndpointsCard() {
               <Field label="Priority" hint="Lower is tried first"><input type="number" className={inputClass} value={editing.priority} onChange={(e) => set('priority', parseInt(e.target.value, 10) || 1)} /></Field>
             </div>
             <div className="flex flex-wrap items-center gap-6">
-              <label className="flex items-center gap-2 text-[13px] text-primary">
+              <label className="flex items-center gap-2 text-[12px] text-primary">
                 <Toggle checked={editing.enabled} onChange={(v) => set('enabled', v)} label="Enabled" /> Enabled
               </label>
-              <label className="flex items-center gap-2 text-[13px] text-primary">
+              <label className="flex items-center gap-2 text-[12px] text-primary">
                 <Toggle checked={editing.is_default} onChange={(v) => set('is_default', v)} label="Default endpoint" /> Default endpoint
               </label>
             </div>

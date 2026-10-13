@@ -289,7 +289,7 @@ function LoginPageInner() {
         </div>
       </div>
 
-      <p className="mt-5 text-[13px] text-secondary">
+      <p className="mt-5 text-[12px] text-secondary">
         New to Breno?{' '}
         <Link href="/register" className="font-semibold text-primary underline-offset-2 hover:underline">
           Create workspace

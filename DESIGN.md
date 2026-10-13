@@ -33,6 +33,8 @@ Breno is a neutral organizational and personal intelligence layer. It preserves 
 
 ### Typography
 * Body: **Inter**. Display and wordmark: **Inter Tight**, bold, tight tracking (`-0.045em` on the wordmark).
+* **Scale (revised 2026-10-13, one notch lighter):** `text-xs` 11.5px, `text-sm` 13px, `text-base` 14px, `text-lg` 16px, `text-xl` 18px, `text-2xl` 21px, `text-3xl` 26px, `text-4xl` 30px. Defined in `apps/web/tailwind.config.ts`; hard-coded `text-[Npx]` sizes follow the same steps. Do not set text below 11px.
+* **Weights:** `font-medium` 480, `font-semibold` 560, `font-bold` 640 (Inter is a variable font, so these render exactly). Use `font-semibold` for titles and labels and `font-bold` sparingly.
 
 ### CSS Variables
 The source of truth is `apps/web/app/globals.css`. Summary:

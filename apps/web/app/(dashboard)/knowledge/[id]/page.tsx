@@ -273,7 +273,7 @@ export default function KnowledgeItemPage() {
             icon={<AlertCircle size={18} />}
             title="Item not found"
             description="It may be in the trash, private, or outside your access."
-            actions={<Link href="/knowledge" className="inline-flex h-9 items-center rounded-full bg-action-primary px-4 text-[13px] font-semibold text-action-primary-text hover:bg-action-primary-hover">Back to Knowledge</Link>}
+            actions={<Link href="/knowledge" className="inline-flex h-9 items-center rounded-full bg-action-primary px-4 text-[12px] font-semibold text-action-primary-text hover:bg-action-primary-hover">Back to Knowledge</Link>}
           />
         </PageContainer>
       </DashboardLayout>
@@ -360,7 +360,7 @@ export default function KnowledgeItemPage() {
               </form>
             ) : (
               <div className="group flex items-start gap-2">
-                <h1 className="text-[26px] font-semibold leading-tight tracking-tight text-primary">{title}</h1>
+                <h1 className="text-[24px] font-semibold leading-tight tracking-tight text-primary">{title}</h1>
                 {canEdit && (
                   <button
                     type="button"
@@ -552,7 +552,7 @@ function VersionsList({
 /* -------------------------------------------------------------- access */
 
 const selectClass =
-  'h-9 w-full appearance-none rounded-[10px] border border-hairline bg-surface px-3 text-[13px] text-primary outline-none transition focus:border-hairline-strong disabled:cursor-not-allowed disabled:opacity-60';
+  'h-9 w-full appearance-none rounded-[10px] border border-hairline bg-surface px-3 text-[12px] text-primary outline-none transition focus:border-hairline-strong disabled:cursor-not-allowed disabled:opacity-60';
 
 function AccessPanel({
   doc, canEdit, canChangeAccess, admin, meId, patch, onMoved, onError,
@@ -640,7 +640,7 @@ function AccessPanel({
           </div>
         ) : (
           <div className="space-y-1">
-            <p className="inline-flex items-center gap-1.5 text-[13px] font-medium text-primary">
+            <p className="inline-flex items-center gap-1.5 text-[12px] font-medium text-primary">
               {visibility === 'private' ? <><Lock size={12} aria-hidden /> Only me</> : 'Workspace'}
             </p>
             <p className="text-xs leading-relaxed text-secondary">{VISIBILITY_HELP[visibility]}</p>

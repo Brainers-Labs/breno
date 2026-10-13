@@ -45,6 +45,25 @@ const config: Config = {
         hairline: "var(--border-default)",
         "hairline-strong": "var(--border-hover)",
       },
+      // Typography, one notch lighter and smaller than Tailwind's defaults
+      // (revised 2026-10-13): 16px body text is 14px, 14px is 13px, headings
+      // step down by 2-6px, and the heavy weights ease off. Inter is a variable
+      // font, so the in-between weights render as written.
+      fontSize: {
+        xs: ["0.71875rem", { lineHeight: "1rem" }],          // 11.5px (was 12)
+        sm: ["0.8125rem", { lineHeight: "1.25rem" }],        // 13px   (was 14)
+        base: ["0.875rem", { lineHeight: "1.375rem" }],      // 14px   (was 16)
+        lg: ["1rem", { lineHeight: "1.5rem" }],              // 16px   (was 18)
+        xl: ["1.125rem", { lineHeight: "1.625rem" }],        // 18px   (was 20)
+        "2xl": ["1.3125rem", { lineHeight: "1.75rem" }],     // 21px   (was 24)
+        "3xl": ["1.625rem", { lineHeight: "2rem" }],         // 26px   (was 30)
+        "4xl": ["1.875rem", { lineHeight: "2.25rem" }],      // 30px   (was 36)
+      },
+      fontWeight: {
+        medium: "480",    // was 500
+        semibold: "560",  // was 600
+        bold: "640",      // was 700
+      },
       fontFamily: {
         sans: ["var(--font-inter)", "ui-sans-serif", "system-ui", "sans-serif"],
         mono: ["var(--font-geist-mono)", "ui-monospace", "monospace"],

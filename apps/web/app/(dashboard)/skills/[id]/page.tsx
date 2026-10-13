@@ -56,7 +56,7 @@ export default function SkillPage() {
           <>
             <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h1 className="text-[24px] font-semibold tracking-tight text-primary">{skill.name}</h1>
+                <h1 className="text-[22px] font-semibold tracking-tight text-primary">{skill.name}</h1>
                 {skill.description && <p className="mt-1 text-sm text-secondary">{skill.description}</p>}
               </div>
               <Button variant="secondary" icon={<Pencil size={13} />} onClick={startDraft}>Draft changes</Button>
@@ -65,7 +65,7 @@ export default function SkillPage() {
             {drafting && (
               <Card className="mb-5 space-y-3 p-5">
                 <Field label="SKILL.md body" hint="Saved as a new draft version for review.">
-                  <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={16} spellCheck={false} className={`${inputClass} font-mono text-[13px]`} />
+                  <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={16} spellCheck={false} className={`${inputClass} font-mono text-[12px]`} />
                 </Field>
                 <div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => setDrafting(false)}>Cancel</Button><Button onClick={saveDraft} loading={busy} disabled={!body.trim()}>Save draft</Button></div>
               </Card>

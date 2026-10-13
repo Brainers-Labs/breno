@@ -169,7 +169,7 @@ function Row({
     <div className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center">
       <IconBubble>{icon}</IconBubble>
       <div className="min-w-0 flex-1">
-        <p className="text-[13px] font-semibold text-primary">{title}</p>
+        <p className="text-[12px] font-semibold text-primary">{title}</p>
         <p className="text-xs leading-relaxed text-secondary">{description}</p>
       </div>
       <div className="shrink-0">{action}</div>
@@ -202,7 +202,7 @@ function JobRow({
     <div className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center">
       <IconBubble>{meta.icon}</IconBubble>
       <div className="min-w-0 flex-1">
-        <p className="text-[13px] font-semibold text-primary">
+        <p className="text-[12px] font-semibold text-primary">
           {scopeLabel} <span className="font-normal text-secondary">· {meta.label}</span>
         </p>
         <p className="text-xs leading-relaxed text-secondary">{detail}</p>
@@ -271,7 +271,7 @@ function ImportRow({
     <div className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-start">
       <IconBubble>{meta.icon}</IconBubble>
       <div className="min-w-0 flex-1">
-        <p className="text-[13px] font-semibold text-primary">
+        <p className="text-[12px] font-semibold text-primary">
           <span className="break-all">{job.filename}</span>{' '}
           <span className="font-normal text-secondary">· {[formatOf(job), meta.label].filter(Boolean).join(' · ')}</span>
         </p>
@@ -663,7 +663,7 @@ function ExportPageInner() {
           <SectionCard title={results.title} description={`${results.rows.filter((r) => r.ok).length} of ${results.rows.length} succeeded`}>
             <ul className="max-h-[320px] space-y-1.5 overflow-y-auto">
               {results.rows.map((r, i) => (
-                <li key={i} className="flex items-start gap-2 text-[13px]">
+                <li key={i} className="flex items-start gap-2 text-[12px]">
                   <span className="mt-0.5 shrink-0 text-secondary">{r.ok ? <Check size={13} /> : '!'}</span>
                   <span className="min-w-0">
                     <span className="font-medium text-primary">{r.name}</span>
@@ -701,7 +701,7 @@ function ExportPageInner() {
           </>
         }
       >
-        <p className="text-[13px] leading-relaxed text-secondary">
+        <p className="text-[12px] leading-relaxed text-secondary">
           Every item in the archive is read, indexed and embedded, so this takes a while and is billed like any other
           upload — <span className="font-semibold text-primary">1 coin a page</span>, with a minimum of 1 coin an item. The
           report of what it brought in appears on this page when it is done.

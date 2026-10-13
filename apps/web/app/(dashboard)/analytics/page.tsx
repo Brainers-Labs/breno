@@ -75,7 +75,7 @@ function UsageChart({ points }: { points: UsagePoint[] }) {
   const max = Math.max(0, ...points.map((p) => p.credits));
   if (max === 0) {
     return (
-      <div className="flex h-[180px] items-center justify-center rounded-[12px] border border-dashed border-hairline text-[13px] text-secondary">
+      <div className="flex h-[180px] items-center justify-center rounded-[12px] border border-dashed border-hairline text-[12px] text-secondary">
         No credit usage in this range
       </div>
     );
@@ -221,7 +221,7 @@ function AnalyticsInner() {
 
           <SectionCard title="Team usage" bodyClassName="p-0">
             {(usage?.by_member ?? []).length === 0 ? (
-              <p className="px-5 py-6 text-[13px] text-secondary">No members to show.</p>
+              <p className="px-5 py-6 text-[12px] text-secondary">No members to show.</p>
             ) : (
               <ul className="divide-y divide-hairline">
                 {usage!.by_member.map((m) => {
@@ -258,7 +258,7 @@ function AnalyticsInner() {
           </SectionCard>
 
           <div>
-            <h2 className="text-[15px] font-semibold text-primary">Details</h2>
+            <h2 className="text-[14px] font-semibold text-primary">Details</h2>
           </div>
           <Card>
             <div className="flex items-center justify-between border-b border-hairline px-5 py-4">
@@ -269,7 +269,7 @@ function AnalyticsInner() {
             </div>
             {(usage?.by_category ?? []).length === 0 ? (
               <div className="px-5 py-10 text-center">
-                <p className="text-[13px] font-medium text-primary">No usage in this window</p>
+                <p className="text-[12px] font-medium text-primary">No usage in this window</p>
                 <p className="mt-0.5 text-xs text-secondary">Try a wider date range</p>
               </div>
             ) : (

@@ -243,7 +243,7 @@ export function ReadableRing({ readable, total, processing, failed }: { readable
           </RadialBarChart>
         </ResponsiveContainer>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-[28px] font-semibold tracking-tight text-primary">{pct}%</span>
+          <span className="text-[26px] font-semibold tracking-tight text-primary">{pct}%</span>
           <span className="text-xs text-secondary">read</span>
         </div>
       </div>

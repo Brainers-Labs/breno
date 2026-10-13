@@ -269,7 +269,7 @@ export default function KnowledgePage() {
                     <div className="absolute right-0 top-11 z-modal w-52 rounded-xl border border-hairline bg-surface p-1.5 shadow-elevated" role="menu">
                       {menuItems.map((m) => {
                         const I = m.icon;
-                        const cls = 'flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] text-primary hover:bg-surface-subtle';
+                        const cls = 'flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[12px] text-primary hover:bg-surface-subtle';
                         return m.href ? (
                           <Link key={m.label} href={m.href} className={cls} role="menuitem"><I size={14} /> {m.label}</Link>
                         ) : (
@@ -277,7 +277,7 @@ export default function KnowledgePage() {
                         );
                       })}
                       <div className="my-1 border-t border-hairline" />
-                      <Link href="/export" className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] text-primary hover:bg-surface-subtle"><Download size={14} /> Import or export</Link>
+                      <Link href="/export" className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[12px] text-primary hover:bg-surface-subtle"><Download size={14} /> Import or export</Link>
                     </div>
                   )}
                 </div>
@@ -345,7 +345,7 @@ export default function KnowledgePage() {
             <Card className="flex flex-col items-center px-6 py-14 text-center">
               <span className="flex h-11 w-11 items-center justify-center rounded-full border border-hairline bg-surface-subtle text-primary"><CloudUpload size={18} /></span>
               <p className="mt-4 text-sm font-semibold text-primary">Nothing here yet</p>
-              <p className="mt-1.5 max-w-[400px] text-[13px] leading-relaxed text-secondary">Add documents, links and notes.</p>
+              <p className="mt-1.5 max-w-[400px] text-[12px] leading-relaxed text-secondary">Add documents, links and notes.</p>
               <div className="mt-5 flex flex-wrap justify-center gap-2">
                 <Button icon={<CloudUpload size={14} />} onClick={() => openDialog('upload')}>Upload files</Button>
                 <Button variant="secondary" icon={<Link2 size={14} />} onClick={() => openDialog('link')}>Add link</Button>

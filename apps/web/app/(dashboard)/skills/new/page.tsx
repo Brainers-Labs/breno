@@ -94,7 +94,7 @@ export default function NewSkillPage() {
       <PageContainer width="wide">
         <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="max-w-[560px]">
-            <h1 className="text-[26px] font-semibold tracking-tight text-primary">New skill</h1>
+            <h1 className="text-[24px] font-semibold tracking-tight text-primary">New skill</h1>
             <p className="mt-2 text-sm leading-relaxed text-secondary">
               Skills appear in the library for your whole workspace and can be turned on per agent. When a message relates to this skill’s name or description, the agent opens the full skill and follows the instructions you write below.
             </p>
@@ -102,7 +102,7 @@ export default function NewSkillPage() {
           <div className="flex flex-wrap gap-2">
             <input ref={folder} type="file" multiple hidden onChange={(e) => onFolder(e.target.files)} />
             <Button variant="secondary" icon={<FolderUp size={14} />} onClick={() => folder.current?.click()}>Upload folder</Button>
-            <Link href="/skills" className="inline-flex h-9 items-center gap-1.5 rounded-full border border-hairline px-4 text-[13px] font-semibold text-primary hover:bg-surface-subtle"><X size={14} /> Cancel</Link>
+            <Link href="/skills" className="inline-flex h-9 items-center gap-1.5 rounded-full border border-hairline px-4 text-[12px] font-semibold text-primary hover:bg-surface-subtle"><X size={14} /> Cancel</Link>
             <Button icon={<Save size={14} />} loading={saving} disabled={!name.trim() || !description.trim() || !parseSkillMD(body).body} onClick={create}>Create skill</Button>
           </div>
         </div>
@@ -142,7 +142,7 @@ export default function NewSkillPage() {
                 ))}
               </div>
               {mode === 'markdown' ? (
-                <textarea value={body} onChange={(e) => setBody(e.target.value.slice(0, 64000))} rows={20} spellCheck={false} className={cn(inputClass, 'font-mono text-[13px] leading-relaxed')} />
+                <textarea value={body} onChange={(e) => setBody(e.target.value.slice(0, 64000))} rows={20} spellCheck={false} className={cn(inputClass, 'font-mono text-[12px] leading-relaxed')} />
               ) : (
                 <Card className="min-h-[360px] p-5"><Markdown>{parseSkillMD(body).body || '_Nothing to preview yet._'}</Markdown></Card>
               )}

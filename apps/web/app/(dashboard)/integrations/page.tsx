@@ -319,7 +319,7 @@ function IntegrationsInner() {
               <p className="text-sm font-semibold text-primary">Knowledge sync sources</p>
               <p className="text-xs text-secondary">Native connectors that keep documents from Drive, Notion, Confluence and more in your knowledge.</p>
             </div>
-            <Link href="/integrations/sources" className="text-[13px] font-semibold text-primary hover:underline">Manage sources ›</Link>
+            <Link href="/integrations/sources" className="text-[12px] font-semibold text-primary hover:underline">Manage sources ›</Link>
           </Card>
         </>
       )}

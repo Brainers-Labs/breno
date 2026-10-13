@@ -637,7 +637,7 @@ function RememberModal({ open, onClose, onSaved }: { open: boolean; onClose: () 
         </Field>
         <div className="flex items-center justify-between gap-3">
           <div>
-            <p className="text-[13px] font-semibold text-primary">Share with your workspace</p>
+            <p className="text-[12px] font-semibold text-primary">Share with your workspace</p>
             <p className="text-xs text-secondary">{share ? 'Everyone in this workspace can see it.' : 'Only you can see it.'}</p>
           </div>
           <Toggle checked={share} onChange={setShare} label="Share with your workspace" />
@@ -794,8 +794,8 @@ function DecisionsTab() {
                         <p className={cn('text-sm font-semibold', d.status && d.status !== 'active' ? 'text-secondary' : 'text-primary')}>{d.decision_name}</p>
                         <Pill><SI size={10} /> {st.label}</Pill>
                       </div>
-                      {d.description && <p className="mt-1 text-[13px] text-secondary">{d.description}</p>}
-                      {d.rationale && <p className="mt-2 text-[13px] text-primary"><span className="font-semibold">Why: </span>{d.rationale}</p>}
+                      {d.description && <p className="mt-1 text-[12px] text-secondary">{d.description}</p>}
+                      {d.rationale && <p className="mt-2 text-[12px] text-primary"><span className="font-semibold">Why: </span>{d.rationale}</p>}
                       {considered.length > 0 && <p className="mt-1 text-xs text-secondary">Also considered: {considered.join(', ')}</p>}
                       {d.actual_outcome && <p className="mt-1 text-xs text-secondary">Outcome: {d.actual_outcome}</p>}
                       <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-secondary">

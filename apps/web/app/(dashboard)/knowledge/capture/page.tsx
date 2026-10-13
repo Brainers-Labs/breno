@@ -109,7 +109,7 @@ function SavedNotice({ id, duplicate, onAnother, another }: { id: string; duplic
       </Notice>
       <div className="flex flex-wrap gap-2">
         <Button variant="secondary" icon={<RotateCcw size={14} />} onClick={onAnother}>{another}</Button>
-        <Link href="/knowledge" className="inline-flex h-9 items-center rounded-full px-4 text-[13px] font-semibold text-primary hover:bg-surface-subtle">Back to Knowledge</Link>
+        <Link href="/knowledge" className="inline-flex h-9 items-center rounded-full px-4 text-[12px] font-semibold text-primary hover:bg-surface-subtle">Back to Knowledge</Link>
       </div>
     </div>
   );
@@ -238,7 +238,7 @@ function VoiceCapture() {
             {state === 'recording' ? <Square size={24} fill="currentColor" /> : state === 'transcribing' ? <Loader2 size={26} className="animate-spin" /> : <Mic size={28} />}
           </button>
           <p className="mt-4 font-mono text-2xl tabular-nums text-primary" aria-live="polite">{fmt(seconds)}</p>
-          <p className="mt-1.5 flex items-center gap-1.5 text-[13px] text-secondary" role="status">
+          <p className="mt-1.5 flex items-center gap-1.5 text-[12px] text-secondary" role="status">
             {state === 'recording' && <><span className="h-2 w-2 animate-pulse rounded-full bg-action-primary" aria-hidden /> Recording — press stop when you’re done</>}
             {state === 'transcribing' && <><Loader2 size={13} className="animate-spin" /> Transcribing…</>}
             {state === 'idle' && <>Press the microphone to start. Up to {MAX_RECORDING_SECONDS / 60} minutes.</>}
@@ -325,10 +325,10 @@ function PhotoCapture() {
             <span className="flex h-14 w-14 items-center justify-center rounded-full border border-hairline bg-surface-subtle text-primary"><Camera size={22} /></span>
           )}
           {state === 'reading' ? (
-            <p className="mt-4 flex items-center gap-1.5 text-[13px] text-secondary" role="status"><Loader2 size={13} className="animate-spin" /> Reading the photo…</p>
+            <p className="mt-4 flex items-center gap-1.5 text-[12px] text-secondary" role="status"><Loader2 size={13} className="animate-spin" /> Reading the photo…</p>
           ) : state === 'idle' ? (
             <>
-              <p className="mt-4 max-w-[420px] text-[13px] leading-relaxed text-secondary">Photograph a whiteboard, a page or a label. Breno reads the text and detail so you can check it before saving. PNG, JPEG or WEBP, up to 15 MB.</p>
+              <p className="mt-4 max-w-[420px] text-[12px] leading-relaxed text-secondary">Photograph a whiteboard, a page or a label. Breno reads the text and detail so you can check it before saving. PNG, JPEG or WEBP, up to 15 MB.</p>
               <div className="mt-5 flex flex-wrap justify-center gap-2">
                 <Button icon={<Camera size={14} />} onClick={() => camera.current?.click()}>Take photo</Button>
                 <Button variant="secondary" icon={<ImagePlus size={14} />} onClick={() => picker.current?.click()}>Choose photo</Button>

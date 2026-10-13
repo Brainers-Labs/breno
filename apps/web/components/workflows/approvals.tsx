@@ -57,7 +57,7 @@ function ApprovalRow({ a, onDone }: { a: Approval; onDone: (text: string, ok: bo
             <span className="text-[11px] text-secondary">{new Date(a.created_at).toLocaleString()}</span>
             {a.status === 'pending' && <span className="text-[11px] text-secondary">· expires {new Date(a.expires_at).toLocaleString()}</span>}
           </div>
-          {a.reason && <p className="mt-2 text-[13px] text-secondary">{a.reason}</p>}
+          {a.reason && <p className="mt-2 text-[12px] text-secondary">{a.reason}</p>}
           {body && <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap rounded-[10px] bg-surface-subtle p-3 font-sans text-xs text-primary">{body}</pre>}
           {a.status !== 'pending' && <p className="mt-2 text-xs text-secondary">{STATUS[a.status]}{a.decided_at ? ` · ${new Date(a.decided_at).toLocaleString()}` : ''}{a.decision_note ? ` — “${a.decision_note}”` : ''}</p>}
         </div>
@@ -98,8 +98,8 @@ export function ApprovalsPanel() {
       <Card className="p-5">
         {tab === 'pending' && (
           <>
-            <p className="text-[15px] font-semibold text-primary">Waiting for your decision</p>
-            <p className="mt-1 text-[13px] text-secondary">
+            <p className="text-[14px] font-semibold text-primary">Waiting for your decision</p>
+            <p className="mt-1 text-[12px] text-secondary">
               These runs and actions are paused and waiting for your go-ahead. Approve to let them continue, or reject to cancel. Anything you approve runs right away under the agent’s policy.
             </p>
           </>
@@ -109,7 +109,7 @@ export function ApprovalsPanel() {
             <div className="flex flex-col items-center py-10 text-center">
               <span className="flex h-10 w-10 items-center justify-center rounded-full border border-hairline bg-surface-subtle text-primary"><CircleCheck size={17} /></span>
               <p className="mt-3 text-lg font-semibold text-primary">{tab === 'pending' ? 'No approvals waiting' : 'No decisions yet'}</p>
-              <p className="mt-1 text-[13px] text-secondary">{tab === 'pending' ? 'New approval requests will appear here.' : 'Approved and rejected requests will appear here.'}</p>
+              <p className="mt-1 text-[12px] text-secondary">{tab === 'pending' ? 'New approval requests will appear here.' : 'Approved and rejected requests will appear here.'}</p>
             </div>
           ) : (
             <div className="space-y-3">{items.map((a) => <ApprovalRow key={a.id} a={a} onDone={(text, ok) => { setMsg({ text, ok }); load(); }} />)}</div>

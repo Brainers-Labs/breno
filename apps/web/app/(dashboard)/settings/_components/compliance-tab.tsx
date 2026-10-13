@@ -81,7 +81,7 @@ export function ComplianceTab() {
 
   return (
     <div className="space-y-4">
-      <p className="text-[13px] text-secondary">
+      <p className="text-[12px] text-secondary">
         Answer data-subject requests (GDPR Articles 15 and 17) and export the audit trail. Every request is recorded in the audit log.
       </p>
       {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}

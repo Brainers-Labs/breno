@@ -146,7 +146,7 @@ function ConsentScreen() {
         <div className="mb-6 flex items-center justify-center gap-2.5">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/favicon.png" alt="" className="h-8 w-8 rounded-[10px]" />
-          <span className="text-[15px] font-semibold text-primary">Breno</span>
+          <span className="text-[14px] font-semibold text-primary">Breno</span>
         </div>
 
         {state.kind === 'loading' && (
@@ -157,8 +157,8 @@ function ConsentScreen() {
 
         {state.kind === 'gone' && (
           <Card className="space-y-2 p-6">
-            <h1 className="text-[17px] font-semibold text-primary">This request has expired</h1>
-            <p className="text-[13px] leading-relaxed text-secondary">
+            <h1 className="text-[15px] font-semibold text-primary">This request has expired</h1>
+            <p className="text-[12px] leading-relaxed text-secondary">
               It was already used, timed out, or the link is incomplete. Go back to the app you were connecting and start again.
             </p>
           </Card>
@@ -177,10 +177,10 @@ function ConsentScreen() {
               <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-full bg-surface-subtle text-primary">
                 <ArrowLeftRight size={16} />
               </div>
-              <h1 className="text-[19px] font-semibold leading-snug text-primary">
+              <h1 className="text-[17px] font-semibold leading-snug text-primary">
                 {state.data.client_name} wants to use your Breno knowledge
               </h1>
-              <p className="mt-1.5 text-[13px] leading-relaxed text-secondary">
+              <p className="mt-1.5 text-[12px] leading-relaxed text-secondary">
                 After you choose, you&apos;ll go back to{' '}
                 <span className="font-semibold text-primary">{state.data.redirect_host}</span>.
                 {state.data.client_uri && (
@@ -201,7 +201,7 @@ function ConsentScreen() {
                 {state.data.workspaces.length === 0 ? (
                   <Notice kind="error">You don&apos;t belong to a workspace this app could use.</Notice>
                 ) : state.data.workspaces.length === 1 ? (
-                  <div className="flex items-center gap-2 rounded-[10px] border border-hairline bg-surface-subtle px-3 py-2 text-[13px] text-primary">
+                  <div className="flex items-center gap-2 rounded-[10px] border border-hairline bg-surface-subtle px-3 py-2 text-[12px] text-primary">
                     <Building2 size={14} className="text-secondary" />
                     {state.data.workspaces[0].name}
                   </div>
@@ -220,7 +220,7 @@ function ConsentScreen() {
                   {state.data.scopes.map((s) => (
                     <div key={s.id} className="flex items-center justify-between gap-4">
                       <div>
-                        <p className="text-[13px] font-semibold text-primary">{s.label}</p>
+                        <p className="text-[12px] font-semibold text-primary">{s.label}</p>
                         {s.description && <p className="text-xs text-secondary">{s.description}</p>}
                       </div>
                       <Toggle

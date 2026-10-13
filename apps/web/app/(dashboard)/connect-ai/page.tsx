@@ -103,14 +103,14 @@ function CodeBlock({ code, label }: { code: string; label: string }) {
           {copied ? 'Copied' : 'Copy'}
         </button>
       </div>
-      <pre className="overflow-x-auto bg-surface px-3 py-3 font-mono text-[12px] leading-relaxed text-primary">{code}</pre>
+      <pre className="overflow-x-auto bg-surface px-3 py-3 font-mono text-[11.5px] leading-relaxed text-primary">{code}</pre>
     </div>
   );
 }
 
 function Steps({ items }: { items: React.ReactNode[] }) {
   return (
-    <ol className="space-y-1.5 text-[13px] text-primary">
+    <ol className="space-y-1.5 text-[12px] text-primary">
       {items.map((it, i) => (
         <li key={i} className="flex gap-2">
           <span className="text-secondary">{i + 1}.</span>
@@ -245,7 +245,7 @@ function ConnectAI() {
     <li key={t.id} className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0">
       <IconBubble><KeyRound size={14} /></IconBubble>
       <div className="min-w-0 flex-1">
-        <p className="flex flex-wrap items-center gap-1.5 text-[13px] font-semibold text-primary">
+        <p className="flex flex-wrap items-center gap-1.5 text-[12px] font-semibold text-primary">
           {t.name}
           {t.scopes.map((s) => <Pill key={s}>{SCOPES.find((x) => x.id === s)?.label ?? s}</Pill>)}
           {isExpired(t) && <Pill>! Expired</Pill>}
@@ -288,7 +288,7 @@ function ConnectAI() {
               &ldquo;{fresh.name}&rdquo; created. Copy it now: Breno never shows it again. The setup steps below already include it.
             </Notice>
             <div className="flex items-center gap-2 rounded-[10px] border border-hairline bg-surface-subtle px-3 py-2">
-              <code className="flex-1 break-all font-mono text-[12px] text-primary">{fresh.token}</code>
+              <code className="flex-1 break-all font-mono text-[11.5px] text-primary">{fresh.token}</code>
               <Button size="sm" variant="secondary" icon={copied === 'fresh' ? <Check size={12} /> : <Copy size={12} />} onClick={() => copy(fresh.token, 'fresh')}>
                 {copied === 'fresh' ? 'Copied' : 'Copy'}
               </Button>
@@ -304,7 +304,7 @@ function ConnectAI() {
           title="Your Breno MCP server"
         >
           <div className="flex items-center gap-2 rounded-[10px] border border-hairline bg-surface-subtle px-3 py-2">
-            <code className="flex-1 truncate font-mono text-[12px] text-primary">{endpoint}</code>
+            <code className="flex-1 truncate font-mono text-[11.5px] text-primary">{endpoint}</code>
             <button type="button" onClick={() => copy(endpoint, 'endpoint')} className="text-secondary hover:text-primary" aria-label="Copy endpoint">
               {copied === 'endpoint' ? <Check size={14} /> : <Copy size={14} />}
             </button>
@@ -334,12 +334,12 @@ function ConnectAI() {
               />
               <CodeBlock label="Remote MCP server URL" code={remoteUrl} />
               <details className="rounded-[10px] border border-hairline px-3 py-2">
-                <summary className="cursor-pointer text-[13px] font-semibold text-primary">Prefer a config file with a token?</summary>
+                <summary className="cursor-pointer text-[12px] font-semibold text-primary">Prefer a config file with a token?</summary>
                 <div className="mt-3 space-y-3">
                   <Steps
                     items={[
                       <>Open <span className="font-semibold">Settings → Developer → Edit Config</span> in Claude Desktop.</>,
-                      <>Add Breno to <code className="font-mono text-[12px]">claude_desktop_config.json</code> (needs Node.js for <code className="font-mono text-[12px]">npx</code>), then restart Claude Desktop.</>,
+                      <>Add Breno to <code className="font-mono text-[11.5px]">claude_desktop_config.json</code> (needs Node.js for <code className="font-mono text-[11.5px]">npx</code>), then restart Claude Desktop.</>,
                     ]}
                   />
                   <CodeBlock label="claude_desktop_config.json" code={snippets.desktop} />
@@ -357,7 +357,7 @@ function ConnectAI() {
                 ]}
               />
               <CodeBlock label="MCP server URL" code={remoteUrl} />
-              <p className="text-[13px] text-secondary">
+              <p className="text-[12px] text-secondary">
                 Rather take a copy with you? Download your knowledge from{' '}
                 <Link href="/export" className="font-semibold text-primary underline">Export</Link>.
               </p>
@@ -365,7 +365,7 @@ function ConnectAI() {
           )}
           {client === 'claude-code' && (
             <div className="space-y-3">
-              <Steps items={['Run this in your terminal.', <>Check it with <code className="font-mono text-[12px]">claude mcp list</code>.</>]} />
+              <Steps items={['Run this in your terminal.', <>Check it with <code className="font-mono text-[11.5px]">claude mcp list</code>.</>]} />
               <CodeBlock label="Terminal" code={snippets.code} />
             </div>
           )}
@@ -373,7 +373,7 @@ function ConnectAI() {
             <div className="space-y-3">
               <Steps
                 items={[
-                  <>Open <span className="font-semibold">Cursor Settings → MCP → Add new global MCP server</span>, or edit <code className="font-mono text-[12px]">~/.cursor/mcp.json</code>.</>,
+                  <>Open <span className="font-semibold">Cursor Settings → MCP → Add new global MCP server</span>, or edit <code className="font-mono text-[11.5px]">~/.cursor/mcp.json</code>.</>,
                   'Add Breno and save. It shows a green dot when connected.',
                 ]}
               />
@@ -383,8 +383,8 @@ function ConnectAI() {
           )}
           {client === 'http' && (
             <div className="space-y-3">
-              <p className="text-[13px] text-primary">
-                The endpoint is plain JSON-RPC over HTTPS, so scripts and backends can call it directly with a token as their API key. List the available tools, then call them with <code className="font-mono text-[12px]">tools/call</code>.
+              <p className="text-[12px] text-primary">
+                The endpoint is plain JSON-RPC over HTTPS, so scripts and backends can call it directly with a token as their API key. List the available tools, then call them with <code className="font-mono text-[11.5px]">tools/call</code>.
               </p>
               <CodeBlock label="curl" code={snippets.http} />
             </div>
@@ -405,7 +405,7 @@ function ConnectAI() {
                 <li key={g.id} className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0">
                   <IconBubble><AppWindow size={14} /></IconBubble>
                   <div className="min-w-0 flex-1">
-                    <p className="flex flex-wrap items-center gap-1.5 text-[13px] font-semibold text-primary">
+                    <p className="flex flex-wrap items-center gap-1.5 text-[12px] font-semibold text-primary">
                       {g.client_name}
                       {g.scopes.map((s) => <Pill key={s}>{GRANT_SCOPE_LABELS[s] ?? s}</Pill>)}
                     </p>
@@ -536,7 +536,7 @@ function CreateTokenModal({
             {SCOPES.map((s) => (
               <div key={s.id} className="flex items-center justify-between gap-4">
                 <div>
-                  <p className="text-[13px] font-semibold text-primary">{s.label}</p>
+                  <p className="text-[12px] font-semibold text-primary">{s.label}</p>
                   <p className="text-xs text-secondary">{s.desc}</p>
                 </div>
                 <Toggle

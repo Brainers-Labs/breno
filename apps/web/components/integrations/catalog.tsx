@@ -87,7 +87,7 @@ export function ProviderRow({ p, onOpen }: { p: Provider; onOpen: () => void }) 
           {p.status === 'connected' && <span className="rounded-full border border-hairline px-1.5 text-[10px] font-medium text-secondary">✓ Connected</span>}
           {p.ingests && <IngestsBadge />}
         </span>
-        <span className="block truncate text-[13px] text-secondary">{p.description}</span>
+        <span className="block truncate text-[12px] text-secondary">{p.description}</span>
         <span className="block text-[11px] text-muted">{p.category}</span>
       </span>
       <ChevronRight size={15} className="shrink-0 text-secondary opacity-40 transition group-hover:opacity-100" />

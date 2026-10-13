@@ -168,7 +168,7 @@ export function SecurityTab() {
             </Field>
             <div className="flex items-center justify-between gap-4">
               <div>
-                <p className="text-[13px] font-semibold text-primary">Legal hold</p>
+                <p className="text-[12px] font-semibold text-primary">Legal hold</p>
                 <p className="text-xs text-secondary">Pause deletion until you turn this off</p>
               </div>
               <Toggle checked={hold} onChange={setHold} label="Legal hold" />
@@ -183,7 +183,7 @@ export function SecurityTab() {
       <SectionCard icon={<ShieldCheck size={15} />} title="Multi-factor authentication" bodyClassName="space-y-4">
         <div className="flex items-center justify-between gap-4">
           <div>
-            <p className="text-[13px] font-semibold text-primary">
+            <p className="text-[12px] font-semibold text-primary">
               Two-factor authentication is {settings.my_mfa_enabled ? 'on' : 'off'}
             </p>
             <p className="text-xs text-secondary">
@@ -205,7 +205,7 @@ export function SecurityTab() {
         {settings.can_manage && (
           <div className="flex items-center justify-between gap-4 border-t border-hairline pt-4">
             <div>
-              <p className="text-[13px] font-semibold text-primary">Require for everyone in this workspace</p>
+              <p className="text-[12px] font-semibold text-primary">Require for everyone in this workspace</p>
               <p className="text-xs text-secondary">
                 {canRequire
                   ? settings.my_mfa_enabled || settings.require_mfa
@@ -242,7 +242,7 @@ export function SecurityTab() {
             {sessions.map((s) => (
               <li key={s.id} className="flex items-center justify-between gap-4 px-5 py-3.5">
                 <div className="min-w-0">
-                  <p className="text-[13px] font-semibold text-primary">
+                  <p className="text-[12px] font-semibold text-primary">
                     {[s.browser || 'Unknown browser', s.os].filter(Boolean).join(' · ')}
                     {s.current && <Pill className="ml-2 align-middle"><Check size={11} /> This device</Pill>}
                   </p>
@@ -403,7 +403,7 @@ function DeleteAccountCard() {
           <p className="text-sm font-semibold text-primary">Your account has been deleted</p>
         </div>
         <div className="space-y-3 px-5 py-4">
-          <p className="text-[13px] leading-relaxed text-secondary">
+          <p className="text-[12px] leading-relaxed text-secondary">
             {rows} record{rows === 1 ? '' : 's'}, {receipt.files_deleted} file
             {receipt.files_deleted === 1 ? '' : 's'}
             {receipt.graph_nodes_deleted > 0 && <>, {receipt.graph_nodes_deleted} graph nodes</>} removed. Work you did in
@@ -443,7 +443,7 @@ function DeleteAccountCard() {
               <SkeletonRows rows={2} />
             ) : (
               <>
-                <ul className="space-y-1 text-[13px] text-secondary">
+                <ul className="space-y-1 text-[12px] text-secondary">
                   <li>
                     <span className="font-semibold text-primary">{preview.private_items}</span> private item
                     {preview.private_items === 1 ? '' : 's'} of yours, and your personal memory, will be erased.
@@ -570,7 +570,7 @@ function MFAModal({
     body = (
       <div className="space-y-3">
         <Notice kind="success">Save these recovery codes somewhere safe. Each works once if you lose your phone. They won&apos;t be shown again.</Notice>
-        <div className="grid grid-cols-2 gap-2 rounded-[10px] border border-hairline bg-surface-subtle p-3 font-mono text-[13px] text-primary">
+        <div className="grid grid-cols-2 gap-2 rounded-[10px] border border-hairline bg-surface-subtle p-3 font-mono text-[12px] text-primary">
           {codes.map((c) => <span key={c}>{c}</span>)}
         </div>
       </div>
@@ -596,7 +596,7 @@ function MFAModal({
     );
   } else if (!setup) {
     body = (
-      <p className="text-[13px] leading-relaxed text-secondary">
+      <p className="text-[12px] leading-relaxed text-secondary">
         You&apos;ll add Breno to an authenticator app (1Password, Google Authenticator, Authy…) and confirm with a 6-digit code.
       </p>
     );
@@ -604,14 +604,14 @@ function MFAModal({
   } else {
     body = (
       <div className="space-y-4">
-        <ol className="list-decimal space-y-1.5 pl-5 text-[13px] text-primary">
+        <ol className="list-decimal space-y-1.5 pl-5 text-[12px] text-primary">
           <li>
             In your authenticator app, add an account with this setup key
             {' '}(or <a href={setup.otpauth_url} className="font-semibold underline">open it in your authenticator</a> on this device):
           </li>
         </ol>
         <div className="flex items-center gap-2 rounded-[10px] border border-hairline bg-surface-subtle px-3 py-2">
-          <code className="flex-1 break-all font-mono text-[13px] text-primary">{setup.secret}</code>
+          <code className="flex-1 break-all font-mono text-[12px] text-primary">{setup.secret}</code>
           <button type="button" onClick={() => copy(setup.secret)} className="text-secondary hover:text-primary" aria-label="Copy setup key">
             {copied ? <Check size={14} /> : <Copy size={14} />}
           </button>

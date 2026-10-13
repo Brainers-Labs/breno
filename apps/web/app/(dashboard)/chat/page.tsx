@@ -225,7 +225,7 @@ function ChatInner() {
     return (
       <div className="flex flex-1 flex-col">
         <div className="flex flex-1 flex-col items-center justify-center px-5 py-10 md:px-8">
-          <h1 className="text-center text-[28px] font-semibold tracking-tight text-primary">
+          <h1 className="text-center text-[26px] font-semibold tracking-tight text-primary">
             Ask anything about your knowledge
           </h1>
         </div>
@@ -237,7 +237,7 @@ function ChatInner() {
                   key={s}
                   type="button"
                   onClick={() => send(s)}
-                  className="rounded-[12px] border border-hairline bg-surface px-4 py-3 text-left text-[13px] text-secondary transition hover:border-hairline-strong hover:text-primary"
+                  className="rounded-[12px] border border-hairline bg-surface px-4 py-3 text-left text-[12px] text-secondary transition hover:border-hairline-strong hover:text-primary"
                 >
                   {s}
                 </button>
@@ -260,7 +260,7 @@ function ChatInner() {
         {threadError && (
           <div className="space-y-3">
             <Notice kind="error">{threadError}</Notice>
-            <Link href="/chat" className="text-[13px] font-semibold text-action-primary hover:underline">
+            <Link href="/chat" className="text-[12px] font-semibold text-action-primary hover:underline">
               Start a new chat
             </Link>
           </div>
@@ -444,7 +444,7 @@ function TurnView({
             )}
 
             {a.insufficient_evidence && turn.sources !== 'web' && (
-              <div className="flex flex-wrap items-center gap-2 rounded-[12px] border border-hairline bg-surface-subtle px-3 py-2 text-[13px] text-secondary">
+              <div className="flex flex-wrap items-center gap-2 rounded-[12px] border border-hairline bg-surface-subtle px-3 py-2 text-[12px] text-secondary">
                 <Info size={14} className="shrink-0" />
                 Not enough in your knowledge to answer this.
                 <Button variant="ghost" size="sm" icon={<Globe size={13} />} onClick={onSearchWeb}>
@@ -515,7 +515,7 @@ function TurnView({
                         {ev.final_score != null && <span className="shrink-0">{Math.round(ev.final_score * 100)}% match</span>}
                       </div>
                       {ev.source && <p className="mt-1 text-[11px] text-muted">{sourceLine(ev.source)}</p>}
-                      {ev.text && <p className="mt-1 line-clamp-3 text-[13px] text-secondary">&ldquo;{ev.text}&rdquo;</p>}
+                      {ev.text && <p className="mt-1 line-clamp-3 text-[12px] text-secondary">&ldquo;{ev.text}&rdquo;</p>}
                       <div className="mt-1 flex flex-wrap gap-x-3">
                         {href && (
                           <Link

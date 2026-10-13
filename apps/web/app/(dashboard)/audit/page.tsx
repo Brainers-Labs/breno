@@ -119,12 +119,12 @@ function StatCard({ label, value, hint, icon }: { label: string; value: number; 
   return (
     <Card className="p-4">
       <div className="flex items-start justify-between gap-2">
-        <p className="text-[13px] font-medium text-secondary">{label}</p>
+        <p className="text-[12px] font-medium text-secondary">{label}</p>
         <span className="flex h-8 w-8 items-center justify-center rounded-full border border-hairline bg-surface-subtle text-primary">
           {icon}
         </span>
       </div>
-      <p className="mt-1 text-[26px] font-semibold leading-none text-primary">{value.toLocaleString()}</p>
+      <p className="mt-1 text-[24px] font-semibold leading-none text-primary">{value.toLocaleString()}</p>
       <p className="mt-2 text-xs text-secondary">{hint}</p>
     </Card>
   );
@@ -236,13 +236,13 @@ function AuditInner() {
             <span className="inline-flex items-center gap-1.5 rounded-full border border-hairline bg-surface px-2.5 py-0.5 text-[11px] font-medium text-primary">
               <ShieldCheck size={12} aria-hidden /> Append-only protection
             </span>
-            <h2 className="mt-3 text-[22px] font-semibold tracking-tight text-primary">Know what changed, and why.</h2>
-            <p className="mt-2 text-[13px] leading-relaxed text-secondary">
+            <h2 className="mt-3 text-[20px] font-semibold tracking-tight text-primary">Know what changed, and why.</h2>
+            <p className="mt-2 text-[12px] leading-relaxed text-secondary">
               Audit events are retained as an immutable trail. Use filters to narrow the view, then open any event for its
               full context.
             </p>
           </div>
-          <dl className="grid grid-cols-2 gap-x-10 gap-y-4 text-[13px]">
+          <dl className="grid grid-cols-2 gap-x-10 gap-y-4 text-[12px]">
             <div>
               <dt className="text-secondary">Viewing</dt>
               <dd className="font-semibold text-primary">{WINDOW_LABEL[windowSel]}</dd>
@@ -276,9 +276,9 @@ function AuditInner() {
       </div>
 
       <Card className="mb-4 p-5">
-        <h2 className="text-[15px] font-semibold text-primary">Find an event</h2>
+        <h2 className="text-[14px] font-semibold text-primary">Find an event</h2>
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-          <span className="text-[13px] font-medium text-secondary">Time window</span>
+          <span className="text-[12px] font-medium text-secondary">Time window</span>
           <PillTabs
             value={windowSel}
             onChange={resetPage(setWindowSel)}
@@ -293,7 +293,7 @@ function AuditInner() {
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder="Search events"
               aria-label="Search events"
-              className={cn(inputClass, 'h-9 py-0 pl-8 text-[13px]')}
+              className={cn(inputClass, 'h-9 py-0 pl-8 text-[12px]')}
             />
           </div>
           <Select ariaLabel="Activity" value={activity} onChange={resetPage(setActivity)} options={ACTIVITY} />
@@ -338,7 +338,7 @@ function AuditInner() {
       )}
 
       <SectionCard
-        title={<span className="text-[15px]">Activity history</span>}
+        title={<span className="text-[14px]">Activity history</span>}
         description={`${logs.length.toLocaleString()} ${logs.length === 1 ? 'event' : 'events'}`}
         actions={
           <span className="flex items-center gap-1.5 text-xs text-secondary">

@@ -59,7 +59,7 @@ export function MoreMenu({ onClose, anchor }: { onClose: () => void; anchor: Rea
         href={i.href}
         role="menuitem"
         onClick={onClose}
-        className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium text-primary hover:bg-surface-subtle"
+        className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[12px] font-medium text-primary hover:bg-surface-subtle"
       >
         <Icon size={15} strokeWidth={1.75} className="text-secondary" />
         {i.label}

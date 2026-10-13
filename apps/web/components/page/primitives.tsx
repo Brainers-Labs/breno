@@ -51,7 +51,7 @@ export function PageHeader({
   return (
     <div className={cn('mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between', className)}>
       <div className="min-w-0">
-        <h1 className="text-[26px] font-semibold leading-tight tracking-tight text-primary">{title}</h1>
+        <h1 className="text-[24px] font-semibold leading-tight tracking-tight text-primary">{title}</h1>
         {description && <p className="mt-2 max-w-[680px] text-sm leading-relaxed text-secondary">{description}</p>}
       </div>
       {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
@@ -89,7 +89,7 @@ const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
 
 const BUTTON_SIZES: Record<ButtonSize, string> = {
   sm: 'h-8 px-3 text-xs gap-1.5',
-  md: 'h-9 px-4 text-[13px] gap-1.5',
+  md: 'h-9 px-4 text-[12px] gap-1.5',
   lg: 'h-11 px-5 text-sm gap-2',
 };
 
@@ -240,7 +240,7 @@ export function EmptyCard({
       )}
       <p className={cn('font-semibold text-primary', large ? 'text-xl' : 'text-sm')}>{title}</p>
       {description && (
-        <p className={cn('mt-1.5 max-w-[440px] leading-relaxed text-secondary', large ? 'text-[15px]' : 'text-[13px]')}>
+        <p className={cn('mt-1.5 max-w-[440px] leading-relaxed text-secondary', large ? 'text-[14px]' : 'text-[12px]')}>
           {description}
         </p>
       )}
@@ -317,7 +317,7 @@ export function PillTabs<T extends string>({
             aria-selected={active}
             onClick={() => onChange(it.value)}
             className={cn(
-              'inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium transition',
+              'inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[12px] font-medium transition',
               active ? 'bg-primary text-canvas' : 'text-primary hover:bg-surface-subtle',
             )}
           >
@@ -360,7 +360,7 @@ export function UnderlineTabs<T extends string>({
               aria-selected={active}
               onClick={() => onChange(it.value)}
               className={cn(
-                'inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3 pb-2.5 pt-1 text-[13px] font-medium transition',
+                'inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3 pb-2.5 pt-1 text-[12px] font-medium transition',
                 active ? 'border-primary text-primary' : 'border-transparent text-secondary hover:text-primary',
               )}
             >
@@ -466,7 +466,7 @@ export function Field({
       {(label || counter) && (
         <div className="flex items-center justify-between gap-2">
           {label && (
-            <label htmlFor={htmlFor} className="text-[13px] font-semibold text-primary">
+            <label htmlFor={htmlFor} className="text-[12px] font-semibold text-primary">
               {label}
             </label>
           )}
@@ -499,7 +499,7 @@ export function Select({
         aria-label={ariaLabel}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="h-9 w-full appearance-none rounded-[10px] border border-hairline bg-surface pl-3 pr-8 text-[13px] text-primary outline-none transition focus:border-hairline-strong"
+        className="h-9 w-full appearance-none rounded-[10px] border border-hairline bg-surface pl-3 pr-8 text-[12px] text-primary outline-none transition focus:border-hairline-strong"
       >
         {options.map((o) => (
           <option key={o.value} value={o.value}>
@@ -601,8 +601,8 @@ export function Modal({
           <div className="flex items-start gap-3 border-b border-hairline px-6 py-4">
             {icon && <IconBubble className="h-8 w-8">{icon}</IconBubble>}
             <div className="min-w-0 flex-1">
-              {title && <h2 className="text-[17px] font-semibold text-primary">{title}</h2>}
-              {description && <p className="mt-0.5 text-[13px] text-secondary">{description}</p>}
+              {title && <h2 className="text-[15px] font-semibold text-primary">{title}</h2>}
+              {description && <p className="mt-0.5 text-[12px] text-secondary">{description}</p>}
             </div>
             <button
               type="button"
@@ -638,7 +638,7 @@ export function Notice({
     <div
       role={kind === 'error' ? 'alert' : 'status'}
       className={cn(
-        'flex items-start gap-2 rounded-[10px] border border-hairline bg-surface-subtle px-3 py-2 text-[13px] text-primary',
+        'flex items-start gap-2 rounded-[10px] border border-hairline bg-surface-subtle px-3 py-2 text-[12px] text-primary',
         className,
       )}
     >

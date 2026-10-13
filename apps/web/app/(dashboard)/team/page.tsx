@@ -417,14 +417,14 @@ function TeamInner() {
             <>
               <ul className="space-y-2.5 border-b border-hairline px-5 py-4">
                 {roles.roles.map((r) => (
-                  <li key={r.key} className="flex flex-wrap items-center gap-2.5 text-[13px] text-secondary">
+                  <li key={r.key} className="flex flex-wrap items-center gap-2.5 text-[12px] text-secondary">
                     <RolePill role={r.key} />
                     <span>{r.description}</span>
                   </li>
                 ))}
               </ul>
               <div className="overflow-x-auto px-5 py-3">
-                <table className="w-full min-w-[560px] text-left text-[13px]">
+                <table className="w-full min-w-[560px] text-left text-[12px]">
                   <thead>
                     <tr className="border-b border-hairline text-xs text-secondary">
                       <th className="py-2 pr-3 font-medium">Group</th>

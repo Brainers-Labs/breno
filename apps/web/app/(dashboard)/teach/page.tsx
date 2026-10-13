@@ -135,16 +135,16 @@ export default function TeachPage() {
             ) : session.status === 'drafted' ? (
               <div>
                 <p className="text-sm font-semibold text-primary">✓ Your draft skill is ready</p>
-                <p className="mt-1 text-[13px] text-secondary">Edit anything that looks off, approve it, then pick which agents get it.</p>
+                <p className="mt-1 text-[12px] text-secondary">Edit anything that looks off, approve it, then pick which agents get it.</p>
                 <div className="mt-4 flex gap-2">
-                  {session.skill_id && <Link href={`/skills/${session.skill_id}`} className="inline-flex h-9 items-center rounded-full bg-action-primary px-4 text-[13px] font-semibold text-action-primary-text hover:bg-action-primary-hover">Review the draft</Link>}
+                  {session.skill_id && <Link href={`/skills/${session.skill_id}`} className="inline-flex h-9 items-center rounded-full bg-action-primary px-4 text-[12px] font-semibold text-action-primary-text hover:bg-action-primary-hover">Review the draft</Link>}
                   <Button variant="secondary" onClick={() => setSession(null)}>Teach another</Button>
                 </div>
               </div>
             ) : (
               <div>
                 <p className="text-sm font-semibold text-primary">! Drafting failed</p>
-                <p className="mt-1 text-[13px] text-secondary">{session.error || 'Something went wrong.'}</p>
+                <p className="mt-1 text-[12px] text-secondary">{session.error || 'Something went wrong.'}</p>
                 <Button variant="secondary" className="mt-3" onClick={() => setSession(null)}>Try again</Button>
               </div>
             )}
@@ -158,7 +158,7 @@ export default function TeachPage() {
               <Card className="flex flex-col p-6">
                 <span className="flex h-10 w-10 items-center justify-center rounded-[10px] border border-hairline bg-surface-subtle"><Video size={17} /></span>
                 <p className="mt-4 text-base font-semibold text-primary">Record your screen</p>
-                <p className="mt-1.5 text-[13px] leading-relaxed text-secondary">Pick a tab, window, or your whole screen, and talk through your steps. Your narration teaches Breno the <em>why</em> behind each click.</p>
+                <p className="mt-1.5 text-[12px] leading-relaxed text-secondary">Pick a tab, window, or your whole screen, and talk through your steps. Your narration teaches Breno the <em>why</em> behind each click.</p>
                 <div className="mt-auto pt-5">
                   {recording ? (
                     <Button className="w-full" variant="inverted" icon={<CircleStop size={15} />} onClick={() => recorder.current?.stop()}>Stop recording · {fmt(elapsed)}</Button>
@@ -171,7 +171,7 @@ export default function TeachPage() {
               <Card className="flex flex-col p-6">
                 <span className="flex h-10 w-10 items-center justify-center rounded-[10px] border border-hairline bg-surface-subtle"><CloudUpload size={17} /></span>
                 <p className="mt-4 text-base font-semibold text-primary">Upload a recording</p>
-                <p className="mt-1.5 text-[13px] leading-relaxed text-secondary">Already have one? Loom exports, QuickTime captures, and screen clips all work.</p>
+                <p className="mt-1.5 text-[12px] leading-relaxed text-secondary">Already have one? Loom exports, QuickTime captures, and screen clips all work.</p>
                 <div
                   className="mt-auto pt-5"
                   onDragOver={(e) => e.preventDefault()}
@@ -205,7 +205,7 @@ export default function TeachPage() {
               ].map(([t, d], i) => (
                 <div key={t} className="flex gap-3">
                   <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-hairline text-[11px] font-semibold text-primary">{i + 1}</span>
-                  <div><p className="text-sm font-semibold text-primary">{t}</p><p className="mt-0.5 text-[13px] text-secondary">{d}</p></div>
+                  <div><p className="text-sm font-semibold text-primary">{t}</p><p className="mt-0.5 text-[12px] text-secondary">{d}</p></div>
                 </div>
               ))}
             </div>

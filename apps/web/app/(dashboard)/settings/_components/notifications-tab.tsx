@@ -96,7 +96,7 @@ export function NotificationsTab() {
         {inbox === null ? (
           <SkeletonRows rows={1} />
         ) : (
-          <p className="text-[13px] text-primary">
+          <p className="text-[12px] text-primary">
             {inbox.unread_count > 0 ? `${inbox.unread_count} unread` : 'You’re all caught up.'}
             <span className="text-secondary"> · {inbox.notifications.length} recent</span>
           </p>
@@ -112,7 +112,7 @@ export function NotificationsTab() {
         {wa === null ? (
           <SkeletonRows rows={1} />
         ) : wa.verified ? (
-          <p className="text-[13px] text-primary">
+          <p className="text-[12px] text-primary">
             Linked to <span className="font-semibold">{wa.phone_number}</span>
           </p>
         ) : (

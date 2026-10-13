@@ -120,17 +120,17 @@ export default function NewAgentPage() {
   return (
     <div className="flex min-h-[100dvh] flex-col bg-canvas text-primary">
       <header className="sticky top-0 z-header flex h-14 items-center gap-3 border-b border-hairline bg-surface px-5">
-        <Link href="/agents" className="flex items-center gap-2 text-[15px] font-semibold">
+        <Link href="/agents" className="flex items-center gap-2 text-[14px] font-semibold">
           <span className="flex h-7 w-7 items-center justify-center rounded-[8px] bg-primary text-sm font-bold text-canvas">B</span>
           Breno
         </Link>
-        <nav aria-label="Breadcrumb" className="ml-3 flex items-center gap-1.5 text-[13px]">
+        <nav aria-label="Breadcrumb" className="ml-3 flex items-center gap-1.5 text-[12px]">
           <Link href="/agents" className="text-secondary hover:text-primary">Agents</Link>
           <span className="text-secondary">/</span>
           <span className="font-semibold">New</span>
         </nav>
         <div className="ml-auto flex items-center gap-1">
-          <Link href="/agents" className="rounded-full px-3 py-1.5 text-[13px] font-medium hover:bg-surface-subtle">Cancel</Link>
+          <Link href="/agents" className="rounded-full px-3 py-1.5 text-[12px] font-medium hover:bg-surface-subtle">Cancel</Link>
           <button type="button" onClick={toggleTheme} aria-label="Toggle theme" className="flex h-8 w-8 items-center justify-center rounded-full text-secondary hover:bg-surface-subtle">
             {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
           </button>
@@ -138,13 +138,13 @@ export default function NewAgentPage() {
       </header>
 
       <main className="mx-auto w-full max-w-[1020px] flex-1 px-5 pb-32 pt-8">
-        <h1 className="text-[26px] font-semibold tracking-tight">Create an agent</h1>
+        <h1 className="text-[24px] font-semibold tracking-tight">Create an agent</h1>
         <p className="mt-1.5 text-sm text-secondary">Describe the job in your own words. Connect apps and add skills after it’s created.</p>
 
         <div className="mt-7 grid grid-cols-1 gap-5 lg:grid-cols-[1fr_330px]">
           <div className="space-y-5">
             <section className="rounded-[14px] border border-hairline bg-surface p-5">
-              <h2 className="text-[15px] font-semibold">What should it do?</h2>
+              <h2 className="text-[14px] font-semibold">What should it do?</h2>
               <p className="mt-0.5 text-xs text-secondary">Pick an example or write your own.</p>
               <div className="mt-4 grid grid-cols-2 gap-2.5 md:grid-cols-3">
                 {TEMPLATES.map((t) => {
@@ -160,7 +160,7 @@ export default function NewAgentPage() {
                         template === t.key ? 'border-action-primary bg-brand-soft-mint/40' : 'border-hairline bg-surface-subtle hover:border-hairline-strong',
                       )}
                     >
-                      <span className="flex items-start gap-2 text-[13px] font-semibold"><Icon size={15} className="mt-0.5 shrink-0" />{t.title}</span>
+                      <span className="flex items-start gap-2 text-[12px] font-semibold"><Icon size={15} className="mt-0.5 shrink-0" />{t.title}</span>
                       <span className="mt-1 block text-xs leading-snug text-secondary">{t.blurb}</span>
                     </button>
                   );
@@ -168,7 +168,7 @@ export default function NewAgentPage() {
               </div>
 
               <div className="mt-4 rounded-[12px] border border-hairline bg-surface-subtle p-3.5">
-                <p className="flex items-center gap-2 text-[13px] font-semibold"><Info size={14} /> What makes good instructions?</p>
+                <p className="flex items-center gap-2 text-[12px] font-semibold"><Info size={14} /> What makes good instructions?</p>
                 <p className="mt-1 text-xs text-secondary">Write the way you would brief a new teammate. Plain sentences work best across three parts:</p>
                 <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
                   {[
@@ -184,7 +184,7 @@ export default function NewAgentPage() {
                 </div>
               </div>
 
-              <label htmlFor="instructions" className="mt-5 block text-[13px] font-semibold">Instructions</label>
+              <label htmlFor="instructions" className="mt-5 block text-[12px] font-semibold">Instructions</label>
               <textarea
                 id="instructions"
                 value={instructions}
@@ -198,11 +198,11 @@ export default function NewAgentPage() {
             </section>
 
             <section className="rounded-[14px] border border-hairline bg-surface p-5">
-              <h2 className="text-[15px] font-semibold">Name and avatar</h2>
+              <h2 className="text-[14px] font-semibold">Name and avatar</h2>
               <div className="mt-4 flex items-start gap-4">
                 <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-[14px] border border-hairline bg-surface-subtle text-2xl">{avatar}</span>
                 <div className="min-w-0 flex-1">
-                  <label htmlFor="agent-name" className="text-[13px] font-semibold">Name</label>
+                  <label htmlFor="agent-name" className="text-[12px] font-semibold">Name</label>
                   <input id="agent-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="e.g. Maya" className={cn(inputClass, 'mt-1.5')} />
                   <p className="mt-1.5 text-xs text-secondary">Leave it blank to call it Assistant.</p>
                   <div className="mt-3 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Avatar">
@@ -218,19 +218,19 @@ export default function NewAgentPage() {
             </section>
 
             <section className="rounded-[14px] border border-hairline bg-surface p-5">
-              <h2 className="text-[15px] font-semibold">Approval and access</h2>
+              <h2 className="text-[14px] font-semibold">Approval and access</h2>
               <div className="mt-3 space-y-2" role="radiogroup" aria-label="Approval">
                 {PRESETS.map((p) => (
                   <label key={p.key} className={cn('flex cursor-pointer items-start gap-3 rounded-[12px] border p-3', preset === p.key ? 'border-action-primary' : 'border-hairline')}>
                     <input type="radio" name="preset" checked={preset === p.key} onChange={() => setPreset(p.key)} className="mt-1 accent-[var(--action-primary)]" />
                     <span>
-                      <span className="block text-[13px] font-semibold">{p.label}</span>
+                      <span className="block text-[12px] font-semibold">{p.label}</span>
                       <span className="block text-xs text-secondary">{p.detail}</span>
                     </span>
                   </label>
                 ))}
               </div>
-              <div className="mt-4 flex flex-wrap items-center gap-2 text-[13px]">
+              <div className="mt-4 flex flex-wrap items-center gap-2 text-[12px]">
                 <span className="font-semibold">Who can see it</span>
                 {(['private', 'workspace'] as const).map((v) => (
                   <button key={v} type="button" onClick={() => setVisibility(v)} aria-pressed={visibility === v}
@@ -251,7 +251,7 @@ export default function NewAgentPage() {
               </div>
               <div className="mt-4 rounded-[10px] bg-surface-subtle p-3">
                 <p className="text-xs font-semibold text-secondary">Instructions</p>
-                <p className="mt-1 line-clamp-4 text-[13px] text-primary">{instructions.trim() || 'None yet. It works as a general assistant until you add some.'}</p>
+                <p className="mt-1 line-clamp-4 text-[12px] text-primary">{instructions.trim() || 'None yet. It works as a general assistant until you add some.'}</p>
               </div>
               <dl className="mt-4 space-y-2.5 text-xs">
                 <div className="flex justify-between gap-3"><dt className="text-secondary">Approval</dt><dd className="font-semibold">{presetInfo.label}</dd></div>
@@ -259,7 +259,7 @@ export default function NewAgentPage() {
                 <div className="flex justify-between gap-3"><dt className="text-secondary">Where to chat</dt><dd className="font-semibold">Web chat</dd></div>
               </dl>
               <div className="mt-5 border-t border-hairline pt-4">
-                <p className="text-[13px] font-semibold">After you create it</p>
+                <p className="text-[12px] font-semibold">After you create it</p>
                 <ol className="mt-3 space-y-3 text-xs">
                   {[
                     ['Chat with it here.', 'Try it in web chat as soon as it’s ready.'],

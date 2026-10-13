@@ -92,7 +92,7 @@ export const KpiTile: React.FC<Props> = ({ label, value, detail, icon: Icon, ton
       <div className="flex items-end justify-between gap-2">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className="font-display text-[28px] leading-none font-extrabold tracking-tight text-primary tabular-nums">
+            <span className="font-display text-[26px] leading-none font-extrabold tracking-tight text-primary tabular-nums">
               {value}
             </span>
             {badge && (
