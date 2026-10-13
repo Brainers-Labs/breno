@@ -88,23 +88,34 @@
 .brand-lockup {
   display: inline-flex;
   align-items: center;
-  gap: 0.5em;
+  gap: 0.28em;
   font-size: 1.5rem;
   color: inherit;
+}
+
+/* The mark is black on transparent; white wherever the surface is dark. */
+.brand-logo-img {
+  user-select: none;
+}
+
+html.dark .brand-logo-img,
+[data-theme="dark"] .brand-logo-img,
+.closer__mark .brand-logo-img {
+  filter: invert(1);
 }
 
 .brand-lockup__mark {
   display: block;
   flex: none;
-  width: 1.06em;
-  height: 1.06em;
+  width: 1.48em;
+  height: 1.48em;
 }
 
 .brand-lockup__word {
-  font-family: var(--font-title);
-  font-weight: 500;
+  font-family: var(--font-inter-tight), "Inter Tight", "Inter", -apple-system, sans-serif;
+  font-weight: 700;
   line-height: 1;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.045em;
 }
 
 .tsnav__logo .brand-lockup {
@@ -138,7 +149,7 @@
 /* --- the closing band's plate -------------------------------------------- */
 
 /* It held `/img/mark-white.svg`: the original agency's mark, not Breno's. Now
-   it holds the same two squares the header draws, sized by the plate. */
+   it holds the same logo icon the header draws, sized by the plate. */
 .closer__mark .brand-mark {
   display: block;
   width: clamp(2.5rem, 5vw, 4rem);
@@ -315,9 +326,9 @@
      3:1, which is the bar for the hero's display type and for text on the dark
      bands. `--accent-bright` is the lightest of the three and is kept for
      non-text use only. */
-  --accent-strong: #c2410c; /* on cream: 5.1:1 */
-  --accent: #ea580c; /* on cream: 3.5:1 — display sizes only */
-  --accent-bright: #f97316;
+  --accent-strong: #09090b;
+  --accent: #18181b;
+  --accent-bright: #27272a;
 
   /* How much room an in-page link has to leave for the header.
 
@@ -390,10 +401,10 @@
    card, and the accent is the honest equivalent. `--black` (in-page links on
    light) and `--white` (links on the dark bands) keep the treatment they had. */
 .btn-bubble-arrow--blue[data-astro-cid-ekguhzzh] {
-  --btn-bg: var(--accent-strong);
-  --btn-text: var(--white);
-  --btn-arrow-bg: var(--white);
-  --btn-arrow-text: var(--black);
+  --btn-bg: var(--white);
+  --btn-text: var(--black);
+  --btn-arrow-bg: var(--black);
+  --btn-arrow-text: var(--white);
 }
 
 .tsnav__li[data-astro-cid-wpvy4v7s]:hover,
@@ -692,10 +703,21 @@
    the ground on the parent instead of waking it up keeps the two from fighting
    if anything ever does consume it. */
 .site-footer[data-astro-cid-jo6i4kqk] {
-  background: var(--black);
+  /* Full gradient at the bottom, thinning to transparent at the top so it
+     dissolves into the page's white canvas. The two glows are the page's
+     dual-cycle aurora (warm and violet); the linear wash carries the colour
+     the whole way up. */
+  background-color: transparent;
+  background-image:
+    radial-gradient(60% 75% at 12% 100%, rgba(234, 88, 12, 0.34), transparent 72%),
+    radial-gradient(60% 75% at 88% 100%, rgba(196, 181, 253, 0.6), transparent 72%),
+    linear-gradient(to top, rgba(221, 214, 254, 0.55) 0%, rgba(245, 158, 11, 0.12) 45%, rgba(255, 253, 247, 0) 100%);
+  color: var(--black);
 }
 
 .footer[data-astro-cid-jo6i4kqk] {
+  background: transparent;
+  color: var(--black);
   width: calc(100% - 2 * var(--pad-x));
   max-width: var(--max-w);
   margin-inline: auto;
@@ -703,7 +725,7 @@
   padding-block: var(--sp-5) var(--sp-3);
   padding-inline: clamp(1.25rem, 2.4vw, 2.75rem);
   border-radius: var(--radius);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--white) 10%, transparent);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--black) 32%, transparent);
 }
 
 /* The two children are `.container`s, which bring their own `--pad-x` and
@@ -1266,4 +1288,328 @@
   background: transparent;
   color: var(--white);
   border: 1px solid color-mix(in srgb, var(--white) 35%, transparent);
+}
+
+/* The footer's top rule, now on a light ground. */
+.footer__bottom[data-astro-cid-jo6i4kqk] {
+  border-top-color: color-mix(in srgb, var(--black) 18%, transparent);
+}
+
+/* --- the white header button: a light animated gradient border ------------ */
+
+@property --bd-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+.btn-bubble-arrow--blue[data-astro-cid-ekguhzzh] .btn-bubble-arrow__content[data-astro-cid-ekguhzzh] {
+  border: 2.5px solid transparent;
+  background:
+    linear-gradient(var(--btn-bg), var(--btn-bg)) padding-box,
+    conic-gradient(
+      from var(--bd-angle),
+      #ea580c,
+      #8b5cf6,
+      #c4b5fd,
+      #f59e0b,
+      #8b5cf6,
+      #ea580c
+    ) border-box;
+  animation: bd-spin 5s linear infinite;
+}
+
+@keyframes bd-spin {
+  to {
+    --bd-angle: 360deg;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-bubble-arrow--blue[data-astro-cid-ekguhzzh] .btn-bubble-arrow__content[data-astro-cid-ekguhzzh] {
+    animation: none;
+  }
+}
+
+/* Dark theme: the page behind the footer is dark, so the text turns white. */
+html.dark .site-footer[data-astro-cid-jo6i4kqk],
+html.dark .footer[data-astro-cid-jo6i4kqk],
+[data-theme="dark"] .site-footer[data-astro-cid-jo6i4kqk],
+[data-theme="dark"] .footer[data-astro-cid-jo6i4kqk] {
+  color: var(--white);
+}
+
+/* --- the header panel: the footer's gradient, from the top ----------------- */
+
+/* The same dual-cycle aurora as the footer, mirrored: full colour at the top
+   edge, dissolving to the panel's white toward the bottom. The hairline is
+   firmer than the template's so the panel reads as a panel. */
+.tsnav__back-bg[data-astro-cid-wpvy4v7s] {
+  background-color: var(--white);
+  background-image:
+    radial-gradient(60% 110% at 12% 0%, rgba(234, 88, 12, 0.3), transparent 72%),
+    radial-gradient(60% 110% at 88% 0%, rgba(196, 181, 253, 0.6), transparent 72%),
+    linear-gradient(to bottom, rgba(221, 214, 254, 0.55) 0%, rgba(245, 158, 11, 0.1) 45%, rgba(255, 255, 255, 0) 100%);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--black) 32%, transparent);
+}
+
+/* --- footer brand: a plate of its own, with the description under the lockup */
+
+.footer__brand[data-astro-cid-jo6i4kqk] {
+  align-self: stretch;
+  padding: clamp(1.25rem, 2vw, 1.75rem);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--white) 62%, transparent);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--black) 22%, transparent);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.footer__about {
+  margin-top: var(--sp-2);
+  max-width: 34ch;
+  font-size: var(--para-sm);
+  line-height: 1.55;
+  opacity: 0.78;
+}
+
+html.dark .footer__brand[data-astro-cid-jo6i4kqk],
+[data-theme="dark"] .footer__brand[data-astro-cid-jo6i4kqk] {
+  background: color-mix(in srgb, var(--white) 8%, transparent);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--white) 28%, transparent);
+}
+
+/* --- the page body shares the header's and footer's inset ----------------- */
+
+/* The header and footer panels are `calc(100% - 2 * var(--pad-x))` wide and cap
+   at `--max-w`. The body's sections used a fixed 1160px container, so their
+   edges sat somewhere else. Same box now, with the header's own 20px (16px on
+   phones) inner padding so text lines up with the logo above it. */
+.lp .container {
+  width: calc(100% - 2 * var(--pad-x));
+  max-width: calc(var(--max-w) - 2 * var(--pad-x));
+  padding-inline: 20px;
+}
+
+@media (max-width: 767px) {
+  .lp .container {
+    padding-inline: 16px;
+  }
+}
+
+/* The header's call to action. The arrow is a separate tile: at rest it is
+   pinned to the button's right edge, on hover it swaps to the left of the label.
+   Either way it was flush against the button. This keeps a gap of 0.45em (about
+   a tenth of the tile's own width) in both positions: the left tile carries the
+   gap as a margin, and the label is pulled back by the tile plus the gap at rest
+   so the right-hand tile still sits that far off it. */
+.tsnav__wrap[data-astro-cid-wpvy4v7s] .btn-bubble-arrow__arrow[data-astro-cid-ekguhzzh]:not(.is--duplicate) {
+  margin-right: 0.45em;
+}
+
+.tsnav__wrap[data-astro-cid-wpvy4v7s] .btn-bubble-arrow[data-astro-cid-ekguhzzh] .btn-bubble-arrow__content[data-astro-cid-ekguhzzh] {
+  transform: translate(calc(-3.75em - 0.45em)) rotate(0.001deg);
+}
+
+.tsnav__wrap[data-astro-cid-wpvy4v7s] .btn-bubble-arrow[data-astro-cid-ekguhzzh]:hover .btn-bubble-arrow__content[data-astro-cid-ekguhzzh] {
+  transform: translate(0) rotate(0.001deg);
+}
+
+/* Inside the menu's black box the arrow tile is white, with a dark arrow:
+   black on black disappears. */
+.tsnav__book[data-astro-cid-wpvy4v7s] .btn-bubble-arrow--blue[data-astro-cid-ekguhzzh] {
+  --btn-arrow-bg: var(--white);
+  --btn-arrow-text: var(--black);
+}
+
+/* --- the menu's reveal: quicker -------------------------------------------- */
+
+/* The template opened the panel after a 0.25s delay over 0.75s, then faded its
+   contents in after a further 0.5s — about 1.25s before anything could be read,
+   which felt like the menu not opening. Same choreography, a third of the time:
+   the panel grows at once and the contents follow it. */
+[data-astro-cid-wpvy4v7s][data-nav-status="active"] .tsnav__bottom[data-astro-cid-wpvy4v7s] {
+  transition: grid-template-rows 0.4s var(--cubic-default) 0s, transform 0.4s var(--cubic-default) 0s, visibility 0s;
+}
+
+[data-astro-cid-wpvy4v7s][data-nav-status="active"] .tsnav__row[data-astro-cid-wpvy4v7s] > [data-astro-cid-wpvy4v7s] {
+  transition: all 0.4s var(--cubic-default) 0.1s;
+}
+
+[data-astro-cid-wpvy4v7s][data-nav-status="active"] .tsnav__mobile-cta[data-astro-cid-wpvy4v7s] {
+  transition: opacity 0.4s var(--cubic-default) 0.1s, transform 0.4s var(--cubic-default) 0.1s, visibility 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-astro-cid-wpvy4v7s][data-nav-status="active"] .tsnav__bottom[data-astro-cid-wpvy4v7s],
+  [data-astro-cid-wpvy4v7s][data-nav-status="active"] .tsnav__row[data-astro-cid-wpvy4v7s] > [data-astro-cid-wpvy4v7s] {
+    transition-duration: 0.01s;
+    transition-delay: 0s;
+  }
+}
+
+/* --- the hero grid: more visible, and alive --------------------------------- */
+
+/* The grid is CSS, so it can move. Three things change from the static version:
+   the lines are firmer (they were barely there), the whole lattice drifts one
+   cell along the diagonal every 28s on a seamless loop, and a second layer of
+   orange-to-violet lines is revealed only under a soft spotlight that wanders
+   across the section. The section's own fade mask still applies to both. */
+@property --grid-x {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 20%;
+}
+
+@property --grid-y {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 30%;
+}
+
+.lp .hero-bg {
+  background:
+    radial-gradient(52% 42% at 50% -6%, rgba(59, 79, 255, 0.07), transparent 70%),
+    linear-gradient(rgba(9, 9, 11, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(9, 9, 11, 0.06) 1px, transparent 1px);
+  background-size: 100% 100%, 56px 56px, 56px 56px;
+  background-position: 0 0, 0 0, 0 0;
+  animation: hero-grid-drift 28s linear infinite;
+}
+
+.lp .hero-bg::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(rgba(234, 88, 12, 0.3) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(139, 92, 246, 0.3) 1px, transparent 1px);
+  background-size: 56px 56px, 56px 56px;
+  -webkit-mask-image: radial-gradient(340px 340px at var(--grid-x) var(--grid-y), #000, transparent 70%);
+  mask-image: radial-gradient(340px 340px at var(--grid-x) var(--grid-y), #000, transparent 70%);
+  animation:
+    hero-grid-drift-lit 28s linear infinite,
+    hero-grid-roam 16s ease-in-out infinite alternate;
+}
+
+@keyframes hero-grid-drift {
+  to {
+    background-position: 0 0, 56px 56px, 56px 56px;
+  }
+}
+
+@keyframes hero-grid-drift-lit {
+  to {
+    background-position: 56px 56px, 56px 56px;
+  }
+}
+
+@keyframes hero-grid-roam {
+  0% {
+    --grid-x: 12%;
+    --grid-y: 25%;
+  }
+  50% {
+    --grid-x: 62%;
+    --grid-y: 55%;
+  }
+  100% {
+    --grid-x: 90%;
+    --grid-y: 30%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp .hero-bg,
+  .lp .hero-bg::before {
+    animation: none;
+  }
+}
+
+/* --- the hero's two buttons -------------------------------------------------- */
+
+.hero-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 5px 5px 5px 22px;
+  border-radius: 999px;
+  font-family: var(--font-body);
+  font-size: 15.5px;
+  font-weight: 550;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  text-decoration: none;
+  transition: transform 0.25s var(--cubic-default), box-shadow 0.25s ease, background-color 0.25s ease;
+}
+
+.hero-btn:active {
+  transform: scale(0.98);
+}
+
+.hero-btn__icon {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  transition: transform 0.35s var(--cubic-default);
+}
+
+.hero-btn:hover .hero-btn__icon {
+  transform: translateX(3px);
+}
+
+.hero-btn--ghost:hover .hero-btn__icon {
+  transform: translateY(3px);
+}
+
+/* Primary: solid ink, white icon tile, and a warm-violet glow under it. */
+.hero-btn--primary {
+  background: var(--black);
+  color: var(--white);
+  box-shadow:
+    0 10px 28px -12px rgba(9, 9, 11, 0.55),
+    0 0 0 0 rgba(139, 92, 246, 0);
+}
+
+.hero-btn--primary .hero-btn__icon {
+  background: var(--white);
+  color: var(--black);
+}
+
+.hero-btn--primary:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    0 14px 32px -10px rgba(234, 88, 12, 0.45),
+    0 14px 32px -10px rgba(139, 92, 246, 0.5);
+}
+
+/* Secondary: a soft gradient border on a translucent white fill. The border is
+   a conic-free linear gradient painted under the padding box, so it stays
+   crisp at any radius. */
+.hero-btn--ghost {
+  border: 1.5px solid transparent;
+  padding: 4px 4px 4px 21px;
+  color: var(--black);
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.82), rgba(255, 255, 255, 0.82)) padding-box,
+    linear-gradient(120deg, rgba(234, 88, 12, 0.5), rgba(245, 158, 11, 0.4) 35%, rgba(139, 92, 246, 0.55)) border-box;
+  box-shadow: 0 8px 24px -14px rgba(139, 92, 246, 0.45);
+}
+
+.hero-btn--ghost .hero-btn__icon {
+  background: color-mix(in srgb, var(--black) 6%, transparent);
+}
+
+.hero-btn--ghost:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px -12px rgba(139, 92, 246, 0.55);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-btn,
+  .hero-btn__icon {
+    transition: none;
+  }
 }

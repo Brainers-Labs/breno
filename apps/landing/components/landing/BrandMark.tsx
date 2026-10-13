@@ -26,6 +26,6 @@ export const BrandMark: React.FC<BrandMarkProps> = ({
       flexShrink: 0,
     }}
   >
-    <LogoMark size={Math.round(size * 0.75)} />
+    <LogoMark size={Math.round(size * 0.75)} onDark={dark} />
   </span>
 );

@@ -52,6 +52,30 @@ export default function Nav({ html }: { html: string }) {
     };
     toggleBtn?.addEventListener("click", onToggleClick);
 
+    // Open on hover where there is a real hover (mouse, trackpad); touch keeps
+    // the click toggle above. The whole bar — toggle and panel — counts as
+    // "inside", so moving down from the button into the panel does not close it,
+    // and a short grace period absorbs the gap between them.
+    const canHover = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+    const bar = nav.querySelector<HTMLElement>(".tsnav__bar");
+    let leaveTimer: ReturnType<typeof setTimeout> | undefined;
+    const onEnterToggle = () => {
+      clearTimeout(leaveTimer);
+      if (!isNavActive()) setStatus("active");
+    };
+    const onEnterBar = () => clearTimeout(leaveTimer);
+    const onLeaveBar = () => {
+      clearTimeout(leaveTimer);
+      leaveTimer = setTimeout(() => {
+        if (isNavActive()) setStatus("not-active");
+      }, 180);
+    };
+    if (canHover) {
+      toggleBtn?.addEventListener("mouseenter", onEnterToggle);
+      bar?.addEventListener("mouseenter", onEnterBar);
+      bar?.addEventListener("mouseleave", onLeaveBar);
+    }
+
     // Close buttons handler
     const onCloseClick = (e: MouseEvent) => {
       e.preventDefault();
@@ -120,6 +144,10 @@ export default function Nav({ html }: { html: string }) {
     closeMenu();
 
     return () => {
+      clearTimeout(leaveTimer);
+      toggleBtn?.removeEventListener("mouseenter", onEnterToggle);
+      bar?.removeEventListener("mouseenter", onEnterBar);
+      bar?.removeEventListener("mouseleave", onLeaveBar);
       toggleBtn?.removeEventListener("click", onToggleClick);
       closeBtns.forEach((btn) => btn.removeEventListener("click", onCloseClick));
       document.removeEventListener("keydown", onKeyDown);

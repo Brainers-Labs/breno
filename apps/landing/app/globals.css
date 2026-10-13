@@ -109,3 +109,9 @@
            transition-[text-decoration-color] duration-200 hover:decoration-ink;
   }
 }
+
+/* Brand mark: the asset is black on transparent. Invert it on dark surfaces. */
+[data-theme="dark"] .brand-logo-img,
+.brand-logo-img--on-dark {
+  filter: invert(1);
+}

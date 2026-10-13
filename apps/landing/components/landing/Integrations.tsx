@@ -3,7 +3,7 @@ import { BrandMark } from './BrandMark';
 
 export const Integrations: React.FC = () => {
   return (
-    <section className="section section-alt">
+    <section className="section section-alt" id="integrations">
       <div className="container">
         <p className="eyebrow center reveal">
           <span className="eyebrow-line">INTEGRATIONS</span>

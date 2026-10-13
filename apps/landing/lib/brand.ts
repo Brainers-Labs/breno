@@ -17,29 +17,24 @@
  *
  * Two properties make the swap work in both places:
  *
- *   - everything is drawn in `currentColor`, so the mark is ink in the white
- *     header and white in the dark footer band without a second asset or a
- *     filter, and the `-white` variant is gone;
+ *   - the mark is one black asset, inverted to white by CSS on dark surfaces, so
+ *     there is no second asset;
  *   - the lockup is sized by its own `font-size`, so a context that wants a
  *     bigger mark sets one value and the glyph and the wordmark scale together.
  *
- * The same two squares are drawn as a component in `components/brand/logo.tsx`
- * for the React surfaces. They are the same geometry; change both together.
+ * The same image is used by the component in `components/brand/logo.tsx` for
+ * the React surfaces.
  */
 
 /**
- * The mark itself: two offset squares, the smaller outlined and the larger
- * filled. The class is a parameter because the mark is used twice — small
- * inside the lockup, and on its own in the closing band, where it wants to be
- * sized by the plate rather than by a wordmark's font size.
+ * The mark itself: the final logo icon, a square PNG that is black on a
+ * transparent ground. The class is a parameter because the mark is used twice —
+ * small inside the lockup, and on its own in the closing band, where it wants
+ * to be sized by the plate rather than by a wordmark's font size. Surfaces that
+ * are dark invert it to white in CSS (`.brand-logo-img` in `breno.css`).
  */
 function markSvg(className: string) {
-  return [
-    `<svg class="${className}" viewBox="0 0 24 24" width="26" height="26" fill="none" aria-hidden="true" focusable="false">`,
-    '<rect x="2.4" y="2.4" width="12.2" height="12.2" rx="3.4" stroke="currentColor" stroke-width="1.7"/>',
-    '<rect x="9.4" y="9.4" width="12.2" height="12.2" rx="3.4" fill="currentColor"/>',
-    "</svg>",
-  ].join("");
+  return `<img class="brand-logo-img ${className}" src="/brand/web-logo-icon.png" width="26" height="26" alt="" aria-hidden="true" draggable="false">`;
 }
 
 const MARK = markSvg("brand-lockup__mark");
@@ -61,7 +56,7 @@ export const BRAND_TOKEN = "<!--breno:brand-->";
  * That plate held `/img/mark-white.svg`, which is the *original agency's* mark
  * — a 256-unit glyph of a dozen unrelated paths, inlined in white. It was
  * `alt=""`, so nothing said so, and the page's last image was another company's
- * logo. This is the same two squares the header draws.
+ * logo. This is the same image the header draws.
  */
 export const BRAND_MARK = markSvg("brand-mark");
 

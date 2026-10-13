@@ -22,7 +22,10 @@ export const metadata: Metadata = {
   title: "Breno — Your knowledge stays with you",
   description: "Breno preserves your knowledge with its sources and lets you carry it across tools — the foundation of a persistent intelligence layer for people and organizations.",
   icons: {
-    icon: "/favicon.png",
+    icon: [
+      { url: "/brand/fav-dark.png", type: "image/png", media: "(prefers-color-scheme: dark)" },
+      { url: "/brand/fav-light.png", type: "image/png", media: "(prefers-color-scheme: light)" },
+    ],
     apple: "/apple-touch-icon.png",
   },
   // iOS Safari ignores the web manifest for "add to home screen" behavior —

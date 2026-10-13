@@ -5,7 +5,34 @@ import React from "react";
 // in one place: navbar, footer, and the dashboard sidebar all render this.
 const MARK_RATIO = 158 / 191; // intrinsic width / height of breno-logo.png
 
-export function LogoMark({ size = 32, className = "" }: { size?: number; className?: string }) {
+// The final logo icon (square, black on transparent). Inverted to white in dark
+// theme. Used by the login and register pages; the rest of the app still
+// renders the original mark until it is migrated.
+const FINAL_MARK = "/brand/web-logo-icon.png";
+
+export function LogoMark({
+  size = 32,
+  className = "",
+  final = false,
+}: {
+  size?: number;
+  className?: string;
+  final?: boolean;
+}) {
+  if (final) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={FINAL_MARK}
+        alt="Breno"
+        width={size}
+        height={size}
+        style={{ height: size, width: size }}
+        className={`dark:invert [[data-theme=dark]_&]:invert ${className}`.trim()}
+        draggable={false}
+      />
+    );
+  }
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
@@ -25,15 +52,17 @@ export function Logo({
   className = "",
   showWordmark = true,
   wordmarkClassName = "",
+  final = false,
 }: {
   size?: number;
   className?: string;
   showWordmark?: boolean;
   wordmarkClassName?: string;
+  final?: boolean;
 }) {
   return (
     <span className={`inline-flex items-center gap-2.5 ${className}`}>
-      <LogoMark size={size} />
+      <LogoMark size={size} final={final} />
       {showWordmark && (
         <span className={`font-display font-bold leading-none tracking-tight text-brand-white ${wordmarkClassName || "text-[1.35rem]"}`}>
           Breno

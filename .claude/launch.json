@@ -4,8 +4,23 @@
     {
       "name": "web",
       "runtimeExecutable": "bash",
-      "runtimeArgs": ["-lc", "cd apps/web && PORT=3222 npm run dev"],
+      "runtimeArgs": [
+        "-lc",
+        "cd apps/web && PORT=3222 npm run dev"
+      ],
       "port": 3222,
+      "autoPort": false
+    },
+    {
+      "name": "landing",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "apps/landing",
+        "run",
+        "dev"
+      ],
+      "port": 3001,
       "autoPort": false
     }
   ]

@@ -14,7 +14,7 @@ export default function AuthLayout({
       <header className="border-b border-line">
         <div className="mx-auto flex h-16 w-full max-w-[1200px] items-center justify-between px-6 md:px-10">
           <Link href="/" aria-label="Breno home">
-            <Wordmark />
+            <Wordmark size={36} />
           </Link>
         </div>
       </header>

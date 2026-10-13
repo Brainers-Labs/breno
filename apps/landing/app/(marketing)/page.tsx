@@ -42,7 +42,7 @@ const jsonLd = {
  */
 export default function HomePage() {
   return (
-    <>
+    <div className="lp">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
@@ -55,6 +55,6 @@ export default function HomePage() {
       <UseCases />
       <Solutions />
       <Cta />
-    </>
+    </div>
   );
 }

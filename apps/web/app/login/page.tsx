@@ -17,7 +17,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/auth-context';
 import { OAuthButtons } from '@/components/auth/oauth-buttons';
-import { Logo } from '@/components/brand/Logo';
+import { Logo, LogoMark } from '@/components/brand/Logo';
 import { rememberPostLoginRedirect } from '@/lib/post-login-redirect';
 
 interface SSOConfig {
@@ -200,16 +200,7 @@ function LoginPageInner() {
         <div className="relative z-10 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-surface/90 backdrop-blur-md border border-hairline flex items-center justify-center shadow-sm">
-              <svg className="w-5 h-5 text-brand-emerald animate-spin-slow" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-                <line x1="12" y1="2" x2="12" y2="6" />
-                <line x1="12" y1="18" x2="12" y2="22" />
-                <line x1="4.93" y1="4.93" x2="7.76" y2="7.76" />
-                <line x1="16.24" y1="16.24" x2="19.07" y2="19.07" />
-                <line x1="2" y1="12" x2="6" y2="12" />
-                <line x1="18" y1="12" x2="22" y2="12" />
-                <line x1="4.93" y1="19.07" x2="7.76" y2="16.24" />
-                <line x1="16.24" y1="7.76" x2="19.07" y2="4.93" />
-              </svg>
+              <LogoMark final size={31} />
             </div>
             <div>
               <span className="text-[13px] font-black tracking-widest text-brand-emerald uppercase block">BRENO</span>
@@ -326,7 +317,7 @@ function LoginPageInner() {
             className="flex items-center gap-2 hover:opacity-80 transition-opacity"
             title="Return to Breno Home"
           >
-            <Logo size={26} className="text-primary" />
+            <Logo final size={36} className="text-primary" />
             <span className="text-[18px] font-black tracking-tight text-primary">
               BRENO
             </span>

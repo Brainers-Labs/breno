@@ -292,7 +292,7 @@ button { font-family: inherit; border: none; background: none; cursor: pointer; 
 
 .hero {
   position: relative;
-  padding: 96px 0 0;
+  padding: clamp(150px, 15vw, 200px) 0 0;
   overflow: hidden;
 }
 
@@ -309,30 +309,31 @@ button { font-family: inherit; border: none; background: none; cursor: pointer; 
   pointer-events: none;
 }
 
-.hero-inner { position: relative; text-align: center; }
+.hero-inner { position: relative; text-align: left; }
 
 .hero-title .hl-accent { color: var(--accent); }
 
 .hero-title {
   font-family: var(--font-display);
   font-size: clamp(44px, 7vw, 84px);
-  font-weight: 650;
-  letter-spacing: -0.042em;
+  font-weight: 600;
+  letter-spacing: -0.04em;
   line-height: 1.02;
   color: var(--ink);
 }
 
 .hero-sub {
-  margin: 26px auto 0;
+  margin: 26px 0 0;
   font-size: clamp(16px, 2vw, 19px);
   color: var(--muted);
   line-height: 1.6;
-  max-width: 620px;
+  max-width: 760px;
+  text-wrap: pretty;
 }
 
 .hero-cta {
   display: flex;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 14px;
   margin-top: 38px;
   flex-wrap: wrap;
@@ -1782,3 +1783,49 @@ button { font-family: inherit; border: none; background: none; cursor: pointer; 
 }
 
 .nav-dropdown-panel.nav-dropdown-narrow { grid-template-columns: 236px; }
+/* ---------- Hero headline: typewriter in the page gradient ---------- */
+
+.hero-type__text {
+  background-image: linear-gradient(100deg, #ea580c 0%, #f59e0b 30%, #8b5cf6 68%, #6d5bff 100%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+  animation: hero-type-shift 9s ease-in-out infinite alternate;
+}
+
+.hero-type__rest {
+  opacity: 0;
+}
+
+.hero-type__caret {
+  display: inline-block;
+  width: 0.06em;
+  height: 0.9em;
+  margin-left: 0.06em;
+  vertical-align: -0.08em;
+  background: linear-gradient(180deg, #ea580c, #8b5cf6);
+  animation: hero-caret 0.9s steps(1) infinite;
+}
+
+.hero-type__caret.is-done {
+  animation: hero-caret 0.9s steps(1) 3, hero-caret-out 0.3s 2.7s forwards;
+}
+
+@keyframes hero-type-shift {
+  to { background-position: 100% 0; }
+}
+
+@keyframes hero-caret {
+  50% { opacity: 0; }
+}
+
+@keyframes hero-caret-out {
+  to { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-type__text { animation: none; }
+  .hero-type__caret { display: none; }
+}

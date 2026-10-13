@@ -1,50 +1,33 @@
 /**
  * Breno brand mark and wordmark.
  *
- * The mark is two offset rounded squares — the same shape carried into a new
- * place, which is the product's whole claim. It is drawn in `currentColor` so
- * it needs no per-theme asset, and it stays legible at favicon size where a
- * letterform would clog.
- *
- * Note: the only logo assets in the repository are the sirmX wordmark
- * (logos/web-header-*.png). Those are a different brand, so the landing does
- * not reuse them — see the handover notes.
+ * The mark is the final logo icon (`/brand/web-logo-icon.png`): black on a
+ * transparent ground. On dark surfaces it is inverted to white by
+ * `.brand-logo-img` in globals.css, so there is one asset and no per-theme
+ * copy. Pass `onDark` where the mark sits on a surface that is dark in both
+ * themes.
  */
 
 export function LogoMark({
   size = 26,
   className = "",
+  onDark = false,
 }: {
   size?: number;
   className?: string;
+  onDark?: boolean;
 }) {
   return (
-    <svg
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src="/brand/web-logo-icon.png"
+      alt=""
+      aria-hidden="true"
       width={size}
       height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      aria-hidden="true"
-      className={className}
-    >
-      <rect
-        x="2.4"
-        y="2.4"
-        width="12.2"
-        height="12.2"
-        rx="3.4"
-        stroke="currentColor"
-        strokeWidth="1.7"
-      />
-      <rect
-        x="9.4"
-        y="9.4"
-        width="12.2"
-        height="12.2"
-        rx="3.4"
-        fill="currentColor"
-      />
-    </svg>
+      draggable={false}
+      className={`brand-logo-img${onDark ? " brand-logo-img--on-dark" : ""} ${className}`.trim()}
+    />
   );
 }
 

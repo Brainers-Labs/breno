@@ -65,14 +65,15 @@ export const metadata: Metadata = {
     description: SITE.description,
   },
   icons: {
+    // Chosen by the system colour scheme: the dark-scheme icon for dark tabs,
+    // the light-scheme icon for light ones.
     icon: [
-      { url: "/icon.svg", type: "image/svg+xml" },
-      { url: "/favicon.png", type: "image/png", sizes: "96x96" },
+      { url: "/brand/fav-dark.png", type: "image/png", media: "(prefers-color-scheme: dark)" },
+      { url: "/brand/fav-light.png", type: "image/png", media: "(prefers-color-scheme: light)" },
     ],
-    shortcut: "/icon.svg",
     // iOS does not accept SVG here — it ignores the link and falls back to a
-    // screenshot of the page — so this one is the 180x180 PNG.
-    apple: [{ url: "/apple-touch-icon.png", type: "image/png", sizes: "180x180" }],
+    // screenshot of the page — so this one is a PNG.
+    apple: [{ url: "/brand/fav-light.png", type: "image/png", sizes: "836x836" }],
   },
   robots: {
     index: true,
