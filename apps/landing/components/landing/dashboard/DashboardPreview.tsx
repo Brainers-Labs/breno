@@ -70,7 +70,6 @@ export function DashboardPreview() {
             <Icon name="search" size={11} strokeWidth={2} />
             app.breno.ng/home
           </div>
-          <span className="dp-live" aria-hidden="true">Interactive preview</span>
         </div>
 
         <div className="dp dp-app">
