@@ -272,7 +272,7 @@ export default function KnowledgeItemPage() {
           <EmptyCard
             icon={<AlertCircle size={18} />}
             title="Item not found"
-            description="It may have been moved to the trash, made private by its owner, or you may not have access to it."
+            description="It may be in the trash, private, or outside your access."
             actions={<Link href="/knowledge" className="inline-flex h-9 items-center rounded-full bg-action-primary px-4 text-[13px] font-semibold text-action-primary-text hover:bg-action-primary-hover">Back to Knowledge</Link>}
           />
         </PageContainer>
@@ -517,7 +517,6 @@ function VersionsList({
       <EmptyCard
         icon={<History size={18} />}
         title="No earlier versions yet"
-        description="Each time the note’s text changes, the text it had before is kept here, with who changed it and when."
       />
     );
   }
@@ -628,7 +627,7 @@ function AccessPanel({
   ];
 
   return (
-    <SectionCard title="Access" description="Who can find this item and get answers from it." bodyClassName="space-y-5">
+    <SectionCard title="Access" bodyClassName="space-y-5">
       <Field label="Visibility">
         {doc.is_owner ? (
           <div className={cn(busy === 'visibility' && 'pointer-events-none opacity-60')}>

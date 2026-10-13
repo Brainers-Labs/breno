@@ -61,8 +61,8 @@ export const lightTheme = {
 
 export const darkTheme = {
   colors: {
-    editor: { text: '#FAFAFA', background: '#18181B' },
-    menu: { text: '#FAFAFA', background: '#18181B' },
+    editor: { text: '#FAFAFA', background: '#1E1E23' },
+    menu: { text: '#FAFAFA', background: '#1E1E23' },
     tooltip: { text: '#FAFAFA', background: '#27272A' },
     hovered: { text: '#FAFAFA', background: '#27272A' },
     selected: { text: '#FFFFFF', background: '#F97316' },

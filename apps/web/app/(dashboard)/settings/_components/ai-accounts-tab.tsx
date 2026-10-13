@@ -147,7 +147,6 @@ export function AIAccountsTab() {
 
   return (
     <div className="space-y-4">
-      <p className="text-[13px] text-secondary">Connect Claude, ChatGPT, and API keys. Breno tries them in order, then workspace credits.</p>
       {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
 
       <Card className="flex items-start gap-3 p-5">
@@ -166,7 +165,7 @@ export function AIAccountsTab() {
 
       <SectionCard
         title="Your AI accounts"
-        description="Breno tries these from the top. When one hits its limit, it uses the next, then Breno credits."
+        description="Tried from the top, then Breno credits."
         actions={<Button size="sm" variant="secondary" icon={<Plus size={13} />} onClick={() => setAddOpen(true)}>Add</Button>}
       >
         {accounts === null ? (
@@ -174,7 +173,7 @@ export function AIAccountsTab() {
         ) : accounts.length === 0 ? (
           <div className="rounded-[10px] bg-surface-subtle px-4 py-4">
             <p className="flex items-center gap-2 text-[13px] font-semibold text-primary"><Layers size={14} /> No accounts yet</p>
-            <p className="mt-0.5 text-xs text-secondary">Add one with the Add button. Until then, Breno uses workspace credits.</p>
+            <p className="mt-0.5 text-xs text-secondary">Until then, Breno uses workspace credits.</p>
           </div>
         ) : (
           <ul className="divide-y divide-hairline">
@@ -387,7 +386,7 @@ function DefaultModelCard() {
     <SectionCard
       icon={<Cpu size={15} />}
       title="Knowledge processing model"
-      description="The provider Breno uses to read, embed and connect what you add to your knowledge, plus retrieval tuning."
+      description="Reading, embedding and retrieval."
     >
       <div className="space-y-4">
         {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
@@ -508,14 +507,14 @@ function ModelEndpointsCard() {
     <SectionCard
       icon={<Layers size={15} />}
       title="Model endpoints"
-      description="Bring your own models from any OpenAI-compatible endpoint (OpenAI, Azure, Ollama, Qwen, GLM). Mark one as the default; lower priority is tried first."
+      description="Any OpenAI-compatible endpoint. Lower priority is tried first."
       actions={<Button size="sm" variant="secondary" icon={<Plus size={13} />} onClick={() => { setEditing({ ...EMPTY }); setIsNew(true); setModalMsg(null); }}>Add endpoint</Button>}
     >
       {msg && <Notice kind={msg.kind} className="mb-3">{msg.text}</Notice>}
       {list === null ? (
         <SkeletonRows rows={1} />
       ) : list.length === 0 ? (
-        <p className="text-xs text-secondary">No endpoints yet. The server&apos;s configured default is used until you add one.</p>
+        <p className="text-xs text-secondary">No endpoints yet.</p>
       ) : (
         <ul className="divide-y divide-hairline">
           {list.map((p) => (

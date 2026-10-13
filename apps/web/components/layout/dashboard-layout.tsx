@@ -66,7 +66,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ title, childre
         <VerifyEmailBanner />
         <main className="relative flex-1 overflow-y-auto custom-scrollbar" id="main">
           <div className="app-grid" aria-hidden="true" />
-          <div className="relative">
+          <div className="relative flex min-h-full flex-col">
             {bare ? children : <div className="mx-auto w-full max-w-[1080px] px-5 pb-16 pt-8 md:px-8">{children}</div>}
           </div>
         </main>

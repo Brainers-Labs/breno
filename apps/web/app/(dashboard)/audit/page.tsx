@@ -223,7 +223,6 @@ function AuditInner() {
     <PageContainer width="wide">
       <PageHeader
         title="Audit"
-        description="A clear, chronological record of the changes and security events in your workspace."
         actions={
           <Button variant="secondary" icon={<Download size={14} />} onClick={exportCsv}>
             Export CSV
@@ -278,7 +277,6 @@ function AuditInner() {
 
       <Card className="mb-4 p-5">
         <h2 className="text-[15px] font-semibold text-primary">Find an event</h2>
-        <p className="mt-0.5 text-[13px] text-secondary">Start with a time window, then narrow by source or event type.</p>
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
           <span className="text-[13px] font-medium text-secondary">Time window</span>
           <PillTabs
@@ -341,7 +339,7 @@ function AuditInner() {
 
       <SectionCard
         title={<span className="text-[15px]">Activity history</span>}
-        description={`${logs.length.toLocaleString()} ${logs.length === 1 ? 'event' : 'events'} shown on this page`}
+        description={`${logs.length.toLocaleString()} ${logs.length === 1 ? 'event' : 'events'}`}
         actions={
           <span className="flex items-center gap-1.5 text-xs text-secondary">
             <Clock size={13} aria-hidden /> Local time
@@ -357,7 +355,7 @@ function AuditInner() {
               className="border-dashed py-10"
               icon={<Shield size={16} />}
               title={hasFilters ? 'No events match these filters' : 'No activity in this window'}
-              description={hasFilters ? 'Clear a filter or widen the time window.' : 'Changes and security events will appear here as they happen.'}
+              description={hasFilters ? 'Clear a filter or widen the time window.' : 'Events will appear here.'}
             />
           </div>
         ) : (
@@ -460,7 +458,7 @@ export default function AuditPage() {
           <EmptyCard
             icon={<Lock size={17} />}
             title="Only owners and admins can view the audit trail"
-            description="Ask the workspace owner if you need to know who changed something."
+            description="Ask the workspace owner."
           />
         </PageContainer>
       ) : (

@@ -281,7 +281,6 @@ function TeamInner() {
     <PageContainer width="narrow">
       <PageHeader
         title="Team"
-        description="Invite people to this workspace, set their roles, and see what each role can do."
         actions={
           <Button icon={<UserPlus size={14} />} onClick={openInvite}>
             Invite
@@ -299,7 +298,6 @@ function TeamInner() {
         {invites.length > 0 && (
           <SectionCard
             title="Pending invitations"
-            description="Email invitations waiting to be accepted, and link requests waiting for approval."
             bodyClassName="p-0"
           >
             <ul className="divide-y divide-hairline">
@@ -470,7 +468,6 @@ function TeamInner() {
         open={inviteOpen}
         onClose={() => setInviteOpen(false)}
         title="Invite to workspace"
-        description="Send an email invitation, or create a link people can use to request to join."
         icon={<UserPlus size={15} />}
         footer={
           <>
@@ -597,7 +594,7 @@ export default function TeamPage() {
           <EmptyCard
             icon={<Shield size={17} />}
             title="Only owners and admins manage the team"
-            description="Ask the workspace owner if you need someone invited or a role changed."
+            description="Ask the workspace owner."
           />
         </PageContainer>
       ) : (

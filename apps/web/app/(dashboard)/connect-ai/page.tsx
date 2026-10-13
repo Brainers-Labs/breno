@@ -276,7 +276,6 @@ function ConnectAI() {
     <PageContainer width="narrow">
       <PageHeader
         title="Connect AI"
-        description="Use your knowledge in Claude, ChatGPT, Cursor and any MCP-compatible tool."
         actions={<Button icon={<Plus size={14} />} onClick={() => setCreateOpen(true)}>New token</Button>}
       />
 
@@ -303,7 +302,6 @@ function ConnectAI() {
         <SectionCard
           icon={<Plug size={15} />}
           title="Your Breno MCP server"
-          description="Any tool that speaks the Model Context Protocol over HTTP can read and ask your knowledge here. A token only ever reaches this workspace."
         >
           <div className="flex items-center gap-2 rounded-[10px] border border-hairline bg-surface-subtle px-3 py-2">
             <code className="flex-1 truncate font-mono text-[12px] text-primary">{endpoint}</code>
@@ -335,10 +333,6 @@ function ConnectAI() {
                 ]}
               />
               <CodeBlock label="Remote MCP server URL" code={remoteUrl} />
-              <p className="text-xs text-secondary">
-                Connectors added on claude.ai also appear in Claude Desktop and mobile. You can disconnect Claude anytime under
-                {' '}<span className="font-semibold text-primary">Apps you&apos;ve authorized</span> below.
-              </p>
               <details className="rounded-[10px] border border-hairline px-3 py-2">
                 <summary className="cursor-pointer text-[13px] font-semibold text-primary">Prefer a config file with a token?</summary>
                 <div className="mt-3 space-y-3">
@@ -400,12 +394,11 @@ function ConnectAI() {
         <SectionCard
           icon={<AppWindow size={15} />}
           title="Apps you've authorized"
-          description="Apps you connected by signing in with Breno, such as Claude.ai or ChatGPT. Each one reaches only the workspace you picked."
         >
           {grants === null ? (
             <SkeletonRows rows={1} />
           ) : grants.length === 0 ? (
-            <p className="text-xs text-secondary">No apps yet. Add Breno to Claude.ai or ChatGPT with the URL above.</p>
+            <p className="text-xs text-secondary">No apps yet.</p>
           ) : (
             <ul className="divide-y divide-hairline">
               {grants.map((g) => (
@@ -433,13 +426,13 @@ function ConnectAI() {
         <SectionCard
           icon={<KeyRound size={15} />}
           title="Your access tokens"
-          description="Tokens double as API keys. Each is scoped, revocable and shown only once."
+          description="Each token is shown only once."
           actions={<Button size="sm" variant="secondary" icon={<Plus size={13} />} onClick={() => setCreateOpen(true)}>New token</Button>}
         >
           {tokens === null ? (
             <SkeletonRows rows={1} />
           ) : tokens.length === 0 ? (
-            <p className="text-xs text-secondary">No tokens yet. Create one to connect a tool.</p>
+            <p className="text-xs text-secondary">No tokens yet.</p>
           ) : (
             <ul className="divide-y divide-hairline">{tokens.map((t) => tokenRow(t, false))}</ul>
           )}
@@ -449,12 +442,11 @@ function ConnectAI() {
           <SectionCard
             icon={<Users size={15} />}
             title="All workspace keys"
-            description="Every active token anyone in this workspace has created. Revoke any of them here."
           >
             {allKeys === null ? (
               <SkeletonRows rows={1} />
             ) : allKeys.length === 0 ? (
-              <p className="text-xs text-secondary">No one in this workspace has created a token yet.</p>
+              <p className="text-xs text-secondary">No tokens in this workspace.</p>
             ) : (
               <ul className="divide-y divide-hairline">{allKeys.map((t) => tokenRow(t, true))}</ul>
             )}
@@ -526,7 +518,6 @@ function CreateTokenModal({
       onClose={onClose}
       icon={<KeyRound size={15} />}
       title="New access token"
-      description="Give it the name of the tool that will use it."
       width="max-w-[500px]"
       footer={
         <>

@@ -500,7 +500,7 @@ function ExportPageInner() {
 
   return (
     <PageContainer width="narrow">
-      <PageHeader title="Export" description="Take your knowledge anywhere. Download everything, or bring knowledge in from other tools." />
+      <PageHeader title="Export" />
 
       <div className="space-y-4">
         {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
@@ -508,7 +508,7 @@ function ExportPageInner() {
         <SectionCard
           icon={<Download size={15} />}
           title="Export everything"
-          description="A complete archive: every item as Markdown with frontmatter, original files, memory, decisions, the graph and a checksummed manifest. It is built in the background — download it when it’s ready."
+          description="Markdown, original files, memory and decisions. Built in the background."
         >
           <div className="divide-y divide-hairline">
             {admin && (
@@ -519,7 +519,7 @@ function ExportPageInner() {
                     Whole workspace <Pill>Admins</Pill>
                   </>
                 }
-                description="Everything you can read in this workspace, with the read rule applied — items you have no access to stay out."
+                description="Everything you can read in this workspace."
                 action={
                   <Button icon={<FileArchive size={13} />} loading={busy === 'everything'} disabled={!!busy} onClick={() => startExport('everything', 'workspace')}>
                     Start export
@@ -530,7 +530,7 @@ function ExportPageInner() {
             <Row
               icon={<UserRound size={15} />}
               title="My knowledge"
-              description="The items you created, with their versions, tags and original files."
+              description="Items you created."
               action={
                 <Button
                   variant={admin ? 'secondary' : 'primary'}
@@ -550,7 +550,7 @@ function ExportPageInner() {
           <SectionCard
             icon={<Clock size={15} />}
             title="Your exports"
-            description="Exports are built in the background and stay downloadable for 7 days."
+            description="Downloadable for 7 days."
             actions={
               <Button variant="secondary" icon={<RefreshCw size={13} />} onClick={() => loadJobs().catch(() => {})} disabled={!!busy}>
                 Refresh
@@ -569,18 +569,18 @@ function ExportPageInner() {
           </SectionCard>
         )}
 
-        <SectionCard icon={<FileJson size={15} />} title="Quick downloads" description="For small exports you can have the file straight away.">
+        <SectionCard icon={<FileJson size={15} />} title="Quick downloads">
           <div className="divide-y divide-hairline">
             <Row
               icon={<FileArchive size={15} />}
               title="Markdown archive (.zip)"
-              description="One Markdown file per document with YAML frontmatter. Opens in Obsidian, Logseq or any editor."
+              description="Markdown with frontmatter. Opens in Obsidian or any editor."
               action={<Button variant="secondary" icon={<Download size={13} />} loading={busy === 'zip'} disabled={!!busy} onClick={exportZip}>Download .zip</Button>}
             />
             <Row
               icon={<FileJson size={15} />}
               title="Breno bundle (.json)"
-              description="A portable bundle you can import into any Breno workspace."
+              description="Importable into any Breno workspace."
               action={<Button variant="secondary" icon={<Download size={13} />} loading={busy === 'json'} disabled={!!busy} onClick={exportJson}>Download .json</Button>}
             />
           </div>
@@ -589,7 +589,7 @@ function ExportPageInner() {
         <SectionCard
           icon={<UserRound size={15} />}
           title="Download my data"
-          description="Your account profile, sign-in history, sessions and notifications, alongside the knowledge you created — the same archive as an export of your knowledge, with your account data added."
+          description="Your knowledge plus account data."
         >
           <Button variant="secondary" icon={<Download size={13} />} loading={busy === 'my-data'} disabled={!!busy} onClick={downloadMyData}>
             Download my data
@@ -599,7 +599,7 @@ function ExportPageInner() {
         <SectionCard
           icon={<Upload size={15} />}
           title="Bring knowledge in"
-          description="Imported knowledge is read and connected to the rest of your knowledge. It is read in the background, and the report of what Breno found appears below. Ingestion is billed as any upload is — 1 coin a page, at least 1 coin an item."
+          description="Billed like any upload: 1 coin a page, at least 1 coin an item."
         >
           <input
             ref={archiveRef}
@@ -613,7 +613,7 @@ function ExportPageInner() {
             <Row
               icon={<FolderInput size={15} />}
               title="Archive or single note"
-              description="A .zip exported from Breno, an Obsidian vault, a Notion export, or one Markdown note or Breno .json bundle. Titles, tags, dates, spaces and memory come across where the source has them."
+              description="Breno .zip or .json, Obsidian vault, Notion export, or Markdown."
               action={
                 <div className="flex items-center gap-2">
                   <Select ariaLabel="Import format" value={format} onChange={setFormat} options={IMPORT_FORMATS} className="w-[168px]" />
@@ -626,7 +626,7 @@ function ExportPageInner() {
             <Row
               icon={<FileText size={15} />}
               title="Loose notes"
-              description="Pick .md, .markdown or .txt files without zipping them first. Best for a handful of notes; an archive carries more of its structure."
+              description="Pick .md, .markdown or .txt files."
               action={
                 <Button variant="secondary" icon={<Upload size={13} />} loading={busy === 'markdown'} disabled={!!busy} onClick={() => mdRef.current?.click()}>
                   Choose files
@@ -640,7 +640,7 @@ function ExportPageInner() {
           <SectionCard
             icon={<Clock size={15} />}
             title="Your imports"
-            description="What each upload brought in. The uploaded archive is kept for 7 days and can be discarded at any time — the knowledge it added stays."
+            description="Archives are kept 7 days."
             actions={
               <Button variant="secondary" icon={<RefreshCw size={13} />} onClick={() => loadImports().catch(() => {})} disabled={!!busy}>
                 Refresh

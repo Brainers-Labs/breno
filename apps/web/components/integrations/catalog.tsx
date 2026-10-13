@@ -128,7 +128,7 @@ export function RequestIntegrationModal({ open, onClose, initial }: { open: bool
   };
 
   return (
-    <Modal open={open} onClose={onClose} title="Request an integration" description="Tell us the tool and what your agents should do with it. We can connect to any tool that exists."
+    <Modal open={open} onClose={onClose} title="Request an integration" description="Tell us which tool you need."
       footer={done ? <Button onClick={onClose}>Done</Button> : <><Button variant="ghost" onClick={onClose}>Cancel</Button><Button onClick={submit} loading={saving} disabled={!name.trim()}>Send request</Button></>}>
       {done ? (
         <Notice kind="success">Request sent. You’ll find it under Integrations with its status, and we’ll let you know when it’s ready.</Notice>

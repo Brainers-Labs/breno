@@ -43,16 +43,17 @@
 
 [data-theme="dark"], .dark {
   /* Dark theme — monochrome, white action. */
-  --bg-canvas: #09090B;
-  --bg-surface: #111113;
-  --bg-surface-subtle: #18181B;
-  --bg-surface-elevated: #18181B;
-  --border-default: rgba(255, 255, 255, 0.12);
-  --border-hover: rgba(255, 255, 255, 0.24);
+  --bg-canvas: #0F0F12;
+  --bg-surface: #17171B;
+  --bg-surface-subtle: #1E1E23;
+  --bg-surface-elevated: #26262C;
+  --border-default: rgba(255, 255, 255, 0.14);
+  --border-hover: rgba(255, 255, 255, 0.26);
+  --grid-alpha: 8%;
 
-  --text-primary: #FAFAFA;
-  --text-secondary: #A1A1AA;
-  --text-muted: #8A8A93;
+  --text-primary: #ECECEF;
+  --text-secondary: #A8A8B2;
+  --text-muted: #8E8E98;
   --text-inverted: #09090B;
 
   --action-primary: #FAFAFA;
@@ -65,14 +66,14 @@
   --intelligence-accent: #D4D4D8;
   --intelligence-soft: rgba(196, 181, 253, 0.14);
 
-  --aurora-warm: rgba(234, 88, 12, 0.24);
-  --aurora-violet: rgba(196, 181, 253, 0.18);
+  --aurora-warm: rgba(234, 88, 12, 0.30);
+  --aurora-violet: rgba(196, 181, 253, 0.24);
 
   /* Gradients */
   --gradient-intelligence: linear-gradient(135deg, #FAFAFA 0%, #D4D4D8 100%);
   --gradient-ambient-dark: radial-gradient(circle at 75% 25%, rgba(234, 88, 12, 0.22), transparent 40%),
                           radial-gradient(circle at 90% 80%, rgba(196, 181, 253, 0.14), transparent 35%),
-                          #09090B;
+                          #0F0F12;
 }
 
 @layer base {
@@ -161,8 +162,8 @@
     inset: 0 0 auto 0;
     height: 440px;
     background-image:
-      linear-gradient(color-mix(in srgb, var(--text-primary) 6%, transparent) 1px, transparent 1px),
-      linear-gradient(90deg, color-mix(in srgb, var(--text-primary) 6%, transparent) 1px, transparent 1px);
+      linear-gradient(color-mix(in srgb, var(--text-primary) var(--grid-alpha, 6%), transparent) 1px, transparent 1px),
+      linear-gradient(90deg, color-mix(in srgb, var(--text-primary) var(--grid-alpha, 6%), transparent) 1px, transparent 1px);
     background-size: 56px 56px;
     -webkit-mask-image: linear-gradient(#000 20%, transparent 100%);
     mask-image: linear-gradient(#000 20%, transparent 100%);

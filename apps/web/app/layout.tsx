@@ -53,7 +53,7 @@ export const metadata: Metadata = {
 // out of Metadata in 14→15) — same dark tone the manifest and the existing
 // marketing Preloader boot into.
 export const viewport: Viewport = {
-  themeColor: "#09090B",
+  themeColor: "#0F0F12",
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,

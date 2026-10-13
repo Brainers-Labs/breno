@@ -76,6 +76,7 @@ export function Sidebar({ mobileOpen, onMobileClose }: { mobileOpen: boolean; on
   const [chatsOpen, setChatsOpen] = useState(true);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     try {
@@ -230,7 +231,7 @@ export function Sidebar({ mobileOpen, onMobileClose }: { mobileOpen: boolean; on
                 </Link>
               );
             })}
-            <div className="relative">
+            <div className="relative" ref={moreRef}>
               <button
                 type="button"
                 onClick={() => setMoreOpen((v) => !v)}
@@ -245,7 +246,7 @@ export function Sidebar({ mobileOpen, onMobileClose }: { mobileOpen: boolean; on
                 <Grip size={16} strokeWidth={1.75} className="shrink-0" />
                 {wide && <span className="flex-1 text-left">More</span>}
               </button>
-              {moreOpen && <MoreMenu onClose={() => setMoreOpen(false)} />}
+              {moreOpen && <MoreMenu anchor={moreRef} onClose={() => setMoreOpen(false)} />}
             </div>
           </nav>
         </div>

@@ -79,13 +79,12 @@ export function NotificationsTab() {
 
   return (
     <div className="space-y-4">
-      <p className="text-[13px] text-secondary">Where Breno reaches you with reminders, approvals and updates</p>
       {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
 
       <SectionCard
         icon={<Bell size={15} />}
         title="In-app inbox"
-        description="Always on. Open it from the bell at the bottom of the sidebar."
+        description="Always on."
         actions={
           inbox && inbox.unread_count > 0 ? (
             <Button size="sm" variant="secondary" loading={busy === 'read'} onClick={markAll}>
@@ -107,7 +106,7 @@ export function NotificationsTab() {
       <SectionCard
         icon={<MessageCircle size={15} />}
         title="WhatsApp"
-        description="Get reminders on WhatsApp, and text a link, voice note or thought to save it to your knowledge."
+        description="Get reminders and save knowledge by message."
         actions={wa?.verified ? <Pill><Check size={11} /> Linked</Pill> : undefined}
       >
         {wa === null ? (
@@ -154,7 +153,7 @@ export function NotificationsTab() {
       <SectionCard
         icon={<Smartphone size={15} />}
         title="Mobile push"
-        description="Sign in to the Breno app for iOS or Android and allow notifications. Each signed-in phone receives pushes when something needs your approval."
+        description="Sign in to the Breno mobile app and allow notifications."
       />
     </div>
   );

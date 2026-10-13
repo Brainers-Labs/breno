@@ -214,7 +214,7 @@ function IntegrationsInner() {
 
   const requestCard = (
     <Card className="mt-6 px-5 py-5 text-center">
-      <p className="text-sm text-secondary">Don’t see your tool here? <span className="font-semibold text-primary">We can connect to any tool that exists.</span></p>
+      <p className="text-sm text-secondary">Missing a tool? <span className="font-semibold text-primary">Request it.</span></p>
       <button type="button" onClick={() => { setRequest(null); setRequestOpen(true); }}
         className="mt-3 inline-flex h-10 w-full items-center justify-center gap-1 rounded-full border border-hairline text-sm font-semibold text-primary hover:bg-surface-subtle">
         Request integration <ChevronRight size={15} />
@@ -226,7 +226,6 @@ function IntegrationsInner() {
     <PageContainer width="wide">
       <PageHeader
         title="Sources"
-        description="Connect the tools where your knowledge lives. Breno keeps it, with a record of where every piece came from."
         actions={
           <div className="relative w-[300px] max-w-full">
             <Search size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-secondary" />
@@ -250,7 +249,7 @@ function IntegrationsInner() {
             <SkeletonRows rows={4} />
           ) : providers.length === 0 ? (
             <EmptyCard icon={<Search size={17} />} title="No sources found"
-              description={term ? `Nothing matches “${term}”. Try a shorter word, or clear the search to see every app.` : 'Nothing matches these filters.'}
+              description={term ? `Nothing matches “${term}”.` : 'Nothing matches these filters.'}
               actions={<Button variant="secondary" onClick={() => { setQ(''); setCategory('All'); setStatus('all'); setIngestsOnly(false); }}>Clear filters</Button>} />
           ) : (
             <>
@@ -286,7 +285,7 @@ function IntegrationsInner() {
           <LogoBanner providers={bannerPool} />
           {connections.length === 0 ? (
             <EmptyCard icon={<Link2 size={17} />} title="No connected sources yet"
-              description="Nothing is connected to this workspace. Open Browse, pick an app, and connect the account whose knowledge Breno should keep."
+              description="Open Browse and connect an app."
               actions={<Button variant="secondary" onClick={() => setTab('browse')}>Browse sources</Button>} />
           ) : (
             <div className="space-y-3">

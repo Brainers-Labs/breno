@@ -154,14 +154,13 @@ export function SecurityTab() {
 
   return (
     <div className="space-y-4">
-      <p className="text-[13px] text-secondary">Data retention, sign-in protection and the devices signed in to your account</p>
       {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
 
       {settings.can_manage && (
         <SectionCard
           icon={<Timer size={15} />}
           title="Data retention"
-          description="How long chats, run history and notifications are kept. Knowledge, memory and the audit trail are never deleted by retention."
+          description="Knowledge, memory and the audit trail are never deleted."
         >
           <div className="space-y-5">
             <Field label="Keep chats and history for">
