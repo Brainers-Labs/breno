@@ -43,21 +43,6 @@ export const ORIGINS = [
 export const SOURCES = { total: 12, lastSynced: '8m ago' };
 export const LAST_EXPORT = { when: '3d ago', items: 1202 };
 
-export const ATTENTION = [
-  { name: 'Notion', reason: 'Sign-in expired. Reconnect it.', action: 'Fix' },
-  { name: `${FAILED} items failed processing`, reason: 'Still in your library.', action: 'Review' },
-];
-
-export const RECENT = [
-  { title: 'Q3 pricing decision, notes and thread', origin: 'Slack', when: '12m ago' },
-  { title: 'Customer onboarding playbook v4', origin: 'Google Drive', when: '1h ago' },
-  { title: 'Renewal risks: enterprise accounts', origin: 'Notion', when: '3h ago' },
-  { title: 'Product council recording, 9 Oct', origin: 'Meetings', when: 'Yesterday' },
-  { title: 'Security questionnaire answers', origin: 'Uploads', when: 'Yesterday' },
-];
-
-export const CHATS = ['Pricing decision history', 'Who owns onboarding?', 'Renewal risks this quarter'];
-
 export const ASK_EXAMPLES = [
   'What did we decide about pricing?',
   'Summarise what I saved this week',

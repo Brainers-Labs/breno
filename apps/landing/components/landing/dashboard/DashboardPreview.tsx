@@ -4,8 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { Icon, type IconName } from './icons';
 import { DailyBars, GrowthChart, OriginBars, ReadableRing } from './charts';
 import {
-  ADDED_THIS_WEEK, ASK_EXAMPLES, ATTENTION, CHATS, DAILY, FAILED, LAST_EXPORT, ORIGINS, PROCESSING, READABLE,
-  RECENT, SOURCES, TOTAL_ITEMS,
+  ADDED_THIS_WEEK, ASK_EXAMPLES, DAILY, FAILED, LAST_EXPORT, ORIGINS, PROCESSING, READABLE, SOURCES, TOTAL_ITEMS,
 } from './data';
 import './dashboard-preview.css';
 
@@ -32,7 +31,6 @@ const fmt = (n: number) => n.toLocaleString('en-US');
 export function DashboardPreview() {
   const [mode, setMode] = useState<'light' | 'dark'>('light');
   const [active, setActive] = useState('Home');
-  const [chatsOpen, setChatsOpen] = useState(true);
   const [drawer, setDrawer] = useState(false);
 
   // Follow the page's theme when it declares one.
@@ -103,30 +101,12 @@ export function DashboardPreview() {
               </div>
 
               <div className="dp-side-scroll">
-                <button
-                  type="button"
-                  className="dp-chats-toggle"
-                  aria-expanded={chatsOpen}
-                  onClick={() => setChatsOpen((v) => !v)}
-                >
-                  Chats
-                  <Icon name="chevron-down" size={14} className={chatsOpen ? '' : 'is-collapsed'} />
-                </button>
+                <p className="dp-chats-label">Chats</p>
                 <button type="button" className="dp-newchat" onClick={() => pick('New Chat')} data-active={active === 'New Chat'}>
                   <Icon name="pencil-line" size={16} />
                   <span>New Chat</span>
                   <kbd>⌘⇧O</kbd>
                 </button>
-                {chatsOpen && (
-                  <div className="dp-chats">
-                    {CHATS.map((c) => (
-                      <button key={c} type="button" className="dp-chat" onClick={() => pick(c)} data-active={active === c}>
-                        {c}
-                      </button>
-                    ))}
-                  </div>
-                )}
-
                 <nav className="dp-nav" aria-label="Sections">
                   {NAV.map((item) => (
                     <button
@@ -204,39 +184,6 @@ export function DashboardPreview() {
                   <Card title="Added per day" className="dp-span2"><DailyBars data={DAILY} /></Card>
                   <Card title="Where it comes from"><OriginBars data={ORIGINS} /></Card>
                 </div>
-
-                <section className="dp-card dp-attn">
-                  <div className="dp-card-head">
-                    <h4><Icon name="triangle-alert" size={15} /> Needs attention</h4>
-                  </div>
-                  <ul className="dp-rows">
-                    {ATTENTION.map((a) => (
-                      <li key={a.name}>
-                        <button type="button" className="dp-row">
-                          <span className="dp-row-main"><b>{a.name}</b><small>{a.reason}</small></span>
-                          <span className="dp-row-action">{a.action}</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-
-                <section className="dp-card">
-                  <div className="dp-card-head">
-                    <h4>Recently added</h4>
-                    <a className="dp-link" role="presentation">View all</a>
-                  </div>
-                  <ul className="dp-rows">
-                    {RECENT.map((r) => (
-                      <li key={r.title}>
-                        <button type="button" className="dp-row">
-                          <span className="dp-row-main"><b>{r.title}</b><small>{r.origin} · {r.when}</small></span>
-                          <Icon name="chevron-right" size={15} className="dp-chev" />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
 
                 <div className="dp-export">
                   <button type="button" className="dp-btn dp-btn--secondary">
