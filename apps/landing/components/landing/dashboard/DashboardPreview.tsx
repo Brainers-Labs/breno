@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Icon, type IconName } from './icons';
 import { DailyBars, GrowthChart, OriginBars, ReadableRing } from './charts';
 import {
@@ -26,12 +26,44 @@ const NAV: { label: string; icon: IconName; badge?: boolean }[] = [
   { label: 'More', icon: 'grip' },
 ];
 
+const MIN_SCALE = 0.78;
+
 const fmt = (n: number) => n.toLocaleString('en-US');
 
 export function DashboardPreview() {
   const [mode, setMode] = useState<'light' | 'dark'>('light');
   const [active, setActive] = useState('Home');
   const [drawer, setDrawer] = useState(false);
+  const appRef = useRef<HTMLDivElement>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState({ scale: 1, cropped: false });
+
+  // The window is two-thirds of the viewport tall. On wide screens the whole
+  // dashboard is scaled down to fit that height (never below MIN_SCALE; past
+  // it the rest is cropped under a fade). On phones it is not scaled: it shows
+  // the top of the dashboard and fades out.
+  useLayoutEffect(() => {
+    const app = appRef.current;
+    const page = pageRef.current;
+    if (!app || !page) return;
+    const run = () => {
+      const mobile = window.innerWidth < 768;
+      const natural = page.offsetHeight + (mobile ? 48 : 0);
+      const avail = app.clientHeight;
+      const scale = mobile ? 1 : Math.min(1, Math.max(MIN_SCALE, avail / natural));
+      const cropped = natural * scale > avail + 2;
+      setFit((f) => (Math.abs(f.scale - scale) < 0.004 && f.cropped === cropped ? f : { scale, cropped }));
+    };
+    run();
+    const ro = new ResizeObserver(run);
+    ro.observe(app);
+    ro.observe(page);
+    window.addEventListener('resize', run);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', run);
+    };
+  }, []);
 
   // Follow the page's theme when it declares one.
   useEffect(() => {
@@ -72,7 +104,11 @@ export function DashboardPreview() {
           </div>
         </div>
 
-        <div className="dp dp-app">
+        <div className={`dp dp-app${fit.cropped ? ' is-cropped' : ''}`} ref={appRef}>
+          <div
+            className="dp-scaler"
+            style={fit.scale === 1 ? undefined : { width: `${100 / fit.scale}%`, height: `${100 / fit.scale}%`, transform: `scale(${fit.scale})` }}
+          >
           {drawer && <div className="dp-scrim" onClick={() => setDrawer(false)} aria-hidden="true" />}
 
           {/* ---------------------------------------------------------- sidebar */}
@@ -162,9 +198,12 @@ export function DashboardPreview() {
 
             <main className="dp-main">
               <div className="dp-grid-bg" aria-hidden="true" />
-              <div className="dp-page">
+              <div className="dp-page" ref={pageRef}>
                 <header className="dp-header">
                   <h3>Home</h3>
+                  <button type="button" className="dp-btn dp-btn--secondary">
+                    <Icon name="download" size={14} /> Export everything
+                  </button>
                 </header>
 
                 <AskBar />
@@ -184,13 +223,9 @@ export function DashboardPreview() {
                   <Card title="Where it comes from"><OriginBars data={ORIGINS} /></Card>
                 </div>
 
-                <div className="dp-export">
-                  <button type="button" className="dp-btn dp-btn--secondary">
-                    <Icon name="download" size={14} /> Export everything
-                  </button>
-                </div>
               </div>
             </main>
+          </div>
           </div>
         </div>
       </div>

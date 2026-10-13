@@ -9,6 +9,8 @@ import type { DayPoint } from './data';
 // to hover. All data is passed in; nothing here fetches or calculates beyond
 // scaling to the box.
 
+export const CHART_H = 120;
+
 const fmtDay = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const fmtNum = (n: number) => n.toLocaleString('en-US');
 
@@ -47,6 +49,7 @@ export function GrowthChart({ data }: { data: DayPoint[] }) {
       <div
         ref={box}
         className="dp-chart dp-chart--area"
+        style={{ height: CHART_H }}
         onPointerMove={onMove}
         onPointerLeave={() => setHover(null)}
       >
@@ -69,7 +72,7 @@ export function GrowthChart({ data }: { data: DayPoint[] }) {
           <>
             <span className="dp-cross" style={{ left: `${x(hover)}%` }} />
             <span className="dp-dot" style={{ left: `${x(hover)}%`, top: `${y(p.total)}%` }} />
-            <Tip left={x(hover)} top={Math.max(0, (y(p.total) / 100) * 200 - 56)}>
+            <Tip left={x(hover)} top={Math.max(0, (y(p.total) / 100) * CHART_H - 56)}>
               <b>{fmtDay(p.date)}</b>
               <span>{fmtNum(p.total)} items kept</span>
             </Tip>
@@ -94,7 +97,7 @@ export function DailyBars({ data }: { data: DayPoint[] }) {
   const p = hover === null ? null : data[hover];
   return (
     <figure className="dp-fig" role="group" aria-label="Items added per day">
-      <div className="dp-chart dp-bars" onPointerLeave={() => setHover(null)}>
+      <div className="dp-chart dp-bars" style={{ height: CHART_H }} onPointerLeave={() => setHover(null)}>
         {data.map((d, i) => (
           <div key={i} className="dp-bar-slot" onPointerEnter={() => setHover(i)}>
             <span
@@ -104,7 +107,7 @@ export function DailyBars({ data }: { data: DayPoint[] }) {
           </div>
         ))}
         {p && hover !== null && (
-          <Tip left={((hover + 0.5) / data.length) * 100} top={Math.max(0, (1 - p.added / max) * 200 - 56)}>
+          <Tip left={((hover + 0.5) / data.length) * 100} top={Math.max(0, (1 - p.added / max) * CHART_H - 56)}>
             <b>{fmtDay(p.date)}</b>
             <span>{fmtNum(p.added)} added</span>
           </Tip>
