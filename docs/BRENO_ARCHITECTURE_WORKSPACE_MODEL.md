@@ -105,7 +105,7 @@ its current name/location is noted; where it's genuinely new, it's marked `[NEW]
 | `Action` | A specific write-back operation a Tool performs | `[NEW — see BRENO_VISION_AND_PRODUCT_SPLIT.md §6.5]` — current connectors are read-only |
 | `Approval` | A human gate on an Action | `[EXISTS]` — workflow engine's human-approval mechanism |
 | `Execution` | The record of an Action having run | `[EXISTS, generalize]` — extend audit/event logging to cover Actions specifically |
-| `AuditEvent` | Immutable log of what happened, by whom, in which workspace | `[EXISTS]` — `audit_logs` table |
+| `AuditEvent` | Append-only log of what happened, by whom, in which workspace | `[EXISTS]` — `audit_logs` table; append-only enforced by migration 101 (triggers + revokes). A DB owner can still drop the trigger; a hash chain would make that detectable `[NOT BUILT]` |
 
 **Closed intelligence loop**, restated in these entities:
 

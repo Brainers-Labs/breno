@@ -9,6 +9,28 @@ stand, why, and what to do next. Read all of it before changing anything.
 
 ---
 
+## 0a. Update — branch `ui-polish-home`, 2026-10-13 (later; read with §0, supersedes it where they disagree)
+
+Work from this session lives on **`ui-polish-home`** (open as a pull request against `main`; `main` is still
+the source of truth). Verification: `go test ./...` on a fresh database, **105 packages ok** (one run, not two);
+`tsc` in both web apps shows only the pre-existing `sync-activity.tsx` error; no `next build` was run.
+
+| Area | State |
+|---|---|
+| Home (`apps/web/app/(dashboard)/home`) | Landing page after sign-in (`/home`, `/dashboard` redirects to it). Every number comes from `GET /knowledge/overview` (`knowledgeapi.Overview`): item counts, source health, the caller's own last export, a 30-day daily series and a breakdown by origin, all under the shared read rule. The browser sums nothing. Four gradient charts (`components/charts/home-charts.tsx`). `TestOverview_*` pins it against the list endpoint; mutation-checked. |
+| Session refresh race | The auth provider renews the session on every page mount; a renewal revokes the session a page's own request was still using, so that request got 401 `SESSION_REVOKED` and pages that swallow errors looked empty. `lib/session-retry.ts` retries a GET once after the renewal settles. This was the cause of §0 known issue 5. |
+| Chat / copy / More menu / type / dark | Chat input pinned to the bottom; page subtitles and blurbs removed (warnings kept); the More menu renders in a portal (the sidebar's scroll container clipped it); type scale one notch smaller and lighter (`tailwind.config.ts`, `DESIGN.md`); dark canvas `#0F0F12` with layered surfaces (`DESIGN.md`). |
+| Service worker | Registers in production only. In dev its cache-first `/_next/static` rule served stale bundles. |
+| Audit trail | **Migration `101_audit_logs_append_only.sql`**: `audit_logs` is append-only, enforced by triggers (UPDATE, DELETE, TRUNCATE refused for every role) plus revokes from `PUBLIC` and `brainers_app` (when it is not the table owner). Deleting a workspace still removes its own trail (cascade from `organizations`, `pg_trigger_depth() > 1`). A superuser or the table owner can still drop the trigger; making tampering detectable (hash chain) is not done. `TestAuditLogsAreAppendOnly`; mutation-checked. |
+| Landing (`apps/landing`) | Hero is an interactive copy of the app's Home screen (`components/landing/dashboard/`, hand-drawn SVG charts, fixed demo data, window = viewport height). Platform section rewritten to what exists, with real-screen visuals for the first three cards (`ingestion/`, `workspace/`, `security/`) sharing `dashboard/tokens.css`. The landing mounts **no theme system** (the provider exists but is unused), so the previews carry their own light/dark switch. Share card: `app/opengraph-image.jpg`. |
+
+**Environment findings (read before running anything):**
+- The compose `cb-backend` that was running mounted a **different checkout** (`…/antigravity/hopeful-fermi/breno`), so it ran other code. It was recreated from this repo with `docker compose -p breno up -d --force-recreate --no-deps backend` (same project name, so the Postgres volume carried over). After code changes, `docker restart` is **not enough**: the container keeps a compiled `/tmp/server`; force-recreate it.
+- The compose `cb-frontend` dev server runs out of memory ("approaching the used memory threshold, restarting") and the in-container `pnpm install` **modified the host's `apps/web/node_modules`**. Run the web app on the host (`npm run dev`, port 3222) against the backend on 8080; if `tsc` suddenly cannot find `@sentry/nextjs` or OpenTelemetry packages, run `npm ci` in `apps/web`.
+- Demo data for the Home charts (34 `dddddddd-…` documents) is deliberately left in `company_brain_dev`.
+
+**Open decisions for the owner:** "zero model training" and on-premise deployment were removed from landing copy because nothing in the repo backs them (on-prem is plan item 8.5); publish a policy before restoring either. The share card shows Voice-first, Act and a Tasks tab, which are not in the MVP scope.
+
 ## 0. Update — 2026-10-13 (read this first; it supersedes §2 where they disagree)
 
 This session worked on the **landing site** (`apps/landing`) and then **redesigned the dashboard and the
@@ -51,7 +73,7 @@ Commit only when the owner asks; one commit per verified phase.
 2. `apps/web` `tsc` fails in `components/integrations/sync-activity.tsx(91)` — pre-existing.
 3. Hydration mismatch from `SplashScreen` in `components/layout/dashboard-layout.tsx` (Next's "1 Issue" badge) — pre-existing.
 4. The colour sweep in `AGENTS.md` §7 prints 6 hits in `components/three/GraphScene.tsx` (came in with the landing's 3D scene).
-5. During testing the Knowledge page showed 1 item, then 0, the workspace name flipped from "Default Hackathon" to "Breno", and the console had 401s: the session may have expired. Not investigated.
+5. During testing the Knowledge page showed 1 item, then 0 and the console had 401s. **Explained and fixed on `ui-polish-home`** (the session-refresh race, §0a).
 6. The API logs a trace-export error every few seconds (`tempo` isn't started). Harmless.
 7. A stray 466-byte file named `nul` sits untracked in the repo root. Windows blocks deleting that name normally; remove it from a terminal. **Do not commit it.**
 8. Untracked-asset question from earlier is still open: 115 gitignored files under `apps/landing/public/img`.
