@@ -109,7 +109,6 @@ func seedSourceSync(t *testing.T) *syncFixture {
 		c := orgScope(f.org)
 		_, _ = pool.Exec(c, `DELETE FROM documents WHERE org_id = $1`, f.org)
 		_, _ = pool.Exec(context.Background(), `DELETE FROM connectors WHERE org_id = $1`, f.org)
-		_, _ = pool.Exec(c, `DELETE FROM audit_logs WHERE org_id = $1`, f.org)
 		_, _ = pool.Exec(context.Background(), `DELETE FROM organization_members WHERE org_id = $1`, f.org)
 		_, _ = pool.Exec(context.Background(), `DELETE FROM organizations WHERE id = $1`, f.org)
 		_, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, f.owner)
