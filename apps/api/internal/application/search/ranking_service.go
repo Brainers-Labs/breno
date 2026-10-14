@@ -11,10 +11,20 @@ import (
 type RankingService struct {
 	client *postgres.Client
 	fusion Fusion
+	now    func() time.Time
 }
 
 func NewRankingService(client *postgres.Client) *RankingService {
-	return &RankingService{client: client}
+	return &RankingService{client: client, now: time.Now}
+}
+
+// SetClock replaces the clock freshness is measured against. Production leaves
+// it alone; the retrieval-quality gate pins it, because a corpus with fixed
+// dates ranked against the wall clock gives different numbers on different days.
+func (s *RankingService) SetClock(now func() time.Time) {
+	if now != nil {
+		s.now = now
+	}
 }
 
 // SetFusion switches how the arms' contributions become FinalScore. Unset means
@@ -85,7 +95,7 @@ func (s *RankingService) Rank(ctx context.Context, orgID string, candidates []*s
 
 	for _, c := range candidates {
 		if createdAt, ok := createdDates[c.DocumentID]; ok {
-			days := time.Since(createdAt).Hours() / 24.0
+			days := s.now().Sub(createdAt).Hours() / 24.0
 			c.FreshnessScore = 1.0 / (1.0 + (days / 90.0))
 		} else {
 			c.FreshnessScore = 0.5
@@ -93,8 +103,14 @@ func (s *RankingService) Rank(ctx context.Context, orgID string, candidates []*s
 		applyScore(c, useRRF)
 	}
 
-	sort.Slice(candidates, func(i, j int) bool {
-		return candidates[i].FinalScore > candidates[j].FinalScore
+	// Stable, with the chunk id as the tie-break: candidates arrive in the order
+	// the arms returned them, which is not fixed, and an unstable sort on equal
+	// scores would make the same query rank the same passages differently.
+	sort.SliceStable(candidates, func(i, j int) bool {
+		if candidates[i].FinalScore != candidates[j].FinalScore {
+			return candidates[i].FinalScore > candidates[j].FinalScore
+		}
+		return candidates[i].ChunkID < candidates[j].ChunkID
 	})
 
 	if len(candidates) > 15 {

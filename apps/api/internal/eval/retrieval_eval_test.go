@@ -45,6 +45,11 @@ import (
 // from another.
 var evalNamespace = uuid.MustParse("6f1a3f7c-3d9e-4a2b-9d4e-1c2f5a6b7c8d")
 
+// evalNow is the date the corpus is ranked as of. Freshness is measured against
+// a clock, and the corpus has fixed dates, so against the wall clock the same
+// commit would score differently from one week to the next.
+var evalNow = time.Date(2026, 10, 9, 12, 0, 0, 0, time.UTC)
+
 // The floors the guide sets for the deterministic run: hit@3 ≥ 80%, MRR ≥ 0.65.
 const (
 	hit3Floor = 0.80
@@ -476,6 +481,7 @@ func (c *evalCorpus) score(t *testing.T, questions []corpusQuestion, fusion appS
 	t.Helper()
 	ranker := appSearch.NewRankingService(c.client)
 	ranker.SetFusion(fusion)
+	ranker.SetClock(func() time.Time { return evalNow })
 
 	var s retrievalScore
 	var reciprocal float64
