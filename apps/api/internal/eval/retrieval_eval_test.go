@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
@@ -113,6 +114,7 @@ func loadJSON[T any](t *testing.T, name string) []T {
 
 // evalCorpus is the seeded world: the ids the golden set's slugs resolve to.
 type evalCorpus struct {
+	t      *testing.T
 	pool   *pgxpool.Pool
 	client *postgres.Client
 	// embedder is the one that produced the seeded vectors. The query must be
@@ -160,6 +162,7 @@ func seedCorpus(t *testing.T) *evalCorpus {
 
 	embedder := embedderFor(t)
 	c := &evalCorpus{
+		t: t,
 		pool: pool, client: &postgres.Client{Pool: pool}, embedder: embedder,
 		org:   uuid.NewSHA1(evalNamespace, []byte("org:"+embedder.Name())),
 		docID: map[string]uuid.UUID{}, evID: map[string]uuid.UUID{},
@@ -323,6 +326,10 @@ func (c *evalCorpus) pipeline(fusion appSearch.Fusion) *appSearch.HybridRetrieve
 		appSearch.NewMetadataRetriever(c.client),
 	)
 	h.SetFusion(fusion)
+	// A retrieval arm that errors is dropped and the query is answered from the
+	// rest, which from outside looks like a quality regression. Surface it, so a
+	// failing run says which arm degraded and why.
+	h.SetLogger(slog.New(slog.NewTextHandler(testLogWriter{c.t}, &slog.HandlerOptions{Level: slog.LevelWarn})))
 	return h
 }
 
@@ -668,4 +675,12 @@ func (c *evalCorpus) slugsOf(candidates []*domainSearch.RetrievalCandidate, n in
 		out = append(out, c.slugOf(candidates[i].DocumentID))
 	}
 	return out
+}
+
+// testLogWriter sends slog output to the test log.
+type testLogWriter struct{ t *testing.T }
+
+func (w testLogWriter) Write(p []byte) (int, error) {
+	w.t.Log(strings.TrimRight(string(p), "\n"))
+	return len(p), nil
 }
