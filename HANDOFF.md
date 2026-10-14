@@ -1,4 +1,4 @@
-# Agent handoff — Breno, 2026-10-08 (updated 2026-10-13: see §0)
+# Agent handoff — Breno, 2026-10-08 (updated 2026-10-14: see §0b, then §0a and §0)
 
 You are picking up a long-running engineering effort on **Breno**. This document tells you where things
 stand, why, and what to do next. Read all of it before changing anything.
@@ -8,6 +8,105 @@ stand, why, and what to do next. Read all of it before changing anything.
 > standard in §7. Then do §10 (revise the engineering principles), then continue the roadmap (§9).
 
 ---
+
+## 0b. Update — 2026-10-14 (Vercel deployment, merges, mobile pass; read first, it supersedes §0a and §0 where they disagree)
+
+**The site is live.** `https://breno.ng` (landing) and `https://app.breno.ng` (web app) are served from Vercel, built by
+GitHub Actions from `main`. **The web app's sign-in does not work yet**: there is no public Go API, and the app falls back
+to `http://localhost:8080`, so signing in returns `502 PROXY_ERROR`. The landing needs no API and works.
+
+### What landed on `main` (all merged by or with the owner)
+
+| PR | What |
+|---|---|
+| #87 | `ui-polish-home`: Home, session-refresh fix, migration 101 (append-only audit trail), landing previews (see §0a) |
+| #88 | Landing colour and honesty pass, shared token package, new Capabilities/Security/CTA/footer (see §0) |
+| #89 | Landing inner-page restyle, compact header on scroll, dev app-URL fix **plus three unrelated backend commits**: retrieval ranking is deterministic (stable sort, tie-break on chunk id) and the retrieval eval uses an injectable clock |
+| #90 | The Vercel deployment pipeline (below), and a regenerated `apps/landing/package-lock.json` (it was out of sync, so `npm ci` failed; **known issue 1 in §0 is fixed**) |
+| **#91 (open)** | Landing **mobile pass** (below). Not merged; waiting for a look on a real phone. Merging it deploys to production automatically |
+
+### Deployment (Vercel, via GitHub Actions)
+
+Runbook: **`docs/runbooks/vercel-deploy.md`** (setup, secrets, env vars, domains, rollback, adding the admin site). Workflow:
+`.github/workflows/deploy-vercel.yml`. What you must know:
+
+- **Two Vercel projects** in the scope "Ismail's projects" (a **Hobby** plan; Hobby is non-commercial under Vercel's terms, so
+  a company site wants Pro): `breno-web` (Root Directory `apps/web`) and `breno-landing` (`apps/landing`). They were created
+  with the CLI because the dashboard insists on importing a Git repo. Git deployments are off (`git.deploymentEnabled:false`
+  in each `vercel.json`); the repo is an organization repo, which is why this is Actions and not the Git integration.
+- **Triggers:** pull request into `main` -> preview of each app whose files changed; push to `main` -> **production** of each
+  app whose files changed (shared tokens or the workflow redeploy both; docs/API-only changes deploy nothing); manual
+  dispatch for either. The "Plan" step's logic was run against real commits. **Production deploys are automatic with no
+  approval**: the workflow uses a `production` GitHub Environment, so adding required reviewers there is one setting
+  (not done, owner's call).
+- **GitHub secrets** (names only, in the repo): `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID_WEB`,
+  `VERCEL_PROJECT_ID_LANDING`. The three ids were set from the Vercel CLI without printing them; the token the owner created
+  and set themselves. A PR without them skips with a warning; `main` fails loudly.
+- **Domains:** `breno.ng` -> `breno-landing`, `app.breno.ng` -> `breno-web`, both verified by Vercel ("configured correctly").
+  The landing already defaults to those two origins in production, so **no landing env vars are set**. **`breno-web` has no
+  `NEXT_PUBLIC_API_URL`**, so it needs one the moment an API exists (it is inlined at build time, so redeploy after setting it).
+- **Hard-won gotchas** (each cost a failed run): (1) run `vercel pull/build/deploy` **from the repo root** with the project's
+  **Root Directory set**; running inside `apps/<app>` builds but the deploy fails with "Please ensure project dependencies have
+  been installed". (2) Vercel promotes a project's **first deployment to production** even when a PR asked for a preview, so the
+  first runs went live on the real domains. Later PR runs are true previews. (3) `vercel link` writes an `.env.local` (a project
+  OIDC token) and edits `.gitignore` in the folder; delete/revert both. (4) The CLI is pinned to `vercel@64.0.2` in the workflow.
+- **Rollback:** Vercel -> Deployments -> "Promote to Production" on a previous deployment (instant), and revert on `main` so the
+  next push does not redeploy the bad commit.
+- **The CLI on the owner's machine is signed in as `devtechnig`** (global CLI upgraded 55.0.0 -> 64.0.2). Vercel's
+  `get-started.md` also suggests installing its agent plugin and connecting its MCP server (account-wide OAuth). **Neither
+  was done**; both need the owner's explicit approval.
+
+### Landing mobile pass (PR #91, `landing-mobile-pass`)
+
+Phones only (<= 640px); desktop and tablet are verified unchanged. All rules are in
+`apps/landing/app/(marketing)/styles/mobile.css`, imported last in the marketing layout, with `html body` and doubled-class
+selectors so they win over the migrated sheets without `!important`, and **no colour values** (the colour ratchet is untouched).
+
+- The **Version history** card was broken on phones (its text column was 1px wide; the title wrapped to nine lines): rows now
+  wrap, "View" is hidden, the tab strip scrolls with the active tab first.
+- **Headings <= 2 lines at 320/375/430px**, including all inner-page titles. The hero types a shorter "Intelligence / that stays
+  with you." on phones (both versions are in the DOM; CSS picks one, so nothing shifts when it hydrates; `TypewriterTitle.tsx`).
+  `DocPage` has a `mobileTitle` prop; only About uses it.
+- **Less text and smaller type** on phones: paragraphs clamped to 2-6 lines, footer blurb and inner-page contents list hidden,
+  section padding 80 -> 56px, body 16 -> 14.5px. Home page 17,482 -> 14,921px tall at 375px; inner pages about 20% shorter.
+- **Measured through the DOM, not seen by eye** (the browser pane was hidden): worth a look on a real phone, especially the hero
+  and the Version history card.
+
+### CI state (read before you chase a red check)
+
+- On `main` the only red job is **`Frontend E2E Smoke`**; everything else is green (Go, SDK, Next.js CI, image builds, live
+  E2E, k8s, secret scan). It has failed on **every `main` run back to the 10 Oct merges**, so it is not caused by recent work.
+  This session's run: **37 of 43 tests fail, 5 pass, 1 skipped, 24.6 minutes**. It does not gate deployment and the owner
+  merged #87 with it red. Cause and options are in §9 item 4; the new detail: ~13 failures are specs for **hidden** surfaces
+  (agents, routines, skills, approvals, events, parts of meetings), the rest target redesigned screens (old login placeholder
+  `admin@company-brain.dev`, a `/library` redirect, a KPI dashboard that is now Home, "Quick tasks"). They are mocked, so
+  they would pass even if the real app were broken. Marking them skipped would turn CI green but hide how few run.
+- `go test ./...` was 105 packages ok on a fresh database before #87; not re-run on `main` since #88/#89.
+
+### Open items and decisions (owner's unless marked)
+
+1. **Where does the Go API run?** It cannot run on Vercel (needs Postgres+pgvector, Redis, Neo4j, object storage). Until it has
+   a public HTTPS home and `NEXT_PUBLIC_API_URL` is set on `breno-web`, `app.breno.ng` shows a sign-in that errors. Detaching the
+   domain is possible but breaks the landing's Sign in buttons, so it was left.
+2. **Merge #91** after a phone check (auto-deploys to production).
+3. **Production approval:** add required reviewers to the `production` GitHub Environment, or accept auto-deploy.
+4. **E2E Smoke:** rewrite about 10 core flows against the real UI and skip the hidden-surface specs with a reason, or decide
+   otherwise (§9 item 4).
+5. **Vercel Pro** before relying on it commercially; `www.breno.ng` and Sentry/OTel env vars are not set.
+6. **Policy copy:** "zero model training" and on-premise were removed from landing copy (nothing in the repo backs them); publish
+   a policy first. The share card (`apps/landing/app/opengraph-image.jpg`) shows Voice-first, Act and a Tasks tab, which are not
+   in the MVP scope.
+7. Housekeeping: the merged remote branches (`landing-colour-honesty-pass`, `landing-inner-pages-header`) can be deleted;
+   demo rows (`dddddddd-...` documents) are intentionally left in `company_brain_dev`.
+
+### Environment notes added this session
+
+- Docker `cb-backend` was recreated from this repo and has **migration 101 applied** to `company_brain_dev` (audit rows cannot be
+  updated or deleted; verified live). After Go changes, `docker restart` is not enough: force-recreate the container.
+- Verification limits to remember: the Claude browser pane was hidden for most of this work, so screenshots timed out;
+  checks used DOM measurement and synthetic events, and CSS transitions do not advance while the pane is hidden (test with
+  transitions disabled). Landing was served on 3001 and the web app on 3222 from the host; `cb-landing`/`cb-frontend` containers
+  were stopped (the frontend container runs out of memory in dev).
 
 ## 0a. Update — branch `ui-polish-home`, 2026-10-13 (later; read with §0, supersedes it where they disagree)
 
@@ -111,7 +210,7 @@ The landing's cards were checked against the code, and what the product does not
 
 ### Known issues carried forward (not caused by this session unless noted)
 
-1. **`apps/landing/package-lock.json` is out of sync with `package.json`**: `three`, `@react-three/fiber`, `@react-three/drei`, `@types/three` are missing (~700 lines). `npm install` fixes `node_modules` and rewrites the lockfile; this session reverted that rewrite to keep the commit scoped, so **`npm ci` fails until someone commits the updated lockfile.**
+1. ~~**`apps/landing/package-lock.json` is out of sync with `package.json`**~~ **Fixed in PR #90** (lockfile regenerated, `npm ci` passes). Original note: **`apps/landing/package-lock.json` is out of sync with `package.json`**: `three`, `@react-three/fiber`, `@react-three/drei`, `@types/three` are missing (~700 lines). `npm install` fixes `node_modules` and rewrites the lockfile; this session reverted that rewrite to keep the commit scoped, so **`npm ci` fails until someone commits the updated lockfile.**
 2. ~~`apps/web` `tsc` fails in `components/integrations/sync-activity.tsx(91)`.~~ **Fixed in `de65970`**: the status icons were typed `React.ElementType`, whose intrinsic-tag members make `size` collapse to `never`; they are now `LucideIcon`. This had been failing four frontend CI jobs on `main`.
 3. Hydration mismatch from `SplashScreen` in `components/layout/dashboard-layout.tsx` (Next's "1 Issue" badge) — pre-existing.
 4. The colour sweep in `AGENTS.md` §7 prints 6 hits in `components/three/GraphScene.tsx` (came in with the landing's 3D scene).
@@ -129,7 +228,7 @@ The landing's cards were checked against the code, and what the product does not
 1. Walk the rest of the dashboard (More menu and its pages, billing, settings, integrations) for leftover orange/amber and hard-coded hex; the documented chart exceptions (`analysis-card.tsx`, `severity.ts`, `upload-zone.tsx`) are intentional.
 2. Restyle the MFA screen onto `AuthShell`.
 3. Run `next build` for both apps, and a phone-width pass on landing, sign-in, sign-up and the dashboard shell.
-4. Commit the landing lockfile fix (known issue 1).
+4. ~~Commit the landing lockfile fix (known issue 1).~~ Done in PR #90.
 5. Landing copy: the menu items keep old labels ("The problem", "How it works") but now point at the nearest real sections; decide whether to rename them. The `Cta` component still carries "Start Keeping What You Already Know" although the footer's closing section with similar copy was removed at the owner's request — ask which they want.
 6. Reconcile the stale parts of §2 and §8 below with `main` before the next phase.
 
