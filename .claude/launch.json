@@ -3,10 +3,15 @@
   "configurations": [
     {
       "name": "web",
-      "runtimeExecutable": "bash",
+      "runtimeExecutable": "npm",
       "runtimeArgs": [
-        "-lc",
-        "cd apps/web && PORT=3222 npm run dev"
+        "--prefix",
+        "apps/web",
+        "run",
+        "dev",
+        "--",
+        "-p",
+        "3222"
       ],
       "port": 3222,
       "autoPort": false

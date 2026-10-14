@@ -1,6 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import "./doc.css";
+
 /**
  * The shell every long-form page uses — `/privacy`, `/terms`, `/cookies`,
  * `/about`, `/pricing`, `/contact`, `/changelog`.
@@ -59,12 +61,14 @@ export default function DocPage({
   return (
     <article className="doc">
       <div className="doc__wrap">
-        <header className="doc__head">
-          <p className="doc__label">{label}</p>
-          <h1 className="doc__title">{title}</h1>
-          {lede ? <p className="doc__lede">{lede}</p> : null}
-          {updated ? <p className="doc__meta">Last updated {updated}</p> : null}
-        </header>
+        <div className="doc__hero" data-theme="dark">
+          <header className="doc__head">
+            <p className="doc__label">{label}</p>
+            <h1 className="doc__title">{title}</h1>
+            {lede ? <p className="doc__lede">{lede}</p> : null}
+            {updated ? <p className="doc__meta">Last updated {updated}</p> : null}
+          </header>
+        </div>
 
         {/* The two-column track list belongs to the page only when a contents
             list is there to sit in the first column. Without this modifier a

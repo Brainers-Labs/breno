@@ -1736,3 +1736,53 @@ html.dark .footer__brand[data-astro-cid-jo6i4kqk],
   white-space: nowrap;
   text-wrap: nowrap;
 }
+
+/* --- the header, compact on scroll ------------------------------------------ */
+
+/* At rest the bar is 64px tall and sits clamp(16px, 3.1vw, 54px) from the top.
+   Once the page has scrolled (data-scrolled, set in client-interactions) it
+   shrinks to 48px and rises to 8px, and the button shrinks with it, so the two
+   stay level. A fade of the page canvas sits behind them, so text scrolling up
+   disappears before it reaches the bar instead of showing in the gaps beside
+   and above it. */
+.tsnav[data-astro-cid-wpvy4v7s]::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 84px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  background: linear-gradient(to bottom, var(--bg) 0, var(--bg) 58%, transparent 100%);
+}
+.tsnav[data-astro-cid-wpvy4v7s][data-scrolled]::before { opacity: 1; }
+.tsnav[data-astro-cid-wpvy4v7s][data-nav-status="active"]::before { opacity: 0; }
+
+.tsnav__wrap[data-astro-cid-wpvy4v7s] { transition: padding-top 0.3s ease; }
+.tsnav__top[data-astro-cid-wpvy4v7s] { transition: height 0.3s ease; }
+.tsnav__cta[data-astro-cid-wpvy4v7s] .btn-bubble-arrow[data-astro-cid-ekguhzzh] { transition: font-size 0.3s ease; }
+
+.tsnav[data-astro-cid-wpvy4v7s][data-scrolled]:not([data-nav-status="active"]) .tsnav__wrap[data-astro-cid-wpvy4v7s] { padding-top: 8px; }
+.tsnav[data-astro-cid-wpvy4v7s][data-scrolled]:not([data-nav-status="active"]) .tsnav__top[data-astro-cid-wpvy4v7s] { height: 48px; }
+.tsnav[data-astro-cid-wpvy4v7s][data-scrolled]:not([data-nav-status="active"]) .tsnav__logo[data-astro-cid-wpvy4v7s] {
+  transform: scale(0.88);
+  transform-origin: left center;
+}
+.tsnav[data-astro-cid-wpvy4v7s][data-scrolled]:not([data-nav-status="active"]) .tsnav__cta[data-astro-cid-wpvy4v7s] .btn-bubble-arrow[data-astro-cid-ekguhzzh] { font-size: 12.8px; }
+.tsnav[data-astro-cid-wpvy4v7s][data-scrolled] .tsnav__back-bg[data-astro-cid-wpvy4v7s] {
+  box-shadow:
+    inset 0 0 0 1.5px color-mix(in srgb, var(--black) 32%, transparent),
+    0 12px 28px -18px color-mix(in srgb, var(--black) 45%, transparent);
+}
+
+@media (width <= 991px) {
+  .tsnav[data-astro-cid-wpvy4v7s][data-scrolled]:not([data-nav-status="active"]) .tsnav__wrap[data-astro-cid-wpvy4v7s] { padding-top: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tsnav[data-astro-cid-wpvy4v7s]::before,
+  .tsnav__wrap[data-astro-cid-wpvy4v7s],
+  .tsnav__top[data-astro-cid-wpvy4v7s],
+  .tsnav__cta[data-astro-cid-wpvy4v7s] .btn-bubble-arrow[data-astro-cid-ekguhzzh] { transition: none; }
+}

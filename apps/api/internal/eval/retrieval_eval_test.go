@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
@@ -44,6 +45,11 @@ import (
 // so a failure message from one machine names the same document as a failure
 // from another.
 var evalNamespace = uuid.MustParse("6f1a3f7c-3d9e-4a2b-9d4e-1c2f5a6b7c8d")
+
+// evalNow is the date the corpus is ranked as of. Freshness is measured against
+// a clock, and the corpus has fixed dates, so against the wall clock the same
+// commit would score differently from one week to the next.
+var evalNow = time.Date(2026, 10, 9, 12, 0, 0, 0, time.UTC)
 
 // The floors the guide sets for the deterministic run: hit@3 ≥ 80%, MRR ≥ 0.65.
 const (
@@ -108,6 +114,7 @@ func loadJSON[T any](t *testing.T, name string) []T {
 
 // evalCorpus is the seeded world: the ids the golden set's slugs resolve to.
 type evalCorpus struct {
+	t      *testing.T
 	pool   *pgxpool.Pool
 	client *postgres.Client
 	// embedder is the one that produced the seeded vectors. The query must be
@@ -155,6 +162,7 @@ func seedCorpus(t *testing.T) *evalCorpus {
 
 	embedder := embedderFor(t)
 	c := &evalCorpus{
+		t:    t,
 		pool: pool, client: &postgres.Client{Pool: pool}, embedder: embedder,
 		org:   uuid.NewSHA1(evalNamespace, []byte("org:"+embedder.Name())),
 		docID: map[string]uuid.UUID{}, evID: map[string]uuid.UUID{},
@@ -318,6 +326,10 @@ func (c *evalCorpus) pipeline(fusion appSearch.Fusion) *appSearch.HybridRetrieve
 		appSearch.NewMetadataRetriever(c.client),
 	)
 	h.SetFusion(fusion)
+	// A retrieval arm that errors is dropped and the query is answered from the
+	// rest, which from outside looks like a quality regression. Surface it, so a
+	// failing run says which arm degraded and why.
+	h.SetLogger(slog.New(slog.NewTextHandler(testLogWriter{c.t}, &slog.HandlerOptions{Level: slog.LevelWarn})))
 	return h
 }
 
@@ -476,6 +488,7 @@ func (c *evalCorpus) score(t *testing.T, questions []corpusQuestion, fusion appS
 	t.Helper()
 	ranker := appSearch.NewRankingService(c.client)
 	ranker.SetFusion(fusion)
+	ranker.SetClock(func() time.Time { return evalNow })
 
 	var s retrievalScore
 	var reciprocal float64
@@ -662,4 +675,12 @@ func (c *evalCorpus) slugsOf(candidates []*domainSearch.RetrievalCandidate, n in
 		out = append(out, c.slugOf(candidates[i].DocumentID))
 	}
 	return out
+}
+
+// testLogWriter sends slog output to the test log.
+type testLogWriter struct{ t *testing.T }
+
+func (w testLogWriter) Write(p []byte) (int, error) {
+	w.t.Log(strings.TrimRight(string(p), "\n"))
+	return len(p), nil
 }
