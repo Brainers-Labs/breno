@@ -1,0 +1,200 @@
+name: Deploy to Vercel
+
+# Deploys the two Next.js apps, each to its own Vercel project:
+#
+#   apps/web      the product (sign-in, Home, Knowledge, ...)
+#   apps/landing  the marketing site
+#
+# Why Actions and not Vercel's Git integration: the repo belongs to an
+# organization, and the Git integration is not available there on every Vercel
+# plan. Each app's vercel.json sets git.deploymentEnabled=false so a connected
+# Git integration can never double-deploy.
+#
+# Triggers
+#   pull_request  -> a preview deployment of each app whose files changed
+#   push to main  -> a production deployment of each app whose files changed
+#   manual        -> either app or both; production only from main
+#
+# Needs these repository (or environment) secrets, none of which are in the repo:
+#   VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID_WEB, VERCEL_PROJECT_ID_LANDING
+# Setup, environment variables and rollback: docs/runbooks/vercel-deploy.md
+#
+# Adding another app later (e.g. the admin monitoring site): add its path
+# filter and secret name in the "Plan" step below, add it to the matrix list
+# there, create its Vercel project, and add its VERCEL_PROJECT_ID_* secret.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/web/**'
+      - 'apps/landing/**'
+      - 'packages/design-tokens/**'
+      - 'scripts/sync-tokens.mjs'
+      - '.github/workflows/deploy-vercel.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'apps/web/**'
+      - 'apps/landing/**'
+      - 'packages/design-tokens/**'
+      - 'scripts/sync-tokens.mjs'
+      - '.github/workflows/deploy-vercel.yml'
+  workflow_dispatch:
+    inputs:
+      app:
+        description: Which app to deploy
+        type: choice
+        options: [both, web, landing]
+        default: both
+      production:
+        description: Deploy to production (only honoured on main)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# A newer push replaces an unfinished preview, but a production deploy is
+# never cancelled halfway.
+concurrency:
+  group: vercel-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    outputs:
+      apps: ${{ steps.p.outputs.apps }}
+      any: ${{ steps.p.outputs.any }}
+      production: ${{ steps.p.outputs.production }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Decide what to deploy
+        id: p
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
+          BEFORE: ${{ github.event.before }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          INPUT_APP: ${{ inputs.app }}
+          INPUT_PROD: ${{ inputs.production }}
+        run: |
+          set -euo pipefail
+          web=false; landing=false; prod=false; compare=""
+          case "$EVENT" in
+            workflow_dispatch)
+              [[ "$INPUT_APP" == both || "$INPUT_APP" == web ]] && web=true
+              [[ "$INPUT_APP" == both || "$INPUT_APP" == landing ]] && landing=true
+              [[ "$INPUT_PROD" == true && "$REF" == refs/heads/main ]] && prod=true
+              ;;
+            pull_request) compare="$PR_BASE" ;;
+            push) compare="$BEFORE"; prod=true ;;
+          esac
+          if [[ -n "$compare" ]]; then
+            if [[ "$compare" =~ ^0+$ ]] || ! git cat-file -e "$compare^{commit}" 2>/dev/null; then
+              web=true; landing=true   # nothing to compare against: deploy both
+            else
+              changed="$(git diff --name-only "$compare" "$SHA")"
+              shared='^(packages/design-tokens/|scripts/sync-tokens\.mjs|\.github/workflows/deploy-vercel\.yml)'
+              grep -qE "^apps/web/|$shared" <<<"$changed" && web=true
+              grep -qE "^apps/landing/|$shared" <<<"$changed" && landing=true
+            fi
+          fi
+          list=()
+          [[ $web == true ]] && list+=('"web"')
+          [[ $landing == true ]] && list+=('"landing"')
+          apps="[$(IFS=,; echo "${list[*]:-}")]"
+          {
+            echo "apps=$apps"
+            echo "any=$([[ ${#list[@]} -gt 0 ]] && echo true || echo false)"
+            echo "production=$prod"
+          } >> "$GITHUB_OUTPUT"
+          echo "Deploying: $apps (production=$prod)"
+
+  deploy:
+    name: Deploy ${{ matrix.app }}
+    needs: plan
+    # Pull requests from forks get no secrets, so they are skipped, not failed.
+    if: >-
+      needs.plan.outputs.any == 'true' &&
+      (github.event_name != 'pull_request' ||
+       github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(needs.plan.outputs.apps) }}
+    environment:
+      name: ${{ needs.plan.outputs.production == 'true' && 'production' || 'preview' }}
+      url: ${{ steps.deploy.outputs.url }}
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ matrix.app == 'web' && secrets.VERCEL_PROJECT_ID_WEB || secrets.VERCEL_PROJECT_ID_LANDING }}
+      VERCEL_TARGET: ${{ needs.plan.outputs.production == 'true' && 'production' || 'preview' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: apps/${{ matrix.app }}/package-lock.json
+
+      - name: Install the Vercel CLI
+        run: npm install --global vercel@64.0.2
+
+      # On a pull request a missing secret only skips the preview (so a repo
+      # that has not set Vercel up yet does not show a red check); on main or a
+      # manual run it is an error, because a deploy that silently does nothing
+      # is worse than one that fails.
+      - name: Check the secrets are set
+        id: check
+        run: |
+          missing=0
+          app_upper="$(echo "$APP" | tr '[:lower:]' '[:upper:]')"
+          for v in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID; do
+            if [ -z "${!v:-}" ]; then
+              echo "::warning::$v is empty. Add it as a repository secret (see docs/runbooks/vercel-deploy.md). For this app the project id secret is VERCEL_PROJECT_ID_${app_upper}."
+              missing=1
+            fi
+          done
+          if [ "$missing" = 1 ] && [ "$EVENT" != pull_request ]; then
+            echo "::error::Vercel secrets are missing, so nothing was deployed."
+            exit 1
+          fi
+          echo "ready=$([ "$missing" = 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+        env:
+          APP: ${{ matrix.app }}
+          EVENT: ${{ github.event_name }}
+
+      # All three Vercel steps run from the repository root. Each project's
+      # Root Directory on Vercel (apps/web, apps/landing) tells the CLI where the
+      # app is; running them from inside the app folder instead makes the
+      # prebuilt output refer to files by the wrong path and the deploy fails
+      # with "Please ensure project dependencies have been installed".
+      # `vercel pull` reads the project's settings and environment variables.
+      - name: Pull Vercel settings (${{ env.VERCEL_TARGET }})
+        if: steps.check.outputs.ready == 'true'
+        run: vercel pull --yes --environment="$VERCEL_TARGET" --token "$VERCEL_TOKEN"
+
+      - name: Build
+        if: steps.check.outputs.ready == 'true'
+        run: |
+          if [ "$VERCEL_TARGET" = production ]; then vercel build --prod --token "$VERCEL_TOKEN"
+          else vercel build --token "$VERCEL_TOKEN"; fi
+
+      - name: Deploy the prebuilt output
+        id: deploy
+        if: steps.check.outputs.ready == 'true'
+        run: |
+          if [ "$VERCEL_TARGET" = production ]; then url="$(vercel deploy --prebuilt --prod --token "$VERCEL_TOKEN")"
+          else url="$(vercel deploy --prebuilt --token "$VERCEL_TOKEN")"; fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "### ${{ matrix.app }} ($VERCEL_TARGET): $url" >> "$GITHUB_STEP_SUMMARY"

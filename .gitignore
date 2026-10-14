@@ -161,3 +161,6 @@ docker-compose.override.yml
 
 # GitHub App private keys for self-hosted Nango (never commit)
 infra/docker/nango/*.pem
+
+# Vercel CLI link state (per developer; holds project/org ids)
+.vercel
