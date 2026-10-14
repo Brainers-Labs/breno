@@ -1,0 +1,61 @@
+/* "One memory, used across your whole team": three function tabs, and beside each
+   a short explanation and a copy of the product's own screen. Colours are the
+   shared tokens (this section sits on the light page, so they resolve light). */
+
+.fn { margin-top: 44px; }
+
+.fn-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+
+.fn-tab {
+  display: flex; align-items: center; gap: 14px; padding: 16px 18px; text-align: left;
+  border-radius: 18px; background: var(--bg-surface); cursor: pointer;
+  border: 1px solid var(--border-default); box-shadow: 0 1px 2px rgba(24, 24, 27, 0.04);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+}
+.fn-tab:hover { border-color: var(--border-hover); transform: translateY(-1px); }
+.fn-tab.is-on {
+  border-color: var(--text-primary);
+  box-shadow: 0 0 0 1px var(--text-primary), 0 14px 32px -18px rgba(24, 24, 27, 0.35);
+}
+.fn-tab:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
+
+.fn-tab__icon {
+  flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px;
+  color: var(--text-primary); background: var(--bg-surface-subtle); border: 1px solid var(--border-default);
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+.fn-tab.is-on .fn-tab__icon { background: var(--action-primary); color: var(--action-primary-text); border-color: transparent; }
+.fn-tab__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.fn-tab__text b { font-family: var(--font-display); font-size: 18px; font-weight: 600; letter-spacing: -0.02em; color: var(--text-primary); }
+.fn-tab__text small { font-size: 13px; color: var(--text-secondary); }
+
+.fn-stage {
+  display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 44px; align-items: start; margin-top: 30px;
+  animation: fn-in 0.35s ease both;
+}
+@keyframes fn-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+.fn-copy { padding-top: 10px; }
+.fn-copy h3 {
+  font-family: var(--font-display); font-size: clamp(26px, 2.6vw, 34px); font-weight: 600; letter-spacing: -0.03em;
+  line-height: 1.1; color: var(--text-primary);
+}
+.fn-copy > p { margin-top: 16px; font-size: 16px; line-height: 1.65; color: var(--text-secondary); }
+.fn-copy ul { display: flex; flex-direction: column; gap: 12px; margin-top: 22px; }
+.fn-copy li { display: flex; align-items: flex-start; gap: 10px; font-size: 15px; line-height: 1.5; color: var(--text-primary); }
+.fn-copy li svg { flex: none; margin-top: 3px; color: var(--accent); }
+.fn-copy .fn-note { margin-top: 26px; font-size: 13px; color: var(--text-muted); }
+
+.fn-screen { min-width: 0; }
+
+@media (max-width: 980px) {
+  .fn-stage { grid-template-columns: 1fr; gap: 26px; }
+}
+@media (max-width: 720px) {
+  .fn-tabs { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fn-stage { animation: none; }
+  .fn-tab { transition: none; }
+  .fn-tab:hover { transform: none; }
+}

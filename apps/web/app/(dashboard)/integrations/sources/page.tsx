@@ -463,7 +463,7 @@ function AddConnectorModal({
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full bg-surface border border-hairline rounded-xl px-4 py-2.5 text-sm text-primary placeholder:text-secondary focus:outline-none focus:border-brand-emerald focus:ring-1 focus:ring-brand-emerald/20 transition-all"
+              className="w-full bg-surface border border-input rounded-xl px-4 py-2.5 text-sm text-primary placeholder:text-secondary focus:outline-none focus:border-brand-emerald focus:ring-1 focus:ring-brand-emerald/20 transition-all"
             />
           </div>
 
@@ -499,7 +499,7 @@ function AddConnectorModal({
               id="connector-policy-select"
               value={policy}
               onChange={(e) => setPolicy(e.target.value)}
-              className="w-full bg-surface border border-hairline rounded-xl px-4 py-2.5 text-sm text-primary focus:outline-none focus:border-brand-emerald transition-all"
+              className="w-full bg-surface border border-input rounded-xl px-4 py-2.5 text-sm text-primary focus:outline-none focus:border-brand-emerald transition-all"
             >
               <option value="Realtime">Realtime</option>
               <option value="EveryMinute">Every Minute</option>
@@ -546,7 +546,7 @@ function FormField({ field, value, onChange }: { field: FieldSpec; value: string
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={'{\n  "type": "service_account",\n  "client_email": "...",\n  "private_key": "..."\n}'}
-          className="w-full bg-surface border border-hairline rounded-xl px-4 py-2.5 text-xs font-mono text-primary placeholder:text-secondary focus:outline-none focus:border-brand-emerald focus:ring-1 focus:ring-brand-emerald/20 transition-all"
+          className="w-full bg-surface border border-input rounded-xl px-4 py-2.5 text-xs font-mono text-primary placeholder:text-secondary focus:outline-none focus:border-brand-emerald focus:ring-1 focus:ring-brand-emerald/20 transition-all"
         />
         {field.help && <p className="text-[11px] text-secondary mt-1">{field.help}</p>}
       </div>
@@ -560,7 +560,7 @@ function FormField({ field, value, onChange }: { field: FieldSpec; value: string
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={field.placeholder}
-        className="w-full bg-surface border border-hairline rounded-xl px-4 py-2.5 text-sm text-primary placeholder:text-secondary focus:outline-none focus:border-brand-emerald focus:ring-1 focus:ring-brand-emerald/20 transition-all"
+        className="w-full bg-surface border border-input rounded-xl px-4 py-2.5 text-sm text-primary placeholder:text-secondary focus:outline-none focus:border-brand-emerald focus:ring-1 focus:ring-brand-emerald/20 transition-all"
       />
       {field.help && <p className="text-[11px] text-secondary mt-1">{field.help}</p>}
     </div>

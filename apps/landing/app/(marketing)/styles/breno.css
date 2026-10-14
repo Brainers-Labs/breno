@@ -326,9 +326,7 @@ html.dark .brand-logo-img,
      3:1, which is the bar for the hero's display type and for text on the dark
      bands. `--accent-bright` is the lightest of the three and is kept for
      non-text use only. */
-  --accent-strong: #09090b;
-  --accent: #18181b;
-  --accent-bright: #27272a;
+  --accent-strong: var(--text-primary);
 
   /* How much room an in-page link has to leave for the header.
 
@@ -414,7 +412,7 @@ html.dark .brand-logo-img,
 .tsnav__group-label[data-astro-cid-wpvy4v7s],
 .cases__more[data-astro-cid-lcdefpme]:hover,
 .greviews__link[data-astro-cid-yrxfijmp] {
-  color: var(--accent-strong);
+  color: var(--accent);
 }
 
 /* The section-glyph chips reuse `--blue`, which is now zinc. This is the one
@@ -952,7 +950,7 @@ html.dark .brand-logo-img,
 }
 
 .doc__body a {
-  color: var(--accent-strong);
+  color: var(--accent);
   text-underline-offset: 3px;
 }
 
@@ -1469,7 +1467,7 @@ html.dark .footer__brand[data-astro-cid-jo6i4kqk],
 
 .lp .hero-bg {
   background:
-    radial-gradient(52% 42% at 50% -6%, rgba(59, 79, 255, 0.07), transparent 70%),
+    radial-gradient(52% 42% at 50% -6%, rgba(109, 40, 217, 0.07), transparent 70%),
     linear-gradient(rgba(9, 9, 11, 0.06) 1px, transparent 1px),
     linear-gradient(90deg, rgba(9, 9, 11, 0.06) 1px, transparent 1px);
   background-size: 100% 100%, 56px 56px, 56px 56px;
@@ -1612,4 +1610,129 @@ html.dark .footer__brand[data-astro-cid-jo6i4kqk],
   .hero-btn__icon {
     transition: none;
   }
+}
+
+/* --- the footer: a faint ground, a full-strength panel, a pool of water ----- */
+
+/* The section behind the panel keeps the page's aurora at 30%, so the panel
+   reads as the thing in front. The panel carries the same gradient at full
+   strength. */
+.site-footer[data-astro-cid-jo6i4kqk] {
+  position: relative;
+  isolation: isolate;
+  background-image: none;
+}
+.site-footer[data-astro-cid-jo6i4kqk]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.65;
+  background-image:
+    radial-gradient(60% 75% at 12% 100%, rgba(234, 88, 12, 0.34), transparent 72%),
+    radial-gradient(60% 75% at 88% 100%, rgba(196, 181, 253, 0.6), transparent 72%),
+    linear-gradient(to top, rgba(221, 214, 254, 0.55) 0%, rgba(245, 158, 11, 0.12) 45%, rgba(255, 253, 247, 0) 100%);
+}
+
+.footer[data-astro-cid-jo6i4kqk] {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background-color: var(--white);
+  background-image:
+    radial-gradient(60% 75% at 12% 100%, rgba(234, 88, 12, 0.34), transparent 72%),
+    radial-gradient(60% 75% at 88% 100%, rgba(196, 181, 253, 0.6), transparent 72%),
+    linear-gradient(to top, rgba(221, 214, 254, 0.55) 0%, rgba(245, 158, 11, 0.12) 45%, rgba(255, 253, 247, 0) 100%);
+}
+.footer[data-astro-cid-jo6i4kqk] > .container[data-astro-cid-jo6i4kqk] { position: relative; z-index: 1; }
+
+/* The water. Two layers fill the bottom third of the panel.
+
+   ::before is the body of the pool: a column of water that deepens downward,
+   with light caustics drifting across it.
+   ::after is the surface: three wave layers that run at different speeds and in
+   different directions, and the whole surface swells up and down, so the water
+   level breathes instead of only sliding sideways. The hairline of the panel is
+   left uncovered (1.5px inset). */
+.footer[data-astro-cid-jo6i4kqk]::before,
+.footer[data-astro-cid-jo6i4kqk]::after {
+  content: "";
+  position: absolute;
+  left: 1.5px;
+  right: 1.5px;
+  pointer-events: none;
+  z-index: 0;
+}
+.footer[data-astro-cid-jo6i4kqk]::before {
+  bottom: 1.5px;
+  height: 46%;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, black 110px);
+  mask-image: linear-gradient(to bottom, transparent 0, black 110px);
+  border-radius: 0 0 calc(var(--radius) - 1.5px) calc(var(--radius) - 1.5px);
+  background:
+    radial-gradient(closest-side, rgba(255, 255, 255, 0.45), transparent) 0 0 / 420px 100%,
+    radial-gradient(closest-side, rgba(255, 255, 255, 0.34), transparent) 0 0 / 560px 100%,
+    linear-gradient(100deg, rgba(234, 88, 12, 0.3), rgba(245, 158, 11, 0.2) 18%, rgba(236, 120, 150, 0.24) 38%, rgba(190, 120, 220, 0.3) 58%, rgba(139, 92, 246, 0.34) 78%, rgba(109, 40, 217, 0.42)),
+    linear-gradient(to bottom, rgba(139, 92, 246, 0.1), rgba(109, 40, 217, 0.3));
+  animation: ft-water 16s linear infinite;
+}
+.footer[data-astro-cid-jo6i4kqk]::after {
+  bottom: calc(46% - 35px);
+  height: 70px;
+  background-repeat: repeat-x, repeat-x, repeat-x;
+  background-size: 1200px 70px, 900px 70px, 600px 70px;
+  background-position: 0 0, 0 0, 0 0;
+  -webkit-mask-image: linear-gradient(to bottom, black 0, black 40%, transparent 100%);
+  mask-image: linear-gradient(to bottom, black 0, black 40%, transparent 100%);
+  background-image:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='1200' height='70' viewBox='0 0 1200 70'><defs><linearGradient id='g'><stop offset='0' stop-color='rgb(234,88,12)' stop-opacity='.26'/><stop offset='.25' stop-color='rgb(236,120,150)' stop-opacity='.24'/><stop offset='.5' stop-color='rgb(139,92,246)' stop-opacity='.28'/><stop offset='.75' stop-color='rgb(236,120,150)' stop-opacity='.24'/><stop offset='1' stop-color='rgb(234,88,12)' stop-opacity='.26'/></linearGradient></defs><path d='M0 34 C150 6 450 6 600 34 S1050 62 1200 34 V70 H0Z' fill='url(%23g)'/></svg>"),
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='900' height='70' viewBox='0 0 900 70'><path d='M0 38 C112 14 338 14 450 38 S788 62 900 38 V70 H0Z' fill='rgba(196,181,253,0.34)'/></svg>"),
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='600' height='70' viewBox='0 0 600 70'><path d='M0 44 C75 28 225 28 300 44 S525 60 600 44 V70 H0Z' fill='rgba(255,255,255,0.32)'/></svg>");
+  animation: ft-waves 11s linear infinite, ft-swell 5.5s ease-in-out infinite;
+}
+@keyframes ft-waves {
+  to { background-position: -1200px 0, 900px 0, -600px 0; }
+}
+@keyframes ft-swell {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+@keyframes ft-water {
+  to { background-position: 420px 0, -560px 0, 0 0, 0 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .footer[data-astro-cid-jo6i4kqk]::before,
+  .footer[data-astro-cid-jo6i4kqk]::after { animation: none; }
+}
+
+/* --- the footer's brand card, in the app sidebar's style ------------------ */
+
+/* The app's sidebar is a surface panel with a 1.5px hairline and an aurora
+   glow along its top edge (.shell-panel--aurora-top). The brand card is the
+   same panel. The claim under it is a small black tag on one line. */
+.footer__brand[data-astro-cid-jo6i4kqk] {
+  border-radius: 20px;
+  background-color: var(--bg-surface);
+  background-image:
+    radial-gradient(60% 22% at 12% 0%, var(--aurora-warm), transparent 72%),
+    radial-gradient(60% 22% at 90% 0%, var(--aurora-violet), transparent 72%);
+  background-repeat: no-repeat;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--text-primary) 18%, transparent);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.footer__badge[data-astro-cid-jo6i4kqk] .brand-badge,
+.footer__brand[data-astro-cid-jo6i4kqk] .brand-badge {
+  display: inline-block;
+  border: 0;
+  border-radius: 100px;
+  padding: 0.5em 1.05em;
+  background: var(--black);
+  color: var(--white);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  text-wrap: nowrap;
 }

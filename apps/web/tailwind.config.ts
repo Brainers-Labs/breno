@@ -12,9 +12,9 @@ const config: Config = {
         // === Raw brand tokens — DESIGN.md §2 "Raw Hex Tokens", exact names, theme-invariant ===
         "brand-deep": "#09090B",
         "brand-forest": "#18181B",
-        "brand-emerald": "var(--brand-ink)",
-        "brand-emerald-hover": "var(--brand-ink-hover)",
-        "brand-mint": "var(--brand-ink-soft)",
+        "brand-emerald": "rgb(var(--ink-rgb) / <alpha-value>)",
+        "brand-emerald-hover": "rgb(var(--ink-hover-rgb) / <alpha-value>)",
+        "brand-mint": "rgb(var(--ink-soft-rgb) / <alpha-value>)",
         "brand-soft-mint": "#F4F4F1",
         "brand-lavender": "#C4B5FD",
         "brand-lavender-soft": "#DDD6FE",
@@ -23,6 +23,26 @@ const config: Config = {
         "brand-graphite": "#18181B",
         "brand-stone": "#71717A",
         "brand-mist": "#E4E4E7",
+
+        // === Named, theme-aware tokens (packages/design-tokens/tokens.css) ===
+        // Channel-based so opacity modifiers (`bg-ink/10`, `ring-accent/30`) work.
+        ink: "rgb(var(--ink-rgb) / <alpha-value>)",
+        "ink-hover": "rgb(var(--ink-hover-rgb) / <alpha-value>)",
+        "ink-soft": "rgb(var(--ink-soft-rgb) / <alpha-value>)",
+        accent: "rgb(var(--accent-rgb) / <alpha-value>)",
+        "accent-hover": "var(--accent-hover)",
+        "accent-soft": "var(--accent-soft)",
+        "accent-text-on": "var(--accent-text-on)",
+        faint: "var(--text-faint)",
+        success: "rgb(var(--success-rgb) / <alpha-value>)",
+        "success-soft": "var(--success-soft)",
+        "success-border": "var(--success-border)",
+        warning: "rgb(var(--warning-rgb) / <alpha-value>)",
+        "warning-soft": "var(--warning-soft)",
+        "warning-border": "var(--warning-border)",
+        danger: "rgb(var(--danger-rgb) / <alpha-value>)",
+        "danger-soft": "var(--danger-soft)",
+        "danger-border": "var(--danger-border)",
 
         // === DESIGN.md §2 "CSS Variables" — theme-aware, defined in globals.css ===
         canvas: "var(--bg-canvas)",

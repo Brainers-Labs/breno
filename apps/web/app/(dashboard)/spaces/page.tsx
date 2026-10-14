@@ -172,24 +172,24 @@ export default function SpacesPage() {
               value={slug}
               onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-'))}
               placeholder="slug (e.g. product-team)"
-              className="px-3 py-2.5 rounded-lg border border-hairline bg-surface text-xs text-secondary placeholder:text-secondary focus:outline-none"
+              className="px-3 py-2.5 rounded-lg border border-input bg-surface text-xs text-secondary placeholder:text-secondary focus:outline-none"
             />
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Name"
-              className="px-3 py-2.5 rounded-lg border border-hairline bg-surface text-xs text-secondary placeholder:text-secondary focus:outline-none"
+              className="px-3 py-2.5 rounded-lg border border-input bg-surface text-xs text-secondary placeholder:text-secondary focus:outline-none"
             />
             <input
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Description (optional)"
-              className="px-3 py-2.5 rounded-lg border border-hairline bg-surface text-xs text-secondary placeholder:text-secondary focus:outline-none"
+              className="px-3 py-2.5 rounded-lg border border-input bg-surface text-xs text-secondary placeholder:text-secondary focus:outline-none"
             />
             <select
               value={visibility}
               onChange={(e) => setVisibility(e.target.value as 'open' | 'restricted')}
-              className="px-3 py-2.5 rounded-lg border border-hairline bg-surface text-xs text-secondary focus:outline-none"
+              className="px-3 py-2.5 rounded-lg border border-input bg-surface text-xs text-secondary focus:outline-none"
             >
               <option value="restricted">Restricted (members only)</option>
               <option value="open">Open (anyone in the workspace)</option>
@@ -265,12 +265,12 @@ export default function SpacesPage() {
                         value={addUserId}
                         onChange={(e) => setAddUserId(e.target.value)}
                         placeholder="User ID"
-                        className="flex-1 px-3 py-2 rounded-lg border border-hairline bg-surface text-xs text-secondary placeholder:text-secondary focus:outline-none"
+                        className="flex-1 px-3 py-2 rounded-lg border border-input bg-surface text-xs text-secondary placeholder:text-secondary focus:outline-none"
                       />
                       <select
                         value={addRole}
                         onChange={(e) => setAddRole(e.target.value as typeof ROLES[number])}
-                        className="px-3 py-2 rounded-lg border border-hairline bg-surface text-xs text-secondary focus:outline-none"
+                        className="px-3 py-2 rounded-lg border border-input bg-surface text-xs text-secondary focus:outline-none"
                       >
                         {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
                       </select>

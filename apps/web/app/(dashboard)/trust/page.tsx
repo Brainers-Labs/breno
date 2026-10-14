@@ -339,7 +339,7 @@ function TrustPageInner() {
                       value={resolveNotes}
                       onChange={e => setResolveNotes(e.target.value)}
                       placeholder="Resolution notes (which value is correct, and why)"
-                      className="flex-1 px-3 py-2 rounded-lg bg-surface border border-hairline text-xs text-secondary placeholder:text-secondary focus:border-action-primary focus:outline-none"
+                      className="flex-1 px-3 py-2 rounded-lg bg-surface border border-input text-xs text-secondary placeholder:text-secondary focus:border-action-primary focus:outline-none"
                     />
                     <button
                       onClick={() => submitResolve(c.id)}

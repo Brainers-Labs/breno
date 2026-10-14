@@ -162,7 +162,7 @@ function LoginPageInner() {
             onChange={(e) => setMfaCode(e.target.value)}
             placeholder="123 456"
             aria-label="Authentication code"
-            className="mt-5 w-full rounded-[10px] border border-hairline bg-surface px-3 py-2.5 text-center text-lg tracking-[0.3em] text-primary outline-none focus:border-action-primary"
+            className="mt-5 w-full rounded-[10px] border border-input bg-surface px-3 py-2.5 text-center text-lg tracking-[0.3em] text-primary outline-none focus:border-action-primary"
           />
           {error && (
             <p role="alert" className="mt-3 text-sm text-primary">
@@ -230,7 +230,7 @@ function LoginPageInner() {
             <label htmlFor="password" className="block text-xs font-semibold text-secondary">
               Password
             </label>
-            <Link href="/forgot-password" className="text-xs font-medium text-primary underline-offset-2 hover:underline">
+            <Link href="/forgot-password" className="text-xs font-medium text-accent underline-offset-2 hover:text-accent-hover hover:underline">
               Forgot password?
             </Link>
           </div>
@@ -291,7 +291,7 @@ function LoginPageInner() {
 
       <p className="mt-5 text-[12px] text-secondary">
         New to Breno?{' '}
-        <Link href="/register" className="font-semibold text-primary underline-offset-2 hover:underline">
+        <Link href="/register" className="font-semibold text-accent underline-offset-2 hover:text-accent-hover hover:underline">
           Create workspace
         </Link>
       </p>

@@ -30,7 +30,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
             className={`w-full text-sm rounded-btn border bg-surface px-4 py-2.5 transition-all duration-200 focus:outline-none focus:border-action-primary disabled:opacity-50 disabled:cursor-not-allowed ${
               icon ? "pl-11" : ""
             } ${
-              error ? "border-hairline-strong focus:border-hairline-strong" : "border-hairline focus:border-action-primary"
+              error ? "border-hairline-strong focus:border-hairline-strong" : "border-input focus:border-accent focus:ring-2 focus:ring-accent/25"
             } ${className}`}
             {...props}
           />

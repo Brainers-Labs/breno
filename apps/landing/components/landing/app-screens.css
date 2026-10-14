@@ -1,0 +1,125 @@
+/* Copies of three app screens for the landing's cards: the note Versions tab
+   (.vp), Memory → Review (.rp) and Export (.xp). They share one set of rules,
+   scoped to .xs, and draw only from the preview tokens in
+   ./dashboard/tokens.css, which point at the shared design tokens. */
+
+.xs {
+  container-type: inline-size;
+  color: var(--dp-text);
+  font-family: var(--font-sans), -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size: 13px;
+  font-weight: 380;
+  line-height: 1.4;
+  text-align: left;
+  -webkit-font-smoothing: antialiased;
+}
+.xs *, .xs *::before, .xs *::after { box-sizing: border-box; }
+.xs :where(button) { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; text-align: left; }
+.xs :where(h4, p, ul, li) { margin: 0; padding: 0; list-style: none; }
+.xs :focus-visible { outline: 2px solid var(--dp-accent); outline-offset: 2px; border-radius: 8px; }
+
+.xs-card {
+  display: flex; flex-direction: column; gap: 14px; padding: 14px; border: 1px solid var(--dp-border); border-radius: 14px;
+  background: var(--dp-surface); box-shadow: var(--dp-shadow-card);
+}
+
+/* ---- top bar: where you are, and that the data is a sample ---- */
+.xs-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.xs-crumb { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--dp-text-2); min-width: 0; }
+.xs-crumb b { font-weight: 520; color: var(--dp-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.xs-sample {
+  flex: none; font-size: 10.5px; font-weight: 450; line-height: 1; padding: 4px 8px; border-radius: 999px;
+  color: var(--dp-muted); border: 1px dashed var(--dp-border-hover);
+}
+
+/* ---- the note's tab strip ---- */
+.xs-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 3px; border-radius: 999px; background: var(--dp-subtle); border: 1px solid var(--dp-border); }
+.xs-tab { padding: 5px 10px; border-radius: 999px; font-size: 12px; font-weight: 430; color: var(--dp-text-2); white-space: nowrap; }
+.xs-tab.is-on { background: var(--dp-action); color: var(--dp-action-text); font-weight: 500; }
+
+.xs-current {
+  display: flex; flex-direction: column; gap: 2px; padding: 9px 12px; border-radius: 10px; background: var(--dp-subtle);
+  border: 1px solid var(--dp-border); font-size: 12.5px; color: var(--dp-text);
+}
+.xs-current b { font-size: 11px; font-weight: 480; color: var(--dp-muted); }
+
+.xs-notice {
+  display: flex; align-items: flex-start; gap: 8px; padding: 9px 12px; border-radius: 10px; font-size: 12.5px; color: var(--dp-text);
+  background: color-mix(in srgb, var(--dp-success) 10%, var(--dp-surface));
+  border: 1px solid color-mix(in srgb, var(--dp-success) 34%, transparent);
+}
+.xs-notice svg { flex: none; margin-top: 1px; color: var(--dp-success); }
+
+/* ---- sections (Review, Export) ---- */
+.xs-section { display: flex; flex-direction: column; gap: 8px; }
+.xs-section + .xs-section { padding-top: 12px; border-top: 1px solid var(--dp-border); }
+.xs-section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.xs-section-head h4 { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 520; color: var(--dp-text); }
+.xs-desc { font-size: 12px; color: var(--dp-text-2); }
+.xs-muted { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--dp-text-2); white-space: nowrap; }
+
+.xs-pills { display: flex; gap: 6px; flex-wrap: wrap; }
+.xs-pill {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 999px; font-size: 12px; font-weight: 450;
+  color: var(--dp-text-2); background: var(--dp-subtle); border: 1px solid var(--dp-border); transition: background-color .15s, color .15s;
+}
+.xs-pill i { font-style: normal; font-size: 11px; padding: 0 6px; border-radius: 999px; background: var(--dp-surface); color: var(--dp-text); }
+.xs-pill.is-on { background: var(--dp-action); color: var(--dp-action-text); border-color: transparent; }
+.xs-pill.is-on i { background: var(--dp-action-text); color: var(--dp-action); }
+
+/* ---- rows ---- */
+.xs-list { display: flex; flex-direction: column; border: 1px solid var(--dp-border); border-radius: 12px; overflow: hidden; }
+.xs-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
+.xs-row + .xs-row { border-top: 1px solid var(--dp-border); }
+.xs-row--wrap { flex-wrap: wrap; }
+.xs-main { flex: 1 1 180px; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.xs-main b { font-size: 13px; font-weight: 450; color: var(--dp-text); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.xs-main small { font-size: 11.5px; color: var(--dp-text-2); }
+.xs-line { font-size: 13px; color: var(--dp-text); }
+.xs-line b { display: inline; font-weight: 520; }
+.xs-line em { font-style: normal; font-size: 12px; color: var(--dp-text-2); margin: 0 3px; }
+.xs-row > .xs-main b { white-space: normal; }
+.xs-list .xs-main > b:only-child { }
+
+.xs-badge {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 999px;
+  font-size: 11px; font-weight: 560; color: var(--dp-text); background: var(--dp-subtle); border: 1px solid var(--dp-border);
+}
+.xs-bubble {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 999px;
+  color: var(--dp-text); background: var(--dp-subtle); border: 1px solid var(--dp-border);
+}
+.xs-tag {
+  font-size: 10px; font-weight: 500; line-height: 1; padding: 3px 7px; border-radius: 999px; color: var(--dp-text-2);
+  border: 1px solid var(--dp-border-hover);
+}
+
+.xs-actions { display: inline-flex; gap: 6px; flex: none; }
+
+/* ---- buttons ---- */
+.xs-btn {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 28px; padding: 0 11px; border-radius: 9px;
+  font-size: 12px; font-weight: 480; color: var(--dp-text); background: var(--dp-surface); border: 1px solid var(--dp-border-hover);
+  transition: background-color .15s, border-color .15s;
+}
+.xs-btn:hover { background: var(--dp-subtle); }
+.xs-btn--ghost { border-color: transparent; background: transparent; color: var(--dp-text-2); }
+.xs-btn--ghost:hover { background: var(--dp-subtle); color: var(--dp-text); }
+.xs-btn--solid { background: var(--dp-action); color: var(--dp-action-text); border-color: transparent; }
+.xs-btn--solid:hover { background: var(--dp-action-hover); }
+
+.xs-select {
+  flex: none; display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px; border-radius: 9px; font-size: 12px;
+  color: var(--dp-text); background: var(--dp-surface); border: 1px solid var(--dp-border-hover);
+}
+
+.xs-clear { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 22px 12px; font-size: 13px; color: var(--dp-text-2); border: 1px dashed var(--dp-border-hover); border-radius: 12px; }
+.xs-clear svg { color: var(--dp-success); }
+
+.xs-spin { animation: xs-spin 1.1s linear infinite; }
+@keyframes xs-spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .xs-spin { animation: none; }
+  .xs-btn, .xs-pill { transition: none; }
+}

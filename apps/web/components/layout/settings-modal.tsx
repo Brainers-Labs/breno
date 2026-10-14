@@ -87,7 +87,7 @@ function AccountPane() {
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
-          className="mt-1.5 w-full px-3 py-2 rounded-lg border border-hairline bg-transparent text-sm outline-none text-primary focus:border-hairline-strong"
+          className="mt-1.5 w-full px-3 py-2 rounded-lg border border-input bg-transparent text-sm outline-none text-primary focus:border-hairline-strong"
         />
       </div>
       <div>
@@ -252,7 +252,7 @@ function TTSPane() {
           <select
             value={voiceURI}
             onChange={(e) => updateVoice(e.target.value)}
-            className="mt-1.5 w-full px-3 py-2 rounded-lg border border-hairline bg-transparent text-sm outline-none text-primary"
+            className="mt-1.5 w-full px-3 py-2 rounded-lg border border-input bg-transparent text-sm outline-none text-primary"
           >
             <option value="">System default</option>
             {voices.map(v => (
@@ -433,14 +433,14 @@ function ModelPane() {
                       value={keyInput}
                       onChange={e => setKeyInput(e.target.value)}
                       placeholder={`Your ${label.split(' (')[0]} API key`}
-                      className="flex-1 px-2.5 py-1.5 rounded-lg border border-hairline bg-transparent text-xs outline-none text-primary"
+                      className="flex-1 px-2.5 py-1.5 rounded-lg border border-input bg-transparent text-xs outline-none text-primary"
                     />
                   </div>
                   <input
                     value={modelInput}
                     onChange={e => setModelInput(e.target.value)}
                     placeholder={`Model (default: ${defaultModel})`}
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-hairline bg-transparent text-xs outline-none text-primary"
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-input bg-transparent text-xs outline-none text-primary"
                   />
                   <div className="flex items-center gap-2">
                     <button
@@ -554,7 +554,7 @@ function WhatsAppPane() {
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="+1 555 123 4567"
-              className="mt-1.5 w-full px-3 py-2 rounded-lg border border-hairline bg-transparent text-sm outline-none text-primary focus:border-hairline-strong"
+              className="mt-1.5 w-full px-3 py-2 rounded-lg border border-input bg-transparent text-sm outline-none text-primary focus:border-hairline-strong"
             />
           </div>
           <button
@@ -676,7 +676,7 @@ function PrivacyPane() {
               value={confirmText}
               onChange={(e) => setConfirmText(e.target.value)}
               placeholder="DELETE"
-              className="w-full px-3 py-2 rounded-lg border border-hairline bg-transparent text-sm outline-none text-primary focus:border-hairline-strong"
+              className="w-full px-3 py-2 rounded-lg border border-input bg-transparent text-sm outline-none text-primary focus:border-hairline-strong"
             />
             <div className="flex items-center gap-2">
               <button

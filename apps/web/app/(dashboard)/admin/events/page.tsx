@@ -166,7 +166,7 @@ export default function AdminEventsPage() {
               value={traceId}
               onChange={e => setTraceId(e.target.value)}
               placeholder="Correlation id (UUID)"
-              className="flex-1 px-3 py-2.5 rounded-lg bg-surface border border-hairline text-xs text-secondary placeholder:text-secondary focus:border-action-primary/50 focus:outline-none font-mono"
+              className="flex-1 px-3 py-2.5 rounded-lg bg-surface border border-input text-xs text-secondary placeholder:text-secondary focus:border-action-primary/50 focus:outline-none font-mono"
             />
             <button
               onClick={lookupTrace}
@@ -236,13 +236,13 @@ export default function AdminEventsPage() {
               value={trigName}
               onChange={e => setTrigName(e.target.value)}
               placeholder="Trigger name"
-              className="flex-1 px-3 py-2.5 rounded-lg bg-surface border border-hairline text-xs text-secondary placeholder:text-secondary focus:border-action-primary/50 focus:outline-none"
+              className="flex-1 px-3 py-2.5 rounded-lg bg-surface border border-input text-xs text-secondary placeholder:text-secondary focus:border-action-primary/50 focus:outline-none"
             />
             <input
               value={trigPattern}
               onChange={e => setTrigPattern(e.target.value)}
               placeholder="Event pattern, e.g. document.*"
-              className="flex-1 px-3 py-2.5 rounded-lg bg-surface border border-hairline text-xs text-secondary placeholder:text-secondary focus:border-action-primary/50 focus:outline-none font-mono"
+              className="flex-1 px-3 py-2.5 rounded-lg bg-surface border border-input text-xs text-secondary placeholder:text-secondary focus:border-action-primary/50 focus:outline-none font-mono"
             />
             <button
               onClick={createTrigger}

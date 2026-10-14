@@ -48,10 +48,10 @@ const TYPE_COLOR: Record<GraphNode["type"], string> = {
 };
 
 const TYPE_BADGE: Record<GraphNode["type"], { bg: string; text: string; label: string }> = {
-  document: { bg: "bg-blue-500/20 border-blue-400/30", text: "text-blue-300", label: "Document" },
-  policy: { bg: "bg-purple-500/20 border-purple-400/30", text: "text-purple-300", label: "Policy" },
-  person: { bg: "bg-amber-500/20 border-amber-400/30", text: "text-amber-300", label: "Entity" },
-  system: { bg: "bg-orange-500/20 border-orange-400/30", text: "text-orange-300", label: "System" },
+  document: { bg: "bg-white/10 border-white/25", text: "text-white/85", label: "Document" },
+  policy: { bg: "bg-white/10 border-white/25", text: "text-white/85", label: "Policy" },
+  person: { bg: "bg-white/10 border-white/25", text: "text-white/85", label: "Entity" },
+  system: { bg: "bg-white/10 border-white/25", text: "text-white/85", label: "System" },
 };
 
 function mulberry32(seed: number) {
@@ -266,10 +266,10 @@ function Graph({ onHover }: { onHover?: (node: GraphNode | null) => void }) {
                     <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] uppercase font-bold border ${badge.bg} ${badge.text}`}>
                       {badge.label}
                     </span>
-                    <span className="text-[10px] text-zinc-400">Node #{n.id + 1}</span>
+                    <span className="text-[10px] text-white/60">Node #{n.id + 1}</span>
                   </div>
-                  <div className="font-semibold text-zinc-100">{n.label}</div>
-                  <div className="text-[10px] text-zinc-400 mt-1">Connected across active memory layer</div>
+                  <div className="font-semibold text-white">{n.label}</div>
+                  <div className="text-[10px] text-white/60 mt-1">Connected across active memory layer</div>
                 </div>
               </Html>
             )}

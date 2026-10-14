@@ -34,13 +34,13 @@
   --c-line: 222 222 222; /* ink-150  */
   --c-line-strong: 181 181 181; /* ink-300  */
 
-  --c-ink: 0 0 0; /* ink-1000 */
+  --c-ink: 9 9 11; /* the product ink (tokens.css --text-primary) */
   --c-muted: 61 61 61; /* ink-700  */
   --c-faint: 95 95 95; /* ink-550  */
 
-  --c-inverted: 0 0 0; /* ink-1000 */
+  --c-inverted: 9 9 11; /* the product ink */
   --c-on-inverted: 255 255 255; /* paper-0  */
-  --c-focus: 0 0 0;
+  --c-focus: 109 40 217; /* the accent (tokens.css --accent) */
 }
 
 @layer base {

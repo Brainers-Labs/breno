@@ -499,7 +499,7 @@ export function Select({
         aria-label={ariaLabel}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="h-9 w-full appearance-none rounded-[10px] border border-hairline bg-surface pl-3 pr-8 text-[12px] text-primary outline-none transition focus:border-hairline-strong"
+        className="h-9 w-full appearance-none rounded-[10px] border border-input bg-surface pl-3 pr-8 text-[12px] text-primary outline-none transition focus:border-hairline-strong"
       >
         {options.map((o) => (
           <option key={o.value} value={o.value}>

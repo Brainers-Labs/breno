@@ -97,7 +97,7 @@ function CreateQuestionModal({ docId, onClose, onCreated }: { docId: string; onC
               onChange={(e) => setQuestion(e.target.value)}
               placeholder="What do you want to ask?"
               rows={2}
-              className="mt-1.5 w-full px-3 py-2 rounded-lg border border-hairline bg-transparent text-sm outline-none text-primary placeholder:text-secondary resize-none focus:border-hairline-strong"
+              className="mt-1.5 w-full px-3 py-2 rounded-lg border border-input bg-transparent text-sm outline-none text-primary placeholder:text-secondary resize-none focus:border-hairline-strong"
             />
           </div>
 
@@ -119,7 +119,7 @@ function CreateQuestionModal({ docId, onClose, onCreated }: { docId: string; onC
                     value={opt}
                     onChange={(e) => setOptions(prev => prev.map((o, idx) => (idx === i ? e.target.value : o)))}
                     placeholder={`Option ${i + 1}`}
-                    className="flex-1 px-3 py-1.5 rounded-lg border border-hairline bg-transparent text-sm outline-none text-primary placeholder:text-secondary focus:border-hairline-strong"
+                    className="flex-1 px-3 py-1.5 rounded-lg border border-input bg-transparent text-sm outline-none text-primary placeholder:text-secondary focus:border-hairline-strong"
                   />
                   {options.length > 2 && (
                     <button
@@ -149,7 +149,7 @@ function CreateQuestionModal({ docId, onClose, onCreated }: { docId: string; onC
               <select
                 value={difficulty}
                 onChange={(e) => setDifficulty(e.target.value)}
-                className="mt-1.5 w-full px-3 py-2 rounded-lg border border-hairline bg-transparent text-sm outline-none text-primary"
+                className="mt-1.5 w-full px-3 py-2 rounded-lg border border-input bg-transparent text-sm outline-none text-primary"
               >
                 <option value="easy">Easy</option>
                 <option value="medium">Medium</option>

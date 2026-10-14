@@ -13,18 +13,17 @@ interface SeverityStyle {
   hex: string;
 }
 
-// Status/severity is conveyed by icon + label, not color (product decision) — the
-// chip class is a single neutral treatment for all tiers; pair it with a lucide icon
-// (AlertCircle/AlertTriangle/Info/CheckCircle2) at the call site to carry meaning.
-// `hex` is kept only for contexts with no className escape hatch (recharts fills,
-// canvas progress bars) and uses on-palette brand hexes graded by severity rather
-// than a traffic-light red/amber/green scale.
+// Status/severity is conveyed by icon + label first (product decision). The chip
+// adds a restrained semantic tint (tokens.css, every pair >= 4.5:1) that only
+// reinforces the label; pair it with a lucide icon (AlertCircle/AlertTriangle/
+// Info/CheckCircle2) at the call site. `hex` is a CSS variable for contexts with
+// no className escape hatch (recharts fills, canvas progress bars).
 export const SEVERITY_STYLES: Record<Severity, SeverityStyle> = {
-  critical: { label: "Critical", chip: "bg-surface-subtle text-secondary", hex: "#EA580C" },
-  high: { label: "High", chip: "bg-surface-subtle text-secondary", hex: "#F97316" },
-  medium: { label: "Medium", chip: "bg-surface-subtle text-secondary", hex: "#F59E0B" },
-  low: { label: "Low", chip: "bg-surface-subtle text-secondary", hex: "#A1A1AA" },
-  success: { label: "Resolved", chip: "bg-surface-subtle text-secondary", hex: "#71717A" },
+  critical: { label: "Critical", chip: "bg-danger-soft text-danger border border-danger-border", hex: "var(--danger)" },
+  high: { label: "High", chip: "bg-danger-soft text-danger border border-danger-border", hex: "var(--danger)" },
+  medium: { label: "Medium", chip: "bg-warning-soft text-warning border border-warning-border", hex: "var(--warning)" },
+  low: { label: "Low", chip: "bg-surface-subtle text-secondary border border-hairline", hex: "var(--text-muted)" },
+  success: { label: "Resolved", chip: "bg-success-soft text-success border border-success-border", hex: "var(--success)" },
 };
 
 /** Normalizes free-text severity/outcome values (e.g. from the backend) to a known Severity. */

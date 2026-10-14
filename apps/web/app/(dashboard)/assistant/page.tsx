@@ -689,7 +689,7 @@ function AssistantPageInner() {
                       placeholder="e.g. Send updated pricing deck to Ahmed"
                       value={reminderTitle}
                       onChange={(e) => setReminderTitle(e.target.value)}
-                      className="w-full bg-surface-subtle border border-hairline rounded-xl px-3 py-2 text-xs outline-none focus:border-action-primary"
+                      className="w-full bg-surface-subtle border border-input rounded-xl px-3 py-2 text-xs outline-none focus:border-action-primary"
                       required
                     />
                   </div>
@@ -703,7 +703,7 @@ function AssistantPageInner() {
                       type="datetime-local"
                       value={reminderDue}
                       onChange={(e) => setReminderDue(e.target.value)}
-                      className="w-full bg-surface-subtle border border-hairline rounded-xl px-3 py-2 text-xs outline-none focus:border-action-primary"
+                      className="w-full bg-surface-subtle border border-input rounded-xl px-3 py-2 text-xs outline-none focus:border-action-primary"
                     />
                   </div>
 
@@ -717,7 +717,7 @@ function AssistantPageInner() {
                       rows={3}
                       value={reminderNote}
                       onChange={(e) => setReminderNote(e.target.value)}
-                      className="w-full bg-surface-subtle border border-hairline rounded-xl px-3 py-2 text-xs outline-none focus:border-action-primary"
+                      className="w-full bg-surface-subtle border border-input rounded-xl px-3 py-2 text-xs outline-none focus:border-action-primary"
                     />
                   </div>
 
@@ -870,7 +870,7 @@ function AssistantPageInner() {
                 placeholder="Ask about meetings, promises, research, or decisions…"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                className="w-full bg-surface border border-hairline rounded-2xl px-4 py-3 text-xs outline-none focus:border-action-primary pr-12 shadow-sm"
+                className="w-full bg-surface border border-input rounded-2xl px-4 py-3 text-xs outline-none focus:border-action-primary pr-12 shadow-sm"
               />
               <button
                 id="btn-ask-submit"
@@ -980,7 +980,7 @@ function AssistantPageInner() {
                   placeholder="e.g. Q3 Architecture Review"
                   value={eventTitle}
                   onChange={(e) => setEventTitle(e.target.value)}
-                  className="w-full bg-surface-subtle border border-hairline rounded-xl px-3 py-2 text-xs outline-none"
+                  className="w-full bg-surface-subtle border border-input rounded-xl px-3 py-2 text-xs outline-none"
                   required
                 />
               </div>
@@ -991,7 +991,7 @@ function AssistantPageInner() {
                     type="datetime-local"
                     value={eventStartTime}
                     onChange={(e) => setEventStartTime(e.target.value)}
-                    className="w-full bg-surface-subtle border border-hairline rounded-xl px-3 py-2 text-xs outline-none"
+                    className="w-full bg-surface-subtle border border-input rounded-xl px-3 py-2 text-xs outline-none"
                     required
                   />
                 </div>
@@ -1001,7 +1001,7 @@ function AssistantPageInner() {
                     type="datetime-local"
                     value={eventEndTime}
                     onChange={(e) => setEventEndTime(e.target.value)}
-                    className="w-full bg-surface-subtle border border-hairline rounded-xl px-3 py-2 text-xs outline-none"
+                    className="w-full bg-surface-subtle border border-input rounded-xl px-3 py-2 text-xs outline-none"
                     required
                   />
                 </div>
@@ -1013,7 +1013,7 @@ function AssistantPageInner() {
                   placeholder="https://zoom.us/j/..."
                   value={eventUrl}
                   onChange={(e) => setEventUrl(e.target.value)}
-                  className="w-full bg-surface-subtle border border-hairline rounded-xl px-3 py-2 text-xs outline-none"
+                  className="w-full bg-surface-subtle border border-input rounded-xl px-3 py-2 text-xs outline-none"
                 />
               </div>
               <button
