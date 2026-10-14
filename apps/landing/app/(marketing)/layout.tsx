@@ -12,6 +12,7 @@ import "./styles/components.css";
 import "./styles/breno.css";
 // New landing theme and components styling
 import "./styles/landing-theme.css";
+import "./styles/mobile.css";
 
 /**
  * Chrome for the public marketing surface.

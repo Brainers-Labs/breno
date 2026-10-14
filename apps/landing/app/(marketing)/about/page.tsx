@@ -38,6 +38,7 @@ export default function AboutPage() {
     <DocPage
       label="About"
       title="Breno is an intelligence layer for what an organization knows."
+      mobileTitle="An intelligence layer for what an organization knows."
       lede="Not a place to write things down, and not a search box over a folder. Breno keeps the material an organization produces, keeps it tied to where it came from, and treats being able to leave as a feature rather than a concession."
       sections={SECTIONS}
     >
