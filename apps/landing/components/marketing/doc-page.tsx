@@ -28,6 +28,7 @@ export type DocSection = { id: string; title: string };
 export default function DocPage({
   label,
   title,
+  mobileTitle,
   lede,
   updated,
   reviewed,
@@ -38,6 +39,8 @@ export default function DocPage({
   /** The eyebrow above the title. Sentence case, never an acronym. */
   label: string;
   title: string;
+  /** A shorter title for phones, so a long one stays within two lines. Optional. */
+  mobileTitle?: string;
   /** One paragraph under the title. Optional — a changelog does not need one. */
   lede?: string;
   /** Human-readable, e.g. "10 October 2026". Rendered, never inferred. */
@@ -64,7 +67,10 @@ export default function DocPage({
         <div className="doc__hero" data-theme="dark">
           <header className="doc__head">
             <p className="doc__label">{label}</p>
-            <h1 className="doc__title">{title}</h1>
+            <h1 className="doc__title" data-has-short={mobileTitle ? "" : undefined}>
+              <span className="doc__title-full">{title}</span>
+              {mobileTitle ? <span className="doc__title-short">{mobileTitle}</span> : null}
+            </h1>
             {lede ? <p className="doc__lede">{lede}</p> : null}
             {updated ? <p className="doc__meta">Last updated {updated}</p> : null}
           </header>

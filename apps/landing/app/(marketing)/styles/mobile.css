@@ -1,0 +1,179 @@
+/* Mobile pass for the landing (phones, <= 640px).
+ *
+ * Three jobs: smaller type, less text, and headlines of at most two lines.
+ * Nothing here changes colour (the colour ratchet counts hex literals, and
+ * there are none), and nothing changes above 640px.
+ *
+ * Why the selectors look heavy: this file has to win over the migrated
+ * stylesheets (which qualify selectors with [data-astro-cid-*]) and over
+ * component stylesheets that load after the layout's. So rules are prefixed
+ * `html body`, and the headline rules double a class (`.h2.h2`), which beats
+ * any two-class rule without resorting to !important.
+ */
+
+@media (max-width: 640px) {
+  /* ---------------------------------------------------------- headlines */
+  html body .hero .hero-title {
+    font-size: clamp(24px, 8.2vw, 36px);
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+  }
+  /* The hero types a short two-line version on phones (TypewriterTitle), so
+     its line break is wanted here, unlike the one the base sheet hides. */
+  html body .hero .hero-title br { display: inline; }
+  html body .hero .hero-sub { font-size: 15px; line-height: 1.5; }
+  html body .hero .hero-type__text--full { display: none; }
+
+  /* Section and call-to-action headlines: two lines at most. The <br>s in the
+     markup are for wide screens, so they are dropped and the text balances. */
+  html body .h2.h2,
+  html body .cta-title.cta-title {
+    font-size: clamp(19px, 6.1vw, 28px);
+    line-height: 1.14;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+  }
+  html body .h2.h2 br,
+  html body .cta-title.cta-title br { display: none; }
+
+  html body .eyebrow { font-size: 11px; letter-spacing: 0.08em; }
+
+  /* ------------------------------------------------------- lead-in text */
+  html body .section-sub,
+  html body .sec .sec-sub,
+  html body .cta-card .cta-sub {
+    font-size: 15px;
+    line-height: 1.5;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+  }
+
+  /* ----------------------------------------------------------- spacing */
+  html body section.section { padding: 56px 0; }
+  html body .sol-grid { gap: 12px; }
+
+  /* -------------------------------------------------------- bento cards */
+  html body .bento-head h3 { font-size: 18px; line-height: 1.25; }
+  html body .bento-head p {
+    font-size: 13.5px;
+    line-height: 1.5;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+  }
+  /* The product screens inside the cards get the width back from the padding. */
+  html body .bviz-xs,
+  html body .bviz-ip,
+  html body .bviz-wp,
+  html body .bviz-sp { padding: 12px 10px 14px; }
+  html body .xs-card { padding: 12px; gap: 10px; }
+
+  /* Version history: the text column used to be squeezed to a few pixels by a
+     badge and two buttons, and the tab strip wrapped onto four lines. */
+  html body .vp .xs-sample { display: none; }
+  html body .vp .xs-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  html body .vp .xs-tabs::-webkit-scrollbar { display: none; }
+  html body .vp .xs-tab.is-on { order: -1; }
+  html body .vp .xs-row { flex-wrap: wrap; row-gap: 8px; }
+  html body .vp .xs-main { flex: 1 1 0; min-width: 9rem; }
+  /* "View" goes on phones; "Restore" is the action, tucked under the text. */
+  html body .vp .xs-btn--ghost { display: none; }
+  html body .vp .xs-row .xs-btn:not(.xs-btn--ghost) { margin-left: 40px; }
+
+  /* ------------------------------------------------------- use cases */
+  html body .fn-copy h3 { font-size: 20px; line-height: 1.2; }
+  html body .fn-copy p {
+    font-size: 14px;
+    line-height: 1.5;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+  }
+  html body .fn-copy li { font-size: 13.5px; }
+  html body .fn-note { font-size: 11px; }
+  /* The sample answer is a long paragraph; a phone shows the first lines. */
+  html body .fn-screen .xs-answer p {
+    font-size: 12.5px;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 6;
+    overflow: hidden;
+  }
+
+  /* --------------------------------------------------------- solutions */
+  html body .sol-card h3 { font-size: 16px; }
+  html body .sol-card p {
+    font-size: 13px;
+    line-height: 1.45;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+
+  /* ---------------------------------------------------------- security */
+  html body .sec-card h3 { font-size: 16px; }
+  html body .sec-card p { font-size: 13px; }
+
+  /* ----------------------------------------------- footer and cookie bar */
+  html body .footer .footer__about { display: none; }
+  html body .footer .footer__col h3 { font-size: 15px; }
+  html body .cookie .cookie__copy {
+    font-size: 13px;
+    line-height: 1.45;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+  }
+}
+
+@media (max-width: 640px) {
+  /* ------------------------------------------- inner pages (.doc) */
+  /* Page titles run to 62 characters; at the desktop size that is four lines. */
+  html body .doc .doc__title.doc__title {
+    font-size: clamp(18px, 5.3vw, 26px);
+    line-height: 1.15;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+  }
+  html body .doc .doc__lede {
+    font-size: 15px;
+    line-height: 1.5;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+    overflow: hidden;
+  }
+  /* A page may supply a shorter title for phones. */
+  html body .doc .doc__title[data-has-short] .doc__title-full { display: none; }
+  html body .doc .doc__title-short { display: inline; }
+  html body .doc .doc__label { font-size: 10.5px; }
+  html body .doc .doc__meta { font-size: 12px; }
+  /* The contents list is long on a phone and the page is one scroll anyway. */
+  html body .doc .doc__toc { display: none; }
+  html body .doc .doc__body h2 { font-size: 18px; line-height: 1.25; }
+  html body .doc .doc__body h3 { font-size: 16px; line-height: 1.3; }
+  html body .doc .doc__body p,
+  html body .doc .doc__body li,
+  html body .doc .doc__body td,
+  html body .doc .doc__body th,
+  html body .doc .doc__note-title { font-size: 14.5px; line-height: 1.55; }
+}
+
+/* The short page title and the short hero headline are for phones only. */
+@media (min-width: 641px) {
+  html body .doc .doc__title-short { display: none; }
+}
+@media (min-width: 641px) {
+  html body .hero .hero-type__text--short { display: none; }
+}
