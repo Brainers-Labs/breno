@@ -127,7 +127,7 @@ function ToolRow({
                 value={risk}
                 onChange={(e) => setRisk(e.target.value as Risk)}
                 aria-label={`Risk for ${tool.name}`}
-                className="px-2 py-1 text-xs rounded-lg border border-hairline bg-surface"
+                className="px-2 py-1 text-xs rounded-lg border border-input bg-surface"
               >
                 {risks.map((r) => (
                   <option key={r} value={r}>
@@ -229,7 +229,7 @@ function AddServerForm({ connections, onAdded }: { connections: SignInConnection
           placeholder="Name, e.g. Linear"
           required
           maxLength={80}
-          className="px-3 py-2 text-sm rounded-xl border border-hairline bg-surface"
+          className="px-3 py-2 text-sm rounded-xl border border-input bg-surface"
         />
         <input
           value={url}
@@ -237,7 +237,7 @@ function AddServerForm({ connections, onAdded }: { connections: SignInConnection
           placeholder="https://mcp.example.com/mcp"
           required
           type="url"
-          className="px-3 py-2 text-sm rounded-xl border border-hairline bg-surface"
+          className="px-3 py-2 text-sm rounded-xl border border-input bg-surface"
         />
       </div>
       <div className="flex items-center gap-2 flex-wrap">
@@ -248,7 +248,7 @@ function AddServerForm({ connections, onAdded }: { connections: SignInConnection
           id="mcp-signin"
           value={signIn}
           onChange={(e) => setSignIn(e.target.value)}
-          className="px-2 py-1.5 text-xs rounded-lg border border-hairline bg-surface"
+          className="px-2 py-1.5 text-xs rounded-lg border border-input bg-surface"
         >
           <option value="none">No sign-in (public server)</option>
           {connections.map((c) => (

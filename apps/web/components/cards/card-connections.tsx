@@ -183,7 +183,7 @@ export function CardConnections({ docId, canEdit = true }: { docId: string; canE
                   value={pickerQuery}
                   onChange={e => setPickerQuery(e.target.value)}
                   placeholder="Search your library…"
-                  className="w-full px-2.5 py-1.5 rounded-lg border border-hairline bg-transparent text-xs outline-none text-primary"
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-input bg-transparent text-xs outline-none text-primary"
                 />
                 <div className="mt-1.5 max-h-56 overflow-y-auto">
                   {pickerOptions.length === 0 ? (

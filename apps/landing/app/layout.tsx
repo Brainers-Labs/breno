@@ -3,6 +3,7 @@ import { Fraunces, Inter, JetBrains_Mono, Inter_Tight } from "next/font/google";
 
 import { SITE, SITE_URL } from "@/lib/site";
 
+import "./tokens.css";
 import "./globals.css";
 
 /**

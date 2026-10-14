@@ -1,27 +1,45 @@
 import React from 'react';
 import { APP_URL } from '@/lib/site';
+import { Icon } from './dashboard/icons';
+import './cta/cta.css';
 
+/**
+ * The closing call to action: one floating, animated panel in the app's dark
+ * theme. Every line of copy is something the product does today: cited answers,
+ * meetings turned into checklists, decisions with reasons, and export.
+ */
 export const Cta: React.FC = () => {
   return (
     <section className="cta" id="cta">
-      <div className="cta-glow" aria-hidden="true"></div>
-      <div className="container cta-inner">
-        <p className="eyebrow eyebrow-light center reveal">GET STARTED</p>
-        <h2 className="h2 h2-light center reveal">
-          Start Keeping What You
-          <br />
-          Already Know
-        </h2>
-        <p className="section-sub sub-light center reveal">
-          Connect your tools in minutes and see how Breno builds a persistent intelligence layer for your organization.
-        </p>
-        <div className="hero-cta reveal">
-          <a href={`${APP_URL}/register`} className="btn btn-white btn-lg">
-            Start Free
-          </a>
-          <a href="/contact" className="btn btn-outline btn-lg">
-            Schedule Architecture Demo
-          </a>
+      <div className="container">
+        <div className="cta-card reveal" data-theme="dark">
+          <div className="cta-bg" aria-hidden="true">
+            <span className="cta-blob cta-blob--violet" />
+            <span className="cta-blob cta-blob--warm" />
+            <span className="cta-grid" />
+          </div>
+
+          <p className="eyebrow">GET STARTED</p>
+          <h2 className="cta-title">
+            Stop losing what
+            <br />
+            your team <span className="cta-title__accent">already knows</span>
+          </h2>
+          <p className="cta-sub">
+            Connect Slack, Drive, GitHub and more, then ask your first question and see the sources behind the answer.
+          </p>
+          <div className="cta-actions">
+            <a href={`${APP_URL}/register`} className="cta-btn">
+              Start free
+              <Icon name="arrow-right" size={18} />
+            </a>
+            <a href="/contact" className="cta-btn cta-btn--ghost">Talk to us</a>
+          </div>
+          <div className="cta-proof">
+            <span><Icon name="check" size={14} /> Free to start</span>
+            <span><Icon name="check" size={14} /> Every answer cites its source</span>
+            <span><Icon name="check" size={14} /> Export everything, any time</span>
+          </div>
         </div>
       </div>
     </section>

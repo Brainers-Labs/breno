@@ -55,7 +55,7 @@ export function WorkspacePreview() {
   const ws = WORKSPACES.find((w) => w.id === active) as Workspace;
 
   return (
-    <div className="wp" data-mode={mode}>
+    <div className="wp" data-mode={mode} data-theme={mode}>
       <div className="wp-menu" role="menu" aria-label="Workspaces">
         <p className="wp-label">Workspaces</p>
         {WORKSPACES.map((w) => (

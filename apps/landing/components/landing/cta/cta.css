@@ -1,0 +1,135 @@
+/* The closing call to action: a floating dark panel in the app's own dark theme.
+   The panel carries data-theme="dark", so the shared tokens resolve to dark values
+   inside it. Motion: two aurora blobs drift, a conic highlight runs round the
+   border, the primary button sweeps a shine, the panel floats.
+   All of it stops under prefers-reduced-motion. */
+
+@property --cta-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+
+.cta { background: transparent; padding: 96px 0 72px; overflow: visible; }
+
+.cta-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 88px 64px 72px;
+  border-radius: 32px;
+  text-align: left;
+  color: var(--text-primary);
+  background-color: var(--bg-canvas);
+  box-shadow: 0 50px 90px -40px color-mix(in srgb, var(--accent) 55%, transparent), 0 24px 40px -28px rgba(24, 24, 27, 0.5);
+  animation: cta-float 7s ease-in-out infinite;
+}
+@keyframes cta-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+
+/* running border highlight */
+.cta-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: conic-gradient(from var(--cta-angle), transparent 0 55%, var(--aurora-warm) 72%, var(--accent) 86%, transparent 100%);
+  -webkit-mask: linear-gradient(black 0 0) content-box, linear-gradient(black 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(black 0 0) content-box exclude, linear-gradient(black 0 0);
+  animation: cta-spin 6s linear infinite;
+  pointer-events: none;
+  z-index: 2;
+}
+@keyframes cta-spin { to { --cta-angle: 360deg; } }
+
+.cta-bg { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.cta-blob {
+  position: absolute;
+  width: 62%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  filter: blur(40px);
+  opacity: 0.9;
+}
+.cta-blob--violet { top: -45%; right: -12%; background: radial-gradient(closest-side, var(--aurora-violet), transparent); animation: cta-drift-a 14s ease-in-out infinite; }
+.cta-blob--warm { bottom: -55%; left: -14%; background: radial-gradient(closest-side, var(--aurora-warm), transparent); animation: cta-drift-b 17s ease-in-out infinite; }
+@keyframes cta-drift-a { 0%, 100% { transform: translate(0, 0) scale(1); } 50% { transform: translate(-12%, 14%) scale(1.15); } }
+@keyframes cta-drift-b { 0%, 100% { transform: translate(0, 0) scale(1); } 50% { transform: translate(14%, -10%) scale(1.12); } }
+.cta-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--text-primary) var(--grid-alpha), transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--text-primary) var(--grid-alpha), transparent) 1px, transparent 1px);
+  background-size: 56px 56px;
+  -webkit-mask-image: radial-gradient(70% 70% at 50% 40%, black, transparent);
+  mask-image: radial-gradient(70% 70% at 50% 40%, black, transparent);
+}
+
+.cta-card .eyebrow { color: var(--accent); }
+.cta-title {
+  margin-top: 14px;
+  font-family: var(--font-display);
+  font-size: clamp(36px, 5.2vw, 64px);
+  font-weight: 500;
+  letter-spacing: -0.04em;
+  line-height: 1.04;
+  color: var(--text-primary);
+}
+.cta-title__accent {
+  background-image: var(--gradient-headline);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+.cta-sub { max-width: 560px; margin: 18px 0 0; font-size: 17px; line-height: 1.55; color: var(--text-secondary); }
+
+.cta-actions { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 14px; margin-top: 36px; }
+.cta-btn {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 20px;
+  border-radius: 10px;
+  font-size: 14.5px;
+  font-weight: 500;
+  color: var(--action-primary-text);
+  background: var(--action-primary);
+  animation: cta-pulse 2.6s ease-out infinite;
+  transition: transform 0.2s ease;
+}
+.cta-btn:hover { transform: translateY(-2px) scale(1.02); }
+.cta-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 35%, color-mix(in srgb, var(--accent) 30%, transparent) 50%, transparent 65%);
+  transform: translateX(-120%);
+  animation: cta-shine 3.4s ease-in-out infinite;
+}
+.cta-btn svg { transition: transform 0.2s ease; }
+.cta-btn:hover svg { transform: translateX(4px); }
+@keyframes cta-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 50%, transparent); } 70%, 100% { box-shadow: 0 0 0 18px transparent; } }
+@keyframes cta-shine { 0%, 55% { transform: translateX(-120%); } 100% { transform: translateX(120%); } }
+.cta-btn--ghost {
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--bg-surface) 70%, transparent);
+  box-shadow: inset 0 0 0 1px var(--border-hover);
+  animation: none;
+  backdrop-filter: blur(6px);
+}
+.cta-btn--ghost::after { display: none; }
+
+.cta-proof { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 10px 22px; margin-top: 26px; font-size: 13.5px; color: var(--text-muted); }
+.cta-proof span { display: inline-flex; align-items: center; gap: 7px; }
+.cta-proof svg { color: var(--accent); }
+
+@media (max-width: 640px) {
+  .cta { padding: 56px 0 48px; }
+  .cta-card { padding: 56px 20px 44px; border-radius: 24px; }
+  .cta-btn { width: 100%; justify-content: center; }
+  .cta-card { padding-left: 24px; padding-right: 24px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cta-card, .cta-card::before, .cta-blob, .cta-btn, .cta-btn::after { animation: none; }
+}

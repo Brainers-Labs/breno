@@ -7,7 +7,8 @@ import { useChartTheme } from '@/hooks/use-chart-theme';
 
 // Categorical palette (fixed order, colourblind-considered), stable in light
 // and dark. Colour encodes the entity type, never its rank.
-const COLORS = ['#2a78d6', '#1baf7a', '#eda100', '#4a3aa7', '#e34948', '#e87ba4', '#eb6834', '#888780'];
+// Categorical series. Theme-aware tokens, each >= 3:1 on its surface (tokens.css).
+const COLORS = ['var(--cat-1)', 'var(--cat-2)', 'var(--cat-3)', 'var(--cat-4)', 'var(--cat-5)', 'var(--cat-6)', 'var(--cat-7)', 'var(--cat-8)'];
 
 // Collapse to the top 7 types + an "Other" bucket so the donut never turns into
 // an unreadable rainbow.

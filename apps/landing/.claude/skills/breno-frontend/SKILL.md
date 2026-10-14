@@ -5,34 +5,44 @@ description: Use when editing any Breno web surface — apps/landing or apps/web
 
 # Working on a Breno frontend surface
 
-## Colour: one source, and a sweep
+## Colour: one source, a sync, and two checks
 
-`DESIGN.md` is the **only** legal source of colour (AGENTS.md §7). No stock Tailwind palette
-classes (`bg-slate-500`, `text-zinc-900`), no new hex literals. Sweep before committing:
+`DESIGN.md` is the **only** legal source of colour (AGENTS.md §7), and the values live in
+**`packages/design-tokens/tokens.css`**. Edit that file, then `node scripts/sync-tokens.mjs`
+(copies it into `apps/web/app/tokens.css` and `apps/landing/app/tokens.css`; never edit the copies).
+No stock Tailwind palette classes (`bg-slate-500`, `text-zinc-900`), no new hex literals. Before
+committing:
 
 ```bash
-cd apps/web && grep -rEc "\b(bg|text|border|ring)-(slate|gray|zinc|red|green|blue|indigo|amber|violet|purple|rose)-[0-9]+" app components   # must print 0
+node scripts/sync-tokens.mjs --check      # the two copies match the source
+node scripts/check-colors.mjs             # no file gained hex literals (a ratchet, see DESIGN.md)
+node scripts/check-connectors.mjs         # the connectors section's count, slider and "brings knowledge in" list match the API
+cd apps/web && grep -rEc "(bg|text|border|ring)-(slate|gray|zinc|red|green|blue|indigo|amber|violet|purple|rose)-[0-9]+" app components   # must print 0
 ```
 
-The landing's palette is re-pointed rather than renamed, in one `:root` block in
-`app/(marketing)/styles/breno.css`. The migrated stylesheet's token names are **actively
-misleading** and are kept deliberately: `--blue` holds `#18181b` (zinc) and `--lime` holds
-`#fef3c7`. They are referenced 232 and 30 times in files this project did not write, so a rename
-is a 262-site change. Re-point them; do not rename them.
+**The palette changed on 2026-10-13 (owner direction).** Orange is retired as a text or control
+colour. Ink is the action colour; **one accent, deep violet (`--accent`)**, is for links, focus and
+emphasis; the warm/violet aurora is glow and borders only. Older notes that call `#C2410C` /
+`#EA580C` the legal accent are out of date. Use `--text-primary|secondary|muted|faint`,
+`--accent`, `--success|warning|danger`, `--border-input` (3:1, for inputs) and friends.
+
+The migrated stylesheet's token names are still **actively misleading** and kept deliberately:
+`--blue` holds `#18181b` (zinc) and `--lime` holds `#fef3c7`. They are referenced 232 and 30 times
+in files this project did not write, so a rename is a 262-site change. Re-point them in the one
+`:root` block in `app/(marketing)/styles/breno.css`; do not rename them. `--accent-strong` there is
+now just ink (`var(--text-primary)`); the real accent is the token `--accent`.
 
 ### Contrast thresholds are not negotiable
 
-| Token | Value | Legal for |
-| --- | --- | --- |
-| `--accent-strong` | `#C2410C` | small text — **5.1:1** on the cream canvas |
-| `--accent` | `#EA580C` | display sizes only — **3.5:1** on cream |
-| `--accent-bright` | `#F97316` | non-text fills only |
+Text needs 4.5:1, large text and graphics 3:1, and anything that identifies an input or control
+3:1 (use `--border-input`, not `--border-default`). Every pair in `tokens.css` has been measured;
+the table is in `DESIGN.md` §2. When you add a colour, compute its ratio first and write it down.
+Never put the aurora (orange, amber, lavender) behind small text; amber is 2.1:1 on the canvas.
 
-Two values for one brand colour because the brand orange does not clear 4.5:1 on cream. Do not
-"unify" them.
-
-**Status is conveyed by icon + label, never by hue.** Two documented exceptions: data-viz
-palettes and real third-party brand marks.
+**Status is an icon + a label first.** The semantic tints (`--success|warning|danger`) may
+accompany them as reinforcement (DESIGN.md §4 amendment); they never replace them. Two documented
+exceptions to the no-hue rule remain: data-viz palettes (`--cat-1..8`, `--chart-1..3`) and real
+third-party brand marks.
 
 ## The specificity trap
 

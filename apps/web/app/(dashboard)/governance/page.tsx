@@ -248,12 +248,12 @@ export default function GovernancePage() {
               value={name}
               onChange={e => setName(e.target.value)}
               placeholder="Policy name"
-              className="md:col-span-2 px-3 py-2.5 rounded-lg bg-white dark:bg-canvas border border-hairline text-xs text-primary placeholder:text-secondary focus:border-action-primary/50 focus:outline-none"
+              className="md:col-span-2 px-3 py-2.5 rounded-lg bg-white dark:bg-canvas border border-input text-xs text-primary placeholder:text-secondary focus:border-action-primary/50 focus:outline-none"
             />
             <select
               value={policyType}
               onChange={e => setPolicyType(e.target.value)}
-              className="px-3 py-2.5 rounded-lg bg-white dark:bg-canvas border border-hairline text-xs text-primary focus:border-action-primary/50 focus:outline-none"
+              className="px-3 py-2.5 rounded-lg bg-white dark:bg-canvas border border-input text-xs text-primary focus:border-action-primary/50 focus:outline-none"
             >
               {POLICY_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
             </select>
@@ -264,7 +264,7 @@ export default function GovernancePage() {
                 max={100}
                 value={riskThreshold}
                 onChange={e => setRiskThreshold(Number(e.target.value))}
-                className="w-20 px-3 py-2.5 rounded-lg bg-white dark:bg-canvas border border-hairline text-xs text-primary focus:border-action-primary/50 focus:outline-none"
+                className="w-20 px-3 py-2.5 rounded-lg bg-white dark:bg-canvas border border-input text-xs text-primary focus:border-action-primary/50 focus:outline-none"
               />
               <span className="text-[10px] text-secondary uppercase font-bold tracking-wider">Risk ≤</span>
             </div>
@@ -367,13 +367,13 @@ export default function GovernancePage() {
                           value={newLabelName[tier] || ''}
                           onChange={(e) => setNewLabelName((v) => ({ ...v, [tier]: e.target.value }))}
                           placeholder="Name (e.g. Board-only)"
-                          className="px-3 py-2 rounded-lg bg-white dark:bg-surface border border-hairline text-xs text-primary placeholder:text-secondary focus:border-action-primary/50 focus:outline-none"
+                          className="px-3 py-2 rounded-lg bg-white dark:bg-surface border border-input text-xs text-primary placeholder:text-secondary focus:border-action-primary/50 focus:outline-none"
                         />
                         <input
                           value={newLabelDesc[tier] || ''}
                           onChange={(e) => setNewLabelDesc((v) => ({ ...v, [tier]: e.target.value }))}
                           placeholder="What belongs here (optional)"
-                          className="px-3 py-2 rounded-lg bg-white dark:bg-surface border border-hairline text-xs text-primary placeholder:text-secondary focus:border-action-primary/50 focus:outline-none"
+                          className="px-3 py-2 rounded-lg bg-white dark:bg-surface border border-input text-xs text-primary placeholder:text-secondary focus:border-action-primary/50 focus:outline-none"
                         />
                         <button
                           onClick={() => createLabel(tier)}
@@ -405,7 +405,7 @@ export default function GovernancePage() {
                 <select
                   value={grantLabelId}
                   onChange={(e) => setGrantLabelId(e.target.value)}
-                  className="px-3 py-2.5 rounded-lg bg-white dark:bg-canvas border border-hairline text-xs text-primary focus:border-action-primary/50 focus:outline-none"
+                  className="px-3 py-2.5 rounded-lg bg-white dark:bg-canvas border border-input text-xs text-primary focus:border-action-primary/50 focus:outline-none"
                 >
                   <option value="">Label…</option>
                   {labels.map((l) => <option key={l.id} value={l.id}>{l.name} ({l.sensitivity})</option>)}
@@ -413,7 +413,7 @@ export default function GovernancePage() {
                 <select
                   value={grantUserId}
                   onChange={(e) => setGrantUserId(e.target.value)}
-                  className="px-3 py-2.5 rounded-lg bg-white dark:bg-canvas border border-hairline text-xs text-primary focus:border-action-primary/50 focus:outline-none"
+                  className="px-3 py-2.5 rounded-lg bg-white dark:bg-canvas border border-input text-xs text-primary focus:border-action-primary/50 focus:outline-none"
                 >
                   <option value="">Person…</option>
                   {members.map((m) => <option key={m.id} value={m.id}>{m.name || m.email}</option>)}

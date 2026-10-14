@@ -312,7 +312,7 @@ function RegisterPageInner() {
 
       <p className="mt-5 text-[12px] text-secondary">
         Already have an account?{' '}
-        <Link href="/login" className="font-semibold text-primary underline-offset-2 hover:underline">
+        <Link href="/login" className="font-semibold text-accent underline-offset-2 hover:text-accent-hover hover:underline">
           Sign in
         </Link>
       </p>

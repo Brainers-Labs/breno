@@ -98,7 +98,7 @@ export function DashboardPreview() {
 
   return (
     <div className="container mockup-wrap reveal d3">
-      <div className="dp-window" data-mode={mode} style={fit.height ? { height: fit.height } : undefined}>
+      <div className="dp-window" data-mode={mode} data-theme={mode} style={fit.height ? { height: fit.height } : undefined}>
         <div className="dp-titlebar">
           <div className="dp-dots" aria-hidden="true">
             <i /><i /><i />
@@ -107,6 +107,7 @@ export function DashboardPreview() {
             <Icon name="search" size={11} strokeWidth={2} />
             app.breno.ng/home
           </div>
+          <span className="dp-sample">Sample data</span>
         </div>
 
         <div className={`dp dp-app${fit.cropped ? ' is-cropped' : ''}`} ref={appRef}>

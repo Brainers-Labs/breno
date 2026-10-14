@@ -62,7 +62,7 @@ export function IngestionPreview() {
   });
 
   return (
-    <div className="ip" data-mode={mode}>
+    <div className="ip" data-mode={mode} data-theme={mode}>
       <div className="ip-grid">
         {/* ------------------------------------------------------------ sources */}
         <section className="ip-pane" aria-label="Sources">

@@ -3,12 +3,16 @@
 import React, { useEffect, useState } from 'react';
 
 const LINES = ['Organizational Intelligence,', 'that stays with you.'];
-const FULL = LINES.join('\n');
+const TOTAL = LINES[0].length + 1 + LINES[1].length; // +1 for the line break
 const TICK_MS = 55;
 const START_DELAY_MS = 350;
 
 /**
- * The hero headline, typed out left to right in the page's gradient.
+ * The hero headline, typed out left to right.
+ *
+ * Line one is solid ink. Line two carries the headline gradient
+ * (`--gradient-headline`), whose every stop clears 4.5:1 on the canvas, so the
+ * colour is an accent, not the whole headline.
  *
  * The full text is always in the DOM — the untyped remainder is only
  * transparent — so the layout never shifts as it types, crawlers and screen
@@ -20,7 +24,7 @@ export const TypewriterTitle: React.FC = () => {
 
   useEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      setCount(FULL.length);
+      setCount(TOTAL);
       return;
     }
     let n = 0;
@@ -28,34 +32,31 @@ export const TypewriterTitle: React.FC = () => {
     const tick = () => {
       n += 1;
       setCount(n);
-      if (n < FULL.length) timer = setTimeout(tick, TICK_MS);
+      if (n < TOTAL) timer = setTimeout(tick, TICK_MS);
     };
     timer = setTimeout(tick, START_DELAY_MS);
     return () => clearTimeout(timer);
   }, []);
 
-  const typed = FULL.slice(0, count);
-  const rest = FULL.slice(count);
-  const done = count >= FULL.length;
-
-  const render = (text: string) =>
-    text.split('\n').map((part, i, arr) => (
-      <React.Fragment key={i}>
-        {part}
-        {i < arr.length - 1 && <br />}
-      </React.Fragment>
-    ));
+  const [l1, l2] = LINES;
+  const c1 = Math.min(count, l1.length);
+  const c2 = Math.max(0, count - l1.length - 1);
+  const done = count >= TOTAL;
 
   return (
     <h1 className="hero-title hero-type" aria-label={LINES.join(' ')}>
       <span className="hero-type__text" aria-hidden="true">
-        {render(typed)}
-        <span className="hero-type__rest">{render(rest)}</span>
+        <span className="hero-type__line">
+          {l1.slice(0, c1)}
+          <span className="hero-type__rest">{l1.slice(c1)}</span>
+        </span>
+        <br />
+        <span className="hero-type__line hero-type__line--accent">
+          {l2.slice(0, c2)}
+          <span className="hero-type__rest">{l2.slice(c2)}</span>
+        </span>
       </span>
-      <span
-        className={`hero-type__caret${done ? ' is-done' : ''}`}
-        aria-hidden="true"
-      />
+      <span className={`hero-type__caret${done ? ' is-done' : ''}`} aria-hidden="true" />
     </h1>
   );
 };

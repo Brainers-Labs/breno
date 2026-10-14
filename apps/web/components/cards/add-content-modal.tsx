@@ -387,7 +387,7 @@ export function AddContentModal() {
               value={noteTitle}
               onChange={(e) => setNoteTitle(e.target.value)}
               placeholder="Note title"
-              className="w-full bg-transparent text-base font-semibold outline-none text-primary placeholder:text-secondary border-b border-hairline pb-2"
+              className="w-full bg-transparent text-base font-semibold outline-none text-primary placeholder:text-secondary border-b border-input pb-2"
             />
             <NoteComposer
               onReady={(editor) => { noteEditorRef.current = editor; }}

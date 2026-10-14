@@ -95,7 +95,7 @@ export function SecurityPreview() {
   const earlier = events.length - shown.length;
 
   return (
-    <div className="sp" data-mode={mode}>
+    <div className="sp" data-mode={mode} data-theme={mode}>
       <div className="sp-grid">
         {/* ------------------------------------------------------------ access */}
         <section className="sp-card" aria-label="Access">

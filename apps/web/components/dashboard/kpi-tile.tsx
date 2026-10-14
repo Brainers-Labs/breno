@@ -10,7 +10,7 @@ type Tone = 'primary' | 'accent' | 'info' | 'success' | 'danger';
 
 const toneChip: Record<Tone, string> = {
   primary: 'bg-action-primary/15 text-action-primary',
-  accent: 'bg-intelligence-soft text-brand-lavender',
+  accent: 'bg-accent-soft text-accent',
   info: 'bg-surface-subtle text-secondary',
   success: 'bg-surface-subtle text-secondary',
   danger: 'bg-surface-subtle text-secondary',
@@ -18,7 +18,7 @@ const toneChip: Record<Tone, string> = {
 
 const toneStroke: Record<Tone, string> = {
   primary: 'var(--action-primary)',
-  accent: '#C4B5FD',
+  accent: 'var(--accent)',
   info: 'var(--text-secondary)',
   success: 'var(--text-secondary)',
   danger: 'var(--text-secondary)',

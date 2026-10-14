@@ -146,7 +146,7 @@ export function CreateRoutineModal({
             <span className="relative">
               <Bot size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2" />
               <select value={agent} onChange={(e) => setAgent(e.target.value)} aria-label="Agent"
-                className="h-8 appearance-none rounded-full border border-hairline bg-surface pl-7 pr-3 text-xs text-primary">
+                className="h-8 appearance-none rounded-full border border-input bg-surface pl-7 pr-3 text-xs text-primary">
                 {agents.length === 0 && <option value="">Choose an agent</option>}
                 {agents.map((a) => <option key={a.id} value={a.id} disabled={a.status !== 'active'}>{a.avatar} {a.name}</option>)}
               </select>

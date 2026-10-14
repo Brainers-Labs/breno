@@ -1,61 +1,62 @@
-/* Design tokens for the landing's copies of the app screens (the hero dashboard
-   and the ingestion card). They are the app's own values (apps/web/app/globals.css,
-   DESIGN.md), light and dark, switched by data-mode. One definition, two users. */
+/* Tokens for the landing's copies of the app screens (the hero dashboard and the
+   cards under it). They are NOT a second palette: every value points at the
+   shared tokens (packages/design-tokens/tokens.css, the same file the app uses),
+   so a change to the app's colours reaches these previews with no edit here.
+
+   Each preview carries its own light/dark switch. The element sets
+   data-theme="light|dark" (the shared tokens define both on that selector), and
+   the variables below resolve against it, so a dark preview on a light page
+   works, and so does the reverse. */
 
 .dp-window,
 .ip,
 .wp,
-.sp {
-  --dp-canvas: #FAFAF8;
-  --dp-surface: #FFFFFF;
-  --dp-subtle: #F4F4F1;
-  --dp-elevated: #FFFFFF;
-  --dp-border: rgba(9, 9, 11, 0.12);
-  --dp-border-hover: rgba(9, 9, 11, 0.26);
-  --dp-text: #09090B;
-  --dp-text-2: #52525B;
-  --dp-muted: #71717A;
-  --dp-inverted: #FFFFFF;
-  --dp-action: #09090B;
-  --dp-action-hover: #27272A;
-  --dp-action-text: #FFFFFF;
-  --dp-warm: rgba(234, 88, 12, 0.22);
-  --dp-violet: rgba(139, 92, 246, 0.26);
-  /* The aurora stops, softened: the charts sit quietly on the page. */
-  --dp-chart-1: rgba(234, 88, 12, 0.5);
-  --dp-chart-2: rgba(245, 158, 11, 0.5);
-  --dp-chart-3: rgba(139, 92, 246, 0.5);
-  --dp-track: rgba(9, 9, 11, 0.06);
-  --dp-grid: 6%;
+.sp,
+.vp,
+.rp,
+.xp,
+.ap,
+.mp,
+.dsp {
+  --dp-canvas: var(--bg-canvas);
+  --dp-surface: var(--bg-surface);
+  --dp-subtle: var(--bg-surface-subtle);
+  --dp-elevated: var(--bg-surface-elevated);
+  --dp-border: var(--border-default);
+  --dp-border-hover: var(--border-hover);
+  --dp-text: var(--text-primary);
+  --dp-text-2: var(--text-secondary);
+  --dp-muted: var(--text-muted);
+  --dp-inverted: var(--text-inverted);
+  --dp-action: var(--action-primary);
+  --dp-action-hover: var(--action-primary-hover);
+  --dp-action-text: var(--action-primary-text);
+  --dp-accent: var(--accent);
+  --dp-warm: var(--aurora-warm);
+  --dp-violet: var(--aurora-violet);
+  /* The same solid, contrast-checked chart stops as the app. */
+  --dp-chart-1: var(--chart-1);
+  --dp-chart-2: var(--chart-2);
+  --dp-chart-3: var(--chart-3);
+  --dp-track: color-mix(in srgb, var(--text-primary) 7%, transparent);
+  --dp-grid: var(--grid-alpha);
   --dp-shadow-card: 0 1px 2px rgba(24, 24, 27, 0.04), 0 1px 3px rgba(24, 24, 27, 0.06);
   --dp-shadow-pop: 0 10px 30px -8px rgba(24, 24, 27, 0.18), 0 4px 8px -4px rgba(24, 24, 27, 0.08);
-
+  --dp-success: var(--success);
+  --dp-warning: var(--warning);
+  --dp-danger: var(--danger);
 }
 
-.dp-window[data-mode='dark'],
-.ip[data-mode='dark'],
-.wp[data-mode='dark'],
-.sp[data-mode='dark'] {
-  --dp-canvas: #0F0F12;
-  --dp-surface: #17171B;
-  --dp-subtle: #1E1E23;
-  --dp-elevated: #26262C;
-  --dp-border: rgba(255, 255, 255, 0.14);
-  --dp-border-hover: rgba(255, 255, 255, 0.26);
-  --dp-text: #ECECEF;
-  --dp-text-2: #A8A8B2;
-  --dp-muted: #8E8E98;
-  --dp-inverted: #09090B;
-  --dp-action: #FAFAFA;
-  --dp-action-hover: #E4E4E7;
-  --dp-action-text: #09090B;
-  --dp-warm: rgba(234, 88, 12, 0.3);
-  --dp-violet: rgba(196, 181, 253, 0.24);
-  --dp-chart-1: rgba(234, 88, 12, 0.55);
-  --dp-chart-2: rgba(245, 158, 11, 0.55);
-  --dp-chart-3: rgba(196, 181, 253, 0.55);
-  --dp-track: rgba(255, 255, 255, 0.08);
-  --dp-grid: 8%;
+.dp-window[data-theme='dark'],
+.ip[data-theme='dark'],
+.wp[data-theme='dark'],
+.sp[data-theme='dark'],
+.vp[data-theme='dark'],
+.rp[data-theme='dark'],
+.xp[data-theme='dark'],
+.ap[data-theme='dark'],
+.mp[data-theme='dark'],
+.dsp[data-theme='dark'] {
   --dp-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3);
   --dp-shadow-pop: 0 12px 32px -8px rgba(0, 0, 0, 0.55);
 }

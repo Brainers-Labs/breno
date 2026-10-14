@@ -97,7 +97,7 @@ export function CollectionsBar({
             else if (e.key === 'Escape') { setCreating(false); setNewName(''); }
           }}
           placeholder="Collection name"
-          className="w-36 px-3 py-1 rounded-full border border-hairline bg-transparent text-xs outline-none text-primary"
+          className="w-36 px-3 py-1 rounded-full border border-input bg-transparent text-xs outline-none text-primary"
         />
       ) : (
         <button

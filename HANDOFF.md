@@ -45,6 +45,44 @@ stale: `cyndra-replica` was merged into `main` and deleted. The owner edits the 
 machine too, so **`git pull` before you touch anything**; if local disagrees with `main`, `main` wins.
 Commit only when the owner asks; one commit per verified phase.
 
+### Landing honesty pass (2026-10-14, uncommitted when written)
+
+The landing's cards were checked against the code, and what the product does not do was removed:
+
+- **Version history** was an invented graph-entity diff. The product versions **notes only**: a Versions tab that lists
+  each earlier version (editor, time), views it, and restores it, keeping the replaced text as a new version. No diff or
+  compare view exists. The card is now `components/landing/versions/VersionPreview.tsx`, built from that tab.
+- **"You stay in control"** is Memory → Review → "Proposed connections" (relationships and **duplicate entities**, not
+  documents; Approve/Reject). Now `review/ReviewPreview.tsx`. The proposals sit in `relationship_candidates` and
+  `entity_merge_candidates` until decided.
+- **"Yours to take with you"** is the Export screen (Export everything, Quick downloads, Bring knowledge in: Breno
+  .zip/.json, Obsidian, Notion, Markdown). Now `portability/PortabilityPreview.tsx`. The invented chat is gone.
+- **"Model Agnostic"**: Settings → "Your AI accounts" lets a workspace add its own Claude, ChatGPT or OpenAI-compatible
+  key, base URL and model, and **Ask answers use it first** (`answerSvc.SetResolver(agentModelResolver)` after
+  `SetAccounts`). Embeddings, ingestion extraction and the critic still use the platform's models.
+- **Connectors**: the catalog has **1,035 apps** (Nango's list, embedded snapshot), but only **seven bring knowledge in**
+  today: Slack, Google Drive, Gmail, Notion, GitHub, Jira, Linear (`integrations/sync.go`, `syncProviders`). Everything
+  else connects only and can be requested. The section now says exactly that, with the app's own logo slider
+  (`connectors/ConnectorSlider.tsx`, logos saved under `public/assets/connectors/`, no third-party requests).
+  `node scripts/check-connectors.mjs` verifies the count, the slider pool and the seven.
+- **Removed claim, product decision needed:** the old chat said "Access rules carry over, so people only see what they
+  are allowed to". Nothing reads Slack/Drive/Notion permissions. Connector-ingested items get Breno's defaults
+  (visibility `workspace`, sensitivity `internal`), so a private source could become workspace-visible. Decide whether
+  connector items should default to restricted, or whether source permissions should be ingested.
+- **Capabilities ("One memory, used across your whole team")** had five invented workflows (incident postmortems, due-diligence
+  matrix, SOC 2 evidence package, token counts, timings, model names). None exists, and workflows/agents are hidden. It is now
+  three function tabs, each a copy of a real screen with a short true explanation: **Engineering** = Ask with numbered citations
+  (`screens/AskPreview.tsx`), **Operations** = Meeting Minutes (`MeetingsPreview.tsx`), **Leadership** = Memory → Decisions plus the
+  graph's time travel (`DecisionsPreview.tsx`). Compliance is not a tab: the Security section already shows its real evidence.
+  Time travel counts *relationships* as of a date (last 14 days, 6-hour steps); the preview's numbers are sample data.
+  Not shown because not confirmed: decisions extracted automatically from ADRs (the product records decisions from meetings, or by hand).
+- **Next to inspect:** the *Solutions* section ("Grounded in Your Industry's Reality") makes industry claims and its "Explore …"
+  links all jump to `#usecases`. Not assessed yet.
+- `landing-theme.css` lost about 970 lines of CSS for markup that no longer exists (found by checking every class against the sources).
+- The app-screen previews now take every colour from the shared tokens (`components/landing/dashboard/tokens.css` maps
+  `--dp-*` onto them; each preview sets `data-theme`). New previews are labelled "Sample data". Not yet labelled: the
+  Capture, Cloud and Access cards.
+
 ### What changed this session
 
 | Area | State |

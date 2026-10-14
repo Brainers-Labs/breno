@@ -1,87 +1,8 @@
+@import "./tokens.css";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-
-:root {
-  /* Light theme — the landing's palette: warm white canvas, black action,
-     and the warm/violet aurora kept for glows and borders only. */
-  --bg-canvas: #FAFAF8;
-  --bg-surface: #FFFFFF;
-  --bg-surface-subtle: #F4F4F1;
-  --bg-surface-elevated: #FFFFFF;
-  --border-default: rgba(9, 9, 11, 0.12);
-  --border-hover: rgba(9, 9, 11, 0.26);
-
-  --text-primary: #09090B;
-  --text-secondary: #52525B;
-  --text-muted: #71717A;
-  --text-inverted: #FFFFFF;
-
-  --action-primary: #09090B;
-  --action-primary-hover: #27272A;
-  --action-primary-text: #FFFFFF;
-
-  /* Monochrome accent: replaces the old orange/amber text and icon colour. */
-  --brand-ink: #09090B;
-  --brand-ink-hover: #27272A;
-  --brand-ink-soft: #52525B;
-  --intelligence-accent: #3F3F46;
-  --intelligence-soft: rgba(139, 92, 246, 0.10);
-
-  /* The aurora: used only as glow, border and highlight, never as a fill for
-     text or controls. */
-  --border-aurora: linear-gradient(120deg, rgba(234, 88, 12, 0.5), rgba(245, 158, 11, 0.4) 35%, rgba(139, 92, 246, 0.55));
-  --aurora-warm: rgba(234, 88, 12, 0.22);
-  --aurora-violet: rgba(139, 92, 246, 0.26);
-
-  /* Chart gradient: the aurora's own stops (DESIGN.md --border-aurora). */
-  --chart-1: #EA580C;
-  --chart-2: #F59E0B;
-  --chart-3: #8B5CF6;
-
-  /* Gradients */
-  --gradient-intelligence: linear-gradient(135deg, #27272A 0%, #09090B 100%);
-  --gradient-ambient-light: linear-gradient(180deg, #FAFAF8 0%, #FFFFFF 100%);
-  --gradient-aurora-amber: radial-gradient(circle, rgba(245, 158, 11, 0.6) 0%, rgba(251, 191, 36, 0.35) 45%, transparent 70%);
-  --gradient-aurora-purple: radial-gradient(circle, rgba(196, 181, 253, 0.65) 0%, rgba(221, 214, 254, 0.45) 50%, transparent 75%);
-}
-
-[data-theme="dark"], .dark {
-  /* Dark theme — monochrome, white action. */
-  --bg-canvas: #0F0F12;
-  --bg-surface: #17171B;
-  --bg-surface-subtle: #1E1E23;
-  --bg-surface-elevated: #26262C;
-  --border-default: rgba(255, 255, 255, 0.14);
-  --border-hover: rgba(255, 255, 255, 0.26);
-  --grid-alpha: 8%;
-
-  --text-primary: #ECECEF;
-  --text-secondary: #A8A8B2;
-  --text-muted: #8E8E98;
-  --text-inverted: #09090B;
-
-  --action-primary: #FAFAFA;
-  --action-primary-hover: #E4E4E7;
-  --action-primary-text: #09090B;
-
-  --brand-ink: #FAFAFA;
-  --brand-ink-hover: #E4E4E7;
-  --brand-ink-soft: #A1A1AA;
-  --intelligence-accent: #D4D4D8;
-  --intelligence-soft: rgba(196, 181, 253, 0.14);
-
-  --aurora-warm: rgba(234, 88, 12, 0.30);
-  --aurora-violet: rgba(196, 181, 253, 0.24);
-
-  --chart-3: #C4B5FD;
-
-  /* Gradients */
-  --gradient-intelligence: linear-gradient(135deg, #FAFAFA 0%, #D4D4D8 100%);
-  --gradient-ambient-dark: radial-gradient(circle at 75% 25%, rgba(234, 88, 12, 0.22), transparent 40%),
-                          radial-gradient(circle at 90% 80%, rgba(196, 181, 253, 0.14), transparent 35%),
-                          #0F0F12;
-}
 
 @layer base {
   html,
@@ -96,8 +17,12 @@
 
   /* Focus ring style rules for accessibility keyboard navigation */
   *:focus-visible {
-    outline: 2px solid theme('colors.action-primary');
+    outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
   }
 
   /* Respect users who prefer reduced motion */
@@ -460,7 +385,7 @@
   width: 100%;
   height: 46px;
   border-radius: 12px;
-  border: 1px solid var(--border-default);
+  border: 1px solid var(--border-input);
   background: color-mix(in srgb, var(--bg-surface) 70%, transparent);
   padding-left: 2.5rem;
   padding-right: 0.875rem;
@@ -471,9 +396,9 @@
 .auth-input::placeholder { color: var(--text-muted); }
 .auth-input:focus {
   outline: none;
-  border-color: var(--text-primary);
+  border-color: var(--accent);
   background: var(--bg-surface);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--text-primary) 10%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
 }
 
 /* --- the header button, as a form button --------------------------------- */

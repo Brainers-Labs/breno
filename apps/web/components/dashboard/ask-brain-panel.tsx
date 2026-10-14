@@ -194,7 +194,7 @@ export const AskBrainPanel: React.FC = () => {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Ask about people, decisions, or projects..."
-            className="flex-1 px-4 py-2.5 rounded-btn border border-hairline bg-surface text-primary placeholder:text-secondary focus:outline-none focus:border-action-primary text-sm shadow-sm"
+            className="flex-1 px-4 py-2.5 rounded-btn border border-input bg-surface text-primary placeholder:text-secondary focus:outline-none focus:border-action-primary text-sm shadow-sm"
             disabled={asking}
           />
           <Button type="submit" variant="primary" loading={asking} disabled={!input.trim() || asking}>

@@ -187,7 +187,7 @@ export default function CapturePage() {
                       placeholder="https://en.wikipedia.org/wiki/Artificial_intelligence"
                       value={urlInput}
                       onChange={(e) => setUrlInput(e.target.value)}
-                      className="w-full bg-surface-subtle border border-hairline rounded-md px-4 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-hairline-strong dark:focus:ring-hairline-strong text-primary"
+                      className="w-full bg-surface-subtle border border-input rounded-md px-4 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-hairline-strong dark:focus:ring-hairline-strong text-primary"
                       disabled={loading}
                     />
                   </div>
@@ -226,7 +226,7 @@ export default function CapturePage() {
                   placeholder="health, sedentary lifestyle"
                   value={tagsInput}
                   onChange={(e) => setTagsInput(e.target.value)}
-                  className="w-full bg-surface-subtle border border-hairline rounded-md px-4 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-hairline-strong dark:focus:ring-hairline-strong text-primary"
+                  className="w-full bg-surface-subtle border border-input rounded-md px-4 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-hairline-strong dark:focus:ring-hairline-strong text-primary"
                   disabled={loading}
                 />
                 <span className="text-xs text-secondary">Comma-separated. Shows up as chips on the card.</span>

@@ -248,7 +248,7 @@ export default function AdminPluginsPage() {
                     value={installPath}
                     onChange={e => setInstallPath(e.target.value)}
                     placeholder="e.g. /plugins/my-plugin.wasm or https://..."
-                    className="w-full px-3 py-2 rounded-xl border border-hairline bg-surface-subtle text-sm text-secondary font-mono focus:outline-none focus:ring-2 focus:ring-action-primary/30"
+                    className="w-full px-3 py-2 rounded-xl border border-input bg-surface-subtle text-sm text-secondary font-mono focus:outline-none focus:ring-2 focus:ring-action-primary/30"
                   />
                 </div>
                 <p className="text-[11px] text-secondary">

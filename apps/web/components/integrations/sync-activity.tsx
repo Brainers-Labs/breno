@@ -57,21 +57,21 @@ export function ago(iso?: string | null): string {
   return `${Math.round(mins / 1440)}d ago`;
 }
 
-const STATUS: Record<string, { icon: LucideIcon; label: string; spin?: boolean }> = {
-  Connected: { icon: CheckCircle2, label: 'Connected' },
-  Healthy: { icon: CheckCircle2, label: 'Healthy' },
-  Completed: { icon: CheckCircle2, label: 'Completed' },
-  PartiallyFailed: { icon: AlertTriangle, label: 'Partially failed' },
+const STATUS: Record<string, { icon: LucideIcon; label: string; spin?: boolean; tone?: 'success' | 'warning' | 'danger' }> = {
+  Connected: { icon: CheckCircle2, label: 'Connected', tone: 'success' },
+  Healthy: { icon: CheckCircle2, label: 'Healthy', tone: 'success' },
+  Completed: { icon: CheckCircle2, label: 'Completed', tone: 'success' },
+  PartiallyFailed: { icon: AlertTriangle, label: 'Partially failed', tone: 'warning' },
   Syncing: { icon: Loader2, label: 'Syncing', spin: true },
   Running: { icon: Loader2, label: 'Running', spin: true },
   Retrying: { icon: Loader2, label: 'Retrying', spin: true },
   Queued: { icon: CircleDashed, label: 'Queued' },
   Pending: { icon: CircleDashed, label: 'Pending' },
   Connecting: { icon: CircleDashed, label: 'Connecting' },
-  Expired: { icon: KeyRound, label: 'Sign-in expired' },
-  Error: { icon: AlertCircle, label: 'Error' },
-  Failed: { icon: AlertCircle, label: 'Failed' },
-  RateLimited: { icon: Clock, label: 'Rate limited' },
+  Expired: { icon: KeyRound, label: 'Sign-in expired', tone: 'warning' },
+  Error: { icon: AlertCircle, label: 'Error', tone: 'danger' },
+  Failed: { icon: AlertCircle, label: 'Failed', tone: 'danger' },
+  RateLimited: { icon: Clock, label: 'Rate limited', tone: 'warning' },
   Disconnected: { icon: Unplug, label: 'Disconnected' },
   Disabled: { icon: PauseCircle, label: 'Disabled' },
   Cancelled: { icon: PauseCircle, label: 'Cancelled' },
@@ -87,9 +87,10 @@ export function SyncStatus({ state, failed = 0, className }: { state: string; fa
   const s = STATUS[effective] || { icon: CircleDashed, label: state };
   const Icon = s.icon;
   const spin = !!STATUS[effective]?.spin;
+  const tone = STATUS[effective]?.tone;
   return (
     <span className={cn('inline-flex items-center gap-1 text-[11px] font-medium text-primary', className)}>
-      <Icon size={12} aria-hidden className={cn('shrink-0', spin && 'animate-spin')} />
+      <Icon size={12} aria-hidden className={cn('shrink-0', spin && 'animate-spin', tone === 'success' && 'text-success', tone === 'warning' && 'text-warning', tone === 'danger' && 'text-danger')} />
       {s.label}
     </span>
   );
