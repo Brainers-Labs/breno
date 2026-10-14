@@ -87,7 +87,7 @@ export function ProviderRow({ p, onOpen }: { p: Provider; onOpen: () => void }) 
           {p.status === 'connected' && <span className="rounded-full border border-hairline px-1.5 text-[10px] font-medium text-secondary">✓ Connected</span>}
           {p.ingests && <IngestsBadge />}
         </span>
-        <span className="block truncate text-[13px] text-secondary">{p.description}</span>
+        <span className="block truncate text-[12px] text-secondary">{p.description}</span>
         <span className="block text-[11px] text-muted">{p.category}</span>
       </span>
       <ChevronRight size={15} className="shrink-0 text-secondary opacity-40 transition group-hover:opacity-100" />
@@ -128,7 +128,7 @@ export function RequestIntegrationModal({ open, onClose, initial }: { open: bool
   };
 
   return (
-    <Modal open={open} onClose={onClose} title="Request an integration" description="Tell us the tool and what your agents should do with it. We can connect to any tool that exists."
+    <Modal open={open} onClose={onClose} title="Request an integration" description="Tell us which tool you need."
       footer={done ? <Button onClick={onClose}>Done</Button> : <><Button variant="ghost" onClick={onClose}>Cancel</Button><Button onClick={submit} loading={saving} disabled={!name.trim()}>Send request</Button></>}>
       {done ? (
         <Notice kind="success">Request sent. You’ll find it under Integrations with its status, and we’ll let you know when it’s ready.</Notice>

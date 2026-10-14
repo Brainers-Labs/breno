@@ -202,7 +202,7 @@ export default function SkillsPage() {
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={k.cover} alt="" aria-hidden className="h-[200px] w-full rounded-[10px] object-cover" />
                     <div className="px-1 pt-3">
-                      <p className="text-[15px] font-semibold text-primary">{k.name}</p>
+                      <p className="text-[14px] font-semibold text-primary">{k.name}</p>
                       <p className="mt-1 text-xs leading-relaxed text-secondary">{k.description}</p>
                     </div>
                     <div className="mt-4 flex items-center justify-between border-t border-hairline px-1 pt-3">

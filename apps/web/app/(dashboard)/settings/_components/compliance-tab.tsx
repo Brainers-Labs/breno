@@ -81,12 +81,12 @@ export function ComplianceTab() {
 
   return (
     <div className="space-y-4">
-      <p className="text-[13px] text-secondary">
+      <p className="text-[12px] text-secondary">
         Answer data-subject requests (GDPR Articles 15 and 17) and export the audit trail. Every request is recorded in the audit log.
       </p>
       {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
 
-      <SectionCard icon={<Download size={15} />} title="Data export" description="Download everything Breno holds about one member (right of access).">
+      <SectionCard icon={<Download size={15} />} title="Data export" description="Everything held about one member.">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
           <Field label="Member" className="flex-1">
             <Select ariaLabel="Member to export" value={exportId} onChange={setExportId} options={options} />
@@ -123,7 +123,7 @@ export function ComplianceTab() {
         </div>
       </SectionCard>
 
-      <SectionCard icon={<FileText size={15} />} title="Audit trail export" description="Download the workspace's audit events as JSON.">
+      <SectionCard icon={<FileText size={15} />} title="Audit trail export" description="Audit events as JSON.">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
           <Field label="Time window" className="flex-1">
             <Select

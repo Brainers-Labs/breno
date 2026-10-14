@@ -15,6 +15,7 @@ import {
   ChevronsUpDown,
   Grip,
   Hash,
+  House,
   Library,
   Loader2,
   LogOut,
@@ -55,6 +56,7 @@ interface Org {
 // workflows, skills, Teach, artifacts and brands still exist in code but are
 // hidden: next.config.ts redirects their routes to /knowledge.
 export const NAV = [
+  { label: 'Home', href: '/home', icon: House },
   { label: 'Knowledge', href: '/knowledge', icon: Library },
   { label: 'Sources', href: '/integrations', icon: Hash },
   { label: 'Memory', href: '/memory', icon: Brain },
@@ -76,6 +78,7 @@ export function Sidebar({ mobileOpen, onMobileClose }: { mobileOpen: boolean; on
   const [chatsOpen, setChatsOpen] = useState(true);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     try {
@@ -158,7 +161,7 @@ export function Sidebar({ mobileOpen, onMobileClose }: { mobileOpen: boolean; on
             <button
               type="button"
               onClick={() => setChatsOpen((v) => !v)}
-              className="mt-3 flex h-8 items-center justify-between rounded-lg px-2.5 text-[13px] font-semibold text-secondary hover:text-primary"
+              className="mt-3 flex h-8 items-center justify-between rounded-lg px-2.5 text-[12px] font-semibold text-secondary hover:text-primary"
               aria-expanded={chatsOpen}
             >
               Chats
@@ -194,7 +197,7 @@ export function Sidebar({ mobileOpen, onMobileClose }: { mobileOpen: boolean; on
                   href={`/chat?c=${c.id}`}
                   title={c.title}
                   className={cn(
-                    'block truncate rounded-lg py-1.5 pl-9 pr-2.5 text-[13px] transition',
+                    'block truncate rounded-lg py-1.5 pl-9 pr-2.5 text-[12px] transition',
                     activeConversation === c.id
                       ? 'bg-surface-subtle font-medium text-primary'
                       : 'text-secondary hover:bg-surface-subtle hover:text-primary',
@@ -230,7 +233,7 @@ export function Sidebar({ mobileOpen, onMobileClose }: { mobileOpen: boolean; on
                 </Link>
               );
             })}
-            <div className="relative">
+            <div className="relative" ref={moreRef}>
               <button
                 type="button"
                 onClick={() => setMoreOpen((v) => !v)}
@@ -245,7 +248,7 @@ export function Sidebar({ mobileOpen, onMobileClose }: { mobileOpen: boolean; on
                 <Grip size={16} strokeWidth={1.75} className="shrink-0" />
                 {wide && <span className="flex-1 text-left">More</span>}
               </button>
-              {moreOpen && <MoreMenu onClose={() => setMoreOpen(false)} />}
+              {moreOpen && <MoreMenu anchor={moreRef} onClose={() => setMoreOpen(false)} />}
             </div>
           </nav>
         </div>
@@ -311,7 +314,7 @@ function WorkspaceHeader({ wide, onCollapse }: { wide: boolean; onCollapse: () =
         aria-expanded={open}
         title={name}
       >
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-primary text-[15px] font-bold text-inverted">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-primary text-[14px] font-bold text-inverted">
           {busy ? <Loader2 size={14} className="animate-spin" /> : name.slice(0, 1).toUpperCase()}
         </span>
         {wide && (

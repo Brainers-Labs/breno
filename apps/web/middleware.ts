@@ -31,7 +31,7 @@ export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const token = request.cookies.get("token")?.value;
   // One product: every workspace lands on the same home.
-  const home = "/knowledge";
+  const home = "/home";
 
   // Root "/" always immediately routes: to home if logged in, to /login if not.
   if (pathname === "/") {

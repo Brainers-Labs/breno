@@ -13,7 +13,7 @@ export function Markdown({ children, className }: { children: string; className?
         remarkPlugins={[remarkGfm]}
         components={{
           h1: (p) => <h3 className="mt-3 text-base font-semibold" {...p} />,
-          h2: (p) => <h4 className="mt-3 text-[15px] font-semibold" {...p} />,
+          h2: (p) => <h4 className="mt-3 text-[14px] font-semibold" {...p} />,
           h3: (p) => <h5 className="mt-2 text-sm font-semibold" {...p} />,
           ul: (p) => <ul className="ml-5 list-disc space-y-1" {...p} />,
           ol: (p) => <ol className="ml-5 list-decimal space-y-1" {...p} />,

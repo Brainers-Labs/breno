@@ -165,7 +165,7 @@ export function CreateRoutineModal({
             <label htmlFor="routine-title">Routine title</label>
             <span className="font-normal normal-case tracking-normal">{name.length}/120</span>
           </div>
-          <input id="routine-title" value={name} onChange={(e) => setName(e.target.value.slice(0, 120))} placeholder="e.g. Morning standup reminder" className={cn(inputClass, 'h-11 text-[15px]')} />
+          <input id="routine-title" value={name} onChange={(e) => setName(e.target.value.slice(0, 120))} placeholder="e.g. Morning standup reminder" className={cn(inputClass, 'h-11 text-[14px]')} />
         </div>
         <div className="rounded-[12px] border border-hairline bg-surface-subtle p-3">
           <p className="flex items-center gap-1.5 text-xs font-medium text-primary"><Lightbulb size={13} /> Prompt ideas to get started:</p>

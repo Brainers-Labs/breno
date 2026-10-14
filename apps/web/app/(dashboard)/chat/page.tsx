@@ -4,7 +4,7 @@ import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
-  ArrowUp, CheckCircle2, ChevronDown, ChevronUp, Globe, Info, Loader2, ShieldCheck, ThumbsDown, ThumbsUp,
+  ArrowUp, CheckCircle2, ChevronDown, ChevronUp, Globe, Info, Loader2, ThumbsDown, ThumbsUp,
 } from 'lucide-react';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
 import { Button, Notice, PageContainer, SkeletonRows } from '@/components/page/primitives';
@@ -223,29 +223,30 @@ function ChatInner() {
 
   if (empty) {
     return (
-      <div className="flex min-h-full flex-col items-center justify-center px-5 py-12 md:px-8">
-        <div className="w-full max-w-[720px]">
-          <div className="mb-8 text-center">
-            <h1 className="text-[28px] font-semibold tracking-tight text-primary">Ask anything about your knowledge</h1>
-            <p className="mt-2 text-sm text-secondary">
-              Answers come from what you have saved and connected, with a citation for every claim.
-            </p>
-          </div>
-          <Composer value={draft} onChange={setDraft} onSubmit={() => send(draft)} busy={asking} autoFocus />
-          <div className="mt-3">
-            <AskFilterBar value={filters} onChange={setFilters} />
-          </div>
-          <div className="mt-5 grid gap-2 sm:grid-cols-2">
-            {STARTERS.map((s) => (
-              <button
-                key={s}
-                type="button"
-                onClick={() => send(s)}
-                className="rounded-[12px] border border-hairline bg-surface px-4 py-3 text-left text-[13px] text-secondary transition hover:border-hairline-strong hover:text-primary"
-              >
-                {s}
-              </button>
-            ))}
+      <div className="flex flex-1 flex-col">
+        <div className="flex flex-1 flex-col items-center justify-center px-5 py-10 md:px-8">
+          <h1 className="text-center text-[26px] font-semibold tracking-tight text-primary">
+            Ask anything about your knowledge
+          </h1>
+        </div>
+        <div className="sticky bottom-0 bg-canvas">
+          <div className="mx-auto w-full max-w-[780px] px-5 pb-6 md:px-8">
+            <div className="mb-3 grid gap-2 sm:grid-cols-2">
+              {STARTERS.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => send(s)}
+                  className="rounded-[12px] border border-hairline bg-surface px-4 py-3 text-left text-[12px] text-secondary transition hover:border-hairline-strong hover:text-primary"
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+            <div className="mb-2">
+              <AskFilterBar value={filters} onChange={setFilters} />
+            </div>
+            <Composer value={draft} onChange={setDraft} onSubmit={() => send(draft)} busy={asking} autoFocus />
           </div>
         </div>
       </div>
@@ -253,13 +254,13 @@ function ChatInner() {
   }
 
   return (
-    <div className="flex min-h-full flex-col">
+    <div className="flex flex-1 flex-col">
       <div className="mx-auto w-full max-w-[780px] flex-1 px-5 pt-8 md:px-8">
         {loadingThread && <SkeletonRows rows={4} />}
         {threadError && (
           <div className="space-y-3">
             <Notice kind="error">{threadError}</Notice>
-            <Link href="/chat" className="text-[13px] font-semibold text-action-primary hover:underline">
+            <Link href="/chat" className="text-[12px] font-semibold text-action-primary hover:underline">
               Start a new chat
             </Link>
           </div>
@@ -294,15 +295,12 @@ function ChatInner() {
         <div ref={bottomRef} />
       </div>
 
-      <div className="sticky bottom-0 border-t border-hairline bg-canvas">
-        <div className="mx-auto w-full max-w-[780px] px-5 py-4 md:px-8">
+      <div className="sticky bottom-0 bg-canvas">
+        <div className="mx-auto w-full max-w-[780px] px-5 pb-6 pt-2 md:px-8">
           <div className="mb-2">
             <AskFilterBar value={filters} onChange={setFilters} />
           </div>
           <Composer value={draft} onChange={setDraft} onSubmit={() => send(draft)} busy={asking} placeholder="Ask a follow-up" />
-          <p className="mt-2 text-center text-[11px] text-muted">
-            Answers draw only on your knowledge. Check the cited sources before relying on them.
-          </p>
         </div>
       </div>
     </div>
@@ -399,7 +397,7 @@ function TurnView({
         {turn.pending && !turn.streaming && (
           <p className="flex items-center gap-2 text-secondary">
             <Loader2 size={14} className="animate-spin text-intelligence-accent" />
-            Searching your knowledge…
+            Searching…
           </p>
         )}
 
@@ -408,9 +406,6 @@ function TurnView({
             <p className="whitespace-pre-wrap">
               <CitedAnswer content={turn.streaming} />
               <span className="ml-0.5 inline-block h-4 w-1.5 animate-pulse bg-intelligence-accent align-text-bottom" />
-            </p>
-            <p className="mt-2 flex items-center gap-1.5 text-[11px] text-muted">
-              <ShieldCheck size={12} /> Checking every claim against its source…
             </p>
           </div>
         )}
@@ -449,7 +444,7 @@ function TurnView({
             )}
 
             {a.insufficient_evidence && turn.sources !== 'web' && (
-              <div className="flex flex-wrap items-center gap-2 rounded-[12px] border border-hairline bg-surface-subtle px-3 py-2 text-[13px] text-secondary">
+              <div className="flex flex-wrap items-center gap-2 rounded-[12px] border border-hairline bg-surface-subtle px-3 py-2 text-[12px] text-secondary">
                 <Info size={14} className="shrink-0" />
                 Not enough in your knowledge to answer this.
                 <Button variant="ghost" size="sm" icon={<Globe size={13} />} onClick={onSearchWeb}>
@@ -483,12 +478,11 @@ function TurnView({
                 <span className="ml-auto flex items-center gap-1">
                   {turn.feedback ? (
                     <span className="flex items-center gap-1 text-secondary">
-                      <CheckCircle2 size={13} /> Thanks for the feedback
+                      <CheckCircle2 size={13} /> Thanks
                     </span>
                   ) : (
                     <>
-                      <span className="mr-1">Helpful?</span>
-                      <FeedbackButton label="Helpful" onClick={() => onRate(turn.key, a.history_id, 'thumbs_up')}>
+                                            <FeedbackButton label="Helpful" onClick={() => onRate(turn.key, a.history_id, 'thumbs_up')}>
                         <ThumbsUp size={13} />
                       </FeedbackButton>
                       <FeedbackButton label="Not helpful" onClick={() => onRate(turn.key, a.history_id, 'thumbs_down')}>
@@ -521,7 +515,7 @@ function TurnView({
                         {ev.final_score != null && <span className="shrink-0">{Math.round(ev.final_score * 100)}% match</span>}
                       </div>
                       {ev.source && <p className="mt-1 text-[11px] text-muted">{sourceLine(ev.source)}</p>}
-                      {ev.text && <p className="mt-1 line-clamp-3 text-[13px] text-secondary">&ldquo;{ev.text}&rdquo;</p>}
+                      {ev.text && <p className="mt-1 line-clamp-3 text-[12px] text-secondary">&ldquo;{ev.text}&rdquo;</p>}
                       <div className="mt-1 flex flex-wrap gap-x-3">
                         {href && (
                           <Link

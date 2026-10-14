@@ -38,7 +38,6 @@ func TestGovernedAgentsAndApprovals(t *testing.T) {
 			_, _ = admin.Exec(c, `DELETE FROM actions WHERE workspace_id=$1`, org)
 			_, _ = admin.Exec(c, `DELETE FROM approvals WHERE org_id=$1`, org)
 			_, _ = admin.Exec(c, `DELETE FROM agent_definitions WHERE org_id=$1`, org)
-			_, _ = admin.Exec(c, `DELETE FROM audit_logs WHERE org_id=$1`, org)
 		}
 	})
 

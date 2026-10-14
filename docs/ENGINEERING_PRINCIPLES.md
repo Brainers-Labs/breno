@@ -162,7 +162,7 @@ every capability into a microservice).
 
 ### Migrations
 
-- Live in `migrations/postgres`, numbered sequentially. **The next free number is `095`.**
+- Live in `migrations/postgres`, numbered sequentially. **The next free number is `102`** (re-check the directory; this number goes stale).
 - Check the highest number immediately before creating one — parallel work collides.
 - They run automatically at API startup (`internal/infrastructure/database/postgres/migrations.go`),
   so they must be safe on existing data and re-runnable where reasonable (`IF NOT EXISTS`,

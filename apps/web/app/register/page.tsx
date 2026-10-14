@@ -108,7 +108,7 @@ function RegisterPageInner() {
       );
 
       if (result.success) {
-        const dest = result.home || '/knowledge';
+        const dest = result.home || '/home';
         setSuccess('Account created! Redirecting…');
         window.location.replace(dest);
       } else {
@@ -284,7 +284,7 @@ function RegisterPageInner() {
           type="button"
           id="alternativeMethods"
           onClick={() => setShowOtherMethods(!showOtherMethods)}
-          className="flex h-[42px] w-full items-center justify-between rounded-xl border border-hairline bg-surface-subtle px-3.5 text-[13px] font-medium text-secondary transition hover:bg-surface-elevated"
+          className="flex h-[42px] w-full items-center justify-between rounded-xl border border-hairline bg-surface-subtle px-3.5 text-[12px] font-medium text-secondary transition hover:bg-surface-elevated"
           aria-expanded={showOtherMethods}
         >
           <span>Other registration methods</span>
@@ -310,7 +310,7 @@ function RegisterPageInner() {
         )}
       </div>
 
-      <p className="mt-5 text-[13px] text-secondary">
+      <p className="mt-5 text-[12px] text-secondary">
         Already have an account?{' '}
         <Link href="/login" className="font-semibold text-primary underline-offset-2 hover:underline">
           Sign in

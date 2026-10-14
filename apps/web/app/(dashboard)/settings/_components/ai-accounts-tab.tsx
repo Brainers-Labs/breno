@@ -147,7 +147,6 @@ export function AIAccountsTab() {
 
   return (
     <div className="space-y-4">
-      <p className="text-[13px] text-secondary">Connect Claude, ChatGPT, and API keys. Breno tries them in order, then workspace credits.</p>
       {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
 
       <Card className="flex items-start gap-3 p-5">
@@ -166,15 +165,15 @@ export function AIAccountsTab() {
 
       <SectionCard
         title="Your AI accounts"
-        description="Breno tries these from the top. When one hits its limit, it uses the next, then Breno credits."
+        description="Tried from the top, then Breno credits."
         actions={<Button size="sm" variant="secondary" icon={<Plus size={13} />} onClick={() => setAddOpen(true)}>Add</Button>}
       >
         {accounts === null ? (
           <SkeletonRows rows={1} />
         ) : accounts.length === 0 ? (
           <div className="rounded-[10px] bg-surface-subtle px-4 py-4">
-            <p className="flex items-center gap-2 text-[13px] font-semibold text-primary"><Layers size={14} /> No accounts yet</p>
-            <p className="mt-0.5 text-xs text-secondary">Add one with the Add button. Until then, Breno uses workspace credits.</p>
+            <p className="flex items-center gap-2 text-[12px] font-semibold text-primary"><Layers size={14} /> No accounts yet</p>
+            <p className="mt-0.5 text-xs text-secondary">Until then, Breno uses workspace credits.</p>
           </div>
         ) : (
           <ul className="divide-y divide-hairline">
@@ -183,7 +182,7 @@ export function AIAccountsTab() {
                 <span className="w-5 text-center text-xs font-semibold text-secondary">{i + 1}</span>
                 <IconBubble className="text-[11px] font-bold">{KINDS[a.provider]?.mark ?? 'AI'}</IconBubble>
                 <div className="min-w-0 flex-1">
-                  <p className="text-[13px] font-semibold text-primary">
+                  <p className="text-[12px] font-semibold text-primary">
                     {a.label}
                     {!a.enabled && <Pill className="ml-2 align-middle">Off</Pill>}
                   </p>
@@ -293,7 +292,7 @@ function ConnectForm({ kind, onConnected, compact }: { kind: ProviderKind; onCon
         </div>
       )}
       {compact && <p className="text-xs text-secondary">{meta.blurb}</p>}
-      <ol className="space-y-1.5 text-[13px] text-primary">
+      <ol className="space-y-1.5 text-[12px] text-primary">
         <li className="flex gap-2"><span className="text-secondary">1.</span>
           <span>Create a key in the{' '}
             {meta.consoleUrl ? <a href={meta.consoleUrl} target="_blank" rel="noreferrer" className="font-semibold underline">{meta.console}</a> : <span className="font-semibold">{meta.console}</span>}
@@ -387,7 +386,7 @@ function DefaultModelCard() {
     <SectionCard
       icon={<Cpu size={15} />}
       title="Knowledge processing model"
-      description="The provider Breno uses to read, embed and connect what you add to your knowledge, plus retrieval tuning."
+      description="Reading, embedding and retrieval."
     >
       <div className="space-y-4">
         {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
@@ -508,20 +507,20 @@ function ModelEndpointsCard() {
     <SectionCard
       icon={<Layers size={15} />}
       title="Model endpoints"
-      description="Bring your own models from any OpenAI-compatible endpoint (OpenAI, Azure, Ollama, Qwen, GLM). Mark one as the default; lower priority is tried first."
+      description="Any OpenAI-compatible endpoint. Lower priority is tried first."
       actions={<Button size="sm" variant="secondary" icon={<Plus size={13} />} onClick={() => { setEditing({ ...EMPTY }); setIsNew(true); setModalMsg(null); }}>Add endpoint</Button>}
     >
       {msg && <Notice kind={msg.kind} className="mb-3">{msg.text}</Notice>}
       {list === null ? (
         <SkeletonRows rows={1} />
       ) : list.length === 0 ? (
-        <p className="text-xs text-secondary">No endpoints yet. The server&apos;s configured default is used until you add one.</p>
+        <p className="text-xs text-secondary">No endpoints yet.</p>
       ) : (
         <ul className="divide-y divide-hairline">
           {list.map((p) => (
             <li key={p.provider_name} className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0">
               <div className="min-w-0 flex-1">
-                <p className="flex items-center gap-2 text-[13px] font-semibold text-primary">
+                <p className="flex items-center gap-2 text-[12px] font-semibold text-primary">
                   {p.provider_name}
                   {p.is_default && <Pill><Star size={10} /> Default</Pill>}
                   <Pill>{p.enabled ? <><Check size={10} /> On</> : 'Off'}</Pill>
@@ -568,10 +567,10 @@ function ModelEndpointsCard() {
               <Field label="Priority" hint="Lower is tried first"><input type="number" className={inputClass} value={editing.priority} onChange={(e) => set('priority', parseInt(e.target.value, 10) || 1)} /></Field>
             </div>
             <div className="flex flex-wrap items-center gap-6">
-              <label className="flex items-center gap-2 text-[13px] text-primary">
+              <label className="flex items-center gap-2 text-[12px] text-primary">
                 <Toggle checked={editing.enabled} onChange={(v) => set('enabled', v)} label="Enabled" /> Enabled
               </label>
-              <label className="flex items-center gap-2 text-[13px] text-primary">
+              <label className="flex items-center gap-2 text-[12px] text-primary">
                 <Toggle checked={editing.is_default} onChange={(v) => set('is_default', v)} label="Default endpoint" /> Default endpoint
               </label>
             </div>

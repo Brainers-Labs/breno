@@ -12,12 +12,12 @@ Breno is a neutral organizational and personal intelligence layer. It preserves 
 > **Revised 2026-10-13 (owner direction):** the product now matches the landing. Sunset Flame (`#EA580C` and its siblings) is no longer a fill, text or control colour; the accent is near-black (white in dark mode). The warm and violet hues survive **only as glow, border and highlight** (the "aurora"). The previous orange palette is retired.
 
 ### Palette Distribution Rule (70 / 20 / 10)
-* **70% Neutral:** warm white canvas (`#FAFAF8`) and Surface White (`#FFFFFF`) in light mode; Obsidian (`#09090B`) and `#111113` in dark mode.
+* **70% Neutral:** warm white canvas (`#FAFAF8`) and Surface White (`#FFFFFF`) in light mode; a soft charcoal canvas (`#0F0F12`) layered with `#17171B` / `#1E1E23` / `#26262C` in dark mode (revised 2026-10-13; pure Obsidian `#09090B` was too harsh).
 * **20% Structural & Atmosphere:** ink (`#09090B`) for the primary action and structural anchors; the dual-cycle Living Aurora (warm `rgba(234, 88, 12, .22)` and violet `rgba(139, 92, 246, .26)`) for ambience, panel glow and gradient borders.
 * **10% Accent:** the action colour itself, black in light mode and near-white in dark mode, used for primary conversion actions, active navigation and focus.
 
 ### Raw Hex Tokens
-* `brand-deep`: `#09090B` (Obsidian canvas base for dark mode, deep backgrounds)
+* `brand-deep`: `#09090B` (Obsidian, deepest backgrounds; the dark-mode canvas itself is `#0F0F12`)
 * `brand-forest`: `#18181B` (Deep Zinc; structural cards, pills, high-contrast anchors)
 * `brand-emerald`: `var(--brand-ink)` (theme-aware ink: `#09090B` light, `#FAFAFA` dark; replaces Sunset Flame)
 * `brand-emerald-hover`: `var(--brand-ink-hover)`
@@ -33,6 +33,8 @@ Breno is a neutral organizational and personal intelligence layer. It preserves 
 
 ### Typography
 * Body: **Inter**. Display and wordmark: **Inter Tight**, bold, tight tracking (`-0.045em` on the wordmark).
+* **Scale (revised 2026-10-13, one notch lighter):** `text-xs` 11.5px, `text-sm` 13px, `text-base` 14px, `text-lg` 16px, `text-xl` 18px, `text-2xl` 21px, `text-3xl` 26px, `text-4xl` 30px. Defined in `apps/web/tailwind.config.ts`; hard-coded `text-[Npx]` sizes follow the same steps. Do not set text below 11px.
+* **Weights:** `font-medium` 480, `font-semibold` 560, `font-bold` 640 (Inter is a variable font, so these render exactly). Use `font-semibold` for titles and labels and `font-bold` sparingly.
 
 ### CSS Variables
 The source of truth is `apps/web/app/globals.css`. Summary:
@@ -49,9 +51,9 @@ The source of truth is `apps/web/app/globals.css`. Summary:
 }
 
 [data-theme="dark"], .dark {  /* Dark */
-  --bg-canvas: #09090B;  --bg-surface: #111113;  --bg-surface-subtle: #18181B;
-  --border-default: rgba(255, 255, 255, .12);  --border-hover: rgba(255, 255, 255, .24);
-  --text-primary: #FAFAFA;  --text-secondary: #A1A1AA;  --text-muted: #8A8A93;
+  --bg-canvas: #0F0F12;  --bg-surface: #17171B;  --bg-surface-subtle: #1E1E23;  --bg-surface-elevated: #26262C;
+  --border-default: rgba(255, 255, 255, .14);  --border-hover: rgba(255, 255, 255, .26);
+  --text-primary: #ECECEF;  --text-secondary: #A8A8B2;  --text-muted: #8E8E98;  /* #FAFAFA stays for headings and the primary button */
   --action-primary: #FAFAFA;  --action-primary-hover: #E4E4E7;  --action-primary-text: #09090B;
   --brand-ink: #FAFAFA;  --brand-ink-hover: #E4E4E7;  --brand-ink-soft: #A1A1AA;
   --aurora-warm: rgba(234, 88, 12, .24);  --aurora-violet: rgba(196, 181, 253, .18);

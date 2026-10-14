@@ -13,8 +13,8 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: "/knowledge",
     display: "standalone",
     orientation: "portrait",
-    background_color: "#09090B",
-    theme_color: "#09090B",
+    background_color: "#0F0F12",
+    theme_color: "#0F0F12",
     icons: [
       {
         src: "/icons/icon-192.png",

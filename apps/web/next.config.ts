@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 
 // Every old route lands on its new home instead of 404ing.
 const MOVED: { source: string; destination: string }[] = [
-  { source: "/dashboard", destination: "/knowledge" },
+  { source: "/dashboard", destination: "/home" },
   { source: "/assistant", destination: "/chat" },
   { source: "/search", destination: "/chat" },
   { source: "/library", destination: "/knowledge" },

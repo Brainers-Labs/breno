@@ -39,7 +39,7 @@ export function LegalDocument({
           <Link href="/" className="text-sm font-extrabold tracking-tight text-primary">
             Breno
           </Link>
-          <nav className="flex items-center gap-4 text-[13px] font-medium text-secondary">
+          <nav className="flex items-center gap-4 text-[12px] font-medium text-secondary">
             {DOCUMENTS.map((doc) => (
               <Link key={doc.href} href={doc.href} className="hover:text-primary transition">
                 {doc.label}
@@ -52,13 +52,13 @@ export function LegalDocument({
       <main className="mx-auto max-w-3xl px-6 py-12">
         <h1 className="text-2xl font-extrabold tracking-tight text-primary">{title}</h1>
         <p className="mt-3 text-sm leading-relaxed text-secondary">{summary}</p>
-        <p className="mt-2 text-[12px] text-secondary">Last updated: {updated}</p>
+        <p className="mt-2 text-[11.5px] text-secondary">Last updated: {updated}</p>
 
         <div className="mt-10 space-y-8">{children}</div>
       </main>
 
       <footer className="border-t border-hairline bg-surface">
-        <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-x-4 gap-y-2 px-6 py-6 text-[12px] font-medium text-secondary">
+        <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-x-4 gap-y-2 px-6 py-6 text-[11.5px] font-medium text-secondary">
           {DOCUMENTS.map((doc) => (
             <Link key={doc.href} href={doc.href} className="hover:text-primary transition">
               {doc.label}
@@ -107,7 +107,7 @@ export function LegalTable({
 }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full border-collapse text-left text-[13px]">
+      <table className="w-full border-collapse text-left text-[12px]">
         <thead>
           <tr>
             {head.map((h) => (

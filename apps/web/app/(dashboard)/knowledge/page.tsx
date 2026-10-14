@@ -259,7 +259,6 @@ export default function KnowledgePage() {
           <input ref={picker} type="file" multiple hidden accept={limits?.extensions?.join(',')} onChange={(e) => { const files = e.target.files; if (files?.length) { setDialog(null); upload(Array.from(files), { visibility }); } e.target.value = ''; }} />
           <PageHeader
             title="Knowledge"
-            description="Everything you’ve captured, in one place. Your knowledge stays with you."
             actions={
               <>
                 <div ref={menuRef} className="relative">
@@ -270,7 +269,7 @@ export default function KnowledgePage() {
                     <div className="absolute right-0 top-11 z-modal w-52 rounded-xl border border-hairline bg-surface p-1.5 shadow-elevated" role="menu">
                       {menuItems.map((m) => {
                         const I = m.icon;
-                        const cls = 'flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] text-primary hover:bg-surface-subtle';
+                        const cls = 'flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[12px] text-primary hover:bg-surface-subtle';
                         return m.href ? (
                           <Link key={m.label} href={m.href} className={cls} role="menuitem"><I size={14} /> {m.label}</Link>
                         ) : (
@@ -278,7 +277,7 @@ export default function KnowledgePage() {
                         );
                       })}
                       <div className="my-1 border-t border-hairline" />
-                      <Link href="/export" className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] text-primary hover:bg-surface-subtle"><Download size={14} /> Import or export</Link>
+                      <Link href="/export" className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[12px] text-primary hover:bg-surface-subtle"><Download size={14} /> Import or export</Link>
                     </div>
                   )}
                 </div>
@@ -304,7 +303,7 @@ export default function KnowledgePage() {
               <EmptyCard
                 icon={<Trash2 size={18} />}
                 title="Trash is empty"
-                description="Items you move to the trash stay here for 30 days, so you can restore them. After that they’re deleted permanently."
+                description="Kept 30 days, then deleted permanently."
               />
             ) : (
               <>
@@ -346,13 +345,13 @@ export default function KnowledgePage() {
             <Card className="flex flex-col items-center px-6 py-14 text-center">
               <span className="flex h-11 w-11 items-center justify-center rounded-full border border-hairline bg-surface-subtle text-primary"><CloudUpload size={18} /></span>
               <p className="mt-4 text-sm font-semibold text-primary">Nothing here yet</p>
-              <p className="mt-1.5 max-w-[400px] text-[13px] leading-relaxed text-secondary">Add the documents, images, links and notes you rely on. Breno keeps them, answers from them with citations, and lets you take them anywhere.</p>
+              <p className="mt-1.5 max-w-[400px] text-[12px] leading-relaxed text-secondary">Add documents, links and notes.</p>
               <div className="mt-5 flex flex-wrap justify-center gap-2">
                 <Button icon={<CloudUpload size={14} />} onClick={() => openDialog('upload')}>Upload files</Button>
                 <Button variant="secondary" icon={<Link2 size={14} />} onClick={() => openDialog('link')}>Add link</Button>
                 <Button variant="secondary" icon={<Type size={14} />} onClick={() => openDialog('text')}>Add text</Button>
               </div>
-              <p className="mt-4 text-xs text-secondary">You can also drag and drop files anywhere on this page.</p>
+              <p className="mt-4 text-xs text-secondary">Or drop files anywhere on this page.</p>
               {limits && (
                 <p className="mt-1.5 max-w-[440px] text-xs text-secondary">
                   {limits.formats.map((f) => f.label).join(', ')} · up to {limits.max_file_mb} MB each
@@ -421,7 +420,7 @@ export default function KnowledgePage() {
         </PageContainer>
       </div>
 
-      <Modal open={dialog === 'link'} onClose={() => setDialog(null)} title="Add link" description="Breno reads the page and adds it to your knowledge."
+      <Modal open={dialog === 'link'} onClose={() => setDialog(null)} title="Add link"
         footer={<><Button variant="ghost" onClick={() => setDialog(null)}>Cancel</Button><Button onClick={addLink} loading={busy} disabled={!link.trim()}>Add link</Button></>}>
         <div className="space-y-4">
           <Field label="URL"><input value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://…" className={inputClass} autoFocus /></Field>
@@ -435,7 +434,7 @@ export default function KnowledgePage() {
           <Field label="Who can find it"><VisibilityChoice value={visibility} onChange={setVisibility} /></Field>
         </div>
       </Modal>
-      <Modal open={dialog === 'text'} onClose={() => setDialog(null)} title="Add text" description="Type or paste anything worth keeping."
+      <Modal open={dialog === 'text'} onClose={() => setDialog(null)} title="Add text"
         footer={<><Button variant="ghost" onClick={() => setDialog(null)}>Cancel</Button><Button onClick={addText} loading={busy} disabled={!text.trim()}>Add to knowledge</Button></>}>
         <div className="space-y-4">
           <Field label="Title"><input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Refund policy" className={inputClass} /></Field>
@@ -443,7 +442,7 @@ export default function KnowledgePage() {
           <Field label="Who can find it"><VisibilityChoice value={visibility} onChange={setVisibility} /></Field>
         </div>
       </Modal>
-      <Modal open={dialog === 'upload'} onClose={() => setDialog(null)} title="Upload files" description="Documents and images. Breno reads each one and adds it to your knowledge."
+      <Modal open={dialog === 'upload'} onClose={() => setDialog(null)} title="Upload files"
         footer={<><Button variant="ghost" onClick={() => setDialog(null)}>Cancel</Button><Button icon={<CloudUpload size={14} />} loading={busy} onClick={() => picker.current?.click()}>Choose files</Button></>}>
         <div className="space-y-4">
           <Field label="Who can find it"><VisibilityChoice value={visibility} onChange={setVisibility} /></Field>

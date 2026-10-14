@@ -75,7 +75,7 @@ function UsageChart({ points }: { points: UsagePoint[] }) {
   const max = Math.max(0, ...points.map((p) => p.credits));
   if (max === 0) {
     return (
-      <div className="flex h-[180px] items-center justify-center rounded-[12px] border border-dashed border-hairline text-[13px] text-secondary">
+      <div className="flex h-[180px] items-center justify-center rounded-[12px] border border-dashed border-hairline text-[12px] text-secondary">
         No credit usage in this range
       </div>
     );
@@ -166,7 +166,6 @@ function AnalyticsInner() {
     <PageContainer width="narrow">
       <PageHeader
         title="Analytics"
-        description="Credit spend and knowledge activity across your workspace for the selected range."
         actions={
           <PillTabs
             framed
@@ -187,7 +186,7 @@ function AnalyticsInner() {
         <SkeletonRows rows={3} />
       ) : (
         <div className={cn('space-y-5', loading && 'opacity-60')}>
-          <SectionCard title="Usage over time" description={`Credits spent per day, last ${RANGE_LABEL[range]}`}>
+          <SectionCard title="Usage over time">
             <div className="mb-5 grid grid-cols-3 gap-3">
               {[
                 { label: 'Credits spent', value: cr(usage?.total_credits ?? 0) },
@@ -203,7 +202,7 @@ function AnalyticsInner() {
             <UsageChart points={usage?.daily ?? []} />
           </SectionCard>
 
-          <SectionCard title="Knowledge activity" description="Metered activity in this range">
+          <SectionCard title="Knowledge activity">
             {rollups === null ? (
               <SkeletonRows rows={1} />
             ) : (
@@ -220,9 +219,9 @@ function AnalyticsInner() {
             )}
           </SectionCard>
 
-          <SectionCard title="Team usage" description="Credits per member in this range" bodyClassName="p-0">
+          <SectionCard title="Team usage" bodyClassName="p-0">
             {(usage?.by_member ?? []).length === 0 ? (
-              <p className="px-5 py-6 text-[13px] text-secondary">No members to show.</p>
+              <p className="px-5 py-6 text-[12px] text-secondary">No members to show.</p>
             ) : (
               <ul className="divide-y divide-hairline">
                 {usage!.by_member.map((m) => {
@@ -259,8 +258,7 @@ function AnalyticsInner() {
           </SectionCard>
 
           <div>
-            <h2 className="text-[15px] font-semibold text-primary">Details</h2>
-            <p className="mt-0.5 text-[13px] text-secondary">Calls and spend breakdown for the same date range.</p>
+            <h2 className="text-[14px] font-semibold text-primary">Details</h2>
           </div>
           <Card>
             <div className="flex items-center justify-between border-b border-hairline px-5 py-4">
@@ -271,7 +269,7 @@ function AnalyticsInner() {
             </div>
             {(usage?.by_category ?? []).length === 0 ? (
               <div className="px-5 py-10 text-center">
-                <p className="text-[13px] font-medium text-primary">No usage in this window</p>
+                <p className="text-[12px] font-medium text-primary">No usage in this window</p>
                 <p className="mt-0.5 text-xs text-secondary">Try a wider date range</p>
               </div>
             ) : (
@@ -307,7 +305,7 @@ export default function AnalyticsPage() {
           <EmptyCard
             icon={<Lock size={17} />}
             title="Only owners and admins can view analytics"
-            description="Your credit balance and activity are on the Billing page."
+            description="See Billing."
           />
         </PageContainer>
       ) : (

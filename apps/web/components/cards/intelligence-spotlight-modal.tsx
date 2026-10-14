@@ -193,11 +193,11 @@ export const IntelligenceSpotlightModal: React.FC<IntelligenceSpotlightModalProp
           <div className="space-y-2">
             <h3
               id="spotlight-title"
-              className="text-[22px] font-bold text-primary tracking-tight leading-snug"
+              className="text-[20px] font-bold text-primary tracking-tight leading-snug"
             >
               {title}
             </h3>
-            <p className="text-[13px] text-secondary font-normal leading-relaxed max-w-[290px] mx-auto">
+            <p className="text-[12px] text-secondary font-normal leading-relaxed max-w-[290px] mx-auto">
               {subtitle}
             </p>
           </div>

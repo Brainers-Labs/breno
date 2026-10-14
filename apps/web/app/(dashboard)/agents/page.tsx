@@ -12,7 +12,7 @@ function StatCard({ label, value, caption, art }: { label: string; value: number
   return (
     <Card className="relative h-[118px] overflow-hidden bg-surface-subtle">
       <div className="relative z-10 p-4">
-        <p className="text-[13px] font-medium text-primary">{label}</p>
+        <p className="text-[12px] font-medium text-primary">{label}</p>
         <p className="mt-1.5 text-2xl font-semibold text-primary">{value}</p>
         <p className="mt-2 text-xs text-secondary">{caption}</p>
       </div>

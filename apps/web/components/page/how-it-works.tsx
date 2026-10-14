@@ -90,7 +90,7 @@ export function HowItWorksModal({
           <X size={16} />
         </button>
         <h2 className="pr-10 text-xl font-semibold tracking-tight text-primary">{title}</h2>
-        <p className="mt-1 text-[13px] text-secondary">{subtitle}</p>
+        <p className="mt-1 text-[12px] text-secondary">{subtitle}</p>
 
         <div className="mt-4 flex h-[min(390px,42vh)] items-center justify-center overflow-hidden rounded-[12px] border border-hairline bg-canvas">
           <div key={i} className="animate-fade-in">
@@ -99,7 +99,7 @@ export function HowItWorksModal({
         </div>
 
         <h3 className="mt-5 text-lg font-semibold text-primary">{step.title}</h3>
-        <div className="mt-2 min-h-[72px] text-[15px] leading-relaxed text-secondary">{step.body}</div>
+        <div className="mt-2 min-h-[72px] text-[14px] leading-relaxed text-secondary">{step.body}</div>
 
         <div className="mt-4 flex items-center justify-between">
           <div className="flex items-center gap-3 pl-1" aria-label={`Step ${i + 1} of ${steps.length}`}>
@@ -121,7 +121,7 @@ export function HowItWorksModal({
               <button
                 type="button"
                 onClick={() => setI(i - 1)}
-                className="h-9 rounded-full border border-hairline bg-surface px-4 text-[13px] font-semibold text-primary hover:bg-surface-subtle"
+                className="h-9 rounded-full border border-hairline bg-surface px-4 text-[12px] font-semibold text-primary hover:bg-surface-subtle"
               >
                 Back
               </button>
@@ -129,7 +129,7 @@ export function HowItWorksModal({
             <button
               type="button"
               onClick={() => (last ? onClose() : setI(i + 1))}
-              className="h-9 rounded-full bg-action-primary px-5 text-[13px] font-semibold text-action-primary-text hover:bg-action-primary-hover"
+              className="h-9 rounded-full bg-action-primary px-5 text-[12px] font-semibold text-action-primary-text hover:bg-action-primary-hover"
             >
               {last ? finalLabel : 'Next'}
             </button>

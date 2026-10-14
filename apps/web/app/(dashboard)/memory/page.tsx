@@ -234,7 +234,6 @@ function MemoryInner() {
     <PageContainer width="wide">
       <PageHeader
         title="Memory"
-        description="What Breno understands from your knowledge — people, decisions, and how things changed over time."
         actions={
           <>
             {tab === 'memory' && <Button icon={<Plus size={15} />} onClick={() => setRememberOpen(true)}>Remember</Button>}
@@ -421,7 +420,7 @@ function MemoryTab({ rememberOpen, setRememberOpen }: { rememberOpen: boolean; s
           <EmptyCard
             icon={<BookOpen size={17} />}
             title="Nothing remembered yet"
-            description="Add documents, links or notes to Knowledge and Breno builds memory from them — or tell it something directly."
+            description="Add knowledge, or tell Breno something directly."
             actions={<><Button icon={<Plus size={14} />} onClick={() => setRememberOpen(true)}>Remember something</Button><LinkButton variant="secondary" href="/knowledge">Add to knowledge</LinkButton></>}
           />
         ) : (
@@ -495,7 +494,7 @@ function MemoryTab({ rememberOpen, setRememberOpen }: { rememberOpen: boolean; s
           {searchBar}
           {resultList}
           <SectionCard title="Patterns Breno noticed" icon={<Sparkles size={14} className="text-intelligence-accent" />}
-            description="Recurring themes found while consolidating workspace memory." bodyClassName="p-0">
+            bodyClassName="p-0">
             {patterns.length === 0 ? (
               <p className="px-5 py-8 text-center text-sm text-secondary">No patterns found yet.</p>
             ) : (
@@ -564,7 +563,7 @@ function VersionsModal({ record, onClose }: { record: MemoryRecord | null; onClo
 
   return (
     <Modal open={!!record} onClose={onClose} title="How this changed" icon={<History size={14} />}
-      description="Every version Breno kept, oldest first. Nothing is overwritten.">
+      description="Oldest first.">
       {error ? <Notice kind="error">{error}</Notice> : versions === null ? <SkeletonRows rows={2} /> : versions.length === 0 ? (
         <p className="py-6 text-center text-sm text-secondary">No earlier versions — this is the only one.</p>
       ) : (
@@ -624,7 +623,7 @@ function RememberModal({ open, onClose, onSaved }: { open: boolean; onClose: () 
   };
 
   return (
-    <Modal open={open} onClose={onClose} title="Remember something" description="Tell Breno something worth keeping."
+    <Modal open={open} onClose={onClose} title="Remember something"
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button onClick={save} loading={saving} disabled={!text.trim()}>Remember</Button></>}>
       <div className="space-y-4">
         {error && <Notice kind="error">{error}</Notice>}
@@ -638,7 +637,7 @@ function RememberModal({ open, onClose, onSaved }: { open: boolean; onClose: () 
         </Field>
         <div className="flex items-center justify-between gap-3">
           <div>
-            <p className="text-[13px] font-semibold text-primary">Share with your workspace</p>
+            <p className="text-[12px] font-semibold text-primary">Share with your workspace</p>
             <p className="text-xs text-secondary">{share ? 'Everyone in this workspace can see it.' : 'Only you can see it.'}</p>
           </div>
           <Toggle checked={share} onChange={setShare} label="Share with your workspace" />
@@ -690,7 +689,7 @@ function TimelineTab() {
       {error && <Notice kind="error" className="mb-4">{error}</Notice>}
       {entries.length === 0 ? (
         <EmptyCard icon={<Clock size={17} />} title="Your timeline is empty"
-          description="As you add documents, links and notes, they appear here in the order Breno learned them."
+          description="Items appear here as you add them."
           actions={<LinkButton href="/knowledge" icon={<Plus size={14} />}>Add to knowledge</LinkButton>} />
       ) : (
         <div className="space-y-6">
@@ -766,7 +765,7 @@ function DecisionsTab() {
       {error && <Notice kind="error" className="mb-4">{error}</Notice>}
       {decisions.length === 0 ? (
         <EmptyCard icon={<Scale size={17} />} title="No decisions recorded yet"
-          description="Decisions made in meetings you add to Breno are kept here with when they were made, why, and where they came from."
+          description="Decisions from your meetings appear here."
           actions={<LinkButton href="/meetings" icon={<Video size={14} />}>Go to meetings</LinkButton>} />
       ) : (
         <>
@@ -795,8 +794,8 @@ function DecisionsTab() {
                         <p className={cn('text-sm font-semibold', d.status && d.status !== 'active' ? 'text-secondary' : 'text-primary')}>{d.decision_name}</p>
                         <Pill><SI size={10} /> {st.label}</Pill>
                       </div>
-                      {d.description && <p className="mt-1 text-[13px] text-secondary">{d.description}</p>}
-                      {d.rationale && <p className="mt-2 text-[13px] text-primary"><span className="font-semibold">Why: </span>{d.rationale}</p>}
+                      {d.description && <p className="mt-1 text-[12px] text-secondary">{d.description}</p>}
+                      {d.rationale && <p className="mt-2 text-[12px] text-primary"><span className="font-semibold">Why: </span>{d.rationale}</p>}
                       {considered.length > 0 && <p className="mt-1 text-xs text-secondary">Also considered: {considered.join(', ')}</p>}
                       {d.actual_outcome && <p className="mt-1 text-xs text-secondary">Outcome: {d.actual_outcome}</p>}
                       <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-secondary">
@@ -950,9 +949,6 @@ function ConnectionsReview() {
     <SectionCard
       title="Proposed connections"
       icon={<Share2 size={14} />}
-      description={canDecide
-        ? "Links and duplicates Breno found in your knowledge. Approving one adds it to memory with its sources; nothing changes until you decide."
-        : "Links and duplicates Breno found in your knowledge. Workspace owners and admins decide which ones to keep."}
       actions={decided.approved + decided.rejected > 0 ? <span className="text-xs text-secondary">{decided.approved} approved · {decided.rejected} rejected</span> : undefined}
       bodyClassName="p-0"
     >
@@ -1036,7 +1032,6 @@ function SpacedReview() {
     <SectionCard
       title="Keep it fresh"
       icon={<BookOpenCheck size={14} />}
-      description="Questions from your knowledge come back right before you’d forget them. Answering pushes them further out."
       actions={state === 'ready' ? <Button size="sm" onClick={() => setState('running')}>Start review</Button> : undefined}
       bodyClassName={state === 'ready' ? 'p-0' : undefined}
     >

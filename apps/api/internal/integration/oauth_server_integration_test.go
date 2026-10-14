@@ -67,9 +67,6 @@ func newOAuthFixture(t *testing.T) *oauthFixture {
 			OR id IN (SELECT client_id FROM oauth_authorization_requests WHERE user_id = ANY($2))`, orgs, users)
 		_, _ = pool.Exec(ctx, `DELETE FROM oauth_clients WHERE client_name LIKE 'OAuth IT %'`)
 		_, _ = pool.Exec(ctx, `DELETE FROM mcp_access_tokens WHERE org_id = ANY($1)`, orgs)
-		for _, org := range orgs {
-			_, _ = pool.Exec(orgScope(org), `DELETE FROM audit_logs WHERE org_id = $1`, org)
-		}
 		_, _ = pool.Exec(ctx, `DELETE FROM organization_members WHERE org_id = ANY($1)`, orgs)
 		_, _ = pool.Exec(ctx, `DELETE FROM organizations WHERE id = ANY($1)`, orgs)
 		_, _ = pool.Exec(ctx, `DELETE FROM users WHERE id = ANY($1)`, users)

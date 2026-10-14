@@ -1,5 +1,5 @@
 import React from 'react';
-import { StudioMockup } from './StudioMockup';
+import { DashboardPreview } from './dashboard/DashboardPreview';
 import { TypewriterTitle } from './TypewriterTitle';
 import { APP_URL } from '@/lib/site';
 
@@ -32,8 +32,8 @@ export const Hero: React.FC = () => {
         </div>
       </div>
 
-      {/* Interactive Mockup */}
-      <StudioMockup />
+      {/* A faithful, interactive copy of the app's Home screen */}
+      <DashboardPreview />
     </section>
   );
 };

@@ -82,8 +82,8 @@ export function BusinessBrains({ canManage }: { canManage: boolean }) {
     <div className="space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-hairline pb-3">
         <div className="max-w-[640px]">
-          <p className="flex items-center gap-1.5 text-[15px] font-semibold text-primary">Business brain <Info size={13} className="text-secondary" /></p>
-          <p className="mt-1 text-[13px] text-secondary">
+          <p className="flex items-center gap-1.5 text-[14px] font-semibold text-primary">Business brain <Info size={13} className="text-secondary" /></p>
+          <p className="mt-1 text-[12px] text-secondary">
             Give selected agents a private expert to consult in your own chats and workflows. Agent tools and approvals stay governed by workspace policy.
           </p>
         </div>
@@ -93,7 +93,7 @@ export function BusinessBrains({ canManage }: { canManage: boolean }) {
       {brains.length === 0 ? (
         <Card className="px-4 py-3.5">
           <p className="text-sm font-semibold text-primary">No business brain connected</p>
-          <p className="mt-1 text-[13px] text-secondary">Connect an HTTPS API base URL, test its key and model, then choose the agents that may consult it.</p>
+          <p className="mt-1 text-[12px] text-secondary">Connect an HTTPS API base URL, test its key and model, then choose the agents that may consult it.</p>
           {canManage && <Button variant="secondary" size="sm" className="mt-3" onClick={startNew}>Connect business brain</Button>}
         </Card>
       ) : (

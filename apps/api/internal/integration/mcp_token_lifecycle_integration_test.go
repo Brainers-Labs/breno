@@ -38,7 +38,6 @@ func newMCPLifecycleFixture(t *testing.T) *mcpLifecycleFixture {
 	}
 	t.Cleanup(func() {
 		_, _ = pool.Exec(ctx, `DELETE FROM mcp_access_tokens WHERE org_id = $1`, f.orgID)
-		_, _ = pool.Exec(orgScope(f.orgID), `DELETE FROM audit_logs WHERE org_id = $1`, f.orgID)
 		_, _ = pool.Exec(ctx, `DELETE FROM organization_members WHERE org_id = $1`, f.orgID)
 		_, _ = pool.Exec(ctx, `DELETE FROM organizations WHERE id = $1`, f.orgID)
 		_, _ = pool.Exec(ctx, `DELETE FROM users WHERE id = ANY($1)`, []uuid.UUID{f.ownerID, f.userID})

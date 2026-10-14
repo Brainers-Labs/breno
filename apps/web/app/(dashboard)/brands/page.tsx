@@ -145,7 +145,7 @@ export default function BrandsPage() {
     <Card className="mx-auto max-w-[580px] px-6 py-8 text-center">
       <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-full border border-hairline bg-surface-subtle text-primary"><Box size={17} /></span>
       <p className="mt-4 text-lg font-semibold text-primary">{brands?.length ? 'Add another brand profile' : 'Create your first brand profile'}</p>
-      <p className="mx-auto mt-1.5 max-w-[440px] text-[13px] leading-relaxed text-secondary">
+      <p className="mx-auto mt-1.5 max-w-[440px] text-[12px] leading-relaxed text-secondary">
         Paste a website. We pull your logo, colors, fonts, business, and pricing so your agent stays on brand and speaks accurately about what you do.
       </p>
       <form onSubmit={extract} className="mx-auto mt-5 flex max-w-[460px] gap-2">
@@ -153,7 +153,7 @@ export default function BrandsPage() {
         <Button type="submit" loading={extracting} icon={<Wand2 size={14} />} className="h-10">Extract</Button>
       </form>
       {extracting && <p className="mt-3 flex items-center justify-center gap-2 text-xs text-secondary"><Loader2 size={12} className="animate-spin" /> Reading the site and its stylesheets…</p>}
-      <button type="button" onClick={() => setEditing({ draft: { ...blank } })} className="mt-4 text-[13px] font-semibold text-primary hover:underline">
+      <button type="button" onClick={() => setEditing({ draft: { ...blank } })} className="mt-4 text-[12px] font-semibold text-primary hover:underline">
         or set it up manually
       </button>
     </Card>

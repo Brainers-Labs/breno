@@ -19,7 +19,7 @@ export default function GlobalError({
 
   return (
     <html lang="en">
-      <body style={{ background: '#09090B', color: '#A1A1AA', fontFamily: 'system-ui, sans-serif' }}>
+      <body style={{ background: '#0F0F12', color: '#A1A1AA', fontFamily: 'system-ui, sans-serif' }}>
         <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24, textAlign: 'center' }}>
           <h2 style={{ fontSize: 18, fontWeight: 700, color: '#FAFAFA' }}>Something went wrong</h2>
           <p style={{ fontSize: 13, color: '#A1A1AA', maxWidth: 420 }}>

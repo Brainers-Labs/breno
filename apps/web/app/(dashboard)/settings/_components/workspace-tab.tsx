@@ -125,12 +125,10 @@ export function WorkspaceTab({ canEdit }: { canEdit: boolean }) {
 
   return (
     <div className="space-y-4">
-      <p className="text-[13px] text-secondary">Configure your workspace&apos;s identity and details</p>
       {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
 
       <Card className="p-5">
         <p className="text-sm font-semibold text-primary">Identity</p>
-        <p className="mt-0.5 text-xs text-secondary">How your workspace appears in Breno and in shared links.</p>
         <Field label="Workspace name" htmlFor="ws-name" className="mt-6">
           <input
             id="ws-name"
@@ -154,7 +152,6 @@ export function WorkspaceTab({ canEdit }: { canEdit: boolean }) {
       {canEdit && (
         <Card className="p-5">
           <p className="text-sm font-semibold text-primary">Organization details</p>
-          <p className="mt-0.5 text-xs text-secondary">Kept with your workspace for your team&apos;s reference.</p>
           <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
             <Field label="Legal name">{text('legal_name', 'Acme Corporation Ltd.')}</Field>
             <Field label="Website">{text('website', 'https://acme.com')}</Field>

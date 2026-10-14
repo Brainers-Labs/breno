@@ -42,7 +42,7 @@ const STEPS = [
         }
         right={
           <MockWindow label="Artifact preview">
-            <p className="text-[12px] font-semibold text-primary">Weekly report</p>
+            <p className="text-[11.5px] font-semibold text-primary">Weekly report</p>
             <p className="text-[9px] text-secondary">Completed requests</p>
             <div className="mt-2 flex h-16 items-end gap-2">
               {[40, 62, 48, 75, 92].map((h, i) => (
@@ -146,12 +146,12 @@ export default function ArtifactsPage() {
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/illustrations/artifacts-empty.svg" alt="" aria-hidden className="h-[170px] w-[300px] rounded-[14px] border border-hairline" />
             <p className="mt-6 text-xl font-semibold text-primary">No published artifacts yet</p>
-            <p className="mt-2 max-w-[340px] text-[15px] leading-relaxed text-secondary">
+            <p className="mt-2 max-w-[340px] text-[14px] leading-relaxed text-secondary">
               When your agents publish dashboards, reports, or web pages, they appear here. Each one is private to your workspace until you choose to share it.
             </p>
             <div className="mt-5 flex flex-wrap justify-center gap-2">
               <LinkButton href="/agents" icon={<MessageSquare size={14} />}>Open your agents</LinkButton>
-              <button type="button" onClick={how.show} className="inline-flex h-9 items-center gap-1.5 rounded-full border border-hairline px-4 text-[13px] font-semibold text-primary hover:bg-surface-subtle">
+              <button type="button" onClick={how.show} className="inline-flex h-9 items-center gap-1.5 rounded-full border border-hairline px-4 text-[12px] font-semibold text-primary hover:bg-surface-subtle">
                 <HelpCircle size={14} /> How artifacts work
               </button>
             </div>

@@ -68,7 +68,7 @@ export default function SettingsPage() {
   return (
     <DashboardLayout title="Settings" bare>
       <PageContainer width="narrow">
-        <PageHeader title="Settings" description="Manage your workspace" />
+        <PageHeader title="Settings" />
         <Suspense fallback={<SkeletonRows rows={3} />}>
           <SettingsInner />
         </Suspense>

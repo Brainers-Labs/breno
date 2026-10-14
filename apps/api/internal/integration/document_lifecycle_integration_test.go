@@ -94,7 +94,6 @@ func seedLifecycle(t *testing.T) *lcFixture {
 		_, _ = pool.Exec(c, `DELETE FROM canonical_entities WHERE org_id = $1`, f.org)
 		_, _ = pool.Exec(c, `DELETE FROM knowledge_space_members WHERE space_id = $1`, f.space)
 		_, _ = pool.Exec(c, `DELETE FROM knowledge_spaces WHERE org_id = $1`, f.org)
-		_, _ = pool.Exec(c, `DELETE FROM audit_logs WHERE org_id = $1`, f.org)
 		_, _ = pool.Exec(c, `DELETE FROM organization_members WHERE org_id = $1`, f.org)
 		_, _ = pool.Exec(c, `DELETE FROM organizations WHERE id = $1`, f.org)
 		_, _ = pool.Exec(c, `DELETE FROM users WHERE id = ANY($1)`, all)

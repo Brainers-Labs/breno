@@ -79,7 +79,7 @@ export default function ArtifactPage() {
           <>
             <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
-                <h1 className="text-[24px] font-semibold tracking-tight text-primary">{a.title}</h1>
+                <h1 className="text-[22px] font-semibold tracking-tight text-primary">{a.title}</h1>
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-secondary">
                   <Pill>{a.share_token ? <><Globe size={10} /> Shared</> : <><Lock size={10} /> Private</>}</Pill>
                   <Pill>{a.kind}</Pill>

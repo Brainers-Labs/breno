@@ -88,7 +88,7 @@ function LoginPageInner() {
       }
       if (result.success) {
         const requested = searchParams.get('redirect');
-        const redirect = requested && requested.startsWith('/') && !requested.startsWith('//') ? requested : '/knowledge';
+        const redirect = requested && requested.startsWith('/') && !requested.startsWith('//') ? requested : '/home';
         window.location.replace(redirect);
       } else {
         setError(result.error || 'Invalid credentials. Please verify your email and password.');
@@ -140,7 +140,7 @@ function LoginPageInner() {
     const res = await verifyMFA(mfaToken, mfaCode.trim(), email.trim());
     if (res.success) {
       const requested = searchParams.get('redirect');
-      window.location.replace(requested && requested.startsWith('/') && !requested.startsWith('//') ? requested : '/knowledge');
+      window.location.replace(requested && requested.startsWith('/') && !requested.startsWith('//') ? requested : '/home');
       return;
     }
     setError(res.error || 'That code didn’t work');
@@ -289,7 +289,7 @@ function LoginPageInner() {
         </div>
       </div>
 
-      <p className="mt-5 text-[13px] text-secondary">
+      <p className="mt-5 text-[12px] text-secondary">
         New to Breno?{' '}
         <Link href="/register" className="font-semibold text-primary underline-offset-2 hover:underline">
           Create workspace
