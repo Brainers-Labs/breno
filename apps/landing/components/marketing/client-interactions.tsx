@@ -257,5 +257,19 @@ export default function ClientInteractions() {
     };
   }, [pathname]);
 
+  // The header compacts once the page has moved: a shorter bar, raised, with a
+  // fade behind it, so content scrolling up never shows beside or under it.
+  useEffect(() => {
+    const nav = document.querySelector<HTMLElement>(".tsnav");
+    if (!nav) return;
+    const update = () => {
+      if (window.scrollY > 24) nav.setAttribute("data-scrolled", "");
+      else nav.removeAttribute("data-scrolled");
+    };
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    return () => window.removeEventListener("scroll", update);
+  }, [pathname]);
+
   return null;
 }

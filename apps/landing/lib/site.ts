@@ -21,7 +21,7 @@ export const SITE_URL = (
  */
 export const APP_URL = (
   process.env.NEXT_PUBLIC_APP_URL ||
-  (process.env.NODE_ENV === "production" ? "https://app.breno.ng" : "http://localhost:3002")
+  (process.env.NODE_ENV === "production" ? "https://app.breno.ng" : "http://localhost:3222")
 ).replace(/\/+$/, "");
 
 export const SITE = {

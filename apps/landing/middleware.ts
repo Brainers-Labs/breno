@@ -13,7 +13,7 @@ export function middleware(request: NextRequest) {
   const token = request.cookies.get("token")?.value;
   const appUrl = (
     process.env.NEXT_PUBLIC_APP_URL ||
-    (process.env.NODE_ENV === "production" ? "https://app.breno.ng" : "http://localhost:3002")
+    (process.env.NODE_ENV === "production" ? "https://app.breno.ng" : "http://localhost:3222")
   ).replace(/\/+$/, "");
 
   if (token) {
