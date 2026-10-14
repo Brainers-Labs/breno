@@ -1722,21 +1722,6 @@ html.dark .footer__brand[data-astro-cid-jo6i4kqk],
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
-.footer__badge[data-astro-cid-jo6i4kqk] .brand-badge,
-.footer__brand[data-astro-cid-jo6i4kqk] .brand-badge {
-  display: inline-block;
-  border: 0;
-  border-radius: 100px;
-  padding: 0.5em 1.05em;
-  background: var(--black);
-  color: var(--white);
-  font-size: 10.5px;
-  font-weight: 500;
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-  text-wrap: nowrap;
-}
-
 /* --- the header, compact on scroll ------------------------------------------ */
 
 /* At rest the bar is 64px tall and sits clamp(16px, 3.1vw, 54px) from the top.
@@ -1785,4 +1770,82 @@ html.dark .footer__brand[data-astro-cid-jo6i4kqk],
   .tsnav__wrap[data-astro-cid-wpvy4v7s],
   .tsnav__top[data-astro-cid-wpvy4v7s],
   .tsnav__cta[data-astro-cid-wpvy4v7s] .btn-bubble-arrow[data-astro-cid-ekguhzzh] { transition: none; }
+}
+
+/* --- the menu: links on the left, a pattern on the right --------------------- */
+
+/* The "Site" list repeated the pages in the groups beside it, and its two
+   account links repeated the header button, so it is gone. What is left is the
+   three groups of links (left) and a patterned card (right) that carries the
+   same call to action as the button above it. */
+.tsnav__row[data-astro-cid-wpvy4v7s] { grid-template-columns: minmax(0, 1fr); }
+.tsnav__services-row[data-astro-cid-wpvy4v7s] {
+  display: grid;
+  grid-template-columns: minmax(0, 656fr) minmax(0, 367fr);
+  align-items: stretch;
+  gap: 20px;
+}
+.tsnav__groups[data-astro-cid-wpvy4v7s] { align-content: start; }
+.tsnav__book[data-astro-cid-wpvy4v7s] {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 220px;
+  padding: 22px;
+}
+.tsnav__book-cta[data-astro-cid-wpvy4v7s] { padding-top: 0; }
+/* dots and a fine hatch on near-black, lit from two corners by the app's aurora */
+.tsnav__pattern[data-astro-cid-wpvy4v7s] {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(65% 55% at 100% 0%, rgba(139, 92, 246, 0.5), transparent 70%),
+    radial-gradient(60% 50% at 0% 100%, rgba(234, 88, 12, 0.38), transparent 70%),
+    radial-gradient(circle at 1px 1px, rgba(255, 255, 255, 0.2) 1px, transparent 1.4px),
+    repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.05) 0 1px, transparent 1px 11px);
+  background-size: auto, auto, 14px 14px, auto;
+}
+
+@media (max-width: 991px) {
+  /* No Site list, so the groups cannot sit behind a "More" button: they are
+     the menu, open as soon as the menu is. */
+  .tsnav__acc-head[data-astro-cid-wpvy4v7s] { display: none; }
+  .tsnav__acc[data-astro-cid-wpvy4v7s] { visibility: visible; grid-template-rows: 1fr; }
+  .tsnav__services-row[data-astro-cid-wpvy4v7s] { display: block; padding-top: 0; }
+  /* the pattern, on the right of the open panel, fading out toward the links */
+  .tsnav__bottom-inner[data-astro-cid-wpvy4v7s] { position: relative; isolation: isolate; }
+  .tsnav__bottom-inner[data-astro-cid-wpvy4v7s]::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 46%;
+    z-index: -1;
+    pointer-events: none;
+    background-image:
+      radial-gradient(80% 60% at 100% 0%, rgba(139, 92, 246, 0.22), transparent 72%),
+      radial-gradient(circle at 1px 1px, rgba(20, 20, 30, 0.2) 1px, transparent 1.4px);
+    background-size: auto, 12px 12px;
+    -webkit-mask-image: linear-gradient(90deg, transparent, black 70%);
+    mask-image: linear-gradient(90deg, transparent, black 70%);
+  }
+}
+
+/* "More" above the groups labelled nothing once the Site list left. */
+.tsnav__eyebrow--services[data-astro-cid-wpvy4v7s] { display: none; }
+
+/* Phone menu: the links sit close together. Seven links under three labels
+   had been spread over ~500px, so each tap target is a little tighter and the
+   groups are one small step apart instead of one large one. */
+@media (max-width: 991px) {
+  .tsnav__bottom-inner[data-astro-cid-wpvy4v7s] { padding: 8px 16px 14px; }
+  .tsnav__groups[data-astro-cid-wpvy4v7s] { gap: 4px; }
+  .tsnav__group[data-astro-cid-wpvy4v7s] { gap: 2px; padding: 8px 10px; }
+  .tsnav__group-list[data-astro-cid-wpvy4v7s] { gap: 0; }
+  .tsnav__group-label[data-astro-cid-wpvy4v7s] { margin-left: 10px; }
+  .tsnav__link[data-astro-cid-wpvy4v7s] { padding: 8px 10px; }
 }

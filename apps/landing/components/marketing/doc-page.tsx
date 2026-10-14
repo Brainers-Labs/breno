@@ -28,7 +28,6 @@ export type DocSection = { id: string; title: string };
 export default function DocPage({
   label,
   title,
-  mobileTitle,
   lede,
   updated,
   reviewed,
@@ -38,9 +37,13 @@ export default function DocPage({
 }: {
   /** The eyebrow above the title. Sentence case, never an acronym. */
   label: string;
-  title: string;
-  /** A shorter title for phones, so a long one stays within two lines. Optional. */
-  mobileTitle?: string;
+  /**
+   * One line, or two (an array of two lines). Never more: every page title is
+   * at most two lines at every width, set at one size and weight, so a long title
+   * is written as two short lines (about 22 characters each, the most a phone
+   * holds at that size) rather than shrunk or swapped for a shorter phone title.
+   */
+  title: string | [string, string];
   /** One paragraph under the title. Optional — a changelog does not need one. */
   lede?: string;
   /** Human-readable, e.g. "10 October 2026". Rendered, never inferred. */
@@ -55,8 +58,11 @@ export default function DocPage({
   reviewed?: string;
   /** Three or more entries justify a list; fewer do not. */
   sections?: DocSection[];
-  /** Widens the column for a page whose body is cards or a wide table. */
-  wide?: boolean;
+  /**
+   * Widens the column for a page whose body is cards or a wide table. "full"
+   * lets it run the whole width of the page, for a page made of rows of cards.
+   */
+  wide?: boolean | "full";
   children: ReactNode;
 }) {
   const showToc = sections !== undefined && sections.length >= 3;
@@ -67,9 +73,10 @@ export default function DocPage({
         <div className="doc__hero" data-theme="dark">
           <header className="doc__head">
             <p className="doc__label">{label}</p>
-            <h1 className="doc__title" data-has-short={mobileTitle ? "" : undefined}>
-              <span className="doc__title-full">{title}</span>
-              {mobileTitle ? <span className="doc__title-short">{mobileTitle}</span> : null}
+            <h1 className="doc__title" aria-label={Array.isArray(title) ? title.join(" ") : title}>
+              {(Array.isArray(title) ? title : [title]).map((line) => (
+                <span className="doc__title-line" key={line} aria-hidden="true">{line}</span>
+              ))}
             </h1>
             {lede ? <p className="doc__lede">{lede}</p> : null}
             {updated ? <p className="doc__meta">Last updated {updated}</p> : null}
@@ -95,7 +102,15 @@ export default function DocPage({
               </ol>
             </nav>
           ) : null}
-          <div className={wide ? "doc__body doc__body--wide" : "doc__body"}>
+          <div
+            className={
+              wide === "full"
+                ? "doc__body doc__body--wide doc__body--full"
+                : wide
+                  ? "doc__body doc__body--wide"
+                  : "doc__body"
+            }
+          >
             {children}
             {reviewed ? <p className="doc__reviewed">{reviewed}</p> : null}
           </div>

@@ -696,18 +696,47 @@ button { font-family: inherit; border: none; background: none; cursor: pointer; 
   color: transparent;
 }
 
+/* visibility, not opacity: the accent line paints its gradient through
+   background-clip:text, which follows every glyph in the line, and a child's
+   opacity does not take its glyphs out of that, so line two showed in full
+   before it was typed. Hidden text is not painted, and still holds its space. */
 .hero-type__rest {
-  opacity: 0;
+  visibility: hidden;
 }
 
+/* The sub line and the buttons arrive after the headline has been typed, not
+   beside it. Without script nothing waits. */
+.hero-inner[data-typing] .hero-sub,
+.hero-inner[data-typing] .hero-cta {
+  opacity: 0 !important;
+  transform: translateY(10px) !important;
+}
+.hero-sub,
+.hero-cta { transition: opacity 0.6s ease, transform 0.6s ease; }
+.hero-cta { transition-delay: 0.12s; }
+@media (scripting: none) {
+  .hero-inner[data-typing] .hero-sub,
+  .hero-inner[data-typing] .hero-cta { opacity: 1 !important; transform: none !important; }
+}
+
+/* Zero width, so it sits between the typed text and the rest without moving
+   either; the bar itself is drawn by ::after. */
 .hero-type__caret {
+  position: relative;
   display: inline-block;
-  width: 0.06em;
+  width: 0;
   height: 0.9em;
-  margin-left: 0.06em;
   vertical-align: -0.08em;
-  background: var(--gradient-headline);
   animation: hero-caret 0.9s steps(1) infinite;
+}
+.hero-type__caret::after {
+  content: "";
+  position: absolute;
+  left: 0.04em;
+  top: 0;
+  width: 0.06em;
+  height: 100%;
+  background: var(--gradient-headline);
 }
 
 .hero-type__caret.is-done {
@@ -842,3 +871,33 @@ button { font-family: inherit; border: none; background: none; cursor: pointer; 
 .bviz-xs { padding: 22px 26px 28px; }
 @media (max-width: 720px) { .bviz-xs { padding: 18px 16px 22px; } }
 .bviz-xs--center { display: flex; flex-direction: column; justify-content: center; }
+
+/* -- 5b. model agnostic: one memory, lighting up each model in turn --
+   The Breno hex in the middle beats once every step; the six around it light
+   one after another, clockwise (--i sets the order), so it reads as the same
+   memory being handed to any model. Border, tint and logo only, with
+   transform and opacity doing the moving. Still for reduced-motion. */
+.hex::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--gradient-headline);
+  opacity: 0;
+}
+.hex-in { transition: none; }
+.hex:not(.hex-brand) { --step: 1.5s; --cycle: 9s; }
+.hex:not(.hex-brand)::before { animation: hex-border var(--cycle) ease-in-out infinite; animation-delay: calc(var(--i) * var(--step)); }
+.hex:not(.hex-brand) .hex-in { animation: hex-tint var(--cycle) ease-in-out infinite; animation-delay: calc(var(--i) * var(--step)); }
+.hex:not(.hex-brand) .hex-in img { animation: hex-logo var(--cycle) ease-in-out infinite; animation-delay: calc(var(--i) * var(--step)); }
+.hex-brand .hex-in { animation: hex-beat 1.5s ease-in-out infinite; }
+
+@keyframes hex-border { 0%, 20%, 100% { opacity: 0; } 4%, 14% { opacity: 1; } }
+@keyframes hex-tint   { 0%, 20%, 100% { background-color: var(--bg-surface); } 4%, 14% { background-color: color-mix(in srgb, var(--accent) 7%, var(--bg-surface)); } }
+@keyframes hex-logo   { 0%, 20%, 100% { transform: scale(1); } 4%, 14% { transform: scale(1.18); } }
+@keyframes hex-beat   { 0%, 100% { transform: scale(1); } 12% { transform: scale(1.07); } 30% { transform: scale(1); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .hex::before,
+  .hex .hex-in,
+  .hex .hex-in img { animation: none !important; }
+}

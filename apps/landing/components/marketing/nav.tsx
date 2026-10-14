@@ -52,29 +52,33 @@ export default function Nav({ html }: { html: string }) {
     };
     toggleBtn?.addEventListener("click", onToggleClick);
 
-    // Open on hover where there is a real hover (mouse, trackpad); touch keeps
-    // the click toggle above. The whole bar — toggle and panel — counts as
-    // "inside", so moving down from the button into the panel does not close it,
-    // and a short grace period absorbs the gap between them.
-    const canHover = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+    // Open on hover only on a wide screen with a real hover (mouse, trackpad).
+    // On a phone or tablet layout (991px and under, where the menu is a stacked
+    // panel) it opens and closes by click only, even with a mouse, so it never
+    // closes under the pointer. Asked at each event, so resizing the window
+    // switches modes without a reload. The whole bar — toggle and panel —
+    // counts as "inside", so moving down from the button into the panel does not
+    // close it, and a short grace period absorbs the gap between them.
+    const hoverMode = window.matchMedia("(hover: hover) and (pointer: fine) and (min-width: 992px)");
+    const canHover = () => hoverMode.matches;
     const bar = nav.querySelector<HTMLElement>(".tsnav__bar");
     let leaveTimer: ReturnType<typeof setTimeout> | undefined;
     const onEnterToggle = () => {
+      if (!canHover()) return;
       clearTimeout(leaveTimer);
       if (!isNavActive()) setStatus("active");
     };
     const onEnterBar = () => clearTimeout(leaveTimer);
     const onLeaveBar = () => {
       clearTimeout(leaveTimer);
+      if (!canHover()) return;
       leaveTimer = setTimeout(() => {
         if (isNavActive()) setStatus("not-active");
       }, 180);
     };
-    if (canHover) {
-      toggleBtn?.addEventListener("mouseenter", onEnterToggle);
-      bar?.addEventListener("mouseenter", onEnterBar);
-      bar?.addEventListener("mouseleave", onLeaveBar);
-    }
+    toggleBtn?.addEventListener("mouseenter", onEnterToggle);
+    bar?.addEventListener("mouseenter", onEnterBar);
+    bar?.addEventListener("mouseleave", onLeaveBar);
 
     // Close buttons handler
     const onCloseClick = (e: MouseEvent) => {

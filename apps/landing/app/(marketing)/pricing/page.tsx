@@ -63,7 +63,7 @@ export default function PricingPage() {
   return (
     <DocPage
       label="Pricing"
-      title="You pay for what you use, and nothing you already own."
+      title={["Pay for what you use,", "and nothing else."]}
       lede="Breno is not sold by subscription and not sold by the seat. A workspace holds coins and spends them on the operations that cost something to run — asking a question, or putting a document in. Reading, searching and viewing stay free, because charging somebody to open their own filing cabinet is not a business model."
       sections={SECTIONS}
       wide

@@ -1,5 +1,6 @@
 import { SITE, SITE_URL } from "@/lib/site";
 import { ScrollObserver } from "@/components/landing/ScrollObserver";
+import { CardFx } from "@/components/landing/CardFx";
 import { Hero } from "@/components/landing/Hero";
 import { BentoGrid } from "@/components/landing/BentoGrid";
 import { Integrations } from "@/components/landing/Integrations";
@@ -48,6 +49,7 @@ export default function HomePage() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
       <ScrollObserver />
+      <CardFx />
       <Hero />
       <BentoGrid />
       <Integrations />

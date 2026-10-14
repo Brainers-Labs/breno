@@ -7,7 +7,7 @@ export const Hero: React.FC = () => {
   return (
     <section className="hero">
       <div className="hero-bg" aria-hidden="true"></div>
-      <div className="container hero-inner">
+      <div className="container hero-inner" data-typing="">
         <TypewriterTitle />
         <p className="hero-sub reveal d1">
           Breno connects across your tools to preserve institutional context, resolve decisions, and power autonomous reasoning with zero data lock-in.

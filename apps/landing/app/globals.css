@@ -115,3 +115,31 @@
 .brand-logo-img--on-dark {
   filter: invert(1);
 }
+
+/* ---------- Scrollbar: the headline gradient ---------------------------------
+   Slim, with the page's gradient (warm to violet, top to bottom) as the thumb.
+   The transparent border plus background-clip makes the thumb narrower than its
+   gutter, so it floats rather than touching the edge. Firefox cannot draw a
+   gradient thumb, so it gets the gradient's middle stop. The standard
+   scrollbar-color is set only there: where it is supported (Chrome 121+) it
+   would switch the pseudo-element styling below off. */
+html::-webkit-scrollbar,
+.tsnav__bottom-overflow::-webkit-scrollbar { width: 12px; height: 12px; }
+html::-webkit-scrollbar-track,
+.tsnav__bottom-overflow::-webkit-scrollbar-track { background: transparent; }
+html::-webkit-scrollbar-thumb,
+.tsnav__bottom-overflow::-webkit-scrollbar-thumb {
+  min-height: 48px;
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+  background-image: var(--gradient-bar-v);
+}
+html::-webkit-scrollbar-thumb:hover,
+.tsnav__bottom-overflow::-webkit-scrollbar-thumb:hover { border-width: 2px; }
+html::-webkit-scrollbar-thumb:active,
+.tsnav__bottom-overflow::-webkit-scrollbar-thumb:active { border-width: 1px; }
+@supports (-moz-appearance: none) {
+  html,
+  .tsnav__bottom-overflow { scrollbar-width: thin; scrollbar-color: var(--ribbon-pink) transparent; }
+}

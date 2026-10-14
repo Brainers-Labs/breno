@@ -1,0 +1,344 @@
+/* /solutions.
+
+   The pattern is the one enterprise solutions pages use, in this site's own
+   tokens and gradient: a hero whose gradient ribbon runs behind product cards
+   that float over it and overlap; bands that alternate between the canvas and a
+   faint tint, each opened by a thin gradient rule that draws in; a row of
+   use-case cards with a gradient bar on top; and feature rows whose product
+   screen bleeds off the card's edge.
+
+   MOTION is one system, driven by SolutionsMotion.tsx:
+     - [data-rv] elements start hidden and get .is-in as they scroll into view;
+       the variant (up, lines, fly-l, fly-r, pop, ribbon, row, rule) says how they
+       arrive. --d is a delay, --i the position in a group (staggered).
+     - the page renders data-motion="pre"; script sets "on" (animate) or "off"
+       (reduced motion: everything shown, nothing moving). Without script a
+       <noscript> rule shows everything.
+     - transform carries the arrival; the independent `translate` property
+       carries the idle float, and a wrapper (.sl-layer) carries the pointer
+       parallax, so the three never overwrite each other.
+   Depth is the stacked shadow from components/landing/depth.css (--lift-*).
+   Colours are tokens; the ribbon's three stops are the headline gradient's
+   (warm, pink, violet) written out because a ribbon needs them separately. */
+
+.sl { overflow-x: clip; --ease: cubic-bezier(0.2, 0.6, 0.2, 1); --spring: cubic-bezier(0.34, 1.45, 0.64, 1); }
+.sl :where(h1, h2, h3, p) { margin: 0; }
+.sl-wrap { width: 100%; max-width: var(--max-w); margin-inline: auto; padding-inline: var(--pad-x); }
+
+/* ------------------------------------------------------------- arrivals */
+.sl [data-rv] { transition: opacity 0.7s var(--ease), transform 0.8s var(--ease), clip-path 1.2s var(--ease); transition-delay: calc(var(--d, 0s) + var(--i, 0) * 0.09s); }
+.sl[data-motion="pre"] [data-rv],
+.sl[data-motion="on"] [data-rv]:not(.is-in) { opacity: 0; }
+.sl [data-rv="up"]:not(.is-in) { transform: translateY(26px); }
+.sl [data-rv="row"]:not(.is-in) { transform: translateY(40px) scale(0.985); }
+.sl [data-rv="fly-l"]:not(.is-in) { transform: translate(-36px, 34px) rotate(-2deg) scale(0.95); }
+.sl [data-rv="fly-r"]:not(.is-in) { transform: translate(44px, 48px) rotate(2deg) scale(0.95); }
+.sl [data-rv="fly-l"], .sl [data-rv="fly-r"] { transition-duration: 0.9s, 1.1s, 1s; transition-timing-function: var(--ease), var(--spring), var(--ease); }
+.sl [data-rv="pop"]:not(.is-in) { transform: scale(0.7) translateY(12px); }
+.sl [data-rv="pop"] { transition-timing-function: var(--ease), var(--spring), var(--ease); }
+/* the ribbon is drawn across, left to right */
+.sl [data-rv="ribbon"]:not(.is-in) { clip-path: inset(0 100% 0 0); }
+.sl [data-rv="ribbon"] { clip-path: inset(0 0 0 0); transition-duration: 0.6s, 0.6s, 1.6s; }
+/* once an arrival has played, the element's own hover transitions take over, with no stagger delay */
+.sl [data-rv].is-done { transition-delay: 0s; }
+.sl .sl-card.is-done { transition: transform 0.35s var(--ease), box-shadow 0.3s ease, translate 0.3s var(--ease); }
+.sl .sl-feat.is-done { transition: box-shadow 0.3s ease; }
+.sl .sl-tile.is-done { transition: none; }
+/* the gradient rule that opens a band draws in */
+.sl-sep[data-rv] { transform-origin: 0 50%; }
+.sl-sep[data-rv]:not(.is-in) { transform: scaleX(0); opacity: 1; }
+.sl-sep[data-rv] { transition-duration: 0.3s, 1.4s, 0s; }
+/* the headline: each line rises out of its own mask */
+.sl [data-rv="lines"] { opacity: 1 !important; transform: none !important; }
+.sl-title__line { display: block; white-space: nowrap; overflow: hidden; padding-bottom: 0.12em; margin-bottom: -0.12em; }
+.sl-title__line > span { display: block; transition: transform 0.95s var(--ease); transition-delay: calc(var(--d, 0s) + var(--l, 0) * 0.12s); }
+.sl-title__line:nth-child(2) > span { --l: 1; }
+.sl[data-motion="pre"] [data-rv="lines"] .sl-title__line > span,
+.sl[data-motion="on"] [data-rv="lines"]:not(.is-in) .sl-title__line > span { transform: translateY(108%); }
+
+/* ---------------------------------------------------------------- hero */
+.sl-hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 40px;
+  width: 100%;
+  max-width: var(--max-w);
+  margin-inline: auto;
+  padding: clamp(140px, 12vw, 167px) var(--pad-x) clamp(48px, 6vw, 88px);
+}
+@media (min-width: 1000px) {
+  .sl-hero { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: center; gap: clamp(24px, 3vw, 56px); }
+}
+.sl-eyebrow { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); }
+/* the same title size and weight as every other page */
+.sl-title { margin-top: 14px; font-family: var(--font-display); font-size: clamp(32px, 4.6vw, 54px); font-weight: 500; letter-spacing: -0.035em; line-height: 1.06; color: var(--text-primary); }
+.sl-lede { max-width: 46ch; margin-top: 20px; font-size: 17px; line-height: 1.55; color: var(--text-secondary); }
+.sl-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; margin-top: 28px; }
+
+.sl-btn { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 500; text-decoration: none; transition: transform 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease, color 0.2s ease; }
+.sl-btn svg { transition: transform 0.2s ease; }
+.sl-btn:hover svg, .sl-more:hover svg { transform: translateX(3px); }
+.sl-btn--primary { padding: 12px 20px; border-radius: 999px; color: var(--action-primary-text); background: var(--action-primary); box-shadow: var(--lift-1); }
+.sl-btn--primary:hover { transform: translateY(-1px); box-shadow: var(--lift-2); }
+.sl-btn--link { color: var(--accent); }
+
+/* the stage: a ribbon behind four small glass cards that overlap, and a toast.
+   Each is in a layer, and the layers move against the pointer by their depth. */
+.sl-stage { position: relative; min-height: 640px; --px: 0; --py: 0; }
+.sl-layer { position: absolute; inset: 0; z-index: 1; pointer-events: none; transform: translate3d(calc(var(--px) * var(--depth) * -1px), calc(var(--py) * var(--depth) * -1px), 0); transition: transform 0.5s var(--ease); }
+.sl-layer > * { pointer-events: auto; }
+
+/* ---- the ribbon -------------------------------------------------------------
+   A band, tilted, that is colour you can see moving rather than a shape that
+   slides. Three blobs (warm, pink, violet) wander through it on their own
+   rhythms, because their positions are registered custom properties that the
+   animation interpolates; fibres, noise stretched along the band, flow through
+   it; and grain sits on top. The band's two edges are not blurred: they are a
+   gradient pushed through noise and a threshold (the mask), so they break into
+   stipple the way a brushed print does. The mask is static, so only the
+   gradient underneath repaints. */
+@property --ax { syntax: "<percentage>"; inherits: false; initial-value: 18%; }
+@property --ay { syntax: "<percentage>"; inherits: false; initial-value: 62%; }
+@property --bx { syntax: "<percentage>"; inherits: false; initial-value: 48%; }
+@property --by { syntax: "<percentage>"; inherits: false; initial-value: 46%; }
+@property --cx { syntax: "<percentage>"; inherits: false; initial-value: 80%; }
+@property --cy { syntax: "<percentage>"; inherits: false; initial-value: 40%; }
+
+.sl-ribbon {
+  position: absolute; z-index: 0; pointer-events: none;
+  inset: -4% -22% -22% -14%;
+  transform: rotate(-12deg);
+  transform-origin: 60% 50%;
+  -webkit-mask-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 800' preserveAspectRatio='none'><defs><linearGradient id='g' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='white' stop-opacity='0'/><stop offset='.34' stop-color='white'/><stop offset='.66' stop-color='white'/><stop offset='1' stop-color='white' stop-opacity='0'/></linearGradient><filter id='d' x='0' y='0' width='100%' height='100%' color-interpolation-filters='sRGB'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' seed='7' result='n'/><feColorMatrix in='n' type='matrix' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0' result='na'/><feComposite in='SourceGraphic' in2='na' operator='arithmetic' k1='0' k2='1' k3='.95' k4='-.5' result='m'/><feComponentTransfer in='m'><feFuncA type='linear' slope='7' intercept='-3'/></feComponentTransfer></filter></defs><rect width='1000' height='800' fill='url(%23g)' filter='url(%23d)'/></svg>"), linear-gradient(90deg, transparent, black 22%);
+  -webkit-mask-size: 100% 100%, 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-composite: source-in;
+  mask-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 800' preserveAspectRatio='none'><defs><linearGradient id='g' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='white' stop-opacity='0'/><stop offset='.34' stop-color='white'/><stop offset='.66' stop-color='white'/><stop offset='1' stop-color='white' stop-opacity='0'/></linearGradient><filter id='d' x='0' y='0' width='100%' height='100%' color-interpolation-filters='sRGB'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' seed='7' result='n'/><feColorMatrix in='n' type='matrix' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0' result='na'/><feComposite in='SourceGraphic' in2='na' operator='arithmetic' k1='0' k2='1' k3='.95' k4='-.5' result='m'/><feComponentTransfer in='m'><feFuncA type='linear' slope='7' intercept='-3'/></feComponentTransfer></filter></defs><rect width='1000' height='800' fill='url(%23g)' filter='url(%23d)'/></svg>"), linear-gradient(90deg, transparent, black 22%);
+  mask-size: 100% 100%, 100% 100%;
+  mask-repeat: no-repeat;
+  mask-composite: intersect;
+}
+.sl-ribbon > span { position: absolute; inset: 0; }
+.sl-ribbon__field {
+  background:
+    radial-gradient(34% 62% at var(--ax) var(--ay), var(--ribbon-warm), transparent 72%),
+    radial-gradient(40% 70% at var(--bx) var(--by), var(--ribbon-pink), transparent 74%),
+    radial-gradient(38% 64% at var(--cx) var(--cy), var(--ribbon-violet), transparent 74%);
+  background-color: color-mix(in srgb, var(--ribbon-pink) 55%, transparent);
+  animation: sl-flow 13s ease-in-out infinite alternate;
+}
+@keyframes sl-flow {
+  0%   { --ax: 18%; --ay: 62%; --bx: 48%; --by: 46%; --cx: 80%; --cy: 40%; }
+  50%  { --ax: 30%; --ay: 44%; --bx: 58%; --by: 62%; --cx: 70%; --cy: 30%; }
+  100% { --ax: 40%; --ay: 56%; --bx: 44%; --by: 38%; --cx: 86%; --cy: 52%; }
+}
+.sl-ribbon__streaks {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='640' height='320'><filter id='f' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='.003 .55' numOctaves='3' seed='4' stitchTiles='stitch'/><feColorMatrix type='matrix' values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  1.6 0 0 0 -.45'/></filter><rect width='100%' height='100%' filter='url(%23f)'/></svg>");
+  background-size: 640px 320px;
+  mix-blend-mode: soft-light;
+  opacity: 0.85;
+  animation: sl-fibre 26s linear infinite;
+}
+@keyframes sl-fibre { to { background-position: 640px 0; } }
+.sl-ribbon__grain {
+  opacity: 0.28; mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .55 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+
+/* ---- the cards: glass, tinted by whatever ribbon is behind them ------------- */
+.sl-mini {
+  position: absolute; padding: 14px 16px; border-radius: 14px; overflow: hidden;
+  background: color-mix(in srgb, var(--bg-surface) 84%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.25); backdrop-filter: blur(14px) saturate(1.25);
+  box-shadow: var(--lift-3), var(--lift-sheen);
+  color: var(--text-primary); font-size: 13px; line-height: 1.4;
+  will-change: translate;
+}
+.sl-mini p { margin: 0; }
+.sl-mini__bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; font-size: 12px; color: var(--text-muted); }
+.sl-mini__bar b { font-weight: 600; color: var(--text-primary); }
+.sl-mini__bar span { padding: 2px 8px; border-radius: 999px; font-size: 11px; box-shadow: inset 0 0 0 1px var(--border-default); }
+.sl-mini__pill { color: var(--accent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent) !important; background: color-mix(in srgb, var(--accent) 10%, transparent); }
+
+.sl-mini--ask { top: 2%; left: 0; width: min(100%, 410px); animation: sl-bob 7s ease-in-out infinite; }
+.sl-mini__q { align-self: flex-end; width: fit-content; margin: 0 0 10px auto !important; max-width: 92%; padding: 8px 12px; border-radius: 12px; background: var(--bg-surface-subtle); box-shadow: inset 0 0 0 1px var(--border-default); font-size: 13px; }
+.sl-mini__a { font-size: 13.5px; line-height: 1.55; color: var(--text-secondary); }
+.sl-mini__a i { display: inline-grid; place-items: center; min-width: 16px; height: 16px; margin: 0 2px 0 3px; padding: 0 4px; border-radius: 999px; font-style: normal; font-size: 10px; font-weight: 600; vertical-align: 1px; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.sl-mini__foot { display: flex; gap: 12px; margin-top: 10px; font-size: 12px; color: var(--text-muted); }
+.sl-mini__foot b { color: var(--text-primary); font-weight: 600; }
+
+.sl-mini--sources { top: 36%; right: 0; width: min(74%, 330px); animation: sl-bob 9s ease-in-out -3s infinite; }
+.sl-mini--sources ol { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.sl-mini--sources li { display: flex; align-items: center; gap: 9px; padding: 7px 8px; border-radius: 10px; background: var(--bg-surface-subtle); }
+.sl-mini__n { display: grid; place-items: center; flex: none; width: 17px; height: 17px; border-radius: 999px; font-size: 10px; font-weight: 600; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.sl-mini--sources img { flex: none; width: 16px; height: 16px; object-fit: contain; }
+.sl-mini__t { min-width: 0; display: flex; flex-direction: column; }
+.sl-mini__t b { font-weight: 600; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sl-mini__t small { font-size: 11px; color: var(--text-muted); }
+
+.sl-mini--decision { right: 5%; bottom: 7%; width: min(62%, 290px); animation: sl-bob 8s ease-in-out -5s infinite; }
+.sl-mini__d { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.25; }
+.sl-mini--decision small { display: block; margin-top: 6px; font-size: 11.5px; color: var(--text-muted); }
+
+/* the float is a slow bob with a little sway, each card on its own period */
+@keyframes sl-bob { 0%, 100% { translate: 0 0; rotate: 0deg; } 50% { translate: 0 -9px; rotate: 0.35deg; } }
+
+/* the toast cycles: searching, then the answer is ready */
+.sl-toast { position: absolute; left: 3%; bottom: 5%; display: grid; min-width: 196px; padding: 0; border-radius: 14px; background: color-mix(in srgb, var(--bg-surface) 90%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); box-shadow: var(--lift-3), var(--lift-sheen); font-size: 13px; line-height: 1.25; animation: sl-bob 6s ease-in-out -1.5s infinite; }
+.sl-toast__state { grid-area: 1 / 1; display: flex; align-items: center; gap: 10px; padding: 12px 16px; }
+.sl-toast__state--busy { animation: sl-state-busy 8s ease-in-out infinite; }
+.sl-toast__state--done { animation: sl-state-done 8s ease-in-out infinite; }
+@keyframes sl-state-busy { 0%, 30% { opacity: 1; transform: none; } 36%, 93% { opacity: 0; transform: translateY(-6px); } 100% { opacity: 1; transform: none; } }
+@keyframes sl-state-done { 0%, 38% { opacity: 0; transform: translateY(6px); } 45%, 87% { opacity: 1; transform: none; } 93%, 100% { opacity: 0; transform: translateY(6px); } }
+.sl-toast b { display: block; font-weight: 600; color: var(--text-primary); }
+.sl-toast small { color: var(--text-muted); font-size: 12px; }
+.sl-toast__tick { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: var(--action-primary-text); background: var(--action-primary); }
+.sl-toast__spin { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--border-default); border-top-color: var(--accent); animation: sl-spin 0.9s linear infinite; }
+@keyframes sl-spin { to { transform: rotate(360deg); } }
+
+/* ---- a phone: three cards, not four, laid out in the stage's own height ---- */
+@media (max-width: 999px) {
+  .sl-stage { min-height: 548px; margin-top: 4px; }
+  .sl-ribbon { inset: 6% -40% -30% -30%; }
+  .sl-mini--ask { top: 0; width: 100%; max-width: 440px; }
+  .sl-mini__a { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+  .sl-mini--sources { top: 44%; right: 0; width: 84%; max-width: 340px; }
+  .sl-mini--decision { display: none; }
+  .sl-toast { left: 0; bottom: 2%; }
+  .sl-hero { padding-top: clamp(120px, 28vw, 140px); }
+  .sl-lede { font-size: 15.5px; }
+}
+
+/* --------------------------------------------------------------- bands */
+.sl-band { position: relative; padding: clamp(56px, 8vw, 104px) 0; background: var(--bg-canvas); }
+.sl-band--tint { background: var(--bg-surface-subtle); }
+.sl-sep { position: absolute; top: 0; left: 0; right: 0; height: 3px; background: var(--gradient-bar); opacity: 0.85; }
+
+.sl-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: clamp(28px, 4vw, 48px); }
+.sl-h2 { font-family: var(--font-display); font-size: clamp(30px, 4vw, 48px); font-weight: 500; letter-spacing: -0.035em; line-height: 1.08; color: var(--text-primary); max-width: 18ch; }
+.sl-sub { max-width: 52ch; margin-top: 14px; font-size: 17px; line-height: 1.55; color: var(--text-secondary); }
+
+/* ---------------------------------------------------- use-case cards */
+.sl-arrows { position: absolute; top: clamp(56px, 8vw, 104px); right: max(var(--pad-x), calc((100% - var(--max-w)) / 2 + var(--pad-x))); display: flex; gap: 8px; margin-top: 8px; }
+.sl-arrow { display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 50%; cursor: pointer; color: var(--accent); background: var(--bg-surface); box-shadow: var(--lift-1); transition: transform 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease; }
+.sl-arrow:hover:not(:disabled) { transform: translateY(-1px) scale(1.06); box-shadow: var(--lift-2); }
+.sl-arrow:active:not(:disabled) { transform: scale(0.94); }
+.sl-arrow:disabled { opacity: 0.4; cursor: default; }
+
+.sl-track { display: flex; gap: 20px; margin-inline: calc(-1 * var(--pad-x)); padding: 12px var(--pad-x) 24px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: var(--pad-x); scrollbar-width: none; cursor: grab; outline-offset: -4px; }
+.sl-track::-webkit-scrollbar { display: none; }
+.sl-track.is-dragging { cursor: grabbing; scroll-snap-type: none; scroll-behavior: auto; user-select: none; }
+.sl-track.is-dragging .sl-card { pointer-events: none; }
+.sl-progress { position: relative; height: 3px; margin-top: 8px; border-radius: 3px; background: color-mix(in srgb, var(--text-primary) 8%, transparent); cursor: pointer; }
+.sl-progress i { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: var(--gradient-bar); transition: left 0.15s linear, width 0.2s ease; }
+
+.sl-card { position: relative; flex: 0 0 min(380px, 82vw); display: flex; flex-direction: column; gap: 14px; min-height: 340px; padding: 36px 28px 26px; border-radius: 14px; background: var(--bg-surface); scroll-snap-align: start; box-shadow: var(--lift-2), var(--lift-sheen); --rx: 0deg; --ry: 0deg; transform: perspective(1000px) rotateX(var(--rx)) rotateY(var(--ry)); transition: transform 0.35s var(--ease), box-shadow 0.3s ease, opacity 0.7s var(--ease), translate 0.3s var(--ease); }
+.sl-card::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 4px; border-radius: 14px 14px 0 0; background: var(--gradient-bar); transform-origin: 0 50%; transition: height 0.3s var(--ease); }
+.sl-card:hover { translate: 0 -5px; box-shadow: var(--lift-3), var(--lift-sheen); }
+.sl-card:hover::before { height: 6px; }
+.sl-card h3 { font-family: var(--font-display); font-size: 24px; font-weight: 500; letter-spacing: -0.025em; line-height: 1.15; color: var(--text-primary); }
+.sl-card p { font-size: 16px; line-height: 1.55; color: var(--text-secondary); }
+.sl-more { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 500; color: var(--accent); text-decoration: none; }
+.sl-more svg { transition: transform 0.2s ease; }
+.sl-logos { display: flex; align-items: center; gap: 22px; margin-top: auto; padding-top: 22px; border-top: 1px solid var(--border-default); }
+.sl-logos img { height: 22px; width: auto; max-width: 84px; object-fit: contain; filter: grayscale(1); opacity: 0.65; transition: filter 0.3s ease, opacity 0.3s ease, transform 0.35s var(--spring); transition-delay: calc(var(--n, 0) * 60ms); }
+.sl-card:hover .sl-logos img { filter: none; opacity: 1; transform: translateY(-3px); }
+
+/* ------------------------------------------------- feature cards (bento) */
+/* One grid, twelve columns: wide and narrow cards alternate, the last runs the
+   full width. Dark cards carry data-theme="dark" so the shared tokens resolve
+   dark inside them, with the product screen (light, as in the app) rising from
+   the bottom edge and fading out at it, so the crop reads as deliberate. */
+.sl-feats { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+@media (min-width: 900px) {
+  .sl-feats { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 22px; }
+  .sl-feat--7 { grid-column: span 7; }
+  .sl-feat--5 { grid-column: span 5; }
+  .sl-feat--12 { grid-column: span 12; }
+}
+.sl-feat { position: relative; isolation: isolate; display: flex; flex-direction: column; min-height: 560px; overflow: hidden; border-radius: 18px; color: var(--text-primary); background-color: var(--bg-surface); box-shadow: var(--lift-2), var(--lift-sheen); transition: box-shadow 0.3s ease, opacity 0.7s var(--ease), transform 0.8s var(--ease); }
+.sl-feat[data-theme="dark"] { background-color: var(--bg-canvas); }
+.sl-feat:hover { box-shadow: var(--lift-3), var(--lift-sheen); }
+/* the app's aurora, in a corner, behind everything */
+.sl-feat::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(60% 55% at 100% 0%, var(--aurora-violet), transparent 70%), radial-gradient(50% 45% at 0% 100%, var(--aurora-warm), transparent 72%); }
+.sl-feat--5::before { background: radial-gradient(60% 55% at 0% 0%, var(--aurora-warm), transparent 70%), radial-gradient(55% 45% at 100% 100%, var(--aurora-violet), transparent 72%); }
+
+.sl-feat__copy { display: flex; flex-direction: column; gap: 12px; padding: clamp(24px, 3vw, 36px) clamp(24px, 3vw, 36px) 0; }
+.sl-feat__top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.sl-feat__num { font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.1em; color: var(--text-muted); }
+.sl-feat__num::after { content: ""; display: inline-block; width: 28px; height: 1px; margin-left: 10px; vertical-align: middle; background: var(--gradient-bar); }
+.sl-feat__chips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.sl-feat h3 { font-family: var(--font-display); font-size: clamp(24px, 2.4vw, 30px); font-weight: 500; letter-spacing: -0.03em; line-height: 1.12; color: var(--text-primary); max-width: 22ch; }
+.sl-feat p { max-width: 46ch; font-size: 16px; line-height: 1.55; color: var(--text-secondary); }
+.sl-chip { padding: 5px 11px; border-radius: 999px; font-size: 13px; font-weight: 500; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent); transition: background-color 0.2s ease, transform 0.25s var(--spring); }
+.sl-feat:hover .sl-chip { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.sl-chip:hover { transform: translateY(-2px); }
+
+/* the screen rises from the bottom edge, wider than the card, and fades out at the crop */
+.sl-feat__shot { position: relative; flex: 1; min-height: 300px; margin-top: 28px; overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, black 78%, transparent 100%); mask-image: linear-gradient(to bottom, black 78%, transparent 100%); }
+.sl-shot { position: absolute; top: 0; left: clamp(24px, 3vw, 36px); width: calc(100% - clamp(24px, 3vw, 36px) + 14%); border-radius: 12px 0 0 12px; box-shadow: var(--lift-3); transition: translate 0.6s var(--ease), transform 1.1s var(--ease) 0.25s, opacity 0.8s ease 0.25s; }
+.sl-shot > .xs, .sl-shot > .sp { margin: 0; }
+.sl-shot .xs-card, .sl-shot .sp-card { box-shadow: none; }
+.sl-feat:hover .sl-shot { translate: 0 -8px; }
+.sl[data-motion="pre"] .sl-shot,
+.sl[data-motion="on"] .sl-feat:not(.is-in) .sl-shot { transform: translateY(70px); opacity: 0; }
+
+/* the last card is wide: copy on the left, the archive explorer on the right */
+@media (min-width: 900px) {
+  .sl-feat--12 { flex-direction: row; align-items: stretch; min-height: 380px; }
+  .sl-feat--12 .sl-feat__copy { flex: 0 0 40%; justify-content: center; padding-bottom: clamp(24px, 3vw, 36px); }
+  .sl-feat__shot--tree { margin: 0; -webkit-mask-image: none; mask-image: none; display: grid; place-items: center; padding: clamp(24px, 3vw, 40px); }
+  .sl-shot--tree { position: relative; left: auto; top: auto; width: 100%; max-width: 640px; border-radius: 14px; }
+}
+.sl-shot--tree { box-shadow: var(--lift-3); }
+@media (max-width: 899px) {
+  .sl-feat { min-height: 0; }
+  .sl-feat__shot { min-height: 280px; }
+  .sl-feat__shot--tree { margin-top: 20px; padding: 0 20px 24px; -webkit-mask-image: none; mask-image: none; }
+  .sl-shot--tree { position: relative; left: auto; top: auto; width: 100%; }
+}
+
+/* the reading strip under the cards */
+.sl-reads { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; margin-top: clamp(36px, 5vw, 64px); }
+@media (min-width: 760px) { .sl-reads { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; } }
+.sl-tile { position: relative; display: flex; flex-direction: column; gap: 8px; text-decoration: none; }
+.sl-tile__art { display: block; aspect-ratio: 16 / 9; border-radius: 12px; box-shadow: var(--lift-2); transition: transform 0.4s var(--ease), box-shadow 0.3s ease; overflow: hidden; position: relative; }
+.sl-tile:hover .sl-tile__art { transform: translateY(-3px); box-shadow: var(--lift-3); }
+/* generated tiles: concentric rings, a diagonal hatch, a grid; three colourways of the same gradient.
+   The pattern drifts slowly on hover. */
+.sl-tile__art--a { background: radial-gradient(circle at 30% 120%, transparent 0 28%, rgba(255,255,255,.35) 28.5% 29.5%, transparent 30% 44%, rgba(255,255,255,.3) 44.5% 45.5%, transparent 46%), var(--gradient-tile-a); }
+.sl-tile__art--b { background: repeating-linear-gradient(135deg, rgba(255,255,255,.28) 0 2px, transparent 2px 14px), var(--gradient-tile-b); }
+.sl-tile__art--c { background: linear-gradient(rgba(255,255,255,.28) 1px, transparent 1px) 0 0 / 28px 28px, linear-gradient(90deg, rgba(255,255,255,.28) 1px, transparent 1px) 0 0 / 28px 28px, var(--gradient-tile-c); }
+.sl-tile:hover .sl-tile__art--b { animation: sl-hatch 1.6s linear infinite; }
+.sl-tile:hover .sl-tile__art--c { animation: sl-grid 1.6s linear infinite; }
+@keyframes sl-hatch { to { background-position: 28px 0, 0 0; } }
+@keyframes sl-grid { to { background-position: 28px 28px, 28px 28px, 0 0; } }
+.sl-tile__kind { margin-top: 8px; font-size: 14px; color: var(--text-muted); }
+.sl-tile__title { font-size: 16px; font-weight: 600; line-height: 1.35; color: var(--text-primary); }
+
+/* --------------------------------------------------------------- closing */
+.sl-end .sl-wrap { text-align: left; }
+.sl-end .sl-h2 { max-width: 20ch; }
+
+/* ---------------------------------------------------- phones and motion */
+@media (max-width: 640px) {
+  .sl-title { font-size: clamp(26px, 7.6vw, 32px); }
+  .sl-h2 { font-size: clamp(26px, 7.4vw, 32px); }
+  .sl-sub { font-size: 15.5px; }
+  .sl-arrows { top: auto; bottom: 8px; right: var(--pad-x); }
+  .sl-progress { margin-right: 84px; }
+  .sl-card { min-height: 0; padding: 32px 22px 22px; }
+  .sl-card h3 { font-size: 21px; }
+  .sl-card p { font-size: 15px; }
+  .sl-feat p { font-size: 15px; }
+  .sl-feat h3 { font-size: 23px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sl-ribbon__field, .sl-ribbon__streaks, .sl-mini, .sl-toast, .sl-toast__state, .sl-toast__spin { animation: none; }
+  .sl-toast__state--busy { display: none; }
+  .sl-toast__state--done { opacity: 1; }
+  .sl [data-rv], .sl-card, .sl-feat, .sl-shot, .sl-tile__art, .sl-btn, .sl-layer, .sl-title__line > span { transition: none !important; }
+  .sl-layer { transform: none; }
+  .sl-card:hover, .sl-feat:hover .sl-shot, .sl-tile:hover .sl-tile__art { transform: none; translate: none; }
+}

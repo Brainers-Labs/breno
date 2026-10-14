@@ -125,7 +125,8 @@
   html body .sec-card p { font-size: 13px; }
 
   /* ----------------------------------------------- footer and cookie bar */
-  html body .footer .footer__about { display: none; }
+  /* The description stays under the logo, whole: a clamp cut it mid-sentence. */
+  html body .footer .footer__about { font-size: 13px; line-height: 1.5; }
   html body .footer .footer__col h3 { font-size: 15px; }
   html body .cookie .cookie__copy {
     font-size: 13px;
@@ -139,24 +140,17 @@
 
 @media (max-width: 640px) {
   /* ------------------------------------------- inner pages (.doc) */
-  /* Page titles run to 62 characters; at the desktop size that is four lines. */
-  html body .doc .doc__title.doc__title {
-    font-size: clamp(18px, 5.3vw, 26px);
-    line-height: 1.15;
-    letter-spacing: -0.015em;
-    text-wrap: balance;
-  }
+  /* One size for every page title on a phone (weight, tracking and leading are
+     the shared ones): the widest title line is 22 characters, which this fits down to 320px. */
+  html body .doc .doc__title.doc__title { font-size: clamp(26px, 7.6vw, 32px); }
   html body .doc .doc__lede {
     font-size: 15px;
     line-height: 1.5;
     display: -webkit-box;
     -webkit-box-orient: vertical;
-    -webkit-line-clamp: 4;
+    -webkit-line-clamp: 6;
     overflow: hidden;
   }
-  /* A page may supply a shorter title for phones. */
-  html body .doc .doc__title[data-has-short] .doc__title-full { display: none; }
-  html body .doc .doc__title-short { display: inline; }
   html body .doc .doc__label { font-size: 10.5px; }
   html body .doc .doc__meta { font-size: 12px; }
   /* The contents list is long on a phone and the page is one scroll anyway. */
@@ -170,10 +164,38 @@
   html body .doc .doc__note-title { font-size: 14.5px; line-height: 1.55; }
 }
 
-/* The short page title and the short hero headline are for phones only. */
-@media (min-width: 641px) {
-  html body .doc .doc__title-short { display: none; }
-}
+/* The short hero headline is for phones only. */
 @media (min-width: 641px) {
   html body .hero .hero-type__text--short { display: none; }
+}
+
+/* ------------------------------------------------------------------ security
+   Four stacked cards were four screens. On a phone they become one swipeable
+   row: one card in view, the next peeking in, the tag and the section's sub
+   line dropped (the heading and each card's own line say it). The row bleeds
+   to the screen edge by the container's own gutter. */
+@media (max-width: 640px) {
+  html body .sec .sec-sub,
+  html body .sec-tag { display: none; }
+  html body .sec-grid {
+    display: flex;
+    align-items: flex-start; /* each card as tall as its own content */
+    gap: 12px;
+    margin: 24px calc(-1 * var(--sec-gutter, 20px)) 0;
+    padding: 0 var(--sec-gutter, 20px) 4px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: var(--sec-gutter, 20px);
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  html body .sec-grid::-webkit-scrollbar { display: none; }
+  html body .sec-card {
+    flex: 0 0 calc(100% - 28px);
+    scroll-snap-align: start;
+    gap: 18px;
+    min-height: 0;
+  }
+  html body .sec-card h3 { font-size: 18px; }
+  html body .sec-card p { font-size: 13.5px; }
 }

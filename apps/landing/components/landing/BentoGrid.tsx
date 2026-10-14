@@ -77,7 +77,7 @@ export const BentoGrid: React.FC = () => {
             <div className="bento-viz bviz-hex">
               <div className="hex-rows" aria-hidden="true">
                 <div className="hex-row">
-                  <div className="hex">
+                  <div className="hex" style={{ '--i': 0 } as React.CSSProperties}>
                     <div className="hex-in" title="Anthropic">
                       <img
                         src="/assets/logos/anthropic.svg"
@@ -86,14 +86,14 @@ export const BentoGrid: React.FC = () => {
                       />
                     </div>
                   </div>
-                  <div className="hex">
+                  <div className="hex" style={{ '--i': 1 } as React.CSSProperties}>
                     <div className="hex-in" title="Meta">
                       <img src="/assets/logos/meta.svg" alt="Meta logo" loading="lazy" />
                     </div>
                   </div>
                 </div>
                 <div className="hex-row">
-                  <div className="hex">
+                  <div className="hex" style={{ '--i': 5 } as React.CSSProperties}>
                     <div className="hex-in" title="OpenAI">
                       <img src="/assets/logos/openai.svg" alt="OpenAI logo" loading="lazy" />
                     </div>
@@ -103,7 +103,7 @@ export const BentoGrid: React.FC = () => {
                       <BrandMark dark />
                     </div>
                   </div>
-                  <div className="hex">
+                  <div className="hex" style={{ '--i': 2 } as React.CSSProperties}>
                     <div className="hex-in" title="Mistral AI">
                       <img
                         src="/assets/logos/mistralai.svg"
@@ -114,7 +114,7 @@ export const BentoGrid: React.FC = () => {
                   </div>
                 </div>
                 <div className="hex-row">
-                  <div className="hex">
+                  <div className="hex" style={{ '--i': 4 } as React.CSSProperties}>
                     <div className="hex-in" title="Google Gemini">
                       <img
                         src="/assets/logos/googlegemini.svg"
@@ -123,7 +123,7 @@ export const BentoGrid: React.FC = () => {
                       />
                     </div>
                   </div>
-                  <div className="hex">
+                  <div className="hex" style={{ '--i': 3 } as React.CSSProperties}>
                     <div className="hex-in" title="Qwen">
                       <img src="/assets/logos/qwen.svg" alt="Qwen logo" loading="lazy" />
                     </div>

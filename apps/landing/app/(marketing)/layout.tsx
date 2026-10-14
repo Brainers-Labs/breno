@@ -13,6 +13,8 @@ import "./styles/breno.css";
 // New landing theme and components styling
 import "./styles/landing-theme.css";
 import "./styles/mobile.css";
+// Depth for the demo cards (stacked shadows, rim, arrival).
+import "@/components/landing/depth.css";
 
 /**
  * Chrome for the public marketing surface.

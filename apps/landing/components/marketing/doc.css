@@ -56,6 +56,9 @@
   line-height: 1.06;
   color: var(--text-primary);
 }
+/* each line is its own block and never wraps, so a title is the same two lines
+   at every width */
+.doc__title-line { display: block; white-space: nowrap; }
 .doc__hero .doc__lede { opacity: 1; font-size: 17px; line-height: 1.55; color: var(--text-secondary); }
 .doc__hero .doc__meta { opacity: 1; font-size: 13px; color: var(--text-muted); }
 
@@ -91,6 +94,7 @@
 .doc__toc a:focus-visible { background: var(--bg-surface-subtle); color: var(--text-primary); }
 
 .doc__body h2 { font-weight: 500; letter-spacing: -0.025em; }
+.doc__body.doc__body--full { max-width: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .doc__toc a { transition: none; }

@@ -38,7 +38,7 @@ export default function ContactPage() {
   return (
     <DocPage
       label="Contact"
-      title="Reaching a person."
+      title={["Reaching", "a person."]}
       lede="This page has no form, on purpose — see the note at the end. What it has is the routing: who to write to for what, and what to put in the message so the first reply is a useful one."
       sections={SECTIONS}
     >

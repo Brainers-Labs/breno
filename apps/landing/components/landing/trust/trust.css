@@ -1,48 +1,18 @@
-/* "Security you can inspect", drawn in the app's own dark theme.
+/* "Security you can inspect": four separate cards on the page's light canvas.
 
-   The panel carries data-theme="dark", so the shared tokens (--bg-canvas,
-   --text-primary, --accent, --aurora-*, --danger ...) resolve to their dark
-   values inside it. Everything here uses those names directly. (The landing's
-   older --ink / --muted aliases are resolved once, at :root, so they would
-   stay light inside the panel; they are deliberately not used.)
+   The heading sits on the canvas itself. Three cards are dark and the last is
+   light; each carries its own data-theme, so the shared tokens (--bg-canvas,
+   --text-primary, --accent, --aurora-*, --danger ...) resolve per card and
+   everything here uses those names directly. (The landing's older --ink /
+   --muted aliases are resolved once, at :root, so they would not follow a card's
+   theme; they are deliberately not used.)
 
-   Four cards in one row, a short line each, and the evidence pinned to the
-   bottom of every card so the four line up. Under 1080px it is two columns,
-   under 640px one. */
+   Each card leads with the evidence and puts the one-line claim under it.
+   Desktop is an uneven 2 x 2 (wide, narrow / narrow, wide) so the audit log
+   and the provenance card get the room their proof needs. Under 860px it is
+   two columns, under 640px one swipeable row (see mobile.css). */
 
-.sec {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  padding: 60px 44px 48px;
-  border-radius: 28px;
-  color: var(--text-primary);
-  background-color: var(--bg-canvas);
-  box-shadow: inset 0 0 0 1.5px var(--border-default);
-}
-
-/* the app's aurora, and its hairline grid fading downward */
-.sec::before,
-.sec::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-}
-.sec::before {
-  background:
-    radial-gradient(46% 58% at 92% -6%, var(--aurora-violet), transparent 72%),
-    radial-gradient(38% 50% at 2% 108%, var(--aurora-warm), transparent 72%);
-}
-.sec::after {
-  background-image:
-    linear-gradient(color-mix(in srgb, var(--text-primary) var(--grid-alpha), transparent) 1px, transparent 1px),
-    linear-gradient(90deg, color-mix(in srgb, var(--text-primary) var(--grid-alpha), transparent) 1px, transparent 1px);
-  background-size: 56px 56px;
-  -webkit-mask-image: linear-gradient(black 0%, transparent 70%);
-  mask-image: linear-gradient(black 0%, transparent 70%);
-}
+.sec { position: relative; }
 
 .sec-title {
   font-family: var(--font-display);
@@ -53,7 +23,7 @@
   color: var(--text-primary);
   margin-top: 14px;
 }
-/* one accent word, in the headline gradient (every stop passes 4.5:1 on dark) */
+/* one accent word, in the headline gradient */
 .sec-title__accent {
   background-image: var(--gradient-headline);
   -webkit-background-clip: text;
@@ -70,95 +40,143 @@
 
 .sec-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 16px;
   margin-top: 40px;
 }
+.sec-card--audit { grid-column: span 7; }
+.sec-card--access { grid-column: span 5; }
+.sec-card--export { grid-column: span 5; }
+.sec-card--source { grid-column: span 7; }
 
 .sec-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 20px;
-  border-radius: 20px;
-  background: color-mix(in srgb, var(--bg-surface) 88%, transparent);
+  justify-content: space-between;
+  gap: 26px;
+  min-height: 320px;
+  padding: 24px;
+  border-radius: 24px;
+  color: var(--text-primary);
+  background-color: var(--bg-canvas);
   box-shadow: inset 0 0 0 1px var(--border-default);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-  transition: box-shadow 0.2s ease, transform 0.2s ease;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
-.sec-card:hover {
-  transform: translateY(-2px);
-  box-shadow: inset 0 0 0 1px var(--border-hover);
+.sec-card:hover { transform: translateY(-2px); box-shadow: inset 0 0 0 1px var(--border-hover); }
+
+/* the app's aurora in one corner of each card; the corner alternates */
+.sec-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(60% 70% at 100% 0%, var(--aurora-violet), transparent 72%);
 }
-.sec-tag {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.12em;
-  color: var(--accent);
+.sec-card--access::before,
+.sec-card--source::before {
+  background: radial-gradient(60% 70% at 0% 0%, var(--aurora-warm), transparent 72%);
 }
+/* the light card: white on the canvas, with a hairline and a soft lift */
+.sec-card[data-theme="light"] {
+  background-color: var(--bg-surface);
+  box-shadow: inset 0 0 0 1px var(--border-default), 0 14px 34px -22px rgba(20, 20, 30, 0.35);
+}
+
+/* the evidence is the picture; the claim goes under it */
+.sec-proof {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--bg-surface-subtle);
+  box-shadow: inset 0 0 0 1px var(--border-default);
+}
+.sec-card[data-theme="light"] .sec-proof { background: var(--bg-canvas); }
+
+.sec-copy { display: flex; flex-direction: column; gap: 6px; }
+.sec-tag { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.12em; color: var(--accent); }
 .sec-card h3 {
   font-family: var(--font-display);
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1.2;
   color: var(--text-primary);
 }
-.sec-card p { font-size: 14px; line-height: 1.5; color: var(--text-secondary); }
+.sec-card p { font-size: 15px; line-height: 1.5; color: var(--text-secondary); }
 
-/* the evidence, pinned to the bottom so the four cards line up */
-.sec-proof {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px 13px;
-  border-radius: 14px;
-  background: var(--bg-surface-subtle);
-  box-shadow: inset 0 0 0 1px var(--border-default);
-}
-/* The grid stretches the four cards to one height; auto pushes each proof to the bottom. */
-.sec-card > p { margin-bottom: 12px; }
-.sec-card > .sec-proof { margin-top: auto; }
+/* 1. the terminal: a write is accepted, an update and a delete are refused */
+.sec-proof--term { gap: 4px; }
+.sec-line { display: block; font-family: var(--font-mono); font-size: 12.5px; line-height: 1.6; color: var(--text-primary); overflow-wrap: anywhere; }
+.sec-prompt { color: var(--text-muted); margin-right: 6px; }
+.sec-line--ok,
+.sec-line--err { padding-left: 16px; margin-bottom: 8px; color: var(--text-secondary); }
+.sec-line--ok b { margin-right: 6px; font-weight: 600; color: var(--success); }
+.sec-line--err b { margin-right: 6px; font-weight: 600; color: var(--danger); }
+.sec-line:last-child { margin-bottom: 0; }
 
-.sec-code { display: block; font-family: var(--font-mono); font-size: 11.5px; line-height: 1.55; color: var(--text-primary); overflow-wrap: anywhere; }
-.sec-code__muted { color: var(--text-muted); margin-right: 4px; }
-.sec-code--err { color: var(--text-secondary); }
-.sec-code--err b { margin-right: 6px; font-weight: 600; color: var(--danger); }
-.sec-tree {
-  margin: 0;
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  line-height: 1.55;
-  color: var(--text-secondary);
-  white-space: pre;
-  overflow: hidden;
-}
-
-/* the Access panel's two fields, stacked so they fit a narrow card */
-.sec-field { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
-.sec-field__name { font-size: 12px; color: var(--text-secondary); }
+/* 2. the Access panel's two fields */
+.sec-field { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.sec-field__name { font-size: 12.5px; color: var(--text-secondary); }
 .sec-seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 10px; background: var(--bg-surface); box-shadow: inset 0 0 0 1px var(--border-default); }
-.sec-seg b { padding: 5px 10px; border-radius: 8px; font-size: 12px; font-weight: 450; color: var(--text-secondary); white-space: nowrap; }
+.sec-seg b { padding: 6px 12px; border-radius: 8px; font-size: 13px; font-weight: 450; color: var(--text-secondary); white-space: nowrap; }
 .sec-seg b.is-on { background: var(--action-primary); color: var(--action-primary-text); font-weight: 500; }
-.sec-select { padding: 6px 12px; border-radius: 10px; font-size: 12px; color: var(--text-primary); background: var(--bg-surface); box-shadow: inset 0 0 0 1px var(--border-input); }
+.sec-select { padding: 7px 13px; border-radius: 10px; font-size: 13px; color: var(--text-primary); background: var(--bg-surface); box-shadow: inset 0 0 0 1px var(--border-input); }
 
+/* 4. where it came from */
 .sec-facts { display: flex; flex-direction: column; margin: 0; }
-.sec-facts > div { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; font-size: 12.5px; }
+.sec-facts > div { display: flex; justify-content: space-between; gap: 10px; padding: 9px 0; font-size: 14px; }
 .sec-facts > div + div { border-top: 1px solid var(--border-default); }
 .sec-facts dt { color: var(--text-muted); }
 .sec-facts dd { margin: 0; text-align: right; color: var(--text-primary); }
 .sec-facts u { text-underline-offset: 2px; color: var(--accent); }
 
-@media (max-width: 1080px) {
-  .sec { padding: 52px 36px 40px; }
+@media (max-width: 860px) {
   .sec-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sec-card--audit { grid-column: 1 / -1; }
+  .sec-card--access,
+  .sec-card--export,
+  .sec-card--source { grid-column: span 1; }
+  .sec-card { min-height: 0; }
 }
 @media (max-width: 640px) {
-  .sec { padding: 40px 20px 28px; border-radius: 20px; }
-  .sec-grid { grid-template-columns: 1fr; }
+  .sec-card { padding: 20px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .sec-card { transition: none; }
   .sec-card:hover { transform: none; }
+}
+
+/* 3. the archive, drawn as a file explorer: icons and indent guides in place of
+   box characters, grouped by what each part is, with the real way to verify it. */
+.sec-zip { gap: 0; padding: 0; overflow: hidden; }
+.sec-zip__bar { display: flex; align-items: center; gap: 8px; padding: 11px 16px; font-family: var(--font-mono); font-size: 12.5px; color: var(--accent); border-bottom: 1px solid var(--border-default); }
+.sec-zip__group { position: relative; display: flex; flex-direction: column; padding: 10px 16px 6px; }
+.sec-zip__group + .sec-zip__group { border-top: 1px dashed var(--border-default); }
+.sec-zip__label { font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 4px; }
+.sec-zip__row { position: relative; display: flex; align-items: center; gap: 8px; padding: 4px 0 4px 14px; font-family: var(--font-mono); font-size: 12.5px; color: var(--text-primary); }
+/* the indent guide, with a tick into each row */
+.sec-zip__row::before { content: ""; position: absolute; left: 3px; top: 0; bottom: 0; width: 1px; background: var(--border-default); }
+.sec-zip__row:last-child::before { bottom: 50%; }
+.sec-zip__row::after { content: ""; position: absolute; left: 3px; top: 50%; width: 8px; height: 1px; background: var(--border-default); }
+.sec-zip .sec-ico { flex: none; color: var(--text-muted); }
+.sec-zip__name i { font-style: normal; color: var(--text-muted); }
+.sec-zip__verify { display: block; padding: 10px 16px; font-family: var(--font-mono); font-size: 11.5px; color: var(--text-secondary); background: var(--bg-surface); border-top: 1px solid var(--border-default); overflow-wrap: anywhere; }
+.sec-zip__verify .sec-prompt { margin-right: 6px; }
+
+/* Wide screens: the archive takes the wide slot of the second row and lays its
+   three groups side by side, so it is no taller than the cards around it; the
+   light provenance card stays last, in the narrow slot beside it. */
+@media (min-width: 1100px) {
+  .sec-card--export { grid-column: span 7; }
+  .sec-card--source { grid-column: span 5; }
+  .sec-zip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-content: start; }
+  .sec-zip__bar,
+  .sec-zip__verify { grid-column: 1 / -1; }
+  .sec-zip__group + .sec-zip__group { border-top: 0; border-left: 1px dashed var(--border-default); }
 }

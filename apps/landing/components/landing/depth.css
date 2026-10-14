@@ -1,0 +1,102 @@
+/* Depth for the demo cards: what makes a picture of the product read as a
+   real object sitting above the page.
+
+   Three things, learned from looking at how large product sites draw theirs:
+   1. Shadows are stacked, not single. A tight contact shadow, a mid one, and a
+      large soft one that is offset down and tinted blue-grey (not black), so the
+      card looks lit from above and lifted by a few millimetres, never pasted on.
+   2. The edge is a 1px ring drawn as part of the shadow, plus a one-pixel
+      highlight along the top edge, so it has a rim instead of a border line.
+   3. The surface behind a card is a faint tint, so a white card has something
+      to separate from, and cards arrive with a short rise rather than appearing.
+
+   Tokens, not literals, for everything but the shadow tints; those are
+   deliberately neutral and low in alpha. Dark previews get their own set,
+   because a shadow under a dark card on a light page has to be deeper, and one
+   in a dark page needs a lit rim to show at all. */
+
+:root,
+[data-theme="light"] {
+  --lift-ring: 0 0 0 1px rgba(24, 24, 27, 0.07);
+  --lift-sheen: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --lift-1: 0 0 0 1px rgba(24, 24, 27, 0.07), 0 1px 1px rgba(24, 24, 27, 0.04), 0 3px 6px -1px rgba(24, 24, 27, 0.07);
+  --lift-2:
+    0 0 0 1px rgba(24, 24, 27, 0.07), 0 2px 4px rgba(24, 24, 27, 0.04), 0 10px 20px -8px rgba(24, 24, 27, 0.1),
+    0 28px 56px -20px rgba(50, 50, 93, 0.26);
+  --lift-3:
+    0 0 0 1px rgba(24, 24, 27, 0.07), 0 4px 8px rgba(24, 24, 27, 0.05), 0 18px 36px -10px rgba(24, 24, 27, 0.14),
+    0 48px 96px -28px rgba(50, 50, 93, 0.4);
+}
+[data-theme="dark"] {
+  --lift-ring: 0 0 0 1px rgba(255, 255, 255, 0.09);
+  --lift-sheen: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --lift-1: 0 0 0 1px rgba(255, 255, 255, 0.09), 0 1px 1px rgba(0, 0, 0, 0.4), 0 3px 6px -1px rgba(0, 0, 0, 0.5);
+  --lift-2:
+    0 0 0 1px rgba(255, 255, 255, 0.09), 0 2px 4px rgba(0, 0, 0, 0.35), 0 12px 24px -8px rgba(0, 0, 0, 0.55),
+    0 30px 60px -20px rgba(0, 0, 0, 0.7);
+  --lift-3:
+    0 0 0 1px rgba(255, 255, 255, 0.1), 0 4px 8px rgba(0, 0, 0, 0.4), 0 20px 40px -10px rgba(0, 0, 0, 0.6),
+    0 50px 100px -28px rgba(0, 0, 0, 0.8);
+}
+
+/* the cards inside every demo: a ring and a stack instead of a hairline */
+html body .ip-pane,
+html body .sp-card,
+html body .xs-card,
+html body .wp-menu {
+  border-color: transparent;
+  box-shadow: var(--lift-2), var(--lift-sheen);
+  transition: transform 0.25s cubic-bezier(0.2, 0.6, 0.2, 1), box-shadow 0.25s ease;
+}
+html body .ip-pane:hover,
+html body .sp-card:hover,
+html body .wp-menu:hover { transform: translateY(-2px); box-shadow: var(--lift-3), var(--lift-sheen); }
+
+/* the hero's whole window sits highest */
+html body .dp-window { box-shadow: var(--lift-3), var(--lift-sheen); }
+
+/* tooltips and popovers float above the card they belong to */
+html body .xs-tip,
+html body .dp-pop { box-shadow: var(--lift-3); }
+
+/* a faint tint behind the demo, so a white card has something to lift from */
+.bento-viz {
+  background-color: color-mix(in srgb, var(--bg-surface-subtle) 60%, transparent);
+}
+
+/* arrival: the demo rises into place a beat after its card has appeared */
+.bento-card .bento-viz > * {
+  opacity: 0;
+  transform: translateY(16px) scale(0.985);
+  transition: opacity 0.6s ease 0.12s, transform 0.7s cubic-bezier(0.2, 0.6, 0.2, 1) 0.12s;
+}
+.bento-card.in .bento-viz > * { opacity: 1; transform: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  html body .ip-pane,
+  html body .sp-card,
+  html body .xs-card,
+  html body .wp-menu { transition: none; }
+  html body .ip-pane:hover,
+  html body .sp-card:hover,
+  html body .wp-menu:hover { transform: none; }
+  .bento-card .bento-viz > * { opacity: 1; transform: none; transition: none; }
+}
+
+/* The light that follows the pointer across a card (CardFx.tsx adds the span and
+   sets --mx / --my). Soft and low: it should read as a reflection, not a hover
+   state. It sits over the card's content, so it is never opaque (about a fifth of the aurora colour at its centre). */
+.fx-spot {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  background:
+    radial-gradient(340px circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--aurora-violet) 70%, transparent), transparent 64%),
+    radial-gradient(200px circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--aurora-warm) 60%, transparent), transparent 70%);
+}
+[data-fx]:hover > .fx-spot { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .fx-spot { display: none; } }

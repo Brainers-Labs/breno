@@ -33,7 +33,7 @@ export default function ChangelogPage() {
   return (
     <DocPage
       label="Changelog"
-      title="What has been built, and what did not go to plan."
+      title={["What has been built,", "and what slipped."]}
       lede="Dates are when the work landed, not when it was announced. Where something was found to be broken along the way, it is written down here rather than quietly fixed."
       sections={SECTIONS}
     >
