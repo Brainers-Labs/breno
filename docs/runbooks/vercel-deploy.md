@@ -5,7 +5,7 @@ Two Vercel projects, one repository, deployed by GitHub Actions
 
 | Project | Source | What it is |
 |---|---|---|
-| `breno-web` (name it as you like) | `apps/web` | The product: sign-in, Home, Knowledge, Sources, Memory, Export |
+| `breno-web` | `apps/web` | The product: sign-in, Home, Knowledge, Sources, Memory, Export |
 | `breno-landing` | `apps/landing` | The marketing site |
 
 A third project, the admin monitoring site, will be added later; see
@@ -30,35 +30,61 @@ Pull requests from forks are skipped (they get no secrets).
 
 ## One-time setup
 
-You need a Vercel account or team that owns both projects.
+You need a Vercel account (or team) to own both projects. You do **not** need to
+connect GitHub to Vercel, and the dashboard's "Add New → Project" flow, which
+insists on importing a repository, is not used. Projects are created from a
+terminal.
 
-1. **Create the two projects** in Vercel (Add New → Project → import is not
-   needed; create them empty, or import the repo once and then disconnect Git).
-   For each:
-   - Framework: **Next.js**
-   - **Root Directory:** `apps/web` for the app, `apps/landing` for the landing
-   - Node.js version: **20.x** (matches CI)
-2. **Get the ids.** From a checkout, in each app folder run `npx vercel link`
-   and choose the project. That writes `.vercel/project.json` with `orgId` and
-   `projectId` (the folder is git-ignored; do not commit it).
-3. **Create a Vercel token:** Account Settings → Tokens. Give it a name that
-   says what it is for ("github-actions-breno").
-4. **Add four GitHub secrets** (Settings → Secrets and variables → Actions):
+1. **Sign in to the Vercel CLI** (opens your browser to approve):
+
+   ```bash
+   npx vercel@64.0.2 login
+   ```
+
+2. **Create the two empty projects** (no repository needed). If your projects
+   belong to a team, add `--scope <team-slug>`:
+
+   ```bash
+   npx vercel@64.0.2 project add breno-web
+   npx vercel@64.0.2 project add breno-landing
+   ```
+
+   Leave **Root Directory empty** (the workflow runs inside each app's folder).
+
+3. **Link each folder and read its ids.** Linking writes `.vercel/project.json`
+   (git-ignored; do not commit it):
+
+   ```bash
+   cd apps/web     && npx vercel@64.0.2 link --yes --project breno-web
+   cd ../landing   && npx vercel@64.0.2 link --yes --project breno-landing
+   cat ../web/.vercel/project.json ../landing/.vercel/project.json
+   ```
+
+   `orgId` is the same in both; each file has its own `projectId`.
+
+4. **Create a token** in the dashboard: Account Settings → Tokens. Name it
+   `github-actions-breno`. It is shown once.
+
+5. **Add four GitHub secrets** (Settings → Secrets and variables → Actions, or
+   with `gh secret set NAME` and paste the value at the prompt, so it never
+   lands in your shell history):
 
    | Secret | Value |
    |---|---|
-   | `VERCEL_TOKEN` | the token from step 3 |
-   | `VERCEL_ORG_ID` | `orgId` from `.vercel/project.json` (same for both) |
-   | `VERCEL_PROJECT_ID_WEB` | `projectId` of the app project |
-   | `VERCEL_PROJECT_ID_LANDING` | `projectId` of the landing project |
+   | `VERCEL_TOKEN` | the token from step 4 |
+   | `VERCEL_ORG_ID` | `orgId` from step 3 |
+   | `VERCEL_PROJECT_ID_WEB` | `projectId` of `breno-web` |
+   | `VERCEL_PROJECT_ID_LANDING` | `projectId` of `breno-landing` |
 
-5. **Optional but recommended:** create two GitHub Environments, `production`
+6. **Optional but recommended:** create two GitHub Environments, `production`
    and `preview` (Settings → Environments). Add "Required reviewers" to
    `production` and every push to `main` will wait for approval before going
    live. The workflow already uses these environment names, and GitHub shows
    each deployment's URL on the pull request.
-6. **Set the environment variables** in each Vercel project (below). The
-   workflow pulls them with `vercel pull`; nothing is stored in the repo.
+7. **Set the environment variables** in each Vercel project (below), in the
+   dashboard (Project → Settings → Environment Variables) or with
+   `vercel env add NAME production` from the app's folder. The workflow pulls
+   them with `vercel pull`; nothing is stored in the repo.
 
 If a secret is missing the deploy job fails immediately with a message naming
 it, before anything is built.
