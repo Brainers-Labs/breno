@@ -174,17 +174,18 @@ jobs:
           APP: ${{ matrix.app }}
           EVENT: ${{ github.event_name }}
 
-      # The three Vercel steps run inside the app's folder, so the project's
-      # Root Directory setting on Vercel is left empty (a project made with the
-      # CLI has none). Reads the project's settings and environment variables.
+      # All three Vercel steps run from the repository root. Each project's
+      # Root Directory on Vercel (apps/web, apps/landing) tells the CLI where the
+      # app is; running them from inside the app folder instead makes the
+      # prebuilt output refer to files by the wrong path and the deploy fails
+      # with "Please ensure project dependencies have been installed".
+      # `vercel pull` reads the project's settings and environment variables.
       - name: Pull Vercel settings (${{ env.VERCEL_TARGET }})
         if: steps.check.outputs.ready == 'true'
-        working-directory: apps/${{ matrix.app }}
         run: vercel pull --yes --environment="$VERCEL_TARGET" --token "$VERCEL_TOKEN"
 
       - name: Build
         if: steps.check.outputs.ready == 'true'
-        working-directory: apps/${{ matrix.app }}
         run: |
           if [ "$VERCEL_TARGET" = production ]; then vercel build --prod --token "$VERCEL_TOKEN"
           else vercel build --token "$VERCEL_TOKEN"; fi
@@ -192,7 +193,6 @@ jobs:
       - name: Deploy the prebuilt output
         id: deploy
         if: steps.check.outputs.ready == 'true'
-        working-directory: apps/${{ matrix.app }}
         run: |
           if [ "$VERCEL_TARGET" = production ]; then url="$(vercel deploy --prebuilt --prod --token "$VERCEL_TOKEN")"
           else url="$(vercel deploy --prebuilt --token "$VERCEL_TOKEN")"; fi

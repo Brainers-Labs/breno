@@ -49,39 +49,51 @@ terminal.
    npx vercel@64.0.2 project add breno-landing
    ```
 
-   Leave **Root Directory empty** (the workflow runs inside each app's folder).
+3. **Set each project's Root Directory.** The dashboard does it under Project
+   → Settings → General → Root Directory, or from a terminal (no token needed,
+   it uses your CLI sign-in):
 
-3. **Link each folder and read its ids.** Linking writes `.vercel/project.json`
+   ```bash
+   TEAM=<your team id, team_...>   # shown by `vercel project inspect` or in project.json
+   npx vercel@64.0.2 api "/v9/projects/breno-landing?teamId=$TEAM" -X PATCH -F rootDirectory=apps/landing -F framework=nextjs
+   npx vercel@64.0.2 api "/v9/projects/breno-web?teamId=$TEAM"     -X PATCH -F rootDirectory=apps/web     -F framework=nextjs
+   ```
+
+   This setting matters: the workflow runs the Vercel CLI from the repository
+   root, and the Root Directory is how it finds each app. Without it the deploy
+   step fails with "Please ensure project dependencies have been installed".
+
+4. **Read the ids.** Linking writes `.vercel/project.json`
    (git-ignored; do not commit it):
 
    ```bash
-   cd apps/web     && npx vercel@64.0.2 link --yes --project breno-web
-   cd ../landing   && npx vercel@64.0.2 link --yes --project breno-landing
-   cat ../web/.vercel/project.json ../landing/.vercel/project.json
+   npx vercel@64.0.2 link --yes --project breno-web     && cat .vercel/project.json
+   npx vercel@64.0.2 link --yes --project breno-landing && cat .vercel/project.json
    ```
 
-   `orgId` is the same in both; each file has its own `projectId`.
+   Run from the repository root. `orgId` is the same in both; each has its own
+   `projectId`. Delete `.vercel` afterwards (it is git-ignored anyway).
 
-4. **Create a token** in the dashboard: Account Settings → Tokens. Name it
+5. **Create a token** in the dashboard: Account Settings → Tokens. Name it
    `github-actions-breno`. It is shown once.
 
-5. **Add four GitHub secrets** (Settings → Secrets and variables → Actions, or
+6. **Add four GitHub secrets** (Settings → Secrets and variables → Actions, or
    with `gh secret set NAME` and paste the value at the prompt, so it never
    lands in your shell history):
 
    | Secret | Value |
    |---|---|
-   | `VERCEL_TOKEN` | the token from step 4 |
-   | `VERCEL_ORG_ID` | `orgId` from step 3 |
+   | `VERCEL_TOKEN` | the token from step 5 |
+   | `VERCEL_ORG_ID` | `orgId` from step 4 |
    | `VERCEL_PROJECT_ID_WEB` | `projectId` of `breno-web` |
    | `VERCEL_PROJECT_ID_LANDING` | `projectId` of `breno-landing` |
 
-6. **Optional but recommended:** create two GitHub Environments, `production`
+7. **Optional but recommended:** create two GitHub Environments, `production`
    and `preview` (Settings → Environments). Add "Required reviewers" to
    `production` and every push to `main` will wait for approval before going
    live. The workflow already uses these environment names, and GitHub shows
    each deployment's URL on the pull request.
-7. **Set the environment variables** in each Vercel project (below), in the
+8. **Set the environment variables** in each Vercel project (below), in the
    dashboard (Project → Settings → Environment Variables) or with
    `vercel env add NAME production` from the app's folder. The workflow pulls
    them with `vercel pull`; nothing is stored in the repo.
