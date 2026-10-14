@@ -162,7 +162,7 @@ func seedCorpus(t *testing.T) *evalCorpus {
 
 	embedder := embedderFor(t)
 	c := &evalCorpus{
-		t: t,
+		t:    t,
 		pool: pool, client: &postgres.Client{Pool: pool}, embedder: embedder,
 		org:   uuid.NewSHA1(evalNamespace, []byte("org:"+embedder.Name())),
 		docID: map[string]uuid.UUID{}, evID: map[string]uuid.UUID{},
