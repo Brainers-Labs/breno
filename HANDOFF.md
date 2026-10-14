@@ -11,9 +11,13 @@ stand, why, and what to do next. Read all of it before changing anything.
 
 ## 0a. Update — branch `ui-polish-home`, 2026-10-13 (later; read with §0, supersedes it where they disagree)
 
-Work from this session lives on **`ui-polish-home`** (open as a pull request against `main`; `main` is still
-the source of truth). Verification: `go test ./...` on a fresh database, **105 packages ok** (one run, not two);
-`tsc` in both web apps shows only the pre-existing `sync-activity.tsx` error; no `next build` was run.
+Work from this session lived on **`ui-polish-home`**, which was **merged into `main` as PR #87** (merge commit
+`c74d370`, 2026-10-14); the branch is gone from the remote. Verification when it was written: `go test ./...` on a
+fresh database, **105 packages ok** (one run, not two); `tsc` in both web apps showed only the `sync-activity.tsx`
+error; no `next build` was run. **Since then:** that type error is fixed on `main` (`de65970`), and the merged tree
+was checked with web `tsc` + `npm run build` (193 pages), landing `tsc`, and `GOOS=linux go build ./... && go vet
+./...` for the API. Still not run on the merged tree: the Go tests, the new migration against real data, a browser
+check, and CI (it had not finished when this was written).
 
 | Area | State |
 |---|---|
@@ -70,7 +74,7 @@ Commit only when the owner asks; one commit per verified phase.
 ### Known issues carried forward (not caused by this session unless noted)
 
 1. **`apps/landing/package-lock.json` is out of sync with `package.json`**: `three`, `@react-three/fiber`, `@react-three/drei`, `@types/three` are missing (~700 lines). `npm install` fixes `node_modules` and rewrites the lockfile; this session reverted that rewrite to keep the commit scoped, so **`npm ci` fails until someone commits the updated lockfile.**
-2. `apps/web` `tsc` fails in `components/integrations/sync-activity.tsx(91)` — pre-existing.
+2. ~~`apps/web` `tsc` fails in `components/integrations/sync-activity.tsx(91)`.~~ **Fixed in `de65970`**: the status icons were typed `React.ElementType`, whose intrinsic-tag members make `size` collapse to `never`; they are now `LucideIcon`. This had been failing four frontend CI jobs on `main`.
 3. Hydration mismatch from `SplashScreen` in `components/layout/dashboard-layout.tsx` (Next's "1 Issue" badge) — pre-existing.
 4. The colour sweep in `AGENTS.md` §7 prints 6 hits in `components/three/GraphScene.tsx` (came in with the landing's 3D scene).
 5. During testing the Knowledge page showed 1 item, then 0 and the console had 401s. **Explained and fixed on `ui-polish-home`** (the session-refresh race, §0a).
