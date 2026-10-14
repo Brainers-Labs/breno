@@ -59,6 +59,12 @@ The warm/violet **aurora** (`--aurora-warm`, `--aurora-violet`, `--border-aurora
 small text. The headline gradient (`#C2410C` → `#983472` → `#6D28D9`) is the one place the
 aurora is a text fill, and every stop clears 4.5:1; it is limited to a single line of a headline.
 
+Three **ribbon colours** (`--ribbon-warm` `#EA580C`, `--ribbon-pink` `#E4468F`, `--ribbon-violet` `#8B5CF6`) and the
+gradients built from them (`--gradient-bar`, `--gradient-bar-v`, `--gradient-ribbon`, `--gradient-tile-a|b|c`)
+are decorative graphics only: the rule that opens a section, the scrollbar thumb, the hero ribbon, the generated art
+tiles. They are never a text fill and never sit behind text, so they carry no contrast ratio; they are the same
+in light and dark.
+
 ### Semantic colours (an exception to "never by hue")
 
 `--success`, `--warning`, `--danger` with `-soft` and `-border` tints. They **reinforce** an

@@ -91,6 +91,20 @@
   --border-aurora: linear-gradient(120deg, rgba(234, 88, 12, 0.5), rgba(245, 158, 11, 0.4) 35%, rgba(139, 92, 246, 0.55));
   --grid-alpha: 6%;
 
+  /* --- decorative graphics: ribbons, rules, scrollbar thumb, art tiles ---
+     Three ribbon colours and the gradients built from them. Atmosphere only:
+     they sit behind or beside content, never behind small text (amber is 2.1:1
+     on the canvas). The same in light and dark, so they are set once here. */
+  --ribbon-warm: #EA580C;
+  --ribbon-pink: #E4468F;
+  --ribbon-violet: #8B5CF6;
+  --gradient-bar: linear-gradient(90deg, var(--ribbon-violet), var(--ribbon-pink) 55%, var(--ribbon-warm));
+  --gradient-bar-v: linear-gradient(180deg, var(--ribbon-warm), var(--ribbon-pink) 52%, var(--ribbon-violet));
+  --gradient-ribbon: linear-gradient(115deg, transparent 18%, var(--ribbon-warm) 36%, var(--ribbon-pink) 58%, var(--ribbon-violet) 82%, transparent 96%);
+  --gradient-tile-a: linear-gradient(135deg, var(--ribbon-warm), var(--ribbon-pink));
+  --gradient-tile-b: linear-gradient(135deg, var(--ribbon-pink), var(--ribbon-violet));
+  --gradient-tile-c: linear-gradient(135deg, var(--ribbon-violet), var(--ribbon-warm));
+
   /* --- data graphics: the gradient and the categorical set (3:1+ on white) */
   --chart-1: #C2410C;
   --chart-2: #983472;
