@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 
 import { CodeBlock } from "@/components/developers/CodeBlock";
 import DocPage from "@/components/marketing/doc-page";
-import { CardFx } from "@/components/landing/CardFx";
 import { APP_URL } from "@/lib/site";
 import "@/components/marketing/about.css";
 import "@/components/developers/dev.css";
@@ -34,7 +33,6 @@ export default function DevelopersPage() {
       wide="full"
     >
       <div className="ab">
-        <CardFx />
         <h2 id="surfaces">Four ways in</h2>
         <div className="ab-grid ab-grid--4">
           <a className="ab-card dv-link" data-theme="dark" href="/developers/api">

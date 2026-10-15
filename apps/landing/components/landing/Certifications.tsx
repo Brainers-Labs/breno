@@ -17,9 +17,9 @@ import { ExportTree } from './trust/ExportTree';
  * it, so the picture is read first. Every proof is lifted from the code:
  *   - audit log      -> the trigger in migrations/postgres/101_audit_logs_append_only.sql
  *                       (UPDATE and DELETE are both refused with this message)
- *   - one read rule  -> the Access panel's labels (apps/web, knowledge/[id])
+ *   - one read rule  -> stated in words only; no screen is drawn, since a drawing would be sample data
  *   - export archive -> the layout in docs/api/export-format.md
- *   - provenance     -> the "Where it came from" panel on a knowledge item
+ *   - provenance     -> stated in words only, for the same reason
  */
 export const Certifications: React.FC = () => {
   return (
@@ -54,19 +54,6 @@ export const Certifications: React.FC = () => {
 
             {/* 2. the read rule */}
             <article className="sec-card sec-card--access reveal" data-theme="dark">
-              <div className="sec-proof" role="img" aria-label="The Access panel: who can find this item, and its sensitivity">
-                <div className="sec-field">
-                  <span className="sec-field__name">Visibility</span>
-                  <span className="sec-seg">
-                    <b className="is-on">Workspace</b>
-                    <b>Only me</b>
-                  </span>
-                </div>
-                <div className="sec-field">
-                  <span className="sec-field__name">Sensitivity</span>
-                  <span className="sec-select">Internal</span>
-                </div>
-              </div>
               <div className="sec-copy">
                 <span className="sec-tag">PERMISSIONS</span>
                 <h3>One rule for every read</h3>
@@ -86,14 +73,6 @@ export const Certifications: React.FC = () => {
 
             {/* 4. provenance (the light one) */}
             <article className="sec-card sec-card--source reveal" data-theme="light">
-              <div className="sec-proof" role="img" aria-label="Where a piece of knowledge came from">
-                <dl className="sec-facts">
-                  <div><dt>From</dt><dd>Slack</dd></div>
-                  <div><dt>Original</dt><dd><u>Open in Slack</u></dd></div>
-                  <div><dt>Author</dt><dd>@maria.k</dd></div>
-                  <div><dt>Sync</dt><dd>Kept in sync</dd></div>
-                </dl>
-              </div>
               <div className="sec-copy">
                 <span className="sec-tag">PROVENANCE</span>
                 <h3>Sources stay attached</h3>

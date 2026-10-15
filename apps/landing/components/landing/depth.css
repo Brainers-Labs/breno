@@ -82,21 +82,3 @@ html body .dp-pop { box-shadow: var(--lift-3); }
   html body .wp-menu:hover { transform: none; }
   .bento-card .bento-viz > * { opacity: 1; transform: none; transition: none; }
 }
-
-/* The light that follows the pointer across a card (CardFx.tsx adds the span and
-   sets --mx / --my). Soft and low: it should read as a reflection, not a hover
-   state. It sits over the card's content, so it is never opaque (about a fifth of the aurora colour at its centre). */
-.fx-spot {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  border-radius: inherit;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.35s ease;
-  background:
-    radial-gradient(340px circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--aurora-violet) 70%, transparent), transparent 64%),
-    radial-gradient(200px circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--aurora-warm) 60%, transparent), transparent 70%);
-}
-[data-fx]:hover > .fx-spot { opacity: 1; }
-@media (prefers-reduced-motion: reduce) { .fx-spot { display: none; } }

@@ -8,7 +8,7 @@
 
 .ct .ct-card { position: relative; isolation: isolate; overflow: hidden; border-radius: 20px; padding: clamp(22px, 3vw, 34px); color: var(--text-primary); background-color: var(--bg-surface); box-shadow: var(--lift-2), var(--lift-sheen); }
 .ct .ct-card[data-theme="dark"] { background-color: var(--bg-canvas); }
-.ct .ct-card::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(60% 55% at 100% 0%, var(--aurora-violet), transparent 70%), radial-gradient(50% 45% at 0% 100%, var(--aurora-warm), transparent 72%); }
+.ct .ct-card::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(60% 55% at 100% 0%, var(--aurora-violet), transparent 70%); }
 .ct .ct-card h2, .ct .ct-card h3 { margin: 0; font-family: var(--font-display); font-weight: 500; letter-spacing: -0.03em; color: var(--text-primary); }
 .ct .ct-card h2 { font-size: clamp(24px, 2.6vw, 30px); line-height: 1.12; }
 .ct .ct-card h3 { font-size: 20px; line-height: 1.2; }

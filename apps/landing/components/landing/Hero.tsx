@@ -1,5 +1,4 @@
 import React from 'react';
-import { DashboardPreview } from './dashboard/DashboardPreview';
 import { TypewriterTitle } from './TypewriterTitle';
 import { APP_URL } from '@/lib/site';
 
@@ -31,9 +30,6 @@ export const Hero: React.FC = () => {
           </a>
         </div>
       </div>
-
-      {/* A faithful, interactive copy of the app's Home screen */}
-      <DashboardPreview />
     </section>
   );
 };

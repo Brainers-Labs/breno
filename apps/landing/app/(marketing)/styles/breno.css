@@ -1337,18 +1337,47 @@ html.dark .footer[data-astro-cid-jo6i4kqk],
   color: var(--white);
 }
 
-/* --- the header panel: the footer's gradient, from the top ----------------- */
+/* --- the header panel: pure white, with the button's animated border --------- */
 
-/* The same dual-cycle aurora as the footer, mirrored: full colour at the top
-   edge, dissolving to the panel's white toward the bottom. The hairline is
-   firmer than the template's so the panel reads as a panel. */
+/* No wash: the panel is the page's plain surface (white in light), edged by the
+   same turning conic gradient as the white button (`bd-spin`, above), so the
+   header and its button read as one family. */
 .tsnav__back-bg[data-astro-cid-wpvy4v7s] {
-  background-color: var(--white);
-  background-image:
-    radial-gradient(60% 110% at 12% 0%, rgba(234, 88, 12, 0.3), transparent 72%),
-    radial-gradient(60% 110% at 88% 0%, rgba(196, 181, 253, 0.6), transparent 72%),
-    linear-gradient(to bottom, rgba(221, 214, 254, 0.55) 0%, rgba(245, 158, 11, 0.1) 45%, rgba(255, 255, 255, 0) 100%);
-  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--black) 32%, transparent);
+  border: 2px solid transparent;
+  background:
+    linear-gradient(var(--bg-surface), var(--bg-surface)) padding-box,
+    conic-gradient(
+      from var(--bd-angle),
+      var(--ribbon-warm),
+      var(--ribbon-violet),
+      var(--ribbon-lavender),
+      var(--ribbon-amber),
+      var(--ribbon-violet),
+      var(--ribbon-warm)
+    ) border-box;
+  box-shadow: none;
+  animation: bd-spin 5s linear infinite;
+}
+/* Revealed (the menu open): the footer's gradient, from the top, on the same white and inside the same
+   turning border: full colour at the top edge, dissolving to the panel's white toward the bottom. */
+.tsnav[data-astro-cid-wpvy4v7s][data-nav-status="active"] .tsnav__back-bg[data-astro-cid-wpvy4v7s] {
+  background:
+    radial-gradient(60% 110% at 12% 0%, color-mix(in srgb, var(--ribbon-warm) 30%, transparent), transparent 72%) padding-box,
+    radial-gradient(60% 110% at 88% 0%, color-mix(in srgb, var(--ribbon-lavender) 60%, transparent), transparent 72%) padding-box,
+    linear-gradient(to bottom, color-mix(in srgb, var(--ribbon-lavender) 40%, transparent) 0%, color-mix(in srgb, var(--ribbon-amber) 10%, transparent) 45%, transparent 100%) padding-box,
+    linear-gradient(var(--bg-surface), var(--bg-surface)) padding-box,
+    conic-gradient(
+      from var(--bd-angle),
+      var(--ribbon-warm),
+      var(--ribbon-violet),
+      var(--ribbon-lavender),
+      var(--ribbon-amber),
+      var(--ribbon-violet),
+      var(--ribbon-warm)
+    ) border-box;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tsnav__back-bg[data-astro-cid-wpvy4v7s] { animation: none; }
 }
 
 /* --- footer brand: a plate of its own, with the description under the lockup */
@@ -1757,9 +1786,7 @@ html.dark .footer__brand[data-astro-cid-jo6i4kqk],
 }
 .tsnav[data-astro-cid-wpvy4v7s][data-scrolled]:not([data-nav-status="active"]) .tsnav__cta[data-astro-cid-wpvy4v7s] .btn-bubble-arrow[data-astro-cid-ekguhzzh] { font-size: 12.8px; }
 .tsnav[data-astro-cid-wpvy4v7s][data-scrolled] .tsnav__back-bg[data-astro-cid-wpvy4v7s] {
-  box-shadow:
-    inset 0 0 0 1.5px color-mix(in srgb, var(--black) 32%, transparent),
-    0 12px 28px -18px color-mix(in srgb, var(--black) 45%, transparent);
+  box-shadow: 0 12px 28px -18px color-mix(in srgb, var(--black) 45%, transparent);
 }
 
 @media (width <= 991px) {

@@ -1,5 +1,5 @@
 /* "One memory, used across your whole team": three function tabs, and beside each
-   a short explanation and a copy of the product's own screen. Colours are the
+   a short explanation. Colours are the
    shared tokens (this section sits on the light page, so they resolve light). */
 
 .fn { margin-top: 44px; }
@@ -30,7 +30,7 @@
 .fn-tab__text small { font-size: 13px; color: var(--text-secondary); }
 
 .fn-stage {
-  display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 44px; align-items: start; margin-top: 30px;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 44px; align-items: start; margin-top: 30px; max-width: 760px;
   animation: fn-in 0.35s ease both;
 }
 @keyframes fn-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
@@ -44,9 +44,7 @@
 .fn-copy ul { display: flex; flex-direction: column; gap: 12px; margin-top: 22px; }
 .fn-copy li { display: flex; align-items: flex-start; gap: 10px; font-size: 15px; line-height: 1.5; color: var(--text-primary); }
 .fn-copy li svg { flex: none; margin-top: 3px; color: var(--accent); }
-.fn-copy .fn-note { margin-top: 26px; font-size: 13px; color: var(--text-muted); }
 
-.fn-screen { min-width: 0; }
 
 @media (max-width: 980px) {
   .fn-stage { grid-template-columns: 1fr; gap: 26px; }

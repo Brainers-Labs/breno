@@ -279,7 +279,7 @@ button { font-family: inherit; border: none; background: none; cursor: pointer; 
 
 .hero {
   position: relative;
-  padding: clamp(150px, 15vw, 200px) 0 0;
+  padding: clamp(150px, 15vw, 200px) 0 clamp(24px, 4vw, 56px);
   overflow: hidden;
 }
 
@@ -487,9 +487,7 @@ button { font-family: inherit; border: none; background: none; cursor: pointer; 
   overflow: hidden;
   border-color: var(--border-default);
   background-color: var(--bg-canvas);
-  background-image:
-    radial-gradient(90% 70% at 100% 0%, var(--aurora-violet), transparent 72%),
-    radial-gradient(80% 70% at 0% 100%, var(--aurora-warm), transparent 72%);
+  background-image: radial-gradient(90% 70% at 100% 0%, var(--aurora-violet), transparent 72%);
 }
 .sol-card.sol-dark h3 { color: var(--text-primary); }
 .sol-card.sol-dark p { color: var(--text-secondary); }
@@ -781,9 +779,7 @@ button { font-family: inherit; border: none; background: none; cursor: pointer; 
 }
 
 .bento-card.b-12::before {
-  background:
-    radial-gradient(55% 65% at 100% 0%, var(--aurora-warm), transparent 72%),
-    radial-gradient(55% 65% at 0% 100%, var(--aurora-violet), transparent 72%);
+  background: radial-gradient(55% 65% at 100% 0%, var(--aurora-warm), transparent 72%);
 }
 
 .bento-card.b-12::after {
@@ -901,3 +897,6 @@ button { font-family: inherit; border: none; background: none; cursor: pointer; 
   .hex .hex-in,
   .hex .hex-in img { animation: none !important; }
 }
+
+/* Cards that carry words only (no drawn screen) take the height of their words, rather than stretching to the tallest card in the row. */
+.bento-card:not(:has(.bento-viz)) { align-self: start; }

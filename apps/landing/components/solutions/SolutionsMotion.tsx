@@ -11,8 +11,7 @@ import { useEffect } from 'react';
  *    (--i), so a row of cards arrives as a wave and a feature row arrives as its
  *    parts. Elements already on screen when the page loads go first, which is the
  *    hero's sequence.
- * 2. Depth in the hero. The floating cards sit in layers; the pointer moves each
- *    layer by its own depth (--depth), so they separate the way real objects do.
+ * 2. Depth on scroll, never on the pointer: see the scroll block below.
  *
  * Reduced motion, a missing IntersectionObserver or a script that never runs all
  * end in the same place: everything visible, nothing moving. (<noscript> in the
@@ -67,28 +66,37 @@ export const SolutionsMotion: React.FC = () => {
       io.observe(target);
     });
 
-    // hero parallax, fine pointers only
-    const fine = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
-    const stage = root.querySelector<HTMLElement>('.sl-stage');
-    let frame = 0;
-    const onMove = (e: PointerEvent) => {
-      if (!stage) return;
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        const r = stage.getBoundingClientRect();
-        if (r.bottom < 0 || r.top > window.innerHeight) return;
-        const px = (e.clientX - (r.left + r.width / 2)) / window.innerWidth;
-        const py = (e.clientY - (r.top + r.height / 2)) / window.innerHeight;
-        stage.style.setProperty('--px', px.toFixed(3));
-        stage.style.setProperty('--py', py.toFixed(3));
+    // scroll depth: one frame-throttled handler writes the page's scroll into --sc (for the hero's
+    // layers, which rise faster than the page, the nearer ones more) and, for every element that
+    // wants it, how far through the window that element is (--p, 0 entering at the bottom, 1
+    // leaving at the top). CSS does the moving; nothing here touches layout.
+    const scrub = Array.from(root.querySelectorAll<HTMLElement>('[data-scrub]'));
+    let sf = 0;
+    const paint = () => {
+      sf = 0;
+      const vh = window.innerHeight;
+      root.style.setProperty('--sc', String(Math.min(window.scrollY, vh * 1.2).toFixed(0)));
+      scrub.forEach((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.bottom < -80 || r.top > vh + 80) return;
+        const p = 1 - (r.top + r.height) / (vh + r.height);
+        el.style.setProperty('--p', Math.min(1, Math.max(0, p)).toFixed(3));
       });
     };
-    if (fine && stage) window.addEventListener('pointermove', onMove, { passive: true });
+    const onScroll = () => {
+      if (!sf) sf = requestAnimationFrame(paint);
+    };
+    if (!calm) {
+      paint();
+      window.addEventListener('scroll', onScroll, { passive: true });
+      window.addEventListener('resize', onScroll);
+    }
 
     return () => {
       io.disconnect();
-      cancelAnimationFrame(frame);
-      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+      cancelAnimationFrame(sf);
     };
   }, []);
 

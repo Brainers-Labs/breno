@@ -65,6 +65,10 @@ are decorative graphics only: the rule that opens a section, the scrollbar thumb
 tiles. They are never a text fill and never sit behind text, so they carry no contrast ratio; they are the same
 in light and dark.
 
+The moving silk on `/solutions` and `/pricing` (canvas, read from the tokens) also uses the footer water's softer hues:
+`--ribbon-amber`, `--ribbon-sun`, `--ribbon-peach`, `--ribbon-rose`, `--ribbon-lilac`, `--ribbon-lavender` and
+`--ribbon-sky`. They are only ever drawn translucent and blended, so no two edges contrast.
+
 ### Semantic colours (an exception to "never by hue")
 
 `--success`, `--warning`, `--danger` with `-soft` and `-border` tints. They **reinforce** an

@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 
-import { CardFx } from "@/components/landing/CardFx";
 import DocPage from "@/components/marketing/doc-page";
 import { PRODUCTS } from "@/components/products/data";
 import "@/components/marketing/about.css";
@@ -22,7 +21,6 @@ export default function ProductsPage() {
       wide="full"
     >
       <div className="ab">
-        <CardFx />
         <div className="ab-grid ab-grid--3" style={{ marginTop: 0 }}>
           {PRODUCTS.map((p, i) => (
             <a className="ab-card pp-link" data-theme={i % 3 === 2 ? "light" : "dark"} href={`/products/${p.slug}`} key={p.slug}>

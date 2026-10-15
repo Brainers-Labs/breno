@@ -97,6 +97,16 @@
   --ribbon-warm: #EA580C;
   --ribbon-pink: #E4468F;
   --ribbon-violet: #8B5CF6;
+  /* The footer's water also runs through amber, a soft rose, lilac and lavender;
+     the hero and pricing silk use the same hues, plus a light sun and a sky blue for
+     warmth and air. Always used translucent, so they blend rather than contrast. */
+  --ribbon-amber: #F59E0B;
+  --ribbon-sun: #FCD34D;
+  --ribbon-peach: #FDBA74;
+  --ribbon-rose: #EC7896;
+  --ribbon-lilac: #BE78DC;
+  --ribbon-lavender: #C4B5FD;
+  --ribbon-sky: #93C5FD;
   --gradient-bar: linear-gradient(90deg, var(--ribbon-violet), var(--ribbon-pink) 55%, var(--ribbon-warm));
   --gradient-bar-v: linear-gradient(180deg, var(--ribbon-warm), var(--ribbon-pink) 52%, var(--ribbon-violet));
   --gradient-ribbon: linear-gradient(115deg, transparent 18%, var(--ribbon-warm) 36%, var(--ribbon-pink) 58%, var(--ribbon-violet) 82%, transparent 96%);

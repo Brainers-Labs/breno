@@ -3,7 +3,6 @@ import type { Metadata } from "next";
 import DocPage from "@/components/marketing/doc-page";
 import { Fact } from "@/components/marketing/legal-facts";
 import { ExportTree } from "@/components/landing/trust/ExportTree";
-import { CardFx } from "@/components/landing/CardFx";
 import "@/components/marketing/about.css";
 
 export const metadata: Metadata = {
@@ -56,7 +55,6 @@ export default function AboutPage() {
       wide="full"
     >
       <div className="ab">
-        <CardFx />
         <ul className="ab-facts">
           <li><b>Early</b><span>the core works end to end</span></li>
           <li><b>Open formats</b><span>Markdown and your original files</span></li>
