@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { AskBreno } from "@/components/ask-breno/AskBreno";
 import { Shell } from "@/components/shell";
 import { Unavailable } from "@/components/ui";
 import { page } from "@/lib/server/api";
@@ -11,5 +12,15 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     if (me.status === 401) redirect("/login");
     return <main className="mx-auto max-w-xl px-5 py-16"><Unavailable message={me.message} /></main>;
   }
-  return <Shell admin={me.data}>{children}</Shell>;
+  return (
+    <Shell admin={me.data}>
+      {children}
+      <AskBreno
+        endpoint="/api/admin/ask"
+        storageKey="breno-ask-admin"
+        docsBase={process.env.NEXT_PUBLIC_SITE_URL || "https://breno.ng"}
+        suggestions={["What does the Overview screen tell me?", "How do I suspend a workspace?", "How do I grant coins?", "What does Ingestion show?"]}
+      />
+    </Shell>
+  );
 }

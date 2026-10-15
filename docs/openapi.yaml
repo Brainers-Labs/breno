@@ -1690,6 +1690,15 @@ paths:
       responses:
         "200": { description: "{received: true}" }
         "400": { description: "a valid email and a message of at least 10 characters are required" }
+  /public/ask-breno:
+    post:
+      tags: [platform-admin]
+      summary: "Ask Breno, the product guide on the website, docs and app: {messages:[{role: user|assistant, content}]} (1 to 12 turns, 1,200 characters each, the last from the user). Answers from Breno's own documentation only and sees no workspace data. Public, rate limited per address, with a daily budget"
+      responses:
+        "200": { description: "{answer, sources:[{title, url}]}" }
+        "400": { description: "the conversation did not validate" }
+        "429": { description: "rate limited, or the day's budget is spent (ASK_BRENO_BUSY)" }
+        "503": { description: "no model is configured or it failed (ASK_BRENO_UNAVAILABLE); never a made-up answer" }
   /platform-admin/login:
     post:
       tags: [platform-admin]
@@ -1731,6 +1740,14 @@ paths:
       summary: "End the session"
       responses:
         "200": { description: "{ok: true}" }
+  /platform-admin/ask:
+    post:
+      tags: [platform-admin]
+      summary: "Ask Breno for a signed-in administrator: the same request and answer as /public/ask-breno, plus the portal's own guide"
+      responses:
+        "200": { description: "{answer, sources}" }
+        "401": { description: "no session" }
+        "503": { description: "no model is configured or it failed" }
   /platform-admin/change-password:
     post:
       tags: [platform-admin]

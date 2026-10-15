@@ -20,6 +20,7 @@ import (
 type Handler struct {
 	svc       *Service
 	authLimit func(http.Handler) http.Handler
+	asker     http.Handler
 }
 
 // NewHandler wires the routes. authLimit is the API's sign-in rate limiter; it
@@ -41,6 +42,10 @@ const (
 func adminFrom(ctx context.Context) Admin       { a, _ := ctx.Value(adminKey).(Admin); return a }
 func sessionFrom(ctx context.Context) uuid.UUID { s, _ := ctx.Value(sessionKey).(uuid.UUID); return s }
 
+// SetAsker mounts the "Ask Breno" guide for signed-in administrators. It is
+// optional: without it the route is absent.
+func (h *Handler) SetAsker(a http.Handler) { h.asker = a }
+
 // Routes mounts the portal's API.
 func (h *Handler) Routes(r chi.Router) {
 	// before a session: password, then a second factor
@@ -57,6 +62,9 @@ func (h *Handler) Routes(r chi.Router) {
 		r.Get("/me", h.me)
 		r.Post("/logout", h.logout)
 		r.Post("/change-password", h.changePassword)
+		if h.asker != nil {
+			r.Method("POST", "/ask", h.asker)
+		}
 
 		// monitoring: any administrator
 		r.Get("/overview", h.overview)

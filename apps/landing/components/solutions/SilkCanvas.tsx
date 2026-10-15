@@ -66,9 +66,10 @@ export const SilkCanvas: React.FC<{ mode: 'silk' | 'dune'; className?: string }>
           const c = lerp(R.run[lo % R.run.length], R.run[(lo + 1) % R.run.length], pos - lo);
           const r = (R.tight ? Math.max(w * 0.07, h * 0.15) : Math.max(w * 0.13, h * 0.24)) * R.r * (1 + 0.18 * Math.sin(u * 7 - t * 0.7 + ri));
           const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-          g.addColorStop(0, rgba(c, R.a));
-          g.addColorStop(0.45, rgba(c, R.a * 0.5));
-          g.addColorStop(0.75, rgba(c, R.a * 0.14));
+          const a = Math.min(1, R.a * pal.gain);
+          g.addColorStop(0, rgba(c, a));
+          g.addColorStop(0.45, rgba(c, a * 0.5));
+          g.addColorStop(0.75, rgba(c, a * 0.14));
           g.addColorStop(1, rgba(c, 0));
           ctx.fillStyle = g;
           ctx.fillRect(x - r, y - r, r * 2, r * 2);

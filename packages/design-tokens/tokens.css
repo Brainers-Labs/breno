@@ -69,6 +69,17 @@
   --surface-dark: #0C0C0E;
   --surface-dark-2: #141417;
   --accent-on-dark: #A78BFA;
+  --on-dark: #F4F4F6;
+  --on-dark-muted: #9A9AA6;
+  /* syntax colours for code on an always-dark block; the same in light and dark */
+  --code-text: #E4E4EA;
+  --code-comment: #7E7E8C;
+  --code-punct: #A1A1AA;
+  --code-keyword: #C4B5FD;
+  --code-string: #FDBA74;
+  --code-number: #FCD34D;
+  --code-fn: #93C5FD;
+  --code-prop: #F9A8D4;
 
   /* --- semantic: text/icon colour, tint, border -------------------------- */
   --success: #166534;
@@ -107,6 +118,8 @@
   --ribbon-lilac: #BE78DC;
   --ribbon-lavender: #C4B5FD;
   --ribbon-sky: #93C5FD;
+  /* how strongly the moving gradients are painted; dark mode raises it (see the dark block) */
+  --ribbon-gain: 1;
   --gradient-bar: linear-gradient(90deg, var(--ribbon-violet), var(--ribbon-pink) 55%, var(--ribbon-warm));
   --gradient-bar-v: linear-gradient(180deg, var(--ribbon-warm), var(--ribbon-pink) 52%, var(--ribbon-violet));
   --gradient-ribbon: linear-gradient(115deg, transparent 18%, var(--ribbon-warm) 36%, var(--ribbon-pink) 58%, var(--ribbon-violet) 82%, transparent 96%);
@@ -137,6 +150,24 @@
 }
 
 [data-theme="dark"], .dark {
+  /* Moving gradients on a dark page: the pastels vanish, so the hues go deeper and
+     saturated (the share image: orange into violet) and are painted harder. */
+  --ribbon-warm: #F97316;
+  --ribbon-amber: #FB923C;
+  --ribbon-sun: #FDBA3C;
+  --ribbon-peach: #FB7A2E;
+  --ribbon-pink: #E0489A;
+  --ribbon-rose: #D9468F;
+  --ribbon-lilac: #A855F7;
+  --ribbon-violet: #7C3AED;
+  --ribbon-lavender: #8B5CF6;
+  --ribbon-sky: #5B6CF0;
+  --ribbon-gain: 1.55;
+  /* The app's atmosphere (page corners, auth, panels): the same hues, much stronger,
+     as in the share image where orange meets violet on near-black. */
+  --aurora-warm: rgba(249, 115, 22, 0.5);
+  --aurora-violet: rgba(124, 58, 237, 0.6);
+  --border-aurora: linear-gradient(120deg, rgba(249, 115, 22, 0.8), rgba(251, 146, 60, 0.6) 35%, rgba(139, 92, 246, 0.9));
   --bg-canvas: #0F0F12;
   --bg-surface: #17171B;
   --bg-surface-subtle: #1E1E23;
@@ -184,10 +215,6 @@
   --danger-soft: rgba(248, 113, 113, 0.12);
   --danger-border: rgba(248, 113, 113, 0.34);
   --danger-rgb: 248 113 113;
-
-  /* A warm glow on near-black reads brown; keep it low and let the violet lead. */
-  --aurora-warm: rgba(234, 88, 12, 0.16);
-  --aurora-violet: rgba(167, 139, 250, 0.26);
 
   --chart-1: #FB923C;
   --chart-2: #D679A6;

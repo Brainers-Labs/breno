@@ -298,7 +298,7 @@ func LoadConfig() (*Config, error) {
 	case "gemini":
 		transcribeAPIKey = getEnv("TRANSCRIBE_API_KEY", os.Getenv("GEMINI_API_KEY"))
 		transcribeAPIBase = getEnv("TRANSCRIBE_API_BASE", "https://generativelanguage.googleapis.com/v1beta")
-		transcribeModelName = getEnv("TRANSCRIBE_MODEL_NAME", "gemini-2.5-flash")
+		transcribeModelName = getEnv("TRANSCRIBE_MODEL_NAME", "gemini-3.1-flash-lite")
 	case "openai":
 		transcribeAPIKey = getEnv("TRANSCRIBE_API_KEY", os.Getenv("OPENAI_API_KEY"))
 		transcribeAPIBase = getEnv("TRANSCRIBE_API_BASE", "https://api.openai.com/v1/audio/transcriptions")

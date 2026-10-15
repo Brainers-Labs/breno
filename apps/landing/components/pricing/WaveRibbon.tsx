@@ -96,7 +96,7 @@ export const WaveRibbon: React.FC = () => {
       const flow = ctx.createLinearGradient(-slide, 0, len * 2 - slide, 0);
       // the footer's water, with a light sun and sky blue through it, as one repeating run
       const run: Rgb[] = [pal.peach, pal.sun, pal.rose, pal.lilac, pal.lavender, pal.sky, pal.peach, pal.sun, pal.rose, pal.lilac, pal.lavender, pal.sky, pal.peach];
-      run.forEach((c, i) => flow.addColorStop(i / (run.length - 1), rgba(c, 0.82)));
+      run.forEach((c, i) => flow.addColorStop(i / (run.length - 1), rgba(c, Math.min(1, 0.82 * (pal?.gain ?? 1)))));
 
       ctx.beginPath();
       for (let i = 0; i <= SLICES; i++) {

@@ -303,7 +303,7 @@
   height: 52vmax;
   left: -10vmax;
   top: -14vmax;
-  background: radial-gradient(circle, var(--aurora-warm) 0%, rgba(245, 158, 11, 0.12) 45%, transparent 70%);
+  background: radial-gradient(circle, var(--aurora-warm) 0%, color-mix(in srgb, var(--aurora-warm) 40%, transparent) 45%, transparent 70%);
   animation: auth-drift-a 22s ease-in-out infinite alternate;
 }
 
@@ -312,7 +312,7 @@
   height: 56vmax;
   right: -14vmax;
   bottom: -18vmax;
-  background: radial-gradient(circle, var(--aurora-violet) 0%, rgba(196, 181, 253, 0.12) 50%, transparent 72%);
+  background: radial-gradient(circle, var(--aurora-violet) 0%, color-mix(in srgb, var(--aurora-violet) 40%, transparent) 50%, transparent 72%);
   animation: auth-drift-b 26s ease-in-out infinite alternate;
 }
 

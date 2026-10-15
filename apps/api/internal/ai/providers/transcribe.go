@@ -428,7 +428,7 @@ func (t *GeminiTranscriber) Transcribe(ctx context.Context, req TranscribeReques
 	}
 	model := t.cfg.ModelName
 	if model == "" {
-		model = "gemini-2.5-flash"
+		model = "gemini-3.1-flash-lite"
 	}
 
 	body := map[string]interface{}{

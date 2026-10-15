@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 
 import PricingMotion from "@/components/pricing/PricingMotion";
 import PackPicker, { type PackView } from "@/components/pricing/PackPicker";
-import SectionNav from "@/components/pricing/SectionNav";
 import WaveRibbon from "@/components/pricing/WaveRibbon";
 import { APP_URL, CONTACT_EMAIL } from "@/lib/site";
 import "@/components/pricing/pricing.css";
@@ -62,12 +61,6 @@ const RATES = [
   { what: "Anything else that calls a model", cost: "Cost + margin", note: "Shown before it runs." },
 ];
 
-const NAV = [
-  { id: "packs", label: "Coin packs" },
-  { id: "spend", label: "What coins buy" },
-  { id: "included", label: "Included" },
-  { id: "faq", label: "FAQs" },
-];
 
 const Arrow = () => (
   <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -225,10 +218,6 @@ export default function PricingPage() {
           </div>
         </div>
       </section>
-
-      <div className="pr-pillbar">
-        <SectionNav items={NAV} />
-      </div>
 
       {/* ---- packs ---- */}
       <section className="pr-sec" id="packs" style={{ paddingTop: "clamp(88px, 10vw, 128px)" }}>

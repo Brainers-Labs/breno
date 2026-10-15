@@ -2,6 +2,7 @@ import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import { DM_Sans, Inter, Inter_Tight, Space_Grotesk } from "next/font/google";
 import { satoshi } from "@/lib/landing/fonts";
+import { AskBreno } from "@/components/ask-breno/AskBreno";
 import { UIProvider } from "../contexts/ui-context";
 import { ThemeProvider } from "../components/providers/theme-provider";
 import { AuthProvider } from "../contexts/auth-context";
@@ -73,6 +74,7 @@ export default function RootLayout({
           <UIProvider>
             <AuthProvider>
               {children}
+              <AskBreno endpoint="/api/ask-breno" docsBase={process.env.NEXT_PUBLIC_SITE_URL || "https://breno.ng"} />
             </AuthProvider>
           </UIProvider>
         </ThemeProvider>

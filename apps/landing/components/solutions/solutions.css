@@ -26,7 +26,7 @@
 /* One realistic elevation for the cards that stand on a surface here: a hairline, a tight contact
    shadow, a mid one and a long soft one, all black-based and the same in light and dark (the
    shared --lift tokens turn white-edged inside a dark card, which is what read as a white shadow). */
-.sl { --elev: 0 0 0 1px color-mix(in srgb, var(--surface-dark) 8%, transparent), 0 2px 4px color-mix(in srgb, var(--surface-dark) 6%, transparent), 0 8px 16px -4px color-mix(in srgb, var(--surface-dark) 10%, transparent), 0 24px 48px -12px color-mix(in srgb, var(--surface-dark) 24%, transparent); }
+.sl { --drop: 0 1px 1px color-mix(in srgb, var(--surface-dark) 6%, transparent), 0 10px 16px -10px color-mix(in srgb, var(--surface-dark) 30%, transparent); --drop-hover: 0 1px 1px color-mix(in srgb, var(--surface-dark) 6%, transparent), 0 16px 22px -12px color-mix(in srgb, var(--surface-dark) 34%, transparent); --elev: 0 0 0 1px color-mix(in srgb, var(--surface-dark) 8%, transparent), 0 2px 4px color-mix(in srgb, var(--surface-dark) 6%, transparent), 0 8px 16px -4px color-mix(in srgb, var(--surface-dark) 10%, transparent), 0 24px 48px -12px color-mix(in srgb, var(--surface-dark) 24%, transparent); }
 .sl-wrap { width: 100%; max-width: var(--max-w); margin-inline: auto; padding-inline: var(--pad-x); }
 
 /* ------------------------------------------------------------- arrivals */
@@ -190,9 +190,9 @@
 .sl-progress { position: relative; height: 3px; margin-top: 8px; border-radius: 3px; background: color-mix(in srgb, var(--text-primary) 8%, transparent); cursor: pointer; }
 .sl-progress i { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: var(--gradient-bar); transition: left 0.15s linear, width 0.2s ease; }
 
-.sl-card { position: relative; flex: 0 0 min(380px, 82vw); display: flex; flex-direction: column; gap: 14px; min-height: 340px; padding: 36px 28px 26px; border-radius: 14px; background: var(--bg-surface); scroll-snap-align: start; box-shadow: var(--lift-2), var(--lift-sheen); --rx: 0deg; --ry: 0deg; transform: perspective(1000px) rotateX(var(--rx)) rotateY(var(--ry)); transition: transform 0.35s var(--ease), box-shadow 0.3s ease, opacity 0.7s var(--ease), translate 0.3s var(--ease); }
+.sl-card { position: relative; flex: 0 0 min(380px, 82vw); display: flex; flex-direction: column; gap: 14px; min-height: 340px; padding: 36px 28px 26px; border-radius: 14px; background: var(--bg-surface); scroll-snap-align: start; box-shadow: var(--drop); --rx: 0deg; --ry: 0deg; transform: perspective(1000px) rotateX(var(--rx)) rotateY(var(--ry)); transition: transform 0.35s var(--ease), box-shadow 0.3s ease, opacity 0.7s var(--ease), translate 0.3s var(--ease); }
 .sl-card::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 4px; border-radius: 14px 14px 0 0; background: var(--gradient-bar); transform-origin: 0 50%; transition: height 0.3s var(--ease); }
-.sl-card:hover { translate: 0 -5px; box-shadow: var(--lift-3), var(--lift-sheen); }
+.sl-card:hover { translate: 0 -5px; box-shadow: var(--drop-hover); }
 .sl-card:hover::before { height: 6px; }
 .sl-card h3 { font-family: var(--font-display); font-size: 24px; font-weight: 500; letter-spacing: -0.025em; line-height: 1.15; color: var(--text-primary); }
 .sl-card p { font-size: 16px; line-height: 1.55; color: var(--text-secondary); }
@@ -214,9 +214,9 @@
   .sl-feat--5 { grid-column: span 5; }
   .sl-feat--12 { grid-column: span 12; }
 }
-.sl-feat { position: relative; isolation: isolate; display: flex; flex-direction: column; min-height: 560px; overflow: hidden; border-radius: 18px; color: var(--text-primary); background-color: var(--bg-surface); box-shadow: var(--lift-2), var(--lift-sheen); transition: box-shadow 0.3s ease, opacity 0.7s var(--ease), transform 0.8s var(--ease); }
+.sl-feat { position: relative; isolation: isolate; display: flex; flex-direction: column; min-height: 560px; overflow: hidden; border-radius: 18px; color: var(--text-primary); background-color: var(--bg-surface); box-shadow: var(--drop); transition: box-shadow 0.3s ease, opacity 0.7s var(--ease), transform 0.8s var(--ease); }
 .sl-feat[data-theme="dark"] { background-color: var(--bg-canvas); }
-.sl-feat:hover { box-shadow: var(--lift-3), var(--lift-sheen); }
+.sl-feat:hover { box-shadow: var(--drop-hover); }
 /* the app's aurora, in a corner, behind everything */
 .sl-feat::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(60% 55% at 100% 0%, var(--aurora-violet), transparent 70%); }
 .sl-feat--5::before { background: radial-gradient(60% 55% at 0% 0%, var(--aurora-warm), transparent 70%); }

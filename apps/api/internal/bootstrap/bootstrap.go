@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"bytes"
+	"company-brain/api/internal/askbreno"
 	"context"
 	"errors"
 	"fmt"
@@ -1494,9 +1495,23 @@ func Run() {
 		// The portal and the website's contact form. Both are outside the tenant
 		// session middleware: administrators have their own sessions (platformadmin),
 		// and the contact form is public and rate-limited.
+		// "Ask Breno": answers questions about the product from its own documentation.
+		// Public and rate-limited per address, with a daily budget so it cannot run up
+		// the model bill; it sees no workspace data. The administrator copy (the same
+		// service, plus the portal's own guide) sits behind the portal's session.
+		var askSvc *askbreno.Service
+		if svc, err := askbreno.New(askModel(modelProvider), askDailyCap()); err != nil {
+			log.Error("Ask Breno knowledge failed to load", slog.Any("error", err))
+		} else {
+			askSvc = svc
+			r.With(rateLimiter.LimitAuth(30, time.Hour)).Method("POST", "/public/ask-breno", askSvc.Handler(askbreno.Public))
+		}
 		if platformSvc != nil {
 			platformSvc.Health = healthHandler
 			pah := platformadminPkg.NewHandler(platformSvc, rateLimiter.LimitAuth(20, 10*time.Minute))
+			if askSvc != nil {
+				pah.SetAsker(askSvc.Handler(askbreno.Admin))
+			}
 			r.Route("/platform-admin", pah.Routes)
 			r.With(rateLimiter.LimitAuth(5, time.Hour)).Post("/contact", pah.PublicContact)
 		}
@@ -2343,4 +2358,25 @@ func envOr(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+// askDailyCap is how many answers the public "Ask Breno" endpoint may give per UTC day
+// (ASK_BRENO_DAILY_CAP; 2000 when unset).
+func askDailyCap() int {
+	if n, err := strconv.Atoi(os.Getenv("ASK_BRENO_DAILY_CAP")); err == nil && n > 0 {
+		return n
+	}
+	return 2000
+}
+
+// askModel is the model Ask Breno answers with. A chat wants a fast one, and the
+// platform's general model (GEMINI_MODEL, or whatever routes first) is chosen for
+// other work, so ASK_BRENO_MODEL names a Gemini model just for it, used with
+// GEMINI_API_KEY. Unset, or without a key, it uses the platform model like everything else.
+func askModel(platform aiProviders.ModelProvider) aiProviders.ModelProvider {
+	model, key := os.Getenv("ASK_BRENO_MODEL"), os.Getenv("GEMINI_API_KEY")
+	if model == "" || key == "" {
+		return platform
+	}
+	return geminiProvider.New(geminiProvider.Config{APIKey: key, Model: model})
 }

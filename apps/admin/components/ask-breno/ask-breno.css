@@ -1,0 +1,189 @@
+/* GENERATED from packages/ask-breno by scripts/sync-ask-breno.mjs. Do not edit here. */
+/* Ask Breno. Colour comes from the design tokens only, so it follows light and dark. */
+
+.askb {
+  --askb-drop: 0 1px 1px color-mix(in srgb, var(--surface-dark) 8%, transparent), 0 14px 20px -12px color-mix(in srgb, var(--surface-dark) 45%, transparent);
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  z-index: 900;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 12px;
+  font-family: var(--font-sans, system-ui, sans-serif);
+  color: var(--text-primary);
+}
+
+/* the round button: ink with the brand's orange, pink and violet ring */
+.askb-fab {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  cursor: pointer;
+  color: var(--on-dark);
+  background:
+    linear-gradient(var(--surface-dark), var(--surface-dark)) padding-box,
+    linear-gradient(135deg, var(--ribbon-warm), var(--ribbon-pink) 50%, var(--ribbon-violet)) border-box;
+  box-shadow: var(--askb-drop);
+  transition: box-shadow 0.2s ease;
+  /* it hangs from a point above itself and swings like a pendulum */
+  transform-origin: 50% -26px;
+  animation: askb-dangle 3.6s ease-in-out infinite;
+}
+.askb-fab:hover { animation-play-state: paused; box-shadow: 0 1px 1px color-mix(in srgb, var(--surface-dark) 8%, transparent), 0 18px 24px -12px color-mix(in srgb, var(--surface-dark) 50%, transparent); }
+.askb-fab:focus-visible { outline: 2px solid var(--focus-ring, var(--accent)); outline-offset: 3px; }
+.askb-fab__icon { display: grid; place-items: center; }
+.askb-fab__tip {
+  position: absolute;
+  right: calc(100% + 10px);
+  top: 50%;
+  padding: 6px 11px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--text-primary);
+  background: var(--bg-surface);
+  box-shadow: inset 0 0 0 1px var(--border-default), var(--askb-drop);
+  opacity: 0;
+  pointer-events: none;
+  translate: 6px -50%;
+  transition: opacity 0.18s ease, translate 0.18s ease;
+}
+.askb-fab:hover .askb-fab__tip,
+.askb-fab:focus-visible .askb-fab__tip { opacity: 1; translate: 0 -50%; }
+.askb[data-open] .askb-fab__tip { display: none; }
+
+/* the panel */
+.askb-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(392px, calc(100vw - 32px));
+  height: min(600px, calc(100dvh - 112px));
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--bg-surface);
+  box-shadow: inset 0 0 0 1px var(--border-default), var(--askb-drop);
+  animation: askb-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transform-origin: 100% 100%;
+}
+@keyframes askb-in { from { opacity: 0; transform: translateY(10px) scale(0.97); } }
+
+.askb-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 14px 14px 13px 16px;
+  box-shadow: inset 0 -1px 0 var(--border-default);
+}
+.askb-head > div { flex: 1; min-width: 0; }
+.askb-head h2 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+.askb-head p { margin: 1px 0 0; font-size: 12px; line-height: 1.3; color: var(--text-muted); }
+.askb-head__mark {
+  display: grid; place-items: center; flex: none;
+  width: 34px; height: 34px; border-radius: 10px; color: var(--on-dark);
+  background: linear-gradient(135deg, var(--ribbon-warm), var(--ribbon-pink) 55%, var(--ribbon-violet));
+}
+.askb-link, .askb-x { border: 0; background: none; cursor: pointer; color: var(--text-muted); font: inherit; }
+.askb-link { padding: 4px 6px; border-radius: 6px; font-size: 12px; }
+.askb-link:hover, .askb-x:hover { color: var(--text-primary); background: var(--bg-surface-subtle); }
+.askb-x { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; }
+
+.askb-log { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; overscroll-behavior: contain; }
+
+.askb-hello p { margin: 0 0 12px; font-size: 14px; line-height: 1.5; color: var(--text-secondary); }
+.askb-hello strong { color: var(--text-primary); }
+.askb-chips { display: flex; flex-direction: column; gap: 8px; }
+.askb-chips button {
+  padding: 10px 13px; border: 0; border-radius: 12px; cursor: pointer; text-align: left;
+  font: inherit; font-size: 13.5px; color: var(--text-primary);
+  background: var(--bg-surface-subtle); box-shadow: inset 0 0 0 1px var(--border-default);
+  transition: box-shadow 0.15s ease, background-color 0.15s ease;
+}
+.askb-chips button:hover { box-shadow: inset 0 0 0 1px var(--accent); }
+
+.askb-msg { max-width: 92%; font-size: 14px; line-height: 1.55; }
+.askb-msg p { margin: 0 0 8px; }
+.askb-msg > :last-child { margin-bottom: 0; }
+.askb-msg--user {
+  align-self: flex-end; padding: 9px 13px; border-radius: 16px 16px 4px 16px;
+  color: var(--action-primary-text); background: var(--action-primary);
+}
+.askb-msg--assistant { align-self: flex-start; padding: 10px 13px; border-radius: 16px 16px 16px 4px; background: var(--bg-surface-subtle); box-shadow: inset 0 0 0 1px var(--border-default); }
+.askb-msg--failed { color: var(--text-secondary); }
+.askb-msg ul, .askb-msg ol { margin: 0 0 8px; padding-left: 20px; }
+.askb-msg ul { list-style: disc; }
+.askb-msg ol { list-style: decimal; }
+.askb-msg li { margin: 2px 0; }
+.askb-msg a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; word-break: break-word; }
+.askb-msg code { padding: 1px 5px; border-radius: 5px; font-family: var(--font-mono, ui-monospace, monospace); font-size: 12.5px; background: color-mix(in srgb, var(--text-primary) 8%, transparent); }
+.askb-src { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 10px 0 0 !important; padding-top: 8px; font-size: 12px; box-shadow: inset 0 1px 0 var(--border-default); }
+.askb-src span { color: var(--text-muted); }
+
+.askb-code { margin: 0 0 8px; overflow: hidden; border-radius: 10px; color: var(--code-text); background: var(--surface-dark); }
+.askb-code figcaption { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; font-size: 11px; color: var(--on-dark-muted); box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--on-dark) 9%, transparent); }
+.askb-code button { border: 0; background: none; cursor: pointer; font: inherit; color: var(--on-dark); padding: 2px 6px; border-radius: 5px; }
+.askb-code button:hover { background: color-mix(in srgb, var(--on-dark) 12%, transparent); }
+.askb-code pre { margin: 0; padding: 10px 12px; overflow-x: auto; }
+.askb-msg .askb-code code { padding: 0; background: none; font-size: 12px; line-height: 1.55; color: inherit; }
+
+.askb-typing { display: flex; gap: 5px; padding: 14px 15px; }
+.askb-typing i { width: 6px; height: 6px; border-radius: 50%; background: var(--text-muted); animation: askb-dot 1.1s ease-in-out infinite; }
+.askb-typing i:nth-child(2) { animation-delay: 0.15s; }
+.askb-typing i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes askb-dot { 0%, 70%, 100% { opacity: 0.3; transform: translateY(0); } 35% { opacity: 1; transform: translateY(-3px); } }
+
+.askb-form { display: flex; align-items: flex-end; gap: 8px; margin: 0 12px; padding: 8px 8px 8px 12px; border-radius: 14px; background: var(--bg-surface-subtle); box-shadow: inset 0 0 0 1px var(--border-default); }
+.askb-form:focus-within { box-shadow: inset 0 0 0 1px var(--accent); }
+.askb-form textarea { flex: 1; min-height: 24px; max-height: 110px; padding: 3px 0; border: 0; outline: 0; resize: none; font: inherit; font-size: 14px; line-height: 1.5; color: var(--text-primary); background: none; field-sizing: content; }
+.askb-form textarea::placeholder { color: var(--text-muted); }
+.askb-form button { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border: 0; border-radius: 10px; cursor: pointer; color: var(--action-primary-text); background: var(--action-primary); }
+.askb-form button:disabled { opacity: 0.35; cursor: default; }
+.askb-foot { margin: 0; padding: 8px 16px 12px; font-size: 11px; line-height: 1.35; color: var(--text-muted); text-align: center; }
+
+@media (max-width: 520px) {
+  .askb[data-open] { right: 8px; left: 8px; bottom: 8px; align-items: stretch; }
+  .askb[data-open] .askb-panel { width: auto; height: min(78dvh, 640px); }
+  .askb[data-open] .askb-fab { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .askb-panel, .askb-typing i { animation: none; }
+  .askb-fab__tip { transition: none; }
+}
+
+/* dangling button */
+@keyframes askb-dangle {
+  0%   { transform: rotate(-7deg); }
+  50%  { transform: rotate(7deg); }
+  100% { transform: rotate(-7deg); }
+}
+.askb[data-open] .askb-fab { animation: none; transform: none; }
+
+/* the face: the eyes glance left and right, and blink */
+.askb-bot { display: block; overflow: visible; }
+.askb-bot__tip { fill: var(--ribbon-warm); animation: askb-tip 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.askb-bot__eyes { animation: askb-gaze 6s ease-in-out infinite; }
+.askb-bot__eye { transform-box: fill-box; transform-origin: center; animation: askb-blink 5s infinite; }
+.askb-bot__eye:nth-child(2) { animation-delay: 0.02s; }
+@keyframes askb-gaze {
+  0%, 12%  { transform: translate(0, 0); }
+  20%, 38% { transform: translate(-1.8px, 0.4px); }
+  46%, 62% { transform: translate(1.8px, -0.4px); }
+  70%, 100% { transform: translate(0, 0); }
+}
+@keyframes askb-blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.08); }
+}
+@keyframes askb-tip { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.55; transform: scale(0.75); } }
+.askb-head__mark .askb-bot { color: var(--on-dark); }
+.askb-fab:hover .askb-bot__eyes { animation-duration: 2.4s; }
+@media (prefers-reduced-motion: reduce) {
+  .askb-fab, .askb-bot__tip, .askb-bot__eyes, .askb-bot__eye { animation: none; }
+}

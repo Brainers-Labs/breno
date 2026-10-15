@@ -1888,3 +1888,10 @@ html.dark .footer__brand[data-astro-cid-jo6i4kqk],
   .tsnav__groups[data-astro-cid-wpvy4v7s] { grid-template-columns: minmax(0, 2.3fr) minmax(0, 1.1fr) minmax(0, 0.9fr); }
   .tsnav__group[data-astro-cid-wpvy4v7s]:first-child .tsnav__group-list[data-astro-cid-wpvy4v7s] { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 10px; }
 }
+
+.footer__stores { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.footer__store { display: inline-flex; align-items: center; gap: 10px; padding: 8px 14px 8px 12px; border-radius: 12px; border: 1px solid color-mix(in srgb, currentColor 22%, transparent); background: color-mix(in srgb, currentColor 6%, transparent); color: inherit; text-decoration: none; transition: background .2s, border-color .2s; }
+.footer__store:hover { background: color-mix(in srgb, currentColor 12%, transparent); border-color: color-mix(in srgb, currentColor 40%, transparent); }
+.footer__store span { display: flex; flex-direction: column; line-height: 1.15; text-align: left; }
+.footer__store small { font-size: 10px; opacity: .72; }
+.footer__store b { font-size: 15px; font-weight: 600; }

@@ -30,7 +30,9 @@ on:
       - 'apps/landing/**'
       - 'apps/admin/**'
       - 'packages/design-tokens/**'
+      - 'packages/ask-breno/**'
       - 'scripts/sync-tokens.mjs'
+      - 'scripts/sync-ask-breno.mjs'
       - '.github/workflows/deploy-vercel.yml'
   pull_request:
     branches: [main]
@@ -39,7 +41,9 @@ on:
       - 'apps/landing/**'
       - 'apps/admin/**'
       - 'packages/design-tokens/**'
+      - 'packages/ask-breno/**'
       - 'scripts/sync-tokens.mjs'
+      - 'scripts/sync-ask-breno.mjs'
       - '.github/workflows/deploy-vercel.yml'
   workflow_dispatch:
     inputs:
@@ -103,7 +107,7 @@ jobs:
               web=true; landing=true   # nothing to compare against: deploy the public pair
             else
               changed="$(git diff --name-only "$compare" "$SHA")"
-              shared='^(packages/design-tokens/|scripts/sync-tokens\.mjs|\.github/workflows/deploy-vercel\.yml)'
+              shared='^(packages/design-tokens/|packages/ask-breno/|scripts/sync-tokens\.mjs|scripts/sync-ask-breno\.mjs|\.github/workflows/deploy-vercel\.yml)'
               grep -qE "^apps/web/|$shared" <<<"$changed" && web=true
               grep -qE "^apps/landing/|$shared" <<<"$changed" && landing=true
               grep -qE "^apps/admin/|$shared" <<<"$changed" && admin=true

@@ -17,9 +17,11 @@ export interface Palette {
   violet: Rgb;
   lavender: Rgb;
   sky: Rgb;
+  /** paint strength; above 1 in dark mode so the gradients stay visible */
+  gain: number;
 }
 
-const FALLBACK: Record<keyof Palette, Rgb> = {
+const FALLBACK: Record<Exclude<keyof Palette, 'gain'>, Rgb> = {
   warm: [234, 88, 12],
   amber: [245, 158, 11],
   sun: [252, 211, 77],
@@ -32,7 +34,7 @@ const FALLBACK: Record<keyof Palette, Rgb> = {
   sky: [147, 197, 253],
 };
 
-const VAR: Record<keyof Palette, string> = {
+const VAR: Record<Exclude<keyof Palette, 'gain'>, string> = {
   warm: '--ribbon-warm',
   amber: '--ribbon-amber',
   sun: '--ribbon-sun',
@@ -55,9 +57,11 @@ const parse = (value: string, fallback: Rgb): Rgb => {
 export const readPalette = (el: Element): Palette => {
   const s = getComputedStyle(el);
   const out = {} as Palette;
-  (Object.keys(VAR) as (keyof Palette)[]).forEach((k) => {
+  (Object.keys(VAR) as (keyof typeof VAR)[]).forEach((k) => {
     out[k] = parse(s.getPropertyValue(VAR[k]), FALLBACK[k]);
   });
+  const gain = parseFloat(s.getPropertyValue('--ribbon-gain'));
+  out.gain = Number.isFinite(gain) && gain > 0 ? gain : 1;
   return out;
 };
 

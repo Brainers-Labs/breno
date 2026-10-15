@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Fraunces, Inter, JetBrains_Mono, Inter_Tight } from "next/font/google";
 
+import { AskBreno } from "@/components/ask-breno/AskBreno";
 import { SITE, SITE_URL } from "@/lib/site";
 
 import "./tokens.css";
@@ -109,7 +110,10 @@ export default function RootLayout({
         for the surfaces built from components, which is the layer the
         stylesheet is meant to override.
       */}
-      <body className="min-h-screen">{children}</body>
+      <body className="min-h-screen">
+        {children}
+        <AskBreno endpoint="/api/ask-breno" />
+      </body>
     </html>
   );
 }
