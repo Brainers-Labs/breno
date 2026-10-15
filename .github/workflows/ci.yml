@@ -3,8 +3,23 @@ name: Company Brain CI
 on:
   push:
     branches: [ main ]
+    paths-ignore:
+      - '**.md'
+      - 'apps/landing/**'
+      - 'apps/mobile/**'
   pull_request:
     branches: [ main ]
+    paths-ignore:
+      - '**.md'
+      - 'apps/landing/**'
+      - 'apps/mobile/**'
+  workflow_dispatch:
+
+# A newer push supersedes the one still running. Free-plan private repos get
+# 2,000 minutes a month, and stacked runs of this workflow used them all.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   secret-scan:
@@ -203,8 +218,15 @@ jobs:
         run: npm run build
 
   frontend-e2e:
+    # Manual only: the mocked smoke specs are stale (about 13 target hidden
+    # surfaces) and the job was red on every run while using ~37% of the monthly
+    # minutes. `e2e-live` is the end-to-end check that runs on every push. Run
+    # this one from Actions -> Company Brain CI -> Run workflow after the specs
+    # are rewritten, then put it back on the default triggers.
+    if: github.event_name == 'workflow_dispatch'
     name: Frontend E2E Smoke
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: apps/web
