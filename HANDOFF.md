@@ -1,4 +1,4 @@
-# Agent handoff — Breno, 2026-10-08 (updated 2026-10-14: see §0b, then §0a and §0)
+# Agent handoff — Breno, 2026-10-08 (updated 2026-10-15: see §0c, then §0b, §0a and §0)
 
 You are picking up a long-running engineering effort on **Breno**. This document tells you where things
 stand, why, and what to do next. Read all of it before changing anything.
@@ -8,6 +8,61 @@ stand, why, and what to do next. Read all of it before changing anything.
 > standard in §7. Then do §10 (revise the engineering principles), then continue the roadmap (§9).
 
 ---
+
+## 0c. Update — 2026-10-15 (docs site, products, developers, contact form, NDPA audit; read first, it supersedes §0b where they disagree)
+
+Commit `e2d9ea7` on `main` (also `893c16b` before it: Solutions page, motion, menu). **Neither is deployed**: GitHub Actions
+refuses to start any job (`recent account payments have failed or your spending limit needs to be increased`, on Deploy to
+Vercel and Company Brain CI, within seconds). That is an account billing block on Brainers-Labs, not a code failure. After the
+owner fixes Billing & plans, re-run "Deploy to Vercel" for the latest `main` (or push). Production is automatic.
+
+### What landed
+- **`/docs`** (same Next app, same origin as breno.ng, **its own header and footer**; `app/docs/` is outside the `(marketing)`
+  group). Modelled on the iSchool docs app (Nextra) but dependency-free: left sidebar, search (`/docs/search-index.json`), TOC,
+  prev/next, copy page, dark mode, mobile drawer. **57 pages** in `apps/landing/content/docs/**.md` (front matter + custom
+  Markdown renderer in `lib/docs/markdown.tsx`; structure in `lib/docs/nav.ts`; loading in `lib/docs/content.ts`, which throws at
+  build if a nav page or its front matter is missing). Facts were checked against the repo (17 token-callable API operations,
+  9 MCP tools, 7 ingesting sources, roles, 30-day trash, 7-day export window, 25 MB uploads).
+- **Products** (`/products`, six pages) and **Developers** (`/developers`, `/api`, `/mcp`, `/export-format`) pages; header, footer
+  and CTA updated; footer now links Documentation.
+- **Contact form** (`/contact`, `app/api/contact/route.ts`): Resend over HTTP, honeypot, in-memory rate limit (5 per 10 min per
+  instance), reference number `BRN-xxxxxx`, office address and a click-to-load Google Map. **Without `RESEND_API_KEY` it returns an
+  honest 503 `not_configured`; nothing is faked.** Mail goes to `contact@breno.ng` (`CONTACT_EMAIL` in `lib/site.ts`).
+- **Policy audit (NDPA 2023 / NDPR 2019):** privacy notice gained a DPO paragraph, a contact-form lawful-basis row, a "whether you
+  have to provide it" paragraph and a **72-hour** breach notification to the NDPC; `privacyEmail` and `legalEmail` are
+  `contact@breno.ng` (set from the owner's instruction, **confirm**); `UPDATED = "15 October 2026"`; the cookie notice mentions the
+  map embed. `/privacy`, `/terms`, `/cookies` are linked from the marketing footer, the docs footer, the cookie notice and the web
+  app's sign-in and register pages, and are in the sitemap. `docs/security/compliance.md` is a requirement-by-requirement
+  status table and **claims no certification**.
+- `public/.well-known/security.txt` (Contact, Expires 2027-10-15, Canonical, Policy) and sitemap entries for products, solutions,
+  developers, `/docs` and every docs page.
+
+### Verified, and not
+- `tsc --noEmit` clean; `check-colors` 1171 vs baseline 1174; `sync-tokens --check` ok; no `STUBPAGE` left.
+- **`next build` passes** (EXIT=0) and prerenders all 57 docs paths. It must run **outside the sandbox**: inside it the build's
+  Google Fonts download is blocked (the fonts are fetched at build time by `next/font/google`: Inter, Inter Tight, Fraunces,
+  JetBrains Mono). It writes to `apps/landing/.next`, so restart a running dev server afterwards.
+- Dev server on 3001: HTTP 200 for all 57 docs pages and the new routes; 8 docs pages checked for horizontal overflow at 1280 and
+  375px (none). **Not checked:** search, dark mode, the mobile drawer and the TOC by clicking; the contact form was not
+  sent (no key); nothing was seen on a real phone.
+
+### Open items (owner's unless marked)
+1. **Fix GitHub billing**, then re-run the deploy (above). Verify `breno.ng/docs` live afterwards.
+2. **Contact form needs `RESEND_API_KEY`** (and `CONTACT_FROM`, a sender on a domain verified in Resend) as Vercel env vars on
+   `breno-landing`, then a redeploy. See `docs/runbooks/vercel-deploy.md`.
+3. **Legal placeholders still visible in `lib/legal.ts`:** `entity`, `jurisdiction`, `hostingRegion`, `dpo`. They are not invented.
+4. **Counsel has not reviewed the notices.** Whether GAID 2025 supersedes much of the NDPR is for a Nigerian lawyer to confirm.
+   Open compliance items listed on the docs Compliance page: DPO, written breach-response procedure, DPIA, record of processing,
+   NDPC registration if of major importance.
+5. **Retention wording:** the privacy notice says history is not swept on a timer, but Settings has a retention control. Reconcile.
+6. Optional: self-host the fonts (Fontsource or `next/font/local`) so the build does not depend on Google. Not done.
+7. Everything in §0b's open items still stands (public Go API, production approval, E2E smoke, Vercel Pro).
+8. `_ul` at the repo root is a stray untracked file; it was deliberately not committed.
+
+### Environment notes
+- `git`, `gh` and `curl` need the sandbox disabled here, with occasional retries. The landing dev server is port 3001
+  (`.claude/launch.json`). Playwright MCP is needed to see animations; the built-in pane freezes them.
+- `src/content/nav.html` and `footer.html` are hand-edited one-line files and their generator is stale. Do not regenerate them.
 
 ## 0b. Update — 2026-10-14 (Vercel deployment, merges, mobile pass; read first, it supersedes §0a and §0 where they disagree)
 
