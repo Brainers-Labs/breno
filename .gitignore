@@ -164,3 +164,5 @@ infra/docker/nango/*.pem
 
 # Vercel CLI link state (per developer; holds project/org ids)
 .vercel
+infra/deploy/.env
+infra/deploy/backups/

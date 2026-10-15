@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# One command for the whole backend on this host.
+#
+#   ./deploy.sh init      create .env with fresh secrets (once)
+#   ./deploy.sh up        build, migrate, start everything (also how you update)
+#   ./deploy.sh update    git pull, then up
+#   ./deploy.sh status    is it healthy, and what is configured
+#   ./deploy.sh logs [service]
+#   ./deploy.sh psql      a psql shell as the superuser
+#   ./deploy.sh backup    pg_dump to ./backups (keeps 14 days)
+#   ./deploy.sh down      stop (data stays); `down -v` would delete it, so it is refused
+set -euo pipefail
+cd "$(dirname "$0")"
+
+DC=(docker compose --env-file .env -f docker-compose.prod.yml)
+
+die() { echo "error: $*" >&2; exit 1; }
+need() { command -v "$1" >/dev/null || die "$1 is required"; }
+
+secret() { openssl rand -hex "${1:-24}"; }
+
+cmd_init() {
+  need openssl
+  [ -f .env ] && die ".env already exists; refusing to overwrite its secrets. Edit it by hand."
+  cp .env.example .env
+  set_kv() { # key value
+    if grep -q "^$1=" .env; then
+      # portable in-place edit (macOS and Linux)
+      tmp=$(mktemp); awk -v k="$1" -v v="$2" 'BEGIN{FS=OFS="="} $1==k{print k"="v; next} {print}' .env > "$tmp" && cat "$tmp" > .env && rm -f "$tmp"
+    fi
+  }
+  set_kv POSTGRES_PASSWORD "$(secret 24)"
+  set_kv APP_DB_PASSWORD "$(secret 24)"
+  set_kv NEO4J_PASSWORD "$(secret 24)"
+  set_kv REDIS_PASSWORD "$(secret 24)"
+  set_kv S3_ACCESS_KEY_ID "brn$(secret 8)"
+  set_kv S3_SECRET_ACCESS_KEY "$(secret 24)"
+  set_kv JWT_SECRET "$(openssl rand -base64 48 | tr -d '\n')"
+  set_kv CREDENTIAL_ENCRYPTION_KEY "$(openssl rand -base64 32 | tr -d '\n')"
+  chmod 600 .env
+  echo "Created .env with fresh secrets. Now edit it: API_DOMAIN, FRONTEND_URL, a model key (GEMINI_API_KEY)."
+  echo "Back up the file somewhere safe: CREDENTIAL_ENCRYPTION_KEY cannot be recovered."
+}
+
+check_env() {
+  [ -f .env ] || die "no .env; run ./deploy.sh init"
+  # shellcheck disable=SC1091
+  set -a; . ./.env; set +a
+  for k in API_DOMAIN FRONTEND_URL POSTGRES_PASSWORD APP_DB_PASSWORD NEO4J_PASSWORD REDIS_PASSWORD S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY JWT_SECRET CREDENTIAL_ENCRYPTION_KEY; do
+    [ -n "${!k:-}" ] || die "$k is empty in .env"
+  done
+  if [ -z "${GEMINI_API_KEY:-}${QWEN_API_KEY:-}${OPENAI_API_KEY:-}${ANTHROPIC_API_KEY:-}" ]; then
+    die "set a model key (GEMINI_API_KEY, QWEN_API_KEY, OPENAI_API_KEY or ANTHROPIC_API_KEY): the API refuses to start in production without one"
+  fi
+}
+
+cmd_up() {
+  need docker; check_env
+  "${DC[@]}" build api-image
+  "${DC[@]}" up -d --remove-orphans
+  echo "waiting for the API to report ready..."
+  for i in $(seq 1 90); do
+    st=$("${DC[@]}" ps --format '{{.Service}} {{.Health}}' api 2>/dev/null | awk '{print $2}')
+    [ "$st" = "healthy" ] && { echo "API is healthy."; cmd_status; return 0; }
+    sleep 4
+  done
+  echo "The API did not become healthy. Last log lines:" >&2
+  "${DC[@]}" logs --tail 40 api migrate dbroles >&2 || true
+  exit 1
+}
+
+cmd_status() {
+  check_env
+  "${DC[@]}" ps
+  local scheme=https port=${HTTPS_PORT:-443}
+  local url="https://${API_DOMAIN}"; [ "$port" != 443 ] && url="https://${API_DOMAIN}:${port}"
+  echo; echo "public check: $url/api/v1/health/ready"
+  curl -ksS -m 10 "$url/api/v1/health/ready" || echo "(not reachable from here: DNS, firewall, or still starting)"
+  echo
+  echo "configured: model=$([ -n "${GEMINI_API_KEY:-}${QWEN_API_KEY:-}${OPENAI_API_KEY:-}${ANTHROPIC_API_KEY:-}" ] && echo yes || echo NO)  paystack=$([ -n "${PAYSTACK_SECRET_KEY:-}" ] && echo yes || echo 'no (waiting for the key)')  stripe=$([ -n "${STRIPE_SECRET_KEY:-}" ] && echo yes || echo no)  email=$([ -n "${RESEND_API_KEY:-}" ] && echo yes || echo no)"
+}
+
+cmd_backup() {
+  check_env; mkdir -p backups
+  f="backups/breno-$(date -u +%Y%m%dT%H%M%SZ).sql.gz"
+  "${DC[@]}" exec -T -e PGPASSWORD="$POSTGRES_PASSWORD" postgres pg_dump -U postgres -d "$DB_NAME" | gzip > "$f"
+  find backups -name 'breno-*.sql.gz' -mtime +14 -delete
+  echo "wrote $f ($(du -h "$f" | cut -f1)). Copy it off this host; a backup on the same disk is not a backup."
+}
+
+case "${1:-}" in
+  init) cmd_init ;;
+  up) cmd_up ;;
+  update) git -C ../.. pull --ff-only && cmd_up ;;
+  status) cmd_status ;;
+  logs) shift; check_env; "${DC[@]}" logs -f --tail 100 "$@" ;;
+  psql) check_env; "${DC[@]}" exec -e PGPASSWORD="$POSTGRES_PASSWORD" postgres psql -U postgres -d "$DB_NAME" ;;
+  backup) cmd_backup ;;
+  down) shift; [ "${1:-}" = "-v" ] && die "refusing to delete the data volumes"; check_env; "${DC[@]}" down ;;
+  *) sed -n '2,13p' "$0"; exit 1 ;;
+esac

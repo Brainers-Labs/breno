@@ -1,0 +1,293 @@
+# ==============================================================================
+# Breno — the whole backend on one Docker host (production profile)
+#
+#   API  ->  Postgres + pgvector, Neo4j, Redis, MinIO (S3 object storage)
+#   Caddy in front: HTTPS for ${API_DOMAIN} with an automatic certificate.
+#
+# Everything the API's production fail-fast demands is wired here, not left to
+# luck: APP_ENV=production, Row-Level Security enforced, the API connects as the
+# non-superuser brainers_app, Postgres and Neo4j speak TLS (self-signed inside
+# this private network; the API refuses cleartext), the credential key and JWT
+# secret are real, and migrations run as a separate one-shot step.
+#
+# Run it with deploy.sh (same folder). Steps and order: docs/runbooks/deploy-backend.md.
+# ==============================================================================
+
+name: breno
+
+x-api-env: &api-env
+  APP_ENV: production
+  APP_PORT: "8080"
+  APP_DEBUG: "false"
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  LOG_FORMAT: json
+  API_BASE_URL: https://${API_DOMAIN}
+  FRONTEND_URL: ${FRONTEND_URL}
+  # Postgres: the API's own non-superuser role, over TLS.
+  DB_HOST: postgres
+  DB_PORT: "5432"
+  DB_USER: brainers_app
+  DB_PASSWORD: ${APP_DB_PASSWORD}
+  DB_NAME: ${DB_NAME}
+  DB_SSLMODE: require
+  DB_RLS_ENFORCE: "true"
+  MIGRATE_ON_START: "false"
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  REDIS_PASSWORD: ${REDIS_PASSWORD}
+  # self-signed TLS inside the private network ("+ssc" accepts that certificate)
+  NEO4J_URI: bolt+ssc://neo4j:7687
+  NEO4J_USER: neo4j
+  NEO4J_PASSWORD: ${NEO4J_PASSWORD}
+  STORAGE_DRIVER: s3
+  S3_ENDPOINT: http://minio:9000
+  S3_BUCKET: ${S3_BUCKET:-breno}
+  S3_REGION: us-east-1
+  S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}
+  S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY}
+  JWT_SECRET: ${JWT_SECRET}
+  CREDENTIAL_ENCRYPTION_KEY: ${CREDENTIAL_ENCRYPTION_KEY}
+  # model provider: the first key present wins; production refuses to start with none
+  GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+  QWEN_API_KEY: ${QWEN_API_KEY:-}
+  QWEN_API_BASE: ${QWEN_API_BASE:-}
+  QWEN_MODEL_NAME: ${QWEN_MODEL_NAME:-}
+  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  # payments: Paystack for naira. Unset keys leave that rail honestly unavailable.
+  PAYSTACK_SECRET_KEY: ${PAYSTACK_SECRET_KEY:-}
+  PAYSTACK_CALLBACK_URL: ${FRONTEND_URL}/billing?checkout=paystack
+  STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+  STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+  BILLING_SUCCESS_URL: ${FRONTEND_URL}/billing?checkout=success
+  BILLING_CANCEL_URL: ${FRONTEND_URL}/billing?checkout=cancelled
+  # email (verification, invitations)
+  RESEND_API_KEY: ${RESEND_API_KEY:-}
+  EMAIL_FROM: ${EMAIL_FROM:-Breno <contact@breno.ng>}
+  MCP_ALLOWED_ORIGINS: ${MCP_ALLOWED_ORIGINS:-}
+  SENTRY_DSN: ${SENTRY_DSN:-}
+
+services:
+  # 1. One-shot: self-signed certificates for Postgres and Neo4j, made once.
+  certs:
+    image: alpine:3.20
+    restart: "no"
+    volumes:
+      - tls:/tls
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        apk add --no-cache openssl >/dev/null
+        mkdir -p /tls/pg /tls/neo4j/bolt/trusted /tls/neo4j/bolt/revoked
+        if [ ! -f /tls/pg/server.crt ]; then
+          openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj "/CN=postgres" \
+            -addext "subjectAltName=DNS:postgres,DNS:localhost" \
+            -keyout /tls/pg/server.key -out /tls/pg/server.crt 2>/dev/null
+        fi
+        if [ ! -f /tls/neo4j/bolt/public.crt ]; then
+          openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj "/CN=neo4j" \
+            -addext "subjectAltName=DNS:neo4j,DNS:localhost" \
+            -keyout /tls/neo4j/bolt/private.key -out /tls/neo4j/bolt/public.crt 2>/dev/null
+        fi
+        chown -R 999:999 /tls/pg && chmod 600 /tls/pg/server.key
+        chown -R 7474:7474 /tls/neo4j && chmod 600 /tls/neo4j/bolt/private.key
+        echo "certificates ready"
+
+  # 2. Postgres + pgvector, TLS on. The superuser exists for migrations and
+  #    role setup only; the API never connects as it.
+  postgres:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
+    command: >
+      postgres -c ssl=on -c ssl_cert_file=/tls/pg/server.crt -c ssl_key_file=/tls/pg/server.key
+      -c shared_buffers=${PG_SHARED_BUFFERS:-256MB} -c max_connections=200
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - tls:/tls:ro
+      - ../docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    depends_on:
+      certs:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ${DB_NAME}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # 3. Neo4j, TLS on bolt (the API refuses a cleartext graph connection).
+  neo4j:
+    image: neo4j:5.26-community
+    restart: unless-stopped
+    environment:
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD}
+      NEO4J_PLUGINS: '["apoc"]'
+      NEO4J_server_memory_heap_initial__size: ${NEO4J_HEAP:-512m}
+      NEO4J_server_memory_heap_max__size: ${NEO4J_HEAP:-512m}
+      NEO4J_server_memory_pagecache_size: ${NEO4J_PAGECACHE:-256m}
+      NEO4J_server_bolt_tls__level: REQUIRED
+      NEO4J_dbms_ssl_policy_bolt_enabled: "true"
+      NEO4J_dbms_ssl_policy_bolt_base__directory: /ssl/bolt
+      NEO4J_dbms_ssl_policy_bolt_private__key: private.key
+      NEO4J_dbms_ssl_policy_bolt_public__certificate: public.crt
+      NEO4J_dbms_ssl_policy_bolt_client__auth: NONE
+    volumes:
+      - neo4jdata:/data
+      - tls:/ssl_src:ro
+    # the certs volume is read-only here; Neo4j wants its policy directory at /ssl
+    entrypoint: ["/bin/bash", "-c", "mkdir -p /ssl && cp -r /ssl_src/neo4j/bolt /ssl/ && chown -R neo4j:neo4j /ssl && chmod 600 /ssl/bolt/private.key && exec /startup/docker-entrypoint.sh neo4j"]
+    depends_on:
+      certs:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:7474/ || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 40s
+
+  # 4. Redis, password-protected, private network only.
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD}", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+
+  # 5. MinIO: S3-compatible storage for uploads and export archives. To use
+  #    real S3 / R2 instead, drop this service and point S3_* at it.
+  minio:
+    image: bitnamilegacy/minio:latest
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY}
+    volumes:
+      - miniodata:/bitnami/minio/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+  minio-init:
+    image: bitnamilegacy/minio:latest
+    restart: "no"
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        i=0
+        until mc alias set local http://minio:9000 "${S3_ACCESS_KEY_ID}" "${S3_SECRET_ACCESS_KEY}" >/dev/null 2>&1 && mc mb --ignore-existing local/${S3_BUCKET:-breno} >/dev/null 2>&1; do
+          i=$$((i + 1))
+          if [ "$$i" -gt 60 ]; then echo "minio did not become ready" >&2; exit 1; fi
+          sleep 2
+        done
+        echo "bucket ready"
+
+  # 6. The API image, built from this repository.
+  api-image:
+    build:
+      context: ../..
+      dockerfile: infra/docker/backend/Dockerfile.prod
+    image: breno-api:${TAG:-local}
+    restart: "no"
+    entrypoint: ["/bin/true"]
+
+  # 7. Migrations, as the superuser over TLS, before the API serves. Re-runs on
+  #    every `deploy.sh up`; applied files are skipped.
+  migrate:
+    image: breno-api:${TAG:-local}
+    restart: "no"
+    entrypoint: ["/app/company-brain-migrate"]
+    environment:
+      MIGRATION_DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@postgres:5432/${DB_NAME}?sslmode=require
+    depends_on:
+      api-image:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+
+  # 8. Gives the API's role its real password (migration 088 clears the published
+  #    dev one) and refuses to leave it able to bypass Row-Level Security.
+  dbroles:
+    image: pgvector/pgvector:pg17
+    restart: "no"
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGSSLMODE: require
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        psql -h postgres -U postgres -d ${DB_NAME} -v ON_ERROR_STOP=1 -v pw="$$APP_DB_PASSWORD" <<'SQL'
+        ALTER ROLE brainers_app WITH LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD :'pw';
+        SQL
+        echo "brainers_app password set"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # 9. The API.
+  api:
+    image: breno-api:${TAG:-local}
+    restart: unless-stopped
+    environment:
+      <<: *api-env
+    depends_on:
+      dbroles:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      neo4j:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    healthcheck:
+      # /ready checks the datastores, not just that the process is up
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/api/v1/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 40s
+
+  # 10. HTTPS in front, with a certificate Caddy obtains and renews itself.
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    environment:
+      API_DOMAIN: ${API_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+      - caddyconfig:/config
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  tls:
+  pgdata:
+  neo4jdata:
+  redisdata:
+  miniodata:
+  caddydata:
+  caddyconfig:

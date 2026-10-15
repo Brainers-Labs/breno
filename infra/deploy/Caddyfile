@@ -1,0 +1,25 @@
+# HTTPS for the API. Caddy gets and renews the certificate on its own, which
+# needs ports 80 and 443 reachable and the DNS record for API_DOMAIN pointing
+# at this host. For a local trial set API_DOMAIN=localhost (Caddy makes a local
+# certificate).
+{$API_DOMAIN} {
+	encode zstd gzip
+
+	# uploads and imports can be large
+	request_body {
+		max_size 100MB
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		-Server
+	}
+
+	reverse_proxy api:8080 {
+		health_uri /api/v1/health/live
+		health_interval 15s
+		# the streamable MCP and long answers must not be buffered
+		flush_interval -1
+	}
+}

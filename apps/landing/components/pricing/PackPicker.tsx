@@ -15,6 +15,8 @@ interface Props {
   ngn: PackView[];
   usd: PackView[];
   appUrl: string;
+  /** Dollar packs are bought through Stripe; offer them only where Stripe is set up. */
+  showUsd?: boolean;
 }
 
 const money = (minor: number, cur: 'ngn' | 'usd', fraction = 0) => {
@@ -28,23 +30,25 @@ const money = (minor: number, cur: 'ngn' | 'usd', fraction = 0) => {
  * through Paystack; dollars are a card payment. Every figure is passed in from
  * the page, which takes them from the same constants the billing code charges.
  */
-export const PackPicker: React.FC<Props> = ({ ngn, usd, appUrl }) => {
+export const PackPicker: React.FC<Props> = ({ ngn, usd, appUrl, showUsd = false }) => {
   const [cur, setCur] = useState<'ngn' | 'usd'>('ngn');
-  const packs = cur === 'ngn' ? ngn : usd;
-  const lowest = cur === 'ngn' ? Math.min(...ngn.map((p) => p.amountMinor / p.coins)) : null;
+  const packs = cur === 'ngn' || !showUsd ? ngn : usd;
+  const lowest = cur === 'ngn' || !showUsd ? Math.min(...ngn.map((p) => p.amountMinor / p.coins)) : null;
 
   return (
     <div className="pr-picker" data-rv="up">
-      <div className="pr-seg" role="group" aria-label="Currency">
-        <button type="button" aria-pressed={cur === 'ngn'} onClick={() => setCur('ngn')}>
-          Naira <small>Paystack</small>
-        </button>
-        <button type="button" aria-pressed={cur === 'usd'} onClick={() => setCur('usd')}>
-          Dollars <small>Card</small>
-        </button>
-      </div>
+      {showUsd && (
+        <div className="pr-seg" role="group" aria-label="Currency">
+          <button type="button" aria-pressed={cur === 'ngn'} onClick={() => setCur('ngn')}>
+            Naira <small>Paystack</small>
+          </button>
+          <button type="button" aria-pressed={cur === 'usd'} onClick={() => setCur('usd')}>
+            Dollars <small>Card</small>
+          </button>
+        </div>
+      )}
 
-      <ul className="pr-packs" key={cur}>
+      <ul className="pr-packs" key={showUsd ? cur : 'ngn'}>
         {packs.map((p, i) => {
           const per = p.amountMinor / p.coins;
           const best = lowest !== null && per === lowest && ngn.length > 1;
@@ -69,7 +73,7 @@ export const PackPicker: React.FC<Props> = ({ ngn, usd, appUrl }) => {
         })}
       </ul>
       <p className="pr-note">
-        {cur === 'ngn'
+        {cur === 'ngn' || !showUsd
           ? 'Naira packs are priced as their own product, not converted from dollars. VAT is added as a separate line when you pay, and only on this rail.'
           : 'Dollar packs are a straight one cent per coin. Buying is open to the workspace owner.'}
       </p>

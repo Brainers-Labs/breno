@@ -10,7 +10,7 @@ import "@/components/pricing/pricing.css";
 export const metadata: Metadata = {
   title: "Pricing",
   description:
-    "Breno is paid for with coins, not a subscription or a seat. Packs in naira through Paystack or in dollars by card, what each operation spends, and everything that stays free.",
+    "Breno is paid for with coins, not a subscription or a seat. Packs in naira through Paystack, what each operation spends, and everything that stays free.",
 };
 
 /**
@@ -30,6 +30,13 @@ export const metadata: Metadata = {
  * tokens and gradient. There are no customer logos, quotes or certifications,
  * because the repository backs none of them.
  */
+
+/**
+ * Dollar packs are bought through Stripe. Until Stripe is configured on the API
+ * the billing page lists naira packs only, so the public page offers only those
+ * too. Set NEXT_PUBLIC_USD_PACKS=1 on the landing project when Stripe goes live.
+ */
+const SHOW_USD = process.env.NEXT_PUBLIC_USD_PACKS === "1";
 
 const VAT = 0.075;
 const withVat = (minor: number) => minor + Math.round(minor * VAT);
@@ -125,7 +132,7 @@ const INCLUDED: { title: string; tone: "a" | "b" | "c"; icon: React.ReactNode; i
     title: "Pay the way you pay",
     tone: "a",
     icon: <path d="M3 8h18M3 8v9a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V8M3 8l2-3h14l2 3M7 14h4" />,
-    items: ["Naira through Paystack", "Dollars by card", "VAT shown as its own line", "Refunds where the law requires"],
+    items: ["Naira through Paystack", ...(SHOW_USD ? ["Dollars by card"] : []), "VAT shown as its own line", "Refunds where the law requires"],
   },
   {
     title: "Teams",
@@ -228,7 +235,7 @@ export default function PricingPage() {
         <div className="pr-wrap">
           <h2 className="pr-h2" data-rv="up">Coin packs</h2>
           <p className="pr-sub" data-rv="up">Buy what you need and spend it down. One coin is one US cent; a question costs one coin.</p>
-          <PackPicker ngn={NGN} usd={USD} appUrl={APP_URL} />
+          <PackPicker ngn={NGN} usd={USD} appUrl={APP_URL} showUsd={SHOW_USD} />
         </div>
       </section>
 
