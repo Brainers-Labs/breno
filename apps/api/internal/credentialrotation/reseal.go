@@ -70,6 +70,10 @@ var Columns = []Column{
 	// second factor is theirs across every workspace they belong to.
 	{Table: "users", Name: "mfa_secret_enc", Global: true},
 	{Table: "users", Name: "mfa_pending_secret_enc", Global: true},
+	// The internal admin portal's second factors (ADR-020). Platform administrators
+	// are not workspace members, so these too are walked once, globally.
+	{Table: "platform_admins", Name: "mfa_secret_enc", Global: true},
+	{Table: "platform_admins", Name: "mfa_pending_enc", Global: true},
 }
 
 // batch is how many rows are read per round trip. Small enough that a

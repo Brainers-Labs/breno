@@ -96,6 +96,16 @@ func (s *Service) Grant(ctx context.Context, orgID uuid.UUID, coins int64, idemp
 	return s.apply(ctx, orgID, entry{kind: "grant", amount: coins, idempotencyKey: idempotencyKey, reason: reason, createdBy: &grantedBy})
 }
 
+// GrantByOperator credits coins on a platform operator's say-so. The ledger's
+// created_by points at workspace users, and an operator is not one, so the
+// operator is named in the reason instead (and in the portal's own audit).
+func (s *Service) GrantByOperator(ctx context.Context, orgID uuid.UUID, coins int64, idempotencyKey, reason string) error {
+	if coins <= 0 {
+		return fmt.Errorf("coins must be positive, got %d", coins)
+	}
+	return s.apply(ctx, orgID, entry{kind: "grant", amount: coins, idempotencyKey: idempotencyKey, reason: reason})
+}
+
 // Debit charges a metered usage event. idempotencyKey should be the
 // metering event's own idempotency key, so a retried job never charges
 // twice. Returns ErrInsufficientBalance rather than letting the wallet go

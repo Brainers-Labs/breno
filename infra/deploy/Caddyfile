@@ -16,6 +16,10 @@
 		-Server
 	}
 
+	# Prometheus scraping is for the private network only
+	@internal path /api/v1/metrics /api/v1/metrics/*
+	respond @internal 404
+
 	reverse_proxy api:8080 {
 		health_uri /api/v1/health/live
 		health_interval 15s

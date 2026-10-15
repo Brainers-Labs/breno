@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 
 import { TOPICS, type Topic } from "@/lib/contact-topics";
+import { backendUrl } from "@/lib/server/backend";
 import { CONTACT_EMAIL } from "@/lib/site";
 
 /**
@@ -17,7 +18,10 @@ import { CONTACT_EMAIL } from "@/lib/site";
  *   503 { error: "not_configured" }    RESEND_API_KEY is not set on this deployment.
  *   502 { error: "send_failed" }       the provider refused or was unreachable.
  *
- * With no key it refuses; it never answers 200 for a message it did not send
+ * Every message is also saved to the API's inbox (the admin portal reads it), so one
+ * is not lost if the mail provider is down or not set up. A 200 means the message
+ * reached the team by at least one of those two routes; with neither, it refuses.
+ * With no key and no inbox it refuses; it never answers 200 for a message it did not deliver
  * (AGENTS.md §3: a missing credential is an honest refusal, never a plausible
  * fake success). The form turns a 503 into "write to the address instead".
  *
@@ -62,6 +66,21 @@ const esc = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const oneLine = (s: string) => s.replace(/[\r\n]+/g, " ").trim();
 
+/** Save to the API's inbox. True only when the API accepted it. */
+async function saveToInbox(m: { name: string; email: string; topic: string; message: string; ip: string }): Promise<boolean> {
+  try {
+    const res = await fetch(backendUrl("/contact"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(m.ip !== "unknown" ? { "X-Forwarded-For": m.ip } : {}) },
+      body: JSON.stringify(m),
+      signal: AbortSignal.timeout(5_000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 export async function POST(request: Request) {
   let body: Record<string, unknown>;
   try {
@@ -92,13 +111,15 @@ export async function POST(request: Request) {
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
   if (limited(ip)) return NextResponse.json({ error: "rate_limited" }, { status: 429 });
 
+  const label = TOPICS[topic];
+  const ref = reference();
+  const saved = await saveToInbox({ name, email, topic: label, message: org ? `${message}\n\n(Organization: ${org})` : message, ip });
+
   const key = process.env.RESEND_API_KEY;
-  if (!key) return NextResponse.json({ error: "not_configured" }, { status: 503 });
+  if (!key) return saved ? NextResponse.json({ ok: true, ref }) : NextResponse.json({ error: "not_configured" }, { status: 503 });
 
   const from = process.env.CONTACT_FROM || process.env.EMAIL_FROM || `Breno <${CONTACT_EMAIL}>`;
   const to = process.env.CONTACT_TO || CONTACT_EMAIL;
-  const label = TOPICS[topic];
-  const ref = reference();
   const page = oneLine(str("page")).slice(0, 200);
 
   const text = [`Reference: ${ref}`, `From: ${name} <${email}>`, org ? `Organization: ${org}` : null, `About: ${label}`, page ? `Sent from: ${page}` : null, "", message].filter((l) => l !== null).join("\n");
@@ -115,11 +136,11 @@ export async function POST(request: Request) {
     });
     if (!res.ok) {
       console.error("contact: provider refused", res.status);
-      return NextResponse.json({ error: "send_failed" }, { status: 502 });
+      return saved ? NextResponse.json({ ok: true, ref }) : NextResponse.json({ error: "send_failed" }, { status: 502 });
     }
     return NextResponse.json({ ok: true, ref });
   } catch (err) {
     console.error("contact: send failed", err instanceof Error ? err.name : "unknown");
-    return NextResponse.json({ error: "send_failed" }, { status: 502 });
+    return saved ? NextResponse.json({ ok: true, ref }) : NextResponse.json({ error: "send_failed" }, { status: 502 });
   }
 }

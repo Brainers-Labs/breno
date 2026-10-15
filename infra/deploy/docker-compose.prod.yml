@@ -54,6 +54,8 @@ x-api-env: &api-env
   QWEN_MODEL_NAME: ${QWEN_MODEL_NAME:-}
   OPENAI_API_KEY: ${OPENAI_API_KEY:-}
   ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  # the admin portal's read-only database role (migration 102); the portal is off without it
+  PLATFORM_DB_PASSWORD: ${PLATFORM_DB_PASSWORD}
   # payments: Paystack for naira. Unset keys leave that rail honestly unavailable.
   PAYSTACK_SECRET_KEY: ${PAYSTACK_SECRET_KEY:-}
   PAYSTACK_CALLBACK_URL: ${FRONTEND_URL}/billing?checkout=paystack
@@ -236,14 +238,16 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD}
       PGSSLMODE: require
       APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+      PLATFORM_DB_PASSWORD: ${PLATFORM_DB_PASSWORD}
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
         set -e
-        psql -h postgres -U postgres -d ${DB_NAME} -v ON_ERROR_STOP=1 -v pw="$$APP_DB_PASSWORD" <<'SQL'
+        psql -h postgres -U postgres -d ${DB_NAME} -v ON_ERROR_STOP=1 -v pw="$$APP_DB_PASSWORD" -v pw2="$$PLATFORM_DB_PASSWORD" <<'SQL'
         ALTER ROLE brainers_app WITH LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD :'pw';
+        ALTER ROLE brainers_platform WITH LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD :'pw2';
         SQL
-        echo "brainers_app password set"
+        echo "role passwords set"
     depends_on:
       migrate:
         condition: service_completed_successfully

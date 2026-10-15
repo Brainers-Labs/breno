@@ -1683,6 +1683,162 @@ paths:
         "400": { description: "signature verification failed, or the payment does not match its pack" }
         "503": { description: NGN payments aren't configured }
 
+  /contact:
+    post:
+      tags: [platform-admin]
+      summary: "Public contact form: {name, email, topic, message}. Stored for the admin portal's inbox; rate limited; a hidden `website` field that is filled marks a bot and is silently dropped"
+      responses:
+        "200": { description: "{received: true}" }
+        "400": { description: "a valid email and a message of at least 10 characters are required" }
+  /platform-admin/login:
+    post:
+      tags: [platform-admin]
+      summary: "Internal admin portal, step 1: {email, password}. Returns a challenge, never a session: purpose is `enroll` for an administrator with no second factor yet, `mfa` otherwise. Five failures lock the account for 15 minutes"
+      responses:
+        "200": { description: "{challenge, purpose}" }
+        "401": { description: "invalid email or password" }
+        "429": { description: "locked" }
+  /platform-admin/mfa/enroll/start:
+    post:
+      tags: [platform-admin]
+      summary: "Step 2a: {challenge}. Makes an authenticator secret and returns it with an otpauth URL"
+      responses:
+        "200": { description: "{secret, otpauth_url}" }
+        "401": { description: "the challenge expired or was used up" }
+  /platform-admin/mfa/enroll/confirm:
+    post:
+      tags: [platform-admin]
+      summary: "Step 2b: {challenge, code}. Confirms the first code, turns the second factor on, starts the session and returns ten one-time recovery codes (shown once)"
+      responses:
+        "200": { description: "{token, expires_at, admin, recovery_codes}" }
+        "401": { description: "the code did not match" }
+  /platform-admin/mfa/verify:
+    post:
+      tags: [platform-admin]
+      summary: "Step 2: {challenge, code}. A current authenticator code or an unused recovery code starts the session (8 hours, 30 minutes idle)"
+      responses:
+        "200": { description: "{token, expires_at, admin}" }
+        "401": { description: "the code did not match, or the challenge expired" }
+  /platform-admin/me:
+    get:
+      tags: [platform-admin]
+      summary: "The signed-in administrator (bearer token)"
+      responses:
+        "200": { description: "{id, email, name, role, must_change_password, mfa_enabled}" }
+  /platform-admin/logout:
+    post:
+      tags: [platform-admin]
+      summary: "End the session"
+      responses:
+        "200": { description: "{ok: true}" }
+  /platform-admin/change-password:
+    post:
+      tags: [platform-admin]
+      summary: "{current_password, new_password}; at least 12 characters. Signs out every other session"
+      responses:
+        "200": { description: "{ok: true}" }
+        "400": { description: "weak password" }
+  /platform-admin/overview:
+    get:
+      tags: [platform-admin]
+      summary: "Health of the API and its dependencies, traffic and latency since start, per-minute series, answer outcomes, headline totals, queue depths and derived alerts"
+      responses:
+        "200": { description: "Overview" }
+  /platform-admin/workspaces:
+    get:
+      tags: [platform-admin]
+      summary: "Workspaces with members, documents, sources, coin balance and activity; query params q, status, sort, limit, offset. Metadata only"
+      responses:
+        "200": { description: "rows" }
+  /platform-admin/workspaces/{id}:
+    get:
+      tags: [platform-admin]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "One workspace: members (audited), ledger, connectors, recent syncs, usage"
+      responses:
+        "200": { description: "workspace" }
+        "404": { description: "no such workspace" }
+  /platform-admin/users:
+    get:
+      tags: [platform-admin]
+      summary: "Accounts (email, status, last sign-in, MFA); audited because it holds email addresses"
+      responses:
+        "200": { description: "rows" }
+  /platform-admin/billing:
+    get:
+      tags: [platform-admin]
+      summary: "Revenue by day and currency for 30 days, coins purchased, spent, granted and refunded, and wallet health"
+      responses:
+        "200": { description: "billing summary" }
+  /platform-admin/billing/ledger:
+    get:
+      tags: [platform-admin]
+      summary: "Coin movements across workspaces; params org_id, kind, limit, offset"
+      responses:
+        "200": { description: "rows" }
+  /platform-admin/ingestion:
+    get:
+      tags: [platform-admin]
+      summary: "Unhealthy connectors, failed syncs, stuck and failed document jobs, dead letters and failed exports"
+      responses:
+        "200": { description: "ingestion health" }
+  /platform-admin/usage:
+    get:
+      tags: [platform-admin]
+      summary: "Daily usage by metric for 30 days, top workspaces, sign-ups by day"
+      responses:
+        "200": { description: "usage" }
+  /platform-admin/security:
+    get:
+      tags: [platform-admin]
+      summary: "Sign-in failures and successes by day, recent failures and noisy IPs (audited)"
+      responses:
+        "200": { description: "security events" }
+  /platform-admin/inbox:
+    get:
+      tags: [platform-admin]
+      summary: "Contact-form messages, unhandled first (audited)"
+      responses:
+        "200": { description: "rows" }
+  /platform-admin/inbox/{id}/handled:
+    post:
+      tags: [platform-admin]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Operator only. Mark a message handled"
+      responses:
+        "200": { description: "{ok}" }
+        "403": { description: "viewers cannot" }
+  /platform-admin/audit:
+    get:
+      tags: [platform-admin]
+      summary: "What administrators did, newest first; the audit is append-only in the database"
+      responses:
+        "200": { description: "rows" }
+  /platform-admin/workspaces/{id}/suspend:
+    post:
+      tags: [platform-admin]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Operator only. {reason (at least 10 characters), totp_code}. Members and tokens of the workspace are refused until it is reactivated"
+      responses:
+        "200": { description: "{ok}" }
+        "401": { description: "the second-factor re-check failed" }
+        "403": { description: "viewers cannot" }
+  /platform-admin/workspaces/{id}/reactivate:
+    post:
+      tags: [platform-admin]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Operator only. {reason, totp_code}"
+      responses:
+        "200": { description: "{ok}" }
+  /platform-admin/workspaces/{id}/grant:
+    post:
+      tags: [platform-admin]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: "Operator only. {coins (1 to 1,000,000), reason, totp_code, request_id?}. Credits the wallet through the ledger, naming the operator in the entry; request_id makes a double-click credit once"
+      responses:
+        "200": { description: "{ok}" }
+        "401": { description: "the second-factor re-check failed" }
+
   /reminders:
     post:
       tags: [reminders]

@@ -195,6 +195,12 @@ func (m *AuthMiddleware) serveAPIToken(w http.ResponseWriter, r *http.Request, r
 		response.Error(w, http.StatusServiceUnavailable, "AUTH_UNAVAILABLE", "Couldn't verify the token", nil)
 		return
 	}
+	// A suspended workspace's tokens stop working too.
+	var suspended bool
+	if err := m.pgClient.Pool.QueryRow(ctx, `SELECT COALESCE((SELECT suspended_at IS NOT NULL FROM organizations WHERE id = $1), FALSE)`, orgID).Scan(&suspended); err == nil && suspended {
+		response.Error(w, http.StatusForbidden, "WORKSPACE_SUSPENDED", "This workspace has been suspended", nil)
+		return
+	}
 	// Audience binding (RFC 8707): tokens minted through the OAuth flow are
 	// issued for the MCP endpoint only and never work on the REST API.
 	var tokenID string

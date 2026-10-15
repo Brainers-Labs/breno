@@ -1,9 +1,10 @@
 name: Deploy to Vercel
 
-# Deploys the two Next.js apps, each to its own Vercel project:
+# Deploys the three Next.js apps, each to its own Vercel project:
 #
 #   apps/web      the product (sign-in, Home, Knowledge, ...)
 #   apps/landing  the marketing site
+#   apps/admin    the internal admin and monitoring portal (docs/runbooks/admin-portal.md)
 #
 # Why Actions and not Vercel's Git integration: the repo belongs to an
 # organization, and the Git integration is not available there on every Vercel
@@ -17,11 +18,9 @@ name: Deploy to Vercel
 #
 # Needs these repository (or environment) secrets, none of which are in the repo:
 #   VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID_WEB, VERCEL_PROJECT_ID_LANDING
+#   and, for the admin portal, VERCEL_PROJECT_ID_ADMIN (without it the admin app is skipped)
 # Setup, environment variables and rollback: docs/runbooks/vercel-deploy.md
 #
-# Adding another app later (e.g. the admin monitoring site): add its path
-# filter and secret name in the "Plan" step below, add it to the matrix list
-# there, create its Vercel project, and add its VERCEL_PROJECT_ID_* secret.
 
 on:
   push:
@@ -29,6 +28,7 @@ on:
     paths:
       - 'apps/web/**'
       - 'apps/landing/**'
+      - 'apps/admin/**'
       - 'packages/design-tokens/**'
       - 'scripts/sync-tokens.mjs'
       - '.github/workflows/deploy-vercel.yml'
@@ -37,6 +37,7 @@ on:
     paths:
       - 'apps/web/**'
       - 'apps/landing/**'
+      - 'apps/admin/**'
       - 'packages/design-tokens/**'
       - 'scripts/sync-tokens.mjs'
       - '.github/workflows/deploy-vercel.yml'
@@ -45,7 +46,7 @@ on:
       app:
         description: Which app to deploy
         type: choice
-        options: [both, web, landing]
+        options: [both, web, landing, admin]
         default: both
       production:
         description: Deploy to production (only honoured on main)
@@ -82,14 +83,16 @@ jobs:
           BEFORE: ${{ github.event.before }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           INPUT_APP: ${{ inputs.app }}
+          HAS_ADMIN: ${{ secrets.VERCEL_PROJECT_ID_ADMIN != '' }}
           INPUT_PROD: ${{ inputs.production }}
         run: |
           set -euo pipefail
-          web=false; landing=false; prod=false; compare=""
+          web=false; landing=false; admin=false; prod=false; compare=""
           case "$EVENT" in
             workflow_dispatch)
               [[ "$INPUT_APP" == both || "$INPUT_APP" == web ]] && web=true
               [[ "$INPUT_APP" == both || "$INPUT_APP" == landing ]] && landing=true
+              [[ "$INPUT_APP" == admin ]] && admin=true
               [[ "$INPUT_PROD" == true && "$REF" == refs/heads/main ]] && prod=true
               ;;
             pull_request) compare="$PR_BASE" ;;
@@ -97,17 +100,20 @@ jobs:
           esac
           if [[ -n "$compare" ]]; then
             if [[ "$compare" =~ ^0+$ ]] || ! git cat-file -e "$compare^{commit}" 2>/dev/null; then
-              web=true; landing=true   # nothing to compare against: deploy both
+              web=true; landing=true   # nothing to compare against: deploy the public pair
             else
               changed="$(git diff --name-only "$compare" "$SHA")"
               shared='^(packages/design-tokens/|scripts/sync-tokens\.mjs|\.github/workflows/deploy-vercel\.yml)'
               grep -qE "^apps/web/|$shared" <<<"$changed" && web=true
               grep -qE "^apps/landing/|$shared" <<<"$changed" && landing=true
+              grep -qE "^apps/admin/|$shared" <<<"$changed" && admin=true
             fi
           fi
           list=()
           [[ $web == true ]] && list+=('"web"')
           [[ $landing == true ]] && list+=('"landing"')
+          # the admin portal is deployed only once its Vercel project exists
+          [[ $admin == true && "$HAS_ADMIN" == true ]] && list+=('"admin"')
           apps="[$(IFS=,; echo "${list[*]:-}")]"
           {
             echo "apps=$apps"
@@ -136,7 +142,7 @@ jobs:
     env:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
       VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-      VERCEL_PROJECT_ID: ${{ matrix.app == 'web' && secrets.VERCEL_PROJECT_ID_WEB || secrets.VERCEL_PROJECT_ID_LANDING }}
+      VERCEL_PROJECT_ID: ${{ matrix.app == 'web' && secrets.VERCEL_PROJECT_ID_WEB || matrix.app == 'admin' && secrets.VERCEL_PROJECT_ID_ADMIN || secrets.VERCEL_PROJECT_ID_LANDING }}
       VERCEL_TARGET: ${{ needs.plan.outputs.production == 'true' && 'production' || 'preview' }}
     steps:
       - uses: actions/checkout@v4

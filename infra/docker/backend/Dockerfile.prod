@@ -19,7 +19,9 @@ RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" \
     && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" \
     -o /out/company-brain-reseal ./cmd/reseal \
     && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" \
-    -o /out/company-brain-nango-setup ./cmd/nango-setup
+    -o /out/company-brain-nango-setup ./cmd/nango-setup \
+    && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" \
+    -o /out/company-brain-seed-platform-admin ./cmd/seed-platform-admin
 
 # ── Runtime stage ─────────────────────────────────────────────────────────────
 FROM alpine:3.20
@@ -42,6 +44,8 @@ COPY --from=build /out/company-brain-reseal /app/company-brain-reseal
 # Registers the core integrations in Nango from developer-app credentials in the
 # environment (idempotent; see docs/runbooks/deploy-backend.md).
 COPY --from=build /out/company-brain-nango-setup /app/company-brain-nango-setup
+# Creates an administrator for the internal admin portal (ADR-020).
+COPY --from=build /out/company-brain-seed-platform-admin /app/company-brain-seed-platform-admin
 COPY migrations/postgres /app/migrations/postgres
 
 USER app

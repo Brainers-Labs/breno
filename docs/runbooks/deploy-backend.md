@@ -110,6 +110,7 @@ set `NEXT_PUBLIC_USD_PACKS=1` on the landing project and redeploy it.
 
 | Task | Command |
 |---|---|
+| Add an admin-portal administrator | `./deploy.sh admin-create you@breno.ng "Name" operator` ([admin-portal.md](admin-portal.md)) |
 | Status and what is configured | `./deploy.sh status` |
 | Logs | `./deploy.sh logs api` (or `postgres`, `neo4j`, `caddy`) |
 | Update to the latest `main` | `./deploy.sh update` (migrations run before the new API starts) |

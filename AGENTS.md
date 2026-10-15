@@ -40,7 +40,7 @@ Their routes redirect to `/knowledge` via the `HIDDEN` list in `apps/web/next.co
   palettes and real third-party brand marks).
 - **`docs/openapi.yaml` and `apps/api/internal/apidocs/openapi.yaml` must be byte-identical**
   — `TestEmbeddedSpecMatchesRepo` fails the build otherwise. Edit one, copy to the other.
-- **Migrations:** `migrations/postgres`, next free number **`102`** — re-check the highest
+- **Migrations:** `migrations/postgres`, next free number **`103`** — re-check the highest
   number right before creating one (this line said `095` while the directory was already at
   `100`, so treat it as a hint, not a fact). They run at API startup, so they must be safe
   on existing data.
@@ -63,7 +63,7 @@ cd apps/web && npx tsc --noEmit && npm run build
   `cmd > /tmp/x.log 2>&1; echo EXIT=$?`.
 - Integration tests need a **throwaway Postgres on `localhost:5433`** and **skip silently
   without `TEST_PG_DSN`**. Run the full suite **twice on fresh databases** before trusting
-  green. Expect **105 packages ok** (this line said `98`; re-count rather than trust it).
+  green. Expect **106 packages ok** (this line said `105`; re-count rather than trust it).
 - **`-race` does not run unless you ask for it.** `go.sh` defaults `CGO_ENABLED=0` and the
   race detector needs cgo, so `go.sh test ./...` passes while `ci.yml`'s `go test -race
   ./...` fails — which is how a data race in a test double reached `main`. Export

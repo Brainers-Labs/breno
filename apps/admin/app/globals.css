@@ -1,0 +1,10 @@
+@import "./tokens.css";
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html, body { background: var(--bg-canvas); color: var(--text-primary); }
+body { font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+* { border-color: var(--border-default); }
+:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+table { border-collapse: collapse; }

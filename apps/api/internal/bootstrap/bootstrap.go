@@ -106,6 +106,7 @@ import (
 	"company-brain/api/internal/observability/metrics"
 	"company-brain/api/internal/observability/sentryhook"
 	"company-brain/api/internal/observability/tracing"
+	platformadminPkg "company-brain/api/internal/platformadmin"
 	"company-brain/api/internal/plugin/manager"
 	pushPkg "company-brain/api/internal/push"
 	requestsPkg "company-brain/api/internal/requests"
@@ -1105,6 +1106,15 @@ func Run() {
 	billingHandler := billingPkg.NewHandler(billingSvc, workspaceSvc, stripeProvider, paystackProvider, log)
 	go billingSvc.RunAutoTopUp(workerCtx, stripeProvider, leaderElector, cluster.KeyAutoTopUp, 5*time.Minute, log)
 
+	// Internal admin and monitoring portal (ADR-020). Its reads go through a
+	// read-only database role that sees metadata and aggregates only; without
+	// that role's password, production leaves the portal off rather than
+	// letting it read as the API's own role.
+	platformSvc := newPlatformAdmin(cfg, container.PG.Pool, credCipher, billingSvc, log)
+	if platformSvc != nil {
+		go platformSvc.Run(workerCtx)
+	}
+
 	// listWorkspaces feeds the per-workspace background loops (approval
 	// sweeper, routines, integration maintenance).
 	listWorkspaces := func(ctx context.Context) ([]uuid.UUID, error) {
@@ -1480,6 +1490,16 @@ func Run() {
 
 		// Prometheus scrape endpoint — private-network only, keep off ingress
 		r.Method("GET", "/metrics", metrics.Handler())
+
+		// The portal and the website's contact form. Both are outside the tenant
+		// session middleware: administrators have their own sessions (platformadmin),
+		// and the contact form is public and rate-limited.
+		if platformSvc != nil {
+			platformSvc.Health = healthHandler
+			pah := platformadminPkg.NewHandler(platformSvc, rateLimiter.LimitAuth(20, 10*time.Minute))
+			r.Route("/platform-admin", pah.Routes)
+			r.With(rateLimiter.LimitAuth(5, time.Hour)).Post("/contact", pah.PublicContact)
+		}
 		r.Group(func(r chi.Router) {
 			r.Use(authMiddleware.Authenticate)
 			r.Use(authMiddleware.RequirePermission("system", "manage"))

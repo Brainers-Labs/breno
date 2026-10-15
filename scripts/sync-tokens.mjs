@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const source = join(root, 'packages/design-tokens/tokens.css');
-const targets = ['apps/web/app/tokens.css', 'apps/landing/app/tokens.css'];
+const targets = ['apps/web/app/tokens.css', 'apps/landing/app/tokens.css', 'apps/admin/app/tokens.css'];
 const banner =
   '/* GENERATED from packages/design-tokens/tokens.css by scripts/sync-tokens.mjs. Do not edit here. */\n';
 

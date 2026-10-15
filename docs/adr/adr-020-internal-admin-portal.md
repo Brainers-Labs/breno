@@ -1,6 +1,6 @@
 # ADR-020: An internal admin and monitoring portal
 
-**Status:** Proposed (2026-10-15). Nothing here is built yet.
+**Status:** Phases 1 and 2 built (2026-10-15): `apps/admin`, `internal/platformadmin`, migration 102. See [admin-portal.md](../runbooks/admin-portal.md). Phases 3 and 4 are not built.
 **Scope:** an internal tool for the Breno team: monitoring, support and billing operations. It is deliberately not the
 enterprise admin console that customers will get later; that comes after this has proved which controls matter.
 

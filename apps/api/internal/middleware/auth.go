@@ -75,6 +75,10 @@ type membership struct {
 	// deletionScheduled: the workspace is scheduled for deletion — access
 	// stops right away except for the owner restoring it.
 	deletionScheduled bool
+	// suspended: the platform team has suspended this workspace (abuse,
+	// non-payment, a security hold). Access stops right away, except for what
+	// lets someone sign out or switch to another workspace.
+	suspended bool
 }
 
 // lookupSessionState adds session, MFA and deletion state for the request's
@@ -85,8 +89,9 @@ func (m *AuthMiddleware) lookupSessionState(ctx context.Context, mb *membership,
 		SELECT EXISTS (SELECT 1 FROM sessions WHERE id = $3 AND revoked_at IS NOT NULL),
 		       COALESCE((SELECT require_mfa FROM organizations WHERE id = $2), FALSE),
 		       COALESCE((SELECT mfa_enabled_at IS NOT NULL FROM users WHERE id = $1), FALSE),
-		       COALESCE((SELECT deletion_scheduled_for IS NOT NULL FROM organizations WHERE id = $2), FALSE)`,
-		userID, orgID, sessionID).Scan(&mb.sessionRevoked, &mb.requireMFA, &mb.userMFA, &mb.deletionScheduled)
+		       COALESCE((SELECT deletion_scheduled_for IS NOT NULL FROM organizations WHERE id = $2), FALSE),
+		       COALESCE((SELECT suspended_at IS NOT NULL FROM organizations WHERE id = $2), FALSE)`,
+		userID, orgID, sessionID).Scan(&mb.sessionRevoked, &mb.requireMFA, &mb.userMFA, &mb.deletionScheduled, &mb.suspended)
 }
 
 // mfaSetupAllowlist is what a member of an MFA-required workspace may still
@@ -101,6 +106,13 @@ var mfaSetupAllowlist = []string{
 
 // deletionAllowlist is what still works in a workspace scheduled for
 // deletion: signing out, switching away, and (for the owner) restoring it.
+var suspendedAllowlist = []string{
+	"/api/v1/auth/",
+	"/api/v1/me",
+	"/api/v1/organizations",
+	"/api/v1/workspaces",
+}
+
 var deletionAllowlist = []string{
 	"/api/v1/auth/",
 	"/api/v1/me",
@@ -320,6 +332,10 @@ func (m *AuthMiddleware) Authenticate(next http.Handler) http.Handler {
 					}
 					if mb.sessionRevoked {
 						response.Error(w, http.StatusUnauthorized, "SESSION_REVOKED", "This session was signed out", nil)
+						return
+					}
+					if mb.suspended && !pathAllowed(r.URL.Path, suspendedAllowlist) {
+						response.Error(w, http.StatusForbidden, "WORKSPACE_SUSPENDED", "This workspace has been suspended. Contact support to restore it.", nil)
 						return
 					}
 					if mb.deletionScheduled && !pathAllowed(r.URL.Path, deletionAllowlist) {

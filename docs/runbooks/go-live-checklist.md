@@ -116,7 +116,19 @@ with Notion, Linear, Slack, GitHub and Jira meanwhile.
 **Check each one:** in the app, open **Sources**, connect the app, and run a sync; the items appear in Knowledge
 with a link back to the original.
 
-## 8. Before you call it live [30 min]
+## 8. The admin portal [30 min]
+
+1. On the server: `./deploy.sh admin-create you@breno.ng "Your Name" operator`. Note the one-time password it prints.
+2. On your Mac: `npx vercel@64.0.2 project add breno-admin`; in the Vercel dashboard set its **Root Directory** to
+   `apps/admin`, add the environment variable `ADMIN_API_URL=https://api.breno.ng`, the domain `admin.breno.ng`
+   (add the DNS record Vercel shows), and turn on **Deployment Protection**.
+3. Add the GitHub secret `VERCEL_PROJECT_ID_ADMIN` (from `vercel project inspect breno-admin`), then run the
+   `Deploy to Vercel` workflow with app = admin and production ticked. (Or tell me and I deploy it.)
+4. Open `https://admin.breno.ng`, sign in, change the password, scan the QR code, save the recovery codes.
+
+Full detail: [admin-portal.md](admin-portal.md).
+
+## 9. Before you call it live [30 min]
 
 - **Backups**: add the cron line from deploy-backend.md, and copy backups off the server (S3). Take an EBS snapshot weekly.
 - **Uptime**: add a free external monitor (UptimeRobot or similar) on `https://api.breno.ng/api/v1/health/ready`

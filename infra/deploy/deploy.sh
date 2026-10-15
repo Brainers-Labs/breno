@@ -4,6 +4,7 @@
 #   ./deploy.sh init      create .env with fresh secrets (once)
 #   ./deploy.sh up        build, migrate, start everything (also how you update)
 #   ./deploy.sh update    git pull, then up
+#   ./deploy.sh admin-create <email> <name> <viewer|operator>   add an admin-portal administrator
 #   ./deploy.sh nango-setup  register the core integrations in Nango from the developer apps in .env
 #   ./deploy.sh status    is it healthy, and what is configured
 #   ./deploy.sh logs [service]
@@ -32,6 +33,7 @@ cmd_init() {
   }
   set_kv POSTGRES_PASSWORD "$(secret 24)"
   set_kv APP_DB_PASSWORD "$(secret 24)"
+  set_kv PLATFORM_DB_PASSWORD "$(secret 24)"
   set_kv NEO4J_PASSWORD "$(secret 24)"
   set_kv REDIS_PASSWORD "$(secret 24)"
   set_kv S3_ACCESS_KEY_ID "brn$(secret 8)"
@@ -53,7 +55,7 @@ check_env() {
   [ -f .env ] || die "no .env; run ./deploy.sh init"
   # shellcheck disable=SC1091
   set -a; . ./.env; set +a
-  for k in API_DOMAIN FRONTEND_URL POSTGRES_PASSWORD APP_DB_PASSWORD NEO4J_PASSWORD REDIS_PASSWORD S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY JWT_SECRET CREDENTIAL_ENCRYPTION_KEY; do
+  for k in API_DOMAIN FRONTEND_URL POSTGRES_PASSWORD APP_DB_PASSWORD PLATFORM_DB_PASSWORD NEO4J_PASSWORD REDIS_PASSWORD S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY JWT_SECRET CREDENTIAL_ENCRYPTION_KEY; do
     [ -n "${!k:-}" ] || die "$k is empty in .env"
   done
   if [ "${NANGO_ENABLED:-false}" = true ]; then
@@ -101,6 +103,15 @@ cmd_nango_setup() {
   "${DC[@]}" --profile nango-setup run --rm nango-setup
 }
 
+cmd_admin_create() {
+  check_env
+  local email="${1:-}" name="${2:-}" role="${3:-viewer}"
+  [ -n "$email" ] || die "usage: ./deploy.sh admin-create <email> \"<name>\" <viewer|operator>"
+  "${DC[@]}" run --rm --no-deps --entrypoint /app/company-brain-seed-platform-admin \
+    -e MIGRATION_DATABASE_URL="postgres://postgres:${POSTGRES_PASSWORD}@postgres:5432/${DB_NAME}?sslmode=require" \
+    migrate -email "$email" -name "$name" -role "$role"
+}
+
 cmd_backup() {
   check_env; mkdir -p backups
   f="backups/breno-$(date -u +%Y%m%dT%H%M%SZ).sql.gz"
@@ -116,6 +127,7 @@ case "${1:-}" in
   status) cmd_status ;;
   logs) shift; check_env; "${DC[@]}" logs -f --tail 100 "$@" ;;
   psql) check_env; "${DC[@]}" exec -e PGPASSWORD="$POSTGRES_PASSWORD" postgres psql -U postgres -d "$DB_NAME" ;;
+  admin-create) shift; cmd_admin_create "$@" ;;
   nango-setup) cmd_nango_setup ;;
   backup) cmd_backup ;;
   down) shift; [ "${1:-}" = "-v" ] && die "refusing to delete the data volumes"; check_env; "${DC[@]}" down ;;
