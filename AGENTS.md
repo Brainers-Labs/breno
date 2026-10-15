@@ -44,7 +44,8 @@ Their routes redirect to `/knowledge` via the `HIDDEN` list in `apps/web/next.co
   number right before creating one (this line said `095` while the directory was already at
   `100`, so treat it as a hint, not a fact). They run at API startup, so they must be safe
   on existing data.
-- **Never read `.env` or `keys.md`.** Never commit secrets. Verify with gitleaks in CI.
+- **Never read `.env` or `keys.md`.** Never commit secrets. Verify with gitleaks in CI. (2026-10-15: the owner allowed `keys.md` for live tests; use a value only through the environment and never print the file, it holds other secrets.)
+- **Every environment variable the code reads is listed** in `infra/deploy/.env.example` (production), `.env.example` (local) and, for the frontends, `apps/*/.env.example`. Add it in the same change.
 - **`apps/mobile`** (Expo) is the owner's superseded WIP — never edit or delete it without
   asking.
 - **Port 8080** is often taken by the owner's other project (`ischool`). Do not kill it.
@@ -63,7 +64,7 @@ cd apps/web && npx tsc --noEmit && npm run build
   `cmd > /tmp/x.log 2>&1; echo EXIT=$?`.
 - Integration tests need a **throwaway Postgres on `localhost:5433`** and **skip silently
   without `TEST_PG_DSN`**. Run the full suite **twice on fresh databases** before trusting
-  green. Expect **106 packages ok** (this line said `105`; re-count rather than trust it).
+  green. Expect **107 packages ok** (this line said `105`; re-count rather than trust it).
 - **`-race` does not run unless you ask for it.** `go.sh` defaults `CGO_ENABLED=0` and the
   race detector needs cgo, so `go.sh test ./...` passes while `ci.yml`'s `go test -race
   ./...` fails — which is how a data race in a test double reached `main`. Export

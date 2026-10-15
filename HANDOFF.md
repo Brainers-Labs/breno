@@ -1,4 +1,4 @@
-# Agent handoff — Breno, 2026-10-08 (updated 2026-10-15: see §0c, then §0b, §0a and §0)
+# Agent handoff — Breno, 2026-10-08 (updated 2026-10-15, evening: see §0d, then §0c, §0b, §0a and §0)
 
 You are picking up a long-running engineering effort on **Breno**. This document tells you where things
 stand, why, and what to do next. Read all of it before changing anything.
@@ -8,6 +8,108 @@ stand, why, and what to do next. Read all of it before changing anything.
 > standard in §7. Then do §10 (revise the engineering principles), then continue the roadmap (§9).
 
 ---
+
+## 0d. Update — 2026-10-15, evening (production stack, admin portal, pricing, Ask Breno, developer hub; read first, it supersedes §0c where they disagree)
+
+Everything below is on `main` except the last commit of the day (the Ask Breno work and this file), which is committed
+with the deploy. **Deployed to Vercel by hand with the CLI** (GitHub Actions is still blocked by billing; see "How to deploy
+by hand"): `breno-landing` (breno.ng), `breno-web` (app.breno.ng) and the new `breno-admin`
+(https://breno-admin.vercel.app, project `prj_4enm80NaxfeRxLcvClesP2NirQEK`, root directory `apps/admin`, env `ADMIN_API_URL=https://api.breno.ng`).
+
+### The one thing that is not done: the API is not hosted
+`api.breno.ng` does not exist yet, so on production: web sign-in returns 502, the admin portal cannot sign in, and the Ask Breno
+chat answers "not available" (it refuses honestly; it never fakes). Everything needed to host it is in the repo:
+`docs/runbooks/go-live-checklist.md` (owner steps, in order) and `docs/runbooks/deploy-backend.md`. The owner has a Contabo VPS
+(8 GB, 100 GB) already running the iSchool API; whether Breno can share it was analysed, not decided (§ "Shared VPS" below).
+
+### What landed today
+- **CI minute burn.** `ci.yml` has concurrency, `paths-ignore`, a manual-only E2E smoke, and a new step that fails when a shared copy
+  drifts (`sync-tokens`, `sync-ask-breno`, `sync-ask-knowledge`). `deploy-vercel.yml` knows the admin app (skipped until the
+  GitHub secret `VERCEL_PROJECT_ID_ADMIN` exists, value above) and watches `packages/ask-breno`.
+- **One-host production stack** (`infra/deploy/`: `docker-compose.prod.yml`, `Caddyfile`, `deploy.sh`, `.env.example`,
+  `vercel-env.sh`; image `infra/docker/backend/Dockerfile.prod`). Caddy HTTPS, Postgres and Neo4j over TLS inside the network,
+  RLS on, fail-fast config (no real secrets, no start). Optional Nango profile. `deploy.sh init|up|status|admin-create|nango-setup`.
+- **Paystack (naira) rail hardened:** HMAC webhook, idempotent ledger keys, `GET /billing/paystack/verify`, amount = pack + 7.5% VAT.
+  Stripe (USD) is optional and hidden on the pricing page unless `NEXT_PUBLIC_USD_PACKS=1`.
+- **Admin portal** (ADR-020): `apps/admin` + `internal/platformadmin` + migration `102_platform_admin.sql`. Separate sign-in with
+  TOTP, append-only audit, a read-only DB role over metadata-only views, step-up (reason + fresh code) for suspend/grant,
+  suspension enforced in auth middleware (`WORKSPACE_SUSPENDED`). Operators see counts and money, never knowledge. Runbook:
+  `docs/runbooks/admin-portal.md`. **No administrator exists yet** (`./deploy.sh admin-create` needs the hosted API).
+- **Landing:** `/pricing` redesigned (three plans, dark middle card in Breno colours, animated ribbon, naira prices, no section
+  pill bar); `/solutions` is one continuous page (two animated gradients, device frames, wells, bottom-only card shadows, demo
+  previews restored after an over-eager deletion on 2026-10-15, so the "unrealistic data" the owner wanted removed is still
+  **undefined**: ask which data before touching the demos again); footer has dead-link App Store / Google Play badges
+  (`apps/landing/src/content/footer.html`; replace the two `#` hrefs when the apps ship); header has Solutions, Pricing,
+  Developers, **Docs**; new share image (`app/opengraph-image.jpg`). Cursor-tracking effects were removed everywhere.
+- **Dark mode gradients** are stronger: `--ribbon-*` and `--aurora-*` have dark overrides and a `--ribbon-gain` in
+  `packages/design-tokens/tokens.css`; the canvases read the gain (`apps/landing/lib/ribbon-palette.ts`).
+- **Developer hub** (`/developers`): rewritten as documentation, not cards: hero with tabbed copyable samples, a contents rail,
+  sections for quick start, auth, search, ask, write, export, MCP, SDKs/CLI, errors and limits. Code is coloured by a small
+  tokenizer (`components/developers/highlight.ts`, tokens `--code-*`). The sub-pages (`/developers/api|mcp|export-format`) are
+  unchanged and still use `CodeBlock`, which now highlights.
+- **Ask Breno** (the floating bot at bottom right of the site, docs, app and admin console):
+  - Backend `apps/api/internal/askbreno`: a hand-written brief (`knowledge/00-about-breno.md`) always in the prompt, plus the
+    57 docs pages (`knowledge/docs/`, a **copy** made by `scripts/sync-ask-knowledge.mjs`; BM25 picks the best passages per
+    question), plus an admin-only guide (`knowledge/admin/`). No tools, no workspace data. Public route
+    `POST /api/v1/public/ask-breno` (per-IP limit 30/hour, daily cap `ASK_BRENO_DAILY_CAP`, default 2000); the administrator
+    copy is `POST /platform-admin/ask` (session required). With no model, or on failure, it returns 503 `ASK_BRENO_UNAVAILABLE`.
+    Each model attempt gets 12 s and one retry (the API cuts requests at 30 s). Links the model writes with an invented host are
+    reduced to their `/docs/...` path.
+  - Widget source of truth `packages/ask-breno` (`AskBreno.tsx`, `ask-breno.css`); `scripts/sync-ask-breno.mjs` copies it into
+    `apps/{landing,web,admin}/components/ask-breno/` (generated, do not edit). Each of landing and web has `app/api/ask-breno/route.ts`
+    forwarding to the API (and the visitor's address); admin uses its existing `/api/admin/ask` relay. The button dangles like a
+    pendulum and the bot's eyes glance and blink (off under reduced motion).
+  - **To change what Ask Breno knows:** edit `knowledge/00-about-breno.md` or the docs in `apps/landing/content/docs/`, then run
+    `node scripts/sync-ask-knowledge.mjs`. The brief states prices and limits by hand; keep it in step with the pricing page.
+- **Models:** the Gemini provider default and the transcription default were `gemini-2.5-flash`, which Google no longer offers to
+  new accounts; both are now `gemini-3.1-flash-lite`. The alias `gemini-flash-latest` stalls past 30 s now and then: do not use it
+  for anything user-facing. `ASK_BRENO_MODEL` gives Ask Breno its own model.
+
+### Verified, and not
+- Full Go suite, twice on fresh databases: **107 packages ok**. Mutation checks on the Ask Breno daily cap and the admin-guide
+  isolation fail the tests when the rule is removed. A live test against the real Gemini API (`TestLiveGemini`, skips without
+  `GEMINI_API_KEY`) and a live pass through landing proxy, API and Gemini returned grounded answers in 1 to 9 s.
+- Resend key valid and `breno.ng` verified for sending (read-only check; **no email was sent**). Gemini key valid.
+- `tsc` clean for landing, web and admin; token, widget and docs-knowledge sync checks clean.
+- **Not verified:** the admin portal's chat in a browser (the local API has no platform role, so the console cannot sign in
+  locally); the web app's chat in dark mode (seen mid-animation only); transcription against the new default model (the model
+  answers `generateContent`, but no audio was sent); Paystack with a real key; Nango with any provider app; anything on the
+  hosted API, which does not exist.
+
+### Owner-side go-live, in order (details in `docs/runbooks/go-live-checklist.md`)
+1. Host the API (decide: own server or the shared Contabo VPS), DNS for `api`, `nango`, `connect`; `./deploy.sh init && up`.
+2. Put `GEMINI_API_KEY`, `RESEND_API_KEY`, then `PAYSTACK_SECRET_KEY` in the server `.env` (the Gemini and Resend values are in the
+   owner's `keys.md`; **never read or print that file**, it also holds other secrets); set `GEMINI_MODEL=gemini-3.1-flash-lite` in
+   any existing `.env` that has `gemini-flash-latest`.
+3. `infra/deploy/vercel-env.sh https://api.breno.ng`; create the admin with `./deploy.sh admin-create`; turn on Vercel Deployment
+   Protection for `breno-admin` and add `admin.breno.ng`; add the GitHub secret `VERCEL_PROJECT_ID_ADMIN`.
+4. Resend key on the landing project (`RESEND_API_KEY`, `CONTACT_FROM`); Nango profile and provider developer apps; backups and an
+   uptime monitor on `/health/ready`.
+5. **Rotate** the Google service-account key and the GitHub token that were printed into a session transcript on 2026-10-15.
+
+### Shared VPS (iSchool + Breno), analysis only
+Breno without Nango needs about 4 GB; with Nango about 8 GB. Sharing one 8 GB box with iSchool is workable without Nango, tight
+with it. Conflicts to resolve first: ports 80/443 (one proxy for both), 8080, Compose project and container names. The deploy files
+would need a mode with no Caddy of its own and an internal-only API port; not written yet. Needs `free -h` and `docker stats` from the box.
+
+### How to deploy by hand (while Actions is blocked)
+From the repo root, per app: write `.vercel/project.json` (`{"projectId": …, "orgId": "team_SQlJm6eGpQh3H71bJtNUTnyi"}`), then
+`npx vercel@64.0.2 pull --yes --environment=production && npx vercel@64.0.2 build --prod && npx vercel@64.0.2 deploy --prebuilt --prod`,
+then delete `.vercel`. Project ids: landing `prj_F5k9smeEm0No6TpziHw4GUa4wxT1`, web `prj_29xLwGzC699fn1N4BHmeIH6i3XX9`, admin above.
+In zsh do not store the CLI invocation in a variable and expand it; call `npx` directly.
+
+### Gotchas learnt today
+- `getEnv` in `internal/config` uses `LookupEnv`, so a compose line like `X: ${X:-}` sets an **empty** value that overrides the code's
+  default. Only pass an optional variable through compose when empty is fine.
+- Dev servers go stale after new files (404 chunks, unstyled pages): kill the three ports, delete `.next`, restart with preview_start.
+- `/tmp` in the sandbox shell resolves to the session scratchpad; `sed -i` on macOS needs `''`; do not chain `sed … && …` to create
+  files; a regex "mask" is not a safe way to print `keys.md`.
+- OpenAPI: flow-mapping descriptions with commas must be quoted; every path with `{id}` needs its parameter; the two copies must be
+  byte-identical.
+- Next free migration is **103**. Go packages expected ok: **107**.
+- A new migration or env var is not done until `infra/deploy/.env.example` (production), `.env.example` (local) and, for frontends,
+  `apps/*/.env.example` list it. Today's audit added the missing optional inputs (Tavily, Zoom, WhatsApp, model overrides,
+  `LOG_LEVEL`, `TAG`, Ask Breno) and created `apps/web/.env.example` and `apps/admin/.env.example`.
 
 ## 0c. Update — 2026-10-15 (docs site, products, developers, contact form, NDPA audit; read first, it supersedes §0b where they disagree)
 
