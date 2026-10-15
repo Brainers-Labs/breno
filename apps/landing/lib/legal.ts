@@ -37,7 +37,7 @@ export const OPERATOR = {
 
   /** Its registered address. NDPA s.24(1) requires the controller's identity and contact details. */
   address: {
-    value: null,
+    value: "No 6A, Old CBN Road, After House Of Assembly, Jos, Plateau State, Nigeria",
     needs: "Registered address of that entity",
   },
 
@@ -48,13 +48,25 @@ export const OPERATOR = {
    * address does not reliably clear it.
    */
   privacyEmail: {
-    value: null,
+    value: "contact@breno.ng",
     needs: "A monitored inbox for data-protection requests",
+  },
+
+  /**
+   * The Data Protection Officer. The Nigeria Data Protection Act 2023 requires a
+   * controller or processor of major importance to appoint one and to make their
+   * contact details known. Whether the operator is of major importance, and who
+   * the officer is, are the operator's to decide, so this stays outstanding
+   * rather than being filled with a stand-in.
+   */
+  dpo: {
+    value: null,
+    needs: "Name or title and contact of the Data Protection Officer, where one is required",
   },
 
   /** A monitored inbox for questions about the terms. */
   legalEmail: {
-    value: null,
+    value: "contact@breno.ng",
     needs: "A monitored inbox for contract questions",
   },
 
@@ -100,5 +112,5 @@ export const OPERATOR_INCOMPLETE = Object.values(OPERATOR).some((f) => f.value =
  * `apps/web` puts it, that is a truthful description of behaviour and it is not
  * legal advice — and it has not been read by a lawyer.
  */
-export const UPDATED = "10 October 2026";
+export const UPDATED = "15 October 2026";
 export const REVIEWED: string | null = null;

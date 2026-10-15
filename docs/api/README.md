@@ -41,6 +41,8 @@ endpoint; the REST API answers `401 TOKEN_AUDIENCE_MISMATCH`.
 | `ask` | Streamed answer (server-sent events) | `GET /api/v1/search/ask/stream` |
 | `export` | JSON bundle | `POST /api/v1/knowledge/export` |
 | `export` | ZIP of Markdown files | `POST /api/v1/knowledge/export/zip` |
+| `export` | Start an asynchronous export | `POST /api/v1/knowledge/exports` |
+| `export` | Download a finished export archive | `GET /api/v1/knowledge/exports/{id}/download` |
 | `write` | Upload a file | `POST /api/v1/documents/upload` |
 | `write` | Capture a link | `POST /api/v1/documents/capture` |
 | `write` | Edit one of your own notes | `PATCH /api/v1/documents/{id}/content` |

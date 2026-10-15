@@ -82,6 +82,11 @@ export default function PrivacyPage() {
         If you are not sure which applies to you, the administrator of your workspace can tell you.
         The distinction matters, because it decides who you write to in order to exercise a right.
       </p>
+      <p>
+        <strong>Data Protection Officer.</strong> Where the Act requires the operator to appoint
+        one, the officer can be reached at <Fact name="dpo" />. Until that is filled in, write to{" "}
+        <Fact name="privacyEmail" /> and say that the message is for the Data Protection Officer.
+      </p>
 
       <h2 id="this-site">What this site collects</h2>
       <p>
@@ -93,13 +98,25 @@ export default function PrivacyPage() {
         <li>
           <strong>Cookies.</strong> Four, all of them strictly necessary — three that hold a
           signed-in session and one that remembers the cookie choice you made. There is no analytics
-          cookie and no third-party cookie of any kind.
+          cookie, and no third-party cookie unless you load the map on the contact page (see below).
         </li>
         <li>
           <strong>What you type into the sign-up or sign-in form.</strong> Your name, email address
           and password, plus an organization name if you ask for an organization workspace. That
           form posts to this site&rsquo;s own server, which forwards it to the API and never writes
           your password anywhere but the request in flight.
+        </li>
+        <li>
+          <strong>What you type into the contact form.</strong> Your name, email address, an
+          organization if you give one, what the message is about, and the message. The form posts to
+          this site&rsquo;s own server, which emails it to the contact address through an email
+          provider and does not keep a copy of it. It is used to reply to you and for nothing else.
+        </li>
+        <li>
+          <strong>The map on the contact page.</strong> It is not requested until you press
+          &ldquo;Load the interactive map&rdquo;. Doing so connects your browser to Google Maps, which
+          receives the usual details of a request (your IP address and browser information) and may
+          set its own cookies. If you never press the button, nothing is sent to Google.
         </li>
         <li>
           <strong>Server logs.</strong> As on any web service, the server records the requests it
@@ -109,7 +126,8 @@ export default function PrivacyPage() {
       </ul>
       <p>
         This site writes nothing to <code>localStorage</code> or <code>sessionStorage</code>, runs
-        no analytics and no session recording, and loads no third-party script, font or embed. Its
+        no analytics and no session recording, and loads no third-party script, font or embed other than the
+        contact page&rsquo;s map, which you have to ask for. Its
         own runtime dependencies are the web framework and that framework&rsquo;s view library;
         there is no vendor code in the page at all.
       </p>
@@ -229,11 +247,24 @@ export default function PrivacyPage() {
             </td>
           </tr>
           <tr>
+            <td>Reading a message you send through the contact form, and replying</td>
+            <td>
+              Taking steps at your request before a contract, and legitimate interests in answering
+              the people who write to us. The message is used for that and for nothing else
+            </td>
+          </tr>
+          <tr>
             <td>Emails about your account, such as verification and password reset</td>
             <td>Performance of the contract</td>
           </tr>
         </tbody>
       </table>
+      <p>
+        <strong>Whether you have to provide it.</strong> A name, an email address and a password are
+        needed to make an account, because the service cannot be provided to someone who cannot be
+        identified; without them you cannot use it. Everything you put into a workspace is your
+        choice. Nothing here is collected because a law obliges you to give it.
+      </p>
       <p>
         Where a lawful basis is consent, you may withdraw it at any time and the processing stops —
         see <a href="#rights">your rights</a> below. Withdrawing consent does not make unlawful
@@ -306,7 +337,8 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Infrastructure providers</strong> the operator uses to run the instance —
-          hosting, object storage, database, and an email provider where account email is enabled.
+          hosting, object storage, database, and an email provider where account email is enabled and for
+          delivering what you send through the contact form.
           The operator of your instance can tell you which.
         </li>
         <li>
@@ -412,8 +444,8 @@ export default function PrivacyPage() {
       <p>
         No system is perfect, and no honest notice claims otherwise. If a breach occurs that is
         likely to result in a risk to your rights, the operator will report it to the Nigeria Data
-        Protection Commission within the period the Act requires, and will tell you without undue
-        delay where the risk to you is high.
+        Protection Commission within <strong>72 hours</strong> of becoming aware of it, as the Act
+        requires, and will tell you without undue delay where the risk to you is high.
       </p>
 
       <h2 id="children">Children</h2>

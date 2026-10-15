@@ -1,0 +1,5 @@
+Contact: mailto:contact@breno.ng
+Expires: 2027-10-15T00:00:00.000Z
+Preferred-Languages: en
+Canonical: https://breno.ng/.well-known/security.txt
+Policy: https://breno.ng/docs/security/report-a-vulnerability

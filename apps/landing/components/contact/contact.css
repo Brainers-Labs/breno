@@ -1,0 +1,84 @@
+/* /contact: a form that sends, the office, and a map that loads when asked.
+   Tokens only (see DESIGN.md). Dark cards carry data-theme="dark" so the shared
+   tokens resolve dark inside them; the form card is light. */
+
+.ct { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+@media (min-width: 960px) { .ct { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 24px; align-items: start; } }
+.ct-side { display: grid; gap: 20px; }
+
+.ct .ct-card { position: relative; isolation: isolate; overflow: hidden; border-radius: 20px; padding: clamp(22px, 3vw, 34px); color: var(--text-primary); background-color: var(--bg-surface); box-shadow: var(--lift-2), var(--lift-sheen); }
+.ct .ct-card[data-theme="dark"] { background-color: var(--bg-canvas); }
+.ct .ct-card::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(60% 55% at 100% 0%, var(--aurora-violet), transparent 70%), radial-gradient(50% 45% at 0% 100%, var(--aurora-warm), transparent 72%); }
+.ct .ct-card h2, .ct .ct-card h3 { margin: 0; font-family: var(--font-display); font-weight: 500; letter-spacing: -0.03em; color: var(--text-primary); }
+.ct .ct-card h2 { font-size: clamp(24px, 2.6vw, 30px); line-height: 1.12; }
+.ct .ct-card h3 { font-size: 20px; line-height: 1.2; }
+.ct .ct-card p { margin: 0; font-size: 15.5px; line-height: 1.55; color: var(--text-secondary); }
+.ct-tag { display: block; margin-bottom: 10px; font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); }
+.ct .ct-card a { color: var(--accent); }
+.ct-big { display: inline-block; margin-top: 6px; font-family: var(--font-display); font-size: clamp(20px, 2.4vw, 26px); letter-spacing: -0.02em; text-decoration: none; }
+.ct-big:hover { text-decoration: underline; text-underline-offset: 4px; }
+.ct-address { display: block; margin-top: 8px; font-style: normal; font-size: 16px; line-height: 1.6; color: var(--text-primary); }
+.ct-list { display: grid; gap: 10px; margin: 14px 0 0; padding: 0; list-style: none; }
+.ct-list li { display: flex; gap: 10px; font-size: 14.5px; line-height: 1.5; color: var(--text-secondary); }
+.ct-list li::before { content: ""; flex: none; width: 6px; height: 6px; margin-top: 8px; border-radius: 50%; background: var(--gradient-bar); }
+
+/* ---- the form ---- */
+.ct-form { display: grid; gap: 16px; margin-top: 22px; }
+.ct-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+@media (min-width: 560px) { .ct-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.ct-field { display: grid; gap: 6px; }
+.ct-field > span { font-size: 13.5px; font-weight: 500; color: var(--text-primary); }
+.ct-field > span i { margin-left: 6px; font-style: normal; font-weight: 400; color: var(--text-muted); }
+.ct-field input, .ct-field select, .ct-field textarea { width: 100%; padding: 11px 13px; border: 0; border-radius: 12px; font: inherit; font-size: 15px; color: var(--text-primary); background: var(--bg-surface); box-shadow: inset 0 0 0 1px var(--border-input); transition: box-shadow 0.15s ease; appearance: none; }
+.ct-field select { padding-right: 34px; background-image: linear-gradient(45deg, transparent 50%, var(--text-muted) 50%), linear-gradient(135deg, var(--text-muted) 50%, transparent 50%); background-position: calc(100% - 18px) 52%, calc(100% - 13px) 52%; background-size: 5px 5px; background-repeat: no-repeat; }
+.ct-field textarea { resize: vertical; min-height: 140px; line-height: 1.5; }
+.ct-field input:focus-visible, .ct-field select:focus-visible, .ct-field textarea:focus-visible { outline: none; box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent); }
+.ct-field [aria-invalid="true"] { box-shadow: inset 0 0 0 1.5px var(--danger); }
+.ct-field small { font-size: 12.5px; line-height: 1.45; color: var(--danger); }
+.ct-field small.ct-hint { color: var(--text-muted); }
+.ct-trap { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+
+.ct-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; margin-top: 4px; }
+.ct-submit { display: inline-flex; align-items: center; gap: 8px; padding: 12px 20px; border: 0; border-radius: 999px; cursor: pointer; font: inherit; font-size: 15px; font-weight: 500; color: var(--action-primary-text); background: var(--action-primary); box-shadow: var(--lift-1); transition: transform 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease; }
+.ct-submit:hover:not(:disabled) { transform: translateY(-1px); box-shadow: var(--lift-2); }
+.ct-submit:disabled { opacity: 0.6; cursor: progress; }
+.ct-submit--sm { padding: 9px 16px; font-size: 14px; }
+.ct-or { font-size: 14px; color: var(--text-muted); }
+.ct-error { margin: 0; padding: 12px 14px; border-radius: 12px; font-size: 14px; line-height: 1.5; color: var(--text-primary); background: var(--danger-soft); box-shadow: inset 0 0 0 1px var(--danger-border); }
+.ct-error::before { content: "Not sent. "; font-weight: 600; }
+.ct .ct-card p.ct-fine { font-size: 12.5px; color: var(--text-muted); }
+.ct-link { padding: 0; border: 0; background: none; cursor: pointer; font: inherit; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+
+.ct-sent { display: grid; justify-items: start; gap: 8px; padding: 10px 0; }
+.ct-sent__tick { display: grid; place-items: center; width: 40px; height: 40px; margin-bottom: 6px; border-radius: 50%; color: var(--action-primary-text); background: var(--action-primary); animation: ct-pop 0.5s cubic-bezier(0.34, 1.45, 0.64, 1) both; }
+@keyframes ct-pop { from { transform: scale(0.4); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* ---- the map ---- */
+.ct-mapwrap { margin-top: clamp(20px, 3vw, 32px); }
+.ct-map { overflow: hidden; border-radius: 20px; background: var(--bg-surface); box-shadow: var(--lift-2), var(--lift-sheen); }
+.ct-map iframe { display: block; width: 100%; height: clamp(320px, 46vw, 460px); border: 0; }
+.ct-map__poster { position: relative; display: grid; place-items: center; height: clamp(320px, 46vw, 460px); overflow: hidden; background: color-mix(in srgb, var(--bg-surface-subtle) 80%, var(--bg-surface)); }
+.ct-map__grid { position: absolute; inset: 0; background-image: linear-gradient(color-mix(in srgb, var(--text-primary) 7%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--text-primary) 7%, transparent) 1px, transparent 1px), radial-gradient(60% 70% at 70% 30%, var(--aurora-violet), transparent 70%), radial-gradient(50% 60% at 20% 80%, var(--aurora-warm), transparent 70%); background-size: 44px 44px, 44px 44px, auto, auto; }
+.ct-map__pin { position: absolute; left: 50%; top: 32%; display: grid; place-items: center; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; color: var(--action-primary-text); background: var(--action-primary); box-shadow: var(--lift-3); animation: ct-bob 3.4s ease-in-out infinite; }
+@keyframes ct-bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -8px; } }
+.ct-map__card { position: relative; display: grid; justify-items: start; gap: 6px; width: min(86%, 340px); margin-top: 90px; padding: 18px 20px; border-radius: 16px; background: color-mix(in srgb, var(--bg-surface) 88%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); box-shadow: var(--lift-3), var(--lift-sheen); font-size: 14.5px; color: var(--text-secondary); }
+.ct-map__card b { font-size: 16px; color: var(--text-primary); }
+.ct-map__card .ct-submit { margin-top: 8px; }
+.ct-map__card small { font-size: 12px; color: var(--text-muted); }
+.ct-map__links { display: flex; flex-wrap: wrap; gap: 8px 22px; padding: 14px 20px; font-size: 14.5px; border-top: 1px solid var(--border-default); }
+.ct-map__links a { color: var(--accent); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ct-map__pin, .ct-sent__tick { animation: none; }
+  .ct-submit { transition: none; }
+}
+.ct .ct-card a { padding: 0; }
+
+@media (max-width: 640px) {
+  .ct-map__poster { height: 380px; }
+  .ct-map__pin { top: 17%; }
+  .ct-map__card { margin-top: 96px; }
+}
+
+.ct .ct-card p.ct-ref { margin-top: 2px; font-size: 14px; color: var(--text-muted); }
+.ct .ct-card p.ct-ref b { font-family: var(--font-mono); font-weight: 500; letter-spacing: 0.04em; color: var(--text-primary); }

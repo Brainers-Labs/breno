@@ -24,6 +24,19 @@ export const APP_URL = (
   (process.env.NODE_ENV === "production" ? "https://app.breno.ng" : "http://localhost:3222")
 ).replace(/\/+$/, "");
 
+/**
+ * How to reach a person, and where the office is. One place, so the footer, the
+ * call to action, the contact page and the form's own destination cannot drift.
+ * The address is the one the owner gave for the office (2026-10-15); the legal
+ * notices carry it too (lib/legal.ts).
+ */
+export const CONTACT_EMAIL = "contact@breno.ng";
+export const OFFICE = {
+  lines: ["No 6A, Old CBN Road", "After House Of Assembly", "Jos, Plateau State", "Nigeria"],
+  /** Single line, for a map query and a postal address. */
+  oneLine: "No 6A, Old CBN Road, After House Of Assembly, Jos, Plateau State, Nigeria",
+} as const;
+
 export const SITE = {
   name: "Breno",
   tagline: "Intelligence that stays with you.",

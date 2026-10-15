@@ -180,3 +180,17 @@ For the admin monitoring site (or any future Next.js app):
 
 The Vercel CLI is pinned (`vercel@64.0.2`) so a deploy cannot change behaviour
 under you. Bump it deliberately when you want a newer one.
+
+## Contact form (apps/landing)
+
+`/contact` posts to `app/api/contact/route.ts`, which emails the message through the Resend HTTP API. It
+sends nothing and answers `503 not_configured` until the **landing** Vercel project has:
+
+| Variable | Needed | Value |
+|---|---|---|
+| `RESEND_API_KEY` | yes | a Resend API key |
+| `CONTACT_FROM` | recommended | the From header on a verified Resend domain, e.g. `Breno <contact@breno.ng>`; falls back to `EMAIL_FROM`, then `Breno <contact@breno.ng>` |
+| `CONTACT_TO` | no | where messages land; defaults to `contact@breno.ng` |
+
+The sending domain needs SPF and DKIM (Resend gives the records). Until then the form shows its honest
+"cannot send right now" message with a mail-app link, which is the intended behaviour, not a fault.

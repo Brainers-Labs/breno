@@ -9,7 +9,7 @@ import { ExportTree } from "@/components/landing/trust/ExportTree";
 import { SolutionCards, type SolutionCard } from "@/components/solutions/SolutionCards";
 import { HeroStage } from "@/components/solutions/HeroStage";
 import { SolutionsMotion } from "@/components/solutions/SolutionsMotion";
-import { APP_URL } from "@/lib/site";
+import { APP_URL, CONTACT_EMAIL } from "@/lib/site";
 import "@/components/landing/screens/screens.css";
 import "@/components/landing/security/security-preview.css";
 import "@/components/solutions/solutions.css";
@@ -106,7 +106,7 @@ export default function SolutionsPage() {
               Create your account <Arrow />
             </a>
             <a className="sl-btn sl-btn--link" href="/contact">
-              Talk to us <Arrow />
+              Contact us <Arrow />
             </a>
           </div>
         </div>
@@ -234,7 +234,9 @@ export default function SolutionsPage() {
         <i className="sl-sep" aria-hidden="true" data-rv="rule" />
         <div className="sl-wrap">
           <h2 className="sl-h2" data-rv="up">Ready to start?</h2>
-          <p className="sl-sub" data-rv="up" style={{ "--d": "0.1s" } as React.CSSProperties}>Create an account and put your first documents in.</p>
+          <p className="sl-sub" data-rv="up" style={{ "--d": "0.1s" } as React.CSSProperties}>
+            Create an account and put your first documents in, or write to <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
+          </p>
           <div className="sl-actions" data-rv="up" style={{ "--d": "0.2s" } as React.CSSProperties}>
             <a className="sl-btn sl-btn--primary" href={`${APP_URL}/register`}>
               Create your account <Arrow />

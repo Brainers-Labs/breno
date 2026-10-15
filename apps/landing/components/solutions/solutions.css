@@ -320,6 +320,7 @@
 /* --------------------------------------------------------------- closing */
 .sl-end .sl-wrap { text-align: left; }
 .sl-end .sl-h2 { max-width: 20ch; }
+.sl-sub a { color: var(--accent); text-underline-offset: 3px; }
 
 /* ---------------------------------------------------- phones and motion */
 @media (max-width: 640px) {

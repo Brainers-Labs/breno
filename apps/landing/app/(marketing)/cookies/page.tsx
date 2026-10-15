@@ -46,7 +46,7 @@ export default function CookiesPage() {
     <DocPage
       label="Legal"
       title="Cookie Notice"
-      lede="This site sets four cookies, every one of them to run a sign-in or to remember the choice you made below. It runs no analytics, no advertising, no heat-mapping and no third-party scripts of any kind — not on this site, and not in the product behind it."
+      lede="This site sets four cookies, every one of them to run a sign-in or to remember the choice you made below. It runs no analytics, no advertising, no heat-mapping and no third-party scripts unless you ask for one, which only the map on the contact page is — and none in the product behind it."
       updated={UPDATED}
       sections={SECTIONS}
     >
@@ -93,7 +93,10 @@ export default function CookiesPage() {
       <h2 id="what-we-do-not-set">What it does not set</h2>
       <p>
         There is no analytics service, no tag manager, no advertising network, no session-replay
-        tool and no third-party embed. The site loads its fonts and images from its own origin, and
+        tool and no third-party embed, with one exception: the map on the contact page is not loaded
+        until you press its button. Loading it connects your browser to Google Maps, which may set its
+        own cookies; those are Google&rsquo;s, they are not set by this site, and they are not set at all if you never load
+        the map. Apart from that, the site loads its fonts and images from its own origin, and
         its only runtime dependencies are the web framework and the framework's own view library —
         there is no vendor script in the page. You can confirm all of it from the network panel of
         your browser's developer tools; nothing here asks you to take our word for it.

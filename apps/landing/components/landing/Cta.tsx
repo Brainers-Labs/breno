@@ -1,5 +1,5 @@
 import React from 'react';
-import { APP_URL } from '@/lib/site';
+import { APP_URL, CONTACT_EMAIL } from '@/lib/site';
 import { Icon } from './dashboard/icons';
 import './cta/cta.css';
 
@@ -33,8 +33,9 @@ export const Cta: React.FC = () => {
               Start free
               <Icon name="arrow-right" size={18} />
             </a>
-            <a href="/contact" className="cta-btn cta-btn--ghost">Talk to us</a>
+            <a href="/contact" className="cta-btn cta-btn--ghost">Contact us</a>
           </div>
+          <p className="cta-mail">Or write to <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a></p>
           <div className="cta-proof">
             <span><Icon name="check" size={14} /> Free to start</span>
             <span><Icon name="check" size={14} /> Every answer cites its source</span>
