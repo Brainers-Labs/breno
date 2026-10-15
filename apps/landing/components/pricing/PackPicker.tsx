@@ -38,10 +38,9 @@ const ICONS: Record<number, React.ReactNode> = {
 };
 
 /**
- * The coin packs as three plans, the middle one featured: a card each for
- * the packs people buy, with what the coins stand for. A fourth, larger pack
- * exists in the billing code and is offered in a line under the cards, so the
- * public page lists everything that can be bought. Naira is the default and is
+ * The coin packs as three plans, the middle one featured: a card each, with
+ * what the coins stand for. (A fourth, larger pack is sold in the app; the
+ * public page shows the three.) Naira is the default and is
  * paid through Paystack; dollars appear only where Stripe is set up. Every
  * figure is passed in from the page, which takes them from the same constants
  * the billing code charges, and the savings are computed from them.
@@ -53,7 +52,6 @@ export const PackPicker: React.FC<Props> = ({ ngn, usd, appUrl, showUsd = false 
   const byCoins = (c: number) => packs.find((p) => p.coins === c);
   const base = byCoins(500);
   const baseRate = base ? base.amountMinor / base.coins : 0;
-  const bigger = packs.find((p) => p.coins === 10000);
   const dp = live === 'ngn' ? 2 : 3;
 
   return (
@@ -90,7 +88,7 @@ export const PackPicker: React.FC<Props> = ({ ngn, usd, appUrl, showUsd = false 
               style={{ '--i': i } as React.CSSProperties}
             >
               <div className="pr-plan__top">
-                <span className="pr-plan__icon" aria-hidden="true">
+                <span className={`pr-plan__icon pr-plan__icon--${i === 0 ? "a" : i === 1 ? "b" : "c"}`} aria-hidden="true">
                   <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{ICONS[t.coins]}</svg>
                 </span>
                 {'featured' in t && <span className="pr-plan__flag">Our pick</span>}
@@ -120,18 +118,6 @@ export const PackPicker: React.FC<Props> = ({ ngn, usd, appUrl, showUsd = false 
           );
         })}
       </ul>
-
-      <p className="pr-note">
-        {bigger && (
-          <>
-            Need more? A {bigger.coins.toLocaleString('en-US')}-coin pack is {money(bigger.amountMinor, live)} ({money(bigger.amountMinor / bigger.coins, live, dp)} per coin
-            {live === 'ngn' ? `, ${money(bigger.chargedMinor, 'ngn', 2)} with VAT` : ''}) and is in the app next to these.{' '}
-          </>
-        )}
-        {live === 'ngn'
-          ? 'Naira packs are priced as their own product, not converted from dollars. VAT is added as a separate line when you pay, and only on this rail.'
-          : 'Dollar packs are a straight one cent per coin. Buying is open to the workspace owner.'}
-      </p>
     </div>
   );
 };
