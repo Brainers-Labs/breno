@@ -64,6 +64,11 @@ x-api-env: &api-env
   # email (verification, invitations)
   RESEND_API_KEY: ${RESEND_API_KEY:-}
   EMAIL_FROM: ${EMAIL_FROM:-Breno <contact@breno.ng>}
+  # connections to third-party tools (Nango). Empty = integrations report "not configured".
+  NANGO_SERVER_URL: ${NANGO_SERVER_URL_INTERNAL:-http://nango-server:3003}
+  NANGO_PUBLIC_SERVER_URL: https://${NANGO_DOMAIN:-nango.localhost}
+  NANGO_SECRET_KEY: ${NANGO_SECRET_KEY:-}
+  NANGO_WEBHOOK_SECRET: ${NANGO_WEBHOOK_SECRET:-}
   MCP_ALLOWED_ORIGINS: ${MCP_ALLOWED_ORIGINS:-}
   SENTRY_DSN: ${SENTRY_DSN:-}
 
@@ -266,6 +271,95 @@ services:
       retries: 30
       start_period: 40s
 
+
+  # ---- Nango (profile "nango"): OAuth, token storage and refresh, and the proxy the
+  #      API reaches third-party tools through. Its own database and Redis, never Breno's.
+  nango-db:
+    profiles: ["nango"]
+    image: postgres:16.4-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: nango
+      POSTGRES_PASSWORD: ${NANGO_DB_PASSWORD:-}
+      POSTGRES_DB: nango
+    volumes:
+      - nangodb:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nango"]
+      interval: 5s
+      retries: 20
+
+  nango-redis:
+    profiles: ["nango"]
+    image: redis:7.2.4
+    restart: unless-stopped
+    volumes:
+      - nangoredis:/data
+
+  nango-server:
+    profiles: ["nango"]
+    # pinned: upgrade deliberately (release notes, then staging, then here)
+    image: nangohq/nango-server:hosted-0.71.10
+    platform: linux/amd64
+    restart: unless-stopped
+    depends_on:
+      nango-db:
+        condition: service_healthy
+      nango-redis:
+        condition: service_started
+    environment:
+      NANGO_ENCRYPTION_KEY: ${NANGO_ENCRYPTION_KEY:-}
+      NANGO_ADMIN_KEY: ${NANGO_ADMIN_KEY:-}
+      NANGO_DB_USER: nango
+      NANGO_DB_PASSWORD: ${NANGO_DB_PASSWORD:-}
+      NANGO_DB_HOST: nango-db
+      NANGO_DB_NAME: nango
+      NANGO_DB_SSL: "false"
+      RECORDS_DATABASE_URL: postgresql://nango:${NANGO_DB_PASSWORD:-}@nango-db:5432/nango
+      NANGO_REDIS_URL: redis://nango-redis:6379
+      SERVER_PORT: "3003"
+      NANGO_SERVER_URL: https://${NANGO_DOMAIN:-nango.localhost}
+      NANGO_PUBLIC_SERVER_URL: https://${NANGO_DOMAIN:-nango.localhost}
+      NANGO_PUBLIC_CONNECT_URL: https://${NANGO_CONNECT_DOMAIN:-connect.localhost}
+      NANGO_CONNECT_UI_PORT: "3009"
+      FLAG_SERVE_CONNECT_UI: "true"
+      # the dashboard is protected by basic auth, not open sign-up
+      FLAG_AUTH_ENABLED: "false"
+      NANGO_DASHBOARD_USERNAME: ${NANGO_DASHBOARD_USERNAME:-breno}
+      NANGO_DASHBOARD_PASSWORD: ${NANGO_DASHBOARD_PASSWORD:-}
+      NANGO_LOGS_ENABLED: "false"
+      CSP_REPORT_ONLY: "false"
+      LOG_LEVEL: info
+
+  # One-shot: registers Breno's core integrations in Nango from the developer-app
+  # credentials in .env. Idempotent. Run with `./deploy.sh nango-setup`.
+  nango-setup:
+    profiles: ["nango-setup"]
+    image: breno-api:${TAG:-local}
+    restart: "no"
+    entrypoint: ["/app/company-brain-nango-setup"]
+    environment:
+      NANGO_SERVER_URL: http://nango-server:3003
+      NANGO_SECRET_KEY: ${NANGO_SECRET_KEY:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_MAIL_READ: ${GOOGLE_MAIL_READ:-}
+      SLACK_CLIENT_ID: ${SLACK_CLIENT_ID:-}
+      SLACK_CLIENT_SECRET: ${SLACK_CLIENT_SECRET:-}
+      GITHUB_APP_ID: ${GITHUB_APP_ID:-}
+      GITHUB_APP_LINK: ${GITHUB_APP_LINK:-}
+      GITHUB_APP_CLIENT_ID: ${GITHUB_APP_CLIENT_ID:-}
+      GITHUB_APP_CLIENT_SECRET: ${GITHUB_APP_CLIENT_SECRET:-}
+      GITHUB_APP_PRIVATE_KEY_FILE: /secrets/github-app.pem
+      ATLASSIAN_CLIENT_ID: ${ATLASSIAN_CLIENT_ID:-}
+      ATLASSIAN_CLIENT_SECRET: ${ATLASSIAN_CLIENT_SECRET:-}
+      LINEAR_CLIENT_ID: ${LINEAR_CLIENT_ID:-}
+      LINEAR_CLIENT_SECRET: ${LINEAR_CLIENT_SECRET:-}
+      NOTION_CLIENT_ID: ${NOTION_CLIENT_ID:-}
+      NOTION_CLIENT_SECRET: ${NOTION_CLIENT_SECRET:-}
+    volumes:
+      - ./secrets:/secrets:ro
+
   # 10. HTTPS in front, with a certificate Caddy obtains and renews itself.
   caddy:
     image: caddy:2-alpine
@@ -275,6 +369,8 @@ services:
       - "${HTTPS_PORT:-443}:443"
     environment:
       API_DOMAIN: ${API_DOMAIN}
+      NANGO_DOMAIN: ${NANGO_DOMAIN:-nango.localhost}
+      NANGO_CONNECT_DOMAIN: ${NANGO_CONNECT_DOMAIN:-connect.localhost}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddydata:/data
@@ -291,3 +387,5 @@ volumes:
   miniodata:
   caddydata:
   caddyconfig:
+  nangodb:
+  nangoredis:

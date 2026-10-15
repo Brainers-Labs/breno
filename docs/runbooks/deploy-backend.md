@@ -1,5 +1,7 @@
 # Deploying the API and its backend on one host
 
+> The step-by-step list of what only you can do (accounts, DNS, keys) is [go-live-checklist.md](go-live-checklist.md).
+
 Everything the product needs behind the web app, on a single Linux server with Docker:
 
 | Piece | What it is |
@@ -9,7 +11,8 @@ Everything the product needs behind the web app, on a single Linux server with D
 | Neo4j | the knowledge graph; TLS on |
 | Redis | cache and counters; password protected |
 | MinIO | S3-compatible storage for uploads and export archives |
-| Caddy | HTTPS for the API's domain, with a certificate it obtains and renews itself |
+| Caddy | HTTPS for the API's domain (and Nango's), with certificates it obtains and renews itself |
+| Nango (optional) | OAuth and token storage for Slack, Drive, GitHub and the other sources; its own Postgres and Redis |
 
 The files are in [`infra/deploy/`](../../infra/deploy). `deploy.sh` is the one command for
 the host. The stack was brought up from nothing in production mode (`APP_ENV=production`, row-level
@@ -134,9 +137,9 @@ snapshots) in addition, so they are covered too. Postgres holds the coin ledger.
 
 ## What is not here yet
 
-- **Integrations (Nango).** Connecting Slack, Drive and the other sources needs the self-hosted Nango
-  server (`infra/docker/nango`). Without it the API reports integrations as "not configured"; nothing
-  else is affected. It can be added to this host later.
+- **Integrations (Nango)** are in the stack but off by default (`NANGO_ENABLED=false`). Turn them on, and register
+  the developer apps, with [go-live-checklist.md](go-live-checklist.md) steps 6 and 7. Until then the API reports
+  integrations as "not configured"; nothing else is affected.
 - **Email.** Without `RESEND_API_KEY` the API sends no mail (verification, invitations).
 - **Monitoring and a second host.** One host is one failure domain. The Kubernetes manifests in
   `infra/k8s` are the path to more.

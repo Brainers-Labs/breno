@@ -23,3 +23,16 @@
 		flush_interval -1
 	}
 }
+
+# Nango (only reachable when its profile is running; otherwise Caddy answers 502 there).
+# /oauth/callback must stay public: providers send people back to it. The dashboard on
+# this host is protected by Nango's own basic auth.
+{$NANGO_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy nango-server:3003
+}
+
+{$NANGO_CONNECT_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy nango-server:3009
+}

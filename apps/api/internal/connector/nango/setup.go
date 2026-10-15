@@ -78,7 +78,10 @@ var Core = []CoreIntegration{
 		Scopes: "https://www.googleapis.com/auth/drive.readonly"},
 	{Key: "slack", Provider: "slack", DisplayName: "Slack",
 		ClientIDEnv: "SLACK_CLIENT_ID", ClientSecretEnv: "SLACK_CLIENT_SECRET",
-		Scopes: "chat:write,channels:read"},
+		// The sync (providers/slack.go) reads channel history, files and user names,
+		// so those scopes are requested up front. With only chat:write and
+		// channels:read, Slack answers every history call with missing_scope.
+		Scopes: "chat:write,channels:read,channels:history,files:read,users:read"},
 	{Key: "github", Provider: "github-app-oauth", DisplayName: "GitHub",
 		ClientIDEnv: "GITHUB_APP_CLIENT_ID", ClientSecretEnv: "GITHUB_APP_CLIENT_SECRET",
 		AppIDEnv: "GITHUB_APP_ID", AppLinkEnv: "GITHUB_APP_LINK", PrivateKeyFileEnv: "GITHUB_APP_PRIVATE_KEY_FILE"},

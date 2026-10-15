@@ -4,6 +4,7 @@
 #   ./deploy.sh init      create .env with fresh secrets (once)
 #   ./deploy.sh up        build, migrate, start everything (also how you update)
 #   ./deploy.sh update    git pull, then up
+#   ./deploy.sh nango-setup  register the core integrations in Nango from the developer apps in .env
 #   ./deploy.sh status    is it healthy, and what is configured
 #   ./deploy.sh logs [service]
 #   ./deploy.sh psql      a psql shell as the superuser
@@ -35,6 +36,11 @@ cmd_init() {
   set_kv REDIS_PASSWORD "$(secret 24)"
   set_kv S3_ACCESS_KEY_ID "brn$(secret 8)"
   set_kv S3_SECRET_ACCESS_KEY "$(secret 24)"
+  set_kv NANGO_ENCRYPTION_KEY "$(openssl rand -base64 32 | tr -d '\n')"
+  set_kv NANGO_ADMIN_KEY "$(openssl rand -base64 32 | tr -d '\n')"
+  set_kv NANGO_DB_PASSWORD "$(secret 24)"
+  set_kv NANGO_DASHBOARD_PASSWORD "$(secret 16)"
+  set_kv NANGO_WEBHOOK_SECRET "$(secret 24)"
   set_kv JWT_SECRET "$(openssl rand -base64 48 | tr -d '\n')"
   set_kv CREDENTIAL_ENCRYPTION_KEY "$(openssl rand -base64 32 | tr -d '\n')"
   chmod 600 .env
@@ -43,12 +49,19 @@ cmd_init() {
 }
 
 check_env() {
+  DC=(docker compose --env-file .env -f docker-compose.prod.yml)
   [ -f .env ] || die "no .env; run ./deploy.sh init"
   # shellcheck disable=SC1091
   set -a; . ./.env; set +a
   for k in API_DOMAIN FRONTEND_URL POSTGRES_PASSWORD APP_DB_PASSWORD NEO4J_PASSWORD REDIS_PASSWORD S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY JWT_SECRET CREDENTIAL_ENCRYPTION_KEY; do
     [ -n "${!k:-}" ] || die "$k is empty in .env"
   done
+  if [ "${NANGO_ENABLED:-false}" = true ]; then
+    for k in NANGO_DOMAIN NANGO_CONNECT_DOMAIN NANGO_ENCRYPTION_KEY NANGO_ADMIN_KEY NANGO_DB_PASSWORD NANGO_DASHBOARD_PASSWORD; do
+      [ -n "${!k:-}" ] || die "NANGO_ENABLED=true but $k is empty in .env"
+    done
+    DC+=(--profile nango)
+  fi
   if [ -z "${GEMINI_API_KEY:-}${QWEN_API_KEY:-}${OPENAI_API_KEY:-}${ANTHROPIC_API_KEY:-}" ]; then
     die "set a model key (GEMINI_API_KEY, QWEN_API_KEY, OPENAI_API_KEY or ANTHROPIC_API_KEY): the API refuses to start in production without one"
   fi
@@ -77,7 +90,15 @@ cmd_status() {
   echo; echo "public check: $url/api/v1/health/ready"
   curl -ksS -m 10 "$url/api/v1/health/ready" || echo "(not reachable from here: DNS, firewall, or still starting)"
   echo
+  echo "nango: $([ "${NANGO_ENABLED:-false}" = true ] && echo "on ($([ -n "${NANGO_SECRET_KEY:-}" ] && echo 'API linked' || echo 'API NOT linked: NANGO_SECRET_KEY empty'))" || echo off)"
   echo "configured: model=$([ -n "${GEMINI_API_KEY:-}${QWEN_API_KEY:-}${OPENAI_API_KEY:-}${ANTHROPIC_API_KEY:-}" ] && echo yes || echo NO)  paystack=$([ -n "${PAYSTACK_SECRET_KEY:-}" ] && echo yes || echo 'no (waiting for the key)')  stripe=$([ -n "${STRIPE_SECRET_KEY:-}" ] && echo yes || echo no)  email=$([ -n "${RESEND_API_KEY:-}" ] && echo yes || echo no)"
+}
+
+cmd_nango_setup() {
+  check_env
+  [ "${NANGO_ENABLED:-false}" = true ] || die "set NANGO_ENABLED=true in .env and run ./deploy.sh up first"
+  [ -n "${NANGO_SECRET_KEY:-}" ] || die "NANGO_SECRET_KEY is empty: copy it from Nango's dashboard (Environment settings) into .env, then ./deploy.sh up"
+  "${DC[@]}" --profile nango-setup run --rm nango-setup
 }
 
 cmd_backup() {
@@ -95,6 +116,7 @@ case "${1:-}" in
   status) cmd_status ;;
   logs) shift; check_env; "${DC[@]}" logs -f --tail 100 "$@" ;;
   psql) check_env; "${DC[@]}" exec -e PGPASSWORD="$POSTGRES_PASSWORD" postgres psql -U postgres -d "$DB_NAME" ;;
+  nango-setup) cmd_nango_setup ;;
   backup) cmd_backup ;;
   down) shift; [ "${1:-}" = "-v" ] && die "refusing to delete the data volumes"; check_env; "${DC[@]}" down ;;
   *) sed -n '2,13p' "$0"; exit 1 ;;
