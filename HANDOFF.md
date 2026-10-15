@@ -93,6 +93,7 @@ with it. Conflicts to resolve first: ports 80/443 (one proxy for both), 8080, Co
 would need a mode with no Caddy of its own and an internal-only API port; not written yet. Needs `free -h` and `docker stats` from the box.
 
 ### How to deploy by hand (while Actions is blocked)
+If `deploy --prebuilt` fails with `api-upload-free` (the free plan allows about 5,000 uploaded files a day), add `--archive=tgz`.
 From the repo root, per app: write `.vercel/project.json` (`{"projectId": …, "orgId": "team_SQlJm6eGpQh3H71bJtNUTnyi"}`), then
 `npx vercel@64.0.2 pull --yes --environment=production && npx vercel@64.0.2 build --prod && npx vercel@64.0.2 deploy --prebuilt --prod`,
 then delete `.vercel`. Project ids: landing `prj_F5k9smeEm0No6TpziHw4GUa4wxT1`, web `prj_29xLwGzC699fn1N4BHmeIH6i3XX9`, admin above.
