@@ -1,5 +1,10 @@
 import React from "react";
 
+import { AskPreview } from "@/components/landing/screens/AskPreview";
+import { DecisionsPreview } from "@/components/landing/screens/DecisionsPreview";
+import { IngestionPreview } from "@/components/landing/ingestion/IngestionPreview";
+import { PortabilityPreview } from "@/components/landing/portability/PortabilityPreview";
+import { VersionPreview } from "@/components/landing/versions/VersionPreview";
 
 /**
  * The product pages' content, in one place.
@@ -8,8 +13,8 @@ import React from "react";
  * docs/mvp/feature-inventory-and-milestones.md, docs/api/*, the home page's own
  * sections, and the code. Where the product does not yet do something that a
  * reader might assume, the page says so in `note` rather than leaving it out.
- * No product screen is drawn here: nothing on these pages is sample data. The one
- * visual, the list of MCP tools, is the real list.
+ * The screens are the same copies of the app used on the home page, drawn with
+ * sample data.
  */
 export type ProductSlug = "ask" | "knowledge" | "memory" | "sources" | "connect-ai" | "export";
 
@@ -23,7 +28,7 @@ export interface Product {
   lede: string;
   description: string;
   cards: { title: string; text: string }[];
-  screen: { title: string; text: string; node?: React.ReactNode };
+  screen: { title: string; text: string; node: React.ReactNode };
   steps: { title: string; text: string }[];
   note?: { title: string; text: string };
   related: ProductSlug[] | string[];
@@ -48,7 +53,7 @@ export const PRODUCTS: Product[] = [
       { title: "Checkable", text: "Every citation opens the item it came from, with where it came from: the app, the author, the date and a link to the original." },
       { title: "Honest when it cannot", text: "The system is built to refuse rather than guess. When the evidence is not there, the answer says so." },
     ],
-    screen: { title: "See why it answered that", text: "The answer shows how confident it is and which sources it used. Open a source to read the passage it came from." },
+    screen: { title: "See why it answered that", text: "The answer shows how confident it is and which sources it used. Open a source to read the passage it came from.", node: <AskPreview /> },
     steps: [
       { title: "Ask", text: "A question in plain language, in the app, over MCP or through the API." },
       { title: "Retrieve", text: "Breno searches your items with keyword and semantic retrieval, within what you are allowed to read." },
@@ -70,7 +75,7 @@ export const PRODUCTS: Product[] = [
       { title: "Versions you can restore", text: "Every edit to a note keeps the version before it, with who changed it and when. Restoring one keeps the text it replaces." },
       { title: "Yours to organise", text: "Rename, set sensitivity and visibility, including Only me, and group by space. Deleted items wait in trash for 30 days before they can be purged." },
     ],
-    screen: { title: "Every version, kept", text: "The Versions tab lists each earlier version with who edited it and when. View one, or restore it." },
+    screen: { title: "Every version, kept", text: "The Versions tab lists each earlier version with who edited it and when. View one, or restore it.", node: <VersionPreview /> },
     steps: [
       { title: "Bring in", text: "Upload documents, spreadsheets, slides, web pages, audio or scanned PDFs, write a note, capture a link, or connect a source." },
       { title: "Read", text: "Breno extracts and indexes the text, and an item is searchable even when enrichment fails." },
@@ -91,7 +96,7 @@ export const PRODUCTS: Product[] = [
       { title: "Connections you approve", text: "Breno proposes relationships and possible duplicate entities. Nothing changes in your knowledge graph until you approve it." },
       { title: "As it stood on a date", text: "Read the graph as of a past date to see which relationships were known then." },
     ],
-    screen: { title: "The record of why", text: "Decisions are listed with their status, active, superseded or replaced, so a new decision does not erase the one it replaced." },
+    screen: { title: "The record of why", text: "Decisions are listed with their status, active, superseded or replaced, so a new decision does not erase the one it replaced.", node: <DecisionsPreview /> },
     steps: [
       { title: "Capture", text: "Decisions come out of your meetings, with the summary and action items." },
       { title: "Link", text: "Each decision links to the item it came from." },
@@ -113,7 +118,7 @@ export const PRODUCTS: Product[] = [
       { title: "The rest connect, and can be requested", text: "The catalog lists 1,035 apps. The others can be connected but do not yet bring knowledge in, and you can ask for one." },
       { title: "Changes follow", text: "An edit at the source updates the same item and adds a version. A deletion at the source moves the item to trash, never straight to gone." },
     ],
-    screen: { title: "Source, knowledge, answer", text: "Sources sync into Knowledge, and answers cite them. Each item shows where it came from, with a link to the original." },
+    screen: { title: "Source, knowledge, answer", text: "Sources sync into Knowledge, and answers cite them. Each item shows where it came from, with a link to the original.", node: <IngestionPreview /> },
     steps: [
       { title: "Connect", text: "Pick an app and authorise it. Reconnecting reuses the same connection." },
       { title: "Sync", text: "Syncs run on a durable, fair queue with a request budget per provider." },
@@ -164,7 +169,7 @@ export const PRODUCTS: Product[] = [
       { title: "It goes both ways", text: "The same archive can be read back in, so a workspace can move between instances. The round trip is a test." },
       { title: "Self-service deletion", text: "Delete an item, or your whole account, from inside the product, with no request to make." },
     ],
-    screen: { title: "Export and import, as the app shows them", text: "Export everything or just your own knowledge, take quick downloads, and bring knowledge in from a Breno archive, an Obsidian vault, a Notion export or Markdown." },
+    screen: { title: "Export and import, as the app shows them", text: "Export everything or just your own knowledge, take quick downloads, and bring knowledge in from a Breno archive, an Obsidian vault, a Notion export or Markdown.", node: <PortabilityPreview /> },
     steps: [
       { title: "Choose", text: "Your own knowledge, or the whole workspace if you are an owner or admin." },
       { title: "Build", text: "The export runs as a background job and stays available to download for seven days." },

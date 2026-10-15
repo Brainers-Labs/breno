@@ -1,12 +1,19 @@
 import type { Metadata } from "next";
 
 import { ExportTree } from "@/components/landing/trust/ExportTree";
+import { AskPreview } from "@/components/landing/screens/AskPreview";
+import { DecisionsPreview } from "@/components/landing/screens/DecisionsPreview";
+import { MeetingsPreview } from "@/components/landing/screens/MeetingsPreview";
+import { SecurityPreview } from "@/components/landing/security/SecurityPreview";
 import { SolutionCards, type SolutionCard } from "@/components/solutions/SolutionCards";
+import { HeroStage } from "@/components/solutions/HeroStage";
 import { Bubbles, type Bubble } from "@/components/solutions/Bubbles";
 import { Figures } from "@/components/solutions/Figures";
 import { SilkCanvas } from "@/components/solutions/SilkCanvas";
 import { SolutionsMotion } from "@/components/solutions/SolutionsMotion";
 import { APP_URL, CONTACT_EMAIL } from "@/lib/site";
+import "@/components/landing/screens/screens.css";
+import "@/components/landing/security/security-preview.css";
 import "@/components/solutions/solutions.css";
 
 export const metadata: Metadata = {
@@ -18,17 +25,17 @@ export const metadata: Metadata = {
 /**
  * `/solutions`.
  *
- * Organised by how a team uses what it knows, not by industry. Nothing on this
- * page is sample data: there are no drawn product screens, customer names,
- * quotes or logos, because there are no customers to quote yet; the logos shown
+ * Organised by how a team uses what it knows, not by industry. Every card and
+ * every screen here is a real part of the product, drawn with sample data (and
+ * labelled as such). There are no customer names, quotes or logos, because there are no customers to quote yet; the logos shown
  * are the apps Breno brings knowledge in from today (see the home page's
  * connector section and `integrations/sync.go`). Nothing claims a certification,
  * an industry fit or a deployment model that the repository does not back.
  *
- * The look follows the pattern of an enterprise solutions page (a hero over a
- * moving gradient, a row of use-case cards each with an accent bar, then feature
- * cards) in this site's own tokens and gradient. The one picture is the layout
- * of the export archive, which is documented, not invented.
+ * The look follows the pattern of an enterprise solutions page (a hero with a
+ * moving gradient behind a desktop and a phone, a row of use-case cards each with
+ * an accent bar, then feature cards whose product screens sit in a well) in this
+ * site's own tokens and gradient.
  */
 const L = (key: string, name: string, dir = "connectors") => ({ src: `/assets/${dir}/${key}.svg`, name });
 
@@ -151,6 +158,7 @@ export default function SolutionsPage() {
           </a>
         </div>
 
+        <HeroStage />
       </section>
 
       {/* ---- use-case cards ---- */}
@@ -176,7 +184,7 @@ export default function SolutionsPage() {
             <div>
               <h2 className="sl-h2" data-rv="up">From scattered to answered</h2>
               <p className="sl-sub" data-rv="up" style={{ "--d": "0.1s" } as React.CSSProperties}>
-                Five things Breno does today.
+                Five steps, each a real screen drawn with sample data.
               </p>
             </div>
           </div>
@@ -191,6 +199,7 @@ export default function SolutionsPage() {
                 <h3 data-rv="up" data-rv-item>Answer with the source attached</h3>
                 <p data-rv="up" data-rv-item>Ask in plain language. The answer is built from your own material, carries numbered citations, and says so when the evidence is not there.</p>
               </div>
+              <div className="sl-feat__shot"><div className="sl-shot" data-theme="dark"><AskPreview mode="dark" /></div></div>
             </article>
 
             <article data-scrub className="sl-feat sl-feat--5" data-theme="light" data-rv="row" id="decisions">
@@ -202,6 +211,7 @@ export default function SolutionsPage() {
                 <h3 data-rv="up" data-rv-item>Keep the decisions, not just the documents</h3>
                 <p data-rv="up" data-rv-item>Who decided, when, and what it rested on. Read the graph as it stood on a date to see what was known at the time.</p>
               </div>
+              <div className="sl-feat__shot"><div className="sl-shot"><DecisionsPreview /></div></div>
             </article>
 
             <article data-scrub className="sl-feat sl-feat--5" data-theme="light" data-rv="row" id="meetings">
@@ -213,6 +223,7 @@ export default function SolutionsPage() {
                 <h3 data-rv="up" data-rv-item>Turn meetings into a record</h3>
                 <p data-rv="up" data-rv-item>Minutes land in the same memory as everything else, searchable and tied to the decisions they produced.</p>
               </div>
+              <div className="sl-feat__shot"><div className="sl-shot"><MeetingsPreview /></div></div>
             </article>
 
             <article data-scrub className="sl-feat sl-feat--7" data-theme="light" data-rv="row" id="control">
@@ -224,6 +235,7 @@ export default function SolutionsPage() {
                 <h3 data-rv="up" data-rv-item>Control who sees what, and prove it</h3>
                 <p data-rv="up" data-rv-item>One rule governs every read, and no model decides access. The audit trail is enforced by the database, which refuses edits and deletes.</p>
               </div>
+              <div className="sl-feat__shot"><div className="sl-shot" data-theme="dark"><SecurityPreview mode="dark" /></div></div>
             </article>
 
             <article data-scrub className="sl-feat sl-feat--12" data-theme="light" data-rv="row" id="portable">

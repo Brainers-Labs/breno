@@ -1,6 +1,6 @@
 import React from 'react';
 import { APP_URL, CONTACT_EMAIL } from '@/lib/site';
-import { Icon } from './icons';
+import { Icon } from './dashboard/icons';
 import './cta/cta.css';
 
 /**

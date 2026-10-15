@@ -3,6 +3,7 @@ import React from "react";
 import DocPage from "@/components/marketing/doc-page";
 import { APP_URL } from "@/lib/site";
 import { PRODUCTS, RELATED_PATHS, type Product } from "./data";
+import "@/components/landing/screens/screens.css";
 import "@/components/marketing/about.css";
 import "./products.css";
 
@@ -16,7 +17,7 @@ const THEMES = ["dark", "dark", "light", "dark"] as const;
 
 /**
  * One product page from one record (components/products/data.tsx): the shared
- * hero, three cards, a wide card for the one thing to know, how it works, an optional
+ * hero, three cards, the real screen in a wide card, how it works, an optional
  * note about what the product does not yet do, related pages, and a call to
  * action. The same template for every product, so they read as a set.
  */
@@ -40,15 +41,14 @@ export function ProductPage({ product }: { product: Product }) {
           ))}
         </div>
 
-        <section className={`pp-screen${product.screen.node ? "" : " pp-screen--plain"}`} data-theme="dark" aria-label={product.screen.title}>
+        <section className="pp-screen" data-theme="dark" aria-label={product.screen.title}>
           <div className="pp-screen__copy">
             <span className="ab-tag">The screen</span>
             <h3>{product.screen.title}</h3>
             <p>{product.screen.text}</p>
+            <p style={{ fontSize: 13, color: "var(--text-muted)" }}>A copy of the product, drawn with sample data.</p>
           </div>
-          {product.screen.node ? (
-            <div className="pp-screen__shot"><div className="pp-shot">{product.screen.node}</div></div>
-          ) : null}
+          <div className="pp-screen__shot"><div className="pp-shot">{product.screen.node}</div></div>
         </section>
 
         <h2 id="how">How it works</h2>

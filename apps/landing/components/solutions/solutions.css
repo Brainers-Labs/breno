@@ -84,13 +84,87 @@
 .sl-btn--primary:hover { transform: translateY(-1px); box-shadow: var(--lift-2); }
 .sl-btn--link { color: var(--accent); }
 
-/* ---- the hero: the words, over the silk (no pictures: nothing here is sample data) ---- */
-.sl-hero { grid-template-columns: minmax(0, 1fr); align-content: end; min-height: clamp(560px, 78vh, 760px); padding-bottom: clamp(56px, 8vw, 110px); }
-.sl-hero__copy { max-width: 760px; }
-.sl-hero .sl-lede { font-size: clamp(16px, 1.5vw, 19px); max-width: 52ch; }
+/* the stage: two product cards, desktop and phone, the same size, staggered, and a toast.
+   Each is in a layer; the layers rise against the page's scroll by their depth. */
+.sl-stage { position: relative; min-height: 572px; }
+.sl-layer { position: absolute; inset: 0; z-index: 1; pointer-events: none; transform: translate3d(0, calc(var(--sc, 0) * var(--depth) * -0.0022px), 0); transition: transform 0.5s var(--ease); }
+.sl-layer > * { pointer-events: auto; }
+
+.sl-mini p { margin: 0; }
+.sl-mini__bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; font-size: 12px; color: var(--text-muted); }
+.sl-mini__bar b { font-weight: 600; color: var(--text-primary); }
+.sl-mini__bar span { padding: 2px 8px; border-radius: 999px; font-size: 11px; box-shadow: inset 0 0 0 1px var(--border-default); }
+.sl-mini__pill { color: var(--accent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent) !important; background: color-mix(in srgb, var(--accent) 10%, transparent); }
+
+.sl-mini__q { align-self: flex-end; width: fit-content; margin: 0 0 10px auto !important; max-width: 92%; padding: 8px 12px; border-radius: 12px; background: var(--bg-surface-subtle); box-shadow: inset 0 0 0 1px var(--border-default); font-size: 13px; }
+.sl-mini__a { font-size: 13.5px; line-height: 1.55; color: var(--text-secondary); }
+.sl-mini__a i { display: inline-grid; place-items: center; min-width: 16px; height: 16px; margin: 0 2px 0 3px; padding: 0 4px; border-radius: 999px; font-style: normal; font-size: 10px; font-weight: 600; vertical-align: 1px; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.sl-mini__foot { display: flex; gap: 12px; margin-top: 10px; font-size: 12px; color: var(--text-muted); }
+.sl-mini__foot b { color: var(--text-primary); font-weight: 600; }
+
+.sl-pane ol { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.sl-pane li { display: flex; align-items: center; gap: 9px; padding: 7px 8px; border-radius: 10px; background: var(--bg-surface-subtle); }
+.sl-mini__n { display: grid; place-items: center; flex: none; width: 17px; height: 17px; border-radius: 999px; font-size: 10px; font-weight: 600; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.sl-pane img { flex: none; width: 16px; height: 16px; object-fit: contain; }
+.sl-mini__t { min-width: 0; display: flex; flex-direction: column; }
+.sl-mini__t b { font-weight: 600; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sl-mini__t small { font-size: 11px; color: var(--text-muted); }
+
+.sl-mini__d { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.25; }
+
+/* the float is a slow bob with a little sway, each card on its own period */
+@keyframes sl-bob { 0%, 100% { translate: 0 0; rotate: 0deg; } 50% { translate: 0 -9px; rotate: 0.35deg; } }
+
+/* the toast cycles: searching, then the answer is ready */
+.sl-toast { position: absolute; left: 3%; bottom: 5%; display: grid; min-width: 196px; padding: 0; border-radius: 14px; background: color-mix(in srgb, var(--bg-surface) 90%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); box-shadow: var(--lift-3), var(--lift-sheen); font-size: 13px; line-height: 1.25; animation: sl-bob 6s ease-in-out -1.5s infinite; }
+.sl-toast__state { grid-area: 1 / 1; display: flex; align-items: center; gap: 10px; padding: 12px 16px; }
+.sl-toast__state--busy { animation: sl-state-busy 8s ease-in-out infinite; }
+.sl-toast__state--done { animation: sl-state-done 8s ease-in-out infinite; }
+@keyframes sl-state-busy { 0%, 30% { opacity: 1; transform: none; } 36%, 93% { opacity: 0; transform: translateY(-6px); } 100% { opacity: 1; transform: none; } }
+@keyframes sl-state-done { 0%, 38% { opacity: 0; transform: translateY(6px); } 45%, 87% { opacity: 1; transform: none; } 93%, 100% { opacity: 0; transform: translateY(6px); } }
+.sl-toast b { display: block; font-weight: 600; color: var(--text-primary); }
+.sl-toast small { color: var(--text-muted); font-size: 12px; }
+.sl-toast__tick { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: var(--action-primary-text); background: var(--action-primary); }
+.sl-toast__spin { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--border-default); border-top-color: var(--accent); animation: sl-spin 0.9s linear infinite; }
+@keyframes sl-spin { to { transform: rotate(360deg); } }
+
+/* ---- the devices ---------------------------------------------------------- */
+.sl-pane { padding: 14px 16px; border-radius: 10px; background: var(--bg-surface); box-shadow: inset 0 0 0 1px var(--border-default); font-size: 13px; line-height: 1.4; color: var(--text-primary); }
+.sl-pane p { margin: 0; }
+/* The two cards are one size, side by side, and staggered: the desktop is held to the top of the
+   stage and the phone to the bottom, so each sits 15% of its own height off the middle (the stage is the card plus that 30%). */
+.sl-dev { position: absolute; width: calc(50% - 12px); height: 440px; will-change: translate; }
+/* the desktop: a window, chrome on top, the Ask screen in it */
+.sl-dev--desk { top: 0; left: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: 12px; background: var(--bg-surface-subtle); box-shadow: var(--lift-3), var(--lift-sheen); animation: sl-bob 8s ease-in-out infinite; }
+.sl-dev__chrome { display: flex; align-items: center; gap: 6px; padding: 10px 14px; background: var(--bg-surface); box-shadow: inset 0 -1px 0 var(--border-default); }
+.sl-dev__chrome i { width: 9px; height: 9px; border-radius: 50%; background: color-mix(in srgb, var(--text-primary) 16%, transparent); }
+.sl-dev__url { margin: 0 auto; padding: 3px 14px; border-radius: 999px; font-size: 11px; color: var(--text-muted); background: var(--bg-surface-subtle); box-shadow: inset 0 0 0 1px var(--border-default); }
+.sl-dev__body { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 10px; padding: 12px; overflow: hidden; }
+/* the phone: just the screen, lifted off the page by its shadow (no bezel, no notch) */
+.sl-dev--phone { right: 0; bottom: 0; animation: sl-bob 9s ease-in-out -4s infinite; }
+/* the screen fills its card, top to bottom */
+.sl-dev__screen { display: flex; flex-direction: column; height: 100%; padding: 22px 16px 0; overflow: hidden; border-radius: 28px; background: var(--bg-surface); box-shadow: var(--elev); font-size: 13px; color: var(--text-primary); }
+.sl-phone__tabs { display: flex; margin: auto -14px 0; padding: 10px 6px 14px; box-shadow: inset 0 1px 0 var(--border-default); background: var(--bg-surface); }
+.sl-phone__tabs span { flex: 1; text-align: center; font-size: 11px; font-weight: 500; color: var(--text-muted); }
+.sl-phone__tabs .is-on { color: var(--accent); }
+.sl-dev__screen p { margin: 0; }
+.sl-dev__screen > small { display: block; margin-top: 6px; font-size: 11.5px; color: var(--text-muted); }
+.sl-phone__rests { margin-top: 18px !important; font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); }
+.sl-dev__screen ul { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
+.sl-dev__screen li { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; font-size: 12px; font-weight: 500; background: var(--bg-surface-subtle); }
+.sl-dev__screen li img { flex: none; object-fit: contain; }
+.sl-toast { left: 4%; bottom: 3%; }
+
 @media (max-width: 999px) {
-  .sl-hero { padding-top: clamp(120px, 28vw, 140px); min-height: 0; }
+  .sl-stage { min-height: 520px; margin-top: 4px; }
+  .sl-dev { width: 78%; height: 400px; }
+  .sl-toast { left: 0; bottom: 4%; }
+  .sl-hero { padding-top: clamp(120px, 28vw, 140px); }
   .sl-lede { font-size: 15.5px; }
+}
+@media (max-width: 640px) {
+  .sl-dev { width: 84%; height: 380px; }
+  .sl-stage { min-height: 494px; }
 }
 
 /* --------------------------------------------------------------- bands */
@@ -232,10 +306,10 @@
 .sl-hero { isolation: isolate; }
 .sl-hero__silk { position: absolute; z-index: -1; top: 0; bottom: 0; left: 50%; width: 100vw; margin-left: -50vw; pointer-events: none; }
 .sl-silk { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.sl-hero__copy { position: relative; z-index: 1; }
+.sl-hero__copy, .sl-stage { position: relative; z-index: 1; }
 
 /* the headline: three words, each lit by the gradient in turn */
-.sl-title--words { font-size: clamp(44px, 7vw, 104px); letter-spacing: -0.04em; line-height: 1; }
+.sl-title--words { font-size: clamp(40px, 4.5vw, 68px); letter-spacing: -0.04em; line-height: 1; }
 .sl-w { position: relative; display: inline-block; }
 .sl-w::after {
   content: attr(data-w); position: absolute; left: 0; top: 0; opacity: 0; pointer-events: none;
@@ -367,8 +441,3 @@ html { scroll-behavior: smooth; }
   .sl-feat__shot { background-position: 0 0; }
 }
 
-/* the feature cards are text now (no drawn screens): shorter, with room under the copy */
-.sl-feat { min-height: 0; }
-.sl-feat__copy { padding-bottom: clamp(26px, 3vw, 38px); }
-.sl-feat--12 { min-height: 380px; }
-@media (max-width: 899px) { .sl-feat--12 { min-height: 0; } }

@@ -1,7 +1,10 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Icon, type IconName } from './icons';
+import { Icon, type IconName } from './dashboard/icons';
+import { AskPreview } from './screens/AskPreview';
+import { MeetingsPreview } from './screens/MeetingsPreview';
+import { DecisionsPreview } from './screens/DecisionsPreview';
 import './functions/functions.css';
 
 /**
@@ -12,7 +15,7 @@ import './functions/functions.css';
  * due-diligence matrices and SOC 2 evidence packages. None of that exists:
  * workflows and agents are hidden surfaces, and the postmortem, diligence and
  * compliance-mapping features were never built. It now shows three things the
- * product does today:
+ * product does today, each as a copy of its own screen:
  *
  *   Engineering -> Ask (cited answers over Slack, GitHub, Linear, Jira, ...)
  *   Operations  -> Meeting Minutes (summary, decisions, action items)
@@ -32,6 +35,7 @@ const TABS: {
   heading: string;
   text: string;
   points: string[];
+  screen: React.ReactNode;
 }[] = [
   {
     key: 'engineering',
@@ -46,6 +50,7 @@ const TABS: {
       'A confidence figure and a “Why this answer?” explanation',
       'It says so when your knowledge does not contain the answer',
     ],
+    screen: <AskPreview />,
   },
   {
     key: 'operations',
@@ -60,6 +65,7 @@ const TABS: {
       'Decisions are kept, and searchable in Memory',
       'Action items you tick off as they get done',
     ],
+    screen: <MeetingsPreview />,
   },
   {
     key: 'leadership',
@@ -74,6 +80,7 @@ const TABS: {
       'Why, alternatives and outcome kept with each one',
       'Time travel: the graph as it was, over the last 14 days',
     ],
+    screen: <DecisionsPreview />,
   },
 ];
 
@@ -104,7 +111,7 @@ export const UseCases: React.FC = () => {
         <p className="eyebrow reveal">CAPABILITIES</p>
         <h2 className="h2 reveal">One memory, used across your whole team</h2>
         <p className="section-sub reveal">
-          Three ways teams use Breno every day.
+          Three ways teams use Breno every day, shown with the product&apos;s own screens.
         </p>
 
         <div className="fn reveal">
@@ -140,7 +147,9 @@ export const UseCases: React.FC = () => {
                   </li>
                 ))}
               </ul>
+              <p className="fn-note">Every screen here is a copy of the product, drawn with sample data.</p>
             </div>
+            <div className="fn-screen">{tab.screen}</div>
           </div>
         </div>
       </div>

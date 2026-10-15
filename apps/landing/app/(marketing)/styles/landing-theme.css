@@ -279,7 +279,7 @@ button { font-family: inherit; border: none; background: none; cursor: pointer; 
 
 .hero {
   position: relative;
-  padding: clamp(150px, 15vw, 200px) 0 clamp(24px, 4vw, 56px);
+  padding: clamp(150px, 15vw, 200px) 0 0;
   overflow: hidden;
 }
 

@@ -2,6 +2,12 @@
 
 import React from 'react';
 import { BrandMark } from './BrandMark';
+import { IngestionPreview } from './ingestion/IngestionPreview';
+import { WorkspacePreview } from './workspace/WorkspacePreview';
+import { SecurityPreview } from './security/SecurityPreview';
+import { ReviewPreview } from './review/ReviewPreview';
+import { VersionPreview } from './versions/VersionPreview';
+import { PortabilityPreview } from './portability/PortabilityPreview';
 
 export const BentoGrid: React.FC = () => {
   return (
@@ -18,35 +24,47 @@ export const BentoGrid: React.FC = () => {
         </p>
 
         <div className="bento-grid">
-          {/* 1. Capture from every tool */}
+          {/* 1. Capture from every tool: the product's own Sources, Knowledge and Ask screens */}
           <article className="bento-card b-12 reveal">
             <div className="bento-head">
               <h3>Capture from every tool, continuously</h3>
               <p>Connect the tools where your knowledge lives. Breno keeps what changes and shows where every piece came from.</p>
             </div>
+            <div className="bento-viz bviz-ip">
+              <IngestionPreview />
+            </div>
           </article>
 
-          {/* 2. Cloud today, private next */}
+          {/* 2. Cloud today, private next: the app's workspace switcher */}
           <article className="bento-card b-5 reveal bento-pat-rings">
             <div className="bento-head">
               <h3>Cloud today, private next</h3>
               <p>Breno runs in the cloud with each workspace isolated. Private deployments are on the roadmap.</p>
             </div>
+            <div className="bento-viz bviz-wp">
+              <WorkspacePreview />
+            </div>
           </article>
 
-          {/* 3. Access and audit */}
+          {/* 3. Access and audit: the app's Access panel and Audit list */}
           <article className="bento-card b-7 reveal bento-pat-hatch">
             <div className="bento-head">
               <h3>Who sees what, and what happened</h3>
               <p>Choose who can find each item. Every change is recorded in an audit trail that is only ever added to.</p>
             </div>
+            <div className="bento-viz bviz-sp">
+              <SecurityPreview />
+            </div>
           </article>
 
-          {/* 4. You stay in control */}
+          {/* 4. You stay in control: the app's Memory → Review screen */}
           <article className="bento-card b-6 reveal">
             <div className="bento-head">
               <h3>You stay in control</h3>
               <p>Breno proposes connections and possible duplicates between people, projects and other entities. Nothing changes in your knowledge graph until you approve it.</p>
+            </div>
+            <div className="bento-viz bviz-xs">
+              <ReviewPreview />
             </div>
           </article>
 
@@ -115,19 +133,25 @@ export const BentoGrid: React.FC = () => {
             </div>
           </article>
 
-          {/* 6. Version history */}
+          {/* 6. Version history: the app's Versions tab on a note */}
           <article className="bento-card b-7 reveal">
             <div className="bento-head">
               <h3>Version history</h3>
               <p>Every edit to a note keeps the version before it, with who changed it and when. Restore any version; the text it replaces is kept too.</p>
             </div>
+            <div className="bento-viz bviz-xs bviz-xs--center">
+              <VersionPreview />
+            </div>
           </article>
 
-          {/* 7. Yours to take with you */}
+          {/* 7. Yours to take with you: the app's Export screen */}
           <article className="bento-card b-5 reveal">
             <div className="bento-head">
               <h3>Yours to take with you</h3>
               <p>Export everything as Markdown with its original files, or as a bundle you can import into another Breno workspace. Bring knowledge in from Obsidian, Notion and Markdown.</p>
+            </div>
+            <div className="bento-viz bviz-xs">
+              <PortabilityPreview />
             </div>
           </article>
         </div>
