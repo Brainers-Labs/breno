@@ -3,6 +3,8 @@ package billing
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -43,6 +45,7 @@ func (h *Handler) RegisterRoutes(r chi.Router) {
 	r.Get("/wallet", h.Wallet)
 	r.Get("/packs", h.Packs)
 	r.Post("/checkout", h.Checkout)
+	r.Get("/paystack/verify", h.PaystackVerify)
 	r.Get("/settings", h.Settings)
 	r.Put("/auto-topup", h.SaveAutoTopUp)
 	r.Post("/card/setup", h.CardSetup)
@@ -169,6 +172,10 @@ func (h *Handler) Checkout(w http.ResponseWriter, r *http.Request) {
 // 200, or Stripe would hammer this endpoint forever for events it will
 // never care about.
 func (h *Handler) StripeWebhook(w http.ResponseWriter, r *http.Request) {
+	if h.stripe == nil || !h.stripe.Configured() || h.stripe.webhookSecret == "" {
+		response.Error(w, http.StatusServiceUnavailable, "PAYMENTS_NOT_CONFIGURED", "USD payments aren't configured", nil)
+		return
+	}
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
 		response.Error(w, http.StatusBadRequest, "BAD_REQUEST", "cannot read body", nil)
@@ -256,6 +263,10 @@ func (h *Handler) StripeWebhook(w http.ResponseWriter, r *http.Request) {
 // PaystackWebhook credits the wallet on charge.success, verified the same
 // way (own signature check, ignore-and-200 for other event types).
 func (h *Handler) PaystackWebhook(w http.ResponseWriter, r *http.Request) {
+	if h.paystack == nil || !h.paystack.Configured() {
+		response.Error(w, http.StatusServiceUnavailable, "PAYMENTS_NOT_CONFIGURED", "NGN payments aren't configured", nil)
+		return
+	}
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
 		response.Error(w, http.StatusBadRequest, "BAD_REQUEST", "cannot read body", nil)
@@ -275,15 +286,81 @@ func (h *Handler) PaystackWebhook(w http.ResponseWriter, r *http.Request) {
 		response.JSON(w, http.StatusOK, map[string]any{"ignored": true}, nil)
 		return
 	}
-	orgID, parseErr := uuid.Parse(event.Data.Metadata["org_id"])
-	pack, foundPack := FindPack(event.Data.Metadata["pack_id"])
-	if parseErr != nil || !foundPack {
-		response.Error(w, http.StatusBadRequest, "BAD_REQUEST", "missing or invalid checkout metadata", nil)
-		return
-	}
-	if err := h.wallet.Purchase(r.Context(), orgID, pack.Coins, "paystack_"+event.Data.Reference, "paystack", event.Data.Currency, event.Data.Amount); err != nil {
-		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+	if _, err := h.creditPaystack(r.Context(), event.Data.Reference, event.Data.Status, event.Data.Currency, event.Data.Amount, event.Data.Metadata); err != nil {
+		h.log.Warn("billing: paystack webhook not credited", "reference", event.Data.Reference, "error", err)
+		status := http.StatusInternalServerError
+		code := "INTERNAL_ERROR"
+		if errors.Is(err, errPaystackRejected) {
+			// A 4xx stops Paystack retrying a payment that can never be valid.
+			status, code = http.StatusBadRequest, "BAD_REQUEST"
+		}
+		response.Error(w, status, code, err.Error(), nil)
 		return
 	}
 	response.JSON(w, http.StatusOK, map[string]any{"received": true}, nil)
+}
+
+var errPaystackRejected = errors.New("paystack payment rejected")
+
+// creditPaystack is the one place a Paystack payment becomes coins, shared by
+// the webhook and the browser-callback verification. It credits only a
+// successful NGN payment whose charged amount is exactly the pack's price
+// plus VAT, so a tampered pack_id or a short payment can never buy more than
+// it paid for. The ledger key is "paystack_"+reference, so both paths
+// arriving for the same payment credit it once.
+func (h *Handler) creditPaystack(ctx context.Context, reference, status, currency string, amount int64, meta map[string]string) (Pack, error) {
+	var pack Pack
+	orgID, parseErr := uuid.Parse(meta["org_id"])
+	pack, foundPack := FindPack(meta["pack_id"])
+	switch {
+	case reference == "":
+		return pack, fmt.Errorf("%w: missing reference", errPaystackRejected)
+	case status != "success":
+		return pack, fmt.Errorf("%w: status %q", errPaystackRejected, status)
+	case parseErr != nil || !foundPack || pack.Currency != "ngn":
+		return pack, fmt.Errorf("%w: missing or invalid checkout metadata", errPaystackRejected)
+	case currency != "NGN" || amount != pack.WithVAT():
+		return pack, fmt.Errorf("%w: charged %d %s, expected %d NGN", errPaystackRejected, amount, currency, pack.WithVAT())
+	}
+	return pack, h.wallet.Purchase(ctx, orgID, pack.Coins, "paystack_"+reference, "paystack", currency, amount)
+}
+
+// PaystackVerify is called by the app when the person returns from Paystack
+// (?reference=...). It asks Paystack what happened, never trusting the
+// browser, and credits through the same path as the webhook, so it is safe
+// when the webhook has already landed and is what makes checkout work where
+// no webhook can reach the API (local development). Only the workspace that
+// started the payment can claim it.
+func (h *Handler) PaystackVerify(w http.ResponseWriter, r *http.Request) {
+	id, ok := identity(r)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "authenticated user required", nil)
+		return
+	}
+	if h.paystack == nil || !h.paystack.Configured() {
+		response.Error(w, http.StatusServiceUnavailable, "PAYMENTS_NOT_CONFIGURED", "NGN payments aren't configured yet", nil)
+		return
+	}
+	reference := r.URL.Query().Get("reference")
+	v, err := h.paystack.VerifyTransaction(r.Context(), reference)
+	if err != nil {
+		response.Error(w, http.StatusBadGateway, "PAYSTACK_ERROR", "could not confirm the payment with Paystack", nil)
+		return
+	}
+	if v.Metadata["org_id"] != id.OrganizationID.String() {
+		response.Error(w, http.StatusNotFound, "NOT_FOUND", "no such payment for this workspace", nil)
+		return
+	}
+	if v.Status != "success" {
+		// Still pending, abandoned or failed: not an error, just not coins yet.
+		response.JSON(w, http.StatusOK, map[string]any{"status": v.Status, "credited": false}, nil)
+		return
+	}
+	pack, err := h.creditPaystack(r.Context(), v.Reference, v.Status, v.Currency, v.Amount, v.Metadata)
+	if err != nil {
+		h.log.Warn("billing: paystack verify not credited", "reference", reference, "error", err)
+		response.Error(w, http.StatusUnprocessableEntity, "PAYMENT_REJECTED", "this payment does not match a coin pack", nil)
+		return
+	}
+	response.JSON(w, http.StatusOK, map[string]any{"status": "success", "credited": true, "coins": pack.Coins}, nil)
 }

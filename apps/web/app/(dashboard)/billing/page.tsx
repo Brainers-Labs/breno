@@ -75,6 +75,28 @@ export default function BillingPage() {
 
   useEffect(() => { loadWallet(); }, [loadWallet]);
 
+  // Back from Paystack: the callback URL carries ?reference=. Ask the API to
+  // confirm it with Paystack (it never trusts the browser) and credit the
+  // wallet if the webhook has not already; both paths credit a payment once.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const reference = q.get('reference') || q.get('trxref');
+    if (q.get('checkout') !== 'paystack' || !reference) return;
+    fetch(`/api/billing/paystack/verify?reference=${encodeURIComponent(reference)}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.success === false) {
+          setCheckoutError(d.error?.message || 'Could not confirm the payment.');
+        } else if (d.data?.credited) {
+          loadWallet();
+        } else {
+          setCheckoutError('The payment has not completed, so no coins were added.');
+        }
+      })
+      .catch(() => setCheckoutError('Could not confirm the payment.'))
+      .finally(() => window.history.replaceState(null, '', '/billing'));
+  }, [loadWallet]);
+
   useEffect(() => {
     if (!canBuy) return;
     fetch('/api/billing/packs')

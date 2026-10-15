@@ -7,6 +7,8 @@ import (
 	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"testing"
 
@@ -198,4 +200,153 @@ func paystackSignature(t *testing.T, secret string, body []byte) string {
 	mac := hmac.New(sha512.New, []byte(secret))
 	mac.Write(body)
 	return hex.EncodeToString(mac.Sum(nil))
+}
+
+func paystackWebhook(t *testing.T, h *Handler, orgID uuid.UUID, packID, status, currency string, amount int64, ref string) *httptest.ResponseRecorder {
+	t.Helper()
+	event := PaystackWebhookEvent{Event: "charge.success"}
+	event.Data.Reference, event.Data.Status, event.Data.Amount, event.Data.Currency = ref, status, amount, currency
+	event.Data.Metadata = map[string]string{"org_id": orgID.String(), "pack_id": packID}
+	body, _ := json.Marshal(event)
+	req := httptest.NewRequest("POST", "/billing/webhooks/paystack", bytes.NewReader(body))
+	req.Header.Set("x-paystack-signature", paystackSignature(t, "sk_paystack", body))
+	w := httptest.NewRecorder()
+	h.PaystackWebhook(w, req)
+	return w
+}
+
+// A correctly signed webhook is still not proof of payment: the amount must be
+// exactly the pack's price plus VAT, the status must be success, and the pack
+// must be an NGN one. Each of these would otherwise let a tampered pack_id or
+// a short payment buy more than it paid for.
+func TestHandlerPaystackWebhook_RefusesPaymentsThatDoNotMatchThePack(t *testing.T) {
+	svc, _, orgID := setupWallet(t)
+	h := NewHandler(svc, fakeRoles{}, NewStripeProvider("", "", "", ""), NewPaystackProvider("sk_paystack", "http://cb"), nil)
+	pack, _ := FindPack("ngn-4")
+
+	cases := []struct {
+		name, pack, status, currency string
+		amount                       int64
+	}{
+		{"short payment", "ngn-4", "success", "NGN", pack.WithVAT() - 1},
+		{"sticker price without VAT", "ngn-4", "success", "NGN", pack.AmountMinor},
+		{"pack swapped for a dearer one", "ngn-4", "success", "NGN", func() int64 { p, _ := FindPack("ngn-1"); return p.WithVAT() }()},
+		{"not successful", "ngn-4", "failed", "NGN", pack.WithVAT()},
+		{"wrong currency", "ngn-4", "success", "USD", pack.WithVAT()},
+		{"usd pack through the naira rail", "usd-5", "success", "NGN", 500},
+		{"unknown pack", "nope", "success", "NGN", pack.WithVAT()},
+	}
+	for i, c := range cases {
+		w := paystackWebhook(t, h, orgID, c.pack, c.status, c.currency, c.amount, fmt.Sprintf("bad_%d", i))
+		if w.Code != 400 {
+			t.Errorf("%s: status %d, want 400: %s", c.name, w.Code, w.Body.String())
+		}
+	}
+	if b, _ := svc.Balance(context.Background(), orgID); b != 0 {
+		t.Fatalf("balance = %d after refused payments, want 0", b)
+	}
+}
+
+func TestHandlerPaystackWebhook_RetryCreditsOnce(t *testing.T) {
+	svc, _, orgID := setupWallet(t)
+	h := NewHandler(svc, fakeRoles{}, NewStripeProvider("", "", "", ""), NewPaystackProvider("sk_paystack", "http://cb"), nil)
+	pack, _ := FindPack("ngn-2")
+	for i := 0; i < 3; i++ {
+		if w := paystackWebhook(t, h, orgID, pack.ID, "success", "NGN", pack.WithVAT(), "same_ref"); w.Code != 200 {
+			t.Fatalf("delivery %d: status %d", i, w.Code)
+		}
+	}
+	if b, _ := svc.Balance(context.Background(), orgID); b != pack.Coins {
+		t.Fatalf("balance = %d after 3 deliveries, want %d", b, pack.Coins)
+	}
+}
+
+// With no secret, HMAC("") is computable by anyone, so the webhook must refuse
+// rather than accept a signature an attacker can produce.
+func TestHandlerWebhooks_RefuseWhenUnconfigured(t *testing.T) {
+	svc, _, orgID := setupWallet(t)
+	h := NewHandler(svc, fakeRoles{}, NewStripeProvider("", "", "", ""), NewPaystackProvider("", ""), nil)
+	pack, _ := FindPack("ngn-1")
+	event := PaystackWebhookEvent{Event: "charge.success"}
+	event.Data.Reference, event.Data.Status, event.Data.Amount, event.Data.Currency = "r", "success", pack.WithVAT(), "NGN"
+	event.Data.Metadata = map[string]string{"org_id": orgID.String(), "pack_id": pack.ID}
+	body, _ := json.Marshal(event)
+	req := httptest.NewRequest("POST", "/billing/webhooks/paystack", bytes.NewReader(body))
+	req.Header.Set("x-paystack-signature", paystackSignature(t, "", body)) // a signature anyone could forge
+	w := httptest.NewRecorder()
+	h.PaystackWebhook(w, req)
+	if w.Code != 503 {
+		t.Fatalf("paystack: status %d, want 503", w.Code)
+	}
+	w = httptest.NewRecorder()
+	h.StripeWebhook(w, httptest.NewRequest("POST", "/billing/webhooks/stripe", bytes.NewReader([]byte(`{}`))))
+	if w.Code != 503 {
+		t.Fatalf("stripe: status %d, want 503", w.Code)
+	}
+	if b, _ := svc.Balance(context.Background(), orgID); b != 0 {
+		t.Fatalf("balance = %d, want 0", b)
+	}
+}
+
+func verifyServer(t *testing.T, body string) {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer sk_paystack" {
+			w.WriteHeader(401)
+			return
+		}
+		_, _ = w.Write([]byte(body))
+	}))
+	t.Cleanup(server.Close)
+	orig := paystackVerifyURL
+	paystackVerifyURL = server.URL + "/transaction/verify/"
+	t.Cleanup(func() { paystackVerifyURL = orig })
+}
+
+func verifyCall(h *Handler, orgID uuid.UUID, ref string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest("GET", "/billing/paystack/verify?reference="+ref, nil)
+	req = req.WithContext(types.ToContext(req.Context(), &types.RequestContext{Identity: &types.Identity{UserID: uuid.New(), OrganizationID: orgID}}))
+	w := httptest.NewRecorder()
+	h.PaystackVerify(w, req)
+	return w
+}
+
+func TestHandlerPaystackVerify_CreditsOnceAndOnlyForTheOwningWorkspace(t *testing.T) {
+	svc, _, orgID := setupWallet(t)
+	pack, _ := FindPack("ngn-3")
+	verifyServer(t, fmt.Sprintf(`{"status":true,"message":"ok","data":{"reference":"v1","status":"success","amount":%d,"currency":"NGN","metadata":{"org_id":%q,"pack_id":%q}}}`, pack.WithVAT(), orgID, pack.ID))
+	h := NewHandler(svc, fakeRoles{}, NewStripeProvider("", "", "", ""), NewPaystackProvider("sk_paystack", "http://cb"), nil)
+
+	// The webhook and the callback both arrive for one payment: one credit.
+	if w := paystackWebhook(t, h, orgID, pack.ID, "success", "NGN", pack.WithVAT(), "v1"); w.Code != 200 {
+		t.Fatalf("webhook %d", w.Code)
+	}
+	for i := 0; i < 2; i++ {
+		w := verifyCall(h, orgID, "v1")
+		if w.Code != 200 || !bytes.Contains(w.Body.Bytes(), []byte(`"credited":true`)) {
+			t.Fatalf("verify %d: %d %s", i, w.Code, w.Body.String())
+		}
+	}
+	if b, _ := svc.Balance(context.Background(), orgID); b != pack.Coins {
+		t.Fatalf("balance = %d, want %d (credited once)", b, pack.Coins)
+	}
+
+	// Another workspace cannot claim this payment.
+	if w := verifyCall(h, uuid.New(), "v1"); w.Code != 404 {
+		t.Fatalf("other workspace: status %d, want 404", w.Code)
+	}
+}
+
+func TestHandlerPaystackVerify_PendingPaymentCreditsNothing(t *testing.T) {
+	svc, _, orgID := setupWallet(t)
+	pack, _ := FindPack("ngn-1")
+	verifyServer(t, fmt.Sprintf(`{"status":true,"message":"ok","data":{"reference":"p1","status":"abandoned","amount":%d,"currency":"NGN","metadata":{"org_id":%q,"pack_id":%q}}}`, pack.WithVAT(), orgID, pack.ID))
+	h := NewHandler(svc, fakeRoles{}, NewStripeProvider("", "", "", ""), NewPaystackProvider("sk_paystack", "http://cb"), nil)
+	w := verifyCall(h, orgID, "p1")
+	if w.Code != 200 || !bytes.Contains(w.Body.Bytes(), []byte(`"credited":false`)) {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	if b, _ := svc.Balance(context.Background(), orgID); b != 0 {
+		t.Fatalf("balance = %d, want 0", b)
+	}
 }

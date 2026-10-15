@@ -30,9 +30,10 @@ var USDPacks = []Pack{
 // product instead, the way ChatGPT Go undercuts ChatGPT Plus rather than
 // just converting its price. VAT is not baked in here — see WithVAT.
 var NGNPacks = []Pack{
-	{ID: "ngn-1", Coins: 500, Currency: "ngn", AmountMinor: 450_000},    // ₦4,500
-	{ID: "ngn-2", Coins: 2000, Currency: "ngn", AmountMinor: 1_600_000}, // ₦16,000
-	{ID: "ngn-3", Coins: 5000, Currency: "ngn", AmountMinor: 3_800_000}, // ₦38,000
+	{ID: "ngn-1", Coins: 500, Currency: "ngn", AmountMinor: 450_000},     // ₦4,500
+	{ID: "ngn-2", Coins: 2000, Currency: "ngn", AmountMinor: 1_600_000},  // ₦16,000
+	{ID: "ngn-3", Coins: 5000, Currency: "ngn", AmountMinor: 3_800_000},  // ₦38,000
+	{ID: "ngn-4", Coins: 10000, Currency: "ngn", AmountMinor: 7_200_000}, // ₦72,000
 }
 
 // NigeriaVATRate is Nigeria's VAT rate on non-resident digital services

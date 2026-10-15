@@ -33,7 +33,7 @@ Owners, Super admins and Admins can buy under **More, then Billing**.
 | Rail | How | Packs |
 |---|---|---|
 | **Card, via Stripe** | US dollars, one cent per coin | 500, 2,000, 5,000 and 10,000 coins |
-| **Paystack** | Nigerian naira, as a separate price | 500, 2,000 and 5,000 coins |
+| **Paystack** | Nigerian naira, as a separate price | 500, 2,000, 5,000 and 10,000 coins |
 
 VAT of 7.5% is added as its own line on the naira rail at checkout and is never folded into the price shown.
 

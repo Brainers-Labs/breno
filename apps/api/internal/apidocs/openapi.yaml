@@ -1657,20 +1657,31 @@ paths:
         "400": { description: unknown pack_id }
         "403": { description: only a workspace owner or admin can buy coins }
         "503": { description: that currency's payments aren't configured yet }
+  /billing/paystack/verify:
+    get:
+      tags: [billing]
+      summary: "Confirm a Paystack payment when the person returns from checkout (?reference=). Asks Paystack directly rather than trusting the browser, and credits through the same idempotent path as the webhook, so it is safe alongside it. Only the workspace that started the payment can claim it"
+      responses:
+        "200": { description: "{status, credited, coins?} — credited:false while the payment is pending, abandoned or failed" }
+        "404": { description: the payment belongs to a different workspace }
+        "422": { description: "the payment does not match a coin pack (wrong amount, currency or pack)" }
+        "502": { description: Paystack could not be reached }
+        "503": { description: NGN payments aren't configured yet }
   /billing/webhooks/stripe:
     post:
       tags: [billing]
-      summary: Stripe webhook (checkout.session.completed credits the wallet) — verified via the Stripe-Signature header, not authenticated; registered but inert without STRIPE_* env vars
+      summary: Stripe webhook (checkout.session.completed credits the wallet) — verified via the Stripe-Signature header, not authenticated; refuses with 503 when STRIPE_SECRET_KEY or STRIPE_WEBHOOK_SECRET is unset
       responses:
         "200": { description: "{received: true} or {ignored: true} for other event types" }
         "400": { description: signature verification failed }
   /billing/webhooks/paystack:
     post:
       tags: [billing]
-      summary: Paystack webhook (charge.success credits the wallet) — verified via the x-paystack-signature header, not authenticated; registered but inert without PAYSTACK_* env vars
+      summary: Paystack webhook (charge.success credits the wallet) — verified via the x-paystack-signature header, not authenticated. Credits only a successful NGN payment whose amount is exactly the pack's price plus VAT; refuses with 503 when PAYSTACK_SECRET_KEY is unset
       responses:
         "200": { description: "{received: true} or {ignored: true} for other event types" }
-        "400": { description: signature verification failed }
+        "400": { description: "signature verification failed, or the payment does not match its pack" }
+        "503": { description: NGN payments aren't configured }
 
   /reminders:
     post:

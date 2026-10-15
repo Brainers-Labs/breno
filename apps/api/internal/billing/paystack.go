@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/google/uuid"
@@ -36,6 +37,10 @@ func (p *PaystackProvider) Configured() bool { return p.secretKey != "" }
 
 // paystackInitURL is overridden in tests to point at a fake server.
 var paystackInitURL = "https://api.paystack.co/transaction/initialize"
+
+// paystackVerifyURL is the base of GET /transaction/verify/:reference,
+// overridden in tests.
+var paystackVerifyURL = "https://api.paystack.co/transaction/verify/"
 
 type paystackInitRequest struct {
 	Email       string            `json:"email"`
@@ -104,6 +109,11 @@ func (p *PaystackProvider) CreateCheckout(ctx context.Context, email string, org
 // encoded — Paystack's documented scheme, and the only thing that proves a
 // webhook body actually came from Paystack and wasn't forged.
 func (p *PaystackProvider) VerifyWebhookSignature(payload []byte, signature string) bool {
+	// An HMAC keyed with "" is computable by anyone, so with no secret
+	// configured every signature must be refused, never accepted.
+	if p.secretKey == "" {
+		return false
+	}
 	mac := hmac.New(sha512.New, []byte(p.secretKey))
 	mac.Write(payload)
 	expected := hex.EncodeToString(mac.Sum(nil))
@@ -121,4 +131,62 @@ type PaystackWebhookEvent struct {
 		Currency  string            `json:"currency"`
 		Metadata  map[string]string `json:"metadata"`
 	} `json:"data"`
+}
+
+// PaystackVerification is what Paystack reports for one transaction.
+type PaystackVerification struct {
+	Reference string
+	Status    string // success | failed | abandoned | ...
+	Amount    int64  // kobo actually charged
+	Currency  string
+	Metadata  map[string]string
+}
+
+// VerifyTransaction asks Paystack directly what happened to a reference. The
+// browser callback (?reference=...) is only a hint, so anything that credits
+// coins from it must go through this call, which cannot be forged by the
+// person holding the browser.
+func (p *PaystackProvider) VerifyTransaction(ctx context.Context, reference string) (PaystackVerification, error) {
+	var out PaystackVerification
+	if reference == "" {
+		return out, errors.New("paystack: reference required")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, paystackVerifyURL+url.PathEscape(reference), nil)
+	if err != nil {
+		return out, err
+	}
+	req.Header.Set("Authorization", "Bearer "+p.secretKey)
+	resp, err := p.client.Do(req)
+	if err != nil {
+		return out, err
+	}
+	defer resp.Body.Close()
+	respBody, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return out, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return out, fmt.Errorf("paystack %d: %s", resp.StatusCode, string(respBody))
+	}
+	var parsed struct {
+		Status  bool   `json:"status"`
+		Message string `json:"message"`
+		Data    struct {
+			Reference string            `json:"reference"`
+			Status    string            `json:"status"`
+			Amount    int64             `json:"amount"`
+			Currency  string            `json:"currency"`
+			Metadata  map[string]string `json:"metadata"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(respBody, &parsed); err != nil {
+		return out, err
+	}
+	if !parsed.Status {
+		return out, errors.New("paystack: " + parsed.Message)
+	}
+	return PaystackVerification{
+		Reference: parsed.Data.Reference, Status: parsed.Data.Status, Amount: parsed.Data.Amount,
+		Currency: parsed.Data.Currency, Metadata: parsed.Data.Metadata,
+	}, nil
 }
