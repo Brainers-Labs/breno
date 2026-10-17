@@ -14,6 +14,12 @@ import (
 )
 
 type ImageVisionConfig struct {
+	// Gemini is tried first, to match the chat default (GEMINI > QWEN > GLM), so
+	// one GEMINI_API_KEY is enough to read images. It speaks the same OpenAI-style
+	// chat protocol as the others, over Gemini's compatibility endpoint.
+	GeminiAPIKey   string
+	GeminiBaseURL  string
+	GeminiModel    string
 	QwenAPIKey     string
 	QwenBaseURL    string
 	OpenAIAPIKey   string
@@ -32,6 +38,24 @@ func NewImageVisionExtractor(cfg ...ImageVisionConfig) *ImageVisionExtractor {
 		c = cfg[0]
 	}
 
+	if c.GeminiAPIKey == "" {
+		c.GeminiAPIKey = os.Getenv("GEMINI_API_KEY")
+	}
+	if c.GeminiBaseURL == "" {
+		c.GeminiBaseURL = os.Getenv("GEMINI_API_BASE")
+		if c.GeminiBaseURL == "" {
+			c.GeminiBaseURL = "https://generativelanguage.googleapis.com/v1beta/openai"
+		}
+	}
+	if c.GeminiModel == "" {
+		c.GeminiModel = os.Getenv("GEMINI_VISION_MODEL")
+		if c.GeminiModel == "" {
+			c.GeminiModel = os.Getenv("GEMINI_MODEL_NAME")
+		}
+		if c.GeminiModel == "" {
+			c.GeminiModel = "gemini-flash-latest"
+		}
+	}
 	if c.QwenAPIKey == "" {
 		c.QwenAPIKey = os.Getenv("QWEN_API_KEY")
 	}
@@ -59,7 +83,7 @@ func NewImageVisionExtractor(cfg ...ImageVisionConfig) *ImageVisionExtractor {
 
 // Configured reports whether a vision provider is set up (or a test stub).
 func (e *ImageVisionExtractor) Configured() bool {
-	return e.cfg.MockResponseFn != nil || e.cfg.QwenAPIKey != "" || e.cfg.OpenAIAPIKey != ""
+	return e.cfg.MockResponseFn != nil || e.cfg.GeminiAPIKey != "" || e.cfg.QwenAPIKey != "" || e.cfg.OpenAIAPIKey != ""
 }
 
 func (e *ImageVisionExtractor) Supports(mime string) bool {
@@ -139,6 +163,14 @@ func (e *ImageVisionExtractor) tryVision(ctx context.Context, mimeType string, d
 	if e.cfg.MockResponseFn != nil {
 		text, lastErr = e.cfg.MockResponseFn(ctx, mimeType, data)
 		return text, true, lastErr
+	}
+	if e.cfg.GeminiAPIKey != "" {
+		attempted = true
+		if t, err := e.extractWithVisionAPI(ctx, e.cfg.GeminiBaseURL, e.cfg.GeminiAPIKey, e.cfg.GeminiModel, mimeType, data); err == nil && t != "" {
+			return t, true, nil
+		} else if err != nil {
+			lastErr = err
+		}
 	}
 	if e.cfg.QwenAPIKey != "" {
 		attempted = true
