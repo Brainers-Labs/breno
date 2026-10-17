@@ -45,10 +45,13 @@ type sendRequest struct {
 	To      []string `json:"to"`
 	Subject string   `json:"subject"`
 	HTML    string   `json:"html"`
+	// Text is the plain-text alternative. Clients that cannot or will not show
+	// HTML read it, and mail without one is scored down by spam filters.
+	Text string `json:"text,omitempty"`
 }
 
-func (c *Client) send(ctx context.Context, to, subject, html string) error {
-	body, err := json.Marshal(sendRequest{From: c.from, To: []string{to}, Subject: subject, HTML: html})
+func (c *Client) send(ctx context.Context, to, subject, html, text string) error {
+	body, err := json.Marshal(sendRequest{From: c.from, To: []string{to}, Subject: subject, HTML: html, Text: text})
 	if err != nil {
 		return err
 	}
@@ -73,38 +76,52 @@ func (c *Client) send(ctx context.Context, to, subject, html string) error {
 // SendVerification implements platform.VerificationSender.
 func (c *Client) SendVerification(ctx context.Context, to, name, rawToken string) error {
 	link := fmt.Sprintf("%s/verify-email?token=%s", c.frontendURL, rawToken)
-	html, err := renderTemplate(verificationTemplate, map[string]string{
-		"Name": firstNameOr(name, "there"),
-		"Link": link,
-	})
+	data := map[string]string{"Name": firstNameOr(name, "there"), "Link": link}
+	html, err := renderTemplate(verificationTemplate, data)
 	if err != nil {
 		return err
 	}
-	return c.send(ctx, to, "Verify your email for Breno", html)
+	text := plainText(
+		"Hi "+data["Name"]+",",
+		"Confirm your email address to finish setting up your Breno account.",
+		"Verify your email: "+link,
+		"This link expires in 24 hours.",
+		ignoreNote,
+	)
+	return c.send(ctx, to, "Verify your email for Breno", html, text)
 }
 
 // SendWelcome implements platform.WelcomeSender.
 func (c *Client) SendWelcome(ctx context.Context, to, name string) error {
-	html, err := renderTemplate(welcomeTemplate, map[string]string{
-		"Name": firstNameOr(name, "there"),
-		"Link": c.frontendURL + "/library",
-	})
+	data := map[string]string{"Name": firstNameOr(name, "there"), "Link": c.frontendURL + "/knowledge"}
+	html, err := renderTemplate(welcomeTemplate, data)
 	if err != nil {
 		return err
 	}
-	return c.send(ctx, to, "Welcome to Breno", html)
+	text := plainText(
+		"Welcome to Breno, "+data["Name"]+".",
+		"Your email is verified and your workspace is ready. Add notes, files and connected sources, ask a question and get an answer with citations, and export everything whenever you want.",
+		"Open Breno: "+data["Link"],
+		"Questions? Reply to this email.",
+	)
+	return c.send(ctx, to, "Welcome to Breno", html, text)
 }
 
 // SendPasswordReset implements platform.PasswordResetSender.
 func (c *Client) SendPasswordReset(ctx context.Context, to, rawToken string) error {
 	link := fmt.Sprintf("%s/reset-password?token=%s", c.frontendURL, rawToken)
-	html, err := renderTemplate(passwordResetTemplate, map[string]string{
-		"Link": link,
-	})
+	html, err := renderTemplate(passwordResetTemplate, map[string]string{"Link": link})
 	if err != nil {
 		return err
 	}
-	return c.send(ctx, to, "Reset your Breno password", html)
+	text := plainText(
+		"Reset your password",
+		"Use the link below to choose a new password for your Breno account.",
+		"Reset your password: "+link,
+		"This link expires in 1 hour.",
+		ignoreNote+" Your password stays as it is.",
+	)
+	return c.send(ctx, to, "Reset your Breno password", html, text)
 }
 
 // SendInvitation implements platform.InvitationSender.
@@ -118,7 +135,13 @@ func (c *Client) SendInvitation(ctx context.Context, to, orgName, role, rawToken
 	if err != nil {
 		return err
 	}
-	return c.send(ctx, to, fmt.Sprintf("You've been invited to join %s on Breno", orgName), html)
+	text := plainText(
+		"You're invited",
+		fmt.Sprintf("You've been invited to join %s on Breno as %s.", orgName, role),
+		"Accept the invitation: "+link,
+		"If you weren't expecting this invitation, you can safely ignore this email.",
+	)
+	return c.send(ctx, to, fmt.Sprintf("You've been invited to join %s on Breno", orgName), html, text)
 }
 
 // SendDeletionReceipt confirms an erasure and lists what it removed. It is the
@@ -132,7 +155,10 @@ func (c *Client) SendDeletionReceipt(ctx context.Context, to, subject string, li
 	if err != nil {
 		return err
 	}
-	return c.send(ctx, to, subject, html)
+	paragraphs := []string{"Deletion complete", "Everything Breno held for this was erased. This is what went:"}
+	paragraphs = append(paragraphs, bulletBlock(lines))
+	paragraphs = append(paragraphs, "This receipt is the only record left. The data it describes has been erased and cannot be restored.")
+	return c.send(ctx, to, subject, html, plainText(paragraphs...))
 }
 
 func firstNameOr(name, fallback string) string {
@@ -157,52 +183,3 @@ func renderTemplateData(tpl string, data any) (string, error) {
 	}
 	return buf.String(), nil
 }
-
-// Shared inline-styled shell — email clients don't run Tailwind or external
-// stylesheets, so every rule has to be inline and the palette hardcoded to
-// the app's ink/violet tokens (#111111 / #8A5CF6).
-const shellOpen = `<div style="background:#f4f4f5;padding:40px 16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
-<div style="max-width:480px;margin:0 auto;background:#ffffff;border-radius:16px;padding:40px 32px;">
-<div style="font-size:20px;font-weight:700;color:#111111;letter-spacing:-0.02em;margin-bottom:24px;">Breno</div>`
-
-const shellClose = `<div style="margin-top:32px;padding-top:24px;border-top:1px solid #eeeeee;font-size:12px;color:#9ca3af;">If you didn't request this, you can safely ignore this email.</div>
-</div></div>`
-
-const buttonStyle = `display:inline-block;background:#8A5CF6;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:12px 24px;border-radius:10px;margin-top:8px;`
-
-var verificationTemplate = shellOpen + `
-<p style="font-size:15px;color:#111111;margin-bottom:16px;">Hi {{.Name}},</p>
-<p style="font-size:15px;color:#374151;line-height:1.6;margin-bottom:24px;">Confirm your email address to finish setting up your Breno account.</p>
-<a href="{{.Link}}" style="` + buttonStyle + `">Verify email</a>
-<p style="font-size:13px;color:#9ca3af;margin-top:24px;">This link expires in 24 hours.</p>
-` + shellClose
-
-var welcomeTemplate = shellOpen + `
-<p style="font-size:15px;color:#111111;margin-bottom:16px;">Welcome, {{.Name}} 🎉</p>
-<p style="font-size:15px;color:#374151;line-height:1.6;margin-bottom:24px;">Your email is verified and Breno is ready — save anything, ask questions, and let Breno connect the dots across everything you've captured.</p>
-<a href="{{.Link}}" style="` + buttonStyle + `">Open your library</a>
-` + shellClose
-
-var passwordResetTemplate = shellOpen + `
-<p style="font-size:15px;color:#111111;margin-bottom:16px;">Reset your password</p>
-<p style="font-size:15px;color:#374151;line-height:1.6;margin-bottom:24px;">Click below to choose a new password for your Breno account.</p>
-<a href="{{.Link}}" style="` + buttonStyle + `">Reset password</a>
-<p style="font-size:13px;color:#9ca3af;margin-top:24px;">This link expires in 1 hour.</p>
-` + shellClose
-
-var invitationTemplate = shellOpen + `
-<p style="font-size:15px;color:#111111;margin-bottom:16px;">You're invited</p>
-<p style="font-size:15px;color:#374151;line-height:1.6;margin-bottom:24px;">You've been invited to join <strong>{{.OrgName}}</strong> on Breno as {{.Role}}.</p>
-<a href="{{.Link}}" style="` + buttonStyle + `">Accept invitation</a>
-` + shellClose
-
-// The receipt closes with what happened rather than the shell's "you can
-// ignore this" — an erasure is not a request someone might not have made.
-const receiptShellClose = `<div style="margin-top:32px;padding-top:24px;border-top:1px solid #eeeeee;font-size:12px;color:#9ca3af;">This receipt is the only record left. The data it describes has been erased and cannot be restored.</div>
-</div></div>`
-
-var deletionReceiptTemplate = shellOpen + `
-<p style="font-size:15px;color:#111111;margin-bottom:16px;">Deletion complete</p>
-<p style="font-size:15px;color:#374151;line-height:1.6;margin-bottom:16px;">Everything Breno held for this was erased. This is what went:</p>
-<ul style="font-size:14px;color:#374151;line-height:1.7;padding-left:18px;margin-bottom:24px;">{{range .Lines}}<li>{{.}}</li>{{end}}</ul>
-` + receiptShellClose
