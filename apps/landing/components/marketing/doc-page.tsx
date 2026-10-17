@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import "./doc.css";
+import ScrollTables from "./scroll-tables";
 
 /**
  * The shell every long-form page uses — `/privacy`, `/terms`, `/cookies`,
@@ -111,6 +112,7 @@ export default function DocPage({
                   : "doc__body"
             }
           >
+            <ScrollTables />
             {children}
             {reviewed ? <p className="doc__reviewed">{reviewed}</p> : null}
           </div>

@@ -24,11 +24,11 @@ description: Where Breno stands against the Nigeria Data Protection Act 2023 and
 | **Data minimization and purpose limitation** | The site sets four cookies and runs no analytics; content is used only to provide the service. | Done |
 | **Retention limits** | Defined windows (trash 30 days, sync history 30 days, finished sync jobs 90 days), a legal hold. | Partial: retention does not yet apply to knowledge items in trash under hold |
 | **Security of processing** | Database-enforced isolation, one access rule, encryption of secrets, two-factor authentication, an append-only audit log, tested. See [Security overview](/docs/security/security-overview). | Done, with the gaps on [Known limits](/docs/concepts/known-limits) |
-| **Breach notification to the NDPC within 72 hours**, and to affected people where risk is high | Stated in the notice. Monitoring and alert runbooks exist. **A written breach-response procedure that names who notifies the Commission has not been written.** | **Open** |
+| **Breach notification to the NDPC within 72 hours**, and to affected people where risk is high | Stated in the notice. Monitoring and alert runbooks exist. A written breach-response procedure is drafted (`docs/compliance/breach-response-procedure.md`); **the people who fill its roles are not yet named.** | Partial |
 | **Cross-border transfers** only with adequacy or safeguards | The notice explains it, and that the model provider and connected sources are the operator's choice. The **hosting region is not yet filled in.** | Partial |
 | **Children's data** | The product is for workplaces and the notice says it is not for anyone under 18. | Done |
-| **Data protection impact assessment**, where processing is high risk | **Not yet done.** | **Open** |
-| **A record of processing activities** | The audit log and the documents above describe processing, but there is **no formal record of processing document**. | **Open** |
+| **Data protection impact assessment**, where processing is high risk | Drafted (`docs/compliance/dpia.md`); **its residual risks are not yet accepted by the owner.** | Partial |
+| **A record of processing activities** | Drafted from the code (`docs/compliance/record-of-processing.md`); **the owner has not yet confirmed it or filled in the region and retention fields.** | Partial |
 | **Registration with the NDPC and annual compliance filings**, if the operator is a controller of major importance | **Not yet done.** Whether the operator is of major importance depends on the Commission's classification. | **Open** |
 | **Review by Nigerian counsel** | **Not done.** | **Open** |
 
