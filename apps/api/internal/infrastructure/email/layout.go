@@ -38,14 +38,14 @@ const (
 
 const fontStack = `Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif`
 
-const gradientBar = `<tr><td height="4" bgcolor="#E4468F" style="height:4px;line-height:4px;font-size:0;background-color:#E4468F;background-image:linear-gradient(90deg,#8B5CF6,#E4468F 55%,#EA580C);">&nbsp;</td></tr>`
+const gradientBar = `<tr><td height="6" bgcolor="#E4468F" style="height:6px;line-height:6px;font-size:0;background-color:#E4468F;background-image:linear-gradient(90deg,#8B5CF6,#E4468F 55%,#EA580C);">&nbsp;</td></tr>`
 
 // shellOpen is everything above the message: the document head, the hidden
 // preview line, the gradient bar and the logo row. preheader is the grey text
 // a mail list shows after the subject.
-func shellOpen(preheader string) string {
+func shellOpen(title, preheader string) string {
 	return `<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light only"><title>Breno</title></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light only"><title>` + title + `</title></head>
 <body style="margin:0;padding:0;background:#FAFAF8;-webkit-text-size-adjust:100%;">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;font-size:1px;line-height:1px;">` + preheader + `</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#FAFAF8" style="background:#FAFAF8;"><tr><td align="center" style="padding:32px 16px;">
@@ -67,6 +67,7 @@ func shellClose(note string) string {
 <tr><td style="padding:24px 40px 32px 40px;font-family:` + fontStack + `;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="border-top:1px solid #E4E4E7;padding-top:20px;font-size:12.5px;line-height:1.6;color:#71717A;">` + note + `</td></tr></table>
 </td></tr>
+` + gradientBar + `
 </table>
 <table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:560px;"><tr><td align="center" style="padding:20px 8px 0 8px;font-family:` + fontStack + `;font-size:12px;line-height:1.6;color:#71717A;">
 Breno &middot; Your knowledge stays with you.<br>` + officeLine + `<br>
@@ -110,14 +111,14 @@ func bulletRow(text string) string {
 	return `<tr><td style="vertical-align:top;padding:3px 10px 3px 0;font-size:15px;line-height:1.65;color:#6D28D9;">&bull;</td><td style="padding:3px 0;font-size:15px;line-height:1.65;color:#52525B;">` + text + `</td></tr>`
 }
 
-var verificationTemplate = shellOpen("Confirm your email address to finish setting up Breno.") +
+var verificationTemplate = shellOpen("Confirm your email · Breno", "Confirm your email address to finish setting up Breno.") +
 	heading("Confirm your email") +
 	paragraph("Hi {{.Name}}, confirm your email address to finish setting up your Breno account.") +
 	button("Verify email") +
 	small("This link expires in 24 hours.") +
 	shellClose(ignoreNote)
 
-var welcomeTemplate = shellOpen("Your email is verified. Breno is ready.") +
+var welcomeTemplate = shellOpen("Welcome to Breno", "Your email is verified. Breno is ready.") +
 	heading("Welcome to Breno, {{.Name}}") +
 	paragraph("Your email is verified and your workspace is ready. Here is what you can do first:") +
 	`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px 0;">` +
@@ -128,22 +129,23 @@ var welcomeTemplate = shellOpen("Your email is verified. Breno is ready.") +
 	buttonOnly("Open Breno") +
 	shellClose("You are receiving this because you created a Breno account. Questions? Reply to this email.")
 
-var passwordResetTemplate = shellOpen("Choose a new password for your Breno account.") +
+var passwordResetTemplate = shellOpen("Reset your password · Breno", "Choose a new password for your Breno account.") +
 	heading("Reset your password") +
 	paragraph("Use the button below to choose a new password for your Breno account.") +
 	button("Reset password") +
 	small("This link expires in 1 hour.") +
 	shellClose(ignoreNote+" Your password stays as it is.")
 
-var invitationTemplate = shellOpen("You have been invited to join {{.OrgName}} on Breno.") +
+var invitationTemplate = shellOpen("You're invited · Breno", "You have been invited to join {{.OrgName}} on Breno.") +
 	heading("You're invited") +
 	paragraph(`You've been invited to join <strong style="color:#09090B;">{{.OrgName}}</strong> on Breno as {{.Role}}.`) +
+	small("This invitation expires in 7 days.") +
 	button("Accept invitation") +
 	shellClose("If you weren't expecting this invitation, you can safely ignore this email.")
 
 // The receipt closes with what happened rather than "you can ignore this": an
 // erasure is not a request someone might not have made.
-var deletionReceiptTemplate = shellOpen("Everything was erased. This is the record of what went.") +
+var deletionReceiptTemplate = shellOpen("Deletion complete · Breno", "Everything was erased. This is the record of what went.") +
 	heading("Deletion complete") +
 	paragraph("Everything Breno held for this was erased. This is what went:") +
 	`<ul style="margin:0 0 24px 0;padding-left:20px;font-size:14px;line-height:1.75;color:#52525B;">{{range .Lines}}<li>{{.}}</li>{{end}}</ul>` +
@@ -163,4 +165,17 @@ func bulletBlock(lines []string) string {
 		out = append(out, "- "+l)
 	}
 	return strings.Join(out, "\n")
+}
+
+// withArticle turns a role into the phrase the sentence needs: "admin" becomes
+// "an admin", "member" becomes "a member". An empty role reads as "a member".
+func withArticle(role string) string {
+	role = strings.TrimSpace(role)
+	if role == "" {
+		return "a member"
+	}
+	if strings.ContainsRune("aeiouAEIOU", rune(role[0])) {
+		return "an " + role
+	}
+	return "a " + role
 }

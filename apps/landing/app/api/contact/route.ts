@@ -123,9 +123,23 @@ export async function POST(request: Request) {
   const page = oneLine(str("page")).slice(0, 200);
 
   const text = [`Reference: ${ref}`, `From: ${name} <${email}>`, org ? `Organization: ${org}` : null, `About: ${label}`, page ? `Sent from: ${page}` : null, "", message].filter((l) => l !== null).join("\n");
+  const font = "Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+  const bar = '<tr><td height="6" bgcolor="#E4468F" style="height:6px;line-height:6px;font-size:0;background-color:#E4468F;background-image:linear-gradient(90deg,#8B5CF6,#E4468F 55%,#EA580C);">&nbsp;</td></tr>';
+  const row = (k: string, v: string) =>
+    `<tr><td style="padding:4px 16px 4px 0;font-size:13px;color:#71717A;vertical-align:top;white-space:nowrap;">${k}</td><td style="padding:4px 0;font-size:14px;color:#09090B;">${v}</td></tr>`;
   const html =
-    `<p><strong>${esc(name)}</strong> &lt;${esc(email)}&gt;${org ? ` &middot; ${esc(org)}` : ""}</p>` +
-    `<p>About: ${esc(label)} &middot; Reference: <code>${ref}</code>${page ? ` &middot; from ${esc(page)}` : ""}</p><hr/><p style="white-space:pre-wrap">${esc(message)}</p>`;
+    `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><title>New message · Breno</title></head>` +
+    `<body style="margin:0;padding:0;background:#FAFAF8;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#FAFAF8"><tr><td align="center" style="padding:32px 16px;">` +
+    `<table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:560px;background:#FFFFFF;border:1px solid #E4E4E7;border-radius:16px;overflow:hidden;font-family:${font};">${bar}` +
+    `<tr><td style="padding:28px 40px 0 40px;"><img src="https://breno.ng/brand/web-logo-icon.png" width="30" height="30" alt="" style="vertical-align:middle;border:0;"> <span style="vertical-align:middle;font-size:22px;font-weight:700;letter-spacing:-0.045em;color:#09090B;">Breno</span></td></tr>` +
+    `<tr><td style="padding:24px 40px 8px 40px;"><h1 style="margin:0 0 16px 0;font-size:22px;line-height:1.25;color:#09090B;">New message: ${esc(label)}</h1>` +
+    `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px 0;">` +
+    row("From", `<strong>${esc(name)}</strong> &lt;<a href="mailto:${esc(email)}" style="color:#6D28D9;">${esc(email)}</a>&gt;`) +
+    (org ? row("Organization", esc(org)) : "") +
+    row("Reference", `<code>${ref}</code>`) +
+    (page ? row("Sent from", esc(page)) : "") +
+    `</table><div style="border-top:1px solid #E4E4E7;padding-top:16px;font-size:15px;line-height:1.65;color:#52525B;white-space:pre-wrap;">${esc(message)}</div></td></tr>` +
+    `<tr><td style="padding:20px 40px 28px 40px;font-size:12.5px;line-height:1.6;color:#71717A;">Reply to this email to answer ${esc(name)} directly.</td></tr>${bar}</table></td></tr></table></body></html>`;
 
   try {
     const res = await fetch("https://api.resend.com/emails", {

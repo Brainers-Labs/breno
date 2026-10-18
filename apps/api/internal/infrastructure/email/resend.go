@@ -129,7 +129,7 @@ func (c *Client) SendInvitation(ctx context.Context, to, orgName, role, rawToken
 	link := fmt.Sprintf("%s/invitations/accept?token=%s", c.frontendURL, rawToken)
 	html, err := renderTemplate(invitationTemplate, map[string]string{
 		"OrgName": orgName,
-		"Role":    role,
+		"Role":    withArticle(role),
 		"Link":    link,
 	})
 	if err != nil {
@@ -137,8 +137,9 @@ func (c *Client) SendInvitation(ctx context.Context, to, orgName, role, rawToken
 	}
 	text := plainText(
 		"You're invited",
-		fmt.Sprintf("You've been invited to join %s on Breno as %s.", orgName, role),
+		fmt.Sprintf("You've been invited to join %s on Breno as %s.", orgName, withArticle(role)),
 		"Accept the invitation: "+link,
+		"This invitation expires in 7 days.",
 		"If you weren't expecting this invitation, you can safely ignore this email.",
 	)
 	return c.send(ctx, to, fmt.Sprintf("You've been invited to join %s on Breno", orgName), html, text)

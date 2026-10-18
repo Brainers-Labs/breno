@@ -172,3 +172,65 @@ func TestWritePreviews(t *testing.T) {
 		}
 	}
 }
+
+func TestInvitationReadsNaturallyAndStatesExpiry(t *testing.T) {
+	for role, want := range map[string]string{"admin": "an admin", "member": "a member", "": "a member"} {
+		if got := withArticle(role); got != want {
+			t.Errorf("withArticle(%q) = %q, want %q", role, got, want)
+		}
+	}
+	html, err := renderTemplate(invitationTemplate, map[string]string{"OrgName": "Acme", "Role": withArticle("admin"), "Link": "https://app.breno.ng/x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(html, "as an admin") || !strings.Contains(html, "expires in 7 days") {
+		t.Fatal("invitation must say the role naturally and when it expires")
+	}
+}
+
+func TestEachEmailHasItsOwnTitle(t *testing.T) {
+	seen := map[string]string{}
+	for name, html := range renderAll(t) {
+		m := regexp.MustCompile(`<title>(.*?)</title>`).FindStringSubmatch(html)
+		if m == nil || m[1] == "Breno" {
+			t.Errorf("%s: needs a specific <title>", name)
+			continue
+		}
+		if other, dup := seen[m[1]]; dup {
+			t.Errorf("%s and %s share the title %q", name, other, m[1])
+		}
+		seen[m[1]] = name
+	}
+}
+
+// With EMAIL_SEND_TO and RESEND_API_KEY set, sends all five real emails through
+// the production Client: RESEND_API_KEY=... EMAIL_SEND_TO=you@example.com go test -run TestSendRealPreview -v
+// The key comes from the environment only and is never printed.
+func TestSendRealPreview(t *testing.T) {
+	to, key := os.Getenv("EMAIL_SEND_TO"), os.Getenv("RESEND_API_KEY")
+	if to == "" || key == "" {
+		t.Skip("EMAIL_SEND_TO and RESEND_API_KEY not set")
+	}
+	from := os.Getenv("EMAIL_FROM")
+	if from == "" {
+		from = "Breno <contact@breno.ng>"
+	}
+	c := NewClient(key, from, "https://app.breno.ng")
+	ctx := context.Background()
+	steps := map[string]func() error{
+		"verification": func() error { return c.SendVerification(ctx, to, "Ismail", "preview-token") },
+		"welcome":      func() error { return c.SendWelcome(ctx, to, "Ismail") },
+		"reset":        func() error { return c.SendPasswordReset(ctx, to, "preview-token") },
+		"invitation":   func() error { return c.SendInvitation(ctx, to, "Acme Ltd", "admin", "preview-token") },
+		"receipt": func() error {
+			return c.SendDeletionReceipt(ctx, to, "Your Breno data was deleted", []string{"128 notes and documents", "12 uploaded files", "3 connected sources"})
+		},
+	}
+	for name, fn := range steps {
+		if err := fn(); err != nil {
+			t.Errorf("%s: %v", name, err)
+		} else {
+			t.Logf("%s sent", name)
+		}
+	}
+}
