@@ -1,5 +1,8 @@
 # Cyndra UI reference — replica spec for Breno
 
+> **The `frames/` folder was removed on 2026-10-18** (101 JPGs, 7 MB, unreferenced by any code). They stay in git history: `git log --diff-filter=D --name-only -- docs/cyndra-reference/frames` finds the removing commit, and `git checkout <that commit>^ -- docs/cyndra-reference/frames` brings them back. The tables below still name frames for reference.
+
+
 Source: product owner's screen recording of app.cyndra.ai, 2026-09-30 (7m56s, 1438×844, no narration).
 `frames/` holds 101 scene-change frames named `t<seconds>s_<n>.jpg`. Open the frame itself
 whenever you build a screen — this document is the map, the frames are the truth.
