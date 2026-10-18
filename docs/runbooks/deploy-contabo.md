@@ -94,51 +94,160 @@ Check from your computer (may take a few minutes): `nslookup api.breno.ng` shows
 
 ---
 
-## 3. First login and hardening
+## 3. First login: a normal user, key-only SSH, no root login
 
-Replace `SERVER_IP` with the real address.
+Do this in order, and do not skip a test. The order is what keeps you from locking yourself out.
+Replace `SERVER_IP` with the server's address. The user is called `deploy` here; if you already
+created a different one, use that name everywhere instead.
+
+### 3.1 On your own computer: make an SSH key (once)
+
+PowerShell on Windows, or any terminal on Mac/Linux:
+
+```bash
+ssh-keygen -t ed25519
+```
+
+Press Enter at every question (a passphrase is optional). It creates `id_ed25519` (private, never
+share it) and `id_ed25519.pub` (public). If the files already exist, keep them.
+
+### 3.2 Log in as root and create the user
+
+Use the root password from Contabo's email (or your key, if you gave one when ordering):
 
 ```bash
 ssh root@SERVER_IP
 ```
 
-Create a normal user, give it your SSH key, and turn off root and password logins:
+Then, on the server:
 
 ```bash
 adduser --disabled-password --gecos "" deploy
 usermod -aG sudo deploy
 echo "deploy ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/deploy
-mkdir -p /home/deploy/.ssh && cp ~/.ssh/authorized_keys /home/deploy/.ssh/
-chown -R deploy:deploy /home/deploy/.ssh && chmod 700 /home/deploy/.ssh && chmod 600 /home/deploy/.ssh/authorized_keys
+chmod 440 /etc/sudoers.d/deploy
+visudo -cf /etc/sudoers.d/deploy
+mkdir -p /home/deploy/.ssh
+chmod 700 /home/deploy/.ssh
+chown deploy:deploy /home/deploy/.ssh
 ```
 
-**Open a second terminal and confirm `ssh deploy@SERVER_IP` works before you continue.** Then, as
-root in the first terminal:
+`visudo -cf` must print `parsed OK`. Leave this terminal open.
+
+### 3.3 Put your public key on the user
+
+**From a second terminal on your own computer** (not the server), PowerShell:
+
+```powershell
+Get-Content $env:USERPROFILE\.ssh\id_ed25519.pub | ssh root@SERVER_IP "cat >> /home/deploy/.ssh/authorized_keys && sed -i 's/\r$//' /home/deploy/.ssh/authorized_keys && chown deploy:deploy /home/deploy/.ssh/authorized_keys && chmod 600 /home/deploy/.ssh/authorized_keys && echo KEY_ADDED"
+```
+
+On Mac or Linux use this instead (`ssh-copy-id` needs the user to have a password, which this user does
+not):
 
 ```bash
-sed -i 's/^#\?PermitRootLogin.*/PermitRootLogin no/; s/^#\?PasswordAuthentication.*/PasswordAuthentication no/' /etc/ssh/sshd_config
-systemctl restart ssh
-
-apt-get update && apt-get -y upgrade
-apt-get install -y ufw fail2ban unattended-upgrades ca-certificates curl git openssl age rclone util-linux
-timedatectl set-timezone UTC
-
-ufw default deny incoming && ufw default allow outgoing
-ufw allow OpenSSH && ufw allow 80/tcp && ufw allow 443/tcp
-ufw --force enable
+cat ~/.ssh/id_ed25519.pub | ssh root@SERVER_IP "cat >> /home/deploy/.ssh/authorized_keys && chown deploy:deploy /home/deploy/.ssh/authorized_keys && chmod 600 /home/deploy/.ssh/authorized_keys && echo KEY_ADDED"
 ```
 
-Only SSH, 80 and 443 are open. Postgres, Neo4j, Redis and the Nango services are not published to
-the internet.
+It asks for root's password and prints `KEY_ADDED`. (The `sed` in the PowerShell version removes a
+Windows line ending that would otherwise corrupt the key.) If you ordered the server with your key
+already in place, you can instead run on the server:
+`cp /root/.ssh/authorized_keys /home/deploy/.ssh/ && chown deploy:deploy /home/deploy/.ssh/authorized_keys && chmod 600 /home/deploy/.ssh/authorized_keys`.
+
+### 3.4 Test the new user. Do not go on until this works
+
+In a **new** terminal on your computer:
+
+```bash
+ssh deploy@SERVER_IP
+sudo whoami
+```
+
+You must get in **without being asked for a password**, and `sudo whoami` must print `root`. If it
+asks for a password or says `Permission denied (publickey)`, stop: the key is not on the server
+correctly (see "If something goes wrong" below). **Keep the root terminal open.**
+
+### 3.5 Turn off root login and password login
+
+In the `deploy` terminal:
+
+```bash
+sudo tee /etc/ssh/sshd_config.d/00-hardening.conf >/dev/null <<'EOF'
+PermitRootLogin no
+PasswordAuthentication no
+EOF
+sudo sshd -t && echo CONFIG_OK
+sudo sshd -T | grep -E '^(permitrootlogin|passwordauthentication)'
+```
+
+Why a file named `00-`: SSH reads the files in `/etc/ssh/sshd_config.d/` in name order and uses the
+**first** value it finds. Ubuntu's cloud image ships `50-cloud-init.conf` with
+`PasswordAuthentication yes`, which beats a later `no`. A file that sorts first cannot be overridden,
+and editing `/etc/ssh/sshd_config` alone does **not** work.
+
+The last command must print exactly:
+
+```
+permitrootlogin no
+passwordauthentication no
+```
+
+If either says `yes`, do not restart; something still overrides the file
+(`grep -rn PasswordAuthentication /etc/ssh/`). When both say `no`:
+
+```bash
+sudo systemctl restart ssh
+```
+
+### 3.6 Test again from a third terminal
+
+```bash
+ssh deploy@SERVER_IP                                # must log you in
+ssh root@SERVER_IP                                  # must say: Permission denied
+ssh -o PubkeyAuthentication=no deploy@SERVER_IP     # must say: Permission denied (no password allowed)
+```
+
+Only now close the old root terminal.
+
+### If something goes wrong
+
+- **`ssh deploy@...` says `Permission denied (publickey)`.** On the server, `cat /home/deploy/.ssh/authorized_keys` must show
+  your whole `ssh-ed25519 ...` line on **one** line, and `ls -ld /home/deploy/.ssh` must show owner
+  `deploy` and mode `drwx------`. Re-run 3.3.
+- **Locked out after 3.5.** Use Contabo's **VNC console** in the customer panel (a browser console
+  that does not use SSH) and log in as root with the Contabo password. Then
+  `rm /etc/ssh/sshd_config.d/00-hardening.conf && systemctl restart ssh` brings password login back,
+  and you can redo 3.3 and 3.4.
+- **`Connection timed out`.** Wait ten minutes if you have just failed several logins (`fail2ban` bans
+  an address for a while), or check `ufw` and the Contabo firewall.
+- **Last resort.** Reinstall the server from the Contabo panel, adding your public key at that time.
+
+### 3.7 Firewall, updates and the basics
+
+As `deploy`:
+
+```bash
+sudo apt-get update && sudo apt-get -y upgrade
+sudo apt-get install -y ufw fail2ban unattended-upgrades ca-certificates curl git openssl age rclone util-linux
+sudo timedatectl set-timezone UTC
+
+sudo ufw default deny incoming && sudo ufw default allow outgoing
+sudo ufw allow OpenSSH && sudo ufw allow 80/tcp && sudo ufw allow 443/tcp
+sudo ufw --force enable
+sudo ufw status
+```
+
+`ufw allow OpenSSH` comes **before** `enable`, or you would cut off your own session. Only SSH, 80 and
+443 are open. Postgres, Neo4j, Redis and the Nango services are not published to the internet.
 
 Optional but sensible on a small disk, a 2 GB swap file:
 
 ```bash
-fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
-echo '/swapfile none swap sw 0 0' >> /etc/fstab
+sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 ```
 
-Log out, then log in as the new user: `ssh deploy@SERVER_IP`. Everything below runs as `deploy`.
+Everything below runs as `deploy`.
 
 ---
 
