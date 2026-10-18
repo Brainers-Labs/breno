@@ -9,7 +9,8 @@
 #   ./deploy.sh status    is it healthy, and what is configured
 #   ./deploy.sh logs [service]
 #   ./deploy.sh psql      a psql shell as the superuser
-#   ./deploy.sh backup    pg_dump to ./backups (keeps 14 days)
+#   ./deploy.sh backup    full daily backup (Postgres, Nango, Neo4j, .env), encrypted, copied off-site
+#   ./deploy.sh backup-verify   restore the newest off-site backup into a scratch database and check it
 #   ./deploy.sh down      stop (data stays); `down -v` would delete it, so it is refused
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -58,6 +59,8 @@ check_env() {
   for k in API_DOMAIN FRONTEND_URL POSTGRES_PASSWORD APP_DB_PASSWORD PLATFORM_DB_PASSWORD NEO4J_PASSWORD REDIS_PASSWORD S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY JWT_SECRET CREDENTIAL_ENCRYPTION_KEY; do
     [ -n "${!k:-}" ] || die "$k is empty in .env"
   done
+  # No S3_ENDPOINT = the bundled MinIO holds uploads; with one (R2, S3) it does not start.
+  [ -z "${S3_ENDPOINT:-}" ] && DC+=(--profile local-storage)
   if [ "${NANGO_ENABLED:-false}" = true ]; then
     for k in NANGO_DOMAIN NANGO_CONNECT_DOMAIN NANGO_ENCRYPTION_KEY NANGO_ADMIN_KEY NANGO_DB_PASSWORD NANGO_DASHBOARD_PASSWORD; do
       [ -n "${!k:-}" ] || die "NANGO_ENABLED=true but $k is empty in .env"
@@ -112,14 +115,6 @@ cmd_admin_create() {
     migrate -email "$email" -name "$name" -role "$role"
 }
 
-cmd_backup() {
-  check_env; mkdir -p backups
-  f="backups/breno-$(date -u +%Y%m%dT%H%M%SZ).sql.gz"
-  "${DC[@]}" exec -T -e PGPASSWORD="$POSTGRES_PASSWORD" postgres pg_dump -U postgres -d "$DB_NAME" | gzip > "$f"
-  find backups -name 'breno-*.sql.gz' -mtime +14 -delete
-  echo "wrote $f ($(du -h "$f" | cut -f1)). Copy it off this host; a backup on the same disk is not a backup."
-}
-
 case "${1:-}" in
   init) cmd_init ;;
   up) cmd_up ;;
@@ -129,7 +124,8 @@ case "${1:-}" in
   psql) check_env; "${DC[@]}" exec -e PGPASSWORD="$POSTGRES_PASSWORD" postgres psql -U postgres -d "$DB_NAME" ;;
   admin-create) shift; cmd_admin_create "$@" ;;
   nango-setup) cmd_nango_setup ;;
-  backup) cmd_backup ;;
+  backup) ./backup-daily.sh run ;;
+  backup-verify) ./backup-daily.sh verify ;;
   down) shift; [ "${1:-}" = "-v" ] && die "refusing to delete the data volumes"; check_env; "${DC[@]}" down ;;
-  *) sed -n '2,13p' "$0"; exit 1 ;;
+  *) sed -n '2,14p' "$0"; exit 1 ;;
 esac

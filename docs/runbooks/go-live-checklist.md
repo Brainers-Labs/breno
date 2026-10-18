@@ -130,7 +130,7 @@ Full detail: [admin-portal.md](admin-portal.md).
 
 ## 9. Before you call it live [30 min]
 
-- **Backups**: add the cron line from deploy-backend.md, and copy backups off the server (S3). Take an EBS snapshot weekly.
+- **Backups**: set the `BACKUP_*` lines in `.env`, schedule `./deploy.sh backup`, and run `./deploy.sh backup-verify` once (section 9 of deploy-contabo.md).
 - **Uptime**: add a free external monitor (UptimeRobot or similar) on `https://api.breno.ng/api/v1/health/ready`
   with email alerts to you. The API cannot report its own outage.
 - **GitHub**: Settings, Environments, `production`: add yourself as a required reviewer, so a push cannot deploy

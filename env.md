@@ -287,8 +287,15 @@ Run `deploy.sh init`. It copies the file to `.env` and **generates every secret 
 | `PLATFORM_DB_PASSWORD` | Password for the admin portal's read-only role. | Generated. |
 | `NEO4J_PASSWORD` | Neo4j password. | Generated. |
 | `REDIS_PASSWORD` | Redis password. | Generated. |
-| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Object-storage credentials (generated for the bundled store). | Generated. |
-| `S3_BUCKET` | Bucket name. | `breno`. |
+| `S3_ENDPOINT`, `S3_REGION` | Where uploads go. Empty endpoint = the bundled MinIO on the server's disk; set it (R2/S3) to use that store instead, and MinIO does not start. | For R2: `https://<account-id>.r2.cloudflarestorage.com` and `auto`. |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Object-storage credentials. Generated for the bundled MinIO; replace them with your R2/S3 token when `S3_ENDPOINT` is set. | R2 > Manage API tokens, Object Read & Write on the uploads bucket. |
+| `S3_BUCKET` | Bucket name (use a production bucket, e.g. `breno-prod`). | Create it in R2. |
+| `BACKUP_AGE_RECIPIENT` | Public key the nightly backup is encrypted to. Keep the private key off the server. | `age-keygen` on your own computer; use the `age1...` public key. |
+| `BACKUP_S3_BUCKET`, `BACKUP_S3_ENDPOINT`, `BACKUP_S3_REGION` | A separate bucket for backups only. | Create `breno-backups` in R2; same endpoint; region `auto`. |
+| `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` | A token scoped to the backups bucket only. | R2 > Manage API tokens, Object Read & Write on `breno-backups`. |
+| `BACKUP_PREFIX`, `BACKUP_RETENTION_DAYS`, `BACKUP_LOCAL_DAYS`, `BACKUP_MAX_AGE_HOURS` | Folder, how long to keep off-site (30), locally (3), and how old a backup may be before `backup-verify` complains (30h). | Defaults are fine. |
+| `BACKUP_HEALTHCHECK_URL` | Optional ping URL, called on success and on failure. | healthchecks.io: create a check, copy its ping URL. |
+| `BACKUP_AGE_IDENTITY_FILE` | Private key file, only for `./deploy.sh backup-verify`. | The `age-keygen` output file. |
 | `JWT_SECRET` | Signs login tokens. | Generated. |
 | `CREDENTIAL_ENCRYPTION_KEY` | Encrypts stored connector credentials and provider keys. Lose it and those are unreadable. | Generated. **Keep an offline copy.** Rotation: `docs/runbooks/key-rotation.md`. |
 | `GEMINI_API_KEY` | **FILL.** Model provider; production refuses to start with none. | See Part 1, section 2. |

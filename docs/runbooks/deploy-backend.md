@@ -10,7 +10,7 @@ Everything the product needs behind the web app, on a single Linux server with D
 | Postgres + pgvector | relational data, vectors, the coin ledger; TLS on |
 | Neo4j | the knowledge graph; TLS on |
 | Redis | cache and counters; password protected |
-| MinIO | S3-compatible storage for uploads and export archives |
+| MinIO | S3-compatible storage for uploads and export archives, only when `S3_ENDPOINT` is empty (otherwise use R2/S3) |
 | Caddy | HTTPS for the API's domain (and Nango's), with certificates it obtains and renews itself |
 | Nango (optional) | OAuth and token storage for Slack, Drive, GitHub and the other sources; its own Postgres and Redis |
 
@@ -115,17 +115,15 @@ set `NEXT_PUBLIC_USD_PACKS=1` on the landing project and redeploy it.
 | Logs | `./deploy.sh logs api` (or `postgres`, `neo4j`, `caddy`) |
 | Update to the latest `main` | `./deploy.sh update` (migrations run before the new API starts) |
 | Database shell | `./deploy.sh psql` |
-| Backup | `./deploy.sh backup` (gzipped `pg_dump`, 14 days kept in `./backups`) |
+| Backup | `./deploy.sh backup` (Postgres, Nango, Neo4j and `.env`, encrypted, copied off-site) |
+| Prove a backup restores | `./deploy.sh backup-verify` |
 | Stop | `./deploy.sh down` (data stays; deleting volumes is refused) |
 
-**Schedule the backup and copy it off the server**, for example daily at 02:30, then to S3:
+**Schedule the backup** (daily, encrypted, copied off the server) and prove it restores: set the
+`BACKUP_*` lines in `.env` and follow section 9 of [deploy-contabo.md](deploy-contabo.md). A server
+specific walkthrough for Contabo, with DNS, hardening and Nango, is in the same file.
 
-```cron
-30 2 * * * cd /home/ubuntu/breno/infra/deploy && ./deploy.sh backup && aws s3 sync backups s3://YOUR-BUCKET/breno-backups
-```
-
-Neo4j and MinIO data live in Docker volumes: take a disk snapshot of the server (EBS or Lightsail
-snapshots) in addition, so they are covered too. Postgres holds the coin ledger. See [restore.md](restore.md) for the recovery procedure, and
+Neo4j, Redis and the bundled MinIO (if used) live in Docker volumes. The nightly backup covers Postgres, Nango and Neo4j; with `S3_ENDPOINT` set, uploads are in your bucket instead of MinIO. A provider disk snapshot is a useful extra. Postgres holds the coin ledger. See [restore.md](restore.md) for the recovery procedure, and
 [key-rotation.md](key-rotation.md) for rotating `CREDENTIAL_ENCRYPTION_KEY`.
 
 ## When something does not start

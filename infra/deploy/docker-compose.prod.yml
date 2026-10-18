@@ -40,9 +40,11 @@ x-api-env: &api-env
   NEO4J_USER: neo4j
   NEO4J_PASSWORD: ${NEO4J_PASSWORD}
   STORAGE_DRIVER: s3
-  S3_ENDPOINT: http://minio:9000
+  # Object storage. S3_ENDPOINT set (Cloudflare R2, AWS S3...) = that store is used and
+  # the bundled MinIO does not start. Empty = the bundled MinIO (profile local-storage).
+  S3_ENDPOINT: ${S3_ENDPOINT:-http://minio:9000}
   S3_BUCKET: ${S3_BUCKET:-breno}
-  S3_REGION: us-east-1
+  S3_REGION: ${S3_REGION:-us-east-1}
   S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}
   S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY}
   JWT_SECRET: ${JWT_SECRET}
@@ -188,9 +190,11 @@ services:
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD}
 
-  # 5. MinIO: S3-compatible storage for uploads and export archives. To use
-  #    real S3 / R2 instead, drop this service and point S3_* at it.
+  # 5. MinIO: S3-compatible storage for uploads and export archives. Only runs when
+  #    S3_ENDPOINT is empty (deploy.sh adds the local-storage profile). With R2 or S3,
+  #    set S3_ENDPOINT / S3_REGION / S3_BUCKET and the keys in .env instead.
   minio:
+    profiles: ["local-storage"]
     image: bitnamilegacy/minio:latest
     restart: unless-stopped
     environment:
@@ -206,6 +210,7 @@ services:
       start_period: 10s
 
   minio-init:
+    profiles: ["local-storage"]
     image: bitnamilegacy/minio:latest
     restart: "no"
     depends_on:
@@ -283,6 +288,7 @@ services:
         condition: service_healthy
       minio-init:
         condition: service_completed_successfully
+        required: false   # only exists with the local-storage profile
     healthcheck:
       # /ready checks the datastores, not just that the process is up
       test: ["CMD", "curl", "-fsS", "http://localhost:8080/api/v1/health/ready"]
