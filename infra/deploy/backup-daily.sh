@@ -22,7 +22,7 @@
 # read them. Keep the private key (age-keygen) off the server.
 #
 # Settings, all in .env (see .env.example):
-#   BACKUP_AGE_RECIPIENT       public key, age1...                          required
+#   BACKUP_AGE_RECIPIENT       public key: age1... or an SSH public key (quote it)  required
 #   BACKUP_S3_BUCKET           bucket for backups (not the uploads bucket)  required
 #   BACKUP_S3_ENDPOINT         e.g. https://<account>.r2.cloudflarestorage.com   (empty = AWS S3)
 #   BACKUP_S3_ACCESS_KEY_ID / BACKUP_S3_SECRET_ACCESS_KEY / BACKUP_S3_REGION(auto)
@@ -94,7 +94,8 @@ setup_remote() {
 cmd_run() {
   need docker docker.io; need age age; need tar tar; need gzip gzip
   [ -n "$RECIPIENT" ] || DIE "BACKUP_AGE_RECIPIENT is empty in $ENV_FILE (create a key with: age-keygen)"
-  case "$RECIPIENT" in age1*) ;; *) DIE "BACKUP_AGE_RECIPIENT must be a public key starting with age1";; esac
+  # an age key (age1...) or an SSH public key (ssh-ed25519 ... / ssh-rsa ...), which age also accepts
+  case "$RECIPIENT" in age1*|"ssh-ed25519 "*|"ssh-rsa "*) ;; *) DIE "BACKUP_AGE_RECIPIENT must be an age public key (age1...) or an SSH public key (ssh-ed25519 ...)";; esac
   [ -n "$POSTGRES_PASSWORD" ] || DIE "POSTGRES_PASSWORD is empty in $ENV_FILE"
   setup_remote
 
