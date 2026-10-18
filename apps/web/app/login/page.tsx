@@ -16,7 +16,6 @@ import {
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/auth-context';
-import { OAuthButtons } from '@/components/auth/oauth-buttons';
 import { AuthShell } from '@/components/auth/auth-shell';
 import { AuthButton } from '@/components/auth/auth-button';
 
@@ -283,10 +282,6 @@ function LoginPageInner() {
             <span>Sign in with Enterprise SSO</span>
           </button>
         )}
-
-        <div className="w-full">
-          <OAuthButtons />
-        </div>
       </div>
 
       <p className="mt-5 text-[12px] text-secondary">

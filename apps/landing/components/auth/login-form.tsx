@@ -107,10 +107,6 @@ export function LoginForm({ redirect }: { redirect: string | null }) {
         </Link>
       </div>
 
-      <p className="mt-10 border-t border-line pt-6 text-[0.8125rem] leading-relaxed text-faint">
-        Single sign-on, Google and GitHub sign-in are available inside the Breno
-        app once your account exists.
-      </p>
     </div>
   );
 }

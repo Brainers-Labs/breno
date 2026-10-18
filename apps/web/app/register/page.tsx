@@ -17,7 +17,6 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { OAuthButtons } from '@/components/auth/oauth-buttons';
 import { AuthShell } from '@/components/auth/auth-shell';
 import { AuthButton } from '@/components/auth/auth-button';
 
@@ -279,6 +278,7 @@ function RegisterPageInner() {
         </div>
       </form>
 
+      {sso?.enabled && (
       <div className="mt-5">
         <button
           type="button"
@@ -303,12 +303,10 @@ function RegisterPageInner() {
                 Sign up with SSO
               </button>
             )}
-            <div className="w-full">
-              <OAuthButtons />
-            </div>
           </div>
         )}
       </div>
+      )}
 
       <p className="mt-5 text-[12px] text-secondary">
         Already have an account?{' '}
