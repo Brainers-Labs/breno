@@ -1,7 +1,8 @@
 // Package oauth provides the generic "Login with X" authorization-code flow
-// shared by every OAuth-capable connector provider (GitHub, Slack, the
-// Microsoft Graph family — Teams/OneDrive/Outlook/SharePoint — and
-// Salesforce). One flow, parameterized per provider: build the provider's
+// shared by the OAuth-capable native connector providers that Nango does not
+// connect for us: the Microsoft Graph family (Teams/OneDrive/Outlook/
+// SharePoint) and Salesforce. GitHub and Slack connect through Nango
+// (ADR-015) and have no native flow. One flow, parameterized per provider: build the provider's
 // oauth2.Config from environment-supplied client credentials, redirect the
 // user to authorize, exchange the returned code for a token on callback.
 //
@@ -19,8 +20,6 @@ import (
 
 // ProviderKey names for env var lookup and route registration.
 const (
-	GitHub     = "github"
-	Slack      = "slack"
 	Microsoft  = "microsoft" // shared by teams, onedrive, outlook, sharepoint
 	Salesforce = "salesforce"
 )
@@ -28,7 +27,7 @@ const (
 // ConfigKeyForConnector maps a connector's own provider_name (what the
 // database and the connector registry key on) to the OAuth config key that
 // actually has a client id/secret/redirect_uri — the two only coincide for
-// GitHub/Slack/Salesforce. Teams, OneDrive, Outlook, and SharePoint are four
+// Salesforce. Teams, OneDrive, Outlook, and SharePoint are four
 // distinct connectors sharing one Entra app registration, so they all
 // resolve to the same "microsoft" config.
 func ConfigKeyForConnector(connectorProviderName string) string {
@@ -85,10 +84,6 @@ func (r *Registry) Config(providerKey string) (*oauth2.Config, bool) {
 		return cfg, true
 	}
 	switch providerKey {
-	case GitHub:
-		return r.githubConfig()
-	case Slack:
-		return r.slackConfig()
 	case Microsoft:
 		return r.microsoftConfig()
 	case Salesforce:
@@ -102,42 +97,6 @@ func envPair(prefix string) (id, secret string, ok bool) {
 	id = os.Getenv(prefix + "_CLIENT_ID")
 	secret = os.Getenv(prefix + "_CLIENT_SECRET")
 	return id, secret, id != "" && secret != ""
-}
-
-func (r *Registry) githubConfig() (*oauth2.Config, bool) {
-	id, secret, ok := envPair("CONNECTOR_GITHUB")
-	if !ok {
-		return nil, false
-	}
-	return &oauth2.Config{
-		ClientID:     id,
-		ClientSecret: secret,
-		Scopes:       []string{"repo", "read:org", "read:user"},
-		Endpoint: oauth2.Endpoint{
-			AuthURL:  "https://github.com/login/oauth/authorize",
-			TokenURL: "https://github.com/login/oauth/access_token",
-		},
-		RedirectURL: r.redirectBase + "/api/v1/connectors/oauth/github/callback",
-	}, true
-}
-
-func (r *Registry) slackConfig() (*oauth2.Config, bool) {
-	id, secret, ok := envPair("CONNECTOR_SLACK")
-	if !ok {
-		return nil, false
-	}
-	return &oauth2.Config{
-		ClientID:     id,
-		ClientSecret: secret,
-		// Bot-token scopes matching SlackProvider's Manifest — the OAuth
-		// exchange returns the bot token directly for these.
-		Scopes: []string{"channels:read", "channels:history", "files:read", "users:read"},
-		Endpoint: oauth2.Endpoint{
-			AuthURL:  "https://slack.com/oauth/v2/authorize",
-			TokenURL: "https://slack.com/api/oauth.v2.access",
-		},
-		RedirectURL: r.redirectBase + "/api/v1/connectors/oauth/slack/callback",
-	}, true
 }
 
 // microsoftConfig covers Teams, OneDrive, Outlook, and SharePoint — all four

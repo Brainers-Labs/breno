@@ -69,8 +69,16 @@ interface ProviderConnectSpec {
 }
 
 const PROVIDER_CONNECT: Record<string, ProviderConnectSpec> = {
-  github: { kind: 'oauth', configFields: [{ key: 'repository', label: 'Repository', placeholder: 'my-org/my-repo' }] },
-  slack: { kind: 'oauth' },
+  // GitHub and Slack sign in through Nango on the Integrations page; here they take a token.
+  github: {
+    kind: 'token',
+    credentialFields: [{ key: 'token', label: 'Personal Access Token', type: 'password', help: 'GitHub → Settings → Developer settings → Personal access tokens.' }],
+    configFields: [{ key: 'repository', label: 'Repository', placeholder: 'my-org/my-repo' }],
+  },
+  slack: {
+    kind: 'token',
+    credentialFields: [{ key: 'token', label: 'Bot Token', type: 'password', help: 'Your Slack app → OAuth & Permissions → Bot User OAuth Token (xoxb-…).' }],
+  },
   microsoft_teams: {
     kind: 'oauth',
     configFields: [

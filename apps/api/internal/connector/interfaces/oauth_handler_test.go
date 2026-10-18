@@ -85,7 +85,7 @@ func TestConnectorHandler_Authorize_RequiresIdentity(t *testing.T) {
 	signer, _ := connOAuth.NewStateSigner("a-test-secret-that-is-at-least-32-chars-long")
 	h.SetOAuth(connOAuth.NewRegistry("https://api.example.com"), signer, "https://app.example.com")
 
-	req := withURLParam(httptest.NewRequest(http.MethodGet, "/api/v1/connectors/oauth/github/authorize", nil), "provider", "github")
+	req := withURLParam(httptest.NewRequest(http.MethodGet, "/api/v1/connectors/oauth/salesforce/authorize", nil), "provider", "salesforce")
 	rec := httptest.NewRecorder()
 	h.Authorize(rec, req)
 
@@ -96,7 +96,7 @@ func TestConnectorHandler_Authorize_RequiresIdentity(t *testing.T) {
 
 func TestConnectorHandler_Authorize_NotConfiguredWithoutOAuthSetup(t *testing.T) {
 	h, _ := newTestOAuthHandler(t) // SetOAuth never called
-	req := withIdentity(withURLParam(httptest.NewRequest(http.MethodGet, "/x", nil), "provider", "github"), uuid.New().String())
+	req := withIdentity(withURLParam(httptest.NewRequest(http.MethodGet, "/x", nil), "provider", "salesforce"), uuid.New().String())
 	rec := httptest.NewRecorder()
 	h.Authorize(rec, req)
 
@@ -108,11 +108,11 @@ func TestConnectorHandler_Authorize_NotConfiguredWithoutOAuthSetup(t *testing.T)
 func TestConnectorHandler_Authorize_NotConfiguredForThisProvider(t *testing.T) {
 	h, _ := newTestOAuthHandler(t)
 	signer, _ := connOAuth.NewStateSigner("a-test-secret-that-is-at-least-32-chars-long")
-	t.Setenv("CONNECTOR_GITHUB_CLIENT_ID", "")
-	t.Setenv("CONNECTOR_GITHUB_CLIENT_SECRET", "")
+	t.Setenv("CONNECTOR_SALESFORCE_CLIENT_ID", "")
+	t.Setenv("CONNECTOR_SALESFORCE_CLIENT_SECRET", "")
 	h.SetOAuth(connOAuth.NewRegistry("https://api.example.com"), signer, "https://app.example.com")
 
-	req := withIdentity(withURLParam(httptest.NewRequest(http.MethodGet, "/x", nil), "provider", "github"), uuid.New().String())
+	req := withIdentity(withURLParam(httptest.NewRequest(http.MethodGet, "/x", nil), "provider", "salesforce"), uuid.New().String())
 	rec := httptest.NewRecorder()
 	h.Authorize(rec, req)
 
@@ -124,12 +124,12 @@ func TestConnectorHandler_Authorize_NotConfiguredForThisProvider(t *testing.T) {
 func TestConnectorHandler_Authorize_RedirectsToProviderWithSignedState(t *testing.T) {
 	h, _ := newTestOAuthHandler(t)
 	signer, _ := connOAuth.NewStateSigner("a-test-secret-that-is-at-least-32-chars-long")
-	t.Setenv("CONNECTOR_GITHUB_CLIENT_ID", "test-id")
-	t.Setenv("CONNECTOR_GITHUB_CLIENT_SECRET", "test-secret")
+	t.Setenv("CONNECTOR_SALESFORCE_CLIENT_ID", "test-id")
+	t.Setenv("CONNECTOR_SALESFORCE_CLIENT_SECRET", "test-secret")
 	h.SetOAuth(connOAuth.NewRegistry("https://api.example.com"), signer, "https://app.example.com")
 
 	orgID := uuid.New()
-	req := withIdentity(withURLParam(httptest.NewRequest(http.MethodGet, "/x", nil), "provider", "github"), orgID.String())
+	req := withIdentity(withURLParam(httptest.NewRequest(http.MethodGet, "/x", nil), "provider", "salesforce"), orgID.String())
 	rec := httptest.NewRecorder()
 	h.Authorize(rec, req)
 
@@ -140,7 +140,7 @@ func TestConnectorHandler_Authorize_RedirectsToProviderWithSignedState(t *testin
 	if loc == "" {
 		t.Fatal("expected a Location header")
 	}
-	if !strings.HasPrefix(loc, "https://github.com/login/oauth/authorize") {
+	if !strings.HasPrefix(loc, "https://login.salesforce.com/services/oauth2/authorize") {
 		t.Errorf("Location = %q, expected a redirect to GitHub's authorize endpoint", loc)
 	}
 }
@@ -249,8 +249,8 @@ func newCallbackHarness(t *testing.T) (*ConnectorHandler, *fakeConnectorRepo, *c
 
 func withGitHubOAuth(t *testing.T, h *ConnectorHandler, signer *connOAuth.StateSigner) {
 	t.Helper()
-	t.Setenv("CONNECTOR_GITHUB_CLIENT_ID", "test-id")
-	t.Setenv("CONNECTOR_GITHUB_CLIENT_SECRET", "test-secret")
+	t.Setenv("CONNECTOR_SALESFORCE_CLIENT_ID", "test-id")
+	t.Setenv("CONNECTOR_SALESFORCE_CLIENT_SECRET", "test-secret")
 	h.SetOAuth(connOAuth.NewRegistry("https://api.example.com"), signer, "https://app.example.com")
 }
 
@@ -263,9 +263,9 @@ func TestConnectorHandler_Authorize_SignsConnectorIDForReconnect(t *testing.T) {
 
 	orgID := uuid.New()
 	connectorID := uuid.NewString()
-	seedConnector(t, repo, orgID.String(), connectorID, "github", domain.StateDisconnected)
+	seedConnector(t, repo, orgID.String(), connectorID, "salesforce", domain.StateDisconnected)
 
-	req := withIdentity(withURLParam(httptest.NewRequest(http.MethodGet, "/x?connector_id="+connectorID, nil), "provider", "github"), orgID.String())
+	req := withIdentity(withURLParam(httptest.NewRequest(http.MethodGet, "/x?connector_id="+connectorID, nil), "provider", "salesforce"), orgID.String())
 	rec := httptest.NewRecorder()
 	h.Authorize(rec, req)
 
@@ -276,8 +276,8 @@ func TestConnectorHandler_Authorize_SignsConnectorIDForReconnect(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to verify the signed state: %v", err)
 	}
-	if gotOrg != orgID || gotProvider != "github" {
-		t.Errorf("got org=%s provider=%s, want org=%s provider=github", gotOrg, gotProvider, orgID)
+	if gotOrg != orgID || gotProvider != "salesforce" {
+		t.Errorf("got org=%s provider=%s, want org=%s provider=salesforce", gotOrg, gotProvider, orgID)
 	}
 	if gotConnector.String() != connectorID {
 		t.Errorf("signed connector_id = %s, want %s", gotConnector, connectorID)
@@ -294,9 +294,9 @@ func TestConnectorHandler_Authorize_DropsConnectorIDFromAnotherOrg(t *testing.T)
 	callerOrg := uuid.New()
 	foreignOrg := uuid.New()
 	foreignID := uuid.NewString()
-	seedConnector(t, repo, foreignOrg.String(), foreignID, "github", domain.StateDisconnected)
+	seedConnector(t, repo, foreignOrg.String(), foreignID, "salesforce", domain.StateDisconnected)
 
-	req := withIdentity(withURLParam(httptest.NewRequest(http.MethodGet, "/x?connector_id="+foreignID, nil), "provider", "github"), callerOrg.String())
+	req := withIdentity(withURLParam(httptest.NewRequest(http.MethodGet, "/x?connector_id="+foreignID, nil), "provider", "salesforce"), callerOrg.String())
 	rec := httptest.NewRecorder()
 	h.Authorize(rec, req)
 
@@ -317,7 +317,7 @@ func TestConnectorHandler_Authorize_RejectsMalformedConnectorID(t *testing.T) {
 	signer, _ := connOAuth.NewStateSigner(testOAuthSecret)
 	withGitHubOAuth(t, h, signer)
 
-	req := withIdentity(withURLParam(httptest.NewRequest(http.MethodGet, "/x?connector_id=not-a-uuid", nil), "provider", "github"), uuid.New().String())
+	req := withIdentity(withURLParam(httptest.NewRequest(http.MethodGet, "/x?connector_id=not-a-uuid", nil), "provider", "salesforce"), uuid.New().String())
 	rec := httptest.NewRecorder()
 	h.Authorize(rec, req)
 

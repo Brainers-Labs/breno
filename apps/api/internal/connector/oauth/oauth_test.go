@@ -7,8 +7,6 @@ import (
 func clearConnectorOAuthEnv(t *testing.T) {
 	t.Helper()
 	for _, k := range []string{
-		"CONNECTOR_GITHUB_CLIENT_ID", "CONNECTOR_GITHUB_CLIENT_SECRET",
-		"CONNECTOR_SLACK_CLIENT_ID", "CONNECTOR_SLACK_CLIENT_SECRET",
 		"CONNECTOR_MICROSOFT_CLIENT_ID", "CONNECTOR_MICROSOFT_CLIENT_SECRET", "CONNECTOR_MICROSOFT_TENANT_ID",
 		"CONNECTOR_SALESFORCE_CLIENT_ID", "CONNECTOR_SALESFORCE_CLIENT_SECRET", "CONNECTOR_SALESFORCE_LOGIN_URL",
 	} {
@@ -20,7 +18,7 @@ func TestRegistry_Config_UnconfiguredProviderReportsUnavailable(t *testing.T) {
 	clearConnectorOAuthEnv(t)
 	r := NewRegistry("https://api.example.com")
 
-	for _, key := range []string{GitHub, Slack, Microsoft, Salesforce} {
+	for _, key := range []string{Microsoft, Salesforce} {
 		if _, ok := r.Config(key); ok {
 			t.Errorf("%s: expected OAuth to be unavailable with no client id/secret set", key)
 		}
@@ -34,24 +32,17 @@ func TestRegistry_Config_UnknownProviderKey(t *testing.T) {
 	}
 }
 
-func TestRegistry_Config_GitHubBuildsExpectedEndpointsAndRedirect(t *testing.T) {
-	clearConnectorOAuthEnv(t)
-	t.Setenv("CONNECTOR_GITHUB_CLIENT_ID", "id123")
-	t.Setenv("CONNECTOR_GITHUB_CLIENT_SECRET", "secret123")
+func TestRegistry_Config_GitHubAndSlackHaveNoNativeFlow(t *testing.T) {
+	// They connect through Nango (ADR-015); a stray client id must not revive a second path.
+	t.Setenv("CONNECTOR_GITHUB_CLIENT_ID", "id")
+	t.Setenv("CONNECTOR_GITHUB_CLIENT_SECRET", "secret")
+	t.Setenv("CONNECTOR_SLACK_CLIENT_ID", "id")
+	t.Setenv("CONNECTOR_SLACK_CLIENT_SECRET", "secret")
 	r := NewRegistry("https://api.example.com")
-
-	cfg, ok := r.Config(GitHub)
-	if !ok {
-		t.Fatal("expected GitHub OAuth to be available once client id/secret are set")
-	}
-	if cfg.ClientID != "id123" || cfg.ClientSecret != "secret123" {
-		t.Errorf("client credentials not passed through: %+v", cfg)
-	}
-	if cfg.Endpoint.AuthURL != "https://github.com/login/oauth/authorize" {
-		t.Errorf("AuthURL = %q", cfg.Endpoint.AuthURL)
-	}
-	if cfg.RedirectURL != "https://api.example.com/api/v1/connectors/oauth/github/callback" {
-		t.Errorf("RedirectURL = %q", cfg.RedirectURL)
+	for _, key := range []string{"github", "slack"} {
+		if _, ok := r.Config(key); ok {
+			t.Errorf("%s: native OAuth must stay removed; it connects through Nango", key)
+		}
 	}
 }
 

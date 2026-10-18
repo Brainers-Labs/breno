@@ -62,7 +62,6 @@ func (p *GitHubProvider) Manifest() domain.ConnectorManifest {
 func (p *GitHubProvider) Capabilities() domain.ConnectorCapabilities {
 	return domain.ConnectorCapabilities{
 		SupportsPAT:          true,
-		SupportsOAuth:        true,
 		SupportsPolling:      true,
 		SupportsWebhook:      true,
 		SupportsIncremental:  true,

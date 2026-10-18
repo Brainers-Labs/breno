@@ -67,7 +67,7 @@ func (p *SlackProvider) Manifest() domain.ConnectorManifest {
 
 func (p *SlackProvider) Capabilities() domain.ConnectorCapabilities {
 	return domain.ConnectorCapabilities{
-		SupportsOAuth:        true,
+		SupportsAPIKey:       true,
 		SupportsPolling:      true,
 		SupportsWebhook:      true,
 		SupportsIncremental:  true,

@@ -129,7 +129,7 @@ criteria met") is what actually governs the MVP.
 | Nango connect / disconnect | ✅ P5 | connect, disconnect (keep or trash items), reconnect on the same connection | reconnect not yet exercised against a live Nango | OAuth app per provider in Nango |
 | Nango ingestion | 🟡 | GitHub, Slack, Google Drive, Gmail, Notion, Linear, Jira | Confluence, SharePoint/OneDrive, Dropbox, HubSpot… (map to syncers or a generic Nango-sync path) | Nango sync scripts |
 | Native connectors | ✅ P5 | 18 ingest (documents, issues or messages, as declared); Google Calendar connects only; undeclared kinds never dispatched | live end-to-end test per priority source against real accounts | provider accounts |
-| Native OAuth | 🟡 | GitHub, Slack, Microsoft, Salesforce | others need pasted tokens — route them through Nango instead | Nango |
+| Native OAuth | 🟡 | Microsoft, Salesforce (GitHub and Slack removed 2026-10-18; they connect through Nango, or a pasted token) | others need pasted tokens — route them through Nango instead | Nango |
 | Credential storage | 🟡 P2 | AES-GCM; production refuses to boot without the key | development still falls back to plaintext with a warning; key rotation/re-seal | — |
 | MCP servers as sources | ❌ | MCP gateway calls tools only | ingest MCP resources (post-MVP unless needed for 1,000) | — |
 
