@@ -13,7 +13,7 @@ func newTestPolicyHandler() *PolicyHandler {
 	return NewPolicyHandler(administration.NewPAP(nil))
 }
 
-// This is the exact gap flagged in docs/history/REMAINING_PHASES.md
+// This is the exact gap flagged in REMAINING_PHASES.md (docs/history, removed 2026-10-18; see git history)
 // (governance handlers hardcoding a mock org) — confirming it's actually
 // fixed, not just documented as fixed.
 func TestPolicyHandler_ListPolicies_RequiresIdentity(t *testing.T) {

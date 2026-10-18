@@ -448,7 +448,7 @@ files) and still absent from `cyndra-replica`.
 2. `AGENTS.md`, `DESIGN.md` — terminology and the only legal color tokens.
 3. `docs/cyndra-reference/README.md` (+ `frames/`) — the layout spec and the "where Breno-only features go" map.
 4. `docs/api/README.md` — the public API (tokens, scopes, examples).
-5. `docs/audit/2026-09-24-breno-audit-and-plan.md` — the earlier audit (§1–§34) that preceded the pivot.
+5. ~~`docs/audit/2026-09-24-breno-audit-and-plan.md`~~ — the earlier audit (§1–§34) that preceded the pivot. Removed 2026-10-18; it stays in git history (`git log --diff-filter=D -- docs/audit`).
 6. `docs/backlog.md`, `docs/adr/*` (ADR-010 spaces, 011 one-product model, 012 native mobile, 013 governed
    agents, 014 credits/coins, 016 temporal memory, 017 MCP gateway, 018 routines, 019 skills).
 7. `Breno_AI_Master_Documentation/` — the owner's authoritative long-term direction.

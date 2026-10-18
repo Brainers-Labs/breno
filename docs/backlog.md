@@ -14,7 +14,7 @@ when done.
 > Work that is already scheduled lives in the phase plan, not here; the entries below are
 > genuinely unscheduled. Items since picked up by a phase are marked inline.
 
-Plan and history: [`audit/2026-09-24-breno-audit-and-plan.md`](audit/2026-09-24-breno-audit-and-plan.md).
+Plan: [`mvp/feature-inventory-and-milestones.md`](mvp/feature-inventory-and-milestones.md). The earlier audit (2026-09-24) was removed on 2026-10-18 and is in git history.
 
 ## Needs the product owner
 
