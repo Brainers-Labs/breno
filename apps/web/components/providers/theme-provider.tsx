@@ -14,6 +14,9 @@ const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 export const ThemeProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [theme, setTheme] = useState<Theme>("light");
+  // False until the saved theme has been read: applying the "light" default before that
+  // would wipe the class the pre-paint script set and flash the page.
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     // Read local storage settings if present.
@@ -26,15 +29,17 @@ export const ThemeProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     startTransition(() => {
       // Honor an explicit saved choice, otherwise follow the OS preference.
       setTheme(savedTheme ?? (prefersDark ? "dark" : "light"));
+      setLoaded(true);
     });
   }, []);
 
   useEffect(() => {
+    if (!loaded) return;
     const root = window.document.documentElement;
     root.classList.remove("light", "dark");
     root.classList.add(theme);
     localStorage.setItem("cb-theme", theme);
-  }, [theme]);
+  }, [theme, loaded]);
 
   const toggleTheme = () => {
     setTheme((prev) => (prev === "light" ? "dark" : "light"));

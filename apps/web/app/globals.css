@@ -275,18 +275,18 @@
 
 
 /* ------------------------------------------------------------------------- */
-/* Auth: animated aurora background, floating card, header-style button      */
+/* Auth: aurora background, card and header-style button (all static)         */
 /* ------------------------------------------------------------------------- */
-
-@property --bd-angle {
-  syntax: "<angle>";
-  inherits: false;
-  initial-value: 0deg;
-}
 
 .auth-bg {
   background-color: var(--bg-canvas);
   isolation: isolate;
+}
+
+/* Nothing on the sign-in and sign-up pages fades or slides. (Animations such as the
+   button's loading spinner are untouched.) */
+.auth-bg, .auth-bg *, .auth-bg *::before, .auth-bg *::after {
+  transition: none !important;
 }
 
 .auth-bg__blob {
@@ -295,7 +295,6 @@
   border-radius: 9999px;
   filter: blur(70px);
   pointer-events: none;
-  will-change: transform;
 }
 
 .auth-bg__blob--warm {
@@ -304,7 +303,6 @@
   left: -10vmax;
   top: -14vmax;
   background: radial-gradient(circle, var(--aurora-warm) 0%, color-mix(in srgb, var(--aurora-warm) 40%, transparent) 45%, transparent 70%);
-  animation: auth-drift-a 22s ease-in-out infinite alternate;
 }
 
 .auth-bg__blob--violet {
@@ -313,7 +311,6 @@
   right: -14vmax;
   bottom: -18vmax;
   background: radial-gradient(circle, var(--aurora-violet) 0%, color-mix(in srgb, var(--aurora-violet) 40%, transparent) 50%, transparent 72%);
-  animation: auth-drift-b 26s ease-in-out infinite alternate;
 }
 
 .auth-bg__blob--warm2 {
@@ -323,7 +320,6 @@
   top: -8vmax;
   background: radial-gradient(circle, var(--aurora-violet) 0%, transparent 68%);
   opacity: 0.7;
-  animation: auth-drift-c 30s ease-in-out infinite alternate;
 }
 
 .auth-bg__grid {
@@ -337,48 +333,14 @@
   background-size: 56px 56px;
   -webkit-mask-image: radial-gradient(70% 70% at 50% 40%, #000 20%, transparent 100%);
   mask-image: radial-gradient(70% 70% at 50% 40%, #000 20%, transparent 100%);
-  animation: auth-grid-drift 40s linear infinite;
 }
 
-@keyframes auth-drift-a {
-  to { transform: translate3d(14vmax, 10vmax, 0) scale(1.15); }
-}
-@keyframes auth-drift-b {
-  to { transform: translate3d(-16vmax, -8vmax, 0) scale(1.1); }
-}
-@keyframes auth-drift-c {
-  to { transform: translate3d(-10vmax, 14vmax, 0) scale(0.9); }
-}
-@keyframes auth-grid-drift {
-  to { background-position: 56px 56px, 56px 56px; }
-}
-
-/* The card enters from the right, then floats very slightly. */
+/* The card is static: no entrance, no floating. */
 .auth-card {
   position: relative;
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   background-color: color-mix(in srgb, var(--bg-surface) 82%, transparent);
-  animation:
-    auth-card-in 0.9s cubic-bezier(0.22, 1, 0.36, 1) both,
-    auth-card-float 9s ease-in-out 0.9s infinite alternate;
-}
-
-.auth-tagline {
-  animation: auth-fade-in 1.2s ease 0.4s both;
-}
-
-@keyframes auth-card-in {
-  from { opacity: 0; transform: translate3d(64px, 0, 0); }
-  to { opacity: 1; transform: translate3d(0, 0, 0); }
-}
-@keyframes auth-card-float {
-  from { transform: translate3d(0, 0, 0); }
-  to { transform: translate3d(0, -8px, 0); }
-}
-@keyframes auth-fade-in {
-  from { opacity: 0; transform: translate3d(0, 12px, 0); }
-  to { opacity: 1; transform: none; }
 }
 
 .auth-input {
@@ -430,8 +392,7 @@
   border: 2.5px solid transparent;
   background:
     linear-gradient(var(--bg-surface), var(--bg-surface)) padding-box,
-    conic-gradient(from var(--bd-angle), #ea580c, #8b5cf6, #c4b5fd, #f59e0b, #8b5cf6, #ea580c) border-box;
-  animation: auth-bd-spin 5s linear infinite;
+    conic-gradient(from 135deg, #ea580c, #8b5cf6, #c4b5fd, #f59e0b, #8b5cf6, #ea580c) border-box;
 }
 
 .auth-btn__tile {
@@ -443,7 +404,6 @@
   border-radius: 14px;
   background: var(--action-primary);
   color: var(--action-primary-text);
-  transition: width 0.35s cubic-bezier(0.625, 0.05, 0, 1), margin 0.35s cubic-bezier(0.625, 0.05, 0, 1), opacity 0.2s;
 }
 
 /* Rest: arrow on the right. The leading tile is collapsed. */
@@ -469,15 +429,6 @@
 .auth-btn:active:not(:disabled) { transform: scale(0.99); }
 .auth-btn:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 3px; border-radius: 16px; }
 .auth-btn:disabled { cursor: not-allowed; opacity: 0.55; }
-.auth-btn:disabled .auth-btn__label { animation-play-state: paused; }
-
-@keyframes auth-bd-spin { to { --bd-angle: 360deg; } }
-
-@media (prefers-reduced-motion: reduce) {
-  .auth-bg__blob, .auth-bg__grid, .auth-card, .auth-tagline, .auth-btn__label {
-    animation: none !important;
-  }
-}
 
 /* The tagline stays on one line at every width where it shows. */
 .auth-tagline__title {

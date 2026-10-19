@@ -67,7 +67,17 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        {/* Applies the saved (or OS) theme before the first paint, so a dark-mode visitor never
+            sees a light page that then fades to dark. ThemeProvider keeps it in sync afterwards. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "(function(){try{var t=localStorage.getItem('cb-theme');if(t!=='light'&&t!=='dark'){t=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}document.documentElement.classList.add(t)}catch(e){}})();",
+          }}
+        />
+      </head>
       <body className={`${inter.variable} ${interTight.variable} ${dmSans.variable} ${spaceGrotesk.variable} ${satoshi.variable} bg-canvas text-primary antialiased`}>
         <ServiceWorkerRegistration />
         <ThemeProvider>

@@ -4,8 +4,8 @@ import { Logo } from '@/components/brand/Logo';
 import { AuthThemeToggle } from './auth-theme-toggle';
 
 /**
- * Shell for sign-in and sign-up: the page's own aurora gradient, animated, with
- * the form floating in from the right. The left-hand side carries the tagline.
+ * Shell for sign-in and sign-up: the page's own aurora gradient, with the form
+ * on the right. Everything is static (no motion). The left-hand side carries the tagline.
  * The background is decorative and pointer-transparent; the card is the only
  * interactive surface.
  */
