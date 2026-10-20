@@ -4,12 +4,15 @@ import React, { Suspense, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Menu } from "lucide-react";
 import { Sidebar } from "@/components/shell/sidebar";
+import { FloatingBottomNav } from "@/components/shell/floating-bottom-nav";
 import { CommandPalette } from "../navigation/command-palette";
 import { AddContentModal } from "../cards/add-content-modal";
 import { InstallPrompt } from "../pwa/install-prompt";
 import { SplashScreen } from "../pwa/splash-screen";
 import { VerifyEmailBanner } from "./verify-email-banner";
 import { useAuth } from "@/contexts/auth-context";
+import { useIsStandalone } from "@/hooks/use-is-standalone";
+import { cn } from "@/lib/utils";
 
 export interface DashboardLayoutProps {
   title: string;
@@ -27,6 +30,7 @@ export interface DashboardLayoutProps {
 export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ title, children, bare }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
   const { loading: authLoading } = useAuth();
+  const isPWA = useIsStandalone();
   const router = useRouter();
 
   useEffect(() => {
@@ -52,7 +56,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ title, childre
       </Suspense>
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <div className="flex h-12 shrink-0 items-center gap-2 border-b border-hairline bg-surface/80 px-3 backdrop-blur md:hidden">
+        <div className={cn("flex h-12 shrink-0 items-center gap-2 border-b border-hairline bg-surface/80 px-3 backdrop-blur md:hidden", isPWA && "hidden")}>
           <button
             type="button"
             onClick={() => setMobileOpen(true)}
@@ -66,11 +70,13 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ title, childre
         <VerifyEmailBanner />
         <main className="relative flex-1 overflow-y-auto custom-scrollbar" id="main">
           <div className="app-grid" aria-hidden="true" />
-          <div className="relative flex min-h-full flex-col">
-            {bare ? children : <div className="mx-auto w-full max-w-[1080px] px-5 pb-16 pt-8 md:px-8">{children}</div>}
+          <div className={cn("relative flex min-h-full flex-col", isPWA && "pb-24 md:pb-0")}>
+            {bare ? children : <div className={cn("mx-auto w-full max-w-[1080px] px-5 pt-8 md:px-8", isPWA ? "pb-28 md:pb-16" : "pb-16")}>{children}</div>}
           </div>
         </main>
       </div>
+
+      <FloatingBottomNav onOpenSidebar={() => setMobileOpen(true)} />
     </div>
   );
 };

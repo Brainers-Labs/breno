@@ -439,3 +439,12 @@
 @media (min-width: 1280px) {
   .auth-tagline__title { font-size: min(3vw, 3.4rem); }
 }
+
+/* Installed PWA on a phone: the floating bottom nav owns the bottom edge, so the Ask Breno
+   button sits just above it rather than on top of its + and Ask Breno buttons. The nav is
+   about 4.5rem tall plus the safe area; see components/shell/floating-bottom-nav.tsx. */
+@media (max-width: 767px) {
+  html[data-floating-nav] .askb {
+    bottom: calc(max(16px, env(safe-area-inset-bottom)) + 4.75rem);
+  }
+}
