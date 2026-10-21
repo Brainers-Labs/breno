@@ -14,11 +14,28 @@ let hasBootedSession = false;
  * page-to-page navigation through the app.
  */
 export function SplashScreen({ ready }: { ready: boolean }) {
-  const [alreadyBooted, setAlreadyBooted] = useState(() => {
-    if (typeof window === 'undefined') return false;
-    return hasBootedSession || sessionStorage.getItem('breno_splash_seen') === '1';
-  });
+  // The first render must match the server's HTML, which always includes the splash. Reading
+  // sessionStorage here made the server (false) and the browser (true, on every load after the
+  // first) disagree, so React threw the server HTML away: a hydration error, and a flash of the
+  // splash on each reload. `hasBootedSession` is module state: false on a fresh page load (so it
+  // matches the server) and true on client-side navigations (so those never flash it).
+  const [alreadyBooted, setAlreadyBooted] = useState(() => hasBootedSession);
   const [minTimeElapsed, setMinTimeElapsed] = useState(false);
+
+  // A reload in a session that has already booted: sessionStorage knows, so drop the splash now.
+  // Until this runs, `html[data-booted]` (set before first paint) keeps it from showing.
+  useEffect(() => {
+    let seen = false;
+    try {
+      seen = sessionStorage.getItem('breno_splash_seen') === '1';
+    } catch {
+      /* private mode: treat as a cold launch */
+    }
+    if (seen) {
+      hasBootedSession = true;
+      setAlreadyBooted(true);
+    }
+  }, []);
 
   useEffect(() => {
     if (alreadyBooted) return;
@@ -45,6 +62,7 @@ export function SplashScreen({ ready }: { ready: boolean }) {
     <AnimatePresence>
       {!done && (
         <motion.div
+          data-splash
           className="fixed inset-0 z-[200] flex flex-col items-center justify-center gap-8 bg-brand-deep"
           exit={{ opacity: 0, filter: 'blur(8px)' }}
           transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}

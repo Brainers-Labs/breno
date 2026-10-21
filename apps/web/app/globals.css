@@ -5,6 +5,11 @@
 @tailwind utilities;
 
 @layer base {
+  /* A returning session never paints the boot splash: the inline script in app/layout.tsx sets
+     data-booted before the first paint. (The splash itself starts from state that matches the
+     server render, so hydration agrees; see components/pwa/splash-screen.tsx.) */
+  html[data-booted] [data-splash] { display: none !important; }
+
   html,
   body {
     padding: 0;
