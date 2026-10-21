@@ -7,7 +7,8 @@ export const SESSION_COOKIE = "breno_admin";
 // on every call, so a forged cookie opens nothing.
 export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
-  const open = pathname === "/login" || pathname.startsWith("/api/auth/") || pathname === "/robots.txt";
+  // /brand/ is the three public logo files, which the sign-in page and the browser tab need before there is a session.
+  const open = pathname === "/login" || pathname.startsWith("/api/auth/") || pathname === "/robots.txt" || pathname.startsWith("/brand/");
   if (open || req.cookies.get(SESSION_COOKIE)?.value) return NextResponse.next();
   if (pathname.startsWith("/api/")) {
     return NextResponse.json({ success: false, error: { code: "UNAUTHORIZED", message: "sign in required" } }, { status: 401 });

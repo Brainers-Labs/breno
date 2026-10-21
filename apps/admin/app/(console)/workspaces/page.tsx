@@ -15,21 +15,22 @@ export default async function Workspaces({ searchParams }: { searchParams: Promi
     <>
       <PageHeader title="Workspaces" sub="Every workspace with its size and activity. Counts only: the portal never shows what is inside one." />
       <form className="mb-4 flex flex-wrap gap-2 text-sm">
-        <input name="q" defaultValue={sp.q} placeholder="Search by name" className="w-64 rounded-md border border-hairline-strong bg-surface px-3 py-2 outline-none focus:border-accent" />
-        <select name="status" defaultValue={sp.status ?? ""} className="rounded-md border border-hairline-strong bg-surface px-3 py-2">
+        <input name="q" defaultValue={sp.q} placeholder="Search by name" className="field w-64" />
+        <select name="status" defaultValue={sp.status ?? ""} className="field w-auto">
           <option value="">Any status</option><option value="active">Active</option><option value="suspended">Suspended</option><option value="deleting">Deleting</option>
         </select>
-        <select name="sort" defaultValue={sp.sort ?? "created"} className="rounded-md border border-hairline-strong bg-surface px-3 py-2">
+        <select name="sort" defaultValue={sp.sort ?? "created"} className="field w-auto">
           {SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
-        <button className="rounded-md border border-hairline-strong bg-surface px-4 py-2 hover:bg-surface-subtle">Apply</button>
+        <button className="btn">Apply</button>
       </form>
       <Card>
         {r.ok ? (
           <Table<Row>
+            exportName="workspaces"
             rows={r.data}
             columns={[
-              { key: "name", label: "Workspace", render: (w) => <Link className="font-medium hover:underline" href={`/workspaces/${w.id}`}>{String(w.name)}</Link> },
+              { key: "name", label: "Workspace", className: "min-w-[11rem]", render: (w) => <Link className="font-medium hover:underline" href={`/workspaces/${w.id}`}>{String(w.name)}</Link> },
               { key: "status", label: "Status", render: (w) => <Badge tone={statusTone(w.status)}>{String(w.status)}</Badge> },
               { key: "members", label: "Members", align: "right", render: (w) => n(w.members) },
               { key: "documents", label: "Documents", align: "right", render: (w) => n(w.documents) },

@@ -20,7 +20,9 @@ export type OverviewData = {
 
 export function LiveOverview({ initial }: { initial: OverviewData }) {
   const [d, setD] = useState(initial);
-  const [stamp, setStamp] = useState(() => new Date());
+  // Set after mount: a time read during render differs between the server and the browser.
+  const [stamp, setStamp] = useState<Date | null>(null);
+  useEffect(() => setStamp(new Date()), []);
   const [stale, setStale] = useState(false);
 
   useEffect(() => {
@@ -103,7 +105,7 @@ export function LiveOverview({ initial }: { initial: OverviewData }) {
         <Stat label="Dead letters, 24h" value={n(q.dlq_24h)} tone={q.dlq_24h ? "warn" : undefined} href="/ingestion" />
       </div>
 
-      <p className="text-xs text-muted">{d.sampling} Last refreshed {stamp.toLocaleTimeString("en-GB")}.</p>
+      <p className="text-xs text-muted">{d.sampling} Last refreshed {stamp ? stamp.toLocaleTimeString("en-GB") : "just now"}.</p>
     </div>
   );
 }

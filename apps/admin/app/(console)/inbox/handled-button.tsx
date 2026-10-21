@@ -17,7 +17,7 @@ export function HandledButton({ id }: { id: string }) {
   return (
     <span className="flex items-center gap-2">
       {error && <span className="text-xs text-danger">{error}</span>}
-      <button onClick={go} disabled={busy} className="rounded-md border border-hairline-strong bg-surface px-3 py-1.5 text-sm hover:bg-surface-subtle disabled:opacity-50">Mark handled</button>
+      <button onClick={go} disabled={busy} className="btn btn-sm">Mark handled</button>
     </span>
   );
 }

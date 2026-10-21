@@ -17,11 +17,15 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const baselinePath = join(root, 'scripts/color-baseline.json');
-const roots = ['apps/web/app', 'apps/web/components', 'apps/landing/app', 'apps/landing/components', 'apps/landing/lib'];
+const roots = ['apps/web/app', 'apps/web/components', 'apps/landing/app', 'apps/landing/components', 'apps/landing/lib', 'apps/admin/app', 'apps/admin/components'];
 const exts = new Set(['.tsx', '.ts', '.css']);
 const skipDirs = new Set(['node_modules', '.next']);
 // The tokens themselves, and generated copies of them, are where hex belongs.
 const skipFiles = new Set(['tokens.css']);
+// Email clients run no stylesheets and no CSS custom properties, so an email body must carry literal
+// hex. These files build email HTML in the design tokens' values (the Go emails are held to a palette
+// allow-list by apps/api/internal/infrastructure/email/email_test.go; this one uses the same values).
+const emailFiles = new Set(['apps/landing/app/api/contact/route.ts']);
 const HEX = /(?<![\w&])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b/g;
 
 function* walk(dir) {
@@ -40,6 +44,7 @@ function* walk(dir) {
 const counts = {};
 for (const r of roots) {
   for (const file of walk(join(root, r))) {
+    if (emailFiles.has(relative(root, file).split(sep).join('/'))) continue;
     const text = readFileSync(file, 'utf8');
     // ignore url(#id) SVG references
     const n = (text.replace(/url\(#[^)]*\)/g, '').match(HEX) || []).length;

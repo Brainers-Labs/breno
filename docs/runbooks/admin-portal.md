@@ -30,6 +30,19 @@ started (one sample a minute), not kept across restarts or replicas; for that hi
 record of the attempt; reconciling against Paystack's own dashboard is still manual. Model **cost** is not shown,
 only tokens, because the portal does not know prices yet.
 
+## Using the console
+
+- **Look.** The product's palette and type (Inter and Inter Tight) on a flat canvas: no gradient and no aurora anywhere in this
+  app, those belong to the marketing surfaces. Status is always an icon and a word, with the colour only reinforcing it.
+  Colours come from `packages/design-tokens` and nothing else; `scripts/check-colors.mjs` now covers this app too.
+- **Light or dark.** The moon/sun button in the sidebar (top bar on a phone) switches and remembers the choice in that
+  browser. With no choice saved it follows the system.
+- **Jump to a page.** `Ctrl K` (`Cmd K` on a Mac) opens a box: type part of a page's name, `Enter` goes there. It only
+  navigates; it reads and changes nothing.
+- **Export CSV.** The workspace list and the billing ledger have an *Export CSV* button that saves the rows on screen,
+  as shown. Tables of personal data (users, security, inbox) deliberately do not: opening those pages is recorded in the
+  admin audit, and a download would not be.
+
 ## Who can do what
 
 - **viewer**: everything above, read-only.

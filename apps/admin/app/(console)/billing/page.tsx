@@ -34,10 +34,10 @@ export default async function Billing({ searchParams }: { searchParams: Promise<
         <TimeBars data={[...byDay.values()].sort((a, b) => String(a.day).localeCompare(String(b.day)))} keys={currencies.map((c) => ({ key: c, name: c.toUpperCase() }))} />
       </Card>
       <Card title="Ledger" sub="Newest first" right={
-        <form className="flex gap-2 text-sm"><select name="kind" defaultValue={sp.kind ?? ""} className="rounded-md border border-hairline-strong bg-surface px-2 py-1">
+        <form className="flex gap-2 text-sm"><select name="kind" defaultValue={sp.kind ?? ""} className="field !h-8 w-auto">
           <option value="">All</option>{["purchase", "usage", "grant", "refund", "reversal"].map((k) => <option key={k} value={k}>{k}</option>)}
-        </select><button className="rounded-md border border-hairline-strong px-3 py-1 hover:bg-surface-subtle">Filter</button></form>}>
-        {l.ok ? <Table<Row> rows={l.data} columns={[
+        </select><button className="btn btn-sm">Filter</button></form>}>
+        {l.ok ? <Table<Row> exportName="coin-ledger" rows={l.data} columns={[
           { key: "created_at", label: "When", render: (r) => when(r.created_at) },
           { key: "org_name", label: "Workspace" },
           { key: "kind", label: "Kind", render: (r) => <Badge tone={r.kind === "purchase" ? "ok" : r.kind === "grant" ? "info" : "mute"}>{String(r.kind)}</Badge> },

@@ -12,8 +12,8 @@ export default async function Audit({ searchParams }: { searchParams: Promise<{ 
     <>
       <PageHeader title="Admin audit" sub="Everything administrators did, sign-ins included. The database refuses to edit or delete these rows." />
       <form className="mb-4 flex gap-2 text-sm">
-        <input name="action" defaultValue={sp.action} placeholder="Filter by action, e.g. workspace" className="w-72 rounded-md border border-hairline-strong bg-surface px-3 py-2 outline-none focus:border-accent" />
-        <button className="rounded-md border border-hairline-strong bg-surface px-4 py-2 hover:bg-surface-subtle">Filter</button>
+        <input name="action" defaultValue={sp.action} placeholder="Filter by action, e.g. workspace" className="field w-72" />
+        <button className="btn">Filter</button>
       </form>
       <Card>
         {r.ok ? <Table<Row> rows={r.data} columns={[

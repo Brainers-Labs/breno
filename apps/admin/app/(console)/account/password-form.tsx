@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
-const input = "w-full rounded-md border border-hairline-strong bg-surface px-3 py-2 text-sm outline-none focus:border-accent";
+const input = "field";
 
 export function PasswordForm() {
   const [current, setCurrent] = useState("");
@@ -27,11 +27,11 @@ export function PasswordForm() {
 
   return (
     <form onSubmit={submit} className="max-w-md space-y-4">
-      <h2 className="text-base font-semibold">Change password</h2>
-      <label className="block text-sm">Current password<input className={`${input} mt-1`} type="password" autoComplete="current-password" required value={current} onChange={(e) => setCurrent(e.target.value)} /></label>
-      <label className="block text-sm">New password (12 characters or more)<input className={`${input} mt-1`} type="password" autoComplete="new-password" minLength={12} required value={next} onChange={(e) => setNext(e.target.value)} /></label>
+      <h2 className="font-display text-lg font-bold tracking-[-0.02em]">Change password</h2>
+      <label className="block"><span className="field-label">Current password</span><input className={input} type="password" autoComplete="current-password" required value={current} onChange={(e) => setCurrent(e.target.value)} /></label>
+      <label className="block"><span className="field-label">New password (12 characters or more)</span><input className={input} type="password" autoComplete="new-password" minLength={12} required value={next} onChange={(e) => setNext(e.target.value)} /></label>
       {msg && <p role={msg.ok ? "status" : "alert"} className={msg.ok ? "text-sm text-success" : "text-sm text-danger"}>{msg.text}</p>}
-      <button disabled={busy} className="rounded-md bg-action-primary px-4 py-2 text-sm font-medium text-action-primary-text disabled:opacity-50">{busy ? "Saving…" : "Change password"}</button>
+      <button disabled={busy} className="btn btn-primary">{busy ? "Saving…" : "Change password"}</button>
     </form>
   );
 }
