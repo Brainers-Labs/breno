@@ -1,0 +1,2 @@
+# This file is used internally by FFMPEG.
+file 'file:C:/Users/im_ad/Desktop/breno/tools/demo-video/media/videos/1080p60/partial_movie_files/S/2038546387_3580971384_2385560960.mp4'
