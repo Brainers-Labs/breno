@@ -121,6 +121,14 @@ var deletionAllowlist = []string{
 	"/api/v1/security/workspace",
 }
 
+// uploadTokenMayCall is the whole list of calls an upload token can make.
+func uploadTokenMayCall(method, path string) bool {
+	if method != http.MethodPost {
+		return false
+	}
+	return path == "/api/v1/documents/upload" || path == "/api/v1/documents/upload/bulk"
+}
+
 func pathAllowed(path string, list []string) bool {
 	for _, p := range list {
 		base := strings.TrimSuffix(p, "/")
@@ -314,6 +322,16 @@ func (m *AuthMiddleware) Authenticate(next http.Handler) http.Handler {
 				return
 			}
 			claims, err := m.jwtProvider.VerifyToken(token)
+			if err != nil {
+				// An upload token: valid only for sending a file, nothing else.
+				if sc, serr := m.jwtProvider.VerifyScopedToken(token, security.ScopeUpload); serr == nil {
+					if !uploadTokenMayCall(r.Method, r.URL.Path) {
+						response.Error(w, http.StatusForbidden, "TOKEN_SCOPE", "This token can only upload files", nil)
+						return
+					}
+					claims, err = sc, nil
+				}
+			}
 			if err == nil {
 				mb, err := m.lookupMembership(r.Context(), claims.UserID, claims.OrganizationID)
 				if err == nil && mb.status == "active" {

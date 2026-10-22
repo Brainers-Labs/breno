@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { uploadForm } from '@/lib/direct-upload';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle, Camera, ChevronDown, CircleDashed, CloudUpload, Download, FileText, Globe, Link2, Loader2, Mic, Plus, RotateCcw, Search, StickyNote, Trash2, Type, Video,
@@ -188,13 +189,13 @@ export default function KnowledgePage() {
       form.append('file', f);
       form.append('visibility', opts.visibility ?? 'workspace');
       form.append('source_type', opts.sourceType ?? 'upload');
-      const res = await fetch('/api/documents/upload', { method: 'POST', body: form });
-      const d = await res.json().catch(() => ({}));
-      if (res.ok && d.success !== false) {
+      const res = await uploadForm('upload', form);
+      const d = res.body;
+      if (res.ok) {
         // The same bytes are already in this workspace: nothing new was added.
         if (d.data?.duplicate) dup++;
         else ok++;
-      } else lastError = d.error?.message || `Couldn’t upload ${f.name}`;
+      } else lastError = res.error || `Couldn’t upload ${f.name}`;
     }
     setBusy(false);
     const parts: string[] = [];

@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState, useCallback, useEffect } from 'react';
+import { uploadForm } from '@/lib/direct-upload';
 import { UploadCloud, Loader2, CheckCircle2, AlertTriangle, XCircle } from 'lucide-react';
 
 export type UploadState = 'idle' | 'uploading' | 'success' | 'failed' | 'duplicate';
@@ -69,16 +70,16 @@ export default function UploadZone({ onUploadComplete }: UploadZoneProps) {
         setProgress(prev => Math.min(prev + 15, 90));
       }, 200);
 
-      const res = await fetch('/api/documents/upload', { method: 'POST', body: formData });
+      const res = await uploadForm('upload', formData);
 
       clearInterval(progressInterval);
       setProgress(100);
 
-      const data = await res.json();
+      const data = res.body;
 
-      if (!res.ok || !data.success) {
+      if (!res.ok) {
         setState('failed');
-        setErrorMessage(data.error?.message || 'Upload failed');
+        setErrorMessage(res.error || 'Upload failed');
         return;
       }
 

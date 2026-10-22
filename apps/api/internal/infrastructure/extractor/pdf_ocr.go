@@ -32,16 +32,26 @@ type PageOCR interface {
 var ErrOCRUnavailable = errors.New("this PDF has no text layer (it looks like a scan), and reading scanned pages isn't configured on this server")
 
 const (
-	// maxOCRPages bounds the cost and time of one upload (each page is a
-	// vision call); pages beyond it are reported in the metadata.
-	maxOCRPages    = 30
-	ocrConcurrency = 4
+	// DefaultMaxOCRPages bounds the cost and time of one scanned document (each
+	// page is a vision call); pages beyond it are reported in the metadata.
+	DefaultMaxOCRPages = 100
+	ocrConcurrency     = 4
 	// ocrMaxDim downsamples very large scans; vision models resize anyway,
 	// and a 600 dpi page as PNG can be tens of MB.
 	ocrMaxDim = 3000
 	// maxImageStream bounds one image stream read from the PDF.
 	maxImageStream = 64 << 20
 )
+
+var maxOCRPages = DefaultMaxOCRPages
+
+// SetMaxOCRPages sets how many pages of one scanned PDF are read. Call it once
+// at startup; values below 1 keep the default.
+func SetMaxOCRPages(n int) {
+	if n >= 1 {
+		maxOCRPages = n
+	}
+}
 
 // needsOCR reports whether extracted PDF text is "about nothing": fewer
 // letters/digits than a page number or header per page would give.

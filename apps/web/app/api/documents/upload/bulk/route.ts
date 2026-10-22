@@ -21,7 +21,11 @@ export async function POST(request: NextRequest) {
     });
 
     const data = await response.json();
-    return NextResponse.json(data, { status: response.status });
+    const retryAfter = response.headers.get('Retry-After');
+    return NextResponse.json(data, {
+      status: response.status,
+      headers: retryAfter ? { 'Retry-After': retryAfter } : undefined,
+    });
   } catch (error) {
     return NextResponse.json(
       { success: false, error: { code: 'PROXY_ERROR', message: 'Failed to reach API' } },

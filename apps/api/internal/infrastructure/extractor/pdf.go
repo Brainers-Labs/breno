@@ -3,6 +3,7 @@ package extractor
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -15,6 +16,17 @@ type PdfExtractor struct {
 	// ocr reads scanned pages when the PDF has no text layer; nil means the
 	// fallback isn't configured.
 	ocr PageOCR
+	// reader reads a PDF the parser cannot open at all; nil means there is none.
+	reader PDFReader
+}
+
+// WithPDFReader adds the whole-document fallback used when the built-in parser
+// cannot open a PDF (or finds no text and no page images to read).
+func WithPDFReader(e Extractor, r PDFReader) Extractor {
+	if p, ok := e.(*PdfExtractor); ok && r != nil {
+		p.reader = r
+	}
+	return e
 }
 
 func NewPdfExtractor() Extractor {
@@ -31,7 +43,40 @@ func (e *PdfExtractor) Supports(mime string) bool {
 	return mime == "application/pdf"
 }
 
-func (e *PdfExtractor) Extract(ctx context.Context, file io.Reader) (doc ExtractedDocument, err error) {
+func (e *PdfExtractor) Extract(ctx context.Context, file io.Reader) (ExtractedDocument, error) {
+	buf, err := io.ReadAll(file)
+	if err != nil {
+		return ExtractedDocument{}, fmt.Errorf("failed to buffer PDF stream: %w", err)
+	}
+	doc, err := e.parse(ctx, buf)
+	if err == nil || e.reader == nil || errors.Is(err, ErrDeferred) {
+		return doc, err
+	}
+
+	// The parser cannot open every real-world PDF (newer files with compressed
+	// object streams are a common case). Rather than refuse the file, ask the
+	// whole-document reader; if it cannot help either, the parser's error stands.
+	if deferSlow(ctx) {
+		return ExtractedDocument{Metadata: map[string]string{"format": "pdf"}}, ErrDeferred
+	}
+	text, rerr := e.reader.ReadPDF(ctx, buf)
+	text = strings.TrimSpace(text)
+	if rerr != nil || text == "" {
+		return ExtractedDocument{}, err
+	}
+	words, chars := textStats(text)
+	pages := strings.Count(text, "--- Page ")
+	if pages < 1 {
+		pages = 1
+	}
+	return ExtractedDocument{
+		RawText: text, PageCount: pages, WordCount: words, CharacterCount: chars, Language: "en",
+		Metadata: map[string]string{"format": "pdf", "extractor": "pdf_gemini"},
+	}, nil
+}
+
+// parse reads a PDF with the built-in parser.
+func (e *PdfExtractor) parse(ctx context.Context, buf []byte) (doc ExtractedDocument, err error) {
 	// The underlying parser (a local fork of rsc.io/pdf — see ./pdfparser)
 	// panics (rather than returning an error) on several classes of
 	// malformed input — confirmed in production, where an uploaded PDF
@@ -44,12 +89,6 @@ func (e *PdfExtractor) Extract(ctx context.Context, file io.Reader) (doc Extract
 			err = fmt.Errorf("could not parse PDF: %v", r)
 		}
 	}()
-
-	// rsc.io/pdf requires an io.ReaderAt, so we must buffer the stream
-	buf, err := io.ReadAll(file)
-	if err != nil {
-		return ExtractedDocument{}, fmt.Errorf("failed to buffer PDF stream: %w", err)
-	}
 
 	reader, err := rscpdf.NewReader(bytes.NewReader(buf), int64(len(buf)))
 	if err != nil {
@@ -93,6 +132,11 @@ func (e *PdfExtractor) Extract(ctx context.Context, file io.Reader) (doc Extract
 	}
 
 	if needsOCR(rawText, numPages) {
+		// A scan needs one vision call per page; when the caller is an upload
+		// request, say so and let the background worker read the pages.
+		if e.ocr != nil && deferSlow(ctx) {
+			return ExtractedDocument{PageCount: numPages, Metadata: meta}, ErrDeferred
+		}
 		ocrText, ocrMeta, err := e.ocrFallback(ctx, reader)
 		switch {
 		case err == nil && ocrText != "":

@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -111,6 +112,29 @@ func (l *RateLimiter) LimitAuth(limit int64, window time.Duration) func(http.Han
 	}
 }
 
+const (
+	userLimitPerMinute = 120
+	orgLimitPerMinute  = 600
+	// defaultEndpointLimit is the per-user, per-endpoint cap for ordinary routes.
+	defaultEndpointLimit = 20
+	// ingestEndpointLimit is for the calls that add knowledge. Adding notes,
+	// files or links one request each is the normal way to add many, and the
+	// default cap refused the 21st item in a minute.
+	ingestEndpointLimit = 100
+)
+
+// endpointLimitFor is the per-user requests-per-minute cap for one path.
+func endpointLimitFor(path string) int64 {
+	switch path {
+	case "/api/v1/documents/upload",
+		"/api/v1/documents/upload/bulk",
+		"/api/v1/documents/capture",
+		"/api/v1/documents/capture/bulk":
+		return ingestEndpointLimit
+	}
+	return defaultEndpointLimit
+}
+
 // Limit applies per-user, per-org, and per-endpoint windows to
 // authenticated traffic. It fails OPEN with a warning: an unavailable
 // limiter should not take down read traffic for logged-in users (DEC-004).
@@ -132,9 +156,9 @@ func (l *RateLimiter) Limit(next http.Handler) http.Handler {
 			window time.Duration
 			msg    string
 		}{
-			{"rl:user:" + identity.UserID.String(), 60, time.Minute, "User rate limit exceeded"},
-			{"rl:org:" + identity.OrganizationID.String(), 300, time.Minute, "Organization rate limit exceeded"},
-			{"rl:endpoint:" + endpoint + ":" + identity.UserID.String(), 20, time.Minute, "Endpoint request limit exceeded"},
+			{"rl:user:" + identity.UserID.String(), userLimitPerMinute, time.Minute, "User rate limit exceeded"},
+			{"rl:org:" + identity.OrganizationID.String(), orgLimitPerMinute, time.Minute, "Organization rate limit exceeded"},
+			{"rl:endpoint:" + endpoint + ":" + identity.UserID.String(), endpointLimitFor(endpoint), time.Minute, "Endpoint request limit exceeded"},
 		}
 
 		for _, c := range checks {
@@ -144,6 +168,9 @@ func (l *RateLimiter) Limit(next http.Handler) http.Handler {
 				break
 			}
 			if count > c.limit {
+				// Tells a client how long to back off; the window is the
+				// longest it can be.
+				w.Header().Set("Retry-After", strconv.Itoa(int(c.window/time.Second)))
 				response.Error(w, http.StatusTooManyRequests, "RATE_LIMIT_EXCEEDED", c.msg, nil)
 				return
 			}

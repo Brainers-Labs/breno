@@ -7,6 +7,7 @@ package pdf
 import (
 	"fmt"
 	"io"
+	"strings"
 )
 
 // A Stack represents a stack of values.
@@ -51,7 +52,20 @@ func newDict() Value {
 //
 // There is no support for executable blocks, among other limitations.
 func Interpret(strm Value, do func(stk *Stack, op string)) {
-	rd := strm.Reader()
+	var rd io.Reader
+	if strm.Kind() == Array {
+		// Breno: a page's /Contents may be an array of streams that together
+		// form one content stream (upstream read it as "stream not present",
+		// which failed every such page - arXiv papers among them). They are
+		// joined with a newline: a token never spans two streams.
+		var parts []io.Reader
+		for i := 0; i < strm.Len(); i++ {
+			parts = append(parts, strm.Index(i).Reader(), strings.NewReader("\n"))
+		}
+		rd = io.MultiReader(parts...)
+	} else {
+		rd = strm.Reader()
+	}
 	b := newBuffer(rd, 0)
 	b.allowEOF = true
 	b.allowObjptr = false

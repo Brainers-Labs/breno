@@ -18,6 +18,7 @@ import (
 	"company-brain/api/internal/domain/entities"
 	"company-brain/api/internal/domain/repositories"
 	"company-brain/api/internal/infrastructure/database/postgres"
+	"company-brain/api/internal/infrastructure/extractor"
 	"company-brain/api/internal/observability/metrics"
 	"company-brain/api/internal/observability/tracing"
 	appErrors "company-brain/api/internal/shared/errors"
@@ -42,6 +43,7 @@ type AIPipelineService struct {
 	projectionSvc  *appGraph.ProjectionService
 	provider       providers.ModelProvider
 	chunker        chunking.Chunker
+	stored         StoredExtractor    // optional — reads files whose extraction was deferred
 	embedIndexer   EvidenceIndexer    // optional — semantic retrieval indexing
 	entityResolver EntityResolverPort // optional — canonical identity (035)
 	capturer       URLCapturer        // optional — URL captures
@@ -50,8 +52,40 @@ type AIPipelineService struct {
 	retryCap       time.Duration
 	lease          time.Duration
 	wake           func()
-	log            *slog.Logger
+	// chunkConcurrency is how many sections are embedded and analysed at once.
+	chunkConcurrency int
+	// maxAnalysed bounds how many sections get the full analysis (0 = default).
+	maxAnalysed int
+	log              *slog.Logger
 }
+
+// SetChunkConcurrency sets how many sections of one document are embedded and
+// analysed at the same time (default DefaultChunkConcurrency, clamped to
+// 1..MaxChunkConcurrency).
+func (s *AIPipelineService) SetChunkConcurrency(n int) { s.chunkConcurrency = clampConcurrency(n) }
+
+// SetMaxAnalysedSections sets how many sections of one document are analysed
+// in full; the rest are still embedded and searchable. 0 keeps the default.
+func (s *AIPipelineService) SetMaxAnalysedSections(n int) { s.maxAnalysed = n }
+
+func (s *AIPipelineService) analysedLimit() int {
+	if s.maxAnalysed > 0 {
+		return s.maxAnalysed
+	}
+	return DefaultMaxAnalysedSections
+}
+
+func (s *AIPipelineService) concurrency() int { return clampConcurrency(s.chunkConcurrency) }
+
+// StoredExtractor reads the text of an uploaded file whose extraction was
+// deferred at upload (a scanned PDF, a recording). Satisfied by
+// *DocumentIngestionService; an interface so tests can stub it.
+type StoredExtractor interface {
+	ExtractStored(ctx context.Context, doc *entities.Document) error
+}
+
+// SetStoredExtractor enables the background reading of deferred uploads.
+func (s *AIPipelineService) SetStoredExtractor(e StoredExtractor) { s.stored = e }
 
 // URLCapturer fetches a URL document's content into evidence. Satisfied by
 // *CaptureService; an interface so tests can stub the network.
@@ -318,10 +352,34 @@ func (s *AIPipelineService) execute(ctx context.Context, job *entities.Processin
 	}
 
 	s.setDocStatus(ctx, job.DocID, "processing")
+
+	// ── STAGE 1b: Read an uploaded file whose extraction was deferred ────────
+	// A scan or a recording is read here, in the background, not inside the
+	// upload request. It does nothing for a document that already has text.
+	if err := s.readDeferredUpload(ctx, doc); err != nil {
+		return "", err
+	}
 	s.log.InfoContext(ctx, "ai pipeline started", "job_id", job.ID, "doc_id", job.DocID, "attempt", job.Attempts,
 		"provider", s.providerName(), "prompt_version", prompts.Version)
 
 	return s.runPipeline(ctx, job, start)
+}
+
+// readDeferredUpload extracts the text of an uploaded file whose reading was
+// deferred. A server that cannot read scans or speech will not start to on a
+// retry (permanent); anything else, such as a provider outage, is worth
+// another attempt.
+func (s *AIPipelineService) readDeferredUpload(ctx context.Context, doc *entities.Document) error {
+	if s.stored == nil || (doc.SourceURL != nil && *doc.SourceURL != "") {
+		return nil
+	}
+	if err := s.stored.ExtractStored(ctx, doc); err != nil {
+		if errors.Is(err, extractor.ErrOCRUnavailable) || errors.Is(err, extractor.ErrTranscriptionUnavailable) {
+			return Permanent(fmt.Errorf("stage 1b — %w", err))
+		}
+		return fmt.Errorf("stage 1b — read the file: %w", err)
+	}
+	return nil
 }
 
 func (s *AIPipelineService) providerName() string {
@@ -384,13 +442,11 @@ func (s *AIPipelineService) runPipeline(ctx context.Context, job *entities.Proce
 	if s.embedIndexer != nil {
 		embedCtx, embedSpan := tracing.Start(ctx, "ingestion.embed")
 		embedSpan.SetAttributes(attribute.Int("brainers.chunk_count", len(chunks)))
-		for _, chunk := range chunks {
-			if err := s.embedIndexer.IndexEvidenceChunk(embedCtx, evidence.ID, chunk.Index, chunk.Text); err != nil {
-				embedSpan.RecordError(err)
-				embedSpan.SetStatus(codes.Error, err.Error())
-				embedSpan.End()
-				return "", fmt.Errorf("stage 5b — embedding chunk %d: %w", chunk.Index, err)
-			}
+		if err := s.embedChunks(embedCtx, evidence.ID, chunks); err != nil {
+			embedSpan.RecordError(err)
+			embedSpan.SetStatus(codes.Error, err.Error())
+			embedSpan.End()
+			return "", err
 		}
 		// An edit that shortened a note leaves vectors for chunk indexes the
 		// new text no longer has (upserts only overwrite 0..n-1), and a
@@ -415,6 +471,25 @@ func (s *AIPipelineService) runPipeline(ctx context.Context, job *entities.Proce
 	return warning, nil
 }
 
+// embedChunks embeds every section, several at once (one call each used to run
+// back to back, about 0.7 s per section). Any failure fails the run, and the
+// lowest failing section is the one reported, so the message is deterministic.
+func (s *AIPipelineService) embedChunks(ctx context.Context, evidenceID string, chunks []chunking.Chunk) error {
+	errs := make([]error, len(chunks))
+	runBounded(ctx, len(chunks), s.concurrency(), func(i int) {
+		errs[i] = s.embedIndexer.IndexEvidenceChunk(ctx, evidenceID, chunks[i].Index, chunks[i].Text)
+	})
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("stage 5b — embedding interrupted: %w", err)
+	}
+	for i, err := range errs {
+		if err != nil {
+			return fmt.Errorf("stage 5b — embedding chunk %d: %w", chunks[i].Index, err)
+		}
+	}
+	return nil
+}
+
 // enrich runs extraction, graph projection, summary and auto-tagging. It
 // never fails the job; it returns a user-facing warning when enrichment did
 // not (fully) happen, which the job records and the document API exposes.
@@ -426,6 +501,14 @@ func (s *AIPipelineService) enrich(ctx context.Context, job *entities.Processing
 	if len(chunks) == 0 {
 		return ""
 	}
+	// Every section was embedded already; only the analysis is limited.
+	totalSections := len(chunks)
+	chunks = sampleSections(chunks, s.analysedLimit())
+	sampledNote := ""
+	if len(chunks) < totalSections {
+		sampledNote = fmt.Sprintf("Fully searchable. Analysed %d of %d sections, spread evenly across the document.", len(chunks), totalSections)
+		s.log.InfoContext(ctx, "long document: analysing a sample of its sections", "doc_id", docID, "analysed", len(chunks), "sections", totalSections)
+	}
 
 	var (
 		allEntities      []*entities.AIEntity
@@ -434,33 +517,51 @@ func (s *AIPipelineService) enrich(ctx context.Context, job *entities.Processing
 		totalTokens      int
 		summaries        []string
 	)
-	// tempID → persistent UUID mapping for relationship resolution across chunks
-	tempIDToDBID := make(map[string]string)
-
 	var chunkFailures int
 	var lastChunkErr error
 	// The depth the capture was requested at shapes how each chunk is
 	// summarised; uploads carry no capture metadata and use the default.
 	depth := depthFromCaptureMetadata(doc.CaptureMetadata)
 
-	for _, chunk := range chunks {
-		if ctx.Err() != nil {
-			return "Searchable, but enrichment was interrupted."
-		}
-		chunkEntities, chunkRels, chunkScore, tokens, summary, err := s.processChunk(ctx, chunk, docID, jobID, doc.Title, depth, tempIDToDBID)
-		if err != nil {
+	// Sections are analysed a few at a time (they used to run strictly one after
+	// another, 4-13 s each). Each result lands in its own slot and is merged
+	// below in document order, so the output is the same as the sequential run.
+	type chunkResult struct {
+		entities []*entities.AIEntity
+		rels     []*entities.AIRelationship
+		score    confidence.Score
+		tokens   int
+		summary  string
+		err      error
+		ran      bool
+	}
+	results := make([]chunkResult, len(chunks))
+	runBounded(ctx, len(chunks), s.concurrency(), func(i int) {
+		r := &results[i]
+		r.entities, r.rels, r.score, r.tokens, r.summary, r.err = s.processChunk(ctx, chunks[i], docID, jobID, doc.Title, depth)
+		r.ran = true
+	})
+	if ctx.Err() != nil {
+		return "Searchable, but enrichment was interrupted."
+	}
+	for i := range results {
+		r := results[i]
+		if !r.ran || r.err != nil {
 			// A single bad chunk shouldn't sink enrichment — log and skip.
 			chunkFailures++
-			lastChunkErr = err
-			s.log.WarnContext(ctx, "chunk enrichment failed — skipping", "job_id", jobID, "chunk_id", chunk.ID, "error", err)
+			lastChunkErr = r.err
+			if lastChunkErr == nil {
+				lastChunkErr = errors.New("section was not processed")
+			}
+			s.log.WarnContext(ctx, "chunk enrichment failed — skipping", "job_id", jobID, "chunk_id", chunks[i].ID, "error", lastChunkErr)
 			continue
 		}
-		allEntities = append(allEntities, chunkEntities...)
-		allRelationships = append(allRelationships, chunkRels...)
-		chunkScores = append(chunkScores, chunkScore)
-		totalTokens += tokens
-		if summary != "" {
-			summaries = append(summaries, summary)
+		allEntities = append(allEntities, r.entities...)
+		allRelationships = append(allRelationships, r.rels...)
+		chunkScores = append(chunkScores, r.score)
+		totalTokens += r.tokens
+		if r.summary != "" {
+			summaries = append(summaries, r.summary)
 		}
 	}
 
@@ -559,9 +660,13 @@ func (s *AIPipelineService) enrich(ctx context.Context, job *entities.Processing
 		"confidence", overallConfidence, "tokens_used", totalTokens)
 
 	if chunkFailures > 0 {
-		return fmt.Sprintf("Partly enriched: %d of %d section(s) could not be analysed.", chunkFailures, len(chunks))
+		partly := fmt.Sprintf("Partly enriched: %d of %d section(s) could not be analysed.", chunkFailures, len(chunks))
+		if sampledNote != "" {
+			partly += " " + sampledNote
+		}
+		return partly
 	}
-	return ""
+	return sampledNote
 }
 
 // replaceExtraction clears the mentions and edges an earlier run wrote for this
@@ -652,8 +757,12 @@ func (s *AIPipelineService) processChunk(
 	chunk chunking.Chunk,
 	docID, jobID, docTitle string,
 	depth prompts.Depth,
-	tempIDToDBID map[string]string,
 ) ([]*entities.AIEntity, []*entities.AIRelationship, confidence.Score, int, string, error) {
+	// The model's temp ids ("e1", "e2"...) only mean something inside the chunk that
+	// produced them, and relationships are resolved against the same chunk's
+	// entities, so the map is local. (It used to be shared across chunks, which
+	// was harmless one chunk at a time and a data race with several at once.)
+	tempIDToDBID := make(map[string]string)
 
 	// STAGE 6: Build prompt
 	prompt := prompts.BuildChunkPromptAtDepth(chunk.ID, docTitle, chunk.Text, depth)

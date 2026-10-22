@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -197,8 +198,12 @@ func (s *DocumentIngestionService) Ingest(ctx context.Context, source sources.Do
 	}
 
 	startExtract := time.Now()
-	extracted, err := ext.Extract(ctx, bytes.NewReader(fileBytes))
-	if err != nil {
+	// Slow formats (a scanned PDF, a recording) are not read inside the upload
+	// request: the extractor says so with ErrDeferred and the background worker
+	// extracts the stored file, so a 100-page scan can't time the upload out.
+	extracted, err := ext.Extract(extractor.WithDeferSlow(ctx), bytes.NewReader(fileBytes))
+	deferred := errors.Is(err, extractor.ErrDeferred)
+	if err != nil && !deferred {
 		return nil, fmt.Errorf("text extraction failed: %w", err)
 	}
 	// A malformed PDF's font encoding — or its Info dict's Title/Author
@@ -231,7 +236,7 @@ func (s *DocumentIngestionService) Ingest(ctx context.Context, source sources.Do
 		Title:            meta.Title,
 		ContentHash:      hash,
 		StoragePath:      storagePath,
-		Status:           "text_extracted",
+		Status:           initialStatus(deferred),
 		CreatedAt:        now,
 		UpdatedAt:        now,
 		CreatedBy:        attr.CreatedByPtr(),
@@ -248,16 +253,19 @@ func (s *DocumentIngestionService) Ingest(ctx context.Context, source sources.Do
 		return nil, fmt.Errorf("failed to persist document record: %w", err)
 	}
 
-	// 12. Persist extracted text evidence
-	ev := &entities.Evidence{
-		ID:              uuid.New().String(),
-		DocID:           docID,
-		ExtractedText:   extracted.RawText,
-		ConfidenceScore: 1.0,
-		Metadata:        fmt.Sprintf(`{"words":%d,"chars":%d,"pages":%d}`, extracted.WordCount, extracted.CharacterCount, extracted.PageCount),
-	}
-	if err := s.evRepo.Create(ctx, ev); err != nil {
-		return nil, fmt.Errorf("failed to persist extracted evidence: %w", err)
+	// 12. Persist extracted text evidence (a deferred extraction has none yet:
+	// the worker writes it)
+	if !deferred {
+		ev := &entities.Evidence{
+			ID:              uuid.New().String(),
+			DocID:           docID,
+			ExtractedText:   extracted.RawText,
+			ConfidenceScore: 1.0,
+			Metadata:        fmt.Sprintf(`{"words":%d,"chars":%d,"pages":%d}`, extracted.WordCount, extracted.CharacterCount, extracted.PageCount),
+		}
+		if err := s.evRepo.Create(ctx, ev); err != nil {
+			return nil, fmt.Errorf("failed to persist extracted evidence: %w", err)
+		}
 	}
 
 	// 13. Create processing job — INGESTION BOUNDARY
@@ -281,17 +289,10 @@ func (s *DocumentIngestionService) Ingest(ctx context.Context, source sources.Do
 		s.meter.Record(ctx, req.OrgID, "document_ingest", 1)
 	}
 	// Charge after success, best-effort — a failed ingestion above was never
-	// persisted or charged.
-	if s.billing != nil {
-		if orgUUID, parseErr := uuid.Parse(req.OrgID); parseErr == nil {
-			coins := int64(extracted.PageCount) * ingestionCoinsPerPage
-			if coins < ingestionCoinsPerPage {
-				coins = ingestionCoinsPerPage
-			}
-			if err := s.billing.Debit(ctx, orgUUID, coins, "ingest_"+docID, "document ingestion"); err != nil {
-				s.log.Warn("ingestion: failed to charge for a document", "doc_id", docID, "error", err)
-			}
-		}
+	// persisted or charged. A deferred extraction is charged by the worker once
+	// the pages have actually been read.
+	if !deferred {
+		s.charge(ctx, req.OrgID, docID, extracted.PageCount)
 	}
 
 	s.log.Info("ingestion completed",
@@ -315,6 +316,83 @@ func (s *DocumentIngestionService) Ingest(ctx context.Context, source sources.Do
 		},
 		CreatedAt: now,
 	}, nil
+}
+
+func initialStatus(deferred bool) string {
+	if deferred {
+		return "queued"
+	}
+	return "text_extracted"
+}
+
+// charge debits the wallet for a document's pages. Idempotent per document
+// (the key is derived from its id), so a retried extraction never charges twice.
+func (s *DocumentIngestionService) charge(ctx context.Context, orgID, docID string, pages int) {
+	if s.billing == nil {
+		return
+	}
+	orgUUID, err := uuid.Parse(orgID)
+	if err != nil {
+		return
+	}
+	coins := int64(pages) * ingestionCoinsPerPage
+	if coins < ingestionCoinsPerPage {
+		coins = ingestionCoinsPerPage
+	}
+	if err := s.billing.Debit(ctx, orgUUID, coins, "ingest_"+docID, "document ingestion"); err != nil {
+		s.log.Warn("ingestion: failed to charge for a document", "doc_id", docID, "error", err)
+	}
+}
+
+// ExtractStored reads the text of a document whose extraction was deferred at
+// upload (a scanned PDF, a recording) from its stored file, and saves it as the
+// document's evidence. Called by the background worker before the pipeline, so
+// the slow reading never runs inside a web request. Safe to repeat: it does
+// nothing when the document already has text.
+func (s *DocumentIngestionService) ExtractStored(ctx context.Context, doc *entities.Document) error {
+	existing, err := s.evRepo.ListByDocument(ctx, doc.ID)
+	if err != nil {
+		return fmt.Errorf("load evidence: %w", err)
+	}
+	if len(existing) > 0 {
+		return nil
+	}
+	if doc.StoragePath == "" || doc.MimeType == nil {
+		return errors.New("the original file is not available to read")
+	}
+	rc, err := s.storageSvc.Get(ctx, doc.StoragePath)
+	if err != nil {
+		return fmt.Errorf("open the stored file: %w", err)
+	}
+	defer rc.Close()
+	data, err := io.ReadAll(rc)
+	if err != nil {
+		return fmt.Errorf("read the stored file: %w", err)
+	}
+	ext, err := s.extractorReg.Resolve(*doc.MimeType)
+	if err != nil {
+		return fmt.Errorf("no extractor available for MIME %s: %w", *doc.MimeType, err)
+	}
+	start := time.Now()
+	extracted, err := ext.Extract(ctx, bytes.NewReader(data))
+	if err != nil {
+		return fmt.Errorf("text extraction failed: %w", err)
+	}
+	extracted.RawText = extractor.SanitizeText(extracted.RawText)
+	s.log.Info("deferred text extracted", "doc_id", doc.ID, "pages", extracted.PageCount,
+		"words", extracted.WordCount, "duration_ms", time.Since(start).Milliseconds())
+	ev := &entities.Evidence{
+		ID:              uuid.New().String(),
+		DocID:           doc.ID,
+		ExtractedText:   extracted.RawText,
+		ConfidenceScore: 1.0,
+		Metadata:        fmt.Sprintf(`{"words":%d,"chars":%d,"pages":%d}`, extracted.WordCount, extracted.CharacterCount, extracted.PageCount),
+	}
+	if err := s.evRepo.Create(ctx, ev); err != nil {
+		return fmt.Errorf("failed to persist extracted evidence: %w", err)
+	}
+	s.charge(ctx, doc.OrgID, doc.ID, extracted.PageCount)
+	return nil
 }
 
 // DedupeVisible reports whether an existing document may be handed back as
@@ -370,27 +448,33 @@ func (s *DocumentIngestionService) reprocessFailed(ctx context.Context, req *sou
 		return nil, fmt.Errorf("failed to load evidence for reprocessing: %w", err)
 	}
 	var meta dto.DocumentMetadataResponse
+	// A document whose reading was deferred has no text yet: the worker reads
+	// it from the stored file, so only a document that can be read now is read here.
 	if len(existing) == 0 {
 		ext, err := s.extractorReg.Resolve(req.ContentType)
 		if err != nil {
 			return nil, fmt.Errorf("no extractor available for MIME %s: %w", req.ContentType, err)
 		}
-		extracted, err := ext.Extract(ctx, bytes.NewReader(fileBytes))
-		if err != nil {
+		extracted, err := ext.Extract(extractor.WithDeferSlow(ctx), bytes.NewReader(fileBytes))
+		switch {
+		case errors.Is(err, extractor.ErrDeferred):
+			// Nothing to save now: the worker reads the stored file.
+		case err != nil:
 			return nil, fmt.Errorf("text extraction failed: %w", err)
+		default:
+			extracted.RawText = extractor.SanitizeText(extracted.RawText)
+			ev := &entities.Evidence{
+				ID:              uuid.New().String(),
+				DocID:           doc.ID,
+				ExtractedText:   extracted.RawText,
+				ConfidenceScore: 1.0,
+				Metadata:        fmt.Sprintf(`{"words":%d,"chars":%d,"pages":%d}`, extracted.WordCount, extracted.CharacterCount, extracted.PageCount),
+			}
+			if err := s.evRepo.Create(ctx, ev); err != nil {
+				return nil, fmt.Errorf("failed to persist extracted evidence: %w", err)
+			}
+			meta.WordCount, meta.CharacterCount, meta.PageCount = extracted.WordCount, extracted.CharacterCount, extracted.PageCount
 		}
-		extracted.RawText = extractor.SanitizeText(extracted.RawText)
-		ev := &entities.Evidence{
-			ID:              uuid.New().String(),
-			DocID:           doc.ID,
-			ExtractedText:   extracted.RawText,
-			ConfidenceScore: 1.0,
-			Metadata:        fmt.Sprintf(`{"words":%d,"chars":%d,"pages":%d}`, extracted.WordCount, extracted.CharacterCount, extracted.PageCount),
-		}
-		if err := s.evRepo.Create(ctx, ev); err != nil {
-			return nil, fmt.Errorf("failed to persist extracted evidence: %w", err)
-		}
-		meta.WordCount, meta.CharacterCount, meta.PageCount = extracted.WordCount, extracted.CharacterCount, extracted.PageCount
 	}
 
 	job, err := s.jobSvc.Create(ctx, doc.ID, req.OrgID)

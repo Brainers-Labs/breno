@@ -1,5 +1,6 @@
 'use client';
 
+import { uploadForm } from '@/lib/direct-upload';
 import { useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
@@ -199,17 +200,17 @@ export function AddContentModal() {
     try {
       const form = new FormData();
       form.append('file', file);
-      const res = await fetch('/api/documents/upload', { method: 'POST', body: form });
-      const data = await res.json();
-      if (res.ok && data.success !== false && data.data?.duplicate) {
+      const res = await uploadForm('upload', form);
+      const data = res.body;
+      if (res.ok && data.data?.duplicate) {
         // The same bytes are already in this workspace: nothing new was added.
         setMessage({ type: 'success', text: 'Already in your knowledge.' });
         setTimeout(close, 1200);
-      } else if (res.ok && data.success !== false) {
+      } else if (res.ok) {
         notifyCardsChanged();
         close();
       } else {
-        setMessage({ type: 'error', text: data.error?.message || 'Upload failed.' });
+        setMessage({ type: 'error', text: res.error || 'Upload failed.' });
       }
     } catch {
       setMessage({ type: 'error', text: 'Connection error. Try again.' });
@@ -262,8 +263,8 @@ export function AddContentModal() {
 
       const form = new FormData();
       for (const f of list) form.append('files', f);
-      const res = await fetch('/api/documents/upload/bulk', { method: 'POST', body: form });
-      const data = await res.json();
+      const res = await uploadForm('upload/bulk', form);
+      const data = res.body;
       if (res.ok && (data.data?.queued ?? 0) > 0) {
         notifyCardsChanged();
         const rejected = data.data?.rejected ?? 0;
@@ -276,7 +277,7 @@ export function AddContentModal() {
         setTimeout(close, 1200);
       } else {
         const firstError = data.data?.results?.find((r: { error?: string }) => r.error)?.error;
-        setMessage({ type: 'error', text: firstError || data.error?.message || 'Bulk import failed.' });
+        setMessage({ type: 'error', text: firstError || res.error || 'Bulk import failed.' });
       }
     } catch {
       setMessage({ type: 'error', text: 'Could not read those files.' });
@@ -374,7 +375,7 @@ export function AddContentModal() {
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".pdf,.txt,.md,.docx"
+                accept=".pdf,.docx,.pptx,.xlsx,.csv,.txt,.md,.html,.htm,.png,.jpg,.jpeg,.webp,.mp3,.m4a,.wav,.ogg,.oga,.opus,.flac,.webm,.weba,.aac,.aiff,.aif"
                 className="hidden"
                 onChange={(e) => { const f = e.target.files?.[0]; if (f) submitFile(f); }}
               />

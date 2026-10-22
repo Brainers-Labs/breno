@@ -40,7 +40,7 @@ func (e *AudioExtractor) Available() bool { return e.transcriber != nil }
 
 func (e *AudioExtractor) Supports(mime string) bool {
 	switch strings.ToLower(mime) {
-	case "audio/mpeg", "audio/mp4", "audio/wav", "audio/ogg":
+	case "audio/mpeg", "audio/mp4", "audio/wav", "audio/ogg", "audio/flac", "audio/webm", "audio/aac", "audio/aiff":
 		return true
 	}
 	return false
@@ -54,6 +54,14 @@ func audioExt(h []byte) string {
 		return ".wav"
 	case len(h) >= 4 && bytes.Equal(h[0:4], []byte("OggS")):
 		return ".ogg"
+	case len(h) >= 4 && bytes.Equal(h[0:4], []byte("fLaC")):
+		return ".flac"
+	case len(h) >= 4 && h[0] == 0x1A && h[1] == 0x45 && h[2] == 0xDF && h[3] == 0xA3:
+		return ".webm"
+	case len(h) >= 12 && bytes.Equal(h[0:4], []byte("FORM")) && (bytes.Equal(h[8:12], []byte("AIFF")) || bytes.Equal(h[8:12], []byte("AIFC"))):
+		return ".aiff"
+	case len(h) >= 2 && h[0] == 0xFF && (h[1]&0xF6) == 0xF0:
+		return ".aac"
 	case len(h) >= 8 && bytes.Equal(h[4:8], []byte("ftyp")):
 		return ".m4a"
 	default:
@@ -64,6 +72,9 @@ func audioExt(h []byte) string {
 func (e *AudioExtractor) Extract(ctx context.Context, file io.Reader) (ExtractedDocument, error) {
 	if e.transcriber == nil {
 		return ExtractedDocument{}, ErrTranscriptionUnavailable
+	}
+	if deferSlow(ctx) {
+		return ExtractedDocument{}, ErrDeferred
 	}
 	data, err := io.ReadAll(file)
 	if err != nil {
@@ -106,7 +117,8 @@ func (e *AudioExtractor) Extract(ctx context.Context, file io.Reader) (Extracted
 		PageCount:      minutes,
 		WordCount:      words,
 		CharacterCount: chars,
-		Language:       "en",
+		// The spoken language is whatever the speaker used; the transcript does
+		// not say, so none is claimed.
 		Metadata: map[string]string{
 			"format":           strings.TrimPrefix(ext, "."),
 			"extractor":        "transcription",

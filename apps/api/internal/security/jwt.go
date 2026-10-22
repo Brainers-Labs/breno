@@ -22,7 +22,11 @@ type JWTClaims struct {
 	SessionID      uuid.UUID `json:"session_id"`
 	IsSuperAdmin   bool      `json:"is_super_admin"`
 	Role           string    `json:"role"`
-	ExpiresAt      int64     `json:"-"`
+	// Scope narrows a token to one job. Empty is a full session token; anything
+	// else is only accepted by VerifyScopedToken, never by VerifyToken, so a
+	// scoped token cannot be replayed against the rest of the API.
+	Scope     string `json:"scope,omitempty"`
+	ExpiresAt int64  `json:"-"`
 	jwt.RegisteredClaims
 }
 
@@ -81,6 +85,37 @@ func (p *JWTProvider) VerifyToken(tokenString string) (*JWTClaims, error) {
 		return nil, fmt.Errorf("invalid token: %w", err)
 	}
 	if !token.Valid {
+		return nil, errors.New("invalid token")
+	}
+	if claims.Scope != "" {
+		return nil, errors.New("invalid token: scoped tokens are not session tokens")
+	}
+	return claims, nil
+}
+
+// ScopeUpload lets the browser send a file straight to the API, past the
+// frontend host's request-size limit. It is good for POST /documents/upload
+// and /documents/upload/bulk only.
+const ScopeUpload = "upload"
+
+// UploadTokenTTL is how long an upload token lives: long enough to send a
+// large file on a slow connection, short enough that a leaked one is useless.
+const UploadTokenTTL = 10 * time.Minute
+
+// VerifyScopedToken accepts only a token minted for exactly this scope.
+func (p *JWTProvider) VerifyScopedToken(tokenString, scope string) (*JWTClaims, error) {
+	claims := &JWTClaims{}
+	token, err := jwt.ParseWithClaims(tokenString, claims,
+		func(t *jwt.Token) (interface{}, error) { return p.secret, nil },
+		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
+		jwt.WithIssuer(tokenIssuer),
+		jwt.WithAudience(tokenAudience),
+		jwt.WithExpirationRequired(),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("invalid token: %w", err)
+	}
+	if !token.Valid || scope == "" || claims.Scope != scope {
 		return nil, errors.New("invalid token")
 	}
 	return claims, nil

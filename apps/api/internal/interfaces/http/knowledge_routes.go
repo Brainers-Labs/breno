@@ -41,6 +41,7 @@ func (k KnowledgeRoutes) Mount(r chi.Router) {
 		r.Post("/upload/bulk", d.UploadBulk)
 		if k.UploadLimits != nil {
 			r.Get("/upload/limits", k.UploadLimits.Get)
+			r.Post("/upload/token", k.UploadLimits.Token)
 		}
 		r.Post("/capture", k.Capture.Capture)
 		r.Post("/capture/bulk", k.Capture.CaptureBulk)
