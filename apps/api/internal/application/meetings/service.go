@@ -66,6 +66,8 @@ type Service struct {
 	ingestor    textIngestor
 	tagger      docTagger
 	memEngine   memoryBridger
+	// autoAnalysis starts the analysis of every meeting once it has a transcript.
+	autoAnalysis bool
 }
 
 func NewService(pg *postgres.Client, provider aiProviders.ModelProvider, ingestor textIngestor) *Service {
@@ -97,6 +99,12 @@ type Meeting struct {
 	OpenItems   int          `json:"open_items"`
 	Transcript  string       `json:"transcript,omitempty"`
 	CreatedAt   time.Time    `json:"created_at"`
+	// Status is processing (still being transcribed), ready or failed.
+	Status string `json:"status"`
+	// Error says why the meeting failed, or why its minutes are empty.
+	Error string `json:"error,omitempty"`
+	// HeldOn is the day the meeting took place (YYYY-MM-DD).
+	HeldOn string `json:"held_on"`
 }
 
 // minutes is the LLM's structured extraction.
@@ -131,11 +139,21 @@ func (s *Service) CreateFromTranscript(ctx context.Context, orgID, userID uuid.U
 		title = "Meeting on " + time.Now().Format("Jan 2, 2006")
 	}
 
+	return s.finish(ctx, orgID, userID, uuid.Nil, title, transcript)
+}
+
+// finish extracts the minutes and saves the meeting: as a new row, or into the
+// placeholder row `existing` that a recording's upload created.
+func (s *Service) finish(ctx context.Context, orgID, userID, existing uuid.UUID, title, transcript string) (*Meeting, error) {
+	minutesNote := ""
 	m, err := s.extract(ctx, title, transcript)
 	if err != nil {
-		// Extraction failed (no LLM key, etc.) — still save the meeting with the
-		// raw transcript so nothing is lost; minutes can be regenerated later.
+		// Extraction failed (no model, an outage, no credit) - still save the
+		// meeting with the transcript so nothing is lost, and say so on the
+		// meeting instead of leaving a silently empty summary.
 		m = &minutes{Summary: ""}
+		minutesNote = describeErr(err)
+		slog.Warn("meeting minutes could not be generated", "org_id", orgID, "error", err)
 	}
 
 	tx, err := s.pg.Pool.Begin(ctx)
@@ -151,11 +169,20 @@ func (s *Service) CreateFromTranscript(ctx context.Context, orgID, userID uuid.U
 
 	var meetingID uuid.UUID
 	var createdAt time.Time
-	if err := tx.QueryRow(ctx, `
-		INSERT INTO meetings (org_id, title, transcript, summary, decisions, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6)
+	if existing != uuid.Nil {
+		if err := tx.QueryRow(ctx, `
+			UPDATE meetings SET transcript = $3, summary = $4, decisions = $5, status = 'ready', error = NULLIF($6, '')
+			WHERE id = $1 AND org_id = $2
+			RETURNING id, created_at`,
+			existing, orgID, transcript, m.Summary, decisionsJSON, minutesNote,
+		).Scan(&meetingID, &createdAt); err != nil {
+			return nil, fmt.Errorf("failed to save meeting: %w", err)
+		}
+	} else if err := tx.QueryRow(ctx, `
+		INSERT INTO meetings (org_id, title, transcript, summary, decisions, created_by, error)
+		VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, ''))
 		RETURNING id, created_at`,
-		orgID, title, transcript, m.Summary, decisionsJSON, userID,
+		orgID, title, transcript, m.Summary, decisionsJSON, userID, minutesNote,
 	).Scan(&meetingID, &createdAt); err != nil {
 		return nil, fmt.Errorf("failed to save meeting: %w", err)
 	}
@@ -275,6 +302,13 @@ func (s *Service) CreateFromTranscript(ctx context.Context, orgID, userID uuid.U
 		VALUES ($1, $2, $3)`,
 		userID, "Meeting Recap: "+title, notifMsg)
 
+	if s.autoAnalysis {
+		// Analysed in the background; a failure is visible on the analysis page.
+		if _, err := s.StartAnalysis(ctx, orgID, meetingID); err != nil {
+			slog.Warn("meeting analysis could not be started", "meeting_id", meetingID, "error", err)
+		}
+	}
+
 	return &Meeting{
 		ID:          meetingID.String(),
 		Title:       title,
@@ -282,6 +316,9 @@ func (s *Service) CreateFromTranscript(ctx context.Context, orgID, userID uuid.U
 		Decisions:   m.Decisions,
 		ActionItems: items,
 		CreatedAt:   createdAt,
+		Status:      "ready",
+		Error:       minutesNote,
+		HeldOn:      createdAt.Format("2006-01-02"),
 	}, nil
 }
 
@@ -308,6 +345,15 @@ func (s *Service) extract(ctx context.Context, title, transcript string) (*minut
 	return &m, nil
 }
 
+// interruptedIfStale reports a meeting still "processing" long after any
+// background work could be running (the server restarted under it) as failed,
+// so the page never shows a spinner that will not finish.
+func interruptedIfStale(m *Meeting) {
+	if m.Status == "processing" && time.Since(m.CreatedAt) > backgroundTimeout+10*time.Minute {
+		m.Status, m.Error = "failed", "Processing was interrupted. Add the meeting again."
+	}
+}
+
 // stripJSONFences removes ```json ... ``` wrappers some models add despite the
 // JSON-mode request, so parsing doesn't fail on an otherwise-valid body.
 func stripJSONFences(s string) string {
@@ -322,6 +368,7 @@ func stripJSONFences(s string) string {
 func (s *Service) ListMeetings(ctx context.Context, orgID uuid.UUID) ([]Meeting, error) {
 	rows, err := s.pg.Pool.Query(ctx, `
 		SELECT m.id, m.title, m.summary, m.decisions, m.created_at,
+		       m.status, COALESCE(m.error, ''), COALESCE(to_char(m.held_on, 'YYYY-MM-DD'), to_char(m.created_at, 'YYYY-MM-DD')),
 		       COUNT(a.id) FILTER (WHERE a.status = 'open') AS open_items
 		FROM meetings m
 		LEFT JOIN meeting_action_items a ON a.meeting_id = m.id
@@ -336,10 +383,11 @@ func (s *Service) ListMeetings(ctx context.Context, orgID uuid.UUID) ([]Meeting,
 	for rows.Next() {
 		var m Meeting
 		var decisionsJSON []byte
-		if err := rows.Scan(&m.ID, &m.Title, &m.Summary, &decisionsJSON, &m.CreatedAt, &m.OpenItems); err != nil {
+		if err := rows.Scan(&m.ID, &m.Title, &m.Summary, &decisionsJSON, &m.CreatedAt, &m.Status, &m.Error, &m.HeldOn, &m.OpenItems); err != nil {
 			return nil, err
 		}
 		_ = json.Unmarshal(decisionsJSON, &m.Decisions)
+		interruptedIfStale(&m)
 		out = append(out, m)
 	}
 	return out, rows.Err()
@@ -350,13 +398,15 @@ func (s *Service) GetMeeting(ctx context.Context, orgID uuid.UUID, id uuid.UUID)
 	var m Meeting
 	var decisionsJSON []byte
 	err := s.pg.Pool.QueryRow(ctx, `
-		SELECT id, title, summary, decisions, transcript, created_at
+		SELECT id, title, summary, decisions, transcript, created_at,
+		       status, COALESCE(error, ''), COALESCE(to_char(held_on, 'YYYY-MM-DD'), to_char(created_at, 'YYYY-MM-DD'))
 		FROM meetings WHERE id = $1 AND org_id = $2`, id, orgID).
-		Scan(&m.ID, &m.Title, &m.Summary, &decisionsJSON, &m.Transcript, &m.CreatedAt)
+		Scan(&m.ID, &m.Title, &m.Summary, &decisionsJSON, &m.Transcript, &m.CreatedAt, &m.Status, &m.Error, &m.HeldOn)
 	if err != nil {
 		return nil, ErrMeetingNotFound
 	}
 	_ = json.Unmarshal(decisionsJSON, &m.Decisions)
+	interruptedIfStale(&m)
 
 	// Id breaks the tie: the items of one meeting are inserted in a single
 	// transaction, so `created_at` (CURRENT_TIMESTAMP, i.e. transaction time)

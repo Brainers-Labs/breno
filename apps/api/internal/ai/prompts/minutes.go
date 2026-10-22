@@ -17,7 +17,8 @@ Return ONLY valid JSON, no prose, no code fences, matching exactly:
 Rules:
 - Only include decisions and action items that are actually present in the transcript. If there are none, use an empty array.
 - "owner" must be a name that appears in the transcript; if no owner is stated, use "".
-- Keep each item to one sentence. Do not editorialize or add anything not supported by the transcript.`
+- Keep each item to one sentence. Do not editorialize or add anything not supported by the transcript.
+- Write the summary, decisions and action items in the language of the transcript. Do not translate. Keep names as they are written there.`
 
 const minutesTaskPrompt = `Meeting title: %s
 

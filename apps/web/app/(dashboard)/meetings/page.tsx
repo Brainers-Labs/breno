@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
-import { FileText, Mic, Loader2, CheckCircle2, Circle, AlertCircle, ClipboardList, Gavel, ListChecks, Square, Radio, Video } from 'lucide-react';
+import { FileText, Mic, Loader2, CheckCircle2, Circle, AlertCircle, ClipboardList, Gavel, ListChecks, Square, Radio, Video, BarChart3 } from 'lucide-react';
 
 interface ActionItem {
   id: string;
@@ -19,6 +20,10 @@ interface Meeting {
   open_items?: number;
   transcript?: string;
   created_at: string;
+  // processing while the recording is transcribed and the minutes are built
+  status?: 'processing' | 'ready' | 'failed';
+  error?: string;
+  held_on?: string;
 }
 
 export default function MeetingsPage() {
@@ -28,6 +33,7 @@ export default function MeetingsPage() {
   const [title, setTitle] = useState('');
   const [transcript, setTranscript] = useState('');
   const [file, setFile] = useState<File | null>(null);
+  const [heldOn, setHeldOn] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
@@ -112,6 +118,27 @@ export default function MeetingsPage() {
     if (d.data) setSelected(d.data);
   };
 
+  // A new meeting is saved at once and finished in the background (a recording
+  // is transcribed first). Follow it until it is ready or has failed.
+  const selectedId = selected?.id;
+  const selectedStatus = selected?.status;
+  useEffect(() => {
+    if (!selectedId || selectedStatus !== 'processing') return;
+    const t = setInterval(async () => {
+      try {
+        const res = await fetch(`/api/meetings/${selectedId}`);
+        const d = await res.json();
+        if (d.data && d.data.status !== 'processing') {
+          setSelected((cur) => (cur && cur.id === selectedId ? d.data : cur));
+          loadList();
+        }
+      } catch {
+        /* the next tick tries again */
+      }
+    }, 3000);
+    return () => clearInterval(t);
+  }, [selectedId, selectedStatus]);
+
   const create = async (e: React.FormEvent) => {
     e.preventDefault();
     setErr('');
@@ -134,23 +161,26 @@ export default function MeetingsPage() {
         const form = new FormData();
         form.append('file', file);
         form.append('title', title);
+        if (heldOn) form.append('held_on', heldOn);
         res = await fetch('/api/meetings', { method: 'POST', body: form });
       } else if (mode === 'record' && recordedBlob) {
         const form = new FormData();
         form.append('file', recordedBlob, 'recording.webm');
         form.append('title', title);
+        if (heldOn) form.append('held_on', heldOn);
         res = await fetch('/api/meetings', { method: 'POST', body: form });
       } else {
         res = await fetch('/api/meetings', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ title, transcript }),
+          body: JSON.stringify({ title, transcript, held_on: heldOn || undefined }),
         });
       }
       const d = await res.json();
       if (res.ok && d.data) {
         setSelected(d.data);
         setTitle('');
+        setHeldOn('');
         setTranscript('');
         setFile(null);
         setRecordedBlob(null);
@@ -238,6 +268,16 @@ export default function MeetingsPage() {
 
               <form onSubmit={create} className="space-y-3">
                 <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Meeting title (optional)" className={input} />
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-secondary">
+                  Day it took place (optional)
+                  <input
+                    type="date"
+                    value={heldOn}
+                    max={new Date().toISOString().slice(0, 10)}
+                    onChange={(e) => setHeldOn(e.target.value)}
+                    className={`${input} mt-1 normal-case tracking-normal font-normal`}
+                  />
+                </label>
                 {mode === 'transcript' ? (
                   <textarea
                     value={transcript}
@@ -289,7 +329,7 @@ export default function MeetingsPage() {
                   className="w-full py-2.5 bg-brand-forest text-inverted font-bold text-xs uppercase tracking-wider rounded-xl transition disabled:opacity-50 flex items-center justify-center gap-2"
                 >
                   {busy ? <Loader2 size={14} className="animate-spin" /> : <ClipboardList size={14} />}
-                  {busy ? 'Generating minutes…' : 'Generate minutes'}
+                  {busy ? 'Saving…' : 'Generate minutes'}
                 </button>
               </form>
             </div>
@@ -307,7 +347,9 @@ export default function MeetingsPage() {
                   >
                     <div className="font-bold text-xs text-primary truncate">{m.title}</div>
                     <div className="text-[10px] text-secondary mt-0.5">
-                      {new Date(m.created_at).toLocaleDateString()}
+                      {m.status === 'processing' && 'Processing · '}
+                      {m.status === 'failed' && 'Failed · '}
+                      {m.held_on ? new Date(`${m.held_on}T12:00:00`).toLocaleDateString() : new Date(m.created_at).toLocaleDateString()}
                       {typeof m.open_items === 'number' && m.open_items > 0 && ` · ${m.open_items} open`}
                     </div>
                   </button>
@@ -326,8 +368,29 @@ export default function MeetingsPage() {
               <div className={`${card} space-y-6`}>
                 <div>
                   <h3 className="text-lg font-bold text-primary">{selected.title}</h3>
-                  <p className="text-[11px] text-secondary">{new Date(selected.created_at).toLocaleString()}</p>
+                  <p className="text-[11px] text-secondary">
+                    {selected.held_on ? `Held on ${new Date(`${selected.held_on}T12:00:00`).toLocaleDateString()}` : new Date(selected.created_at).toLocaleString()}
+                  </p>
+                  {selected.status !== 'processing' && selected.status !== 'failed' && (
+                    <Link
+                      href={`/meetings/${selected.id}/analysis`}
+                      className="mt-3 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-hairline text-xs font-bold text-primary hover:bg-surface-subtle transition"
+                    >
+                      <BarChart3 size={13} /> Open the analysis
+                    </Link>
+                  )}
                 </div>
+
+                {selected.status === 'processing' && (
+                  <div className="p-3 rounded-lg border border-hairline bg-surface-subtle text-xs text-primary flex items-center gap-2">
+                    <Loader2 size={13} className="animate-spin" /> Transcribing and writing the minutes. This page updates when it is done.
+                  </div>
+                )}
+                {selected.error && (
+                  <div className="p-3 rounded-lg border border-hairline bg-surface-subtle text-xs text-primary flex items-center gap-2">
+                    <AlertCircle size={13} /> <span>{selected.error}</span>
+                  </div>
+                )}
 
                 {selected.summary && (
                   <div>

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"time"
 
 	"company-brain/api/internal/application/meetings"
 	"company-brain/api/internal/shared/response"
@@ -27,6 +28,23 @@ func NewMeetingHandler(svc *meetings.Service) *MeetingHandler {
 type createMeetingRequest struct {
 	Title      string `json:"title"`
 	Transcript string `json:"transcript"`
+	// HeldOn is the day the meeting took place (YYYY-MM-DD); optional.
+	HeldOn string `json:"held_on"`
+}
+
+// parseHeldOn reads the optional meeting date. An empty value means "the day it
+// was added"; a bad one is refused so a typo never silently changes the date
+// citations carry.
+func parseHeldOn(v string) (time.Time, bool, error) {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return time.Time{}, false, nil
+	}
+	d, err := time.Parse("2006-01-02", v)
+	if err != nil || d.After(time.Now().AddDate(0, 0, 1)) {
+		return time.Time{}, false, errors.New("held_on must be a date like 2026-10-14, not in the future")
+	}
+	return d, true, nil
 }
 
 // CreateMeeting accepts EITHER a JSON body {title, transcript} or a multipart
@@ -48,12 +66,24 @@ func (h *MeetingHandler) CreateMeeting(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid meeting payload", nil)
 		return
 	}
-	m, err := h.svc.CreateFromTranscript(r.Context(), id.OrganizationID, id.UserID, req.Title, req.Transcript)
+	day, hasDay, err := parseHeldOn(req.HeldOn)
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", err.Error(), nil)
+		return
+	}
+	// Saved at once and finished in the background: the minutes of a long
+	// transcript take longer than a web request may.
+	m, err := h.svc.StartFromTranscript(r.Context(), id.OrganizationID, id.UserID, req.Title, req.Transcript)
 	if err != nil {
 		h.writeCreateError(w, err)
 		return
 	}
-	response.JSON(w, http.StatusCreated, m, nil)
+	if hasDay {
+		if err := h.svc.SetHeldOn(r.Context(), id.OrganizationID, uuid.MustParse(m.ID), day); err == nil {
+			m.HeldOn = day.Format("2006-01-02")
+		}
+	}
+	response.JSON(w, http.StatusAccepted, m, nil)
 }
 
 func (h *MeetingHandler) createFromAudio(w http.ResponseWriter, r *http.Request, orgID, userID uuid.UUID) {
@@ -73,26 +103,41 @@ func (h *MeetingHandler) createFromAudio(w http.ResponseWriter, r *http.Request,
 		title = header.Filename
 	}
 
+	day, hasDay, err := parseHeldOn(r.FormValue("held_on"))
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", err.Error(), nil)
+		return
+	}
+
 	// The transcriber reads from a path, so spill the upload to a temp file.
+	// The file outlives this request: the recording is transcribed in the
+	// background, which removes it when it is done.
 	tmp, err := os.CreateTemp("", "meeting-*"+filepathExt(header.Filename))
 	if err != nil {
 		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "could not buffer audio", nil)
 		return
 	}
-	defer os.Remove(tmp.Name())
 	if _, err := io.Copy(tmp, file); err != nil {
 		tmp.Close()
+		os.Remove(tmp.Name())
 		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "could not read audio", nil)
 		return
 	}
 	tmp.Close()
 
-	m, err := h.svc.CreateFromAudio(r.Context(), orgID, userID, title, tmp.Name())
+	path := tmp.Name()
+	m, err := h.svc.StartFromAudio(r.Context(), orgID, userID, title, path, func() { os.Remove(path) })
 	if err != nil {
+		os.Remove(path)
 		h.writeCreateError(w, err)
 		return
 	}
-	response.JSON(w, http.StatusCreated, m, nil)
+	if hasDay {
+		if err := h.svc.SetHeldOn(r.Context(), orgID, uuid.MustParse(m.ID), day); err == nil {
+			m.HeldOn = day.Format("2006-01-02")
+		}
+	}
+	response.JSON(w, http.StatusAccepted, m, nil)
 }
 
 func (h *MeetingHandler) writeCreateError(w http.ResponseWriter, err error) {
@@ -139,6 +184,79 @@ func (h *MeetingHandler) GetMeeting(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.JSON(w, http.StatusOK, m, nil)
+}
+
+// StartAnalysis begins (or re-runs) the meeting's analysis in the background.
+func (h *MeetingHandler) StartAnalysis(w http.ResponseWriter, r *http.Request) {
+	id := identity(r)
+	if id == nil {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "authenticated user required", nil)
+		return
+	}
+	mid, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid meeting id", nil)
+		return
+	}
+	a, err := h.svc.StartAnalysis(r.Context(), id.OrganizationID, mid)
+	switch {
+	case errors.Is(err, meetings.ErrMeetingNotFound):
+		response.Error(w, http.StatusNotFound, "NOT_FOUND", "meeting not found", nil)
+	case errors.Is(err, meetings.ErrMeetingNotReady):
+		response.Error(w, http.StatusConflict, "MEETING_NOT_READY", err.Error(), nil)
+	case err != nil:
+		response.Error(w, http.StatusServiceUnavailable, "ANALYSIS_UNAVAILABLE", err.Error(), nil)
+	default:
+		response.JSON(w, http.StatusAccepted, a, nil)
+	}
+}
+
+// GetAnalysis returns the meeting's analysis: its status and findings.
+func (h *MeetingHandler) GetAnalysis(w http.ResponseWriter, r *http.Request) {
+	id := identity(r)
+	if id == nil {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "authenticated user required", nil)
+		return
+	}
+	mid, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid meeting id", nil)
+		return
+	}
+	a, err := h.svc.GetAnalysis(r.Context(), id.OrganizationID, mid)
+	switch {
+	case errors.Is(err, meetings.ErrMeetingNotFound):
+		response.Error(w, http.StatusNotFound, "NOT_FOUND", "meeting not found", nil)
+	case errors.Is(err, meetings.ErrNoAnalysis):
+		response.Error(w, http.StatusNotFound, "NO_ANALYSIS", "this meeting has not been analysed yet", nil)
+	case err != nil:
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "could not read the analysis", nil)
+	default:
+		response.JSON(w, http.StatusOK, a, nil)
+	}
+}
+
+// ExportAnalysisCSV downloads the findings as a spreadsheet.
+func (h *MeetingHandler) ExportAnalysisCSV(w http.ResponseWriter, r *http.Request) {
+	id := identity(r)
+	if id == nil {
+		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "authenticated user required", nil)
+		return
+	}
+	mid, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid meeting id", nil)
+		return
+	}
+	a, err := h.svc.GetAnalysis(r.Context(), id.OrganizationID, mid)
+	if err != nil {
+		response.Error(w, http.StatusNotFound, "NO_ANALYSIS", "this meeting has not been analysed yet", nil)
+		return
+	}
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="meeting-analysis-`+a.MeetingDate+`.csv"`)
+	_, _ = w.Write([]byte("ï»¿")) // a byte-order mark so Excel reads UTF-8
+	_ = meetings.WriteAnalysisCSV(w, a)
 }
 
 type updateActionItemRequest struct {
