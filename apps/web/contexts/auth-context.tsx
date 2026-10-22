@@ -59,6 +59,28 @@ function enqueueSessionOp<T>(op: () => Promise<T>): Promise<T> {
 // flag dies with the page.
 let sessionHandoffInProgress = false;
 
+const SESSION_TIME_KEY = 'breno_session_time';
+
+export function markSessionFresh(): void {
+  try {
+    sessionStorage.setItem(SESSION_TIME_KEY, String(Date.now()));
+  } catch {
+    /* ignore */
+  }
+}
+
+function isSessionFresh(): boolean {
+  try {
+    const raw = sessionStorage.getItem(SESSION_TIME_KEY);
+    if (!raw) return false;
+    const elapsed = Date.now() - Number(raw);
+    // Fresh if created or rotated within the last 5 minutes (access token hard expires at 15m)
+    return elapsed >= 0 && elapsed < 5 * 60 * 1000;
+  } catch {
+    return false;
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
@@ -88,9 +110,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!user) return;
     const refresh = () => enqueueSessionOp(async () => {
       if (sessionHandoffInProgress) return;
+      if (isSessionFresh()) return;
       try {
         const res = await fetch('/api/auth/refresh', { method: 'POST' });
         if (res.status === 401) {
+          if (sessionHandoffInProgress) return;
           // Session is gone server-side. Clear the stale cookie too, then
           // send the user to login — middleware only guards hard loads, so
           // without this an open tab dies quietly into dashes.
@@ -100,12 +124,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           // race): a sync set here can cancel the very navigation we issue.
           startTransition(() => setUser(null));
           router.replace('/login?reason=session-expired');
+        } else if (res.ok) {
+          markSessionFresh();
         }
       } catch {
         // transient network failure — keep the session, retry next tick
       }
     });
-    refresh();
+    if (!isSessionFresh()) {
+      refresh();
+    }
     const timer = setInterval(refresh, 10 * 60 * 1000);
     // Re-check when the tab regains focus: laptops sleep, meetings run long.
     const onFocus = () => { refresh(); };
@@ -122,6 +150,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // read data.data.role — reading only data.data.user?.role would drop every
   // owner/admin to 'member' and hide the Workspace hub.
   const applySession = useCallback((sessionData: any, email: string) => {
+    markSessionFresh();
     const authUser: AuthUser = {
       id: sessionData.user?.id || sessionData.id || '',
       email: sessionData.user?.email || email,
@@ -153,6 +182,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return { success: false, mfaToken: data.data.mfa_token as string };
       }
       if (res.ok && data.success && data.data) {
+        // Protect handoff into full-page navigation so silent refresh doesn't race
+        sessionHandoffInProgress = true;
+        markSessionFresh();
         // The BFF already set the httpOnly session cookie; we only persist the
         // display profile for the client UI.
         applySession(data.data, email);
@@ -224,6 +256,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // overlay the new workspace's role and plan. Returns the home path.
   const applyOrgSession = useCallback((sessionData: any): string => {
     sessionHandoffInProgress = true;
+    markSessionFresh();
     const prev = getStoredUser();
     const authUser: AuthUser = {
       id: prev?.id || sessionData.user_id || '',
@@ -303,6 +336,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // gated on useAuth().user — notably OnboardingTour, which requires a
   // truthy user to ever render — silently never shows up after such a login.
   const setSessionUser = useCallback((authUser: AuthUser) => {
+    markSessionFresh();
     storeUser(authUser);
     startTransition(() => setUser(authUser));
   }, []);

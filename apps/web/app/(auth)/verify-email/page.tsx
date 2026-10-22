@@ -3,9 +3,10 @@
 import React, { useEffect, useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
-import { useAuth } from '@/contexts/auth-context';
+import { CheckCircle2, AlertCircle, Loader2, ArrowRight } from 'lucide-react';
+import { useAuth, markSessionFresh } from '@/contexts/auth-context';
 import { getStoredUser } from '@/lib/auth';
+import { Logo } from '@/components/brand/Logo';
 
 type Status = 'verifying' | 'verified' | 'error';
 
@@ -33,58 +34,98 @@ function VerifyEmailInner() {
         const data = await res.json();
         if (res.ok && data.success) {
           setStatus('verified');
-          // If this browser already has an active session for this account,
-          // update it in place — no manual reload needed for the reminder
-          // banner to clear. A different device (no local session) just
-          // shows the success state below with a link into the app.
+          markSessionFresh();
           if (getStoredUser()) {
             updateUser({ email_verified: true });
-            setTimeout(() => router.replace('/library'), 1500);
+            setTimeout(() => {
+              window.location.replace('/home');
+            }, 1200);
+          } else {
+            setTimeout(() => {
+              window.location.replace('/login?verified=true');
+            }, 1500);
           }
         } else {
           setStatus('error');
-          setMessage(data.error?.message || 'This link is invalid or has expired.');
+          setMessage(data.error?.message || 'This verification link has expired or has already been used.');
         }
       })
       .catch(() => {
         setStatus('error');
-        setMessage('A network error occurred.');
+        setMessage('A network error occurred while verifying your email.');
       });
   }, [token, router, updateUser]);
 
   return (
     <div className="space-y-6 select-none font-sans text-center">
+      <div className="flex justify-center mb-2">
+        <Logo final size={32} wordmarkClassName="text-[1.4rem]" />
+      </div>
+
       {status === 'verifying' && (
-        <div className="space-y-3 text-secondary">
-          <Loader2 size={28} className="mx-auto animate-spin" />
-          <p className="text-sm">Verifying your email…</p>
+        <div className="space-y-4">
+          <div className="flex h-12 w-12 mx-auto items-center justify-center rounded-2xl border border-hairline bg-surface-subtle text-primary">
+            <Loader2 size={24} className="animate-spin text-primary" />
+          </div>
+          <div>
+            <h2 className="font-display text-lg font-semibold tracking-[-0.02em] text-primary">Verifying your email</h2>
+            <p className="mt-1.5 text-xs leading-relaxed text-secondary">
+              Confirming your credentials with Breno…
+            </p>
+          </div>
         </div>
       )}
 
       {status === 'verified' && (
-        <div className="space-y-3">
-          <CheckCircle2 size={32} className="mx-auto text-secondary" />
-          <h2 className="text-lg font-bold tracking-tight text-primary">Email verified</h2>
-          {getStoredUser() ? (
-            <p className="text-sm text-secondary">Taking you back into Breno…</p>
-          ) : (
-            <>
-              <p className="text-sm text-secondary">You can now sign in to your account.</p>
-              <Link href="/login" className="inline-block text-xs text-primary underline underline-offset-4 font-semibold">
-                Sign in
-              </Link>
-            </>
-          )}
+        <div className="space-y-4">
+          <div className="flex h-12 w-12 mx-auto items-center justify-center rounded-2xl border border-hairline bg-surface-subtle text-primary">
+            <CheckCircle2 size={24} className="text-primary" />
+          </div>
+          <div>
+            <h2 className="font-display text-lg font-semibold tracking-[-0.02em] text-primary">Email verified</h2>
+            <p className="mt-1.5 text-xs leading-relaxed text-secondary">
+              {getStoredUser()
+                ? 'Your workspace is ready. Redirecting to your dashboard…'
+                : 'Your email has been verified. Redirecting to sign in…'}
+            </p>
+          </div>
+
+          <div className="pt-2">
+            <Link
+              href={getStoredUser() ? '/home' : '/login?verified=true'}
+              className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-full bg-action-primary text-xs font-semibold text-action-primary-text transition hover:bg-action-primary-hover active:scale-[0.98]"
+            >
+              <span>{getStoredUser() ? 'Continue to dashboard' : 'Sign in to workspace'}</span>
+              <ArrowRight size={14} />
+            </Link>
+          </div>
         </div>
       )}
 
       {status === 'error' && (
-        <div className="space-y-3">
-          <AlertCircle size={32} className="mx-auto text-secondary" />
-          <p className="text-sm text-secondary">{message}</p>
-          <Link href="/login" className="inline-block text-xs text-primary underline underline-offset-4 font-semibold">
-            Back to sign in
-          </Link>
+        <div className="space-y-4">
+          <div className="flex h-12 w-12 mx-auto items-center justify-center rounded-2xl border border-hairline bg-surface-subtle text-primary">
+            <AlertCircle size={24} className="text-primary" />
+          </div>
+          <div>
+            <h2 className="font-display text-lg font-semibold tracking-[-0.02em] text-primary">Verification link invalid</h2>
+            <p className="mt-1.5 text-xs leading-relaxed text-secondary">{message}</p>
+          </div>
+
+          <div className="pt-2 flex flex-col gap-2">
+            <Link
+              href="/login"
+              className="inline-flex h-10 w-full items-center justify-center rounded-full bg-action-primary text-xs font-semibold text-action-primary-text transition hover:bg-action-primary-hover active:scale-[0.98]"
+            >
+              Back to sign in
+            </Link>
+            <Link
+              href="/register"
+              className="inline-flex h-9 w-full items-center justify-center rounded-full border border-hairline bg-surface text-xs font-semibold text-secondary transition hover:bg-surface-subtle hover:text-primary"
+            >
+              Create new workspace
+            </Link>
+          </div>
         </div>
       )}
     </div>

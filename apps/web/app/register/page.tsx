@@ -50,6 +50,10 @@ function RegisterPageInner() {
   const [loading, setLoading] = useState(false);
   const [sso, setSso] = useState<SSOConfig | null>(null);
 
+  const [registeredEmail, setRegisteredEmail] = useState('');
+  const [resending, setResending] = useState(false);
+  const [resendStatus, setResendStatus] = useState<string | null>(null);
+
   const router = useRouter();
   const { register } = useAuth();
   const plan = useSearchParams().get('plan') || undefined;
@@ -60,6 +64,23 @@ function RegisterPageInner() {
       .then((d) => setSso(d.data ?? null))
       .catch(() => setSso(null));
   }, []);
+
+  const handleResend = async () => {
+    setResending(true);
+    setResendStatus(null);
+    try {
+      const res = await fetch('/api/auth/resend-verification', { method: 'POST' });
+      if (res.ok) {
+        setResendStatus('Verification link resent. Please check your inbox.');
+      } else {
+        setResendStatus('Could not resend link. Please try again shortly.');
+      }
+    } catch {
+      setResendStatus('Network error while resending link.');
+    } finally {
+      setResending(false);
+    }
+  };
 
   const startSSO = () => {
     if (!sso?.enabled || !sso.authorization_endpoint || !sso.client_id) return;
@@ -97,19 +118,19 @@ function RegisterPageInner() {
     setError('');
     setSuccess('');
 
+    const targetEmail = email.trim().toLowerCase();
+
     try {
       const result = await register(
         name.trim(),
-        email.trim().toLowerCase(),
+        targetEmail,
         password,
         workspaceName.trim() || undefined,
         plan
       );
 
       if (result.success) {
-        const dest = result.home || '/home';
-        setSuccess('Account created! Redirecting…');
-        window.location.replace(dest);
+        setRegisteredEmail(targetEmail);
       } else {
         setError(result.error || 'Registration failed. Please try again.');
       }
@@ -119,6 +140,70 @@ function RegisterPageInner() {
       setLoading(false);
     }
   };
+
+  if (registeredEmail) {
+    return (
+      <AuthShell>
+        <div className="mt-6 space-y-5">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-hairline bg-surface-subtle text-primary">
+            <Mail size={22} className="text-primary" />
+          </div>
+
+          <div>
+            <h1 className="font-display text-[1.75rem] font-semibold leading-tight tracking-[-0.03em] text-primary">
+              Verify your email
+            </h1>
+            <p className="mt-2 text-sm leading-relaxed text-secondary">
+              We’ve sent a verification link to{' '}
+              <span className="font-semibold text-primary">{registeredEmail}</span>.
+              Click the link in your email to automatically verify your account and access your dashboard.
+            </p>
+          </div>
+
+          {resendStatus && (
+            <div role="status" className="flex items-center gap-2 rounded-xl border border-hairline bg-surface-subtle p-3 text-xs text-secondary">
+              <CheckCircle2 size={15} className="shrink-0 text-primary" />
+              <span>{resendStatus}</span>
+            </div>
+          )}
+
+          <div className="rounded-xl border border-hairline bg-surface-subtle p-4 text-xs text-secondary space-y-1.5">
+            <p className="font-medium text-primary">Automatic verification</p>
+            <p>Once you click the link in your email, your workspace will be verified immediately and you will be taken straight to your dashboard.</p>
+          </div>
+
+          <div className="pt-2 flex flex-col gap-2.5">
+            <Link
+              href="/home"
+              className="flex h-11 w-full items-center justify-center rounded-full bg-action-primary text-sm font-semibold text-action-primary-text transition hover:bg-action-primary-hover active:scale-[0.98]"
+            >
+              Continue to dashboard
+            </Link>
+
+            <button
+              type="button"
+              onClick={handleResend}
+              disabled={resending}
+              className="flex h-10 w-full items-center justify-center rounded-full border border-hairline bg-surface text-xs font-semibold text-secondary transition hover:bg-surface-subtle hover:text-primary disabled:opacity-50"
+            >
+              {resending ? 'Sending…' : 'Resend verification link'}
+            </button>
+          </div>
+
+          <p className="text-center text-xs text-muted">
+            Wrong email address?{' '}
+            <button
+              type="button"
+              onClick={() => { setRegisteredEmail(''); setError(''); }}
+              className="font-medium text-accent underline-offset-2 hover:underline"
+            >
+              Create workspace with another email
+            </button>
+          </p>
+        </div>
+      </AuthShell>
+    );
+  }
 
   const isFormValid =
     name.trim().length > 0 &&

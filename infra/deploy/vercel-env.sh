@@ -3,7 +3,7 @@
 # NEXT_PUBLIC_* values are baked in at build time).
 #
 #   VERCEL_ORG_ID=team_... VERCEL_PROJECT_ID_WEB=prj_... VERCEL_PROJECT_ID_LANDING=prj_... \
-#     ./vercel-env.sh https://api.breno.ng
+#     VERCEL_PROJECT_ID_ADMIN=prj_... ./vercel-env.sh https://api.breno.ng
 #
 # Needs the Vercel CLI signed in (`npx vercel@64.0.2 login`). Run from anywhere.
 #
@@ -14,12 +14,12 @@
 set -euo pipefail
 API_URL="${1:?usage: vercel-env.sh https://api.example.com}"
 API_URL="${API_URL%/}"
-: "${VERCEL_ORG_ID:?}" "${VERCEL_PROJECT_ID_WEB:?}" "${VERCEL_PROJECT_ID_LANDING:?}"
+: "${VERCEL_ORG_ID:?}" "${VERCEL_PROJECT_ID_WEB:?}" "${VERCEL_PROJECT_ID_LANDING:?}" "${VERCEL_PROJECT_ID_ADMIN:?}"
 # Copy the ids, then drop them from the environment. The CLI reads VERCEL_ORG_ID itself and, when it
 # finds it without VERCEL_PROJECT_ID, refuses to run. The ids are given to it through
 # .vercel/project.json below instead, one project at a time.
-ORG_ID="$VERCEL_ORG_ID"; PROJECT_WEB="$VERCEL_PROJECT_ID_WEB"; PROJECT_LANDING="$VERCEL_PROJECT_ID_LANDING"
-unset VERCEL_ORG_ID VERCEL_PROJECT_ID VERCEL_PROJECT_ID_WEB VERCEL_PROJECT_ID_LANDING
+ORG_ID="$VERCEL_ORG_ID"; PROJECT_WEB="$VERCEL_PROJECT_ID_WEB"; PROJECT_LANDING="$VERCEL_PROJECT_ID_LANDING"; PROJECT_ADMIN="$VERCEL_PROJECT_ID_ADMIN"
+unset VERCEL_ORG_ID VERCEL_PROJECT_ID VERCEL_PROJECT_ID_WEB VERCEL_PROJECT_ID_LANDING VERCEL_PROJECT_ID_ADMIN
 APP_URL="${APP_URL:-https://app.breno.ng}"
 SITE_URL="${SITE_URL:-https://breno.ng}"
 COOKIE_DOMAIN="${COOKIE_DOMAIN:-.breno.ng}"
@@ -54,14 +54,16 @@ setenv "$PROJECT_LANDING" NEXT_PUBLIC_API_URL "$API_URL"
 setenv "$PROJECT_LANDING" NEXT_PUBLIC_SITE_URL "$SITE_URL"
 setenv "$PROJECT_LANDING" NEXT_PUBLIC_APP_URL "$APP_URL"
 setenv "$PROJECT_LANDING" COOKIE_DOMAIN "$COOKIE_DOMAIN"
+echo "admin (admin.breno.ng):"
+setenv "$PROJECT_ADMIN" ADMIN_API_URL "$API_URL"
+setenv "$PROJECT_ADMIN" NEXT_PUBLIC_SITE_URL "$SITE_URL"
 
-for pair in "web:$PROJECT_WEB" "landing:$PROJECT_LANDING"; do
+for pair in "web:$PROJECT_WEB" "landing:$PROJECT_LANDING" "admin:$PROJECT_ADMIN"; do
   n="${pair%%:*}"; id="${pair##*:}"
   printf '{"orgId":"%s","projectId":"%s"}' "$ORG_ID" "$id" > .vercel/project.json
   echo "deploying $n..."
-  retry 4 $V pull --yes --environment=production >/dev/null
-  retry 3 $V build --prod >/dev/null
-  retry 3 $V deploy --prebuilt --prod | tail -3
+  retry 3 $V deploy --prod --yes --archive=tgz
 done
 rm -rf .vercel
 echo "done. Check: curl -s https://app.breno.ng/api/billing/packs   (401 until you sign in is correct; 502 means the API is not reachable)"
+echo "       admin: https://breno-admin.vercel.app/login"

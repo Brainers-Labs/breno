@@ -10,6 +10,7 @@ import {
   AlertCircle,
   Loader2,
   ShieldCheck,
+  CheckCircle2,
   Sparkles,
   ArrowRight,
 } from 'lucide-react';
@@ -190,9 +191,23 @@ function LoginPageInner() {
         Sign in
       </h1>
 
+      {searchParams.get('verified') === 'true' && (
+        <div role="status" className="mt-5 flex items-center gap-2 rounded-xl border border-hairline bg-surface-subtle p-3 text-xs text-secondary">
+          <CheckCircle2 size={15} className="shrink-0 text-primary" />
+          <span>Email verified successfully. Please sign in to access your workspace.</span>
+        </div>
+      )}
+
+      {searchParams.get('reason') === 'session-expired' && !error && (
+        <div role="status" className="mt-5 flex items-center gap-2 rounded-xl border border-hairline bg-surface-subtle p-3 text-xs text-secondary">
+          <AlertCircle size={15} className="shrink-0 text-primary" />
+          <span>Your session has ended. Please sign in to continue.</span>
+        </div>
+      )}
+
       {error && (
         <div role="alert" className="mt-5 flex items-center gap-2 rounded-xl border border-hairline bg-surface-subtle p-3 text-xs text-secondary">
-          <AlertCircle size={15} className="shrink-0" />
+          <AlertCircle size={15} className="shrink-0 text-primary" />
           <span>{error}</span>
         </div>
       )}
