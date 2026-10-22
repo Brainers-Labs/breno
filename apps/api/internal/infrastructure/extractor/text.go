@@ -7,6 +7,9 @@ import (
 	"strings"
 )
 
+// maxTextLine bounds one line of text: the upload size limit, 25 MiB, with room to spare.
+const maxTextLine = 32 << 20
+
 type TextExtractor struct{}
 
 func NewTextExtractor() Extractor {
@@ -21,6 +24,10 @@ func (e *TextExtractor) Supports(mime string) bool {
 func (e *TextExtractor) Extract(ctx context.Context, file io.Reader) (ExtractedDocument, error) {
 	var builder strings.Builder
 	scanner := bufio.NewScanner(file)
+	// The default allows a line of 64 KB, so a pasted note or an export written as
+	// one long paragraph failed with "token too long". A line may be as long as the
+	// largest file an upload accepts.
+	scanner.Buffer(make([]byte, 0, 64*1024), maxTextLine)
 
 	wordCount := 0
 	charCount := 0
