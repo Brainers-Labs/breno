@@ -91,12 +91,33 @@ func firstLine(s string) string {
 	return ""
 }
 
+// ErrShareNotPublic: the sharing service answered a share link with a web page
+// (its sign-in, "invalid link" or "not found" page) instead of the file, so the
+// link is private, expired or wrong. Recording that page as the document would
+// be a success that is not one.
+var ErrShareNotPublic = errors.New("this sharing link is not public, or the file no longer exists - make the link accessible to anyone and try again")
+
+// checkShareResult rejects a share link that returned a page, and strips the
+// byte-order mark some exports start with.
+func checkShareResult(l fetchedLink) (fetchedLink, error) {
+	if l.mode == "article" {
+		return fetchedLink{}, ErrShareNotPublic
+	}
+	l.text = strings.TrimPrefix(l.text, "\ufeff")
+	l.title = strings.TrimPrefix(l.title, "\ufeff")
+	return l, nil
+}
+
 // fetchLink reads a generic link, going through the sharing service's direct
 // export when the link is one of those.
 func (s *CaptureService) fetchLink(ctx context.Context, target, orgID string) (fetchedLink, error) {
 	if u, err := url.Parse(target); err == nil {
 		if rewritten, firstLineTitle := rewriteShareLink(u); rewritten != "" {
 			l, err := s.fetchLinkAt(ctx, rewritten, orgID)
+			if err != nil {
+				return l, err
+			}
+			l, err = checkShareResult(l)
 			if err == nil && l.title == "" && firstLineTitle {
 				l.title = firstLine(l.text)
 			}
