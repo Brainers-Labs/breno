@@ -130,6 +130,47 @@ type AIConfig struct {
 	APIKey    string
 	APIBase   string
 	ModelName string
+	// ChunkConcurrency is how many sections of one document are embedded and
+	// analysed at once (AI_CHUNK_CONCURRENCY, default 4, at most 16). Sections
+	// used to run one at a time, which made a long document take an hour.
+	ChunkConcurrency int
+	// OCRMaxPages is how many pages of one scanned PDF are read (OCR_MAX_PAGES,
+	// default 100, at most 1000). Reading runs in the background worker.
+	OCRMaxPages int
+	// MaxAnalysedSections is how many sections of one document get the full
+	// analysis (AI_MAX_ANALYSED_SECTIONS, default 150, at most 5000).
+	MaxAnalysedSections int
+}
+
+// maxAnalysedSectionsFromEnv reads AI_MAX_ANALYSED_SECTIONS; anything that is
+// not a whole number from 1 to 5000 falls back to the default of 150.
+func maxAnalysedSectionsFromEnv() int {
+	n, err := strconv.Atoi(strings.TrimSpace(os.Getenv("AI_MAX_ANALYSED_SECTIONS")))
+	if err != nil || n < 1 || n > 5000 {
+		return 150
+	}
+	return n
+}
+
+// ocrMaxPagesFromEnv reads OCR_MAX_PAGES; anything that is not a whole number
+// from 1 to 1000 falls back to the default of 100.
+func ocrMaxPagesFromEnv() int {
+	n, err := strconv.Atoi(strings.TrimSpace(os.Getenv("OCR_MAX_PAGES")))
+	if err != nil || n < 1 || n > 1000 {
+		return 100
+	}
+	return n
+}
+
+// chunkConcurrencyFromEnv reads AI_CHUNK_CONCURRENCY. Anything that is not a
+// whole number from 1 to 16 falls back to the default of 4 rather than failing
+// startup over a tuning knob.
+func chunkConcurrencyFromEnv() int {
+	n, err := strconv.Atoi(strings.TrimSpace(os.Getenv("AI_CHUNK_CONCURRENCY")))
+	if err != nil || n < 1 || n > 16 {
+		return 4
+	}
+	return n
 }
 
 type LogConfig struct {
@@ -369,9 +410,12 @@ func LoadConfig() (*Config, error) {
 			Password: neo4jPassword,
 		},
 		AI: AIConfig{
-			APIKey:    aiAPIKey,
-			APIBase:   aiAPIBase,
-			ModelName: aiModelName,
+			APIKey:              aiAPIKey,
+			APIBase:             aiAPIBase,
+			ModelName:           aiModelName,
+			ChunkConcurrency:    chunkConcurrencyFromEnv(),
+			OCRMaxPages:         ocrMaxPagesFromEnv(),
+			MaxAnalysedSections: maxAnalysedSectionsFromEnv(),
 		},
 		Transcribe: TranscribeConfig{
 			Provider:  transcribeProvider,

@@ -809,19 +809,67 @@ paths:
         "200": { description: Meeting summaries }
     post:
       tags: [meetings]
-      summary: Create meeting minutes from a transcript (JSON) or audio (multipart)
+      summary: Add a meeting from a transcript (JSON) or a recording (multipart)
+      description: >-
+        The meeting is saved at once with status "processing" and finished in the
+        background (a recording is transcribed first, then the minutes are built);
+        poll GET /meetings/{id} until its status is "ready" or "failed". An optional
+        held_on (YYYY-MM-DD) says which day the meeting took place; the minutes and
+        analysis cite it. Once ready, the meeting is analysed automatically.
       responses:
-        "201": { description: "Meeting with summary, decisions, and action items" }
-        "400": { description: Empty transcript }
+        "202": { description: "The meeting, status processing" }
+        "400": { description: Empty transcript or a bad held_on date }
         "503": { description: Audio supplied but transcription is not configured }
   /meetings/{id}:
     get:
       tags: [meetings]
       parameters: [{ $ref: "#/components/parameters/PathId" }]
       summary: Get a meeting with its action items and transcript
+      description: >-
+        status is processing, ready or failed. When failed, or when the minutes
+        could not be built, error says why.
       responses:
         "200": { description: Meeting detail }
         "404": { description: Not found }
+  /meetings/{id}/analysis:
+    post:
+      tags: [meetings]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Start (or re-run) the analysis of a meeting
+      description: >-
+        Reads the transcript in the background and records every issue discussed
+        and the proposals, suggestions, feedback, questions, answers, decisions,
+        commitments, announcements, corrections and risks around it. Each finding
+        carries a verbatim quote from the transcript, the lines it is on and, when
+        the transcript has timestamps, the minute. A finding whose quote is not in
+        the transcript is dropped. An owner is recorded only when the model is
+        certain and the cited lines name that person. Starting while a run is in
+        progress returns that run; starting again replaces the earlier findings.
+      responses:
+        "202": { description: "The analysis, status running" }
+        "404": { description: Meeting not found }
+        "409": { description: The meeting has no transcript yet }
+        "503": { description: No model is configured }
+    get:
+      tags: [meetings]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Get the analysis of a meeting
+      description: >-
+        status is running, completed or failed. findings are in transcript order;
+        lines is the transcript as the citations number it (line 1 is the first
+        element); counts is the number of findings per kind. note says when part
+        of the transcript could not be analysed.
+      responses:
+        "200": { description: The analysis }
+        "404": { description: "Meeting not found, or not analysed yet (code NO_ANALYSIS)" }
+  /meetings/{id}/analysis/export.csv:
+    get:
+      tags: [meetings]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Download the analysis as a spreadsheet (CSV)
+      responses:
+        "200": { description: "CSV with one row per finding: type, topic, finding, speaker, owner, confidence, minute, lines and evidence" }
+        "404": { description: Not analysed yet }
   /meetings/{id}/action-items/{itemID}:
     patch:
       tags: [meetings]
@@ -2106,6 +2154,35 @@ paths:
         and scanned PDFs need the vision/OCR provider.
       responses:
         "200": { description: "max_file_bytes, max_file_mb, extensions, formats (with availability) and capabilities" }
+  /documents/upload/token:
+    post:
+      tags: [documents]
+      summary: "A ten-minute, upload-only token for sending a large file straight to the API"
+      description: >-
+        The web host cannot carry a request body over about 4.5 MB, so the
+        browser asks for this token and sends the file to POST /documents/upload
+        (or /documents/upload/bulk) on the API itself. The token carries the
+        caller's session, so signing out or removing the member ends it at once,
+        and it is refused on every other endpoint (403 TOKEN_SCOPE). It cannot
+        be used to obtain another token. Answers 503 when direct upload is not
+        enabled on the server.
+      responses:
+        "200":
+          description: The token and when it expires
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data:
+                    type: object
+                    properties:
+                      token: { type: string }
+                      expires_at: { type: string, format: date-time }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "503": { description: "Direct upload is not available on this server" }
   /documents/upload/bulk:
     post:
       tags: [documents]

@@ -193,7 +193,8 @@ func Run() {
 	// The image extractor doubles as the OCR provider for scanned PDFs
 	// (pages with no text layer are rendered to images and read by it).
 	visionExtractor := extractor.NewImageVisionExtractor()
-	extractorRegistry.Register(extractor.NewPdfExtractorWithOCR(visionExtractor))
+	extractor.SetMaxOCRPages(cfg.AI.OCRMaxPages)
+	extractorRegistry.Register(extractor.WithPDFReader(extractor.NewPdfExtractorWithOCR(visionExtractor), extractor.NewGeminiPDFReader()))
 	extractorRegistry.Register(visionExtractor)
 	// Audio files are registered once the transcriber is built (below).
 
@@ -342,6 +343,11 @@ func Run() {
 	// nothing — Ask Brain degrades to lexical/graph matches only.
 	embeddingSvc := search.NewEmbeddingService(postgresSearch.NewPostgresSearchRepository(container.PG), embedder)
 	aiPipeline.SetEvidenceIndexer(embeddingSvc)
+	// Scans and recordings are read here, in the background, not in the upload request.
+	aiPipeline.SetStoredExtractor(ingestionSvc)
+	// Sections of a document are embedded and analysed a few at a time.
+	aiPipeline.SetChunkConcurrency(cfg.AI.ChunkConcurrency)
+	aiPipeline.SetMaxAnalysedSections(cfg.AI.MaxAnalysedSections)
 
 	// 11d. Initialize Retrievers
 	keywordRetriever := search.NewKeywordRetriever(container.PG)
@@ -457,6 +463,7 @@ func Run() {
 		meetingSvc.SetTranscriber(transcriber)
 	}
 	meetingSvc.SetDocTagger(repos.DocRepo)
+	meetingSvc.SetAutoAnalysis(true)
 	meetingHandler := dochttp.NewMeetingHandler(meetingSvc)
 	zoomWebhookHandler := dochttp.NewZoomWebhookHandler(cfg.Zoom, meetingSvc)
 	zoomWebhookHandler.SetAccounts(zoomApp.NewAccountStore(container.PG.Pool))
@@ -603,6 +610,7 @@ func Run() {
 	}
 	hasher := security.NewPasswordHasher()
 
+	uploadLimitsHandler.SetTokenIssuer(jwtProvider)
 	authSvc := platform.NewAuthService(container.PG, jwtProvider, hasher)
 	userSvc := platform.NewUserService(container.PG, hasher)
 	// Cipher for secrets at rest (provider API keys, connector credentials). Nil
@@ -1712,6 +1720,9 @@ func Run() {
 				r.Get("/zoom-status", zoomWebhookHandler.Status)
 				r.Get("/prep", meetingHandler.GetMeetingPrep)
 				r.Get("/{id}", meetingHandler.GetMeeting)
+				r.Post("/{id}/analysis", meetingHandler.StartAnalysis)
+				r.Get("/{id}/analysis", meetingHandler.GetAnalysis)
+				r.Get("/{id}/analysis/export.csv", meetingHandler.ExportAnalysisCSV)
 				r.Patch("/{id}/action-items/{itemID}", meetingHandler.UpdateActionItem)
 			})
 		})
