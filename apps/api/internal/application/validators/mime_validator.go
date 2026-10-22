@@ -32,7 +32,7 @@ func (v *MIMEValidator) Validate(contentType string) error {
 
 	normalized := strings.ToLower(strings.TrimSpace(mediaType))
 	if CanonicalMIME(normalized) == "" && !genericBinaryMIMEs[normalized] {
-		return fmt.Errorf("unsupported MIME type: %s — accepted types: pdf, docx, pptx, xlsx, csv, txt, md, html, png, jpeg, webp, mp3, m4a, wav, ogg", normalized)
+		return fmt.Errorf("unsupported MIME type: %s — accepted types: pdf, docx, pptx, xlsx, csv, txt, md, html, png, jpeg, webp, mp3, m4a, wav, ogg, flac, webm, aac, aiff", normalized)
 	}
 	return nil
 }
@@ -89,6 +89,24 @@ func sniffAudio(h []byte) string {
 	case len(h) >= 8 && bytes.Equal(h[4:8], []byte("ftyp")):
 		// ISO base media (M4A/MP4): "....ftyp<brand>".
 		return MIMEM4A
+	case len(h) >= 4 && bytes.Equal(h[0:4], []byte("fLaC")):
+		return MIMEFLAC
+	case len(h) >= 12 && bytes.Equal(h[0:4], []byte("FORM")) && (bytes.Equal(h[8:12], []byte("AIFF")) || bytes.Equal(h[8:12], []byte("AIFC"))):
+		return MIMEAIFF
+	}
+	return ""
+}
+
+// sniffAudioByExtension identifies the audio containers whose signature is
+// shared with something else, and so only counts for a file named as audio:
+// WebM is an EBML file (video and Matroska use the same header), and a bare AAC
+// stream is an ADTS frame sync that is too weak to trust on its own.
+func sniffAudioByExtension(h []byte, byExt string) string {
+	switch {
+	case byExt == MIMEWEBM && len(h) >= 4 && h[0] == 0x1A && h[1] == 0x45 && h[2] == 0xDF && h[3] == 0xA3:
+		return MIMEWEBM
+	case byExt == MIMEAAC && len(h) >= 2 && h[0] == 0xFF && (h[1]&0xF6) == 0xF0:
+		return MIMEAAC
 	}
 	return ""
 }
@@ -107,6 +125,9 @@ func DetectMIME(header []byte, filename string) (string, error) {
 		return a, nil
 	}
 	byExt := MIMEForExtension(filename)
+	if a := sniffAudioByExtension(header, byExt); a != "" {
+		return a, nil
+	}
 	// A bare MPEG audio frame (no ID3 tag) starts with an 11-bit frame sync
 	// and a non-reserved layer. That pattern is too weak to trust on its own
 	// (a UTF-16 BOM is FF FE), so it only counts for a file named .mp3.

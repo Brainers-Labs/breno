@@ -185,6 +185,12 @@ func (s *CaptureService) probeContentType(ctx context.Context, target string) (c
 // than by fetching the page (Wikipedia API, YouTube captions, podcasts).
 func (s *CaptureService) hasDedicatedPath(u *url.URL) bool {
 	host := strings.ToLower(u.Hostname())
+	if isGitHubLink(u) {
+		return true
+	}
+	if rewritten, _ := rewriteShareLink(u); rewritten != "" {
+		return true
+	}
 	return strings.Contains(host, "wikipedia.org") || strings.Contains(host, "youtube.com") ||
 		strings.Contains(host, "youtu.be") || s.isAudioLink(u) || isPodcastLink(u)
 }
@@ -201,10 +207,10 @@ type fetchedLink struct {
 	mode, text, title, image string
 }
 
-// fetchLink fetches a generic link and reads it according to what the
+// fetchLinkAt fetches a generic link and reads it according to what the
 // server serves: HTML through readability, supported files through the
 // upload extractors, audio through the transcription provider.
-func (s *CaptureService) fetchLink(ctx context.Context, target, orgID string) (fetchedLink, error) {
+func (s *CaptureService) fetchLinkAt(ctx context.Context, target, orgID string) (fetchedLink, error) {
 	u, err := url.Parse(target)
 	if err != nil {
 		return fetchedLink{}, fmt.Errorf("invalid URL: %w", err)
@@ -218,6 +224,13 @@ func (s *CaptureService) fetchLink(ctx context.Context, target, orgID string) (f
 		return fetchedLink{}, err
 	}
 	defer resp.Body.Close()
+	// A link that was redirected to a sign-in page is not public.
+	if resp.Request != nil && resp.Request.URL != nil && strings.EqualFold(resp.Request.URL.Hostname(), "accounts.google.com") {
+		return fetchedLink{}, errNotPublic
+	}
+	if resp.StatusCode == http.StatusUnauthorized {
+		return fetchedLink{}, errNotPublic
+	}
 	if resp.StatusCode != http.StatusOK {
 		return fetchedLink{}, fmt.Errorf("fetch returned HTTP %d", resp.StatusCode)
 	}

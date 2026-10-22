@@ -25,6 +25,10 @@ const (
 	MIMEM4A      = "audio/mp4"
 	MIMEWAV      = "audio/wav"
 	MIMEOGG      = "audio/ogg"
+	MIMEFLAC     = "audio/flac"
+	MIMEWEBM     = "audio/webm"
+	MIMEAAC      = "audio/aac"
+	MIMEAIFF     = "audio/aiff"
 )
 
 // Format describes one accepted file format, for validation and for the
@@ -60,7 +64,11 @@ var SupportedFormats = []Format{
 	{Label: "MP3", Extensions: []string{".mp3"}, MIME: MIMEMP3, Kind: "audio", Requires: "transcription"},
 	{Label: "M4A", Extensions: []string{".m4a"}, MIME: MIMEM4A, Kind: "audio", Requires: "transcription"},
 	{Label: "WAV", Extensions: []string{".wav"}, MIME: MIMEWAV, Kind: "audio", Requires: "transcription"},
-	{Label: "OGG", Extensions: []string{".ogg"}, MIME: MIMEOGG, Kind: "audio", Requires: "transcription"},
+	{Label: "OGG", Extensions: []string{".ogg", ".oga", ".opus"}, MIME: MIMEOGG, Kind: "audio", Requires: "transcription"},
+	{Label: "FLAC", Extensions: []string{".flac"}, MIME: MIMEFLAC, Kind: "audio", Requires: "transcription"},
+	{Label: "WebM audio", Extensions: []string{".webm", ".weba"}, MIME: MIMEWEBM, Kind: "audio", Requires: "transcription"},
+	{Label: "AAC", Extensions: []string{".aac"}, MIME: MIMEAAC, Kind: "audio", Requires: "transcription"},
+	{Label: "AIFF", Extensions: []string{".aiff", ".aif"}, MIME: MIMEAIFF, Kind: "audio", Requires: "transcription"},
 }
 
 // mimeAliases maps the many Content-Type spellings browsers, OSes and web
@@ -81,8 +89,10 @@ var mimeAliases = map[string]string{
 	"audio/x-mp3":                 MIMEMP3,
 	"audio/x-m4a":                 MIMEM4A,
 	"audio/m4a":                   MIMEM4A,
-	"audio/aac":                   MIMEM4A,
-	"audio/x-aac":                 MIMEM4A,
+	"audio/x-aac":                 MIMEAAC,
+	"audio/x-flac":                MIMEFLAC,
+	"audio/x-aiff":                MIMEAIFF,
+	"video/webm":                  MIMEWEBM,
 	"audio/wave":                  MIMEWAV,
 	"audio/x-wav":                 MIMEWAV,
 	"audio/vnd.wave":              MIMEWAV,

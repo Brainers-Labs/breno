@@ -26,8 +26,11 @@ RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" \
 # ── Runtime stage ─────────────────────────────────────────────────────────────
 FROM alpine:3.20
 
-# curl is used by the container healthcheck; tzdata for correct timestamps
-RUN apk add --no-cache curl tzdata ca-certificates \
+# curl is used by the container healthcheck; tzdata for correct timestamps.
+# ffmpeg and yt-dlp read audio length and fetch captions for video links;
+# without them a YouTube link depends on the provider reading the video from
+# its address.
+RUN apk add --no-cache curl tzdata ca-certificates ffmpeg yt-dlp \
     && addgroup -S app && adduser -S -G app app
 
 WORKDIR /app

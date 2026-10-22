@@ -95,6 +95,7 @@ func (h *CaptureHandler) Capture(w http.ResponseWriter, r *http.Request) {
 			response.Error(w, http.StatusTooManyRequests, "PLAN_LIMIT", planLimitMessage, nil)
 		case errors.Is(err, services.ErrSpotifyUnresolved),
 			errors.Is(err, services.ErrTranscriptionUnavailable),
+			errors.Is(err, services.ErrBlockedURL),
 			services.IsUnsupportedContent(err):
 			// The user's link is valid, we simply cannot capture it — that is a
 			// 422, not a server error, and the message explains the way round.

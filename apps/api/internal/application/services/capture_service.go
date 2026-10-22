@@ -44,6 +44,10 @@ const (
 // 429 without string-matching the error text.
 var ErrUploadLimitReached = errors.New("upload limit reached (PLAN_LIMIT)")
 
+// ErrBlockedURL: the link points at a private or internal address. Breno reads
+// public links only, and this is the person's input to change, not a server fault.
+var ErrBlockedURL = errors.New("this address is private or internal, so Breno cannot read it - links must be public")
+
 // ErrTranscriptionUnavailable is returned when no transcription provider is
 // configured. Bootstrap only warns when the provider fails to build and leaves
 // the transcriber nil, so audio capture has to answer for it rather than
@@ -88,6 +92,11 @@ type CaptureService struct {
 	checkURL  func(u *url.URL) error
 	// reader applies the shared read rule to URL dedupe (see DedupeReader).
 	reader DedupeReader
+	// githubAPI and githubRaw default to GitHub; tests point them at a stub.
+	githubAPI string
+	githubRaw string
+	// oembedURL defaults to YouTube's oEmbed endpoint; tests point it at a stub.
+	oembedURL string
 }
 
 // SetReadAccess applies the shared read rule to URL dedupe (*access.Checker).
@@ -252,7 +261,7 @@ func (s *CaptureService) queueCapture(ctx context.Context, orgID string, rawURL 
 		return nil, nil, fmt.Errorf("invalid URL: %w", err)
 	}
 	if err := s.urlSafe(u); err != nil {
-		return nil, nil, fmt.Errorf("SSRF validation failed: %w", err)
+		return nil, nil, fmt.Errorf("%w (%v)", ErrBlockedURL, err)
 	}
 
 	// Refuse links we know we cannot capture before queueing them, so the user
@@ -397,7 +406,15 @@ func (s *CaptureService) ProcessCapture(ctx context.Context, doc *entities.Docum
 
 	case strings.Contains(host, "youtube.com") || strings.Contains(host, "youtu.be"):
 		mode = "youtube"
+		extractedTitle = s.youtubeTitle(ctx, targetURL)
 		extractedText, err = s.fetchYouTube(ctx, targetURL, doc.OrgID)
+
+	case isGitHubLink(u):
+		// Repositories, folders, files, issues and gists are read from GitHub's
+		// API, not from the page, which is only navigation.
+		mode = "github"
+		gh, _ := parseGitHubURL(u)
+		extractedText, extractedTitle, err = s.fetchGitHub(ctx, gh)
 
 	case s.isAudioLink(u):
 		mode = "podcast"
@@ -438,7 +455,7 @@ func (s *CaptureService) ProcessCapture(ctx context.Context, doc *entities.Docum
 	switch {
 	case mode == "wikipedia":
 		title = fmt.Sprintf("Wikipedia: %s", filepath.Base(u.Path))
-	case mode == "youtube":
+	case mode == "youtube" && extractedTitle == "":
 		title = fmt.Sprintf("YouTube video: %s", targetURL)
 	case extractedTitle != "":
 		// Readability recovered the article's real headline, which reads far
@@ -566,15 +583,114 @@ func (s *CaptureService) fetchYouTube(ctx context.Context, videoURL string, orgI
 		return "", fmt.Errorf("unable to extract YouTube video ID")
 	}
 
-	if text, err := s.fetchYouTubeCaptions(ctx, videoURL, videoID); err == nil && strings.TrimSpace(text) != "" {
-		s.log.Info("captured YouTube captions without transcription", "video_id", videoID)
-		return text, nil
-	} else if err != nil {
-		s.log.Info("no usable YouTube captions, falling back to audio transcription",
-			"video_id", videoID, "reason", err)
+	// yt-dlp is the fast path when it is installed and YouTube lets this host
+	// through; a server without it, or one YouTube blocks (datacenter
+	// addresses often are), reads the video from its address instead.
+	var captionErr error
+	if ytDlpAvailable() {
+		text, err := s.fetchYouTubeCaptions(ctx, videoURL, videoID)
+		if err == nil && strings.TrimSpace(text) != "" {
+			s.log.Info("captured YouTube captions without transcription", "video_id", videoID)
+			return text, nil
+		}
+		captionErr = err
+		s.log.Info("no usable YouTube captions", "video_id", videoID, "reason", err)
 	}
 
+	if text, err := s.transcribeVideoByURL(ctx, videoURL, orgID); err == nil {
+		return text, nil
+	} else if !errors.Is(err, errNoVideoReader) {
+		s.log.Warn("reading the YouTube video from its address failed", "video_id", videoID, "error", err)
+		if !ytDlpAvailable() {
+			return "", fmt.Errorf("this video could not be read: %w", err)
+		}
+	}
+
+	if !ytDlpAvailable() {
+		return "", fmt.Errorf("this server can't read YouTube videos: no transcription provider that reads videos is configured")
+	}
+	if captionErr != nil {
+		s.log.Info("falling back to audio transcription", "video_id", videoID)
+	}
 	return s.transcribeYouTubeAudio(ctx, videoURL, videoID, orgID)
+}
+
+// ytDlpAvailable reports whether the yt-dlp executable is installed.
+var ytDlpAvailable = func() bool {
+	_, err := exec.LookPath("yt-dlp")
+	return err == nil
+}
+
+// errNoVideoReader means the configured transcription provider cannot read a
+// video from its address.
+var errNoVideoReader = errors.New("no video-reading provider configured")
+
+// videoURLTranscriber is implemented by providers that can read a public video
+// straight from its address (Gemini).
+type videoURLTranscriber interface {
+	TranscribeVideoURL(ctx context.Context, videoURL string) (providers.TranscribeResponse, error)
+}
+
+// transcribeVideoByURL has the provider read a public video from its address.
+// It costs the org transcription time, so the cap is enforced and the video's
+// length is recorded.
+func (s *CaptureService) transcribeVideoByURL(ctx context.Context, videoURL, orgID string) (string, error) {
+	vt, ok := s.transcriber.(videoURLTranscriber)
+	if !ok || s.transcriber == nil {
+		return "", errNoVideoReader
+	}
+	allowed, _, err := s.meterSvc.CheckCap(ctx, orgID, "transcription")
+	if err != nil {
+		s.log.Error("failed to check transcription cap for a video", "error", err)
+	} else if !allowed {
+		return "", fmt.Errorf("transcription limit reached (PLAN_LIMIT)")
+	}
+	resp, err := vt.TranscribeVideoURL(ctx, videoURL)
+	if err != nil {
+		return "", err
+	}
+	if resp.DurationSeconds > 0 {
+		s.meterSvc.Record(ctx, orgID, metering.MetricMediaTranscription, int64(resp.DurationSeconds))
+	}
+	return resp.Text, nil
+}
+
+// youtubeTitle asks YouTube's public oEmbed endpoint for the video's title,
+// which needs no key and works from any server. A failure only costs the card
+// its real title.
+func (s *CaptureService) youtubeTitle(ctx context.Context, videoURL string) string {
+	endpoint := s.oembedBase() + "?format=json&url=" + url.QueryEscape(videoURL)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return ""
+	}
+	resp, err := s.client(8 * time.Second).Do(req)
+	if err != nil {
+		return ""
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return ""
+	}
+	var o struct {
+		Title  string `json:"title"`
+		Author string `json:"author_name"`
+	}
+	body, err := readCapped(resp.Body, 64<<10)
+	if err != nil || json.Unmarshal(body, &o) != nil || strings.TrimSpace(o.Title) == "" {
+		return ""
+	}
+	if o.Author != "" {
+		return o.Title + " — " + o.Author
+	}
+	return o.Title
+}
+
+func (s *CaptureService) oembedBase() string {
+	if s.oembedURL != "" {
+		return s.oembedURL
+	}
+	return "https://www.youtube.com/oembed"
 }
 
 // fetchYouTubeCaptions tries two yt-dlp passes without fetching the video

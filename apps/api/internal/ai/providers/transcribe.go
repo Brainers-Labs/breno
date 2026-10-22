@@ -3,7 +3,6 @@ package providers
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -382,6 +381,8 @@ func geminiAudioMimeType(name string) string {
 		return "audio/flac"
 	case ".aac":
 		return "audio/aac"
+	case ".aiff", ".aif":
+		return "audio/aiff"
 	case ".webm":
 		// Browser MediaRecorder output (the web voice capture page).
 		return "audio/webm"
@@ -391,106 +392,34 @@ func geminiAudioMimeType(name string) string {
 }
 
 func (t *GeminiTranscriber) Transcribe(ctx context.Context, req TranscribeRequest) (TranscribeResponse, error) {
-	var audioBytes []byte
-	var mimeType string
-	var err error
-
-	switch {
-	case req.FilePath != "":
-		audioBytes, err = os.ReadFile(req.FilePath)
-		if err != nil {
-			return TranscribeResponse{}, fmt.Errorf("failed to read file %s: %w", req.FilePath, err)
-		}
-		mimeType = geminiAudioMimeType(req.FilePath)
-	case req.AudioURL != "":
-		client := httpclient.SSRFSafeClient(60 * time.Second)
-		getReq, reqErr := http.NewRequestWithContext(ctx, "GET", req.AudioURL, nil)
-		if reqErr != nil {
-			return TranscribeResponse{}, reqErr
-		}
-		getResp, doErr := client.Do(getReq)
-		if doErr != nil {
-			return TranscribeResponse{}, fmt.Errorf("failed to download audio URL: %w", doErr)
-		}
-		defer getResp.Body.Close()
-		audioBytes, err = io.ReadAll(getResp.Body)
-		if err != nil {
-			return TranscribeResponse{}, fmt.Errorf("failed to read downloaded audio: %w", err)
-		}
-		mimeType = geminiAudioMimeType(req.AudioURL)
-	default:
-		return TranscribeResponse{}, fmt.Errorf("either FilePath or AudioURL is required for Gemini transcription")
-	}
-
-	apiBase := t.cfg.APIBase
-	if apiBase == "" {
-		apiBase = "https://generativelanguage.googleapis.com/v1beta"
-	}
-	model := t.cfg.ModelName
-	if model == "" {
-		model = "gemini-3.1-flash-lite"
-	}
-
-	body := map[string]interface{}{
-		"contents": []map[string]interface{}{
-			{
-				"parts": []map[string]interface{}{
-					{"inline_data": map[string]string{
-						"mime_type": mimeType,
-						"data":      base64.StdEncoding.EncodeToString(audioBytes),
-					}},
-					{"text": "Transcribe this audio recording verbatim. Return only the transcript text, with no timestamps, speaker labels, or additional commentary."},
-				},
-			},
-		},
-	}
-	payload, err := json.Marshal(body)
-	if err != nil {
-		return TranscribeResponse{}, fmt.Errorf("gemini transcribe: marshal request: %w", err)
-	}
-
-	endpoint := fmt.Sprintf("%s/models/%s:generateContent?key=%s", apiBase, model, url.QueryEscape(t.cfg.APIKey))
-	httpReq, err := http.NewRequestWithContext(ctx, "POST", endpoint, bytes.NewReader(payload))
+	audio, mimeType, err := t.readAudio(ctx, req)
 	if err != nil {
 		return TranscribeResponse{}, err
 	}
-	httpReq.Header.Set("Content-Type", "application/json")
+	return t.transcribeBytes(ctx, audio, mimeType)
+}
 
-	client := &http.Client{Timeout: 5 * time.Minute}
-	resp, err := client.Do(httpReq)
+// maxDownloadedAudio bounds an audio link fetched for transcription.
+const maxDownloadedAudio = 200 << 20
+
+// downloadAudio fetches an audio URL through the SSRF-safe client.
+func downloadAudio(ctx context.Context, audioURL string) ([]byte, error) {
+	client := httpclient.SSRFSafeClient(2 * time.Minute)
+	getReq, err := http.NewRequestWithContext(ctx, "GET", audioURL, nil)
 	if err != nil {
-		return TranscribeResponse{}, fmt.Errorf("gemini transcribe: request failed: %w", err)
+		return nil, err
+	}
+	resp, err := client.Do(getReq)
+	if err != nil {
+		return nil, fmt.Errorf("failed to download audio URL: %w", err)
 	}
 	defer resp.Body.Close()
-	respBody, _ := io.ReadAll(resp.Body)
-
-	if resp.StatusCode != http.StatusOK {
-		return TranscribeResponse{}, fmt.Errorf("gemini transcribe: status %d: %s", resp.StatusCode, string(respBody))
+	b, err := io.ReadAll(io.LimitReader(resp.Body, maxDownloadedAudio+1))
+	if err != nil {
+		return nil, fmt.Errorf("failed to read downloaded audio: %w", err)
 	}
-
-	var result struct {
-		Candidates []struct {
-			Content struct {
-				Parts []struct {
-					Text string `json:"text"`
-				} `json:"parts"`
-			} `json:"content"`
-		} `json:"candidates"`
+	if len(b) > maxDownloadedAudio {
+		return nil, fmt.Errorf("that audio is larger than %d MB", maxDownloadedAudio>>20)
 	}
-	if err := json.Unmarshal(respBody, &result); err != nil {
-		return TranscribeResponse{}, fmt.Errorf("gemini transcribe: parse response: %w", err)
-	}
-	if len(result.Candidates) == 0 || len(result.Candidates[0].Content.Parts) == 0 {
-		return TranscribeResponse{}, fmt.Errorf("gemini transcribe: no transcript returned")
-	}
-
-	var text strings.Builder
-	for _, p := range result.Candidates[0].Content.Parts {
-		text.WriteString(p.Text)
-	}
-
-	return TranscribeResponse{
-		Text:            text.String(),
-		DurationSeconds: 120, // Gemini's response carries no audio duration; same placeholder convention as the OpenAI path above.
-	}, nil
+	return b, nil
 }
