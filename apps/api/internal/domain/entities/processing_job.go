@@ -26,4 +26,7 @@ type ProcessingJob struct {
 	// EnrichmentWarning is set when chunks were embedded (the document is
 	// searchable) but entity/summary/tag enrichment failed.
 	EnrichmentWarning string `json:"enrichment_warning,omitempty"`
+	// Heavy marks a big document (migration 104): the queue starts at most one
+	// heavy job at a time so the small ones keep moving.
+	Heavy bool `json:"heavy,omitempty"`
 }

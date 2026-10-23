@@ -271,7 +271,7 @@ func (s *DocumentIngestionService) Ingest(ctx context.Context, source sources.Do
 	// 13. Create processing job — INGESTION BOUNDARY
 	// AI extraction, knowledge graph construction, and RAG search start in Phase 2.7.
 	// This service stops here and only creates the queued job record.
-	job, err := s.jobSvc.Create(ctx, docID, req.OrgID)
+	job, err := s.jobSvc.CreateSized(ctx, docID, req.OrgID, size)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create processing job: %w", err)
 	}

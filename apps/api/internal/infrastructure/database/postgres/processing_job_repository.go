@@ -28,8 +28,8 @@ const jobColumnsJ = `
 
 const (
 	jobInsert = `
-		INSERT INTO processing_jobs (id, doc_id, org_id, status, worker_id, error_message, created_at, updated_at)
-		VALUES ($1, $2, NULLIF($3,'')::uuid, $4, $5, $6, $7, $8);
+		INSERT INTO processing_jobs (id, doc_id, org_id, status, worker_id, error_message, created_at, updated_at, heavy)
+		VALUES ($1, $2, NULLIF($3,'')::uuid, $4, $5, $6, $7, $8, $9);
 	`
 	jobGetByDocID = `
 		SELECT ` + jobColumns + `
@@ -61,9 +61,13 @@ const (
 	// of sharing rows. A document with a job already in flight is skipped
 	// (an edit re-queue must not race the run it supersedes), and DISTINCT ON
 	// keeps one claim from taking two jobs of the same document.
+	//
+	// At most one heavy job (a big document) runs at a time: a heavy job is not a
+	// candidate while another is processing, and one claim takes at most one, so
+	// the other workers keep serving the small ones.
 	jobClaim = `
 		WITH candidates AS (
-			SELECT pj.id, pj.doc_id, pj.next_attempt_at, pj.created_at
+			SELECT pj.id, pj.doc_id, pj.next_attempt_at, pj.created_at, pj.heavy
 			FROM processing_jobs pj
 			WHERE pj.status = 'queued'
 			  AND pj.next_attempt_at <= now()
@@ -71,15 +75,24 @@ const (
 				SELECT 1 FROM processing_jobs o
 				WHERE o.doc_id = pj.doc_id AND o.status = 'processing'
 			  )
+			  AND NOT (pj.heavy AND EXISTS (
+				SELECT 1 FROM processing_jobs h
+				WHERE h.heavy AND h.status = 'processing'
+			  ))
 			ORDER BY pj.next_attempt_at, pj.created_at
 			LIMIT $1 * 4
 			FOR UPDATE OF pj SKIP LOCKED
-		), picked AS (
-			SELECT id FROM (
-				SELECT DISTINCT ON (doc_id) id, next_attempt_at, created_at
+		), ranked AS (
+			SELECT id, next_attempt_at, created_at,
+			       CASE WHEN heavy THEN ROW_NUMBER() OVER (PARTITION BY heavy ORDER BY next_attempt_at, created_at) ELSE 0 END AS heavy_rank
+			FROM (
+				SELECT DISTINCT ON (doc_id) id, heavy, next_attempt_at, created_at
 				FROM candidates
 				ORDER BY doc_id, next_attempt_at, created_at
 			) one_per_doc
+		), picked AS (
+			SELECT id FROM ranked
+			WHERE heavy_rank <= 1
 			ORDER BY next_attempt_at, created_at
 			LIMIT $1
 		)
@@ -216,7 +229,7 @@ func (r *ProcessingJobRepositoryImpl) queryJobs(ctx context.Context, q string, a
 
 func (r *ProcessingJobRepositoryImpl) Create(ctx context.Context, job *entities.ProcessingJob) error {
 	_, err := r.client.Pool.Exec(ctx, jobInsert,
-		job.ID, job.DocID, job.OrgID, job.Status, job.WorkerID, job.ErrorMessage, job.CreatedAt, job.UpdatedAt,
+		job.ID, job.DocID, job.OrgID, job.Status, job.WorkerID, job.ErrorMessage, job.CreatedAt, job.UpdatedAt, job.Heavy,
 	)
 	if err != nil {
 		return fmt.Errorf("failed to create processing job: %w", err)

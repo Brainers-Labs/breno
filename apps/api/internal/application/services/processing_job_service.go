@@ -27,6 +27,17 @@ func NewProcessingJobService(jobRepo repositories.ProcessingJobRepository) *Proc
 // document. orgID stamps the owning tenant so the background worker can engage
 // Row-Level Security before touching evidence/documents (see migration 029).
 func (s *ProcessingJobService) Create(ctx context.Context, documentID, orgID string) (*entities.ProcessingJob, error) {
+	return s.CreateSized(ctx, documentID, orgID, 0)
+}
+
+// HeavyDocumentBytes is the size from which a document is a "heavy" job: about
+// 1 MiB of text is hundreds of sections and takes a worker minutes.
+const HeavyDocumentBytes = 1 << 20
+
+// CreateSized creates the job for a document of sizeBytes. A big document is
+// marked heavy, so the queue runs only one at a time and small ones are not kept
+// waiting behind it.
+func (s *ProcessingJobService) CreateSized(ctx context.Context, documentID, orgID string, sizeBytes int64) (*entities.ProcessingJob, error) {
 	now := time.Now()
 	job := &entities.ProcessingJob{
 		ID:        uuid.New().String(),
@@ -36,6 +47,7 @@ func (s *ProcessingJobService) Create(ctx context.Context, documentID, orgID str
 		WorkerID:  "",
 		CreatedAt: now,
 		UpdatedAt: now,
+		Heavy:     sizeBytes >= HeavyDocumentBytes,
 	}
 
 	if err := s.jobRepo.Create(ctx, job); err != nil {
