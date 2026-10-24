@@ -29,6 +29,7 @@ type AuthService struct {
 	welcomeSender      WelcomeSender
 	billing            Billing
 	mfa                MFAVerifier
+	onLogout           func(ctx context.Context, userID uuid.UUID)
 	log                *slog.Logger
 }
 
@@ -373,6 +374,10 @@ type LoginResult struct {
 	// tour — independent of OnboardingCompleted, so finishing one never
 	// skips the other.
 	CardTourCompleted bool `json:"card_tour_completed"`
+	// DemoSandbox is true for a session opened by a sandbox demo link: the
+	// workspace is a disposable copy that is erased on logout. The client
+	// shows a notice from this, never from a guess.
+	DemoSandbox bool `json:"demo_sandbox,omitempty"`
 	// EmailVerified drives the frontend's persistent reminder banner. True
 	// immediately for Google/GitHub-provisioned accounts (the IdP already
 	// verified the address).
@@ -835,9 +840,18 @@ func (s *AuthService) createOAuthAccount(ctx context.Context, email, name string
 }
 
 func (s *AuthService) Logout(ctx context.Context, sessionID uuid.UUID) error {
+	var userID uuid.UUID
+	_ = s.pg.Pool.QueryRow(ctx, "SELECT user_id FROM sessions WHERE id = $1", sessionID).Scan(&userID)
 	_, err := s.pg.Pool.Exec(ctx, "UPDATE sessions SET revoked_at = NOW() WHERE id = $1", sessionID)
+	if err == nil && userID != uuid.Nil && s.onLogout != nil {
+		s.onLogout(ctx, userID)
+	}
 	return err
 }
+
+// SetLogoutHook registers what runs after a session is signed out, with the
+// user it belonged to. Demo sandboxes use it to erase themselves.
+func (s *AuthService) SetLogoutHook(f func(ctx context.Context, userID uuid.UUID)) { s.onLogout = f }
 
 func (s *AuthService) logAuthEvent(ctx context.Context, userID uuid.UUID, email, eventType, ip, userAgent string) {
 	if s.pg == nil || s.pg.Pool == nil {

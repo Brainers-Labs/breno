@@ -121,8 +121,8 @@ func TestVerifyFindsTheRealLinesNotTheModelsGuess(t *testing.T) {
 func TestVerifyDropsAFindingWhoseQuoteIsNotInTheTranscript(t *testing.T) {
 	for _, q := range []string{
 		"We agreed to cancel the launch entirely", // invented
-		"",                                        // no evidence at all
-		"ok",                                      // too short to prove anything
+		"",   // no evidence at all
+		"ok", // too short to prove anything
 	} {
 		if f, ok := verifyOne(t, rawFinding{Kind: "decision", Text: "Cancel the launch.", Confidence: "high", Quote: q}); ok {
 			t.Errorf("quote %q kept: %+v", q, f)
@@ -306,5 +306,26 @@ func TestWriteAnalysisCSVEscapesFormulas(t *testing.T) {
 	}
 	if !strings.HasPrefix(out, "Meeting,Date,Type,") {
 		t.Errorf("header row missing: %s", out)
+	}
+}
+
+// A transcript returned as one paragraph is cut into sentences, so a citation
+// points at the sentence that was meant and not at a wall of text.
+func TestSegmentTranscriptCutsAParagraphIntoSentenceSizedLines(t *testing.T) {
+	para := "Good morning Tunde, welcome to your first operations meeting and to the team. " +
+		"Please read the Apapa container release procedure by Wednesday afternoon, it is short. " +
+		"Anything above one hundred dollars needs my approval, below that the account manager decides. " +
+		"Maybe we should add the free time end date to every booking confirmation for customers."
+	lines := SegmentTranscript(para)
+	if len(lines) != 4 {
+		t.Fatalf("got %d lines, want one per sentence (4): %q", len(lines), lines)
+	}
+	if !strings.HasPrefix(lines[1], "Please read the Apapa") || !strings.HasSuffix(lines[1], "it is short.") {
+		t.Errorf("line 2 = %q", lines[1])
+	}
+	for i, l := range lines {
+		if n := len([]rune(l)); n > maxSegmentRunes || n < 40 {
+			t.Errorf("line %d has %d runes", i+1, n)
+		}
 	}
 }

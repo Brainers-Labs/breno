@@ -77,10 +77,14 @@ type rawFinding struct {
 	LineEnd      int    `json:"line_end"`
 }
 
-// maxSegmentRunes is the longest a numbered line is allowed to be. A recording
-// transcribed by a model often comes back as one long paragraph, which would
-// leave nothing to cite, so long text is cut at sentence ends.
-const maxSegmentRunes = 400
+// Line sizes. A recording transcribed by a model often comes back as one long
+// paragraph, which would leave nothing precise to cite, so long text is cut into
+// sentence-sized pieces: a piece ends at the first sentence end once it is at
+// least minSegmentRunes long, and is never longer than maxSegmentRunes.
+const (
+	minSegmentRunes = 60
+	maxSegmentRunes = 240
+)
 
 // SegmentTranscript cuts a transcript into the numbered lines every citation
 // refers to (line 1 is the first element). Blank lines are dropped; a line
@@ -110,24 +114,26 @@ func isSentenceEnd(r rune) bool {
 	return false
 }
 
-// splitLong cuts text into pieces of at most maxSegmentRunes, preferring
-// sentence ends, then spaces, then a hard cut for text with neither.
+// splitLong cuts text into sentence-sized pieces (see minSegmentRunes), falling
+// back to a space and then a hard cut for text with no sentence ends.
 func splitLong(s string) []string {
 	runes := []rune(s)
 	var out []string
 	start := 0
 	for start < len(runes) {
 		end := start + maxSegmentRunes
-		if end >= len(runes) {
-			out = append(out, strings.TrimSpace(string(runes[start:])))
-			break
+		if end > len(runes) {
+			end = len(runes)
 		}
 		cut := -1
-		for i := end - 1; i > start+maxSegmentRunes/3; i-- {
+		for i := start + minSegmentRunes; i < end; i++ {
 			if isSentenceEnd(runes[i]) && (i+1 >= len(runes) || unicode.IsSpace(runes[i+1]) || !unicode.IsLetter(runes[i+1])) {
 				cut = i + 1
 				break
 			}
+		}
+		if cut < 0 && end == len(runes) {
+			cut = end // the rest fits in one piece
 		}
 		if cut < 0 {
 			for i := end - 1; i > start+maxSegmentRunes/3; i-- {

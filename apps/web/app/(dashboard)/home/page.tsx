@@ -10,6 +10,7 @@ import {
   Button, Card, EmptyCard, LinkButton, Notice, PageContainer, PageHeader, SectionCard, SkeletonRows,
 } from '@/components/page/primitives';
 import { providerLabel } from '@/lib/source-provenance';
+import { getStoredUser } from '@/lib/auth';
 import { timeAgo } from '@/lib/utils';
 
 // /home — is my knowledge safe, current and portable? Every number comes from
@@ -67,6 +68,9 @@ function HomeInner() {
   const router = useRouter();
   const [data, setData] = useState<Overview | null>(null);
   const [error, setError] = useState('');
+  // Read after mount: the profile lives in localStorage, which the server render cannot see.
+  const [demoSandbox, setDemoSandbox] = useState(false);
+  useEffect(() => setDemoSandbox(getStoredUser()?.demo_sandbox === true), []);
   const [draft, setDraft] = useState('');
   const [attempt, setAttempt] = useState(0);
 
@@ -90,6 +94,14 @@ function HomeInner() {
   return (
     <PageContainer width="narrow">
       <PageHeader title="Home" />
+
+      {demoSandbox && (
+        <Notice kind="info" className="mb-4">
+          <span className="font-semibold">Demo workspace. </span>
+          This account contains some demo data. Feel free to add anything you like. The account and everything in it
+          will be deleted the moment you log out.
+        </Notice>
+      )}
 
       <form
         onSubmit={ask}

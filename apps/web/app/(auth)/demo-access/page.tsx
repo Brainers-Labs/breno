@@ -44,6 +44,7 @@ function DemoAccessInner() {
             onboarding_completed: true,
             card_tour_completed: true,
             email_verified: true,
+            demo_sandbox: data.data.demo_sandbox === true,
           });
           // Replace, so the token is not left in the history.
           window.location.replace('/home');

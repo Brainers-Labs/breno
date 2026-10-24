@@ -140,10 +140,19 @@ const fmtDate = (s?: string | null) =>
 
 function valueText(v: unknown): string {
   if (v == null) return '';
-  if (typeof v === 'string') return v;
+  if (typeof v === 'string') {
+    // Some records hold their value as a JSON string ({"digest": "..."}); show the words, not the braces.
+    if (v.trimStart().startsWith('{')) {
+      try {
+        const parsed = JSON.parse(v);
+        if (parsed && typeof parsed === 'object') return valueText(parsed);
+      } catch { /* not JSON: show as written */ }
+    }
+    return v;
+  }
   if (typeof v === 'object') {
     const o = v as Record<string, unknown>;
-    for (const k of ['text', 'summary', 'title', 'content', 'description']) {
+    for (const k of ['text', 'summary', 'digest', 'title', 'content', 'description']) {
       if (typeof o[k] === 'string' && o[k]) return o[k] as string;
     }
   }

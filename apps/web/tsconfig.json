@@ -33,10 +33,11 @@
     "**/*.tsx",
     ".next-e2e-live/types/**/*.ts",
     ".next-e2e/types/**/*.ts",
+    ".next-integ/types/**/*.ts",
     ".next-verify/types/**/*.ts",
     ".next/types/**/*.ts",
     "next-env.d.ts",
-    ".next-integ/types/**/*.ts"
+    ".next-demo/types/**/*.ts"
   ],
   "exclude": [
     "node_modules",

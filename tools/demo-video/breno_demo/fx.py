@@ -106,7 +106,7 @@ class Toast:
         ic.set_stroke(width=0)
         g.add(ic)
         from breno_demo.icons import icon
-        mark = icon("check", 10, color=theme.rgb("inverted"))
+        mark = icon("check", 10, color=theme.rgb("text-inverted"))
         mark.move_to(ic.get_center())
         g.add(mark)
         t1 = T(title, 12.5, weight="MEDIUM", color=theme.rgb("text-primary"))
@@ -126,6 +126,22 @@ def typed_in(text, total: float = 1.0):
     glyphs = list(text)
     n = max(len(glyphs), 1)
     return LaggedStart(*[FadeIn(gl, run_time=total / n) for gl in glyphs], lag_ratio=1.0)
+
+
+def typed_reveal(text, total: float = 1.0):
+    """Reliable typewriter: each glyph starts at opacity 0 and animates to 1.
+
+    (FadeIn-based typed_in keeps the end state of a family-hidden Text, so a
+    text whose own opacity is 0 stays invisible.) The scene must `add` the
+    text mobject itself before playing the returned animation.
+    """
+    from manim import LaggedStart
+
+    glyphs = list(text)
+    for gl in glyphs:
+        gl.set_opacity(0.0)
+    return LaggedStart(*[gl.animate.set_opacity(1.0) for gl in glyphs],
+                       lag_ratio=1.0, run_time=total)
 
 
 def type_into(target, text, cps: float = 28.0):

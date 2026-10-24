@@ -1,0 +1,138 @@
+[00:00:00,400 -> 00:00:09,400] Okay, good morning. My name is Rachel O'Conn, I'm a founder of Fender's Map. Nice to meet you.
+[00:00:09,400 -> 00:00:12,400] You might just introduce yourself with me.
+[00:00:12,400 -> 00:00:16,399] Okay, hi, Rachel. My name is Joshua. It's soft to engineer.
+[00:00:16,399 -> 00:00:18,399] Oh, nice to meet you, Mr. Joshua.
+[00:00:18,399 -> 00:00:26,399] So we want to ask some few questions about your IE stage and where you can give it to people, people of crime.
+[00:00:26,399 -> 00:00:28,399] Okay. Yeah.
+[00:00:28,399 -> 00:00:35,399] Thank you so much, Mr. Joshua. So what tools do you use to store and manage important work information?
+[00:00:35,399 -> 00:00:39,399] Majorly Claude and Geminar.
+[00:00:39,399 -> 00:00:44,399] Oh, I'm actually asking about the tools I use to store information.
+[00:00:44,399 -> 00:00:48,399] You know, people use some of them to drive and to drive.
+[00:00:48,399 -> 00:00:57,399] Okay, I use Google Drive and also sometimes I do buy storage, code storage, sometimes.
+[00:00:57,399 -> 00:01:03,399] And that's quite nice with Joshua. So you use the code to drive to store your information.
+[00:01:03,399 -> 00:01:07,400] So do you mind sharing the last time you couldn't find information in the new XSPEC?
+[00:01:07,400 -> 00:01:12,400] You said that you store that information when you try to find information.
+[00:01:12,400 -> 00:01:19,400] Okay, I think that was when my Google Drive space was feed-up.
+[00:01:19,400 -> 00:01:23,400] I had a mail address that I used for that, so it was a particular account.
+[00:01:23,400 -> 00:01:27,400] But then I couldn't find the information because I thought I stored it on it.
+[00:01:27,400 -> 00:01:30,400] That's clear. And drive, but then I couldn't find it.
+[00:01:30,400 -> 00:01:34,400] I had to get my other drive to actually get it.
+[00:01:34,400 -> 00:01:38,400] So I needed it at the point in my life where I was not with my art disc.
+[00:01:38,400 -> 00:01:41,400] Yeah, it was very difficult to get the information.
+[00:01:41,400 -> 00:01:47,400] So how often do you have to set for request or ask someone for information?
+[00:01:47,400 -> 00:01:54,400] Like that, it is a situation where you have to request it or you have to ask somebody for the information.
+[00:01:54,400 -> 00:01:57,400] Most times, most times.
+[00:01:57,400 -> 00:02:04,400] No, we live in an era where we have a lot of information stored at different spaces.
+[00:02:04,400 -> 00:02:09,400] Our phones, our devices, cloud, if you use iPhone, our storage.
+[00:02:09,400 -> 00:02:14,400] So it's a lot, so most times you have to source for where you kept those information.
+[00:02:15,400 -> 00:02:17,400] Yeah, very tasking.
+[00:02:17,400 -> 00:02:23,400] Okay, so how often do you have to get this context when using AI?
+[00:02:23,400 -> 00:02:27,400] When you're using it, you say you use Gemini, you use Flood.
+[00:02:27,400 -> 00:02:31,400] You're using Gemini now to maybe search for a particular thing.
+[00:02:31,400 -> 00:02:33,400] And now you move to Flood.
+[00:02:33,400 -> 00:02:36,400] You have to repeat the context. How often does it happen?
+[00:02:36,400 -> 00:02:40,400] A lot, you have to start from scratch because it's a new tool.
+[00:02:40,400 -> 00:02:41,400] It's a new environment.
+[00:02:41,400 -> 00:02:44,400] You have to train the AI from scratch.
+[00:02:44,400 -> 00:02:45,400] Yes, it is.
+[00:02:45,400 -> 00:02:48,400] You have to make a video from the app to, okay.
+[00:02:48,400 -> 00:02:50,400] So that happens every time, right?
+[00:02:50,400 -> 00:02:51,400] Yeah.
+[00:02:51,400 -> 00:02:53,400] So could you talk about the last time?
+[00:02:53,400 -> 00:02:55,400] And AI gave you a four answer.
+[00:02:55,400 -> 00:02:57,400] That's the particular thing.
+[00:02:57,400 -> 00:03:00,400] It gives you something else because it did understand your context.
+[00:03:00,400 -> 00:03:02,400] Yeah, last night.
+[00:03:02,400 -> 00:03:03,400] Oh.
+[00:03:03,400 -> 00:03:05,400] It almost needed the response.
+[00:03:05,400 -> 00:03:07,400] So how do you do it?
+[00:03:07,400 -> 00:03:09,400] How are we able to fix it?
+[00:03:09,400 -> 00:03:13,400] Yeah, I have to repeatedly tell the AI to think deeply.
+[00:03:13,400 -> 00:03:15,400] This is what I ask you.
+[00:03:15,400 -> 00:03:16,400] That's correct.
+[00:03:16,400 -> 00:03:19,400] So it gave me a wrong answer but then I have to rephrase them.
+[00:03:19,400 -> 00:03:21,400] Tell the AI a couple of times.
+[00:03:21,400 -> 00:03:26,400] Okay, what happens when an employee can say I software engineer?
+[00:03:26,400 -> 00:03:29,400] Can you make me work in an organization?
+[00:03:29,400 -> 00:03:32,400] Maybe you're creating a particular department of yours.
+[00:03:32,400 -> 00:03:35,400] And one of your staff members has been,
+[00:03:35,400 -> 00:03:37,400] it's an information that you need.
+[00:03:37,400 -> 00:03:38,400] Okay.
+[00:03:38,400 -> 00:03:45,400] I have a situation where someone from my team leaves.
+[00:03:45,400 -> 00:03:47,400] I do not quite get the question.
+[00:03:47,400 -> 00:03:48,400] What do I do?
+[00:03:48,400 -> 00:03:51,400] What happens when an employee leaves or changes the road?
+[00:03:51,400 -> 00:03:53,400] And has important information.
+[00:03:53,400 -> 00:03:54,400] Maybe it's the road.
+[00:03:54,400 -> 00:03:56,400] Maybe it's in working on something.
+[00:03:56,400 -> 00:03:57,400] And maybe you resign.
+[00:03:57,400 -> 00:03:58,400] Okay.
+[00:03:58,400 -> 00:04:04,400] And you need the information that you had or you asked, how do you?
+[00:04:04,400 -> 00:04:09,400] Well, in that context there is this adenovar that needs to be done.
+[00:04:09,400 -> 00:04:13,400] Maybe a documentation from what he or she worked on.
+[00:04:13,400 -> 00:04:18,399] So it's under the words of the mess employee or to the team.
+[00:04:18,399 -> 00:04:19,399] The mess employee.
+[00:04:19,399 -> 00:04:20,399] So documentation.
+[00:04:20,399 -> 00:04:22,399] So in the case of no documentation,
+[00:04:22,399 -> 00:04:26,399] documentation the employee leaves with the information.
+[00:04:26,399 -> 00:04:29,399] And if this happens, what happens?
+[00:04:29,399 -> 00:04:32,399] You start from scratch, training your employee.
+[00:04:32,399 -> 00:04:33,399] And that's really difficult.
+[00:04:33,399 -> 00:04:34,399] And resource conditioning.
+[00:04:34,399 -> 00:04:35,399] Yeah.
+[00:04:35,399 -> 00:04:36,399] Please.
+[00:04:36,399 -> 00:04:42,399] What's the biggest frustration with your current approach to preventing asking employees to
+[00:04:42,399 -> 00:04:46,399] move out or was?
+[00:04:46,399 -> 00:04:50,399] It's actually difficult because most time we walk.
+[00:04:50,399 -> 00:04:53,399] We do not really do proper documentation.
+[00:04:53,399 -> 00:04:58,399] So there's this slaps of, we are working on how you document, we are working on.
+[00:04:58,399 -> 00:05:01,399] Because it takes a lot of time to do the documentation.
+[00:05:01,399 -> 00:05:04,399] So that's a lot.
+[00:05:04,399 -> 00:05:08,399] I would say it is actually very difficult to have employees.
+[00:05:08,399 -> 00:05:12,399] I've been a documented adenovar node to the next employee.
+[00:05:12,399 -> 00:05:14,399] Very, very difficult.
+[00:05:14,399 -> 00:05:15,399] Okay.
+[00:05:15,399 -> 00:05:16,399] I'm Mr. Joshua.
+[00:05:16,399 -> 00:05:17,399] I pick one.
+[00:05:17,399 -> 00:05:20,399] If you could eliminate one of these problems.
+[00:05:20,399 -> 00:05:22,399] You know, this problem.
+[00:05:22,399 -> 00:05:25,399] Which one will you go first?
+[00:05:25,399 -> 00:05:26,399] Okay, first.
+[00:05:26,399 -> 00:05:30,399] The one that has gets me the most is the transfer of memory from one.
+[00:05:30,399 -> 00:05:33,399] Yeah, environment to the next year.
+[00:05:33,399 -> 00:05:36,399] The serious problem that needs to be.
+[00:05:36,399 -> 00:05:37,399] Yeah.
+[00:05:37,399 -> 00:05:40,399] How do you manage your data?
+[00:05:40,399 -> 00:05:42,399] How do you manage it?
+[00:05:42,399 -> 00:05:45,399] My data when it comes to AI.
+[00:05:45,399 -> 00:05:46,399] Yeah.
+[00:05:46,399 -> 00:05:49,399] Generally, your information, your data, how do you manage it?
+[00:05:49,399 -> 00:05:51,399] They are everywhere.
+[00:05:51,399 -> 00:05:56,399] So I do not really have a specific place or how I manage it.
+[00:05:56,399 -> 00:05:58,399] Yeah, I do not have that.
+[00:05:58,399 -> 00:06:02,399] But yeah, they are just everywhere on my devices.
+[00:06:02,399 -> 00:06:04,399] So you will use one.
+[00:06:04,399 -> 00:06:06,399] That means that particular information needs.
+[00:06:06,399 -> 00:06:07,399] It's gone.
+[00:06:07,399 -> 00:06:08,399] Okay.
+[00:06:08,399 -> 00:06:12,399] So on a final note, who else do you work at the software engineer?
+[00:06:12,399 -> 00:06:16,399] Really, you work with several other persons.
+[00:06:16,399 -> 00:06:18,399] You meet with your friend, your colleague.
+[00:06:18,399 -> 00:06:20,399] So who else is experiencing this problem?
+[00:06:20,399 -> 00:06:21,399] Or the problem?
+[00:06:21,399 -> 00:06:24,399] You know someone that is experiencing this particular issue.
+[00:06:24,399 -> 00:06:27,399] Do you mind recommending or introducing it to the embassy?
+[00:06:27,399 -> 00:06:30,399] I don't care if you can answer it back.
+[00:06:30,399 -> 00:06:35,399] Well, I think everyone currently at my workspace, they do.
+[00:06:35,399 -> 00:06:37,399] Oh, that means a lot.
+[00:06:37,399 -> 00:06:42,399] So we experience the same difficulty with data with AI environment.
+[00:06:42,399 -> 00:06:45,399] So we experience the same difficulty.
+[00:06:45,399 -> 00:06:50,399] So sometimes we find out that training different AI's are the same time with the same information.
+[00:06:50,399 -> 00:06:51,399] Same information.
+[00:06:51,399 -> 00:06:52,399] Yeah.
+[00:06:52,399 -> 00:06:54,399] So I'll have to talk to everybody at the workspace.
+[00:06:54,399 -> 00:06:55,399] Sure.
+[00:06:55,399 -> 00:06:56,399] Thank you very much for your time.
+[00:06:56,399 -> 00:06:57,399] I do really appreciate it.
+[00:06:57,399 -> 00:06:58,399] Thank you.
+[00:06:58,399 -> 00:06:59,399] I'll be delighted.

@@ -22,6 +22,9 @@ export interface AuthUser {
   plan?: Plan | string;
   // Gates the post-registration feature tour — undefined/false shows it.
   onboarding_completed?: boolean;
+  // True for a visitor opened through a sandbox demo link: the workspace is a
+  // disposable copy, erased when they log out. Set only from the server's reply.
+  demo_sandbox?: boolean;
   // Gates the separate library-item (card detail page) tour — independent
   // of onboarding_completed.
   card_tour_completed?: boolean;

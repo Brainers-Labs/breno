@@ -16,7 +16,7 @@ from breno_demo.icons import icon
 from breno_demo.ingestion import ingest_scene
 from breno_demo.palette import LIGHT
 from breno_demo.typekit import T
-from breno_demo.fx import click_pulse, cursor, typed_in
+from breno_demo.fx import click_pulse, cursor, typed_reveal
 
 CARD_W = 420.0
 CARD_H = 404.0
@@ -86,7 +86,7 @@ def add_link_modal(t):
     u_lb = T("Workspace", 12, weight="MEDIUM", color=t.rgb("text-inverted"))
     lw1 = u_lb.width / px(1)
     block1 = 12 + 5 + lw1
-    u_ic = icon("users", 12, color=t.rgb("inverted"))
+    u_ic = icon("users", 12, color=t.rgb("text-inverted"))
     place(u_ic, opt_x + 42 - block1 / 2 + 6, ry + 14, ax="c", ay="c")
     place(u_lb, opt_x + 42 - block1 / 2 + 12 + 5 + lw1 / 2, ry + 14, ax="c", ay="c")
     o_ic = icon("lock", 12, color=t.rgb("text-primary"))
@@ -108,7 +108,7 @@ def add_link_modal(t):
     place(cancel, 875.0, fy + 18, ay="c")
     addbtn = rounded_rect(118.0, 36.0, 10, fill=t.rgb("action-primary"))
     place(addbtn, 968.0, fy, ax="l", ay="t")
-    addlb = T("Add link", 13, weight="MEDIUM", color=t.rgb("inverted"))
+    addlb = T("Add link", 13, weight="MEDIUM", color=t.rgb("text-inverted"))
     addlb.move_to(addbtn.get_center())
     g.add(cancel, addbtn, addlb)
 
@@ -140,13 +140,13 @@ class Act2(BaseScene):
         mx, my, _mw, _mh = modal.card_rect
         ix, iy = mx + CARD_PAD, my + 75.0 + 19.0
         url = T(URL_DEFAULT, 13, color=t.rgb("text-primary"))
-        url.set_opacity(0.0)
         url.move_to(v(ix + 12, iy))
+        self.add(url)
         self.play(cur.animate.move_to(v(ix + 260, iy)), run_time=0.5)
         p = click_pulse(ix + 260, iy, t, r=14)
         self.play(FadeIn(p), run_time=0.12)
         self.play(FadeOut(p), run_time=0.14)
-        self.play(typed_in(url, 1.15), rate_func=rate_functions.linear, run_time=1.15)
+        self.play(typed_reveal(url, 1.15), rate_func=rate_functions.linear, run_time=1.15)
 
         self.say(0, hold_after=0.3)
 

@@ -68,6 +68,7 @@ import (
 	connSched "company-brain/api/internal/connector/scheduler"
 	connWebhooks "company-brain/api/internal/connector/webhooks"
 	bridgePkg "company-brain/api/internal/contextbridge"
+	"company-brain/api/internal/demoseed"
 	"company-brain/api/internal/domain/repositories"
 	domainSearch "company-brain/api/internal/domain/search"
 	"company-brain/api/internal/events"
@@ -708,7 +709,8 @@ func Run() {
 	)
 
 	authHandler := dochttp.NewAuthHandler(authSvc)
-	demoAccessHandler := dochttp.NewDemoAccessHandler(platform.NewDemoAccessService(container.PG, authSvc))
+	demoAccessSvc := platform.NewDemoAccessService(container.PG, authSvc)
+	demoAccessHandler := dochttp.NewDemoAccessHandler(demoAccessSvc)
 	invitationHandler := dochttp.NewInvitationHandler(invitationSvc)
 	portabilityHandler := dochttp.NewPortabilityHandler(portabilitySvc)
 	// Downloads are GETs, which the group's AuditMiddleware skips, so the
@@ -1282,6 +1284,24 @@ func Run() {
 		purgeDeps.Graph = gp
 	}
 	securitySvc.SetPurgeDeps(purgeDeps)
+	// Sandbox demo links (107): each visitor gets a disposable workspace that is
+	// seeded through this API's own upload endpoint and erased by the purge above.
+	demoSeedBase := "http://127.0.0.1:" + envOr("APP_PORT", "8080")
+	demoAccessSvc.SetSandboxDeps(
+		func(ctx context.Context, _ uuid.UUID, token string) error {
+			_, err := demoseed.Seed(ctx, nil, demoSeedBase, token)
+			return err
+		},
+		securitySvc.PurgeNow,
+	)
+	authSvc.SetLogoutHook(func(ctx context.Context, userID uuid.UUID) {
+		wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
+		defer cancel()
+		if err := demoAccessSvc.WipeUserSandbox(wctx, userID); err != nil {
+			log.Warn("demo sandbox: could not erase on logout", "user_id", userID, "error", err)
+		}
+	})
+	go demoAccessSvc.RunSandboxSweeper(workerCtx, 10*time.Minute)
 	// Account deletion takes the person's private items through the same item
 	// purge the trash uses, and anonymises the account rather than deleting it.
 	securitySvc.SetAccountDeps(workspacesecurityPkg.AccountDeps{

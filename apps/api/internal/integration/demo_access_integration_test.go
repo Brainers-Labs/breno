@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"company-brain/api/internal/application/platform"
-	dochttp "company-brain/api/internal/interfaces/http"
 	"company-brain/api/internal/infrastructure/database/postgres"
+	dochttp "company-brain/api/internal/interfaces/http"
 	"company-brain/api/internal/middleware"
 	"company-brain/api/internal/security"
 	"github.com/google/uuid"

@@ -43,6 +43,7 @@ var rlsExempt = map[string]string{
 	"zoom_accounts":            "Zoom webhook keyed by account id",
 	"artifact_share_links":     "public share token -> the artifact's workspace",
 	"demo_access_links":        "demo link token hash -> workspace and viewer, before any session (106)",
+	"demo_sandboxes":           "registry of disposable demo workspaces; swept and wiped with no tenant in scope (107)",
 	// Billing: the payment provider's webhook carries no session.
 	"coin_wallets": "autotopup enumerates every wallet",
 	"coin_ledger":  "purchases recorded from the Stripe/Paystack webhook path",

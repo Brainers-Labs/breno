@@ -34,7 +34,7 @@ func (p *analysisProvider) Generate(_ context.Context, req aiProviders.GenerateR
 	return aiProviders.GenerateResponse{Content: p.minutes}, nil
 }
 func (p *analysisProvider) Health(context.Context) error { return nil }
-func (p *analysisProvider) Name() string                  { return "fake-analysis" }
+func (p *analysisProvider) Name() string                 { return "fake-analysis" }
 
 const analysisTranscript = `[00:00] Sarah: Welcome everyone, let's start with the budget.
 [00:02] Tom: The Q3 budget is over by twelve percent because of the new hires.

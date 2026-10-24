@@ -86,3 +86,17 @@ func TestHealth_RejectsMissingKey(t *testing.T) {
 		t.Error("expected error when API key is empty")
 	}
 }
+
+// Gemini's hidden thinking counts against max_tokens, so over the Gemini endpoint the
+// request asks for low reasoning effort; other providers never receive the field.
+func TestBuildBody_ReasoningEffortOnlyForGemini(t *testing.T) {
+	t.Setenv("GEMINI_REASONING_EFFORT", "")
+	g := New(Config{APIKey: "k", BaseURL: "https://generativelanguage.googleapis.com/v1beta/openai", Model: "gemini-flash-latest"})
+	if got := g.buildBody(providers.GenerateRequest{UserPrompt: "x", MaxTokens: 512}, false).ReasoningEffort; got != "low" {
+		t.Errorf("gemini reasoning effort = %q, want low", got)
+	}
+	d := New(Config{APIKey: "k", BaseURL: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"})
+	if got := d.buildBody(providers.GenerateRequest{UserPrompt: "x"}, true).ReasoningEffort; got != "" {
+		t.Errorf("dashscope reasoning effort = %q, want none", got)
+	}
+}

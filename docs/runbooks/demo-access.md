@@ -55,6 +55,31 @@ DB_PORT=5433 go run ./cmd/demo-access mint -org <WORKSPACE_UUID> -label mentor -
 The workspace must already exist and hold the data you want shown. Production has no demo workspace of its own:
 create or import one first, and note its id (`./deploy.sh psql`, `SELECT id, name FROM organizations;`).
 
+## Sandbox links (own workspace, seeded, erased on logout)
+
+`mint -sandbox` makes links that do **not** join an existing workspace. Every use creates a brand-new workspace
+(`Harbourline Freight (demo)`, Team plan, starter credits) with the visitor as its **owner**, fills it with the 13
+sample notes in `apps/api/internal/demoseed/notes` through the normal upload endpoint (real ingestion), and signs
+them in. Their Home page shows: *"This account contains some demo data. Feel free to add anything you like. The
+account and everything in it will be deleted the moment you log out."*
+
+```bash
+./deploy.sh demo-access mint -sandbox -label mentor -count 3 -base-url https://<PRODUCTION_WEB_URL>
+```
+
+- Needs no workspace id and no existing data: nothing in production is read or changed. Each link still works twice;
+  the second use builds a **fresh** sandbox because logout erased the first.
+- **Seeding is aimed only at sandboxes.** The seeder is called solely with the workspace that use just created, only
+  if it is registered in `demo_sandboxes`, and writes through that owner's own token. There is no command that seeds
+  an arbitrary workspace.
+- **Erasure** reuses the workspace purge (rows, stored files, graph, cached keys, deletion receipt) and then deletes the
+  throwaway account. It runs on logout, when the link expires, and when it is revoked; the API sweeps every 10 minutes
+  so a visitor who just closes the tab is erased at link expiry (the revoke command itself does not erase; the running
+  API does, within 10 minutes).
+- A visitor is the **owner of a throwaway workspace**, so unlike viewer links they can write, invite people (email goes
+  out for real if mail is configured), connect sources, and start a credit purchase. They cannot see any other
+  workspace. Their usage costs the starter credits and AI-provider calls like any new sign-up.
+
 ## Inspect
 
 ```bash

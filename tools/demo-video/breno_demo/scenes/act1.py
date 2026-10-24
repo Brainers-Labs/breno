@@ -17,7 +17,7 @@ from breno_demo.palette import DARK, LIGHT
 from breno_demo.screens import home_shell
 from breno_demo.typekit import T
 from breno_demo.widgets import PBODY_X, PBODY_W, STATS_Y, STAT_H
-from breno_demo.fx import click_pulse, cursor, spotlight, typed_in
+from breno_demo.fx import click_pulse, cursor, spotlight, typed_reveal
 
 ASK_QUESTION = "Where is our refund policy for EU customers?"
 ASK_X = 682.0
@@ -66,11 +66,11 @@ class Act1(BaseScene):
         self.beat(0.2)
         placeholder, caret = ask["placeholder"], ask["caret"]
         typed = T(ASK_QUESTION, 13, color=t.rgb("text-primary"))
-        typed.set_opacity(0.0)
         typed.move_to(v(ASK_X, ASK_CY + 2))
+        self.add(typed)
         caret.set_opacity(0.0)
         self.play(placeholder.animate.set_opacity(0.0), run_time=0.25)
-        self.play(typed_in(typed, 1.5), rate_func=rate_functions.linear, run_time=1.5)
+        self.play(typed_reveal(typed, 1.5), rate_func=rate_functions.linear, run_time=1.5)
         caret.move_to(v(ASK_X + typed.width / px(1) + 3, ASK_CY + 2))
         for _ in range(2):
             self.play(caret.animate.set_opacity(1.0), run_time=0.18)

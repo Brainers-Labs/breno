@@ -25,6 +25,10 @@ import (
 
 const (
 	demoTokenPrefix = "bdm_"
+	// Link modes: viewer signs in to an existing workspace read-only; sandbox
+	// makes a fresh seeded workspace per use (demo_sandbox.go).
+	DemoModeViewer  = "viewer"
+	DemoModeSandbox = "sandbox"
 	// DemoDefaultMaxUses is how many times a link works unless the operator
 	// asks otherwise.
 	DemoDefaultMaxUses = 2
@@ -43,8 +47,9 @@ var (
 type DemoLink struct {
 	ID        uuid.UUID  `json:"id"`
 	Label     string     `json:"label"`
-	OrgID     uuid.UUID  `json:"org_id"`
-	UserID    uuid.UUID  `json:"user_id"`
+	Mode      string     `json:"mode"`
+	OrgID     *uuid.UUID `json:"org_id,omitempty"`
+	UserID    *uuid.UUID `json:"user_id,omitempty"`
 	MaxUses   int        `json:"max_uses"`
 	UsedCount int        `json:"used_count"`
 	ExpiresAt time.Time  `json:"expires_at"`
@@ -56,6 +61,7 @@ type DemoLink struct {
 type DemoAccessService struct {
 	pg   *postgres.Client
 	auth *AuthService
+	sb   sandboxDeps
 }
 
 func NewDemoAccessService(pg *postgres.Client, auth *AuthService) *DemoAccessService {
@@ -146,7 +152,7 @@ func (s *DemoAccessService) Mint(ctx context.Context, orgID, userID uuid.UUID, l
 		return "", nil, err
 	}
 	token := demoTokenPrefix + base64.RawURLEncoding.EncodeToString(buf)
-	l := &DemoLink{Label: label, OrgID: orgID, UserID: userID, MaxUses: maxUses, ExpiresAt: time.Now().Add(ttl)}
+	l := &DemoLink{Label: label, Mode: DemoModeViewer, OrgID: &orgID, UserID: &userID, MaxUses: maxUses, ExpiresAt: time.Now().Add(ttl)}
 	if err := s.pg.Pool.QueryRow(ctx, `
 		INSERT INTO demo_access_links (token_hash, label, org_id, user_id, max_uses, expires_at)
 		VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
@@ -171,12 +177,17 @@ func (s *DemoAccessService) Redeem(ctx context.Context, token, ip, userAgent str
 	err := s.pg.Pool.QueryRow(ctx, `
 		UPDATE demo_access_links l SET used_count = l.used_count + 1
 		FROM organization_members om, users u
-		WHERE l.token_hash = $1
+		WHERE l.token_hash = $1 AND l.mode = 'viewer'
 		  AND l.revoked_at IS NULL AND l.expires_at > now() AND l.used_count < l.max_uses
 		  AND om.org_id = l.org_id AND om.user_id = l.user_id AND om.deleted_at IS NULL AND om.role = 'viewer'
 		  AND u.id = l.user_id AND u.deleted_at IS NULL AND u.status = 'active'
 		RETURNING l.id, l.org_id, l.user_id, om.role`, hash).Scan(&linkID, &orgID, &userID, &role)
 	if errors.Is(err, pgx.ErrNoRows) {
+		// Not a usable viewer link: it may be a sandbox link, which makes its
+		// own workspace instead of joining one.
+		if res, handled, err := s.redeemSandbox(ctx, hash, ip, userAgent); handled {
+			return res, err
+		}
 		return nil, s.refusal(ctx, hash, ip, userAgent)
 	}
 	if err != nil {
@@ -207,8 +218,8 @@ func (s *DemoAccessService) refusal(ctx context.Context, hash, ip, userAgent str
 	var expired, revoked, viewer bool
 	err := s.pg.Pool.QueryRow(ctx, `
 		SELECT l.id, l.used_count, l.max_uses, l.expires_at <= now(), l.revoked_at IS NOT NULL,
-		       EXISTS (SELECT 1 FROM organization_members om WHERE om.org_id = l.org_id AND om.user_id = l.user_id
-		               AND om.deleted_at IS NULL AND om.role = 'viewer')
+		       (l.mode = 'sandbox' OR EXISTS (SELECT 1 FROM organization_members om WHERE om.org_id = l.org_id AND om.user_id = l.user_id
+		               AND om.deleted_at IS NULL AND om.role = 'viewer'))
 		FROM demo_access_links l WHERE l.token_hash = $1`, hash).Scan(&id, &used, &max, &expired, &revoked, &viewer)
 	if err != nil {
 		return ErrDemoLinkInvalid
@@ -240,6 +251,7 @@ func (s *DemoAccessService) Revoke(ctx context.Context, labelOrID string) (int, 
 	if err != nil {
 		return 0, err
 	}
+	s.wipeLinkSandboxes(ctx, labelOrID, "link revoked")
 	// Sessions of links revoked earlier are swept too, so a second call
 	// finishes a half-done revoke.
 	if _, err := s.pg.Pool.Exec(ctx, `
@@ -255,7 +267,7 @@ func (s *DemoAccessService) Revoke(ctx context.Context, labelOrID string) (int, 
 // List returns every link, newest first.
 func (s *DemoAccessService) List(ctx context.Context) ([]DemoLink, error) {
 	rows, err := s.pg.Pool.Query(ctx, `
-		SELECT id, label, org_id, user_id, max_uses, used_count, expires_at, revoked_at
+		SELECT id, label, mode, org_id, user_id, max_uses, used_count, expires_at, revoked_at
 		FROM demo_access_links ORDER BY created_at DESC`)
 	if err != nil {
 		return nil, err
@@ -264,7 +276,7 @@ func (s *DemoAccessService) List(ctx context.Context) ([]DemoLink, error) {
 	var out []DemoLink
 	for rows.Next() {
 		var l DemoLink
-		if err := rows.Scan(&l.ID, &l.Label, &l.OrgID, &l.UserID, &l.MaxUses, &l.UsedCount, &l.ExpiresAt, &l.RevokedAt); err != nil {
+		if err := rows.Scan(&l.ID, &l.Label, &l.Mode, &l.OrgID, &l.UserID, &l.MaxUses, &l.UsedCount, &l.ExpiresAt, &l.RevokedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, l)

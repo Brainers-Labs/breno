@@ -128,6 +128,11 @@ apps/web/playwright-report/
 /storage/
 apps/api/storage/
 keys.md
+**/__pycache__/
+*.pyc
+tools/demo-video/media/
+tools/demo-video-v2/
+tools/demo-video/**/_probe*.py
 tools/loadladder/__pycache__/
 tools/loadladder/rung*.json
 # Bytecode from the repo's own Python tooling (scripts/otlp-span-tree.py).
@@ -150,6 +155,8 @@ docker-compose.override.yml
 # contexts via .dockerignore).
 *.mp4
 *.webm
+*.mp3
+*.wav
 /*.jpeg
 /*.png
 /deliverables/

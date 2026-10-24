@@ -188,7 +188,10 @@ You MUST respond ONLY with a raw JSON array matching this structure:
 			SystemPrompt: "You are an AI Grounding Auditor. Answer only with valid JSON.",
 			UserPrompt:   prompt,
 			Temperature:  0.0,
-			MaxTokens:    1024,
+			// A long answer yields one JSON object per claim. At 1024 tokens the array was cut off, failed to
+			// parse, and the audit fell back to a word-overlap heuristic that scores cross-language answers
+			// as ungrounded, so well-supported answers got the hallucination banner.
+			MaxTokens: 4096,
 		}
 
 		aiResp, err := grader.Generate(ctx, aiReq)

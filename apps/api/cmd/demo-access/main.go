@@ -42,6 +42,7 @@ func main() {
 		fs := flag.NewFlagSet("mint", flag.ExitOnError)
 		org := fs.String("org", "", "workspace id (required)")
 		label := fs.String("label", "", "label for the link, or the prefix when -count > 1 (required)")
+		sandbox := fs.Bool("sandbox", false, "sandbox links: each use creates a fresh seeded workspace for the visitor, erased on logout (no -org/-email)")
 		count := fs.Int("count", 1, "how many independent links to mint (label-1, label-2, ...)")
 		email := fs.String("email", "", "existing viewer's email (with -count 1); created as a viewer if missing")
 		domain := fs.String("email-domain", "", "with -count > 1: viewers <label>-N@<domain> are created")
@@ -50,6 +51,31 @@ func main() {
 		ttl := fs.Duration("ttl", 7*24*time.Hour, "how long each link stays valid")
 		base := fs.String("base-url", "", "web app origin, e.g. https://app.example.com (required)")
 		_ = fs.Parse(args)
+		if *sandbox {
+			if *label == "" || *base == "" || *count < 1 {
+				fs.Usage()
+				os.Exit(2)
+			}
+			if u, err := url.Parse(*base); err != nil || u.Scheme == "" || u.Host == "" {
+				fmt.Fprintln(os.Stderr, "-base-url must be an origin like https://app.example.com")
+				os.Exit(2)
+			}
+			svc := connect(ctx, log)
+			for i := 1; i <= *count; i++ {
+				l := *label
+				if *count > 1 {
+					l = fmt.Sprintf("%s-%d", *label, i)
+				}
+				token, link, err := svc.MintSandbox(ctx, l, *maxUses, *ttl)
+				if err != nil {
+					fail("couldn't mint "+l, err)
+				}
+				fmt.Printf("%s  (sandbox, %d uses, expires %s)\n%s/demo-access?token=%s\n\n",
+					l, link.MaxUses, link.ExpiresAt.UTC().Format(time.RFC3339), strings.TrimRight(*base, "/"), token)
+			}
+			fmt.Fprintln(os.Stderr, "These URLs are shown once and are not stored. Each use builds a fresh demo workspace that is erased on logout.")
+			return
+		}
 		orgID, err := uuid.Parse(*org)
 		if err != nil || *label == "" || *base == "" || *count < 1 {
 			fs.Usage()
@@ -114,7 +140,7 @@ func main() {
 		if err != nil {
 			fail("couldn't revoke", err)
 		}
-		fmt.Printf("revoked %d link(s) and signed out the sessions they opened\n", n)
+		fmt.Printf("revoked %d link(s) and signed out the sessions they opened\nSandbox workspaces opened through them are erased by the running API within 10 minutes.\n", n)
 	default:
 		usage()
 	}

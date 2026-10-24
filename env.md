@@ -197,6 +197,7 @@ Nothing to obtain; these are tuning knobs. See `docs/operations/SYNC_REQUEST_BUD
 
 | Variable | What it does | How to get it |
 |---|---|---|
+| `AI_CHUNK_CONCURRENCY` | How many sections of one document are analysed at once (1 to 16, default 4). Higher finishes long documents sooner but reaches the model provider's rate limit sooner. | Leave the default unless documents are slow and the provider has headroom. |
 | `LOG_LEVEL` | `debug`, `info`, `warn` or `error`. | Choose it. |
 | `LOG_FORMAT` | `json` for production, `console` for readable local logs. | Choose it. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | Sends OpenTelemetry traces. No-op if unset. Give the bare origin; `/v1/traces` is appended. | Your collector (`https://otel-collector:4318`) or a vendor's OTLP/HTTP URL (Honeycomb, Grafana Cloud, Datadog). |

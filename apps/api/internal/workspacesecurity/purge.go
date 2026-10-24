@@ -18,6 +18,7 @@ package workspacesecurity
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -26,6 +27,7 @@ import (
 	"company-brain/api/internal/infrastructure/database/postgres"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 // FileStore removes a stored original, export archive or import spool.
@@ -225,6 +227,31 @@ func (s *Service) storagePaths(ctx context.Context, orgID uuid.UUID, cols []Tabl
 		out = append(out, p)
 	}
 	return out, rows.Err()
+}
+
+// PurgeNow erases one workspace immediately, through the same erasure as a
+// scheduled deletion (rows, stored files, graph, cached keys, receipt). It is
+// for callers that own the workspace's whole lifecycle, such as demo sandboxes;
+// nothing in the request path calls it, and it does not honour a retention
+// restore window.
+func (s *Service) PurgeNow(ctx context.Context, orgID uuid.UUID) error {
+	var name string
+	var hold bool
+	if err := s.pool.QueryRow(postgres.WithOrgID(ctx, orgID), `SELECT name, legal_hold FROM organizations WHERE id = $1`, orgID).Scan(&name, &hold); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil // already erased: the outcome the caller wants
+		}
+		return err
+	}
+	if hold {
+		return fmt.Errorf("workspace %s is under legal hold", orgID)
+	}
+	label := name
+	if label == "" {
+		label = "Untitled workspace"
+	}
+	s.purgeWorkspace(ctx, dueWorkspace{id: orgID, name: name, label: label})
+	return nil
 }
 
 // dueWorkspace is a workspace past its restore window, with the owner's

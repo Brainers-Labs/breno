@@ -26,6 +26,11 @@ import (
 // answer: markdown code fences and leaked "thought"/"text" preamble lines
 // (observed live with gemini-flash through the OpenAI-compat endpoint —
 // answers arrived as "```text\nthought\n<the actual answer>").
+// answerMaxTokens is the limit for one generated answer. A cited answer of a few short paragraphs, with a
+// [Chunk ID: ...] marker per claim, runs past 512 tokens, and the answer used to stop mid-sentence (once
+// inside a citation marker). The model's hidden thinking also counts against this limit, so it is generous.
+const answerMaxTokens = 2048
+
 func sanitizeGeneration(content string) string {
 	s := strings.TrimSpace(content)
 	if strings.HasPrefix(s, "```") {
@@ -568,7 +573,7 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 	aiReq := providers.GenerateRequest{
 		SystemPrompt: systemPrompt,
 		UserPrompt:   userPrompt,
-		MaxTokens:    512,
+		MaxTokens:    answerMaxTokens,
 		Temperature:  0.2, // Low temperature for high factual reasoning grounding
 	}
 
@@ -636,7 +641,7 @@ func (s *AnswerService) askPipeline(ctx context.Context, orgID string, question 
 			regenResp, regenErr := provider.Generate(ctx, providers.GenerateRequest{
 				SystemPrompt: systemPrompt,
 				UserPrompt:   s.critic.RegenerationPrompt(question, fullContext, verdict.Critique),
-				MaxTokens:    512,
+				MaxTokens:    answerMaxTokens,
 				Temperature:  0.2,
 			})
 			if regenErr == nil && strings.TrimSpace(regenResp.Content) != "" {

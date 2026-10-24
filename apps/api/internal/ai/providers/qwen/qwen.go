@@ -100,6 +100,8 @@ type chatRequest struct {
 	Temperature float64         `json:"temperature,omitempty"`
 	ResponseFmt *responseFormat `json:"response_format,omitempty"`
 	Stream      bool            `json:"stream,omitempty"`
+	// ReasoningEffort keeps Gemini's hidden thinking short (see providers/reasoning.go).
+	ReasoningEffort string `json:"reasoning_effort,omitempty"`
 }
 
 type chatResponse struct {
@@ -163,6 +165,9 @@ func (p *Provider) buildBody(req providers.GenerateRequest, stream bool) chatReq
 	}
 	if req.JSONMode {
 		body.ResponseFmt = &responseFormat{Type: "json_object"}
+	}
+	if providers.IsGeminiBase(p.baseURL()) {
+		body.ReasoningEffort = providers.GeminiReasoningEffort()
 	}
 	return body
 }

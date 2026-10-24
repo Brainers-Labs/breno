@@ -108,6 +108,8 @@ type chatRequest struct {
 	Messages    []chatMessage `json:"messages"`
 	MaxTokens   int           `json:"max_tokens,omitempty"`
 	Temperature float64       `json:"temperature,omitempty"`
+	// ReasoningEffort keeps the model's hidden thinking short (see providers/reasoning.go).
+	ReasoningEffort string `json:"reasoning_effort,omitempty"`
 }
 
 type chatResponse struct {
@@ -144,6 +146,8 @@ func (p *Provider) generate(ctx context.Context, req providers.GenerateRequest) 
 		Messages:    messages,
 		MaxTokens:   req.MaxTokens,
 		Temperature: req.Temperature,
+
+		ReasoningEffort: providers.GeminiReasoningEffort(),
 	}
 	payload, err := json.Marshal(body)
 	if err != nil {

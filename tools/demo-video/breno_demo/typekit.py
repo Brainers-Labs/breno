@@ -12,6 +12,7 @@ from breno_demo.geom import PX, mrgb
 
 SANS = "Inter"
 TIGHT = "Inter Tight"
+MONO = "Cascadia Mono"
 
 # Calibration: manim units of rendered glyph height per point of font_size,
 # measured once for a descender-bearing string. Keeps every Text linearly
@@ -40,11 +41,18 @@ def T(
     alpha: float | None = None,
     tracking: float = 0.0,
     line_spacing: float | None = None,
+    mono: bool = False,
 ) -> Text:
-    """Text sized in CSS px; `weight` is a Pango name (LIGHT, NORMAL, MEDIUM, SEMIBOLD, BOLD)."""
+    """Text sized in CSS px; `weight` is a Pango name (LIGHT, NORMAL, MEDIUM, SEMIBOLD, BOLD).
+
+    `mono=True` switches to the app's mono face (Geist Mono in the product;
+    rendered here with Cascadia Mono, the closest face shipped on Windows).
+    """
     kwargs = {}
     if line_spacing is not None:
         kwargs["line_spacing"] = line_spacing
+    if mono:
+        font = MONO
     t = Text(s, font=font, weight=weight, font_size=font_size_pt(size), **kwargs)
     if color is not None:
         t.set_color(mrgb(color))

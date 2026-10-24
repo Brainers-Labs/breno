@@ -4,6 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { Tooltip } from '@/components/ui/tooltip';
 import { providerLabel, sourceDate, type SourceRef } from '@/lib/source-provenance';
+import { splitBold } from '@/lib/inline-bold';
 
 // The backend's citation discipline (see apps/api's citation_prompt.txt)
 // embeds `[Chunk ID: <uuid>]` markers inline in the answer text, one per
@@ -98,7 +99,13 @@ export function CitedAnswer({
   return (
     <span className={className}>
       {segments.map((seg, i) => {
-        if ('text' in seg) return <React.Fragment key={i}>{seg.text}</React.Fragment>;
+        if ('text' in seg) {
+          return (
+            <React.Fragment key={i}>
+              {splitBold(seg.text).map((p, j) => (p.bold ? <strong key={j} className="font-semibold text-primary">{p.text}</strong> : <React.Fragment key={j}>{p.text}</React.Fragment>))}
+            </React.Fragment>
+          );
+        }
 
         const ev = evidenceById.get(seg.chunkId);
         const num = numberByChunkId.get(seg.chunkId);
