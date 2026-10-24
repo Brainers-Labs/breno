@@ -708,6 +708,7 @@ func Run() {
 	)
 
 	authHandler := dochttp.NewAuthHandler(authSvc)
+	demoAccessHandler := dochttp.NewDemoAccessHandler(platform.NewDemoAccessService(container.PG, authSvc))
 	invitationHandler := dochttp.NewInvitationHandler(invitationSvc)
 	portabilityHandler := dochttp.NewPortabilityHandler(portabilitySvc)
 	// Downloads are GETs, which the group's AuditMiddleware skips, so the
@@ -1545,6 +1546,7 @@ func Run() {
 				r.Use(rateLimiter.LimitAuth(10, time.Minute))
 				r.Post("/login", authHandler.Login)
 				r.Post("/mfa/verify", authHandler.VerifyMFA)
+				r.Post("/demo-access", demoAccessHandler.Redeem)
 				r.Post("/register", authHandler.Register)
 				r.Post("/forgot-password", authHandler.ForgotPassword)
 				r.Post("/reset-password", authHandler.ResetPassword)

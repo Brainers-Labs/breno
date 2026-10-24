@@ -5,6 +5,7 @@
 #   ./deploy.sh up        build, migrate, start everything (also how you update)
 #   ./deploy.sh update    git pull, then up
 #   ./deploy.sh admin-create <email> <name> <viewer|operator>   add an admin-portal administrator
+#   ./deploy.sh demo-access mint|list|revoke ...   demo access links (docs/runbooks/demo-access.md)
 #   ./deploy.sh nango-setup  register the core integrations in Nango from the developer apps in .env
 #   ./deploy.sh status    is it healthy, and what is configured
 #   ./deploy.sh logs [service]
@@ -115,6 +116,11 @@ cmd_admin_create() {
     migrate -email "$email" -name "$name" -role "$role"
 }
 
+cmd_demo_access() {
+  check_env
+  "${DC[@]}" run --rm --no-deps --entrypoint /app/company-brain-demo-access     -e MIGRATION_DATABASE_URL="postgres://postgres:${POSTGRES_PASSWORD}@postgres:5432/${DB_NAME}?sslmode=require"     migrate "$@"
+}
+
 case "${1:-}" in
   init) cmd_init ;;
   up) cmd_up ;;
@@ -123,9 +129,10 @@ case "${1:-}" in
   logs) shift; check_env; "${DC[@]}" logs -f --tail 100 "$@" ;;
   psql) check_env; "${DC[@]}" exec -e PGPASSWORD="$POSTGRES_PASSWORD" postgres psql -U postgres -d "$DB_NAME" ;;
   admin-create) shift; cmd_admin_create "$@" ;;
+  demo-access) shift; cmd_demo_access "$@" ;;
   nango-setup) cmd_nango_setup ;;
   backup) ./backup-daily.sh run ;;
   backup-verify) ./backup-daily.sh verify ;;
   down) shift; [ "${1:-}" = "-v" ] && die "refusing to delete the data volumes"; check_env; "${DC[@]}" down ;;
-  *) sed -n '2,14p' "$0"; exit 1 ;;
+  *) sed -n '2,15p' "$0"; exit 1 ;;
 esac

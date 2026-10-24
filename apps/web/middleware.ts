@@ -8,6 +8,8 @@ const PUBLIC_ROUTES = [
   "/forgot-password",
   "/reset-password",
   "/verify-email",
+  // Demo access links: the token in the URL is the credential.
+  "/demo-access",
   "/oidc/callback",
   "/google/callback",
   "/github/callback",
