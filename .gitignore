@@ -174,3 +174,4 @@ infra/docker/nango/*.pem
 .vercel
 infra/deploy/.env
 infra/deploy/backups/
+.env*

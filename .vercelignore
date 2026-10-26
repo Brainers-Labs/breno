@@ -1,0 +1,16 @@
+# Limits what `vercel deploy --archive=tgz` uploads from the repo root.
+# tools/ holds the demo-video generators and ~9.5GB of gitignored render
+# scratch that must never reach the frontend builds. The rest are local
+# caches and per-machine files the remote build produces itself.
+**/node_modules
+**/.next
+**/.next-demo
+**/.venv
+tools/
+datasets/
+log/
+
+# build-time secrets must not be uploaded anywhere
+**/.env
+**/.env.local
+**/*.env
