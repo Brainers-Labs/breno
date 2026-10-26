@@ -32,14 +32,14 @@ Owners, Super admins and Admins can buy under **More, then Billing**.
 
 | Rail | How | Packs |
 |---|---|---|
-| **Card, via Stripe** | US dollars, one cent per coin | 500, 2,000, 5,000 and 10,000 coins |
 | **Paystack** | Nigerian naira, as a separate price | 500, 2,000, 5,000 and 10,000 coins |
+| **Card, via Stripe** | US dollars, one cent per coin | 500, 2,000, 5,000 and 10,000 coins — **verification not finished yet; until it goes live checkout offers the naira rail only** |
 
-VAT of 7.5% is added as its own line on the naira rail at checkout and is never folded into the price shown.
+VAT of 7.5% is added as its own line on the naira rail at checkout and is never folded into the price shown. Dollar packs cannot be bought into demo sandboxes: a sandbox is erased when its visitor logs out, so purchasing there is refused.
 
 ## What happens when coins run out
 
-The operations that cost something stop, with a clear message and a link to top up. Everything free keeps working, and nothing is charged retroactively.
+The operations that cost something stop, with a clear message and a link to top up. Everything free keeps working, and nothing is charged retroactively. A workspace that was created by a demo-access sandbox link (see a sandbox's Home banner) cannot buy coins at all until its owner signs up for a real account — what is in there was promotional and will be erased anyway.
 
 ## Prices can change
 

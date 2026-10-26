@@ -136,6 +136,21 @@ func (h *Handler) Checkout(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusBadRequest, "INVALID_PACK", "unknown pack_id", nil)
 		return
 	}
+	// Never take money into a workspace that is guaranteed to be erased. A
+	// demo-access sandbox belongs to a throwaway visitor whose data — coins
+	// included — is wiped on logout, so a purchase there would be a real
+	// payment for coins that are destroyed minutes later. Refuse it with an
+	// honest message instead (and let the sign-up path sell to a person who
+	// is here to stay).
+	sandbox, err := h.wallet.SandboxBuyBlocked(r.Context(), id.OrganizationID)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error(), nil)
+		return
+	}
+	if sandbox {
+		response.Error(w, http.StatusForbidden, "SANDBOX_WORKSPACE", "This is a demo sandbox. Everything in it, coins included, is erased when you log out, so purchases are not available here. Sign up with your own workspace to buy coins.", nil)
+		return
+	}
 
 	var checkoutURL string
 	switch pack.Currency {

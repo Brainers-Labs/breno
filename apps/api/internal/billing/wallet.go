@@ -127,6 +127,23 @@ func (s *Service) Refund(ctx context.Context, orgID uuid.UUID, coins int64, idem
 	return s.apply(ctx, orgID, entry{kind: "refund", amount: coins, idempotencyKey: idempotencyKey, reason: reason})
 }
 
+// SandboxBuyBlocked reports whether a workspace is a demo-access sandbox
+// (migration 107). A sandbox is a throwaway: it is erased on logout — rows,
+// files, graph and the whole wallet — so any coin bought into it is money
+// someone paid for coins that are guaranteed to be destroyed. Checkout is
+// refused for these workspaces no matter which rail or role is involved. The
+// row outlives the workspace deliberately (no foreign key), so the check is
+// exactly one SELECT and needs no join to the (long-gone) org.
+func (s *Service) SandboxBuyBlocked(ctx context.Context, orgID uuid.UUID) (bool, error) {
+	var exists bool
+	if err := s.pool.QueryRow(ctx,
+		`SELECT EXISTS (SELECT 1 FROM demo_sandboxes WHERE org_id = $1)`, orgID,
+	).Scan(&exists); err != nil {
+		return false, err
+	}
+	return exists, nil
+}
+
 type entry struct {
 	kind           string
 	amount         int64

@@ -137,6 +137,48 @@ func TestHandlerCheckout_UnconfiguredCurrencyRefuses(t *testing.T) {
 	}
 }
 
+func TestHandlerCheckout_SandboxCannotBuy(t *testing.T) {
+	svc, pool, orgID := setupWallet(t)
+	// Register the workspace as a demo-access sandbox: a throwaway whose
+	// wallet is erased on logout. Whatever the rail or role, checkout must be
+	// refused — a real payment for coins that are about to be deleted is a
+	// loss for the person who paid it.
+	tokenHash := "test-hash-" + orgID.String()
+	if _, err := pool.Exec(context.Background(),
+		`INSERT INTO demo_access_links (token_hash, label, mode, max_uses, expires_at)
+		 VALUES ($1, 'billing-test', 'sandbox', 2, now() + interval '1 day')`, tokenHash); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(context.Background(),
+		`INSERT INTO demo_sandboxes (link_id, org_id, user_id)
+		 SELECT id, $1, $2 FROM demo_access_links WHERE token_hash = $3`,
+		orgID, uuid.New(), tokenHash); err != nil {
+		t.Fatal(err)
+	}
+
+	blocked, err := svc.SandboxBuyBlocked(context.Background(), orgID)
+	if err != nil || !blocked {
+		t.Fatalf("expected the sandbox registry to block, got %v (%v)", blocked, err)
+	}
+	clean, err := svc.SandboxBuyBlocked(context.Background(), uuid.New())
+	if err != nil || clean {
+		t.Fatalf("an unregistered workspace must not be blocked, got %v (%v)", clean, err)
+	}
+
+	h := NewHandler(svc, fakeRoles{role: "owner"}, NewStripeProvider("", "", "", ""), NewPaystackProvider("sk_paystack", "http://cb"), nil)
+	body, _ := json.Marshal(checkoutRequest{PackID: "ngn-1"})
+	req := httptest.NewRequest("POST", "/billing/checkout", bytes.NewReader(body))
+	req = req.WithContext(types.ToContext(req.Context(), &types.RequestContext{Identity: &types.Identity{UserID: uuid.New(), OrganizationID: orgID}}))
+	w := httptest.NewRecorder()
+	h.Checkout(w, req)
+	if w.Code != 403 {
+		t.Fatalf("expected 403 for a sandbox workspace, got %d: %s", w.Code, w.Body.String())
+	}
+	if !bytes.Contains(w.Body.Bytes(), []byte("SANDBOX_WORKSPACE")) {
+		t.Fatalf("expected SANDBOX_WORKSPACE, got %s", w.Body.String())
+	}
+}
+
 func TestHandlerStripeWebhook_RejectsBadSignature(t *testing.T) {
 	svc, _, _ := setupWallet(t)
 	h := NewHandler(svc, fakeRoles{}, NewStripeProvider("sk_test", "whsec_test", "http://s", "http://c"), NewPaystackProvider("", ""), nil)
