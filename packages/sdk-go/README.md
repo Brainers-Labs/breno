@@ -1,14 +1,23 @@
-# company-brain/sdk-go
+# github.com/Brainers-Labs/breno/packages/sdk-go
 
 Go client for Breno's public REST API: read, search, ask, export and add
 knowledge with a personal access token (Settings → Connect AI). See
 `docs/api/README.md` for scopes, rate limits and errors.
 
+Install after the first tagged release of this repo:
+`go get github.com/Brainers-Labs/breno/packages/sdk-go@latest`. Until then,
+clone this repository and add a `replace` directive:
+
+```go
+// go.mod:
+// require github.com/Brainers-Labs/breno/packages/sdk-go v0.0.0
+// replace github.com/Brainers-Labs/breno/packages/sdk-go => ../packages/sdk-go
+
 ```go
 import (
-	"company-brain/sdk-go/client"
-	apierrors "company-brain/sdk-go/errors"
-	"company-brain/sdk-go/models"
+	"github.com/Brainers-Labs/breno/packages/sdk-go/client"
+	apierrors "github.com/Brainers-Labs/breno/packages/sdk-go/errors"
+	"github.com/Brainers-Labs/breno/packages/sdk-go/models"
 )
 
 c := client.NewClient(client.Config{

@@ -143,8 +143,15 @@ func (a *DigestCriticAgent) Execute(ctx context.Context, task *domain.Task) (*do
 		JSONMode:     true,
 	})
 	if err != nil {
-		// Critic degradation must not block the digest; approval still gates it.
-		out, _ := json.Marshal(map[string]interface{}{"verdict": "pass", "note": "critic degraded: " + err.Error()})
+		// Degradation must be honest: the verdict says the verification
+		// did not happen, and the fact lands in the run context — the exact
+		// evidence the HumanApproval gate shows the person who decides
+		// whether this digest gets published.
+		out, err2 := json.Marshal(map[string]interface{}{"verdict": "degraded",
+			"reason": "the critic could not run: " + err.Error()})
+		if err2 != nil {
+			return nil, fmt.Errorf("marshal critic verdict: %w", err2)
+		}
 		return &domain.TaskResult{Status: domain.StatusSucceeded, Outputs: out, DurationMS: int(time.Since(start).Milliseconds())}, nil
 	}
 	raw := strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(resp.Content), "```json"), "```"), "```"))
@@ -152,8 +159,13 @@ func (a *DigestCriticAgent) Execute(ctx context.Context, task *domain.Task) (*do
 		Pass     bool   `json:"pass"`
 		Critique string `json:"critique"`
 	}
-	if json.Unmarshal([]byte(raw), &v) != nil {
-		v.Pass = true
+	if err := json.Unmarshal([]byte(raw), &v); err != nil {
+		out, err2 := json.Marshal(map[string]interface{}{"verdict": "degraded",
+			"reason": "the critic's reply was not valid verification JSON"})
+		if err2 != nil {
+			return nil, fmt.Errorf("marshal critic verdict: %w", err2)
+		}
+		return &domain.TaskResult{Status: domain.StatusSucceeded, Outputs: out, DurationMS: int(time.Since(start).Milliseconds())}, nil
 	}
 	if !v.Pass {
 		return &domain.TaskResult{Status: domain.StatusFailed, ErrorMsg: "digest failed verification: " + v.Critique}, nil

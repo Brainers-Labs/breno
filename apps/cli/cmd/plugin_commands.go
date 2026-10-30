@@ -9,7 +9,7 @@ import (
 var (
 	pluginCmd = &cobra.Command{
 		Use:   "plugin",
-		Short: "Manage and audit BrainersOS dynamic plugins and extension adapters",
+		Short: "Manage Breno dynamic plugins and extension adapters",
 	}
 
 	pluginInstallCmd = &cobra.Command{

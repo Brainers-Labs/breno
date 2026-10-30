@@ -5,24 +5,18 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"company-brain/api/internal/application/docattr"
-	"company-brain/api/internal/application/dto"
 	"company-brain/api/internal/application/services"
-	"company-brain/api/internal/application/sources"
 	"company-brain/api/internal/domain/entities"
 	"company-brain/api/internal/governance/access"
 	"company-brain/api/internal/interfaces/mcp/registry"
+	"company-brain/api/internal/mcpcapture"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
-
-// NoteIngestor is the ingestion pipeline (*services.DocumentIngestionService):
-// validate → hash → dedupe → store → extract → queue, with ingestion billing.
-type NoteIngestor interface {
-	Ingest(ctx context.Context, source sources.DocumentSource) (*dto.UploadResponse, error)
-}
 
 // LinkCapturer is the link capture pipeline (*services.CaptureService).
 type LinkCapturer interface {
@@ -33,12 +27,16 @@ type LinkCapturer interface {
 type MemberRole func(ctx context.Context, orgID, userID uuid.UUID) (string, error)
 
 // Capture backs the write-scope tools. Items are created by the existing
-// ingestion and capture services, owned by the token's user.
+// ingestion and capture services, owned by the token's user. Note capture is
+// two-phase: capture_note proposes a draft in internal/mcpcapture and
+// capture_confirm executes it after a person saw it and said yes.
 type Capture struct {
-	Notes NoteIngestor
 	Links LinkCapturer
 	// Role refuses viewers, exactly as the REST surface does.
 	Role MemberRole
+	// Drafts is the two-phase gate behind capture_note/capture_confirm.
+	// Nil disables note capture (honest refusal, never a silent bypass).
+	Drafts *mcpcapture.Service
 }
 
 // maxNoteChars bounds a captured note (the upload limit is 25 MB; a note
@@ -112,18 +110,24 @@ var visibilityProp = map[string]interface{}{"type": "string", "enum": []string{"
 
 func registerCaptureTools(r *registry.ToolRegistry, deps KnowledgeDeps) {
 	c := deps.Capture
-	if c.Notes != nil {
+	// The soft half of the gate, written where every connected model reads
+	// it (the tool description): propose, show, ask, only then confirm.
+	const confirmCulture = "Propose-then-approve is required, not optional: " +
+		"before confirming, show the user a labelled preview of exactly what will be saved " +
+		"(title, content, visibility) and ask for a clear yes; call capture_confirm only after one."
+	if c.Drafts != nil {
 		r.Register(registry.Tool{
 			Name:  "capture_note",
-			Title: "Save a note",
-			Description: "Save a note (Markdown or plain text) into the workspace's knowledge, owned by the token's owner. " +
-				"Returns {id,status,duplicate,url}; duplicate=true means identical content was already saved and that existing item is returned.",
+			Title: "Propose saving a note",
+			Description: "Propose a note (Markdown or plain text) for the workspace's knowledge — it is NOT saved by this call. " +
+				"Returns {draft_id,status:'proposed',expires_at}. Show the user exactly what will be saved and, once they approve, " +
+				"save it with capture_confirm. Drafts expire after 24 hours.",
 			InputSchema: schema([]string{"title", "content"}, map[string]interface{}{
 				"title":      map[string]interface{}{"type": "string", "description": "The note's title"},
-				"content":    map[string]interface{}{"type": "string", "description": "The note body (Markdown)"},
+				"content":    map[string]interface{}{"type": "string", "description": "The note body (Markdown); the exact text that will be saved"},
 				"visibility": visibilityProp,
 			}),
-			Annotations: &registry.ToolAnnotations{Title: "Save a note"},
+			Annotations: &registry.ToolAnnotations{Title: "Propose saving a note"},
 			Handler: func(ctx context.Context, args map[string]interface{}) (interface{}, error) {
 				caller, err := mcpCaller(ctx, deps)
 				if err != nil {
@@ -140,21 +144,61 @@ func registerCaptureTools(r *registry.ToolRegistry, deps KnowledgeDeps) {
 				if utf8.RuneCountInString(content) > maxNoteChars {
 					return nil, fmt.Errorf("the note is too long (max %d characters) — split it into several notes", maxNoteChars)
 				}
-				ctx, vis, err := attributed(ctx, user, argString(args, "visibility"), docattr.SourceNote)
+				d, err := c.Drafts.Propose(ctx, org, user, title, content, argString(args, "visibility"), "")
 				if err != nil {
 					return nil, err
 				}
-				body := content
-				if !strings.HasPrefix(strings.TrimSpace(content), "#") {
-					body = "# " + title + "\n\n" + content
-				}
-				src := sources.NewUploadSource(org.String(), noteFilename(title), "text/markdown", int64(len(body)), strings.NewReader(body))
-				res, err := c.Notes.Ingest(ctx, src)
+				logCall(deps, caller, "capture_note", "draft_id", d.ID.String())
+				return jsonText(map[string]interface{}{
+					"draft_id":   d.ID.String(),
+					"status":     "proposed",
+					"title":      d.Title,
+					"visibility": d.Visibility,
+					"expires_at": d.ExpiresAt.UTC().Format(time.RFC3339),
+					"message":    "Proposed — nothing is saved yet. Show the user the title and the exact content, and ask whether to save it. On a clear yes, call capture_confirm with draft_id. Expired proposals return capture_draft_expired and need a new capture_note.",
+				})
+			},
+		})
+		r.Register(registry.Tool{
+			Name:  "capture_confirm",
+			Title: "Save an approved note",
+			Description: "Save a previously proposed note after the user approved it in conversation. " +
+				confirmCulture + " Returns the saved item {id,status,duplicate,url}. " +
+				"Expired or rejected drafts are refused; a second confirm returns the already-saved item.",
+			InputSchema: schema([]string{"draft_id"}, map[string]interface{}{
+				"draft_id": map[string]interface{}{"type": "string", "description": "The draft_id returned by capture_note"},
+			}),
+			Annotations: &registry.ToolAnnotations{Title: "Save an approved note", IdempotentHint: true},
+			Handler: func(ctx context.Context, args map[string]interface{}) (interface{}, error) {
+				caller, err := mcpCaller(ctx, deps)
 				if err != nil {
-					return nil, fmt.Errorf("could not save the note: %v", err)
+					return nil, err
 				}
-				logCall(deps, caller, "capture_note", "document_id", res.ID, "duplicate", res.Duplicate)
-				return jsonText(captureResult(deps, res.ID, res.Status, res.Duplicate, vis))
+				org, user, err := c.writer(ctx, caller)
+				if err != nil {
+					return nil, err
+				}
+				draftID, err := uuid.Parse(argString(args, "draft_id"))
+				if err != nil {
+					return nil, fmt.Errorf("a valid draft_id from capture_note is required")
+				}
+				res, err := c.Drafts.Confirm(ctx, org, user, draftID)
+				if err != nil {
+					return nil, err
+				}
+				e := res.Execution
+				logCall(deps, caller, "capture_confirm", "draft_id", draftID.String(), "document_id", e.DocumentID, "duplicate", e.Duplicate)
+				out := map[string]interface{}{
+					"id":         e.DocumentID,
+					"status":     e.Status,
+					"duplicate":  e.Duplicate,
+					"visibility": e.Visibility,
+				}
+				if u, ok := deps.Knowledge.(interface{ ItemURL(string) string }); ok {
+					out["url"] = u.ItemURL(e.DocumentID)
+				}
+				out["message"] = confirmMessage(e)
+				return jsonText(out)
 			},
 		})
 	}
@@ -225,6 +269,20 @@ func captureResult(deps KnowledgeDeps, id, status string, duplicate bool, visibi
 // RowQuerier is the single-row query surface of *pgxpool.Pool.
 type RowQuerier interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+// confirmMessage tells the user's agent what happened, honestly.
+func confirmMessage(e *mcpcapture.ExecutionResult) string {
+	switch {
+	case e.AlreadyConfirmed && e.Duplicate:
+		return "This draft was confirmed earlier and the identical content had already been saved — the existing item is returned."
+	case e.AlreadyConfirmed:
+		return "This draft was already confirmed earlier; the saved item is returned."
+	case e.Duplicate:
+		return "Already in your knowledge — the existing item is returned."
+	default:
+		return "Saved. Processing continues in the background; it becomes searchable once processed."
+	}
 }
 
 // MemberRoleFromDB reads the user's live membership role (not cached:

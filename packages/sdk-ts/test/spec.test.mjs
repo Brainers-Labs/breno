@@ -30,7 +30,8 @@ function specProperties(spec, name) {
 }
 
 test('SDK models match the OpenAPI schemas', { skip: !existsSync(specPath) && 'docs/openapi.yaml not present' }, () => {
-  const spec = readFileSync(specPath, 'utf8');
+  // Normalize CRLF: exact-value line matching fails on Windows checkouts.
+  const spec = readFileSync(specPath, 'utf8').replaceAll('\r\n', '\n');
   for (const [name, fields] of Object.entries(MODEL_FIELDS)) {
     assert.deepEqual([...fields].sort(), specProperties(spec, name).sort(), `${name} drifted from the spec`);
   }

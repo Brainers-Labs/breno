@@ -29,6 +29,9 @@ const (
 const (
 	SubjectAction       = "action"
 	SubjectWorkflowStep = "workflow_step"
+	// SubjectMcpCapture is a draft of knowledge proposed by a connected
+	// model over MCP (internal/mcpcapture). The subject id is the draft id.
+	SubjectMcpCapture = "mcp_capture"
 )
 
 // Approval is one request for a human decision.

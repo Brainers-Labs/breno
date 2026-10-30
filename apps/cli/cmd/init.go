@@ -28,7 +28,7 @@ var (
 
 			// Interactive mode
 			reader := bufio.NewReader(globalCtx.Stdin)
-			fmt.Println("=== BrainersOS CLI Profile Initializer ===")
+			fmt.Println("=== Breno CLI Profile Initializer ===")
 
 			fmt.Print("Enter API Server URL [http://localhost:8080/api/v1]: ")
 			apiURL, _ := reader.ReadString('\n')

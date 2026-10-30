@@ -10,8 +10,9 @@ import (
 	"time"
 	"unicode/utf8"
 
+	agentApp "company-brain/api/internal/agent/application"
 	agentdomain "company-brain/api/internal/agent/domain"
-	"company-brain/api/internal/agentdefs"
+	agentdefs "company-brain/api/internal/agentdefs"
 	"company-brain/api/internal/governance/actionpolicy"
 
 	"github.com/google/uuid"
@@ -50,9 +51,23 @@ type Store interface {
 	Pause(ctx context.Context, orgID, id uuid.UUID, reason string) error
 	ClaimRun(ctx context.Context, orgID, routineID uuid.UUID, trigger string, slot, now time.Time, status, errMsg string) (*Run, bool, error)
 	Started(ctx context.Context, orgID, runID, taskID uuid.UUID, now time.Time) error
+	StartedWorkflow(ctx context.Context, orgID, runID, workflowRunID uuid.UUID, now time.Time) error
 	Finish(ctx context.Context, orgID, runID uuid.UUID, status, summary, errMsg string, outcomes json.RawMessage, now time.Time) error
 	Runs(ctx context.Context, orgID, routineID uuid.UUID, limit int) ([]*Run, error)
 	OpenRuns(ctx context.Context, orgID uuid.UUID) ([]*Run, error)
+}
+
+// Workflows is how a routine fires a workflow template (the digest
+// trigger): submit a run of the template's current published version, read
+// a run's settlement, and describe a template for validation.
+//
+// SubmitTemplate resolves the Active version server-side; nothing about a
+// scheduled submission weakens the definition — a HumanApproval node in
+// the template files its gate exactly as for a manual run.
+type Workflows interface {
+	TemplateInfo(ctx context.Context, orgID, templateID uuid.UUID) (name string, err error)
+	SubmitTemplate(ctx context.Context, orgID, templateID uuid.UUID, initialCtx map[string]interface{}, trigger map[string]interface{}) (*agentdomain.WorkflowRun, error)
+	TemplateRunState(ctx context.Context, orgID, runID uuid.UUID) (status string, settled bool, err error)
 }
 
 // Agents is the governed-agent service (agentdefs.Service).
@@ -83,14 +98,15 @@ type Auditor interface {
 
 // Service manages routines and runs them.
 type Service struct {
-	store  Store
-	agents Agents
-	tasks  Tasks
-	roles  Roles
-	notify Notifier
-	audit  Auditor
-	now    func() time.Time
-	log    *slog.Logger
+	store     Store
+	agents    Agents
+	tasks     Tasks
+	workflows Workflows
+	roles     Roles
+	notify    Notifier
+	audit     Auditor
+	now       func() time.Time
+	log       *slog.Logger
 }
 
 func NewService(store Store, agents Agents, tasks Tasks, roles Roles, notify Notifier, audit Auditor, log *slog.Logger) *Service {
@@ -99,6 +115,10 @@ func NewService(store Store, agents Agents, tasks Tasks, roles Roles, notify Not
 	}
 	return &Service{store: store, agents: agents, tasks: tasks, roles: roles, notify: notify, audit: audit, now: time.Now, log: log}
 }
+
+// SetWorkflows wires the workflow engine so routines may target workflow
+// templates. Routines that only launch agents work without it.
+func (s *Service) SetWorkflows(w Workflows) { s.workflows = w }
 
 // Actor is who is asking.
 type Actor struct {
@@ -116,7 +136,10 @@ func (a Actor) canChange(r *Routine) bool { return a.isAdmin() || r.OwnerID == a
 type Input struct {
 	Name              string    `json:"name"`
 	AgentDefinitionID uuid.UUID `json:"agent_definition_id"`
-	Instructions      string    `json:"instructions"`
+	// WorkflowTemplateID targets a workflow template instead of an agent
+	// (e.g. the seeded weekly-org-digest). Exactly one of the two is set.
+	WorkflowTemplateID *uuid.UUID `json:"workflow_template_id,omitempty"`
+	Instructions       string     `json:"instructions"`
 	Schedule
 	Destination string `json:"destination"`
 	Paused      bool   `json:"paused"`
@@ -148,13 +171,29 @@ func (s *Service) validate(ctx context.Context, orgID uuid.UUID, in *Input) (*co
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
-	d, err := s.agents.Get(ctx, orgID, in.AgentDefinitionID)
+	hasAgent := in.AgentDefinitionID != uuid.Nil
+	hasWorkflow := in.WorkflowTemplateID != nil && *in.WorkflowTemplateID != uuid.Nil
+	if hasAgent == hasWorkflow {
+		return nil, invalid("choose exactly one target: an agent or a workflow template")
+	}
+	if hasAgent {
+		d, err := s.agents.Get(ctx, orgID, in.AgentDefinitionID)
+		if err != nil {
+			return nil, invalid("choose one of this workspace's agents")
+		}
+		if d.Status != agentdefs.StatusActive {
+			return nil, invalid("%s is %s; resume it first", d.Name, d.Status)
+		}
+		return c, nil
+	}
+	if s.workflows == nil {
+		return nil, invalid("workflows aren't available on this server")
+	}
+	tplName, err := s.workflows.TemplateInfo(ctx, orgID, *in.WorkflowTemplateID)
 	if err != nil {
-		return nil, invalid("choose one of this workspace's agents")
+		return nil, invalid("choose one of this workspace's workflow templates")
 	}
-	if d.Status != agentdefs.StatusActive {
-		return nil, invalid("%s is %s; resume it first", d.Name, d.Status)
-	}
+	_ = tplName
 	return c, nil
 }
 
@@ -170,7 +209,11 @@ func (s *Service) Create(ctx context.Context, a Actor, in Input) (*Routine, erro
 		return nil, err
 	}
 	r := &Routine{OrgID: a.OrgID, OwnerID: a.UserID, Name: in.Name, AgentDefinitionID: in.AgentDefinitionID,
-		Instructions: in.Instructions, Schedule: in.Schedule, Destination: in.Destination, Status: StatusActive, RunOnce: in.RunOnce}
+		WorkflowTemplateID: in.WorkflowTemplateID, TargetKind: TargetAgent, Instructions: in.Instructions,
+		Schedule: in.Schedule, Destination: in.Destination, Status: StatusActive, RunOnce: in.RunOnce}
+	if in.WorkflowTemplateID != nil {
+		r.TargetKind = TargetWorkflow
+	}
 	if in.Paused {
 		r.Status = StatusPaused
 	}
@@ -179,7 +222,7 @@ func (s *Service) Create(ctx context.Context, a Actor, in Input) (*Routine, erro
 	if err := s.store.Create(ctx, r); err != nil {
 		return nil, err
 	}
-	s.write(ctx, a, "routine.created", r.ID, map[string]any{"name": r.Name, "agent_definition_id": r.AgentDefinitionID, "schedule": r.Schedule})
+	s.write(ctx, a, "routine.created", r.ID, map[string]any{"name": r.Name, "target": r.TargetKind, "agent_definition_id": r.AgentDefinitionID, "workflow_template_id": r.WorkflowTemplateID, "schedule": r.Schedule})
 	return s.store.Get(ctx, a.OrgID, r.ID)
 }
 
@@ -196,7 +239,12 @@ func (s *Service) Update(ctx context.Context, a Actor, id uuid.UUID, in Input) (
 	if err != nil {
 		return nil, err
 	}
-	r.Name, r.AgentDefinitionID, r.Instructions, r.Schedule, r.Destination = in.Name, in.AgentDefinitionID, in.Instructions, in.Schedule, in.Destination
+	r.Name, r.AgentDefinitionID, r.WorkflowTemplateID, r.Instructions, r.Schedule, r.Destination =
+		in.Name, in.AgentDefinitionID, in.WorkflowTemplateID, in.Instructions, in.Schedule, in.Destination
+	r.TargetKind = TargetAgent
+	if in.WorkflowTemplateID != nil {
+		r.TargetKind = TargetWorkflow
+	}
 	r.RunOnce = in.RunOnce
 	r.Status, r.PauseReason = StatusActive, ""
 	if in.Paused {
@@ -221,7 +269,7 @@ func (s *Service) SetPaused(ctx context.Context, a Actor, id uuid.UUID, paused b
 	if !a.canChange(r) {
 		return nil, ErrForbidden
 	}
-	in := Input{Name: r.Name, AgentDefinitionID: r.AgentDefinitionID, Instructions: r.Instructions, Schedule: r.Schedule, Destination: r.Destination, Paused: paused}
+	in := Input{Name: r.Name, AgentDefinitionID: r.AgentDefinitionID, WorkflowTemplateID: r.WorkflowTemplateID, Instructions: r.Instructions, Schedule: r.Schedule, Destination: r.Destination, Paused: paused}
 	return s.Update(ctx, a, id, in)
 }
 
@@ -344,7 +392,7 @@ func (s *Service) start(ctx context.Context, r *Routine, run *Run) {
 	}
 	role, err := s.roles.MemberRole(ctx, r.OwnerID, r.OrgID)
 	if err != nil || role == "" || role == actionpolicy.RoleViewer {
-		fail("the routine's owner can no longer run agents in this workspace, so it was paused", true)
+		fail("the routine's owner can no longer act in this workspace, so it was paused", true)
 		return
 	}
 	loc, _ := time.LoadLocation(r.Timezone)
@@ -352,6 +400,10 @@ func (s *Service) start(ctx context.Context, r *Routine, run *Run) {
 		loc = time.UTC
 	}
 	goal := fmt.Sprintf("Routine %q, %s run for %s.\n\n%s", r.Name, run.Trigger, run.ScheduledFor.In(loc).Format("Mon 2 Jan 2006 15:04 MST"), r.Instructions)
+	if r.TargetKind == TargetWorkflow {
+		s.startWorkflow(ctx, r, run, goal, fail)
+		return
+	}
 	inputs, _ := json.Marshal(map[string]any{"routine_id": r.ID, "run_id": run.ID, "scheduled_for": run.ScheduledFor})
 	t, err := s.agents.Launch(ctx, r.OrgID, r.OwnerID, role, r.AgentDefinitionID, goal, inputs)
 	if err != nil {
@@ -368,6 +420,34 @@ func (s *Service) start(ctx context.Context, r *Routine, run *Run) {
 	}
 	if err := s.store.Started(ctx, r.OrgID, run.ID, t.ID, s.now()); err != nil {
 		s.log.Warn("routines: mark started", "run_id", run.ID, "error", err)
+	}
+}
+
+// startWorkflow submits one run of the routine's workflow template. The
+// routine's instructions ride into the run context (every step can read
+// them, and the HumanApproval gate shows them), and the run is attributed
+// to the routine's owner like any manual launch.
+func (s *Service) startWorkflow(ctx context.Context, r *Routine, run *Run, goal string, fail func(reason string, pause bool)) {
+	if s.workflows == nil {
+		fail("workflows aren't available on this server, so the routine was paused", true)
+		return
+	}
+	wfRun, err := s.workflows.SubmitTemplate(ctx, r.OrgID, *r.WorkflowTemplateID,
+		map[string]any{"routine_instructions": r.Instructions},
+		map[string]any{"kind": "routine", "user_id": r.OwnerID, "routine_id": r.ID, "routine_run_id": run.ID, "goal": goal})
+	if err != nil {
+		// A template that is gone or has no published version won't fix
+		// itself: pause the routine instead of failing every night.
+		permanent := errors.Is(err, agentApp.ErrTemplateNotFound) || errors.Is(err, agentApp.ErrTemplateNotActive)
+		msg := err.Error()
+		if permanent {
+			msg += " — the routine was paused"
+		}
+		fail(msg, permanent)
+		return
+	}
+	if err := s.store.StartedWorkflow(ctx, r.OrgID, run.ID, wfRun.ID, s.now()); err != nil {
+		s.log.Warn("routines: mark workflow started", "run_id", run.ID, "error", err)
 	}
 }
 
@@ -404,6 +484,19 @@ func (s *Service) settle(ctx context.Context, orgID uuid.UUID, now time.Time) {
 				if run.StartedAt != nil && now.Sub(*run.StartedAt) > RunTimeout {
 					s.finishFailed(ctx, r, run, "the agent didn't finish in time")
 				}
+			}
+		case run.Status == RunRunning && run.WorkflowRunID != nil:
+			// The workflow's own gates own the pacing: a run suspended at
+			// its HumanApproval can wait days and that is normal, so there
+			// is no routine-side timeout here.
+			status, settled, err := s.workflows.TemplateRunState(ctx, orgID, *run.WorkflowRunID)
+			if err != nil || !settled {
+				continue
+			}
+			if status == string(agentdomain.RunFailed) {
+				s.finishFailed(ctx, r, run, "the workflow run failed (see the workflow run for the failing step)")
+			} else {
+				s.finishSucceededWorkflow(ctx, r, run, status)
 			}
 		}
 	}
@@ -462,6 +555,23 @@ func plural(n int) string {
 		return " is"
 	}
 	return "s are"
+}
+
+// The workflow settled its own outcome; the summary states what the
+// scheduler actually knows — the run's result status — never a recap of
+// steps it did not read.
+func (s *Service) finishSucceededWorkflow(ctx context.Context, r *Routine, run *Run, status string) {
+	summary := "the workflow run succeeded"
+	if status != string(agentdomain.RunSucceeded) {
+		summary = "the workflow run finished: " + status
+	}
+	if err := s.store.Finish(ctx, r.OrgID, run.ID, RunSucceeded, summary, "", nil, s.now()); err != nil {
+		return
+	}
+	s.writeSystem(ctx, r, "routine.run_succeeded", map[string]any{"run_id": run.ID, "workflow_run_id": run.WorkflowRunID})
+	if r.Destination == DestNotify {
+		s.tell(ctx, r, "Routine: "+r.Name, summary+".")
+	}
 }
 
 func (s *Service) tell(ctx context.Context, r *Routine, title, msg string) {

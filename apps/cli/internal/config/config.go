@@ -43,7 +43,7 @@ func NewManager(customPath string) (*Manager, error) {
 		if err != nil {
 			return nil, fmt.Errorf("failed to get home dir: %w", err)
 		}
-		cfgDir = filepath.Join(home, ".brainers")
+		cfgDir = filepath.Join(home, ".breno")
 		v.AddConfigPath(cfgDir)
 		v.SetConfigName("config")
 		v.SetConfigType("yaml")

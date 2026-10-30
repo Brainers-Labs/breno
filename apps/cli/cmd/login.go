@@ -1,82 +1,79 @@
 package cmd
 
 import (
-	"bufio"
-	"encoding/json"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
+	"net/http"
 	"strings"
+	"time"
 
 	"company-brain/cli/internal/auth"
 	"company-brain/cli/internal/config"
+	"company-brain/cli/internal/oauthlogin"
 	"github.com/spf13/cobra"
 )
 
+// login signs the user in with a browser: OAuth 2.1 + PKCE over a loopback
+// redirect (RFC 8252). It stores an MCP-scoped personal access token and
+// its refresh token in the OS keyring. There is no password prompt: the
+// credentials belong to the web app's sign-in and consent screens.
 var loginCmd = &cobra.Command{
 	Use:   "login",
-	Short: "Authenticate and log in to BrainersOS active profile",
-	Run: func(cmd *cobra.Command, args []string) {
-		globalCtx.Logger.Println("Running login command")
-
-		reader := bufio.NewReader(globalCtx.Stdin)
-
-		fmt.Print("Enter Email: ")
-		email, _ := reader.ReadString('\n')
-		email = strings.TrimSpace(email)
-
-		fmt.Print("Enter Password: ")
-		// In a production tool, you'd hide password input (e.g. using golang.org/x/term).
-		// We'll read it directly for simplicity & broad standard stdin redirection compatibility in tests.
-		password, _ := reader.ReadString('\n')
-		password = strings.TrimSpace(password)
-
-		payload := map[string]string{
-			"email":    email,
-			"password": password,
-		}
-
-		respBytes, err := globalCtx.Client.Post("/auth/login", payload)
-		if err != nil {
-			globalCtx.Renderer.Render(nil, err)
-			return
-		}
-
-		var result struct {
-			Data struct {
-				AccessToken  string `json:"access_token"`
-				RefreshToken string `json:"refresh_token"`
-				OrgID        string `json:"org_id"`
-				Role         string `json:"role"`
-			} `json:"data"`
-		}
-
-		if errUnmarshal := json.Unmarshal(respBytes, &result); errUnmarshal != nil {
-			globalCtx.Renderer.Render(nil, fmt.Errorf("failed to decode login response: %w", errUnmarshal))
-			return
-		}
-
-		// Store secure token
+	Short: "Sign in with your browser (OAuth) and store the token securely",
+	Long: `Signs you in to the active profile with a browser sign-in and consent screen
+(OAuth 2.1 with PKCE, RFC 8252). The CLI registers itself dynamically, starts a
+temporary listener on 127.0.0.1, opens your browser, and receives an MCP-scoped
+personal access token plus a refresh token after you approve on the consent
+screen. No password ever passes through the terminal.`,
+	RunE: func(cmd *cobra.Command, args []string) error {
 		cfgManager := globalCtx.Config.(*config.Manager)
 		authStore := auth.NewStore(cfgManager.ConfigDir())
-		if errSaveToken := authStore.SaveToken(globalCtx.ProfileName, result.Data.AccessToken); errSaveToken != nil {
-			globalCtx.Renderer.Render(nil, fmt.Errorf("failed to save access token securely: %w", errSaveToken))
-			return
+
+		state := make([]byte, 16)
+		if _, err := rand.Read(state); err != nil {
+			return fmt.Errorf("could not generate sign-in state: %v", err)
 		}
 
-		// Update active client token
-		globalCtx.Client.SetToken(result.Data.AccessToken)
-
-		// Optionally update active organization in profile config
-		fc, errLoad := cfgManager.Load()
-		if errLoad == nil {
-			if profile, ok := fc.Profiles[globalCtx.ProfileName]; ok {
-				profile.Organization = result.Data.OrgID
-				fc.Profiles[globalCtx.ProfileName] = profile
-				_ = cfgManager.Set("profiles", fc.Profiles)
-				_ = cfgManager.Save()
-			}
+		timeout := 5 * time.Minute
+		ctx := cmd.Context()
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		ts, err := oauthlogin.Run(ctx, &http.Client{Timeout: timeout}, globalCtx.Client.GetBaseURL(),
+			"read ask export write", timeout, hex.EncodeToString(state), func(format string, args ...interface{}) {
+				fmt.Fprintf(globalCtx.Stdout, format, args...)
+			})
+		if err != nil {
+			fmt.Fprintf(globalCtx.Stderr, "Error: %v\n", err)
+			return errSilent
 		}
 
-		fmt.Println("Login successful! Access token stored securely.")
+		cred := auth.OAuthCredential{
+			AccessToken:  ts.AccessToken,
+			TokenType:    ts.TokenType,
+			ExpiresAt:    time.Now().Add(time.Duration(ts.ExpiresIn) * time.Second),
+			RefreshToken: ts.RefreshToken,
+			Scope:        ts.Scope,
+			ClientID:     ts.ClientID,
+			IssuedAt:     time.Now(),
+		}
+		if err := authStore.SaveOAuthToken(globalCtx.ProfileName, cred); err != nil {
+			globalCtx.Renderer.Render(nil, fmt.Errorf("signed in, but the token could not be stored securely: %v", err))
+			return errSilent
+		}
+
+		globalCtx.Client.SetToken(ts.AccessToken)
+		scopes := strings.TrimSpace(cred.Scope)
+		fmt.Fprintf(globalCtx.Stdout, "Signed in. Token stored in your OS keyring (fallback: encrypted file in ~/.breno).\n")
+		if scopes != "" {
+			fmt.Fprintf(globalCtx.Stdout, "Approved scopes: %s\n", scopes)
+		}
+		if cred.ExpiresAt.After(time.Time{}) {
+			fmt.Fprintf(globalCtx.Stdout, "Access token renewals: automatic while a refresh token is held; run 'breno logout' to revoke locally.\n")
+		}
+		return nil
 	},
 }
 

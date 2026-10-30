@@ -14,6 +14,7 @@ type ConfigManager interface {
 type APIClient interface {
 	Get(path string, query map[string]string) ([]byte, error)
 	Post(path string, body interface{}) ([]byte, error)
+	Delete(path string) ([]byte, error)
 	SetToken(token string)
 	GetToken() string
 	GetBaseURL() string
@@ -21,6 +22,7 @@ type APIClient interface {
 
 type OutputRenderer interface {
 	Render(data interface{}, err error)
+	Format() string
 }
 
 // Context carries global command configurations, output helpers, and lifecycle runners

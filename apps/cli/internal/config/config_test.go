@@ -7,7 +7,7 @@ import (
 )
 
 func TestConfigLoadAndSave(t *testing.T) {
-	tempDir, err := os.MkdirTemp("", "brainers-test")
+	tempDir, err := os.MkdirTemp("", "breno-test")
 	if err != nil {
 		t.Fatalf("failed to create temp dir: %v", err)
 	}

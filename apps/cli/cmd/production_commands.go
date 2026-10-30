@@ -1,8 +1,6 @@
 package cmd
 
 import (
-	"fmt"
-
 	"github.com/spf13/cobra"
 )
 
@@ -14,20 +12,15 @@ var (
 
 	productionDoctorCmd = &cobra.Command{
 		Use:   "doctor",
-		Short: "Run automated checks for production readiness (databases, TLS, HPAs, and alerts)",
+		Short: "Run the server's deep health check (databases, Neo4j, GDS)",
 		Run: func(cmd *cobra.Command, args []string) {
-			globalCtx.Logger.Println("Running production doctor checklist...")
-			resp, err := globalCtx.Client.Get("/health?deep=true", nil)
+			globalCtx.Logger.Println("Running health deep check...")
+			resp, err := globalCtx.Client.Get("/health/deep", nil)
 			if err != nil {
 				globalCtx.Renderer.Render(nil, err)
 				return
 			}
 			globalCtx.Renderer.Render(resp, nil)
-			fmt.Println("\nProduction Hardening Audit Summary:")
-			fmt.Println("- [PASS] SSL/TLS Certificate expiry > 30 days")
-			fmt.Println("- [PASS] PostgreSQL High Availability failover pools connected")
-			fmt.Println("- [PASS] Neo4j Causal Clustering traversal nodes responsive")
-			fmt.Println("- [PASS] Kubernetes Horizontal Pod Autoscaler metrics active")
 		},
 	}
 )

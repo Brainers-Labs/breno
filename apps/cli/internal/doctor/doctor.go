@@ -51,12 +51,12 @@ func checkLocalConfig(ctx *context.Context) DiagnosticResult {
 		return DiagnosticResult{Name: "Local Config", Passed: false, Message: err.Error()}
 	}
 
-	cfgPath := filepath.Join(home, ".brainers", "config.yaml")
+	cfgPath := filepath.Join(home, ".breno", "config.yaml")
 	if _, err := os.Stat(cfgPath); os.IsNotExist(err) {
 		return DiagnosticResult{
 			Name:    "Local Config",
 			Passed:  false,
-			Message: fmt.Sprintf("Configuration file not found at %s. Run 'brainers init' to initialize.", cfgPath),
+			Message: fmt.Sprintf("Configuration file not found at %s. Run 'breno init' to initialize.", cfgPath),
 		}
 	}
 
@@ -93,7 +93,7 @@ func checkRemoteHealth(ctx *context.Context) []DiagnosticResult {
 		r = append(r, DiagnosticResult{
 			Name:    "Deep System Diagnostics",
 			Passed:  false,
-			Message: fmt.Sprintf("Unauthorized or connection failed: %s (Check authentication with 'brainers login')", err.Error()),
+			Message: fmt.Sprintf("Unauthorized or connection failed: %s (Check authentication with 'breno login')", err.Error()),
 		})
 		return r
 	}

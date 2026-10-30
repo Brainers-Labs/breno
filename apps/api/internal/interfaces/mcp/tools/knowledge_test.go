@@ -3,8 +3,11 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -12,10 +15,12 @@ import (
 	"company-brain/api/internal/application/dto"
 	"company-brain/api/internal/application/knowledgeapi"
 	"company-brain/api/internal/application/sources"
+	"company-brain/api/internal/approvals"
 	"company-brain/api/internal/domain/entities"
 	"company-brain/api/internal/governance/access"
 	"company-brain/api/internal/interfaces/mcp/registry"
 	"company-brain/api/internal/interfaces/mcp/server"
+	"company-brain/api/internal/mcpcapture"
 	"github.com/google/uuid"
 )
 
@@ -211,11 +216,201 @@ func TestKnowledgeAskAndExportRequireService(t *testing.T) {
 	}
 }
 
-// fakeIngestor records the attribution a note is created with.
+// fakeIngestor records the attribution a note is created with. The saved id
+// is a real UUID — just what the two-phase gate records back on the draft.
+const noteDocID = "a1000000-0000-0000-0000-000000000001"
+
 type fakeIngestor struct {
 	attr    docattr.Attribution
 	body    string
 	dupNext bool
+}
+
+// fakeDraftRepo is an in-memory mcpcapture.Repository.
+type fakeDraftRepo struct {
+	mu     sync.Mutex
+	drafts map[uuid.UUID]*mcpcapture.Draft
+}
+
+func newFakeDraftRepo() *fakeDraftRepo {
+	return &fakeDraftRepo{drafts: map[uuid.UUID]*mcpcapture.Draft{}}
+}
+
+func (f *fakeDraftRepo) Create(_ context.Context, d *mcpcapture.Draft) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c := *d
+	f.drafts[d.ID] = &c
+	return nil
+}
+func (f *fakeDraftRepo) Delete(_ context.Context, _, id uuid.UUID) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.drafts, id)
+	return nil
+}
+func (f *fakeDraftRepo) SetApproval(_ context.Context, _, draftID, approvalID uuid.UUID) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.drafts[draftID].ApprovalID = &approvalID
+	return nil
+}
+func (f *fakeDraftRepo) SetDocument(_ context.Context, _, draftID uuid.UUID, docID *uuid.UUID) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.drafts[draftID].DocumentID = docID
+	return nil
+}
+func (f *fakeDraftRepo) Claim(_ context.Context, _, id uuid.UUID, now time.Time) (*mcpcapture.Draft, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	d := f.drafts[id]
+	if d == nil {
+		return nil, mcpcapture.ErrDraftNotProposed
+	}
+	if d.Status == mcpcapture.StatusProposed {
+		d.Status = mcpcapture.StatusConfirmed
+		return d, nil
+	}
+	return nil, mcpcapture.ErrDraftNotProposed
+}
+func (f *fakeDraftRepo) Release(_ context.Context, _, id uuid.UUID) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if d := f.drafts[id]; d != nil && d.Status == mcpcapture.StatusConfirmed && d.DocumentID == nil {
+		d.Status = mcpcapture.StatusProposed
+	}
+	return nil
+}
+func (f *fakeDraftRepo) SetStatus(_ context.Context, _, id uuid.UUID, status string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if d := f.drafts[id]; d != nil && d.Status == mcpcapture.StatusProposed {
+		d.Status = status
+	}
+	return nil
+}
+func (f *fakeDraftRepo) Get(_ context.Context, _, id uuid.UUID) (*mcpcapture.Draft, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	d := f.drafts[id]
+	if d == nil {
+		return nil, mcpcapture.ErrDraftNotFound
+	}
+	c := *d
+	return &c, nil
+}
+
+// fakeGateway records approvals filed/cancelled beside drafts.
+type fakeGateway struct {
+	requested []*approvals.Approval
+	cancelled []uuid.UUID
+	next      int
+}
+
+func (f *fakeGateway) Request(_ context.Context, req approvals.Request) (*approvals.Approval, error) {
+	f.next++
+	a := &approvals.Approval{ID: uuid.New(), OrgID: req.OrgID, SubjectID: req.SubjectID, SubjectType: req.SubjectType, Status: approvals.StatusPending}
+	f.requested = append(f.requested, a)
+	return a, nil
+}
+func (f *fakeGateway) Cancel(_ context.Context, _, id uuid.UUID) error {
+	f.cancelled = append(f.cancelled, id)
+	return nil
+}
+
+// Two-phase note capture: capture_note proposes and saves nothing; only
+// capture_confirm — after a person saw the draft — creates knowledge through
+// the real ingestion pipeline with the same attribution as before.
+func TestCapture_TwoPhaseNoteAndViewers(t *testing.T) {
+	notes, links := &fakeIngestor{}, &fakeLinks{}
+	role := "member"
+	gw := &fakeGateway{}
+	drafts := mcpcapture.NewService(newFakeDraftRepo(), notes,
+		func(context.Context, uuid.UUID, uuid.UUID) (string, error) { return role, nil }, gw, nil)
+	reg := registry.NewToolRegistry()
+	RegisterKnowledgeTools(reg, KnowledgeDeps{Knowledge: newFakeKnowledge(), Capture: &Capture{Drafts: drafts, Links: links,
+		Role: func(context.Context, uuid.UUID, uuid.UUID) (string, error) { return role, nil }}})
+	org, user := uuid.New(), uuid.New()
+	ctx := ctxWithSession(org, user)
+
+	if len(gw.requested) != 0 {
+		t.Fatalf("an approval was filed before any note was proposed: %d", len(gw.requested))
+	}
+	out := call(t, reg, ctx, "capture_note", `{"title":"Standup","content":"We ship Friday."}`)
+	if out["status"] != "proposed" || out["draft_id"] == "" || out["id"] != nil {
+		t.Fatalf("capture_note must propose without saving: %v", out)
+	}
+	if notes.body != "" || notes.attr.CreatedBy != "" {
+		t.Errorf("capture_note executed knowledge write: %+v", notes.attr)
+	}
+	// The web mirror: exactly one approval, subject mcp_capture, full payload.
+	if len(gw.requested) != 1 || gw.requested[0].SubjectType != approvals.SubjectMcpCapture {
+		t.Fatalf("proposals must file one mcp_capture approval, got %+v", gw.requested)
+	}
+	firstDraftID := out["draft_id"].(string)
+
+	out = call(t, reg, ctx, "capture_confirm", fmt.Sprintf(`{"draft_id":%q}`, firstDraftID))
+	if out["id"] != noteDocID || out["duplicate"] != false || out["visibility"] != "workspace" {
+		t.Fatalf("capture_confirm: %v", out)
+	}
+	if notes.attr.CreatedBy != user.String() || notes.attr.Visibility != "workspace" || notes.attr.SourceType != docattr.SourceNote {
+		t.Errorf("note attribution after confirm: %+v", notes.attr)
+	}
+	if !strings.HasPrefix(notes.body, "# Standup") {
+		t.Errorf("note body: %q", notes.body)
+	}
+	if len(gw.cancelled) != 1 {
+		t.Errorf("the executed draft's approval should be cancelled, got %d", len(gw.cancelled))
+	}
+
+	// Idempotent: confirming the same draft again returns the saved item.
+	again := call(t, reg, ctx, "capture_confirm", fmt.Sprintf(`{"draft_id":%q}`, firstDraftID))
+	if again["id"] != noteDocID || again["message"] == nil {
+		t.Errorf("repeated confirm: %v", again)
+	}
+
+	// Private visibility reaches ingestion after a confirm.
+	out = call(t, reg, ctx, "capture_note", `{"title":"Private","content":"secret","visibility":"private"}`)
+	out = call(t, reg, ctx, "capture_confirm", fmt.Sprintf(`{"draft_id":%q}`, out["draft_id"].(string)))
+	if notes.attr.Visibility != "private" || out["visibility"] != "private" {
+		t.Errorf("private note: %v %+v", out, notes.attr)
+	}
+
+	// Invalid visibility is refused without filing anything.
+	if _, err := reg.ExecuteTool(ctx, "capture_note", json.RawMessage(`{"title":"x","content":"y","visibility":"public"}`)); err == nil {
+		t.Error("invalid visibility accepted")
+	}
+	held := call(t, reg, ctx, "capture_note", `{"title":"Hold","content":"backing off"}`)
+	firstDraft, _ := uuid.Parse(held["draft_id"].(string))
+	// A demoted or removed member can neither propose nor confirm — the
+	// gate re-checks live membership at both ends.
+	role = "viewer"
+	if _, err := reg.ExecuteTool(ctx, "capture_note", json.RawMessage(`{"title":"x","content":"y"}`)); err == nil || !strings.Contains(err.Error(), "iewer") {
+		t.Errorf("viewer capture: %v", err)
+	}
+	if _, verr := drafts.Confirm(ctx, org, user, firstDraft); verr == nil || !strings.Contains(verr.Error(), "iewer") {
+		t.Errorf("viewer confirm: %v", verr)
+	}
+	role = ""
+	if _, merr := drafts.Confirm(ctx, org, user, firstDraft); merr == nil || !strings.Contains(merr.Error(), "member") {
+		t.Errorf("non-member confirm: %v", merr)
+	}
+	role = "member"
+
+	// A foreign (never existed) draft id refuses with a clear error.
+	if _, ferr := drafts.Confirm(ctx, org, user, uuid.New()); ferr == nil || !errors.Is(ferr, mcpcapture.ErrDraftNotFound) {
+		t.Errorf("confirm of a foreign draft id: %v", ferr)
+	}
+
+	out = call(t, reg, ctx, "capture_url", `{"url":"https://example.com/a"}`)
+	if out["duplicate"] != true || links.attr.CreatedBy != user.String() {
+		t.Errorf("capture_url: %v %+v", out, links.attr)
+	}
+	role = ""
+	if _, err := reg.ExecuteTool(ctx, "capture_url", json.RawMessage(`{"url":"https://example.com"}`)); err == nil {
+		t.Error("non-member capture accepted")
+	}
 }
 
 func (f *fakeIngestor) Ingest(ctx context.Context, src sources.DocumentSource) (*dto.UploadResponse, error) {
@@ -226,7 +421,7 @@ func (f *fakeIngestor) Ingest(ctx context.Context, src sources.DocumentSource) (
 	}
 	b, _ := io.ReadAll(req.Reader)
 	f.body = string(b)
-	return &dto.UploadResponse{ID: "doc-1", Status: "queued", Duplicate: f.dupNext}, nil
+	return &dto.UploadResponse{ID: noteDocID, Status: "queued", Duplicate: f.dupNext}, nil
 }
 
 type fakeLinks struct{ attr docattr.Attribution }
@@ -234,48 +429,4 @@ type fakeLinks struct{ attr docattr.Attribution }
 func (f *fakeLinks) QueueCaptureReportingDuplicate(ctx context.Context, _, u, _ string, _ []string) (*entities.Document, *entities.ProcessingJob, bool, error) {
 	f.attr = docattr.From(ctx)
 	return &entities.Document{ID: "doc-2", Status: "queued", SourceURL: &u}, nil, true, nil
-}
-
-func TestCapture_OwnerVisibilityDuplicatesAndViewers(t *testing.T) {
-	notes, links := &fakeIngestor{}, &fakeLinks{}
-	role := "member"
-	reg := registry.NewToolRegistry()
-	RegisterKnowledgeTools(reg, KnowledgeDeps{Knowledge: newFakeKnowledge(), Capture: &Capture{Notes: notes, Links: links,
-		Role: func(context.Context, uuid.UUID, uuid.UUID) (string, error) { return role, nil }}})
-	org, user := uuid.New(), uuid.New()
-	ctx := ctxWithSession(org, user)
-
-	out := call(t, reg, ctx, "capture_note", `{"title":"Standup","content":"We ship Friday."}`)
-	if out["id"] != "doc-1" || out["duplicate"] != false || out["visibility"] != "workspace" {
-		t.Errorf("capture_note: %v", out)
-	}
-	if notes.attr.CreatedBy != user.String() || notes.attr.Visibility != "workspace" || notes.attr.SourceType != docattr.SourceNote {
-		t.Errorf("note attribution: %+v", notes.attr)
-	}
-	if !strings.HasPrefix(notes.body, "# Standup") {
-		t.Errorf("note body: %q", notes.body)
-	}
-
-	notes.dupNext = true
-	out = call(t, reg, ctx, "capture_note", `{"title":"Standup","content":"We ship Friday.","visibility":"private"}`)
-	if out["duplicate"] != true || notes.attr.Visibility != "private" {
-		t.Errorf("duplicate/private note: %v %+v", out, notes.attr)
-	}
-
-	out = call(t, reg, ctx, "capture_url", `{"url":"https://example.com/a"}`)
-	if out["duplicate"] != true || links.attr.CreatedBy != user.String() {
-		t.Errorf("capture_url: %v %+v", out, links.attr)
-	}
-
-	if _, err := reg.ExecuteTool(ctx, "capture_note", json.RawMessage(`{"title":"x","content":"y","visibility":"public"}`)); err == nil {
-		t.Error("invalid visibility accepted")
-	}
-	role = "viewer"
-	if _, err := reg.ExecuteTool(ctx, "capture_note", json.RawMessage(`{"title":"x","content":"y"}`)); err == nil || !strings.Contains(err.Error(), "iewer") {
-		t.Errorf("viewer capture: %v", err)
-	}
-	role = ""
-	if _, err := reg.ExecuteTool(ctx, "capture_url", json.RawMessage(`{"url":"https://example.com"}`)); err == nil {
-		t.Error("non-member capture accepted")
-	}
 }

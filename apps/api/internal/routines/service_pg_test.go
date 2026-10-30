@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	agentApp "company-brain/api/internal/agent/application"
 	agentdomain "company-brain/api/internal/agent/domain"
 	"company-brain/api/internal/agentdefs"
 	"company-brain/api/internal/infrastructure/database/postgres"
@@ -345,5 +346,207 @@ func TestStuckRunTimesOut(t *testing.T) {
 	}
 	if !strings.Contains(e.notes.last(), "Routine failed") {
 		t.Fatal("a timed-out run must notify")
+	}
+}
+
+// ─── Workflow-template targets (the digest trigger) ──────────────────────────
+
+type submit struct {
+	org, template, runID uuid.UUID
+	instructions         string
+}
+
+type wfState struct {
+	status  string
+	settled bool
+}
+
+type fakeWorkflows struct {
+	mu        sync.Mutex
+	templates map[uuid.UUID]string
+	states    map[uuid.UUID]wfState
+	submits   []submit
+	submitErr error
+	nextRun   uuid.UUID
+}
+
+func (f *fakeWorkflows) TemplateInfo(_ context.Context, _, id uuid.UUID) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	name, ok := f.templates[id]
+	if !ok {
+		return "", agentApp.ErrTemplateNotFound
+	}
+	return name, nil
+}
+
+func (f *fakeWorkflows) SubmitTemplate(_ context.Context, org, templateID uuid.UUID, initialCtx map[string]interface{}, _ map[string]interface{}) (*agentdomain.WorkflowRun, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.submitErr != nil {
+		return nil, f.submitErr
+	}
+	if _, ok := f.templates[templateID]; !ok {
+		return nil, agentApp.ErrTemplateNotFound
+	}
+	f.nextRun = uuid.New()
+	instructions := ""
+	if initialCtx != nil {
+		if v, ok := initialCtx["routine_instructions"].(string); ok {
+			instructions = v
+		}
+	}
+	f.submits = append(f.submits, submit{org, templateID, f.nextRun, instructions})
+	stored := &agentdomain.WorkflowRun{ID: f.nextRun, OrgID: org, WorkflowVersionID: uuid.New(), Status: agentdomain.RunRunning}
+	f.states[f.nextRun] = wfState{status: "Running", settled: false}
+	_ = stored
+	return stored, nil
+}
+
+func (f *fakeWorkflows) TemplateRunState(_ context.Context, _, id uuid.UUID) (string, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	st, ok := f.states[id]
+	if !ok {
+		return "", false, errors.New("no run")
+	}
+	return st.status, st.settled, nil
+}
+
+func (f *fakeWorkflows) setSettled(id uuid.UUID, status string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.states[id] = wfState{status: status, settled: true}
+}
+
+func (e *env) withWorkflows() *fakeWorkflows {
+	w := &fakeWorkflows{templates: map[uuid.UUID]string{}, states: map[uuid.UUID]wfState{}}
+	e.svc.SetWorkflows(w)
+	return w
+}
+
+func (e *env) workflowInput(id uuid.UUID) Input {
+	in := Input{Name: "Weekly digest", WorkflowTemplateID: &id, Instructions: "Make the weekly digest.",
+		Schedule: Schedule{Kind: KindWeekly, Days: []int{1}, Times: []string{"09:00"}, Timezone: "UTC"}}
+	return in
+}
+
+func TestRoutineWorkflowTargetValidation(t *testing.T) {
+	e := setup(t)
+	w := e.withWorkflows()
+	ctx := e.ctx()
+	tpl := uuid.New()
+	w.templates[tpl] = "weekly-org-digest"
+
+	// Exactly one target.
+	in := e.input()
+	in.WorkflowTemplateID = &tpl
+	if _, err := e.svc.Create(ctx, e.actor(e.owner), in); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("both targets accepted: %v", err)
+	}
+	neither := e.workflowInput(tpl)
+	neither.WorkflowTemplateID = nil
+	if _, err := e.svc.Create(ctx, e.actor(e.owner), neither); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("no target accepted: %v", err)
+	}
+	unknown := e.workflowInput(uuid.New())
+	if _, err := e.svc.Create(ctx, e.actor(e.owner), unknown); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("unknown template accepted: %v", err)
+	}
+
+	// A valid template creates a routine whose target is the template.
+	r, err := e.svc.Create(ctx, e.actor(e.owner), e.workflowInput(tpl))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := e.svc.Get(ctx, e.org, r.ID)
+	if got.TargetKind != TargetWorkflow || got.WorkflowName != "weekly-org-digest" || got.AgentName != "" {
+		t.Fatalf("workflow routine: %+v", got)
+	}
+
+	// A routine without workflows wired refuses workflow targets honestly.
+	e.svc.SetWorkflows(nil)
+	if _, err := e.svc.Create(ctx, e.actor(e.owner), e.workflowInput(tpl)); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("created without the engine: %v", err)
+	}
+}
+
+func TestRoutineWorkflowFiresAndSettles(t *testing.T) {
+	e := setup(t)
+	w := e.withWorkflows()
+	ctx := e.ctx()
+	tpl := uuid.New()
+	w.templates[tpl] = "weekly-org-digest"
+	r, err := e.svc.Create(ctx, e.actor(e.owner), e.workflowInput(tpl))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The scheduled fire submits a run carrying the routine's instructions,
+	// and links it on the routine's run row.
+	e.clock = e.clock.Add(time.Hour)
+	e.svc.Tick(ctx, e.org)
+	if len(w.submits) != 1 || w.submits[0].template != tpl || !strings.Contains(w.submits[0].instructions, "weekly digest") {
+		t.Fatalf("submits %+v", w.submits)
+	}
+	runs := e.runs(t, r.ID)
+	if len(runs) != 1 || runs[0].Status != RunRunning || runs[0].WorkflowRunID == nil || *runs[0].WorkflowRunID != w.submits[0].runID {
+		t.Fatalf("linked run %+v", runs[0])
+	}
+
+	// Suspended at its approval gate: still running, no timeout is applied.
+	e.clock = e.clock.Add(25 * time.Hour)
+	e.svc.Tick(ctx, e.org)
+	if runs := e.runs(t, r.ID); runs[0].Status != RunRunning {
+		t.Fatalf("suspended gate closed the run: %+v", runs[0])
+	}
+
+	// The workflow fails: the routine's run fails and the owner is told.
+	w.setSettled(*runs[0].WorkflowRunID, "Failed")
+	e.svc.Tick(ctx, e.org)
+	if runs := e.runs(t, r.ID); runs[0].Status != RunFailed || !strings.Contains(runs[0].Error, "workflow run failed") {
+		t.Fatalf("failed settle %+v", runs[0])
+	}
+	if !strings.Contains(e.notes.last(), "Routine failed") {
+		t.Fatal("failure must notify")
+	}
+
+	// A second fire later (next slot) succeeds: the routine run settles with
+	// what the scheduler actually knows.
+	e.clock = time.Date(2026, 10, 5, 9, 0, 30, 0, time.UTC) // next weekly slot
+	e.svc.Tick(ctx, e.org)
+	if len(w.submits) != 2 {
+		t.Fatalf("submits %d", len(w.submits))
+	}
+	w.setSettled(w.submits[1].runID, "Succeeded")
+	e.svc.Tick(ctx, e.org)
+	runs = e.runs(t, r.ID)
+	if runs[0].Status != RunSucceeded || runs[0].Summary != "the workflow run succeeded" {
+		t.Fatalf("succeeded settle %+v", runs[0])
+	}
+}
+
+func TestRoutineWorkflowMissingTemplatePauses(t *testing.T) {
+	e := setup(t)
+	w := e.withWorkflows()
+	ctx := e.ctx()
+	tpl := uuid.New()
+	w.templates[tpl] = "weekly-org-digest"
+	r, err := e.svc.Create(ctx, e.actor(e.owner), e.workflowInput(tpl))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The template loses its published version: a permanent problem pauses
+	// the routine instead of failing every night.
+	w.submitErr = agentApp.ErrTemplateNotActive
+	e.clock = e.clock.Add(time.Hour)
+	e.svc.Tick(ctx, e.org)
+	got, _ := e.svc.Get(ctx, e.org, r.ID)
+	if got.Status != StatusPaused || !strings.Contains(got.PauseReason, "published version") {
+		t.Fatalf("paused: %+v", got)
+	}
+	runs := e.runs(t, r.ID)
+	if len(runs) != 1 || runs[0].Status != RunFailed {
+		t.Fatalf("run %+v", runs[0])
 	}
 }

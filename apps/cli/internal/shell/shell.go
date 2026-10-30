@@ -27,8 +27,8 @@ func NewShell(rootCmd *cobra.Command, stdin io.Reader, stdout, stderr io.Writer)
 
 func (s *Shell) Run() error {
 	rl, err := readline.NewEx(&readline.Config{
-		Prompt:          "\033[1m\033[36mbrainers>\033[0m ",
-		HistoryFile:     "/tmp/brainers_history.tmp",
+		Prompt:          "\033[1m\033[36mbreno>\033[0m ",
+		HistoryFile:     "/tmp/breno_history.tmp",
 		InterruptPrompt: "^C",
 		EOFPrompt:       "exit",
 		Stdout:          s.stdout,
@@ -39,7 +39,7 @@ func (s *Shell) Run() error {
 	}
 	defer rl.Close()
 
-	fmt.Fprintln(s.stdout, "BrainersOS Interactive Developer Shell")
+	fmt.Fprintln(s.stdout, "Breno Interactive Shell")
 	fmt.Fprintln(s.stdout, "Type 'help' for instructions, 'exit' or Ctrl-D to close.")
 	fmt.Fprintln(s.stdout)
 

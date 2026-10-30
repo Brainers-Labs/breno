@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils';
 
 interface Approval {
   id: string;
-  subject_type: 'action' | 'workflow_step';
+  subject_type: 'action' | 'workflow_step' | 'mcp_capture';
   title: string;
   risk: 'low' | 'medium' | 'high' | 'critical';
   requested_by_kind: 'user' | 'agent' | 'workflow';
@@ -53,7 +53,7 @@ function ApprovalRow({ a, onDone }: { a: Approval; onDone: (text: string, ok: bo
           <p className="text-sm font-semibold text-primary">{a.title}</p>
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
             <Pill>{a.risk} risk</Pill>
-            <Pill>{a.subject_type === 'workflow_step' ? 'Workflow step' : 'Action'}</Pill>
+            <Pill>{a.subject_type === 'workflow_step' ? 'Workflow step' : a.subject_type === 'mcp_capture' ? 'AI capture' : 'Action'}</Pill>
             <span className="text-[11px] text-secondary">{new Date(a.created_at).toLocaleString()}</span>
             {a.status === 'pending' && <span className="text-[11px] text-secondary">· expires {new Date(a.expires_at).toLocaleString()}</span>}
           </div>

@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	serviceName = "brainersos"
+	serviceName = "breno"
 )
 
 type Store struct {

@@ -16,6 +16,88 @@ when done.
 
 Plan: [`mvp/feature-inventory-and-milestones.md`](mvp/feature-inventory-and-milestones.md). The earlier audit (2026-09-24) was removed on 2026-10-18 and is in git history.
 
+## High priority — set by the owner (2026-10-26)
+
+### Connect AI closure — models reading Breno, writing compacted knowledge back approved in-AI
+
+Owner decision from the 2026-10-27 digest. Full plan:
+[`proposals/connect-ai-integration-closure.md`](proposals/connect-ai-integration-closure.md)
+(decisions recorded there). Six threads: live OAuth proof against claude.ai/ChatGPT/Inspector;
+two-phase MCP capture drafts (`capture_note` proposes → user approves in the Claude
+conversation → `capture_confirm` executes; drafts also visible in the approvals machinery);
+routines firing the seeded digest workflow + critic fails honest (not open) + `fetch`
+returns the per-item summary; a small MCP prompts library; the CLI renamed `breno` with
+real ask/search/capture/token commands, loopback OAuth sign-in and a goreleaser pipeline;
+registry/one-click/SDK publishing last.
+
+**What is verified to align (do not rebuild):** the OAuth 2.1 + DCR + consent server and
+all 9 MCP tools (`interfaces/mcp/`); the Researcher→Writer→Critic→human-approval→Publisher
+digest chain (`agent/application/agents/digest_agents.go`); the
+prepare→confirm→execute idiom (`internal/actions`) the capture drafts reuse; the CLI's
+stdio↔HTTP bridge with session replay (`apps/cli`); Go/TS SDKs covering the full token
+surface.
+
+**Blocking unknowns:** none hard — OAuth live proof is expected to surface small packet
+discoveries; custom-scheme redirect URIs (`cursor://`, needed for deep links) are currently
+rejected and need an explicit policy decision in Thread B.
+
+Ordering: Thread B (prove live) → A (approval drafts) → C (digest trigger) → D → E → F.
+
+### Social media / messaging handling (posting, commenting, replying, DMs)
+
+Owner decision from the 2026-10-26 digest: social handling is high priority. This is
+an extension of the governed **actions** layer, not a social scheduler — and one
+platform (WhatsApp, Cloud API) is already ~80% wired.
+
+**What is verified to align (do not rebuild):** the full
+propose-→-policy-→-approval-→-execute-→-audit-→-coins lifecycle in `internal/actions`
+(1-coin charge, risk registry, `observe|supervised|trusted` agent presets, four-eyes
+for critical actions, append-only audit), plus drafting via `POST /actions/prepare`,
+plus the connector-manifest honesty gate (`catalog_ingest_honesty_test.go`) for ingest
+claims. Social verbs slot into these named patterns.
+
+**What must be built first (blocks everything reactive/interactive):**
+
+1. **Event triggers must actually execute.** The router matched triggers
+   (`internal/events/router.go`) but only logs — matched entries launch nothing. No
+   `Comment.Received` / `Mention.Received` / `Message.Received` event kinds exist; provider
+   webhooks route to sync only, never the event bus. This same fix benefits every agent.
+2. **Threaded replies.** No reply-to anywhere: Slack posting is channel+text (no
+   `thread_ts`), Gmail send has no thread id, WhatsApp send has no reply context. The
+   action schema and executors need a `reply_to`/thread field before " commenting" or
+   "replying to message" is possible.
+3. **Social connectors at zero.** Provider registry has no X, LinkedIn, Meta/Facebook,
+   Instagram, Reddit, Discord, Telegram, Mastodon, Threads or Bluesky support. Only
+   WhatsApp exists partially (signed inbound webhooks, link-code flow, `SendText` used
+   for confirmations) — and even its `whatsapp_send` action is **registered without an
+   executor binding**, so an approved action would fail honestly.
+4. **Durable posting queue.** Executions are synchronous with no transport idempotency —
+   acceptable for today's verbs, unacceptable for social where a retry must never
+   double-post. Use the processing-jobs lease idiom (like `export_jobs`) and attach the
+   post's provenance to the item on success.
+5. **Rate card naming.** "AI reply/blog generation" has no cost category today (only
+   agent runs and Ask are metered); name draft+send prices explicitly per ADR-014.
+
+**Platform reality (official APIs only; personal-account automation is out):** X paid
+tiers, LinkedIn page posting/comments, Meta Pages/Instagram Business after app review,
+Reddit/Discord/Telegram/Mastodon/Bluesky open APIs. Respect global per-app rate limits —
+the existing Redis token buckets already have the right (provider, org)+(provider,
+global) shape.
+
+**Stance (aligned with the product's honesty bar):** Social actions start **supervised**
+and never ship `trusted` — public blast radius. Default is ingest + draft-first
+(mentions/comments and DMs become knowledge; replies drafts for approval), not autonomous
+publishing.
+
+**What unblocks it:** owner decisions — platforms and order (recommend WhatsApp first,
+then one of X/LinkedIn pages), scope (ingest+draft first vs publish first), and surfacing
+decision for an agent trigger in the UI. The trigger wiring (1) is the first engineering
+item and benefits all agents regardless of social.
+
+**Related proposal:** [`proposals/connect-ai-knowledge-backflow.md`](proposals/connect-ai-knowledge-backflow.md)
+— the same propose-capture thread on the inbound side (preserve AI conversations as
+knowledge with provenance).
+
 ## Needs the product owner
 
 | Item | Needed | Notes |

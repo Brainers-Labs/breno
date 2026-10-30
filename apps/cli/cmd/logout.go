@@ -17,11 +17,12 @@ var logoutCmd = &cobra.Command{
 		cfgManager := globalCtx.Config.(*config.Manager)
 		authStore := auth.NewStore(cfgManager.ConfigDir())
 
-		// Remove token from store
+		// Remove session and OAuth sign-in credentials from the store.
 		if err := authStore.DeleteToken(globalCtx.ProfileName); err != nil {
 			globalCtx.Renderer.Render(nil, fmt.Errorf("failed to clear access token: %w", err))
 			return
 		}
+		_ = authStore.DeleteOAuthToken(globalCtx.ProfileName) // missing file/keyring entry is fine on logout
 
 		globalCtx.Client.SetToken("")
 

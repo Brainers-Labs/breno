@@ -20,8 +20,8 @@ import (
 	"strings"
 	"time"
 
-	apierrors "company-brain/sdk-go/errors"
-	"company-brain/sdk-go/models"
+	apierrors "github.com/Brainers-Labs/breno/packages/sdk-go/errors"
+	"github.com/Brainers-Labs/breno/packages/sdk-go/models"
 )
 
 // Config configures a Client.

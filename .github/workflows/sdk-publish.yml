@@ -1,0 +1,59 @@
+name: SDK publish
+
+on:
+  push:
+    tags:
+      # Publish the TypeScript SDK explicitly: tag the SDK commit with
+      # sdk-ts-v<version> (e.g. sdk-ts-v2.0.0). The npm version comes from
+      # packages/sdk-ts/package.json and must match the tag suffix.
+      - 'sdk-ts-v*'
+
+# Failures are visible, never retried silently: @brainers/sdk-ts is public
+# and a bad publish cannot be re-done cleanly (npm re-publishes are blocked).
+concurrency:
+  group: sdk-publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish-sdk-ts:
+    name: Publish @brainers/sdk-ts to npm
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Required for npm provenance attestation (public package).
+      id-token: write
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          registry-url: https://registry.npmjs.org
+
+      # The tag suffix must equal the package.json version — publishing a
+      # tag that disagrees with the manifest would ship an unmarked cache.
+      - name: Check tag matches package version
+        working-directory: packages/sdk-ts
+        run: |
+          pkg_version=$(node -p "require('./package.json').version")
+          tag_version="${GITHUB_REF_NAME#sdk-ts-v}"
+          if [ "$pkg_version" != "$tag_version" ]; then
+            echo "Tag $GITHUB_REF_NAME says $tag_version, package.json says $pkg_version"
+            exit 1
+          fi
+
+      - name: Install, build, test
+        working-directory: packages/sdk-ts
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+
+      # Publishes fail loudly when NPM_TOKEN is not configured as an actions
+      # secret — an honest failure, not a skipped step pretending success.
+      - name: Publish to npm
+        working-directory: packages/sdk-ts
+        run: npm publish --access public --provenance
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

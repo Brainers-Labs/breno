@@ -16,6 +16,7 @@ import (
 	"time"
 
 	actionsPkg "company-brain/api/internal/actions"
+
 	agentApp "company-brain/api/internal/agent/application"
 	agentAgents "company-brain/api/internal/agent/application/agents"
 	agentTools "company-brain/api/internal/agent/application/tools"
@@ -102,6 +103,7 @@ import (
 	mcpTools "company-brain/api/internal/interfaces/mcp/tools"
 	mcpTransport "company-brain/api/internal/interfaces/mcp/transport"
 	"company-brain/api/internal/logger"
+	mcpcapturePkg "company-brain/api/internal/mcpcapture"
 	mcpgatewayPkg "company-brain/api/internal/mcpgateway"
 	"company-brain/api/internal/metering"
 	"company-brain/api/internal/middleware"
@@ -1151,6 +1153,16 @@ func Run() {
 	actionsSvc, actionsHandler := actionsPkg.Wire(container.PG, workspaceSvc, labelEnforcer, approvalSvc, connectorRepo, notificationsSvc, log)
 	agentDefsSvc.SetProposer(actionsSvc)
 
+	// MCP capture drafts — the two-phase gate for knowledge a connected model
+	// proposes over MCP: capture_note files a draft + an approval
+	// (subject mcp_capture), and knowledge is created only by
+	// capture_confirm from the same session or a member deciding the
+	// approval on the web. Registered as an approval subject, so the web
+	// inbox mirrors the in-chat gate (proposals/connect-ai-integration-closure.md).
+	mcpCaptureSvc := mcpcapturePkg.NewService(mcpcapturePkg.NewPGRepository(container.PG.Pool),
+		ingestionSvc, mcpTools.MemberRoleFromDB(container.PG.Pool), approvalSvc, log)
+	approvalSvc.Handle(approvalsPkg.SubjectMcpCapture, mcpCaptureSvc)
+
 	// Coin charging (ADR-014): every metered operation debits the wallet
 	// billingSvc already backs. Each SetBilling is optional and additive —
 	// nothing here changes behavior until billingSvc itself has real
@@ -1266,6 +1278,10 @@ func Run() {
 	routinesSvc := routinesPkg.NewService(routinesPkg.NewRepository(container.PG.Pool), agentDefsSvc, agentOrch, workspaceSvc,
 		&pushPkg.NotifierWithPush{Inner: routinesPkg.NewPGNotifier(container.PG.Pool), Push: pushSvc}, routinesPkg.NewPGAudit(container.PG.Pool), log)
 	routinesHandler := routinesPkg.NewHandler(routinesSvc)
+	// Routines may fire workflow templates on a schedule (the digest
+	// trigger): the engine resolves the template's published version and
+	// the HumanApproval node in it still gates publication.
+	routinesSvc.SetWorkflows(workflowEngine)
 	go routinesSvc.RunScheduler(workerCtx, listWorkspaces, leaderElector, cluster.KeyRoutines, 30*time.Second)
 
 	// Settings → Security (087): retention + legal hold, two-factor sign-in,
@@ -1396,13 +1412,14 @@ func Run() {
 		Audit:       auditSvc,
 		Billing:     billingSvc,
 		Capture: &mcpTools.Capture{
-			Notes: ingestionSvc,
-			Links: captureSvc,
-			Role:  mcpTools.MemberRoleFromDB(container.PG.Pool),
+			Links:  captureSvc,
+			Role:   mcpTools.MemberRoleFromDB(container.PG.Pool),
+			Drafts: mcpCaptureSvc,
 		},
 		Log: log,
 	}
 	mcpTools.RegisterKnowledgeTools(mcpReg, mcpDeps)
+	mcpTools.RegisterPrompts(mcpReg)
 	mcpSrv.SetResources(mcpTools.DocumentResources{Deps: mcpDeps})
 
 	// Start the connector sync scheduler and workers (stopped on shutdown,
@@ -1490,6 +1507,10 @@ func Run() {
 	r.Get("/.well-known/oauth-protected-resource", oauthHandler.ProtectedResourceMetadata)
 	r.Get("/.well-known/oauth-protected-resource"+oauthSvc.Config().ResourcePath(), oauthHandler.ProtectedResourceMetadata)
 	r.Get("/.well-known/oauth-authorization-server", oauthHandler.AuthorizationServerMetadata)
+	// Unauthenticated MCP discovery for external registries: the live
+	// protocol versions, both MCP endpoints, the auth methods and the
+	// registered tool/prompt/resource names.
+	r.Get("/.well-known/mcp", dochttp.NewMCPDiscoveryHandler(apiBaseURL, oauthSvc.Config().Resource, mcpReg).ServeHTTP)
 	r.Route("/oauth", func(r chi.Router) {
 		r.With(rateLimiter.LimitAuth(20, time.Hour)).Post("/register", oauthHandler.Register)
 		r.With(rateLimiter.LimitAuth(60, time.Minute)).Get("/authorize", oauthHandler.Authorize)

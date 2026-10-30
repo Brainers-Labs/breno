@@ -135,11 +135,20 @@ func (r *ToolRegistry) ListTools() []Tool {
 func (r *ToolRegistry) ListPrompts() []Prompt {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	var list []Prompt
+	list := make([]Prompt, 0, len(r.prompts))
 	for _, p := range r.prompts {
 		list = append(list, p)
 	}
+	sort.Slice(list, func(i, j int) bool { return list[i].Name < list[j].Name })
 	return list
+}
+
+// GetPrompt returns a registered prompt by name.
+func (r *ToolRegistry) GetPrompt(name string) (Prompt, bool) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	p, ok := r.prompts[name]
+	return p, ok
 }
 
 func (r *ToolRegistry) ListResources() []Resource {

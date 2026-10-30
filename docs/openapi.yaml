@@ -657,6 +657,22 @@ paths:
         client_secret_basic], scopes_supported.
       responses:
         "200": { description: Authorization server metadata (JSON) }
+  /.well-known/mcp:
+    servers: [{ url: / }]
+    get:
+      tags: [oauth]
+      security: []
+      summary: Unauthenticated MCP surface discovery for registries and connectors
+      description: >-
+        product, protocol {name, versions, latest}, endpoints {mcp_oauth,
+        mcp_bearer, authorization_server, protected_resource,
+        oauth_registration}, auth (oauth2 with metadata/resource URLs;
+        personal_access_token with token_prefix sirmx_mcp_ and scopes),
+        tools [{name, title, read_only}], prompts and resources. Assembled
+        from the server's live registry and configuration at request time;
+        cached for 300 s.
+      responses:
+        "200": { description: MCP surface descriptor with public 300 second cache }
   /oauth/register:
     servers: [{ url: / }]
     post:
@@ -1440,7 +1456,7 @@ paths:
         "200": { description: Routines }
     post:
       tags: [routines]
-      summary: "Create a routine owned by the caller. schedule_kind weekly (days 0=Sunday..6, times HH:MM) or cron (five fields), in timezone; runs at least 15 minutes apart. destination notify (results to the owner's notifications) or history. It runs as the owner, under the agent's approval policy"
+      summary: "Create a routine owned by the caller. schedule_kind weekly (days 0=Sunday..6, times HH:MM) or cron (five fields), in timezone; runs at least 15 minutes apart. destination notify (results to the owner's notifications) or history. Target exactly one of: agent_definition_id (a governed agent; runs as the owner under the agent's approval policy) or workflow_template_id (fires the template's published version; its HumanApproval node still gates publication)"
       responses:
         "201": { description: The routine with its next run }
         "400": { description: "Invalid name, instructions, schedule or agent" }

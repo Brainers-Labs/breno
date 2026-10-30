@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	apierrors "company-brain/sdk-go/errors"
-	"company-brain/sdk-go/models"
+	apierrors "github.com/Brainers-Labs/breno/packages/sdk-go/errors"
+	"github.com/Brainers-Labs/breno/packages/sdk-go/models"
 )
 
 const testToken = "sirmx_mcp_test"

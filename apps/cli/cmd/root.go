@@ -21,9 +21,13 @@ var (
 	outputFlag  string
 	globalCtx   *context.Context
 	rootCmd     = &cobra.Command{
-		Use:   "brainers",
-		Short: "BrainersOS CLI — Developer Operating Interface",
-		Long:  `The CLI control console and developer operating gateway for the BrainersOS Enterprise Intelligence Platform.`,
+		Use:   "breno",
+		Short: "Breno CLI — organizational memory, from your terminal",
+		Long:  `The CLI control console for Breno, the organizational memory layer: read, ask, export, capture and serve MCP from your terminal.`,
+		// Commands print their own errors (renderer or fmt) so failures show
+		// exactly once; cobra would otherwise re-print the same text.
+		SilenceErrors: true,
+		SilenceUsage:  true,
 	}
 )
 
@@ -36,7 +40,7 @@ func Execute() {
 func init() {
 	cobra.OnInitialize(initCLIContext)
 
-	rootCmd.PersistentFlags().StringVar(&cfgFile, "config", "", "config file path (default is $HOME/.brainers/config.yaml)")
+	rootCmd.PersistentFlags().StringVar(&cfgFile, "config", "", "config file path (default is $HOME/.breno/config.yaml)")
 	rootCmd.PersistentFlags().StringVarP(&profileName, "profile", "p", "", "configuration profile to use")
 	rootCmd.PersistentFlags().StringVarP(&outputFlag, "output", "o", "", "output format (table, json, yaml, csv, raw, pretty)")
 }
@@ -79,7 +83,7 @@ func initCLIContext() {
 		selectedOutput = outputFlag
 	}
 
-	// Setup logging to ~/.brainers/logs/YYYY-MM-DD.log
+	// Setup logging to ~/.breno/logs/YYYY-MM-DD.log
 	logDir := filepath.Join(cfgManager.ConfigDir(), "logs")
 	_ = os.MkdirAll(logDir, 0755)
 	logPath := filepath.Join(logDir, time.Now().Format("2006-01-02")+".log")
@@ -89,7 +93,7 @@ func initCLIContext() {
 	if logFile == nil {
 		logWriter = io.Discard
 	}
-	logger := log.New(logWriter, "[brainers] ", log.LstdFlags)
+	logger := log.New(logWriter, "[breno] ", log.LstdFlags)
 
 	// Load stored token
 	authStore := auth.NewStore(cfgManager.ConfigDir())

@@ -48,6 +48,8 @@ func (r *Renderer) SetFormat(format string) {
 	r.format = format
 }
 
+func (r *Renderer) Format() string { return r.format }
+
 func (r *Renderer) Render(data interface{}, err error) {
 	if err != nil {
 		r.renderError(err)
@@ -80,7 +82,7 @@ func (r *Renderer) renderError(err error) {
 		Error: ErrorDetail{
 			Code:    "CLI_ERROR",
 			Message: err.Error(),
-			Hint:    "Check connection settings, credentials, or use 'brainers doctor' for diagnostic tests.",
+			Hint:    "Check connection settings, credentials, or use 'breno doctor' for diagnostic tests.",
 		},
 	}
 

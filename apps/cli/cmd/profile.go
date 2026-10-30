@@ -109,7 +109,7 @@ var (
 				return
 			}
 
-			fmt.Printf("Successfully created profile '%s'. Configure it using 'brainers config set profiles.%s.api_url <url>'.\n", profileNameArg, profileNameArg)
+			fmt.Printf("Successfully created profile '%s'. Configure it using 'breno config set profiles.%s.api_url <url>'.\n", profileNameArg, profileNameArg)
 		},
 	}
 

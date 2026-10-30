@@ -13,25 +13,31 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-// Routine is a scheduled instruction for a governed agent.
+// Routine is a scheduled instruction for a governed agent, or a scheduled
+// firing of a workflow template (the digest trigger).
 type Routine struct {
-	ID                uuid.UUID  `json:"id"`
-	OrgID             uuid.UUID  `json:"-"`
-	OwnerID           uuid.UUID  `json:"owner_id"`
-	Name              string     `json:"name"`
-	AgentDefinitionID uuid.UUID  `json:"agent_definition_id"`
-	AgentName         string     `json:"agent_name"`
-	Instructions      string     `json:"instructions"`
-	Schedule                     // flattened: schedule_kind, days, times, cron, timezone
-	Destination       string     `json:"destination"`
-	RunOnce           bool       `json:"run_once"`
-	Status            string     `json:"status"`
-	PauseReason       string     `json:"pause_reason,omitempty"`
-	NextRunAt         *time.Time `json:"next_run_at,omitempty"`
-	LastRunAt         *time.Time `json:"last_run_at,omitempty"`
-	CreatedAt         time.Time  `json:"created_at"`
-	UpdatedAt         time.Time  `json:"updated_at"`
-	LastRun           *Run       `json:"last_run,omitempty"`
+	ID                 uuid.UUID  `json:"id"`
+	OrgID              uuid.UUID  `json:"-"`
+	OwnerID            uuid.UUID  `json:"owner_id"`
+	Name               string     `json:"name"`
+	AgentDefinitionID  uuid.UUID  `json:"agent_definition_id"`
+	AgentName          string     `json:"agent_name"`
+	WorkflowTemplateID *uuid.UUID `json:"workflow_template_id,omitempty"`
+	WorkflowName       string     `json:"workflow_name,omitempty"`
+	// TargetKind: how this routine fires — an agent definition or a
+	// workflow template. Derived at scan time from which id is set.
+	TargetKind   string     `json:"target_kind"`
+	Instructions string     `json:"instructions"`
+	Schedule                // flattened: schedule_kind, days, times, cron, timezone
+	Destination  string     `json:"destination"`
+	RunOnce      bool       `json:"run_once"`
+	Status       string     `json:"status"`
+	PauseReason  string     `json:"pause_reason,omitempty"`
+	NextRunAt    *time.Time `json:"next_run_at,omitempty"`
+	LastRunAt    *time.Time `json:"last_run_at,omitempty"`
+	CreatedAt    time.Time  `json:"created_at"`
+	UpdatedAt    time.Time  `json:"updated_at"`
+	LastRun      *Run       `json:"last_run,omitempty"`
 }
 
 // Run is one execution of a routine.
@@ -42,6 +48,7 @@ type Run struct {
 	ScheduledFor   time.Time       `json:"scheduled_for"`
 	Status         string          `json:"status"`
 	TaskID         *uuid.UUID      `json:"task_id,omitempty"`
+	WorkflowRunID  *uuid.UUID      `json:"workflow_run_id,omitempty"`
 	Summary        string          `json:"summary"`
 	ActionOutcomes json.RawMessage `json:"action_outcomes"`
 	Error          string          `json:"error,omitempty"`
@@ -66,6 +73,10 @@ const (
 
 	DestNotify  = "notify"
 	DestHistory = "history"
+
+	// What a routine fires: an agent definition, or a workflow template.
+	TargetAgent    = "agent"
+	TargetWorkflow = "workflow"
 )
 
 // ErrNotFound: no such routine in the workspace.
@@ -83,20 +94,43 @@ type Repository struct{ pool Pool }
 
 func NewRepository(pool Pool) *Repository { return &Repository{pool: pool} }
 
-const routineCols = `r.id, r.org_id, r.owner_id, r.name, r.agent_definition_id, COALESCE(a.name, ''), r.instructions,
+const routineCols = `r.id, r.org_id, r.owner_id, r.name, r.agent_definition_id, COALESCE(a.name, ''),
+	r.workflow_template_id, COALESCE(wt.name, ''), r.instructions,
 	r.schedule_kind, r.days, r.times, r.cron, r.timezone, r.destination, r.status, r.pause_reason,
 	r.next_run_at, r.last_run_at, r.created_at, r.updated_at, r.run_once`
 
-const routineFrom = ` FROM routines r LEFT JOIN agent_definitions a ON a.id = r.agent_definition_id`
+const routineFrom = ` FROM routines r
+	LEFT JOIN agent_definitions a ON a.id = r.agent_definition_id
+	LEFT JOIN workflow_templates wt ON wt.id = r.workflow_template_id`
+
+// targetOf derives the routine's target kind from which id column is set
+// (the 109 constraint guarantees exactly one).
+func targetOf(wfTemplate *uuid.UUID) string {
+	if wfTemplate != nil {
+		return TargetWorkflow
+	}
+	return TargetAgent
+}
 
 func scanRoutine(row interface{ Scan(...any) error }) (*Routine, error) {
 	var r Routine
 	var days []int16
-	err := row.Scan(&r.ID, &r.OrgID, &r.OwnerID, &r.Name, &r.AgentDefinitionID, &r.AgentName, &r.Instructions,
+	var agentDef uuid.NullUUID
+	var wfTemplate *uuid.UUID
+	err := row.Scan(&r.ID, &r.OrgID, &r.OwnerID, &r.Name, &agentDef, &r.AgentName,
+		&wfTemplate, &r.WorkflowName, &r.Instructions,
 		&r.Kind, &days, &r.Times, &r.Cron, &r.Timezone, &r.Destination, &r.Status, &r.PauseReason,
 		&r.NextRunAt, &r.LastRunAt, &r.CreatedAt, &r.UpdatedAt, &r.RunOnce)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
+	}
+	if agentDef.Valid {
+		r.AgentDefinitionID = agentDef.UUID
+	}
+	r.WorkflowTemplateID = wfTemplate
+	r.TargetKind = targetOf(wfTemplate)
+	if r.Times == nil {
+		r.Times = []string{}
 	}
 	r.Days = make([]int, len(days))
 	for i, d := range days {
@@ -118,11 +152,21 @@ func days16(days []int) []int16 {
 
 func (r *Repository) Create(ctx context.Context, x *Routine) error {
 	ctx = postgres.ScopeToOrg(ctx, x.OrgID)
-	return r.pool.QueryRow(ctx, `INSERT INTO routines (org_id, owner_id, name, agent_definition_id, instructions,
+	return r.pool.QueryRow(ctx, `INSERT INTO routines (org_id, owner_id, name, agent_definition_id, workflow_template_id, instructions,
 		schedule_kind, days, times, cron, timezone, destination, status, next_run_at, run_once)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id, created_at, updated_at`,
-		x.OrgID, x.OwnerID, x.Name, x.AgentDefinitionID, x.Instructions, x.Kind, days16(x.Days), nonNil(x.Times), x.Cron,
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id, created_at, updated_at`,
+		x.OrgID, x.OwnerID, x.Name, agentNull(x.AgentDefinitionID, x.TargetKind), x.WorkflowTemplateID, x.Instructions,
+		x.Kind, days16(x.Days), nonNil(x.Times), x.Cron,
 		x.Timezone, x.Destination, x.Status, x.NextRunAt, x.RunOnce).Scan(&x.ID, &x.CreatedAt, &x.UpdatedAt)
+}
+
+// agentNull keeps the agent column NULL unless the routine targets an
+// agent — the 109 constraint allows exactly one target to be set.
+func agentNull(agentID uuid.UUID, target string) uuid.NullUUID {
+	if target == TargetAgent && agentID != uuid.Nil {
+		return uuid.NullUUID{UUID: agentID, Valid: true}
+	}
+	return uuid.NullUUID{}
 }
 
 func nonNil(s []string) []string {
@@ -134,11 +178,12 @@ func nonNil(s []string) []string {
 
 func (r *Repository) Update(ctx context.Context, x *Routine) error {
 	ctx = postgres.ScopeToOrg(ctx, x.OrgID)
-	tag, err := r.pool.Exec(ctx, `UPDATE routines SET name = $3, agent_definition_id = $4, instructions = $5,
-		schedule_kind = $6, days = $7, times = $8, cron = $9, timezone = $10, destination = $11, status = $12,
-		pause_reason = $13, next_run_at = $14, run_once = $15, updated_at = NOW()
+	tag, err := r.pool.Exec(ctx, `UPDATE routines SET name = $3, agent_definition_id = $4, workflow_template_id = $5,
+		instructions = $6, schedule_kind = $7, days = $8, times = $9, cron = $10, timezone = $11, destination = $12,
+		status = $13, pause_reason = $14, next_run_at = $15, run_once = $16, updated_at = NOW()
 		WHERE org_id = $1 AND id = $2`,
-		x.OrgID, x.ID, x.Name, x.AgentDefinitionID, x.Instructions, x.Kind, days16(x.Days), nonNil(x.Times), x.Cron,
+		x.OrgID, x.ID, x.Name, agentNull(x.AgentDefinitionID, x.TargetKind), x.WorkflowTemplateID,
+		x.Instructions, x.Kind, days16(x.Days), nonNil(x.Times), x.Cron,
 		x.Timezone, x.Destination, x.Status, x.PauseReason, x.NextRunAt, x.RunOnce)
 	if err == nil && tag.RowsAffected() == 0 {
 		return ErrNotFound
@@ -236,6 +281,16 @@ func (r *Repository) Started(ctx context.Context, orgID, runID, taskID uuid.UUID
 	return err
 }
 
+// StartedWorkflow links a run to the workflow run it fired. There is no
+// agent task; the workflow run — and its HumanApproval gate — is the
+// progress, and settle() watches it.
+func (r *Repository) StartedWorkflow(ctx context.Context, orgID, runID, workflowRunID uuid.UUID, now time.Time) error {
+	ctx = postgres.ScopeToOrg(ctx, orgID)
+	_, err := r.pool.Exec(ctx, `UPDATE routine_runs SET status = 'running', workflow_run_id = $3, started_at = $4
+		WHERE org_id = $1 AND id = $2`, orgID, runID, workflowRunID, now)
+	return err
+}
+
 // Finish records a run's outcome.
 func (r *Repository) Finish(ctx context.Context, orgID, runID uuid.UUID, status, summary, errMsg string, outcomes json.RawMessage, now time.Time) error {
 	ctx = postgres.ScopeToOrg(ctx, orgID)
@@ -247,11 +302,12 @@ func (r *Repository) Finish(ctx context.Context, orgID, runID uuid.UUID, status,
 	return err
 }
 
-const runCols = `id, routine_id, trigger, scheduled_for, status, task_id, summary, action_outcomes, error, started_at, finished_at, created_at`
+const runCols = `id, routine_id, trigger, scheduled_for, status, task_id, workflow_run_id, summary, action_outcomes, error, started_at, finished_at, created_at`
 
 func scanRun(row interface{ Scan(...any) error }) (*Run, error) {
 	var x Run
-	err := row.Scan(&x.ID, &x.RoutineID, &x.Trigger, &x.ScheduledFor, &x.Status, &x.TaskID, &x.Summary, &x.ActionOutcomes, &x.Error, &x.StartedAt, &x.FinishedAt, &x.CreatedAt)
+	err := row.Scan(&x.ID, &x.RoutineID, &x.Trigger, &x.ScheduledFor, &x.Status, &x.TaskID, &x.WorkflowRunID,
+		&x.Summary, &x.ActionOutcomes, &x.Error, &x.StartedAt, &x.FinishedAt, &x.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}

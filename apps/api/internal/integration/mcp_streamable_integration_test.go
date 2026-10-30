@@ -51,7 +51,8 @@ func newMCPEndpoint(t *testing.T) *mcpEndpoint {
 		postgres.NewProcessingJobRepository(f.client), metering.NewService(nil), nil, log)
 	links.SetReadAccess(s.checker)
 	deps := mcpTools.KnowledgeDeps{Knowledge: s.knowledge, Answer: s.answer, Portability: s.port, Access: s.checker,
-		Audit: s.audit, Log: log, Capture: &mcpTools.Capture{Notes: ingest, Links: links, Role: mcpTools.MemberRoleFromDB(f.pool)}}
+		Audit: s.audit, Log: log, Capture: &mcpTools.Capture{Links: links, Role: mcpTools.MemberRoleFromDB(f.pool),
+			Drafts: newCaptureDraftService(t, f, ingest)}}
 	reg := registry.NewToolRegistry()
 	mcpTools.RegisterKnowledgeTools(reg, deps)
 	srv := server.NewServer(reg, log)
@@ -88,8 +89,8 @@ func TestMCPStreamable_ScopeMatrix(t *testing.T) {
 		{[]string{"read"}, readTools, "capture_note"},
 		{[]string{"ask"}, []string{"ask_knowledge"}, "search"},
 		{[]string{"export"}, []string{"export_knowledge"}, "fetch"},
-		{[]string{"write"}, []string{"capture_note", "capture_url"}, "list_documents"},
-		{[]string{"read", "ask", "export", "write"}, append(append([]string{}, readTools...), "ask_knowledge", "capture_note", "capture_url", "export_knowledge"), ""},
+		{[]string{"write"}, []string{"capture_confirm", "capture_note", "capture_url"}, "list_documents"},
+		{[]string{"read", "ask", "export", "write"}, append(append([]string{}, readTools...), "ask_knowledge", "capture_confirm", "capture_note", "capture_url", "export_knowledge"), ""},
 	}
 	args := map[string]interface{}{
 		"search":           map[string]interface{}{"query": "Zebra"},

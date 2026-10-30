@@ -11,8 +11,11 @@ require (
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/viper v1.21.0
 	github.com/zalando/go-keyring v0.2.8
+	github.com/Brainers-Labs/breno/packages/sdk-go v0.0.0
 	gopkg.in/yaml.v3 v3.0.1
 )
+
+replace github.com/Brainers-Labs/breno/packages/sdk-go => ../../packages/sdk-go
 
 require (
 	github.com/clipperhouse/uax29/v2 v2.6.0 // indirect

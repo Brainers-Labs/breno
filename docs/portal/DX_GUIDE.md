@@ -6,7 +6,7 @@ Welcome to the BrainersOS Enterprise Intelligence Platform Developer Portal!
 
 ### Go SDK
 ```go
-import "company-brain/sdk-go/client"
+import "github.com/Brainers-Labs/breno/packages/sdk-go/client"
 ```
 
 ### TypeScript SDK

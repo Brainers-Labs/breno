@@ -1,0 +1,48 @@
+version: 2
+
+# Release pipeline for the Breno CLI. Verified manually on a throwaway tag
+# per the house rule before trusting automation (docs/ENGINEERING_PRINCIPLES.md).
+
+project_name: breno
+
+builds:
+  - id: breno
+    # The CLI is its own Go module inside this repo.
+    main: .
+    dir: apps/cli
+    binary: breno
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    ignore:
+      - goos: windows
+        goarch: arm64
+    ldflags:
+      - -s -w -X company-brain/cli/cmd.Version={{.Version}} -X company-brain/cli/cmd.GitCommit={{.FullCommit}} -X company-brain/cli/cmd.BuildTime={{.Date}}
+
+archives:
+  - id: default
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files:
+      - LICENSE*
+      - README*
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  use: github
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"

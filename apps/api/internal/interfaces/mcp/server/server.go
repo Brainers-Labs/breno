@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 
 	"company-brain/api/internal/interfaces/mcp/protocol"
 	"company-brain/api/internal/interfaces/mcp/registry"
@@ -97,7 +98,8 @@ func (s *Server) HandleMessage(ctx context.Context, msg *protocol.JSONRPCMessage
 			}
 		}
 		caps := protocol.ServerCapabilities{
-			Tools: map[string]interface{}{"listChanged": false},
+			Tools:   map[string]interface{}{"listChanged": false},
+			Prompts: map[string]interface{}{"listChanged": false},
 		}
 		if s.resources != nil {
 			caps.Resources = map[string]interface{}{"listChanged": false, "subscribe": false}
@@ -168,11 +170,55 @@ func (s *Server) HandleMessage(ctx context.Context, msg *protocol.JSONRPCMessage
 		return resp
 
 	case "prompts/list":
-		resp, _ := protocol.NewResponse(msg.ID, map[string]interface{}{"prompts": []interface{}{}})
+		prompts := s.registry.ListPrompts()
+		out := make([]map[string]interface{}, 0, len(prompts))
+		for _, p := range prompts {
+			entry := map[string]interface{}{"name": p.Name, "description": p.Description}
+			if len(p.Arguments) > 0 {
+				args := make([]map[string]interface{}, 0, len(p.Arguments))
+				for _, a := range p.Arguments {
+					args = append(args, map[string]interface{}{
+						"name":        a.Name,
+						"description": a.Description,
+						"required":    a.Required,
+					})
+				}
+				entry["arguments"] = args
+			}
+			out = append(out, entry)
+		}
+		resp, _ := protocol.NewResponse(msg.ID, map[string]interface{}{"prompts": out})
 		return resp
 
 	case "prompts/get":
-		return protocol.NewErrorResponse(msg.ID, protocol.InvalidParams, "Unknown prompt", nil)
+		var params struct {
+			Name      string            `json:"name"`
+			Arguments map[string]string `json:"arguments"`
+		}
+		if err := json.Unmarshal(msg.Params, &params); err != nil || params.Name == "" {
+			return protocol.NewErrorResponse(msg.ID, protocol.InvalidParams, "Invalid prompts/get parameters", nil)
+		}
+		prompt, ok := s.registry.GetPrompt(params.Name)
+		if !ok {
+			return protocol.NewErrorResponse(msg.ID, protocol.InvalidParams, "Unknown prompt: "+params.Name, nil)
+		}
+		for _, a := range prompt.Arguments {
+			if a.Required && strings.TrimSpace(params.Arguments[a.Name]) == "" {
+				return protocol.NewErrorResponse(msg.ID, protocol.InvalidParams, fmt.Sprintf("Missing required argument %q for prompt %s", a.Name, params.Name), nil)
+			}
+		}
+		text, err := s.registry.ExecutePrompt(ctx, params.Name, params.Arguments)
+		if err != nil {
+			return protocol.NewErrorResponse(msg.ID, protocol.InvalidRequest, err.Error(), nil)
+		}
+		resp, _ := protocol.NewResponse(msg.ID, map[string]interface{}{
+			"description": prompt.Description,
+			"messages": []map[string]interface{}{{
+				"role":    "user",
+				"content": map[string]interface{}{"type": "text", "text": text},
+			}},
+		})
+		return resp
 
 	case "resources/list", "resources/templates/list", "resources/read":
 		return s.handleResources(ctx, session, msg)

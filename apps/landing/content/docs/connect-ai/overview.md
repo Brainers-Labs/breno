@@ -24,7 +24,7 @@ Breno has two doors for tools and code, and one token opens both.
 
 ```cards
 - [Tokens](/docs/connect-ai/tokens): Create one, choose scopes, and revoke it.
-- [MCP server](/docs/connect-ai/mcp-server): The endpoint, the nine tools and the resources.
+- [MCP server](/docs/connect-ai/mcp-server): The endpoint, the ten tools and the resources.
 - [Connect a client](/docs/connect-ai/connect-a-client): What to give your AI tool, and what has been tested.
 - [CLI](/docs/connect-ai/cli): Bridge a client that only speaks stdio.
 - [REST API](/docs/api/overview): For your own code.

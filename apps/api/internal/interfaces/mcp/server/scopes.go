@@ -15,9 +15,11 @@ var scopeForTool = map[string]string{
 	"ask_knowledge": "ask",
 	// export — portable knowledge bundles.
 	"export_knowledge": "export",
-	// write — save new knowledge owned by the token's owner.
-	"capture_note": "write",
-	"capture_url":  "write",
+	// write — save new knowledge owned by the token's owner. capture_note
+	// proposes a draft; capture_confirm executes it after a person saw it.
+	"capture_note":    "write",
+	"capture_confirm": "write",
+	"capture_url":     "write",
 }
 
 // ScopeForTool returns the scope a tool requires ("" when not exposed).

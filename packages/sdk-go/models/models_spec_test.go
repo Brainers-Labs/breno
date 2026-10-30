@@ -75,7 +75,9 @@ func TestModelsMatchSpec(t *testing.T) {
 	if err != nil {
 		t.Skip("docs/openapi.yaml not present")
 	}
-	spec := string(b)
+	// Normalize CRLF else every equality against innate "\n"-only lines
+	// fails on checkouts with Windows line endings.
+	spec := strings.ReplaceAll(string(b), "\r\n", "\n")
 	for name, v := range map[string]any{
 		"Document": Document{}, "DocumentCard": DocumentCard{}, "SourceRef": SourceRef{}, "OwnerRef": OwnerRef{},
 		"PageMeta": PageMeta{}, "DocumentText": DocumentText{}, "DocumentContent": DocumentContent{},

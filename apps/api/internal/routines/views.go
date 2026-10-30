@@ -22,10 +22,11 @@ type HistoryRun struct {
 // History returns the workspace's routine runs, newest first.
 func (r *Repository) History(ctx context.Context, orgID uuid.UUID, limit int) ([]*HistoryRun, error) {
 	ctx = postgres.ScopeToOrg(ctx, orgID)
-	rows, err := r.pool.Query(ctx, `SELECT x.id, x.routine_id, x.trigger, x.scheduled_for, x.status, x.task_id, x.summary,
-		x.action_outcomes, x.error, x.started_at, x.finished_at, x.created_at, COALESCE(ro.name, ''), COALESCE(a.name, '')
+	rows, err := r.pool.Query(ctx, `SELECT x.id, x.routine_id, x.trigger, x.scheduled_for, x.status, x.task_id, x.workflow_run_id, x.summary,
+		x.action_outcomes, x.error, x.started_at, x.finished_at, x.created_at, COALESCE(ro.name, ''), COALESCE(a.name, wt.name, '')
 		FROM routine_runs x JOIN routines ro ON ro.id = x.routine_id
 		LEFT JOIN agent_definitions a ON a.id = ro.agent_definition_id
+		LEFT JOIN workflow_templates wt ON wt.id = ro.workflow_template_id
 		WHERE x.org_id = $1 ORDER BY x.created_at DESC LIMIT $2`, orgID, limit)
 	if err != nil {
 		return nil, err
@@ -35,7 +36,7 @@ func (r *Repository) History(ctx context.Context, orgID uuid.UUID, limit int) ([
 	for rows.Next() {
 		var h HistoryRun
 		x := &h.Run
-		if err := rows.Scan(&x.ID, &x.RoutineID, &x.Trigger, &x.ScheduledFor, &x.Status, &x.TaskID, &x.Summary,
+		if err := rows.Scan(&x.ID, &x.RoutineID, &x.Trigger, &x.ScheduledFor, &x.Status, &x.TaskID, &x.WorkflowRunID, &x.Summary,
 			&x.ActionOutcomes, &x.Error, &x.StartedAt, &x.FinishedAt, &x.CreatedAt, &h.RoutineName, &h.AgentName); err != nil {
 			return nil, err
 		}
@@ -92,7 +93,11 @@ func (s *Service) Calendar(ctx context.Context, orgID uuid.UUID, from, to time.T
 			continue
 		}
 		for t := c.Next(start.Add(-time.Second)); !t.IsZero() && !t.After(to) && len(out) < maxOccurrences; t = c.Next(t) {
-			out = append(out, Occurrence{RoutineID: r.ID.String(), RoutineName: r.Name, AgentName: r.AgentName,
+			name := r.AgentName
+			if name == "" {
+				name = r.WorkflowName
+			}
+			out = append(out, Occurrence{RoutineID: r.ID.String(), RoutineName: r.Name, AgentName: name,
 				At: t, Kind: "scheduled", Status: "scheduled"})
 		}
 	}

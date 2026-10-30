@@ -235,9 +235,12 @@ function ConnectAI() {
       2,
     );
     const code = `claude mcp add --transport http breno ${endpoint} \\\n  --header "Authorization: Bearer ${token}"`;
+    // OAuth variant for claude.ai/Desktop connectors: just the URL — Claude
+    // discovers Breno's OAuth sign-in from the endpoint itself.
+    const claudeCli = `claude mcp add --transport http breno ${remoteUrl}`;
     const http = `curl -s ${endpoint} \\\n  -H "Authorization: Bearer ${token}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`;
-    return { desktop, cursor, code, http };
-  }, [endpoint, token]);
+    return { desktop, cursor, code, http, claudeCli };
+  }, [endpoint, token, remoteUrl]);
 
   const isExpired = (t: Token) => !!t.expires_at && new Date(t.expires_at) < new Date();
 
@@ -333,6 +336,10 @@ function ConnectAI() {
                 ]}
               />
               <CodeBlock label="Remote MCP server URL" code={remoteUrl} />
+              <p className="text-[12px] text-secondary">
+                On the command line, Claude Code can set the same connector up for you — paste this:
+              </p>
+              <CodeBlock label="claude mcp add" code={snippets.claudeCli} />
               <details className="rounded-[10px] border border-hairline px-3 py-2">
                 <summary className="cursor-pointer text-[12px] font-semibold text-primary">Prefer a config file with a token?</summary>
                 <div className="mt-3 space-y-3">

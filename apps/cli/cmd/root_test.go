@@ -19,8 +19,8 @@ func TestVersionCommand(t *testing.T) {
 	}
 
 	output := stdout.String()
-	if !strings.Contains(output, "BrainersOS CLI") {
-		t.Errorf("expected version output to contain 'BrainersOS CLI', got %q", output)
+	if !strings.Contains(output, "Breno CLI") {
+		t.Errorf("expected version output to contain 'Breno CLI', got %q", output)
 	}
 }
 

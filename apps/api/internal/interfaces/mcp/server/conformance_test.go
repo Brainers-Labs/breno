@@ -51,6 +51,9 @@ func TestConformance_InitializeEnvelope(t *testing.T) {
 	if result.Capabilities.Tools == nil {
 		t.Error("initialize must advertise a tools capability")
 	}
+	if result.Capabilities.Prompts == nil {
+		t.Error("initialize must advertise a prompts capability")
+	}
 }
 
 func TestConformance_UnknownMethodReturnsMethodNotFound(t *testing.T) {

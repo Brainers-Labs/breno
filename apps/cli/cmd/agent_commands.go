@@ -125,7 +125,7 @@ var (
 
 			fmt.Printf("Task submitted successfully to '%s'!\n", result.Data.AgentName)
 			fmt.Printf("Task ID: %s\n", result.Data.ID)
-			fmt.Printf("Status: %s (Check status with 'brainers agents task %s')\n", result.Data.Status, result.Data.ID)
+			fmt.Printf("Status: %s (Check status with 'breno agents task %s')\n", result.Data.Status, result.Data.ID)
 		},
 	}
 

@@ -40,6 +40,11 @@ var eventsListenCmd = &cobra.Command{
 			return
 		}
 		req.Header.Set("Accept", "text/event-stream")
+		// The stream sits behind the session middleware; without the stored
+		// session token the API answers 401 — surface that honestly.
+		if tok := globalCtx.Client.GetToken(); tok != "" {
+			req.Header.Set("Authorization", "Bearer "+tok)
+		}
 
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {

@@ -57,15 +57,13 @@ func init() {
 	rootCmd.PersistentFlags().BoolVar(&previewFlag, "preview", false, "show preview (not-yet-implemented) commands")
 	cobra.OnInitialize(revealPreviewIfRequested)
 
-	// Direct Core Commands
-	rootCmd.AddCommand(createStubCommand("ask <question>", "Query the Enterprise Intelligence RAG engine"))
+	// Direct Core Commands ('ask' is real now — see knowledge.go)
 	rootCmd.AddCommand(createStubCommand("analyze", "Execute centrality and surprise analysis on knowledge graph"))
 	rootCmd.AddCommand(createStubCommand("ingest <path|url>", "Ingest local directories, files, or URLs"))
 	rootCmd.AddCommand(createStubCommand("sync", "Manually trigger all configured connectors"))
 	rootCmd.AddCommand(createStubCommand("learn", "Trigger organizational reflection and time-decay learning digest"))
 	rootCmd.AddCommand(createStubCommand("watch", "Watch file systems/directories for changes to auto-ingest"))
 	rootCmd.AddCommand(createStubCommand("benchmark", "Run performance profiling benchmarks"))
-	rootCmd.AddCommand(createStubCommand("update", "Check, download, and install CLI tool updates"))
 
 	// Connector Subcommands
 	connectorCmd := &cobra.Command{Use: "connector", Short: "[preview] Configure and inspect enterprise software connectors", Hidden: true}

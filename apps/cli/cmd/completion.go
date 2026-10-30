@@ -13,10 +13,10 @@ var completionCmd = &cobra.Command{
 
 Bash:
 
-  $ source <(brainers completion bash)
+  $ source <(breno completion bash)
 
   # To load completions for each session, add to ~/.bashrc:
-  $ brainers completion bash > /etc/bash_completion.d/brainers
+  $ breno completion bash > /etc/bash_completion.d/breno
 
 Zsh:
 
@@ -25,15 +25,15 @@ Zsh:
   $ echo "autoload -U compinit; compinit" >> ~/.zshrc
 
   # To load completions for each session, run:
-  $ brainers completion zsh > "${fpath[1]}/_brainers"
+  $ breno completion zsh > "${fpath[1]}/_breno"
 
 Fish:
 
-  $ brainers completion fish > ~/.config/fish/completions/brainers.fish
+  $ breno completion fish > ~/.config/fish/completions/breno.fish
 
 PowerShell:
 
-  PS> brainers completion powershell | Out-String | Invoke-Expression
+  PS> breno completion powershell | Out-String | Invoke-Expression
 `,
 	Args:      cobra.ExactArgs(1),
 	ValidArgs: []string{"bash", "zsh", "fish", "powershell"},

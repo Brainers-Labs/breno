@@ -119,6 +119,10 @@ func (c *Client) Post(path string, body interface{}) ([]byte, error) {
 	return c.request("POST", path, nil, body)
 }
 
+func (c *Client) Delete(path string) ([]byte, error) {
+	return c.request("DELETE", path, nil, nil)
+}
+
 type APIError struct {
 	code    string
 	message string

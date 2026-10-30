@@ -352,8 +352,9 @@ func registerReadTools(r *registry.ToolRegistry, deps KnowledgeDeps) {
 	r.Register(registry.Tool{
 		Name:  "fetch",
 		Title: "Fetch an item",
-		Description: "Read one knowledge item in full by id (from search or list_documents). Returns {id,title,text,url,metadata}; " +
-			"metadata carries provenance (source, author, dates) and paging: when metadata.truncated is true, call again with offset = metadata.next_offset.",
+		Description: "Read one knowledge item in full by id (from search or list_documents). Returns {id,title,text,url,summary,metadata}; " +
+			"summary is the item's AI summary when one exists. metadata carries provenance (source, author, dates) and paging: " +
+			"when metadata.truncated is true, call again with offset = metadata.next_offset.",
 		InputSchema: schema([]string{"id"}, map[string]interface{}{
 			"id":        map[string]interface{}{"type": "string", "description": "The item id"},
 			"offset":    map[string]interface{}{"type": "integer", "minimum": 0, "description": "Character offset to start from (default 0)"},
@@ -374,7 +375,13 @@ func registerReadTools(r *registry.ToolRegistry, deps KnowledgeDeps) {
 				return nil, notFound(err)
 			}
 			logCall(deps, caller, "fetch", "document_id", c.ID)
-			return jsonText(fetchShape(c))
+			out := fetchShape(c)
+			if deps.Analysis != nil {
+				if a, err := deps.Analysis.GetByDocument(ctx, c.ID); err == nil && a != nil {
+					out["summary"] = a.Summary
+				}
+			}
+			return jsonText(out)
 		},
 	})
 

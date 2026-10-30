@@ -7,6 +7,8 @@ import (
 	"os/signal"
 	"strings"
 
+	"company-brain/cli/internal/auth"
+	"company-brain/cli/internal/config"
 	"company-brain/cli/internal/mcpproxy"
 	"github.com/spf13/cobra"
 )
@@ -35,10 +37,10 @@ BRENO_MCP_TOKEN. The endpoint defaults to <profile api_url>/mcp/external;
 override it with --url or BRENO_MCP_URL (e.g. https://api.example.com/mcp).
 
 Example (Claude Desktop config):
-  {"mcpServers": {"breno": {"command": "brainers", "args": ["serve", "mcp"],
+  {"mcpServers": {"breno": {"command": "breno", "args": ["serve", "mcp"],
     "env": {"BRENO_MCP_TOKEN": "sirmx_mcp_..."}}}}`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			token := firstNonEmpty(mcpToken, os.Getenv("BRENO_MCP_TOKEN"), os.Getenv("BRAINERS_MCP_TOKEN"))
+			token := firstNonEmpty(mcpToken, os.Getenv("BRENO_MCP_TOKEN"), storedOAuthToken())
 			if token == "" {
 				return fmt.Errorf("an MCP token is required: create one in Breno → Connect AI and pass --token or set BRENO_MCP_TOKEN")
 			}
@@ -65,6 +67,25 @@ func firstNonEmpty(vals ...string) string {
 		}
 	}
 	return ""
+}
+
+// storedOAuthToken reads the browser sign-in credential ('breno login') —
+// its access token is an ordinary MCP personal token, so the bridge can
+// use it directly. Missing storage is not an error here; the command
+// handles the truly-empty case with an honest message.
+func storedOAuthToken() string {
+	if globalCtx == nil {
+		return ""
+	}
+	cfgManager, ok := globalCtx.Config.(*config.Manager)
+	if !ok {
+		return ""
+	}
+	cred, err := auth.NewStore(cfgManager.ConfigDir()).GetOAuthToken(globalCtx.ProfileName)
+	if err != nil {
+		return ""
+	}
+	return cred.AccessToken
 }
 
 func init() {
