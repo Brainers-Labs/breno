@@ -42,7 +42,43 @@ does not download or replace the binary on its own.`,
 		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 		switch {
 		case resp.StatusCode == http.StatusNotFound:
-			fmt.Fprintln(globalCtx.Stdout, "No releases have been published yet, so there is nothing to update.")
+			// /releases/latest ignores pre-releases, so a repo whose only
+			// releases are pre-releases answers 404 here. That is not the
+			// same thing as "no releases": look once at the plain list and
+			// say which it is.
+			reqList, _ := http.NewRequestWithContext(cmdCtx(), http.MethodGet, githubAPIBase+"/repos/"+githubRepo+"/releases?per_page=1", nil)
+			reqList.Header.Set("Accept", "application/vnd.github+json")
+			respList, errList := client.Do(reqList)
+			if errList != nil {
+				return printErrf("could not reach GitHub: %v", errList)
+			}
+			defer respList.Body.Close()
+			rawList, _ := io.ReadAll(io.LimitReader(respList.Body, 1<<20))
+			if respList.StatusCode != http.StatusOK {
+				if respList.StatusCode == http.StatusNotFound {
+					return printErrf("GitHub returned 404: no public releases are visible for %s — a private repository hides its releases from update; make the repository public to use update", githubRepo)
+				}
+				return printErrf("GitHub returned %d: %s", respList.StatusCode, strings.TrimSpace(string(rawList)))
+			}
+			var listed []struct {
+				TagName    string `json:"tag_name"`
+				HTMLURL    string `json:"html_url"`
+				Prerelease bool   `json:"prerelease"`
+			}
+			if err := json.Unmarshal(rawList, &listed); err != nil {
+				return printErrf("GitHub's response was not a release list")
+			}
+			if len(listed) == 0 {
+				fmt.Fprintln(globalCtx.Stdout, "No releases have been published yet, so there is nothing to update.")
+				return nil
+			}
+			only := listed[0]
+			if only.Prerelease {
+				fmt.Fprintf(globalCtx.Stdout, "Installed: %s\nNo stable release is published; the newest release is a pre-release (%s):\n%s\n",
+					Version, only.TagName, only.HTMLURL)
+				return nil
+			}
+			fmt.Fprintf(globalCtx.Stdout, "Installed: %s\nThe newest release is %s:\n%s\n", Version, only.TagName, only.HTMLURL)
 			return nil
 		case resp.StatusCode != http.StatusOK:
 			return printErrf("GitHub returned %d: %s", resp.StatusCode, strings.TrimSpace(string(raw)))
