@@ -3153,7 +3153,7 @@ paths:
     post:
       tags: [auth]
       security: []
-      summary: "Trade a demo access link's token ({token}) for a read-only (viewer) session in one prepared workspace. Each link works a fixed number of times (two by default), expires, and can be revoked; every attempt is audited. Minted by the operator with the demo-access command, never self-serve"
+      summary: "Trade a demo access link's token ({token}) for a read-only (viewer) session in one prepared workspace. Each link works a fixed number of times (three by default) and cannot expire by time unless its operator minted it with a ttl; it can always be revoked, and every attempt is audited. Minted by the operator with the demo-access command, never self-serve"
       responses:
         "200": { description: "The session (same shape as /auth/login); the role is always viewer" }
         "403": { description: "DEMO_LINK_EXHAUSTED, DEMO_LINK_EXPIRED, DEMO_LINK_REVOKED or DEMO_LINK_INVALID" }

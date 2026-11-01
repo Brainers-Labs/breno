@@ -17,7 +17,10 @@ import (
 // Sandbox demo links (migration 107). Each use of a sandbox link creates a
 // brand-new workspace and owner for the visitor, seeds it with sample data and
 // signs them in. The workspace is erased when they log out, when the link
-// expires, or when it is revoked.
+// expires, or when it is revoked. A link with no expiry (the default, since
+// links expire only when their uses are spent) makes the expiry branch inert:
+// logout and revoke carry the erasure, and -ttl at mint time is the way to
+// hand such links a lifetime again.
 //
 // Everything here acts on workspaces registered in demo_sandboxes, which this
 // file alone writes, so neither seeding nor erasure can be aimed at a real
@@ -52,19 +55,19 @@ func (s *DemoAccessService) MintSandbox(ctx context.Context, label string, maxUs
 	if maxUses <= 0 {
 		maxUses = DemoDefaultMaxUses
 	}
-	if ttl <= 0 {
-		return "", nil, errors.New("ttl must be positive")
-	}
 	buf := make([]byte, 32)
 	if _, err := rand.Read(buf); err != nil {
 		return "", nil, err
 	}
 	token := demoTokenPrefix + base64.RawURLEncoding.EncodeToString(buf)
-	l := &DemoLink{Label: label, Mode: DemoModeSandbox, MaxUses: maxUses, ExpiresAt: time.Now().Add(ttl)}
+	l := &DemoLink{Label: label, Mode: DemoModeSandbox, MaxUses: maxUses}
+	if ttl > 0 {
+		l.ExpiresAt = time.Now().Add(ttl)
+	}
 	if err := s.pg.Pool.QueryRow(ctx, `
 		INSERT INTO demo_access_links (token_hash, label, mode, max_uses, expires_at)
-		VALUES ($1, $2, 'sandbox', $3, $4) RETURNING id`,
-		hashDemoToken(token), label, maxUses, l.ExpiresAt).Scan(&l.ID); err != nil {
+		VALUES ($1, $2, 'sandbox', $3, COALESCE($4::timestamptz, 'infinity'::timestamptz)) RETURNING id`,
+		hashDemoToken(token), label, maxUses, nullableTime(l.ExpiresAt)).Scan(&l.ID); err != nil {
 		return "", nil, err
 	}
 	return token, l, nil

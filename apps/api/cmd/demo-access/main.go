@@ -28,6 +28,16 @@ import (
 	"github.com/google/uuid"
 )
 
+// expiryString renders a link's expiry for the operator: "never" for the
+// zero time (a link that expires only when its uses are spent or it is
+// revoked), the timestamp otherwise.
+func expiryString(t time.Time) string {
+	if t.IsZero() {
+		return "never (use-count only)"
+	}
+	return t.UTC().Format(time.RFC3339)
+}
+
 func main() {
 	if len(os.Args) < 2 {
 		usage()
@@ -48,7 +58,7 @@ func main() {
 		domain := fs.String("email-domain", "", "with -count > 1: viewers <label>-N@<domain> are created")
 		name := fs.String("name", "", "display name for a created viewer (default: the label)")
 		maxUses := fs.Int("max-uses", platform.DemoDefaultMaxUses, "how many times each link works")
-		ttl := fs.Duration("ttl", 7*24*time.Hour, "how long each link stays valid")
+		ttl := fs.Duration("ttl", platform.DemoLinkNeverExpires, "how long each link stays valid (0 = never expires; expires-by-use only)")
 		base := fs.String("base-url", "", "web app origin, e.g. https://app.example.com (required)")
 		_ = fs.Parse(args)
 		if *sandbox {
@@ -71,7 +81,7 @@ func main() {
 					fail("couldn't mint "+l, err)
 				}
 				fmt.Printf("%s  (sandbox, %d uses, expires %s)\n%s/demo-access?token=%s\n\n",
-					l, link.MaxUses, link.ExpiresAt.UTC().Format(time.RFC3339), strings.TrimRight(*base, "/"), token)
+					l, link.MaxUses, expiryString(link.ExpiresAt), strings.TrimRight(*base, "/"), token)
 			}
 			fmt.Fprintln(os.Stderr, "These URLs are shown once and are not stored. Each use builds a fresh demo workspace that is erased on logout.")
 			return
@@ -109,7 +119,7 @@ func main() {
 				fail("couldn't mint "+l, err)
 			}
 			fmt.Printf("%s  (viewer %s, %d uses, expires %s)\n%s/demo-access?token=%s\n\n",
-				l, em, link.MaxUses, link.ExpiresAt.UTC().Format(time.RFC3339), strings.TrimRight(*base, "/"), token)
+				l, em, link.MaxUses, expiryString(link.ExpiresAt), strings.TrimRight(*base, "/"), token)
 		}
 		fmt.Fprintln(os.Stderr, "These URLs are shown once and are not stored. Lost one: revoke it and mint another.")
 	case "list":
@@ -121,12 +131,12 @@ func main() {
 			state := "active"
 			if l.RevokedAt != nil {
 				state = "revoked"
-			} else if time.Now().After(l.ExpiresAt) {
+			} else if !l.ExpiresAt.IsZero() && time.Now().After(l.ExpiresAt) {
 				state = "expired"
 			} else if l.UsedCount >= l.MaxUses {
 				state = "used up"
 			}
-			fmt.Printf("%s  %-16s %d/%d uses  expires %s  %s\n", l.ID, l.Label, l.UsedCount, l.MaxUses, l.ExpiresAt.UTC().Format(time.RFC3339), state)
+			fmt.Printf("%s  %-16s %d/%d uses  expires %s  %s\n", l.ID, l.Label, l.UsedCount, l.MaxUses, expiryString(l.ExpiresAt), state)
 		}
 	case "revoke":
 		fs := flag.NewFlagSet("revoke", flag.ExitOnError)

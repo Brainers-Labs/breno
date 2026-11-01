@@ -3,11 +3,14 @@
 A demo access link signs a visitor straight into a prepared workspace with no login and no registration.
 It is for handing a named person (a mentor, an investor) a look around — not a sharing feature.
 
-- Each link works **twice** by default. The third use is refused with *"This demo link has already been used the
+- Each link works **three times** by default. The next use is refused with *"This demo link has already been used the
   maximum number of times"*.
 - Each link signs in as its **own read-only member (role `viewer`)** of one workspace. Links are independent.
-- A link expires (7 days by default) and can be revoked at any time.
+- A link **does not expire by time** any more: it stops when its three uses are spent or when it is revoked. Passing
+  `-ttl` at mint time (`-ttl 168h`) gives that link a lifetime again; without it the stored `expires_at` is
+  `'infinity'` and `list` shows `never`.
 - Only the SHA-256 of the token is stored (`demo_access_links`, migration 106). The URL is printed **once**, when
+  minted, and cannot be recovered; lose it and you revoke it and mint another.
   minted, and cannot be recovered; lose it and you revoke it and mint another.
 - Every attempt, granted or refused, is recorded in `demo_access_uses` (time, IP, user agent, outcome).
 
@@ -42,7 +45,8 @@ command and migration 106):
 ```
 
 `<PRODUCTION_WEB_URL>` is the Vercel site (the origin that serves `/login`). The command prints three URLs of the
-form `https://<PRODUCTION_WEB_URL>/demo-access?token=bdm_…`. Options: `-max-uses 2`, `-ttl 168h`, `-email x@y`
+form `https://<PRODUCTION_WEB_URL>/demo-access?token=bdm_…`. Options: `-max-uses 3`, `-ttl 168h` (omit for no
+expiry at all), `-email x@y`
 (one link for an existing or new viewer), `-name`.
 
 Local development (from `apps/api`, against the dev database; use the dev Postgres published on 5433):
@@ -67,15 +71,17 @@ account and everything in it will be deleted the moment you log out."*
 ./deploy.sh demo-access mint -sandbox -label mentor -count 3 -base-url https://<PRODUCTION_WEB_URL>
 ```
 
-- Needs no workspace id and no existing data: nothing in production is read or changed. Each link still works twice;
-  the second use builds a **fresh** sandbox because logout erased the first.
+- Needs no workspace id and no existing data: nothing in production is read or changed. Each link still works three
+  times; each use builds a **fresh** sandbox because logout erased the first.
 - **Seeding is aimed only at sandboxes.** The seeder is called solely with the workspace that use just created, only
   if it is registered in `demo_sandboxes`, and writes through that owner's own token. There is no command that seeds
   an arbitrary workspace.
 - **Erasure** reuses the workspace purge (rows, stored files, graph, cached keys, deletion receipt) and then deletes the
   throwaway account. It runs on logout, when the link expires, and when it is revoked; the API sweeps every 10 minutes
   so a visitor who just closes the tab is erased at link expiry (the revoke command itself does not erase; the running
-  API does, within 10 minutes).
+  API does, within 10 minutes). Since links no longer expire by time by default, that expiry branch is inert unless
+  the link was minted with `-ttl`: an abandoned sandbox is erased when the **visitor logs out** or when **you revoke
+  the link** — both reachable through the list output, so prefer revoking links whose visitors are done.
 - A visitor is the **owner of a throwaway workspace**, so unlike viewer links they can write, invite people (email goes
   out for real if mail is configured), connect sources, and start a credit purchase. They cannot see any other
   workspace. Their usage costs the starter credits and AI-provider calls like any new sign-up.
@@ -108,5 +114,5 @@ demo access entirely, also remove the viewer from the workspace (Team page, or s
 - A visitor's session lasts like any session (15-minute access token, refreshed for up to 7 days) even after the
   link's uses are spent; revoke to cut it short.
 - The web page redeems the link as soon as it loads in a browser. Link previews that only fetch HTML (chat apps)
-  do not run it, but opening the link yourself to "test it" spends one of its two uses: mint a spare for testing.
+  do not run it, but opening the link yourself to "test it" spends one of its three uses: mint a spare for testing.
 - The endpoint is rate limited per IP (10 attempts a minute) like login.

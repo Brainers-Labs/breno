@@ -31,7 +31,14 @@ const (
 	DemoModeSandbox = "sandbox"
 	// DemoDefaultMaxUses is how many times a link works unless the operator
 	// asks otherwise.
-	DemoDefaultMaxUses = 2
+	DemoDefaultMaxUses = 3
+	// DemoLinkNeverExpires means links have no time expiry by default: a
+	// link stops working when its uses are spent or it is revoked, not when
+	// a clock runs out. The stored expires_at is timestamptz 'infinity'
+	// (DemoLink.ExpiresAt is the zero time); the database column stays NOT
+	// NULL and every comparison (`expires_at > now()`, `<= now()`) already
+	// treats infinity as intended.
+	DemoLinkNeverExpires = time.Duration(0)
 )
 
 var (
@@ -128,13 +135,12 @@ func (s *DemoAccessService) EnsureViewer(ctx context.Context, orgID uuid.UUID, e
 }
 
 // Mint creates a link for an existing viewer and returns the plaintext token,
-// which exists only in the return value.
+// which exists only in the return value. ttl of zero (DemoLinkNeverExpires)
+// stores expires_at as 'infinity': the link never expires by time; it stops
+// when its uses are spent or it is revoked.
 func (s *DemoAccessService) Mint(ctx context.Context, orgID, userID uuid.UUID, label string, maxUses int, ttl time.Duration) (string, *DemoLink, error) {
 	if maxUses <= 0 {
 		maxUses = DemoDefaultMaxUses
-	}
-	if ttl <= 0 {
-		return "", nil, errors.New("ttl must be positive")
 	}
 	var role string
 	err := s.pg.Pool.QueryRow(ctx, `SELECT role FROM organization_members WHERE org_id = $1 AND user_id = $2 AND deleted_at IS NULL`, orgID, userID).Scan(&role)
@@ -152,14 +158,26 @@ func (s *DemoAccessService) Mint(ctx context.Context, orgID, userID uuid.UUID, l
 		return "", nil, err
 	}
 	token := demoTokenPrefix + base64.RawURLEncoding.EncodeToString(buf)
-	l := &DemoLink{Label: label, Mode: DemoModeViewer, OrgID: &orgID, UserID: &userID, MaxUses: maxUses, ExpiresAt: time.Now().Add(ttl)}
+	l := &DemoLink{Label: label, Mode: DemoModeViewer, OrgID: &orgID, UserID: &userID, MaxUses: maxUses}
+	if ttl > 0 {
+		l.ExpiresAt = time.Now().Add(ttl)
+	}
 	if err := s.pg.Pool.QueryRow(ctx, `
 		INSERT INTO demo_access_links (token_hash, label, org_id, user_id, max_uses, expires_at)
-		VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-		hashDemoToken(token), label, orgID, userID, maxUses, l.ExpiresAt).Scan(&l.ID); err != nil {
+		VALUES ($1, $2, $3, $4, $5, COALESCE($6::timestamptz, 'infinity'::timestamptz)) RETURNING id`,
+		hashDemoToken(token), label, orgID, userID, maxUses, nullableTime(l.ExpiresAt)).Scan(&l.ID); err != nil {
 		return "", nil, err
 	}
 	return token, l, nil
+}
+
+// nullableTime maps the never-expires sentinel (zero time) to SQL NULL, which
+// the INSERT COALESCEs into 'infinity'.
+func nullableTime(t time.Time) *time.Time {
+	if t.IsZero() {
+		return nil
+	}
+	return &t
 }
 
 // Redeem exchanges a token for a viewer session. The use is consumed by one
@@ -264,10 +282,14 @@ func (s *DemoAccessService) Revoke(ctx context.Context, labelOrID string) (int, 
 	return int(tag.RowsAffected()), nil
 }
 
-// List returns every link, newest first.
+// List returns every link, newest first. A never-expiring link's
+// 'infinity' expires_at comes back as the zero time (pgx holds
+// time.Time it cannot scan infinity into), which callers render as "never".
 func (s *DemoAccessService) List(ctx context.Context) ([]DemoLink, error) {
 	rows, err := s.pg.Pool.Query(ctx, `
-		SELECT id, label, mode, org_id, user_id, max_uses, used_count, expires_at, revoked_at
+		SELECT id, label, mode, org_id, user_id, max_uses, used_count,
+		       (CASE WHEN expires_at = 'infinity'::timestamptz THEN NULL ELSE expires_at END),
+		       revoked_at
 		FROM demo_access_links ORDER BY created_at DESC`)
 	if err != nil {
 		return nil, err
@@ -276,8 +298,12 @@ func (s *DemoAccessService) List(ctx context.Context) ([]DemoLink, error) {
 	var out []DemoLink
 	for rows.Next() {
 		var l DemoLink
-		if err := rows.Scan(&l.ID, &l.Label, &l.Mode, &l.OrgID, &l.UserID, &l.MaxUses, &l.UsedCount, &l.ExpiresAt, &l.RevokedAt); err != nil {
+		var expires *time.Time
+		if err := rows.Scan(&l.ID, &l.Label, &l.Mode, &l.OrgID, &l.UserID, &l.MaxUses, &l.UsedCount, &expires, &l.RevokedAt); err != nil {
 			return nil, err
+		}
+		if expires != nil {
+			l.ExpiresAt = *expires
 		}
 		out = append(out, l)
 	}

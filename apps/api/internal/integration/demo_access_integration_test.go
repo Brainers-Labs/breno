@@ -362,3 +362,56 @@ func TestDemoAccess_HTTPSessionIsReadOnly(t *testing.T) {
 		}
 	}
 }
+
+// A link minted with ttl 0 never expires by time: the row stores 'infinity',
+// redemption succeeds regardless of elapsed time, and the link is spent by
+// its three uses (the new default) rather than a clock.
+func TestDemoAccess_NeverExpiringLinkWorksThreeTimes(t *testing.T) {
+	f := newDemoFixture(t)
+	ctx := context.Background()
+	// maxUses 0 takes the default (three), ttl 0 means never expires.
+	token, link, userID := f.mint(t, "forever", 0, platform.DemoLinkNeverExpires)
+	if link.MaxUses != 3 || !link.ExpiresAt.IsZero() {
+		t.Fatalf("minted link max_uses=%d expires_at=%v, want 3 and never", link.MaxUses, link.ExpiresAt)
+	}
+	var dbExpiry string
+	if err := f.pool.QueryRow(ctx, `SELECT expires_at::text FROM demo_access_links WHERE id = $1`, link.ID).Scan(&dbExpiry); err != nil {
+		t.Fatal(err)
+	}
+	if dbExpiry != "infinity" {
+		t.Fatalf("stored expires_at = %q, want infinity", dbExpiry)
+	}
+	for i := 1; i <= 3; i++ {
+		res, err := f.svc.Redeem(ctx, token, "203.0.113.9", "TestAgent/1")
+		if err != nil {
+			t.Fatalf("use %d: %v", i, err)
+		}
+		if res.UserID != userID {
+			t.Fatalf("use %d: wrong user", i)
+		}
+	}
+	if _, err := f.svc.Redeem(ctx, token, "203.0.113.9", "TestAgent/1"); !errors.Is(err, platform.ErrDemoLinkExhausted) {
+		t.Fatalf("fourth use: got %v, want ErrDemoLinkExhausted", err)
+	}
+	got := f.outcomes(t, link.ID)
+	if got["granted"] != 3 || got["exhausted"] != 1 {
+		t.Fatalf("audit outcomes = %v, want 3 granted + 1 exhausted", got)
+	}
+}
+
+// List renders a never-expiring link's expires_at as the zero time and the
+// operator command reports "never" rather than a 01-01-0001 timestamp.
+func TestDemoAccess_ListMapsInfinityToZeroTime(t *testing.T) {
+	f := newDemoFixture(t)
+	token, link, _ := f.mint(t, "listed", 1, platform.DemoLinkNeverExpires)
+	links, err := f.svc.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range links {
+		if l.ID == link.ID && !l.ExpiresAt.IsZero() {
+			t.Fatalf("listed expires_at = %v, want the zero time", l.ExpiresAt)
+		}
+	}
+	_ = token
+}
