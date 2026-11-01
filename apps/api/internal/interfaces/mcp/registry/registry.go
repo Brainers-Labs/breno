@@ -59,6 +59,16 @@ type Resource struct {
 	Handler     ResourceHandler `json:"-"`
 }
 
+// ResourceTemplate advertises a family of resources (MCP resource
+// templates): the concrete URIs are per-user live data, so unauthenticated
+// surfaces can only show the pattern, never instances.
+type ResourceTemplate struct {
+	URITemplate string `json:"uriTemplate"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	MimeType    string `json:"mimeType,omitempty"`
+}
+
 type ToolRegistry struct {
 	mu        sync.RWMutex
 	tools     map[string]Tool

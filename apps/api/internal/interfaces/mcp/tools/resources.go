@@ -13,6 +13,20 @@ import (
 // documentURIPrefix is the resource URI of a knowledge item.
 const documentURIPrefix = "breno://document/"
 
+// ResourceTemplates advertise what resource families clients can browse,
+// for unauthenticated discovery (see interfaces/http/mcp_discovery.go) and
+// for any client implementing resources/templates/list. The concrete items
+// inside a family are per-user live data: they are only ever listed after
+// authentication, through resources/list with a scoped session.
+var ResourceTemplates = []registry.ResourceTemplate{
+	{
+		URITemplate: documentURIPrefix + "{id}",
+		Name:        "Document",
+		Description: "One readable knowledge item (file, note, link, meeting, synced item) as Markdown",
+		MimeType:    "text/markdown",
+	},
+}
+
 // DocumentResources exposes readable knowledge items as MCP resources
 // (server.ResourceProvider), paginated with an opaque offset cursor.
 type DocumentResources struct {

@@ -668,7 +668,10 @@ paths:
         mcp_bearer, authorization_server, protected_resource,
         oauth_registration}, auth (oauth2 with metadata/resource URLs;
         personal_access_token with token_prefix sirmx_mcp_ and scopes),
-        tools [{name, title, read_only}], prompts and resources. Assembled
+        tools [{name, title, read_only}], prompts, resources and
+        resource_templates (families such as breno://document/{id};
+        individual resources are per-user live data listed only behind
+        authentication). Assembled
         from the server's live registry and configuration at request time;
         cached for 300 s.
       responses:

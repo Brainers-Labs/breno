@@ -8,6 +8,7 @@ import (
 
 	mcpprotocol "company-brain/api/internal/interfaces/mcp/protocol"
 	mcpreg "company-brain/api/internal/interfaces/mcp/registry"
+	mcpTools "company-brain/api/internal/interfaces/mcp/tools"
 )
 
 func mcpDiscoveryRegistry(t *testing.T) *mcpreg.ToolRegistry {
@@ -43,7 +44,7 @@ func getDiscovery(t *testing.T, h http.Handler) (int, map[string]interface{}) {
 }
 
 func TestMCPDiscovery_DocumentsTheLiveSurface(t *testing.T) {
-	h := NewMCPDiscoveryHandler("https://api.breno.example", "https://api.breno.example/mcp", mcpDiscoveryRegistry(t))
+	h := NewMCPDiscoveryHandler("https://api.breno.example", "https://api.breno.example/mcp", mcpDiscoveryRegistry(t), mcpTools.ResourceTemplates)
 	status, doc := getDiscovery(t, h)
 	if status != http.StatusOK {
 		t.Fatalf("status %d", status)
@@ -118,10 +119,18 @@ func TestMCPDiscovery_DocumentsTheLiveSurface(t *testing.T) {
 	if len(res) != 1 || res[0].(map[string]interface{})["uri"] != "breno://documents" {
 		t.Errorf("resources = %v", res)
 	}
+	templates, _ := doc["resource_templates"].([]interface{})
+	if len(templates) != len(mcpTools.ResourceTemplates) {
+		t.Fatalf("resource_templates = %v", templates)
+	}
+	tm := templates[0].(map[string]interface{})
+	if tm["uriTemplate"] != "breno://document/{id}" || tm["mimeType"] != "text/markdown" {
+		t.Errorf("resource template = %v", tm)
+	}
 }
 
 func TestMCPDiscovery_EmptyRegistryListButNoCrash(t *testing.T) {
-	h := NewMCPDiscoveryHandler("https://api.breno.example", "https://api.breno.example/mcp", mcpreg.NewToolRegistry())
+	h := NewMCPDiscoveryHandler("https://api.breno.example", "https://api.breno.example/mcp", mcpreg.NewToolRegistry(), mcpTools.ResourceTemplates)
 	status, doc := getDiscovery(t, h)
 	if status != http.StatusOK {
 		t.Fatalf("status %d", status)
@@ -136,7 +145,7 @@ func TestMCPDiscovery_EmptyRegistryListButNoCrash(t *testing.T) {
 }
 
 func TestMCPDiscovery_CacheHeaders(t *testing.T) {
-	h := NewMCPDiscoveryHandler("https://api.breno.example", "https://api.breno.example/mcp", mcpreg.NewToolRegistry())
+	h := NewMCPDiscoveryHandler("https://api.breno.example", "https://api.breno.example/mcp", mcpreg.NewToolRegistry(), mcpTools.ResourceTemplates)
 	req := httptest.NewRequest(http.MethodGet, "/.well-known/mcp", nil)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)

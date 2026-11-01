@@ -1510,7 +1510,7 @@ func Run() {
 	// Unauthenticated MCP discovery for external registries: the live
 	// protocol versions, both MCP endpoints, the auth methods and the
 	// registered tool/prompt/resource names.
-	r.Get("/.well-known/mcp", dochttp.NewMCPDiscoveryHandler(apiBaseURL, oauthSvc.Config().Resource, mcpReg).ServeHTTP)
+	r.Get("/.well-known/mcp", dochttp.NewMCPDiscoveryHandler(apiBaseURL, oauthSvc.Config().Resource, mcpReg, mcpTools.ResourceTemplates).ServeHTTP)
 	r.Route("/oauth", func(r chi.Router) {
 		r.With(rateLimiter.LimitAuth(20, time.Hour)).Post("/register", oauthHandler.Register)
 		r.With(rateLimiter.LimitAuth(60, time.Minute)).Get("/authorize", oauthHandler.Authorize)

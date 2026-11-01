@@ -17,13 +17,14 @@ import (
 // registry) — nothing in the document is hardcoded that the server knows
 // dynamically.
 type MCPDiscoveryHandler struct {
-	issuer   string
-	resource string
-	registry *mcpreg.ToolRegistry
+	issuer    string
+	resource  string
+	registry  *mcpreg.ToolRegistry
+	templates []mcpreg.ResourceTemplate
 }
 
-func NewMCPDiscoveryHandler(issuer, resource string, registry *mcpreg.ToolRegistry) *MCPDiscoveryHandler {
-	return &MCPDiscoveryHandler{issuer: strings.TrimRight(issuer, "/"), resource: resource, registry: registry}
+func NewMCPDiscoveryHandler(issuer, resource string, registry *mcpreg.ToolRegistry, templates []mcpreg.ResourceTemplate) *MCPDiscoveryHandler {
+	return &MCPDiscoveryHandler{issuer: strings.TrimRight(issuer, "/"), resource: resource, registry: registry, templates: templates}
 }
 
 func (h *MCPDiscoveryHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -80,6 +81,7 @@ func (h *MCPDiscoveryHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 			MimeType: res.MimeType,
 		})
 	}
+	doc.ResourceTemplates = h.templates
 
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "public, max-age=300")
@@ -88,15 +90,16 @@ func (h *MCPDiscoveryHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 }
 
 type mcpDiscoveryDoc struct {
-	Product     string            `json:"product"`
-	Description string            `json:"description"`
-	Protocol    mcpProtocolInfo   `json:"protocol"`
-	Endpoints   mcpEndpoints      `json:"endpoints"`
-	Auth        []mcpAuthMethod   `json:"auth"`
-	Tools       []mcpToolInfo     `json:"tools"`
-	Prompts     []mcpPromptInfo   `json:"prompts"`
-	Resources   []mcpResourceInfo `json:"resources"`
-	Docs        string            `json:"docs"`
+	Product           string                    `json:"product"`
+	Description       string                    `json:"description"`
+	Protocol          mcpProtocolInfo           `json:"protocol"`
+	Endpoints         mcpEndpoints              `json:"endpoints"`
+	Auth              []mcpAuthMethod           `json:"auth"`
+	Tools             []mcpToolInfo             `json:"tools"`
+	Prompts           []mcpPromptInfo           `json:"prompts"`
+	Resources         []mcpResourceInfo         `json:"resources"`
+	ResourceTemplates []mcpreg.ResourceTemplate `json:"resource_templates"`
+	Docs              string                    `json:"docs"`
 }
 
 type mcpProtocolInfo struct {
