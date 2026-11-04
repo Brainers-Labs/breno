@@ -1,0 +1,803 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Breno — 10-slide pitch deck</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=Inter+Tight:wght@500..800&display=swap" rel="stylesheet">
+<style>
+/* ===== Breno design tokens (light) — from packages/design-tokens/tokens.css ===== */
+:root{
+  --bg-canvas:#FAFAF8; --bg-surface:#FFFFFF; --bg-surface-subtle:#F4F4F1;
+  --text-primary:#09090B; --text-secondary:#52525B; --text-muted:#71717A; --text-faint:#70707A;
+  --border-default:rgba(9,9,11,.12); --border-hover:rgba(9,9,11,.26); --border-input:rgba(9,9,11,.46);
+  --action-primary:#09090B; --action-primary-text:#FFFFFF; --ink-soft:#52525B;
+  --accent:#6D28D9; --accent-soft:rgba(109,40,217,.08);
+  --aurora-warm:rgba(234,88,12,.22); --aurora-violet:rgba(139,92,246,.26);
+  --border-aurora:linear-gradient(120deg,rgba(234,88,12,.5),rgba(245,158,11,.4) 35%,rgba(139,92,246,.55));
+  --ribbon-warm:#EA580C; --ribbon-pink:#E4468F; --ribbon-violet:#8B5CF6;
+  --ribbon-amber:#F59E0B; --ribbon-sun:#FCD34D; --ribbon-peach:#FDBA74;
+  --ribbon-rose:#EC7896; --ribbon-lilac:#BE78DC; --ribbon-lavender:#C4B5FD; --ribbon-sky:#93C5FD;
+  --gradient-bar:linear-gradient(90deg,var(--ribbon-violet),var(--ribbon-pink) 55%,var(--ribbon-warm));
+  --gradient-headline:linear-gradient(100deg,#C2410C 0%,#983472 50%,#6D28D9 100%);
+  --gradient-tile-a:linear-gradient(135deg,var(--ribbon-warm),var(--ribbon-pink));
+  --gradient-tile-b:linear-gradient(135deg,var(--ribbon-pink),var(--ribbon-violet));
+  --gradient-tile-c:linear-gradient(135deg,var(--ribbon-violet),var(--ribbon-warm));
+  --gradient-tile-d:linear-gradient(135deg,var(--ribbon-amber),var(--ribbon-lilac));
+  --success-soft:#ECFDF3; --success-border:#A9D9BC; --success:#166534;
+  --warning-soft:#FFFBEB; --warning-border:#EBD28A; --warning:#92400E;
+  --danger-soft:#FEF3F2; --danger-border:#F2B8B3; --danger:#B42318;
+  --font-display:"Inter Tight",ui-sans-serif,system-ui,sans-serif;
+  --font-body:"Inter",ui-sans-serif,system-ui,sans-serif;
+}
+*{box-sizing:border-box; margin:0}
+html,body{height:100%}
+body{
+  background:#0F0F12; font-family:var(--font-body); color:var(--text-primary);
+  overflow:hidden; -webkit-font-smoothing:antialiased;
+}
+/* ===== stage & scaling ===== */
+#stage{position:fixed; inset:0; display:grid; place-items:center}
+#deck{position:relative; width:1280px; height:720px}
+.slide{
+  position:absolute; inset:0; background:var(--bg-canvas);
+  padding:52px 64px 44px; display:flex; flex-direction:column;
+  opacity:0; visibility:hidden; transition:opacity .45s ease; z-index:0;
+  overflow:hidden;
+}
+.slide.active{opacity:1; visibility:visible; z-index:1}
+/* atmospheric aurora — 20% structural, counter-phase oscillation */
+.slide::before,.slide::after{
+  content:""; position:absolute; width:720px; height:720px; border-radius:50%;
+  filter:blur(70px); pointer-events:none; z-index:0;
+}
+.slide::before{background:var(--aurora-warm); top:-360px; left:-240px; animation:driftA 9s ease-in-out infinite alternate}
+.slide::after{background:var(--aurora-violet); bottom:-380px; right:-260px; animation:driftB 9s ease-in-out infinite alternate}
+@keyframes driftA{from{transform:scale(1);opacity:.55}to{transform:scale(1.22) translate(30px,22px);opacity:.95}}
+@keyframes driftB{from{transform:scale(1.22);opacity:.95}to{transform:scale(1) translate(-26px,-18px);opacity:.55}}
+.slide>*{position:relative; z-index:1}
+
+/* ===== chrome ===== */
+.kicker{display:flex; align-items:center; gap:12px; margin-bottom:20px}
+.kicker .rule{width:54px; height:4px; border-radius:2px; background:var(--gradient-bar)}
+.kicker .no{font-family:var(--font-display); font-weight:700; font-size:13px; letter-spacing:.08em; color:var(--accent)}
+.kicker .lbl{font-size:12px; letter-spacing:.22em; text-transform:uppercase; color:var(--text-muted); font-weight:600}
+h2.head{font-family:var(--font-display); font-weight:700; font-size:44px; line-height:1.06; letter-spacing:-.02em; max-width:980px}
+h2.head .grad{background:var(--gradient-headline); -webkit-background-clip:text; background-clip:text; color:transparent}
+.sub{margin-top:12px; font-size:16.5px; line-height:1.5; color:var(--text-secondary); max-width:900px}
+.body{flex:1; display:flex; min-height:0; margin-top:28px}
+.foot{
+  margin-top:auto; padding-top:14px; border-top:1px solid var(--border-default);
+  display:flex; align-items:center; justify-content:space-between; flex:0 0 auto;
+}
+.foot .mark{display:flex; align-items:center; gap:8px; font-family:var(--font-display); font-weight:700; font-size:13px}
+.foot .mark img{width:17px; height:17px}
+.foot .pg{font-size:12px; color:var(--text-muted); font-variant-numeric:tabular-nums; letter-spacing:.14em}
+
+/* ===== reveal choreography ===== */
+.r{opacity:0; transform:translateY(16px)}
+.slide.active .r{animation:rise .65s cubic-bezier(.22,.9,.3,1) forwards; animation-delay:var(--d,0s)}
+@keyframes rise{to{opacity:1; transform:none}}
+
+/* ===== shared components ===== */
+.card{
+  background:var(--bg-surface); border:1px solid var(--border-default);
+  border-radius:20px; box-shadow:0 1px 2px rgba(24,24,27,.04),0 1px 3px rgba(24,24,27,.06);
+}
+.chip{
+  display:inline-flex; align-items:center; gap:7px; padding:6px 12px;
+  border:1px solid var(--border-default); border-radius:999px;
+  background:var(--bg-surface); font-size:12.5px; font-weight:600; color:var(--text-secondary);
+}
+.chip svg{width:13px; height:13px; stroke:var(--ink-soft); flex:0 0 auto}
+.chip.dark{background:var(--action-primary); color:var(--action-primary-text); border-color:transparent}
+.chip.ok{background:var(--success-soft); border-color:var(--success-border); color:var(--success)}
+.chip.warn{background:var(--warning-soft); border-color:var(--warning-border); color:var(--warning)}
+.num{font-variant-numeric:tabular-nums; font-family:var(--font-display)}
+.grad-tile{border-radius:14px}
+
+/* ===== 01 · title ===== */
+.s1{justify-content:center}
+.s1 .brandpre{display:flex; align-items:center; gap:14px; margin-bottom:30px}
+.s1 .brandpre img{width:52px; height:52px}
+.s1 .brandpre .word{font-family:var(--font-display); font-weight:800; font-size:30px; letter-spacing:-.045em}
+.s1 .brandpre .tag{font-size:11.5px; letter-spacing:.24em; color:var(--text-muted); font-weight:600; text-transform:uppercase; margin-left:12px; padding-left:16px; border-left:1px solid var(--border-default)}
+.s1 h1{font-family:var(--font-display); font-weight:800; font-size:84px; line-height:1.0; letter-spacing:-.035em; max-width:960px}
+.s1 h1 .grad{background:var(--gradient-headline); -webkit-background-clip:text; background-clip:text; color:transparent}
+.s1 .lede{margin-top:26px; font-size:19px; line-height:1.55; color:var(--text-secondary); max-width:820px}
+.s1 .byline{display:flex; align-items:center; gap:14px; margin-top:44px}
+.avatar{width:38px; height:38px; border-radius:50%; display:grid; place-items:center; color:#fff; font-weight:700; font-size:14px; letter-spacing:.02em}
+.s1 .byline .who{font-weight:600; font-size:14.5px}
+.s1 .byline .who small{display:block; font-weight:500; font-size:12.5px; color:var(--text-muted); margin-top:1px}
+.s1 .convened{display:flex; gap:8px; margin-top:26px; flex-wrap:wrap}
+.s1 .ghost{position:absolute; right:-90px; bottom:-150px; width:360px; opacity:.045; z-index:0; pointer-events:none}
+
+/* ===== 02 · problem ===== */
+.pain{display:grid; grid-template-columns:repeat(3,1fr); gap:18px}
+.pain .card{padding:24px; display:flex; flex-direction:column; gap:10px}
+.pain svg{width:22px; height:22px; stroke:var(--ink-soft)}
+.pain h3{font-family:var(--font-display); font-weight:600; font-size:20px; letter-spacing:-.01em}
+.pain .stat{font-family:var(--font-display); font-weight:700; font-size:36px; letter-spacing:-.02em}
+.pain .stat small{font-size:16px; font-weight:600; color:var(--text-muted); letter-spacing:0}
+.pain p{font-size:13.5px; line-height:1.5; color:var(--text-secondary)}
+.bigband{
+  margin-top:20px; padding:20px 26px; display:flex; align-items:center; gap:26px;
+  background:var(--action-primary); border-radius:20px; color:#fff;
+}
+.bigband .n{font-family:var(--font-display); font-weight:800; font-size:46px; letter-spacing:-.02em; color:#fff; white-space:nowrap}
+.bigband .t{font-size:14px; line-height:1.5; color:rgba(255,255,255,.82)}
+.bigband .t b{color:#fff}
+.bigband .src{margin-left:auto; font-size:12px; color:rgba(255,255,255,.55); text-align:right; line-height:1.45}
+
+/* ===== 03 · validation ===== */
+.val{display:grid; grid-template-columns:340px 1fr; gap:22px; height:100%}
+.corpus{padding:24px; display:flex; flex-direction:column; gap:12px}
+.corpus h3{font-family:var(--font-display); font-weight:600; font-size:15px; color:var(--text-secondary); text-transform:uppercase; letter-spacing:.12em; font-size:12px}
+.corpus .row{display:flex; gap:12px; align-items:flex-start; padding:10px 0; border-top:1px solid var(--border-default)}
+.corpus .row:first-of-type{border-top:0; padding-top:2px}
+.corpus .n{font-family:var(--font-display); font-weight:700; font-size:26px; min-width:52px; color:var(--text-primary)}
+.corpus .t{font-size:13px; line-height:1.45; color:var(--text-secondary)}
+.corpus .t b{color:var(--text-primary); font-weight:600}
+.signals{display:grid; grid-template-columns:1fr 1fr; gap:18px}
+.signals .card{padding:20px 22px}
+.signals .n{font-family:var(--font-display); font-weight:800; font-size:38px; letter-spacing:-.02em; color:var(--text-primary)}
+.signals .lbl{font-size:13.5px; font-weight:600; color:var(--text-primary); margin-top:2px}
+.signals p{font-size:12.5px; line-height:1.5; color:var(--text-secondary); margin-top:6px}
+.quote{margin-top:18px; padding:18px 22px; border-left:4px solid; border-image:var(--gradient-bar) 1; background:var(--bg-surface); border-radius:0 16px 16px 0}
+.quote p{font-size:15.5px; line-height:1.5; color:var(--text-secondary); font-style:italic}
+.quote .who{margin-top:8px; font-size:12.5px; font-weight:600; color:var(--text-primary); font-style:normal}
+
+/* ===== 04 · solution ===== */
+.flow{display:grid; grid-template-columns:1fr 44px 1fr 44px 1fr; align-items:stretch; gap:0}
+.flow .nodeline{display:flex; flex-direction:column; gap:10px; justify-content:center}
+.flow .jnode{padding:16px 18px; border:1.5px solid transparent; border-radius:16px; background:var(--bg-surface); background-clip:padding-box}
+.flow .jnode.src{background-image:linear-gradient(var(--bg-surface),var(--bg-surface)),var(--border-aurora); background-origin:border-box}
+.flow .jnode.core{background-image:linear-gradient(#09090B,#09090B),var(--border-aurora); background-origin:border-box; color:#fff; text-align:center; padding:20px 16px}
+.flow .jnode.core .bm{font-family:var(--font-display); font-weight:800; font-size:26px; letter-spacing:-.03em}
+.flow .jnode.core .bs{font-size:11px; letter-spacing:.2em; text-transform:uppercase; color:rgba(255,255,255,.6); margin-top:4px}
+.flow .jnode h4{font-weight:600; font-size:14.5px; margin-bottom:6px; display:flex; align-items:center; gap:8px}
+.flow .jnode.src h4 svg{width:15px;height:15px;stroke:var(--ink-soft)}
+.flow .jnode ul{list-style:none; display:flex; flex-wrap:wrap; gap:6px}
+.flow .jnode.out ul{display:grid; grid-template-columns:1fr 1fr; gap:6px}
+.flow .jnode li{font-size:12px; color:var(--text-secondary); background:var(--bg-surface-subtle); border-radius:8px; padding:5px 9px; font-weight:500}
+.flow .jnode.out li{background:var(--accent-soft); color:var(--accent); font-weight:600}
+.flow .arrow{display:grid; place-items:center; color:var(--ink-soft)}
+.flow .arrow svg{width:20px; height:20px}
+.pillars{display:grid; grid-template-columns:repeat(5,1fr); gap:14px; margin-top:26px}
+.pillars .card{padding:18px 16px 14px; position:relative; overflow:hidden}
+.pillars .card::before{content:""; position:absolute; top:0; left:0; right:0; height:4px; background:var(--gradient-bar)}
+.pillars .pi{font-family:var(--font-display); font-weight:700; font-size:12px; color:var(--text-muted)}
+.pillars h4{font-weight:600; font-size:14.5px; margin:5px 0 6px}
+.pillars p{font-size:12px; line-height:1.45; color:var(--text-secondary)}
+
+/* ===== 05 · demo ===== */
+.demogrid{display:grid; grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr; gap:18px; height:100%; min-height:0}
+.demogrid .shot{overflow:hidden; display:flex; flex-direction:column}
+.shot .bar{display:flex; align-items:center; justify-content:space-between; padding:10px 16px; border-bottom:1px solid var(--border-default); flex:0 0 auto}
+.shot .bar .cap{font-weight:600; font-size:13.5px; display:flex; gap:8px; align-items:center}
+.shot .bar .cap svg{width:15px; height:15px; stroke:var(--ink-soft)}
+.shot .bar .cue{font-size:11px; color:var(--text-muted); letter-spacing:.08em; text-transform:uppercase; font-weight:600}
+.shot .img{flex:1; min-height:0; display:block; background:var(--bg-surface-subtle)}
+.shot img{width:100%; height:100%; object-fit:cover; object-position:top center; display:block}
+
+/* ===== 06 · technology ===== */
+.bands{display:grid; grid-template-rows:repeat(4,auto); gap:12px; height:100%}
+.band{display:grid; grid-template-columns:230px 1fr; gap:22px; align-items:center; padding:14px 22px}
+.band .h{font-weight:700; font-family:var(--font-display); font-size:15.5px; letter-spacing:-.01em}
+.band .h small{display:block; font-family:var(--font-body); font-weight:500; font-size:11.5px; color:var(--text-muted); margin-top:3px; letter-spacing:.04em}
+.band .dots{display:flex; flex-wrap:wrap; gap:7px; align-items:center}
+.band .dots .sep{color:var(--ink-soft); font-weight:700; font-size:13px}
+.chipsm{display:inline-flex; align-items:center; gap:6px; padding:5px 10px; border-radius:9px; background:var(--bg-surface-subtle); font-size:11.5px; font-weight:600; color:var(--text-secondary)}
+.chipsm b{color:var(--text-primary)}
+.chipsm.key{background:var(--accent-soft); color:var(--accent)}
+
+/* ===== 07 · traction ===== */
+.trac{display:grid; grid-template-columns:430px 1fr; gap:26px; height:100%}
+.timeline{padding:24px; display:flex; flex-direction:column; gap:0}
+.timeline h3{font-family:var(--font-display); font-weight:600; font-size:14px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.14em; margin-bottom:14px}
+.tl{position:relative; padding-left:22px; display:flex; flex-direction:column; gap:13px}
+.tl::before{content:""; position:absolute; left:5px; top:6px; bottom:6px; width:2px; background:var(--gradient-bar)}
+.tl .t{position:relative; font-size:12.5px; line-height:1.45; color:var(--text-secondary)}
+.tl .t::before{content:""; position:absolute; left:-22px; top:5px; width:10px; height:10px; border-radius:50%; background:var(--bg-canvas); border:2.5px solid var(--ribbon-violet)}
+.tl .t:nth-child(4)::before{border-color:var(--ribbon-pink)}
+.tl .t:nth-child(6)::before{border-color:var(--ribbon-warm)}
+.tl .t b{color:var(--text-primary); font-weight:600}
+.tl .t .d{color:var(--text-muted); font-size:11px; font-weight:600; letter-spacing:.06em}
+.gates{display:flex; flex-direction:column; gap:9px}
+.gate{display:flex; align-items:center; gap:12px; padding:10px 16px; background:var(--bg-surface); border:1px solid var(--border-default); border-radius:14px}
+.gate svg{width:16px; height:16px; flex:0 0 auto}
+.gate .g{flex:1; font-size:12.5px; color:var(--text-secondary); line-height:1.4}
+.gate .g b{color:var(--text-primary); font-weight:600}
+.gate .v{font-family:var(--font-display); font-weight:700; font-size:14px; white-space:nowrap}
+.gate.ok svg{stroke:var(--success)} .gate.ok .v{color:var(--success)}
+.gate.warn{background:var(--warning-soft); border-color:var(--warning-border)}
+.gate.warn svg{stroke:var(--warning)} .gate.warn .v{color:var(--warning)}
+
+/* ===== 08 · model ===== */
+.biz{display:grid; grid-template-columns:1.05fr 1fr; gap:16px; height:100%; min-height:0}
+.bizl{display:flex; flex-direction:column; gap:12px; min-height:0}
+.bcard{padding:16px 20px}
+.bcard h3{font-family:var(--font-display); font-weight:600; font-size:16px; margin-bottom:8px; display:flex; gap:9px; align-items:center}
+.bcard h3 svg{width:16px; height:16px; stroke:var(--ink-soft)}
+.bcard p{font-size:13px; line-height:1.55; color:var(--text-secondary)}
+.bcard p b{color:var(--text-primary)}
+.ladder{display:flex; flex-direction:column; gap:12px; margin-top:6px}
+.step{display:flex; align-items:center; gap:12px}
+.step .s{flex:0 0 auto; width:30px; height:30px; border-radius:9px; display:grid; place-items:center; color:#fff; font-weight:700; font-size:13px}
+.step .t b{display:block; font-size:13.5px; font-weight:600}
+.step .t span{font-size:12px; color:var(--text-muted)}
+.trustrow{display:grid; grid-template-columns:118px 1fr; gap:10px; padding:8px 12px; background:var(--bg-surface-subtle); border-radius:10px; font-size:12px; line-height:1.45; color:var(--text-secondary); align-items:baseline}
+.trustrow b{color:var(--text-primary); font-weight:600}
+.trustrow.ok{background:var(--success-soft); border:1px solid var(--success-border)}
+.wedges{margin-top:10px; display:flex; flex-wrap:wrap; gap:7px}
+.meter{display:flex; align-items:baseline; gap:10px}
+.meter .n{font-family:var(--font-display); font-weight:800; font-size:34px}
+.meter .t{font-size:12.5px; color:var(--text-secondary); line-height:1.4}
+
+/* ===== 09 · plan ===== */
+.plan{display:flex; flex-direction:column; gap:10px; height:100%}
+.prow{display:grid; grid-template-columns:118px 1fr 320px; gap:20px; align-items:center; padding:13px 20px; background:var(--bg-surface); border:1px solid var(--border-default); border-radius:16px}
+.prow .amt{font-family:var(--font-display); font-weight:800; font-size:23px; color:var(--text-primary); white-space:nowrap}
+.prow .what b{display:block; font-size:14.5px; font-weight:600}
+.prow .what span{font-size:12px; color:var(--text-secondary); line-height:1.45; display:block; margin-top:2px}
+.prow .gatechip{display:flex; align-items:center; gap:9px; font-size:12px; line-height:1.4; color:var(--text-secondary)}
+.prow .gatechip svg{width:15px; height:15px; stroke:var(--accent); flex:0 0 auto}
+.prow .gatechip b{color:var(--text-primary)}
+.ptotal{margin-top:auto; display:flex; align-items:center; gap:16px; padding:14px 20px; background:var(--action-primary); border-radius:16px; color:#fff}
+.ptotal .n{font-family:var(--font-display); font-weight:800; font-size:26px; letter-spacing:-.02em}
+.ptotal .t{font-size:12.5px; color:rgba(255,255,255,.75)}
+.ptotal .t b{color:#fff}
+
+/* ===== 10 · team & close ===== */
+.team3{display:grid; grid-template-columns:repeat(3,1fr); gap:16px}
+.member{padding:19px 18px; display:flex; gap:13px; align-items:center}
+.member .av{width:50px; height:50px; border-radius:14px; display:grid; place-items:center; color:#fff; font-weight:700; font-size:16px; letter-spacing:.02em}
+.member .n b{display:block; font-family:var(--font-display); font-weight:600; font-size:16.5px; letter-spacing:-.01em}
+.member .n span{display:block; font-size:12px; color:var(--accent); font-weight:600; margin-top:2px}
+.member .n small{display:block; margin-top:5px; font-size:11.5px; line-height:1.45; color:var(--text-secondary)}
+.road{display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin-top:14px}
+.road .card{padding:16px 18px}
+.road h4{font-size:11px; letter-spacing:.18em; text-transform:uppercase; color:var(--text-muted); font-weight:600; display:flex; align-items:center; gap:8px}
+.road h4 svg{width:13px; height:13px; stroke:var(--ink-soft)}
+.road ul{list-style:none; margin-top:10px; display:flex; flex-direction:column; gap:7px}
+.road li{font-size:12.5px; color:var(--text-secondary); line-height:1.45; padding-left:14px; position:relative}
+.road li::before{content:""; position:absolute; left:0; top:7px; width:6px; height:6px; border-radius:50%; background:var(--gradient-bar)}
+.close{margin-top:auto; display:flex; align-items:center; justify-content:space-between; gap:24px; padding:13px 22px; background:var(--action-primary); border-radius:18px}
+.close .g{font-family:var(--font-display); font-weight:800; font-size:29px; letter-spacing:-.025em; background:var(--gradient-headline); -webkit-background-clip:text; background-clip:text; color:transparent}
+.close .r{font-size:12.5px; color:rgba(255,255,255,.7); text-align:right; line-height:1.5}
+.close .r b{color:#fff}
+
+/* ===== progress & nav ===== */
+#prog{position:fixed; top:0; left:0; height:3px; background:var(--gradient-bar); width:0; transition:width .4s ease; z-index:50}
+#dots{position:fixed; right:26px; top:50%; transform:translateY(-50%); display:flex; flex-direction:column; gap:8px; z-index:50}
+#dots button{width:8px; height:8px; border-radius:50%; border:0; background:rgba(255,255,255,.25); cursor:pointer; padding:0; transition:.25s}
+#dots button.on{background:var(--ribbon-pink); transform:scale(1.5)}
+#hint{position:fixed; left:26px; bottom:18px; color:rgba(255,255,255,.4); font-size:11px; letter-spacing:.1em; z-index:50}
+
+/* ===== print → PDF ===== */
+@media print{
+  @page{size:1280px 720px; margin:0}
+  body{background:#fff; overflow:visible}
+  #prog,#dots,#hint{display:none}
+  #stage{position:static; display:block}
+  #deck{width:1280px; height:auto}
+  .slide{position:relative; inset:auto; opacity:1; visibility:visible; page-break-after:always; width:1280px; height:720px}
+  .r{opacity:1; transform:none; animation:none}
+  .slide::before,.slide::after{animation:none}
+}
+</style>
+</head>
+<body>
+<div id="prog"></div>
+<div id="dots"></div>
+<div id="hint">← / → to move · P to print</div>
+<div id="stage"><div id="deck">
+
+<!-- ============ 01 · What are you building? ============ -->
+<section class="slide s1" data-lbl="Intro">
+  <div class="brandpre r">
+    <img src="assets/logo-icon.png" alt="Breno">
+    <span class="word">Breno</span>
+    <span class="tag">Intelligence layer · Organizational memory</span>
+  </div>
+  <h1 class="r" style="--d:.08s">Your knowledge<br><span class="grad">stays with you.</span></h1>
+  <p class="lede r" style="--d:.16s">Breno captures, preserves and carries an organization’s knowledge — from files, links,
+  voice, meetings, chat and 1,000 connected sources — and answers with the source in hand, from the web app,
+  the phone in your pocket, or any AI you already use.</p>
+  <div class="byline r" style="--d:.26s">
+    <span class="avatar grad-tile" style="background:var(--gradient-tile-a)">IA</span>
+    <span class="who">Ismail Muhammad Adam<small>Founder &amp; CEO · Breno</small></span>
+    <span class="chip" style="margin-left:8px"><b class="num">October 2026</b>· seed grant application</span>
+  </div>
+  <div class="convened r" style="--d:.34s">
+    <span class="chip dark">102 Go test packages × 2 fresh databases</span>
+    <span class="chip">Retrieval gate: hit@3 <b class="num">83.3%</b></span>
+    <span class="chip"><b class="num">54</b>&nbsp;validated participants</span>
+    <span class="chip">Zero-mock end-to-end suite</span>
+  </div>
+  <img class="ghost" src="assets/logo-icon.png" alt="">
+  <div class="foot">
+    <span class="mark"><img src="assets/logo-icon.png" alt=""> Breno</span>
+    <span class="pg num">01 / 10</span>
+  </div>
+</section>
+
+<!-- ============ 02 · The problem ============ -->
+<section class="slide" data-lbl="Problem">
+  <div class="kicker r"><span class="no">02</span><span class="rule"></span><span class="lbl">What important problem exists?</span></div>
+  <h2 class="head r" style="--d:.06s">Knowledge has no single home — <span class="grad">and it leaves.</span></h2>
+  <p class="sub r" style="--d:.1s">Measured across 54 participants and four datasets in the Nigerian and emerging-market
+  corridor: knowledge fragments into silos, every AI taxes it, and staff turnover erases it.</p>
+  <div class="body" style="flex-direction:column; gap:0">
+    <div class="pain">
+      <div class="card r" style="--d:.16s">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round"><path d="M4 6a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6Z"/><path d="M10 13a2.5 2.5 0 1 1 2.5 2.5M12.5 15.5 15 18"/></svg>
+        <h3>Extreme fragmentation</h3>
+        <div class="stat num">68.8<small>%</small></div>
+        <p>keep project knowledge in WhatsApp; email 59.3%, Google Drive 55.6%, OneDrive 66.7% of organizations — <b>and none of them search each other.</b></p>
+      </div>
+      <div class="card r" style="--d:.22s">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round"><path d="M8 10h8M8 14h5"/><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10Z"/></svg>
+        <h3>The multi-model context tax</h3>
+        <div class="stat num">96.4<small>%</small></div>
+        <p>run more than one AI at once; 84.6% re-explain the same context to different models, and 53.6% have abandoned a tool because it forgot them.</p>
+      </div>
+      <div class="card r" style="--d:.28s">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round"><path d="M12 3a7 7 0 0 1 7 7v4l1.5 3h-17L5 14v-4a7 7 0 0 1 7-4Z"/><path d="M10 21h4"/></svg>
+        <h3>Turnover amnesia</h3>
+        <div class="stat num">100<small>%</small></div>
+        <p>of CEOs say important decisions were never documented. Handover documents exist; the knowledge still walks out.</p>
+      </div>
+    </div>
+    <div class="bigband r" style="--d:.36s">
+      <span class="n">24–40 hrs</span>
+      <span class="t"><b>lost per week</b> — one AEC company hunting across drives and inboxes for drawings, client
+      instructions and site revisions that already exist.</span>
+      <span class="src">Archy Clouds Ltd<br>architecture &amp; engineering</span>
+    </div>
+  </div>
+  <div class="foot">
+    <span class="mark"><img src="assets/logo-icon.png" alt=""> Breno</span>
+    <span class="pg num">02 / 10</span>
+  </div>
+</section>
+
+<!-- ============ 03 · Target customer & validation ============ -->
+<section class="slide" data-lbl="Validation">
+  <div class="kicker r"><span class="no">03</span><span class="rule"></span><span class="lbl">Who experiences it — and what proves it</span></div>
+  <h2 class="head r" style="--d:.06s">Fifty-four people. Four datasets. <span class="grad">One verdict.</span></h2>
+  <div class="body">
+    <div class="val" style="flex:1">
+      <div class="card corpus r" style="--d:.14s">
+        <h3>The evidence corpus</h3>
+        <div class="row"><span class="n num">7</span><span class="t"><b>Executive video interviews</b> — 1.7 hours on tape: AEC, public-sector MDAs, systems engineering, NGOs.</span></div>
+        <div class="row"><span class="n num">28</span><span class="t"><b>Builders &amp; power users</b> (N=28) — high-frequency multi-AI practitioners.</span></div>
+        <div class="row"><span class="n num">16</span><span class="t"><b>Dual-segment workers</b> (N=16) — personal + team workspaces.</span></div>
+        <div class="row"><span class="n num">3</span><span class="t"><b>Founder-level leaders</b> — fintech, agritech, ecosystem.</span></div>
+      </div>
+      <div style="display:flex; flex-direction:column; min-height:0">
+        <div class="signals">
+          <div class="card r" style="--d:.2s">
+            <div class="n num">78.5%</div>
+            <div class="lbl">Willing to pay <span class="num" style="font-size:11px;color:var(--text-muted)">· N=28, <b style="color:var(--text-primary)">0% “definitely not”</b></span></div>
+            <p>pricing validated at prosumer level before a line of advertising</p>
+          </div>
+          <div class="card r" style="--d:.26s">
+            <div class="n num">81.3%</div>
+            <div class="lbl">Opted into the pilot</div>
+            <p><b style="color:var(--text-primary)">13 named leads</b> with email &amp; WhatsApp, recruited for weekly feedback.</p>
+          </div>
+          <div class="card r" style="--d:.32s">
+            <div class="n num">POC</div>
+            <div class="lbl">requested by the AEC enterprise</div>
+            <p>Archy Clouds wants site-drawing retrieval and decision verification immediately.</p>
+          </div>
+          <div class="card r" style="--d:.38s">
+            <div class="n num">MDAs</div>
+            <div class="lbl">introductions offered</div>
+            <p>A presidential-office aide will connect us to agency managing directors drowning across OneDrive &amp; Drive.</p>
+          </div>
+        </div>
+        <div class="quote r" style="--d:.44s">
+          <p>“Breno should provide traceable answers linked to original documents… so employees verify rather than rely blindly.”</p>
+          <div class="who">— Architect &amp; client lead, Archy Clouds Ltd · Sept 2026 interview</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="foot">
+    <span class="mark"><img src="assets/logo-icon.png" alt=""> Breno</span>
+    <span class="pg num">03 / 10</span>
+  </div>
+</section>
+
+<!-- ============ 04 · The solution ============ -->
+<section class="slide" data-lbl="Solution">
+  <div class="kicker r"><span class="no">04</span><span class="rule"></span><span class="lbl">How Breno solves the problem</span></div>
+  <h2 class="head r" style="--d:.06s">One layer <span class="grad">under every tool.</span></h2>
+  <div class="body" style="flex-direction:column; justify-content:center; gap:24px; margin-top:10px">    <div class="flow">
+      <div class="nodeline r" style="--d:.14s">
+        <div class="jnode src">
+          <h4><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v10m0-10-3 3m3-3 3 3"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>Everything flows in</h4>
+          <ul>
+            <li>Files · OCR scans</li><li>Links &amp; articles</li><li>Voice notes</li><li>Meetings</li>
+            <li>WhatsApp</li><li>Email</li><li>Drive &amp; OneDrive</li><li>Code &amp; docs</li>
+          </ul>
+        </div>
+      </div>
+      <div class="arrow r" style="--d:.2s"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m0 0-5-5m5 5-5 5"/></svg></div>
+      <div class="nodeline r" style="--d:.24s">
+        <div class="jnode core">
+          <div class="bm">Breno</div>
+          <div class="bs">The intelligence layer</div>
+          <div style="display:flex; gap:6px; justify-content:center; flex-wrap:wrap; margin-top:12px">
+            <span style="font-size:11.5px; background:rgba(255,255,255,.1); padding:4px 9px; border-radius:8px">provenance</span>
+            <span style="font-size:11.5px; background:rgba(255,255,255,.1); padding:4px 9px; border-radius:8px">decisions</span>
+            <span style="font-size:11.5px; background:rgba(255,255,255,.1); padding:4px 9px; border-radius:8px">versions</span>
+            <span style="font-size:11.5px; background:rgba(255,255,255,.1); padding:4px 9px; border-radius:8px">audit</span>
+          </div>
+        </div>
+      </div>
+      <div class="arrow r" style="--d:.28s"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m0 0-5-5m5 5-5 5"/></svg></div>
+      <div class="nodeline r" style="--d:.32s">
+        <div class="jnode src out">
+          <h4><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m13 2-3.5 9H14l-3 11 8.5-13H14l3-7Z"/></svg>Used everywhere</h4>
+          <ul>
+            <li>Web workspace</li><li>iOS · Android</li><li>Browser extension</li><li>REST + SDKs</li>
+            <li>Claude · ChatGPT</li><li>Cursor · any MCP client</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <div class="pillars">
+      <div class="card r" style="--d:.38s"><div class="pi">01</div><h4>Federated ingestion</h4><p>Silos converge into one searchable workspace — engineered for 1,000 connected sources.</p></div>
+      <div class="card r" style="--d:.42s"><div class="pi">02</div><h4>Persistent context</h4><p>Every model gets the same memory, over MCP — Claude, ChatGPT, Cursor, your own stack.</p></div>
+      <div class="card r" style="--d:.46s"><div class="pi">03</div><h4>Provable answers</h4><p>Every claim cites its source; no evidence means an honest refusal, never a guess.</p></div>
+      <div class="card r" style="--d:.5s"><div class="pi">04</div><h4>Living memory</h4><p>Entities, decisions and versions accumulate automatically and survive turnover.</p></div>
+      <div class="card r" style="--d:.54s"><div class="pi">05</div><h4>Deterministic rules</h4><p>One shared read rule, RLS, sensitivity labels — authorization never depends on an LLM.</p></div>
+    </div>
+  </div>
+  <div class="foot">
+    <span class="mark"><img src="assets/logo-icon.png" alt=""> Breno</span>
+    <span class="pg num">04 / 10</span>
+  </div>
+</section>
+
+<!-- ============ 05 · Product demonstration ============ -->
+<section class="slide" data-lbl="Demo">
+  <div class="kicker r"><span class="no">05</span><span class="rule"></span><span class="lbl">What works today</span></div>
+  <h2 class="head r" style="--d:.06s">Recorded <span class="grad">from the running product.</span></h2>
+  <div class="body" style="margin-top:18px">
+    <div class="demogrid" style="flex:1">
+      <div class="card shot r" style="--d:.14s">
+        <div class="bar"><span class="cap"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14m-7-7h14"/></svg>Capture anything</span><span class="cue">4-page contract · scan · note · links</span></div>
+        <span class="img"><img src="assets/gif/demo-capture.gif" alt="Capture demo"></span>
+      </div>
+      <div class="card shot r" style="--d:.22s">
+        <div class="bar"><span class="cap"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg>Ask, and get the source</span><span class="cue">cited · language-matched · honest refusals</span></div>
+        <span class="img"><img src="assets/gif/demo-ask.gif" alt="Cited answer demo"></span>
+      </div>
+      <div class="card shot r" style="--d:.3s">
+        <div class="bar"><span class="cap"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Meetings, any language</span><span class="cue">French recording → minutes with evidence</span></div>
+        <span class="img"><img src="assets/gif/demo-meetings.gif" alt="Meetings demo"></span>
+      </div>
+      <div class="card shot r" style="--d:.38s">
+        <div class="bar"><span class="cap"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>Take it with you</span><span class="cue">full-workspace ZIP · checksums · re-importable</span></div>
+        <span class="img"><img src="assets/gif/demo-export.gif" alt="Export demo"></span>
+      </div>
+    </div>
+  </div>
+  <div class="foot">
+    <span class="mark"><img src="assets/logo-icon.png" alt=""> Breno</span>
+    <span class="pg num">05 / 10</span>
+  </div>
+</section>
+
+<!-- ============ 06 · Technology & innovation ============ -->
+<section class="slide" data-lbl="Technology">
+  <div class="kicker r"><span class="no">06</span><span class="rule"></span><span class="lbl">What makes it technically meaningful</span></div>
+  <h2 class="head r" style="--d:.06s">Restrained stack. <span class="grad">Load-bearing rules.</span></h2>
+  <div class="body" style="margin-top:20px">
+    <div class="bands" style="flex:1">
+      <div class="card band r" style="--d:.14s">
+        <div class="h">Use it everywhere<small>the answer meets you where you work</small></div>
+        <div class="dots">
+          <span class="chipsm">Web workspace</span><span class="chipsm">iOS · Android capture</span><span class="chipsm">Browser extension</span>
+          <span class="chipsm">REST API · <b>15 ops</b> · Go &amp; TS SDKs</span>
+          <span class="chipsm key">MCP streamable HTTP</span><span class="chipsm key">OAuth 2.1 + dynamic registration</span>
+        </div>
+      </div>
+      <div class="card band r" style="--d:.2s">
+        <div class="h">The ask pipeline<small>one question, one trace, start to finish</small></div>
+        <div class="dots">
+          <span class="chipsm"><b>analyze</b> →</span><span class="chipsm"><b>retrieve</b> →</span><span class="chipsm"><b>rank</b> →</span><span class="chipsm"><b>generate</b></span>
+          <span class="sep">·</span>
+          <span class="chipsm key">Evidence-first refusal — no evidence, no answer</span>
+          <span class="chipsm">OpenTelemetry: one ask = one trace</span>
+        </div>
+      </div>
+      <div class="card band r" style="--d:.26s">
+        <div class="h">Memory &amp; proofs<small>the part that is hard to copy</small></div>
+        <div class="dots">
+          <span class="chipsm">Hybrid retrieval: full-text + vectors + trigram fallback</span>
+          <span class="chipsm">Provenance on every citation</span>
+          <span class="chipsm key">RLS forced on 71 tenant tables — test-guarded</span>
+          <span class="chipsm">Sensitivity labels</span><span class="chipsm">Append-only audit + deletion receipts</span>
+        </div>
+      </div>
+      <div class="card band r" style="--d:.32s">
+        <div class="h">Capture &amp; sync<small>reliable, rate-capable, multi-source</small></div>
+        <div class="dots">
+          <span class="chipsm"><b>12+</b> formats · OCR scans · transcribed audio</span>
+          <span class="chipsm">Voice · photo · meetings · WhatsApp</span>
+          <span class="chipsm">10+ connectors</span>
+          <span class="chipsm key">Provider-level rate-limit buckets (Redis, CI-pinned)</span>
+          <span class="chipsm">Durable queue · SKIP LOCKED · lease reaper</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="foot">
+    <span class="mark"><img src="assets/logo-icon.png" alt=""> Breno</span>
+    <span class="pg num">06 / 10</span>
+  </div>
+</section>
+
+<!-- ============ 07 · Traction ============ -->
+<section class="slide" data-lbl="Traction">
+  <div class="kicker r"><span class="no">07</span><span class="rule"></span><span class="lbl">Built, tested, learned</span></div>
+  <h2 class="head r" style="--d:.06s">Ten phases in four days — <span class="grad">then the gates.</span></h2>
+  <div class="body">
+    <div class="trac" style="flex:1">
+      <div class="card timeline r" style="--d:.14s">
+        <h3>Shipped · Oct 6 – 9, 2026</h3>
+        <div class="tl">
+          <div class="t"><span class="d">OCT 6</span> — <b>Focus &amp; security.</b> MVP navigation; one shared read rule enforced in every retrieval arm; MCP tokens die with membership or revocation.</div>
+          <div class="t"><span class="d">OCT 6</span> — <b>Reliable capture.</b> 12+ formats, OCR, transcription, voice &amp; photo, iOS/Android, dedupe and retry.</div>
+          <div class="t"><span class="d">OCT 7</span> — <b>Knowledge model.</b> Owners, sensitivity, versioning, trash→purge with receipts.</div>
+          <div class="t"><span class="d">OCT 8</span> — <b>Provenance &amp; sync, MCP &amp; API.</b> 10+ providers, signed webhooks, OAuth 2.1, SDKs, a live MCP session.</div>
+          <div class="t"><span class="d">OCT 9</span> — <b>Portability v2.</b> Byte-exact two-way bundle: Markdown · files · memory · graph · checksums.</div>
+          <div class="t"><span class="d">OCT 9</span> — <b>Retrieval quality, scale &amp; production.</b> Eval gate, 1,000-connection shape, RLS everywhere, zero-mock e2e.</div>
+        </div>
+        <div style="margin-top:auto; padding-top:14px; border-top:1px solid var(--border-default); font-size:11.5px; color:var(--text-muted); line-height:1.5">
+          Every number on the right has a named receipt — measured in <b style="color:var(--text-primary)">docs/baselines</b>, gated in CI, re-run nightly.
+        </div>
+      </div>
+      <div class="gates">
+        <div class="gate ok r" style="--d:.2s">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4 4L19 7"/></svg>
+          <span class="g"><b>Retrieval gate.</b> 60-doc corpus, 55 questions, real pipeline</span>
+          <span class="v num">hit@3 83.3% · MRR 0.757</span>
+        </div>
+        <div class="gate ok r" style="--d:.26s">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4 4L19 7"/></svg>
+          <span class="g"><b>Sync ladder.</b> 100 live connections, hourly shape</span>
+          <span class="v num">p95 lag 1.7 s</span>
+        </div>
+        <div class="gate warn r" style="--d:.32s">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8v5m0 3.5v.5"/><circle cx="12" cy="12" r="9"/></svg>
+          <span class="g"><b>1,000-connection acceptance run.</b> All 1,000 completed every sync, zero lost — tail latency above budget, controlled re-run in motion</span>
+          <span class="v num">tail gate open</span>
+        </div>
+        <div class="gate ok r" style="--d:.38s">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4 4L19 7"/></svg>
+          <span class="g"><b>Test floor.</b> Full Go suite, twice per change, on fresh databases</span>
+          <span class="v num">102 packages · 0 fail</span>
+        </div>
+        <div class="gate ok r" style="--d:.44s">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4 4L19 7"/></svg>
+          <span class="g"><b>Zero-mock end-to-end.</b> Sign-up → upload → retrieve → cited source → ZIP → delete → live MCP</span>
+          <span class="v num">by hand, in CI</span>
+        </div>
+        <div class="gate ok r" style="--d:.5s">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4 4L19 7"/></svg>
+          <span class="g"><b>Restore drill executed</b> — Postgres + object storage, counts matched, failure paths fail loudly</span>
+          <span class="v num">5 / 5 verified</span>
+        </div>
+        <div class="gate ok r" style="--d:.54s">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4 4L19 7"/></svg>
+          <span class="g"><b>Mobile capture.</b> iOS and Android save voice, photo and text into Knowledge</span>
+          <span class="v num">24 · 40 tests</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="foot">
+    <span class="mark"><img src="assets/logo-icon.png" alt=""> Breno</span>
+    <span class="pg num">07 / 10</span>
+  </div>
+</section>
+
+<!-- ============ 08 · Business model ============ -->
+<section class="slide" data-lbl="Model">
+  <div class="kicker r"><span class="no">08</span><span class="rule"></span><span class="lbl">Who pays, and how it scales</span></div>
+  <h2 class="head r" style="--d:.06s">Metered credits — <span class="grad">paid in Lagos or anywhere.</span></h2>
+  <div class="body">
+    <div class="biz" style="flex:1">
+      <div class="bizl">
+        <div class="card bcard r" style="--d:.14s">
+          <h3><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9 15c.7 1 1.8 1.5 3 1.5 1.7 0 3-.8 3-2s-1.3-2-3-2-3-.8-3-2 1.3-2 3-2c1.2 0 2.3.5 3 1.5M12 8.5V7m0 10v-1.5"/></svg>Mechanics — live in the product</h3>
+          <p>Subscription + <b>workspace credits</b> meter real model usage. Credits bill by the ledger:
+          <b>Stripe</b> worldwide, <b>Paystack</b> across Africa — invoices, auto top-up, refunds.
+          Members can ride <b>their own AI keys first</b> — only unrefunded usage touches credits.
+          Admins see usage <b>per member, per agent, per day</b> before the invoice does.</p>
+        </div>
+        <div class="card bcard r" style="--d:.22s">
+          <h3><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-9"/><path d="M14 6h7v7"/></svg>The wedge — channels already open</h3>
+          <div class="wedges">
+            <span class="chip">13 named pilot leads (in channel now)</span>
+            <span class="chip">AEC POC — Archy Clouds</span>
+            <span class="chip">Public-sector MDA introductions</span>
+            <span class="chip">NGO networks — high volunteer churn</span>
+            <span class="chip">Referral: architects → contractors → clients</span>
+          </div>
+        </div>
+        <div class="card bcard r" style="--d:.3s">
+          <h3><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M4 12l4-4m-4 4 4 4"/></svg>Land &amp; expand</h3>
+          <p>The <b>free personal layer</b> builds the capture habit; teams expand into <b>paying workspaces</b> as the knowledge outgrows one person; credits grow with real usage, <b>not with promises</b> — and portability keeps customers free to leave. Which is why they stay.</p>
+        </div>
+      </div>
+      <div style="display:flex; flex-direction:column; gap:14px; min-height:0">
+        <div class="card bcard r" style="--d:.28s; flex:1">
+          <h3><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round"><path d="M4 19h16M7 16V9m5 7V5m5 11v-4"/></svg>Scaling the ladder</h3>
+          <div class="ladder">
+            <div class="step"><span class="s grad-tile" style="background:var(--gradient-tile-a)">P</span>
+              <span class="t"><b>Personal · free</b><span>capture, ask, 25 MB uploads — the habit, landed</span></span></div>
+            <div class="step"><span class="s grad-tile" style="background:var(--gradient-tile-b)">+</span>
+              <span class="t"><b>Pro builder</b><span>78.5% price-ready prosumers; credits &amp; BYO keys</span></span></div>
+            <div class="step"><span class="s grad-tile" style="background:var(--gradient-tile-c)">T</span>
+              <span class="t"><b>Team workspace</b><span>spaces, roles, sensitivity — seats + shared credits</span></span></div>
+            <div class="step"><span class="s grad-tile" style="background:var(--gradient-tile-d)">E</span>
+              <span class="t"><b>Organization pilots</b><span>AEC · MDA · fintech/agritech — metered, audited, portable</span></span></div>
+          </div>
+          <div style="margin-top:auto; padding-top:14px">
+            <div style="font-size:11px; letter-spacing:.18em; text-transform:uppercase; color:var(--text-muted); font-weight:600; margin-bottom:9px">Why they stay</div>
+            <div style="display:flex; flex-direction:column; gap:7px">
+              <div class="trustrow ok"><b>No data selling</b><span>a unanimous customer requirement — enforced by rule, not by promise</span></div>
+              <div class="trustrow"><b>No blind answers</b><span>the refusal guard is the product's honesty feature</span></div>
+              <div class="trustrow"><b>No lock-in</b><span>the export→import round trip is a test that cannot rot</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="foot">
+    <span class="mark"><img src="assets/logo-icon.png" alt=""> Breno</span>
+    <span class="pg num">08 / 10</span>
+  </div>
+</section>
+
+<!-- ============ 09 · $10,000 ============ -->
+<section class="slide" data-lbl="$10k plan">
+  <div class="kicker r"><span class="no">09</span><span class="rule"></span><span class="lbl">What the award funds — with measurable gates</span></div>
+  <h2 class="head r" style="--d:.06s">Ten thousand dollars, <span class="grad">five gates, one GPS.</span></h2>
+  <div class="body" style="margin-top:18px">
+    <div class="plan" style="flex:1">
+      <div class="prow r" style="--d:.14s">
+        <span class="amt num">$2,500</span>
+        <span class="what"><b>Live MCP proof</b><span>Public HTTPS deployment; the built OAuth 2.1 + dynamic registration proven against real clients.</span></span>
+        <span class="gatechip"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4 4L19 7"/></svg><span><b>Claude.ai and ChatGPT</b> each complete a live ask with citations on a demo workspace.</span></span>
+      </div>
+      <div class="prow r" style="--d:.2s">
+        <span class="amt num">$2,500</span>
+        <span class="what"><b>Scale gate closed</b><span>Profile the 1,000-connection tail, then a controlled full acceptance re-run.</span></span>
+        <span class="gatechip"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4 4L19 7"/></svg><span><b>p95 schedule lag ≤ 300 s</b>, published run report from <b>docs/baselines</b>.</span></span>
+      </div>
+      <div class="prow r" style="--d:.26s">
+        <span class="amt num">$2,000</span>
+        <span class="what"><b>Pilot-ready capture</b><span>Real accounts for the eight priority sources; the live per-format test matrix our milestones already name as the missing door.</span></span>
+        <span class="gatechip"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4 4L19 7"/></svg><span><b>8 / 8 connectors</b> pass a live ingest → cite → delete cycle.</span></span>
+      </div>
+      <div class="prow r" style="--d:.32s">
+        <span class="amt num">$1,500</span>
+        <span class="what"><b>Measured trust</b><span>Faithfulness evaluation as a nightly gate, plus an external reviewer over the access-control path.</span></span>
+        <span class="gatechip"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4 4L19 7"/></svg><span><b>Faithfulness ≥ 90%</b> for two consecutive nightly gates; report shipped.</span></span>
+      </div>
+      <div class="prow r" style="--d:.38s">
+        <span class="amt num">$1,500</span>
+        <span class="what"><b>Real users on board</b><span>13-lead beta cohort weekly feedback + the AEC POC ingesting real site drawings.</span></span>
+        <span class="gatechip"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4 4L19 7"/></svg><span><b>≥ 60% weekly active</b> in the cohort; POC retrieval signed off by the client.</span></span>
+      </div>
+      <div class="ptotal r" style="--d:.46s">
+        <span class="n num">$10,000</span>
+        <span class="t">against <b>3 months</b> — every gate reported weekly, with <b>receipts, not promises</b>.</span>
+        <span style="margin-left:auto" class="chip dark">every gate testable by you, not by me</span>
+      </div>
+    </div>
+  </div>
+  <div class="foot">
+    <span class="mark"><img src="assets/logo-icon.png" alt=""> Breno</span>
+    <span class="pg num">09 / 10</span>
+  </div>
+</section>
+
+<!-- ============ 10 · Team, roadmap, closing ============ -->
+<section class="slide" data-lbl="Team & close">
+  <div class="kicker r"><span class="no">10</span><span class="rule"></span><span class="lbl">Why this team, why now</span></div>
+  <h2 class="head r" style="--d:.06s">Built in the open. <span class="grad">Sold on the porch steps.</span></h2>
+  <div class="body" style="margin-top:10px; flex-direction:column">
+    <div class="team3">
+      <div class="card member r" style="--d:.14s">
+        <span class="av grad-tile" style="background:var(--gradient-tile-a)">IA</span>
+        <div class="n">
+          <b>Ismail Muhammad Adam</b><span>Founder &amp; CEO</span>
+          <small>Positioning, product, and the field: two hours of customer interviews on tape, three survey datasets shipped.</small>
+        </div>
+      </div>
+      <div class="card member r" style="--d:.2s">
+        <span class="av grad-tile" style="background:var(--gradient-tile-b)">RM</span>
+        <div class="n">
+          <b>Rachael Mfon</b><span>Business Development Lead</span>
+          <small>Owns the opened channels — AEC pilot, MDAs, NGO networks — and turns 54 conversations into committed deployments.</small>
+        </div>
+      </div>
+      <div class="card member r" style="--d:.26s">
+        <span class="av grad-tile" style="background:var(--gradient-tile-c)">SA</span>
+        <div class="n">
+          <b>Solomon Adebayo</b><span>AI Engineer &amp; CTO</span>
+          <small>Retrieval quality, the MCP layer, governance rules — and the 102-package test floor that keeps every claim honest.</small>
+        </div>
+      </div>
+    </div>
+    <div class="road">
+      <div class="card r" style="--d:.32s">
+        <h4><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>Now · 30 days</h4>
+        <ul><li>Public HTTPS deployment</li><li>Live MCP proof in two AI clients</li><li>13-lead beta cohort onboarded</li><li>AEC POC ingests real site drawings</li></ul>
+      </div>
+      <div class="card r" style="--d:.38s">
+        <h4><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round"><path d="M4 17l6-6 4 4 8-9"/></svg>Next · 90 days</h4>
+        <ul><li>8 live connectors, verified</li><li>Faithfulness gate ≥ 90%</li><li>1,000-connection gate green</li><li>Paid pilots signed: AEC · one MDA</li></ul>
+      </div>
+      <div class="card r" style="--d:.44s">
+        <h4><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round"><path d="M12 21s-7-4.6-9.5-9A5.5 5.5 0 0 1 12 6a5.5 5.5 0 0 1 9.5 6c-2.5 4.4-9.5 9-9.5 9Z"/></svg>Beyond</h4>
+        <ul><li>1,000-source posture per workspace</li><li>Paid pilots: AEC · MDAs · enterprises</li><li>Portability as the moat, not a feature</li><li>Export↔import round trip remains a test</li></ul>
+      </div>
+    </div>
+    <div class="r" style="--d:.48s; margin-top:auto; padding-top:24px; display:flex; gap:8px; flex-wrap:wrap; align-items:center">
+      <span class="chip warn"><b>One open gate:</b>&nbsp;1,000-connection tail latency — the $10k plan closes it</span>
+      <span class="chip"><b>Every other gate</b>&nbsp;measured, named, and green</span>
+      <span class="chip">The receipts live in <b>docs/baselines</b> — verify us</span>
+    </div>
+  </div>
+  <div class="close r" style="--d:.52s">
+    <span class="g">Your knowledge stays with you.</span>
+    <span class="r">Breno · Intelligence Layer<br><b>ismail · rachael · solomon — thank you</b></span>
+  </div>
+  <div class="foot">
+    <span class="mark"><img src="assets/logo-icon.png" alt=""> Breno</span>
+    <span class="pg num">10 / 10</span>
+  </div>
+</section>
+
+</div></div>
+<script>
+const deck=document.getElementById('deck'), slides=[...deck.children], dots=document.getElementById('dots'), prog=document.getElementById('prog');
+const h0=parseInt((location.hash||'').replace(/\D/g,''),10);
+let cur=(h0>=1&&h0<=slides.length)?h0-1:0;
+slides.forEach((s,i)=>{const b=document.createElement('button');b.title=(i+1)+' · '+s.dataset.lbl;b.onclick=()=>go(i);dots.append(b)});
+function layout(){const s=Math.min(innerWidth/1280,innerHeight/720)*0.985;deck.style.transform=`scale(${s})`;}
+function go(i){cur=Math.max(0,Math.min(slides.length-1,i));
+  slides.forEach((s,j)=>s.classList.toggle('active',j==cur));
+  [...dots.children].forEach((d,j)=>d.classList.toggle('on',j==cur));
+  prog.style.width=((cur+1)/slides.length*100)+'%';
+  history.replaceState(null,'','#'+(cur+1));}
+addEventListener('resize',layout);
+addEventListener('hashchange',()=>{const h=parseInt(location.hash.replace(/\D/g,''),10);if(h>=1&&h<=slides.length)go(h-1);});
+addEventListener('keydown',e=>{
+  if(['ArrowRight','PageDown',' '].includes(e.key)){e.preventDefault();go(cur+1)}
+  else if(['ArrowLeft','PageUp'].includes(e.key)){e.preventDefault();go(cur-1)}
+  else if(e.key=='Home')go(0);
+  else if(e.key=='End')go(slides.length-1);
+  else if(e.key.toLowerCase()=='p')window.print();
+  else if(/^[1-9]$/.test(e.key))go(+e.key-1);
+  else if(e.key=='0')go(9);});
+document.addEventListener('click',function(e){
+  if(e.target.closest('#dots')||e.target.closest('#hint'))return;
+  (e.clientX>innerWidth/2)?go(cur+1):go(cur-1);});
+layout();go(cur);
+</script>
+</body>
+</html>
