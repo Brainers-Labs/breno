@@ -19,6 +19,7 @@ const (
 	EventApprovalRequested EventType = "approval.requested"
 	EventApprovalDecided   EventType = "approval.decided"
 	EventCheckpoint        EventType = "session.checkpoint"
+	EventRuntime           EventType = "runtime.event"
 	EventCompleted         EventType = "session.completed"
 	EventFailed            EventType = "session.failed"
 	EventCancelled         EventType = "session.cancelled"

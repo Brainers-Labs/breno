@@ -72,6 +72,7 @@ type Session struct {
 	CreatedBy       *uuid.UUID      `json:"created_by,omitempty"`
 	Harness         string          `json:"harness"`
 	HarnessVersion  string          `json:"harness_version"`
+	RuntimeSessionID string         `json:"runtime_session_id,omitempty"`
 	Status          Status          `json:"status"`
 	Task            string          `json:"task"`
 	Context         json.RawMessage `json:"context"`

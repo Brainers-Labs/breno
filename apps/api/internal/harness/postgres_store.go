@@ -33,12 +33,12 @@ func (p *PGStore) CreateSession(ctx context.Context, s *Session) error {
 	_, err := p.Pool.Exec(ctx, `
 		INSERT INTO agent_sessions
 		  (id, org_id, employee_id, employee_version, created_by, harness, harness_version,
-		   status, task, context, model_provider, model, budget_coins, spent_coins, error,
-		   created_at, started_at, ended_at, last_heartbeat_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
+		   runtime_session_id, status, task, context, model_provider, model, budget_coins,
+		   spent_coins, error, created_at, started_at, ended_at, last_heartbeat_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`,
 		s.ID, s.OrgID, s.EmployeeID, s.EmployeeVersion, s.CreatedBy, s.Harness, s.HarnessVersion,
-		string(s.Status), s.Task, string(s.Context), s.ModelProvider, s.Model, s.BudgetCoins,
-		s.SpentCoins, s.Error, s.CreatedAt, s.StartedAt, s.EndedAt, s.LastHeartbeatAt)
+		s.RuntimeSessionID, string(s.Status), s.Task, string(s.Context), s.ModelProvider, s.Model,
+		s.BudgetCoins, s.SpentCoins, s.Error, s.CreatedAt, s.StartedAt, s.EndedAt, s.LastHeartbeatAt)
 	if err != nil {
 		return fmt.Errorf("harness: create session: %w", err)
 	}
@@ -54,10 +54,11 @@ func (p *PGStore) UpdateSession(ctx context.Context, s *Session) error {
 	}
 	tag, err := p.Pool.Exec(ctx, `
 		UPDATE agent_sessions SET
-		  status = $3, context = $4, model_provider = $5, model = $6, budget_coins = $7,
-		  spent_coins = $8, error = $9, started_at = $10, ended_at = $11, last_heartbeat_at = $12
+		  runtime_session_id = $3, status = $4, context = $5, model_provider = $6, model = $7,
+		  budget_coins = $8, spent_coins = $9, error = $10, started_at = $11, ended_at = $12,
+		  last_heartbeat_at = $13
 		WHERE id = $1 AND org_id = $2`,
-		s.ID, s.OrgID, string(s.Status), string(s.Context), s.ModelProvider, s.Model,
+		s.ID, s.OrgID, s.RuntimeSessionID, string(s.Status), string(s.Context), s.ModelProvider, s.Model,
 		s.BudgetCoins, s.SpentCoins, s.Error, s.StartedAt, s.EndedAt, s.LastHeartbeatAt)
 	if err != nil {
 		return fmt.Errorf("harness: update session: %w", err)
@@ -82,12 +83,12 @@ func (p *PGStore) GetSession(ctx context.Context, orgID, sessionID uuid.UUID) (*
 	)
 	err := p.Pool.QueryRow(ctx, `
 		SELECT id, org_id, employee_id, employee_version, created_by, harness, harness_version,
-		       status, task, context, model_provider, model, budget_coins, spent_coins, error,
-		       created_at, started_at, ended_at, last_heartbeat_at
+		       runtime_session_id, status, task, context, model_provider, model, budget_coins,
+		       spent_coins, error, created_at, started_at, ended_at, last_heartbeat_at
 		FROM agent_sessions WHERE id = $1 AND org_id = $2`, sessionID, orgID).
 		Scan(&s.ID, &s.OrgID, &employeeID, &employeeVer, &createdBy, &s.Harness, &s.HarnessVersion,
-			&status, &s.Task, &contextBytes, &s.ModelProvider, &s.Model, &s.BudgetCoins,
-			&s.SpentCoins, &s.Error, &s.CreatedAt, &startedAt, &endedAt, &lastHeartbeat)
+			&s.RuntimeSessionID, &status, &s.Task, &contextBytes, &s.ModelProvider, &s.Model,
+			&s.BudgetCoins, &s.SpentCoins, &s.Error, &s.CreatedAt, &startedAt, &endedAt, &lastHeartbeat)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrSessionNotFound
 	}
