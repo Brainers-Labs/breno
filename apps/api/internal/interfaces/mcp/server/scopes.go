@@ -6,11 +6,12 @@ package server
 // client unless it has been reviewed and backed by real workspace data.
 var scopeForTool = map[string]string{
 	// read — find, read and browse the knowledge the token's owner can read.
-	"search":         "read",
-	"fetch":          "read",
-	"list_documents": "read",
-	"read_document":  "read",
-	"list_sources":   "read",
+	"search":          "read",
+	"fetch":           "read",
+	"list_documents":  "read",
+	"read_document":   "read",
+	"list_sources":    "read",
+	"company_context": "read",
 	// ask — cited answers composed by Breno (debits coins).
 	"ask_knowledge": "ask",
 	// export — portable knowledge bundles.

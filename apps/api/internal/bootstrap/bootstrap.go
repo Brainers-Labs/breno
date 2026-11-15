@@ -1419,6 +1419,10 @@ func Run() {
 		Log: log,
 	}
 	mcpTools.RegisterKnowledgeTools(mcpReg, mcpDeps)
+	mcpTools.RegisterCompanyTools(mcpReg, mcpTools.CompanyDeps{
+		Reader: mcpTools.NewPGCompanyReader(container.PG.Pool),
+		Log:    log,
+	})
 	mcpTools.RegisterPrompts(mcpReg)
 	mcpSrv.SetResources(mcpTools.DocumentResources{Deps: mcpDeps})
 
