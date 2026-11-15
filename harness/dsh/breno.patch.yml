@@ -1,0 +1,21 @@
+# DSH profile patch: mount Breno's MCP server as native tools.
+#
+# Apply with:
+#   dsh --profile headless --patch harness/dsh/breno.patch.yml "<task>"
+#
+# The token is read from the environment at startup. Never commit a token.
+#
+# Headless uses the API-key route (`deepseek-official`); export
+# DEEPSEEK_API_KEY before running it. Do not force `deepseek-account` here:
+# the account route is not usable from the CLI without an interactive sign-in.
+- insert:
+    - id: mcp-breno
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: breno
+        transport: streamable-http
+        url: http://127.0.0.1:8080/mcp
+        headers:
+          Authorization: !!js '`Bearer ${process.env.BRENO_MCP_TOKEN}`'
+        toolCallTimeoutMs: 60000
+        failOnStartupError: true

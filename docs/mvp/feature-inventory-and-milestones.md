@@ -1,5 +1,13 @@
 # Breno MVP — Knowledge Preservation & Portability
 
+> **Historical document. Superseded 2026-11-15.**
+> The owner moved Breno from the Knowledge Preservation MVP to the Company OS.
+> The current plan of record is
+> [`docs/product/COMPANY_OS_SCOPE.md`](../product/COMPANY_OS_SCOPE.md), and the
+> decisions are in
+> [`docs/product/DECISIONS-2026-11-15.md`](../product/DECISIONS-2026-11-15.md).
+> Keep this document for the audit trail; do not use it to decide scope.
+
 **Promise:** *Your knowledge stays with you.*
 **Audit date:** 2026-10-06, branch `cyndra-replica` (after the Cyndra UI replica work). Every status below was
 verified by reading the code path (handler → service → repository → web page/BFF), not from docs.

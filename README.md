@@ -1,26 +1,33 @@
 # Breno
 
-**Breno is an Intelligence Layer / Organizational Memory Layer.**
+**Breno is a Company Operating System.** It connects to the company's tools, understands
+its people, knowledge, customers and decisions, and runs a governed AI workforce
+("employees") that acts with permission.
 
-It is not a "second brain", an AI assistant or a chatbot. It preserves what matters, retains
-contextual continuity across tools, and serves that knowledge back wherever work happens —
-in the web app, over MCP, or through the API.
+It is not a "second brain", an AI assistant or a chatbot. The product is the system of
+understanding and action, wrapped in governance: humans stay in control of money, HR,
+contracts, code and anything else that matters.
 
-The MVP promise, set by the owner on 2026-10-06, is **Knowledge Preservation & Portability —
-"Your knowledge stays with you."** Users capture, preserve, organize, retrieve, understand,
-export and carry their knowledge across tools, targeting **1,000 connected sources**.
+**Promise:** *Run your company with a governed AI workforce. Your knowledge, tools and
+decisions in one system - with humans in control of what matters.*
+
+The previous MVP (Knowledge Preservation & Portability) is now the **memory substrate**,
+not the product definition.
 
 | | |
 |---|---|
-| **Plan of record** | [`docs/mvp/feature-inventory-and-milestones.md`](docs/mvp/feature-inventory-and-milestones.md) |
+| **Current plan of record** | [`docs/product/COMPANY_OS_SCOPE.md`](docs/product/COMPANY_OS_SCOPE.md) |
+| **Decision record** | [`docs/product/DECISIONS-2026-11-15.md`](docs/product/DECISIONS-2026-11-15.md) |
+| **Historical MVP audit** | [`docs/mvp/feature-inventory-and-milestones.md`](docs/mvp/feature-inventory-and-milestones.md) |
 | **Engineering rules** | [`docs/ENGINEERING_PRINCIPLES.md`](docs/ENGINEERING_PRINCIPLES.md) |
 | **Agent briefing** | [`AGENTS.md`](AGENTS.md) |
 | **Design system** | [`DESIGN.md`](DESIGN.md) |
 | **Public API** | [`docs/api/README.md`](docs/api/README.md) |
 | **Deferred work** | [`docs/backlog.md`](docs/backlog.md) |
 
-> This README previously described the project as "Company Brain" and listed a startup path
-> that no longer boots. It has been corrected against the repository as it stands.
+> This README previously described the project as "Company Brain" and an MVP; it was
+> corrected against the repository on 2026-11-15 when the owner moved the product to the
+> Company OS scope. The MVP documents remain for the audit trail.
 
 ---
 
@@ -98,12 +105,15 @@ mutation-check rule are in
   (see `.env.example`).
 - **Ops:** Docker Compose locally; Kubernetes manifests, Grafana and Prometheus under `infra/`.
 
-## 5. What is hidden
+## 5. What is surfaced in stages
 
-Agents, routines, workflows, skills, Teach Breno, artifacts, brands, business brains,
-commitments and action drafting are **built, tested and hidden** from the product — their
-routes redirect to `/knowledge` via the `HIDDEN` list in `apps/web/next.config.ts`. They are
-maintained infrastructure, not dead code. Do not delete them; do not surface them.
+Agents (employees), routines, workflows, approvals, skills, Teach Breno, artifacts, brands,
+business brains, commitments, actions, plugins and event triggers are **part of the product**.
+They ship behind the `company_os` feature flag and are surfaced one surface at a time as
+their C-phase acceptance criteria pass. Until then the old redirects in
+`apps/web/next.config.ts` keep them out of the default navigation. They are maintained
+infrastructure, not dead code: do not delete them, and do not surface a surface before its
+gate.
 
 ## 6. Contributing
 
