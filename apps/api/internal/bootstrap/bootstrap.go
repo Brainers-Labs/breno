@@ -52,7 +52,6 @@ import (
 	appSpaces "company-brain/api/internal/application/spaces"
 	whatsappApp "company-brain/api/internal/application/whatsapp"
 	approvalsPkg "company-brain/api/internal/approvals"
-	harnessPkg "company-brain/api/internal/harness"
 	artifactsPkg "company-brain/api/internal/artifacts"
 	attentionPkg "company-brain/api/internal/attention"
 	billingPkg "company-brain/api/internal/billing"
@@ -77,6 +76,8 @@ import (
 	"company-brain/api/internal/featureflags"
 	"company-brain/api/internal/governance/access"
 	labelsPkg "company-brain/api/internal/governance/labels"
+	harnessPkg "company-brain/api/internal/harness"
+	harnessOpc "company-brain/api/internal/harness/opencode"
 	"company-brain/api/internal/health"
 	"company-brain/api/internal/infrastructure/email"
 	"company-brain/api/internal/infrastructure/extractor"
@@ -1427,6 +1428,14 @@ func Run() {
 	harnessStore := harnessPkg.NewPGStore(container.PG.Pool)
 	harnessSvc := harnessPkg.NewService(harnessStore, approvalSvc, harnessStore, log)
 	approvalSvc.Handle(approvalsPkg.SubjectHarnessSession, harnessSvc)
+	var harnessLauncher harnessPkg.Adapter
+	if opencodeURL := os.Getenv("OPENCODE_URL"); opencodeURL != "" {
+		harnessLauncher = harnessOpc.NewAdapter(harnessOpc.NewClient(opencodeURL), harnessStore, log)
+		log.Info("harness: OpenCode coding adapter configured", "url", opencodeURL)
+	} else {
+		log.Warn("OPENCODE_URL not set — the coding employee launch endpoint will return 503")
+	}
+	harnessHandler := dochttp.NewHarnessHandler(harnessStore, harnessLauncher, log)
 	mcpTools.RegisterHarnessTools(mcpReg, mcpTools.HarnessDeps{Service: harnessSvc, Log: log})
 	mcpTools.RegisterPrompts(mcpReg)
 	mcpSrv.SetResources(mcpTools.DocumentResources{Deps: mcpDeps})
@@ -1949,6 +1958,10 @@ func Run() {
 			})
 			r.Route("/agents", func(r chi.Router) {
 				agentHandler.RegisterRoutes(r)
+			})
+			// Employee sessions (C0): launch, inspect, stream, cancel.
+			r.Route("/harness/sessions", func(r chi.Router) {
+				harnessHandler.RegisterRoutes(r)
 			})
 		})
 

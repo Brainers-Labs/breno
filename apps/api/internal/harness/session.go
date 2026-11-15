@@ -65,26 +65,26 @@ func CanTransition(from, to Status) bool {
 // version that ran. Harness/HarnessVersion identify the runtime binary/profile
 // so a trace can be reproduced.
 type Session struct {
-	ID              uuid.UUID       `json:"id"`
-	OrgID           uuid.UUID       `json:"org_id"`
-	EmployeeID      *uuid.UUID      `json:"employee_id,omitempty"`
-	EmployeeVersion *int            `json:"employee_version,omitempty"`
-	CreatedBy       *uuid.UUID      `json:"created_by,omitempty"`
-	Harness         string          `json:"harness"`
-	HarnessVersion  string          `json:"harness_version"`
-	RuntimeSessionID string         `json:"runtime_session_id,omitempty"`
-	Status          Status          `json:"status"`
-	Task            string          `json:"task"`
-	Context         json.RawMessage `json:"context"`
-	ModelProvider   string          `json:"model_provider"`
-	Model           string          `json:"model"`
-	BudgetCoins     int             `json:"budget_coins"`
-	SpentCoins      int             `json:"spent_coins"`
-	Error           string          `json:"error,omitempty"`
-	CreatedAt       time.Time       `json:"created_at"`
-	StartedAt       *time.Time      `json:"started_at,omitempty"`
-	EndedAt         *time.Time      `json:"ended_at,omitempty"`
-	LastHeartbeatAt *time.Time      `json:"last_heartbeat_at,omitempty"`
+	ID               uuid.UUID       `json:"id"`
+	OrgID            uuid.UUID       `json:"org_id"`
+	EmployeeID       *uuid.UUID      `json:"employee_id,omitempty"`
+	EmployeeVersion  *int            `json:"employee_version,omitempty"`
+	CreatedBy        *uuid.UUID      `json:"created_by,omitempty"`
+	Harness          string          `json:"harness"`
+	HarnessVersion   string          `json:"harness_version"`
+	RuntimeSessionID string          `json:"runtime_session_id,omitempty"`
+	Status           Status          `json:"status"`
+	Task             string          `json:"task"`
+	Context          json.RawMessage `json:"context"`
+	ModelProvider    string          `json:"model_provider"`
+	Model            string          `json:"model"`
+	BudgetCoins      int             `json:"budget_coins"`
+	SpentCoins       int             `json:"spent_coins"`
+	Error            string          `json:"error,omitempty"`
+	CreatedAt        time.Time       `json:"created_at"`
+	StartedAt        *time.Time      `json:"started_at,omitempty"`
+	EndedAt          *time.Time      `json:"ended_at,omitempty"`
+	LastHeartbeatAt  *time.Time      `json:"last_heartbeat_at,omitempty"`
 }
 
 // Validate checks the invariants every durable session must satisfy.
