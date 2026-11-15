@@ -52,6 +52,7 @@ import (
 	appSpaces "company-brain/api/internal/application/spaces"
 	whatsappApp "company-brain/api/internal/application/whatsapp"
 	approvalsPkg "company-brain/api/internal/approvals"
+	harnessPkg "company-brain/api/internal/harness"
 	artifactsPkg "company-brain/api/internal/artifacts"
 	attentionPkg "company-brain/api/internal/attention"
 	billingPkg "company-brain/api/internal/billing"
@@ -1423,6 +1424,10 @@ func Run() {
 		Reader: mcpTools.NewPGCompanyReader(container.PG.Pool),
 		Log:    log,
 	})
+	harnessStore := harnessPkg.NewPGStore(container.PG.Pool)
+	harnessSvc := harnessPkg.NewService(harnessStore, approvalSvc, harnessStore, log)
+	approvalSvc.Handle(approvalsPkg.SubjectHarnessSession, harnessSvc)
+	mcpTools.RegisterHarnessTools(mcpReg, mcpTools.HarnessDeps{Service: harnessSvc, Log: log})
 	mcpTools.RegisterPrompts(mcpReg)
 	mcpSrv.SetResources(mcpTools.DocumentResources{Deps: mcpDeps})
 

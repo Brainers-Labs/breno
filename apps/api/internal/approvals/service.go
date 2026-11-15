@@ -65,7 +65,8 @@ func (s *Service) Request(ctx context.Context, req Request) (*Approval, error) {
 	if req.OrgID == uuid.Nil || req.SubjectID == uuid.Nil || req.Title == "" {
 		return nil, ErrInvalidInput
 	}
-	if req.SubjectType != SubjectAction && req.SubjectType != SubjectWorkflowStep && req.SubjectType != SubjectMcpCapture {
+	if req.SubjectType != SubjectAction && req.SubjectType != SubjectWorkflowStep &&
+		req.SubjectType != SubjectMcpCapture && req.SubjectType != SubjectHarnessSession {
 		return nil, ErrInvalidInput
 	}
 	d := req.Decision
