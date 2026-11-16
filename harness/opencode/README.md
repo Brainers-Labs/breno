@@ -12,9 +12,17 @@ bun add -g @opencode/cli@2.3.0
 # Per-session credentials: never commit these.
 $env:BRENO_MCP_TOKEN = '<short-lived MCP token with read + write scope>'
 $env:GOOGLE_GENERATIVE_AI_API_KEY = '<Gemini API key>'
+$env:OPENCODE_SERVER_PASSWORD = '<server password>'
 
 # Run from the repository workspace with this config.
-opencode serve --port 4097
+opencode serve --hostname 127.0.0.1 --port 4097
+```
+
+The API root is `/api`. Point the Go API at it:
+
+```powershell
+$env:OPENCODE_URL = 'http://host.docker.internal:4097/api'
+$env:OPENCODE_PASSWORD = '<same server password>'
 ```
 
 The config reads `BRENO_MCP_TOKEN` through `{env:BRENO_MCP_TOKEN}`. The token is

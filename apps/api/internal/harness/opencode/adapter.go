@@ -62,7 +62,14 @@ func (a *Adapter) Start(ctx context.Context, req harness.StartRequest) (*harness
 	if err := a.Store.CreateSession(ctx, s); err != nil {
 		return nil, err
 	}
-	runtimeID, err := a.Client.CreateSession(ctx, req.Task)
+	provider, model := a.Provider, a.Model
+	if req.ModelProvider != "" {
+		provider = req.ModelProvider
+	}
+	if req.Model != "" {
+		model = req.Model
+	}
+	runtimeID, err := a.Client.CreateSession(ctx, req.Task, a.Agent, provider, model)
 	if err != nil {
 		a.fail(ctx, s, "opencode: create session: "+err.Error())
 		return nil, err
@@ -79,23 +86,33 @@ func (a *Adapter) Start(ctx context.Context, req harness.StartRequest) (*harness
 	})); err != nil {
 		return nil, err
 	}
-	provider, model := a.Provider, a.Model
-	if req.ModelProvider != "" {
-		provider = req.ModelProvider
-	}
-	if req.Model != "" {
-		model = req.Model
-	}
-	go a.runPrompt(s, provider, model)
+	go a.runPrompt(s)
 	return s, nil
 }
 
-func (a *Adapter) runPrompt(s *harness.Session, provider, model string) {
+func (a *Adapter) runPrompt(s *harness.Session) {
 	ctx, cancel := context.WithTimeout(context.Background(), a.PromptTimeout)
 	defer cancel()
-	resp, err := a.Client.Prompt(ctx, s.RuntimeSessionID, provider, model, a.Agent, s.Task)
-	if err != nil {
+	if err := a.Client.Prompt(ctx, s.RuntimeSessionID, s.Task); err != nil {
 		a.fail(ctx, s, "opencode: prompt: "+err.Error())
+		return
+	}
+	if err := a.Client.Wait(ctx, s.RuntimeSessionID); err != nil {
+		a.fail(ctx, s, "opencode: wait: "+err.Error())
+		return
+	}
+	info, err := a.Client.Session(ctx, s.RuntimeSessionID)
+	if err != nil {
+		a.fail(ctx, s, "opencode: session: "+err.Error())
+		return
+	}
+	if info.Outcome == "failed" {
+		a.fail(ctx, s, "opencode: the runtime reported the session failed (check the model key and logs)")
+		return
+	}
+	messages, err := a.Client.Messages(ctx, s.RuntimeSessionID)
+	if err != nil {
+		a.fail(ctx, s, "opencode: messages: "+err.Error())
 		return
 	}
 	a.mu.Lock()
@@ -103,25 +120,31 @@ func (a *Adapter) runPrompt(s *harness.Session, provider, model string) {
 	if s.Status.Terminal() {
 		return
 	}
-	for _, part := range resp.Parts {
-		switch part.Type {
-		case "text":
-			if part.Text == "" {
-				continue
+	for _, msg := range messages {
+		if msg.Type != "assistant" {
+			continue
+		}
+		for _, part := range msg.Content {
+			switch part.Type {
+			case "text":
+				if part.Text == "" {
+					continue
+				}
+				_, _ = a.Store.AppendEvent(ctx, s.OrgID, s.ID, harness.EventMessage, mustJSON(map[string]any{
+					"role": "assistant", "text": part.Text,
+				}))
+			case "tool":
+				var state ToolState
+				_ = json.Unmarshal(part.State, &state)
+				typ := harness.EventToolCompleted
+				if state.Status == "running" || state.Status == "streaming" {
+					typ = harness.EventToolStarted
+				}
+				_, _ = a.Store.AppendEvent(ctx, s.OrgID, s.ID, typ, mustJSON(map[string]any{
+					"tool": part.Name, "status": state.Status, "title": state.Title,
+					"output": state.Output, "error": state.Error,
+				}))
 			}
-			_, _ = a.Store.AppendEvent(ctx, s.OrgID, s.ID, harness.EventMessage, mustJSON(map[string]any{
-				"role": "assistant", "text": part.Text,
-			}))
-		case "tool":
-			status := part.State.Status
-			typ := harness.EventToolCompleted
-			if status == "running" || status == "pending" {
-				typ = harness.EventToolStarted
-			}
-			_, _ = a.Store.AppendEvent(ctx, s.OrgID, s.ID, typ, mustJSON(map[string]any{
-				"tool": part.Tool, "status": status, "title": part.State.Title,
-				"output": part.State.Output, "error": part.State.Error,
-			}))
 		}
 	}
 	_ = s.Transition(harness.StatusCompleted)

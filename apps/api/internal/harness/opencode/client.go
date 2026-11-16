@@ -17,16 +17,19 @@ import (
 // the OpenCode SDK uses: sessions, async prompts, abort, permissions and the
 // SSE event stream.
 type Client struct {
-	BaseURL string
-	HTTP    *http.Client
+	BaseURL  string
+	Username string
+	Password string
+	HTTP     *http.Client
 }
 
-// NewClient returns a client for an OpenCode server root (for example
-// http://127.0.0.1:4097).
+// NewClient returns a client for an OpenCode API root (for example
+// http://127.0.0.1:4097/api).
 func NewClient(baseURL string) *Client {
 	return &Client{
-		BaseURL: strings.TrimRight(baseURL, "/"),
-		HTTP:    &http.Client{Timeout: 30 * time.Minute},
+		BaseURL:  strings.TrimRight(baseURL, "/"),
+		Username: "opencode",
+		HTTP:     &http.Client{Timeout: 30 * time.Minute},
 	}
 }
 
@@ -54,6 +57,9 @@ func (c *Client) do(ctx context.Context, method, path string, body any) (*http.R
 		req.Header.Set("Content-Type", "application/json")
 	}
 	req.Header.Set("Accept", "application/json")
+	if c.Password != "" {
+		req.SetBasicAuth(c.Username, c.Password)
+	}
 	return c.http().Do(req)
 }
 
@@ -71,8 +77,15 @@ func (c *Client) Health(ctx context.Context) error {
 }
 
 // CreateSession creates an OpenCode session and returns its id.
-func (c *Client) CreateSession(ctx context.Context, title string) (string, error) {
-	resp, err := c.do(ctx, http.MethodPost, "/session", map[string]any{"title": title})
+func (c *Client) CreateSession(ctx context.Context, title, agent, provider, model string) (string, error) {
+	body := map[string]any{"title": title}
+	if agent != "" {
+		body["agent"] = agent
+	}
+	if provider != "" && model != "" {
+		body["model"] = map[string]any{"providerID": provider, "id": model}
+	}
+	resp, err := c.do(ctx, http.MethodPost, "/session", body)
 	if err != nil {
 		return "", err
 	}
@@ -81,10 +94,16 @@ func (c *Client) CreateSession(ctx context.Context, title string) (string, error
 		return "", fmt.Errorf("opencode: create session returned %d", resp.StatusCode)
 	}
 	var out struct {
-		ID string `json:"id"`
+		ID   string `json:"id"`
+		Data struct {
+			ID string `json:"id"`
+		} `json:"data"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
 		return "", fmt.Errorf("opencode: decode session: %w", err)
+	}
+	if out.ID == "" {
+		out.ID = out.Data.ID
 	}
 	if out.ID == "" {
 		return "", errors.New("opencode: session id missing")
@@ -92,70 +111,100 @@ func (c *Client) CreateSession(ctx context.Context, title string) (string, error
 	return out.ID, nil
 }
 
-// PromptAsync submits a prompt and returns when the server has accepted it.
-func (c *Client) PromptAsync(ctx context.Context, sessionID, provider, model, agent, text string) error {
-	body := map[string]any{
-		"agent": agent,
-		"parts": []map[string]any{{"type": "text", "text": text}},
-	}
-	if provider != "" && model != "" {
-		body["model"] = map[string]any{"providerID": provider, "modelID": model}
-	}
-	resp, err := c.do(ctx, http.MethodPost, "/session/"+sessionID+"/prompt_async", body)
+// Prompt submits a user message to the session. The agent runs after the
+// prompt is accepted; call Wait before reading Messages.
+func (c *Client) Prompt(ctx context.Context, sessionID, text string) error {
+	resp, err := c.do(ctx, http.MethodPost, "/session/"+sessionID+"/prompt", map[string]any{"text": text})
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusNoContent {
+	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("opencode: prompt returned %d", resp.StatusCode)
 	}
 	return nil
 }
 
-// PromptResponse is the part of OpenCode's message response the adapter maps.
-type PromptResponse struct {
-	Parts []PromptPart `json:"parts"`
+// Wait blocks until the session agent loop becomes idle.
+func (c *Client) Wait(ctx context.Context, sessionID string) error {
+	resp, err := c.do(ctx, http.MethodPost, "/experimental/session/"+sessionID+"/wait", nil)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent && resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("opencode: wait returned %d", resp.StatusCode)
+	}
+	return nil
 }
 
-type PromptPart struct {
-	Type  string `json:"type"`
-	Text  string `json:"text"`
-	Tool  string `json:"tool"`
-	State struct {
-		Status string `json:"status"`
-		Output string `json:"output"`
-		Title  string `json:"title"`
-		Error  string `json:"error"`
-	} `json:"state"`
+// SessionInfo is the runtime's own view of a session.
+type SessionInfo struct {
+	ID      string `json:"id"`
+	Outcome string `json:"outcome"`
 }
 
-// Prompt sends a prompt and waits for the completed assistant message.
-func (c *Client) Prompt(ctx context.Context, sessionID, provider, model, agent, text string) (*PromptResponse, error) {
-	body := map[string]any{
-		"agent": agent,
-		"parts": []map[string]any{{"type": "text", "text": text}},
-	}
-	if provider != "" && model != "" {
-		body["model"] = map[string]any{"providerID": provider, "modelID": model}
-	}
-	resp, err := c.do(ctx, http.MethodPost, "/session/"+sessionID+"/message", body)
+// Session reads the runtime session, including its outcome.
+func (c *Client) Session(ctx context.Context, sessionID string) (*SessionInfo, error) {
+	resp, err := c.do(ctx, http.MethodGet, "/session/"+sessionID, nil)
 	if err != nil {
 		return nil, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("opencode: prompt returned %d", resp.StatusCode)
+		return nil, fmt.Errorf("opencode: session returned %d", resp.StatusCode)
 	}
-	var out PromptResponse
+	var out struct {
+		Data SessionInfo `json:"data"`
+	}
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
-		return nil, fmt.Errorf("opencode: decode prompt: %w", err)
+		return nil, fmt.Errorf("opencode: decode session: %w", err)
 	}
-	return &out, nil
+	return &out.Data, nil
+}
+
+// Message is the subset of a v2 session message the adapter maps.
+type Message struct {
+	Type    string           `json:"type"`
+	Content []MessageContent `json:"content"`
+}
+
+type MessageContent struct {
+	Type  string          `json:"type"`
+	Text  string          `json:"text"`
+	Name  string          `json:"name"`
+	State json.RawMessage `json:"state"`
+}
+
+type ToolState struct {
+	Status string `json:"status"`
+	Output string `json:"output"`
+	Title  string `json:"title"`
+	Error  string `json:"error"`
+}
+
+// Messages lists the session's messages, oldest first.
+func (c *Client) Messages(ctx context.Context, sessionID string) ([]Message, error) {
+	resp, err := c.do(ctx, http.MethodGet, "/session/"+sessionID+"/message", nil)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("opencode: messages returned %d", resp.StatusCode)
+	}
+	var out struct {
+		Data []Message `json:"data"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return nil, fmt.Errorf("opencode: decode messages: %w", err)
+	}
+	return out.Data, nil
 }
 
 // Abort stops a running session.
 func (c *Client) Abort(ctx context.Context, sessionID string) error {
-	resp, err := c.do(ctx, http.MethodPost, "/session/"+sessionID+"/abort", nil)
+	resp, err := c.do(ctx, http.MethodPost, "/session/"+sessionID+"/interrupt", nil)
 	if err != nil {
 		return err
 	}
@@ -168,7 +217,7 @@ func (c *Client) Abort(ctx context.Context, sessionID string) error {
 
 // ReplyPermission answers an OpenCode permission request.
 func (c *Client) ReplyPermission(ctx context.Context, sessionID, permissionID, response string) error {
-	resp, err := c.do(ctx, http.MethodPost, "/session/"+sessionID+"/permissions/"+permissionID,
+	resp, err := c.do(ctx, http.MethodPost, "/session/"+sessionID+"/permission/"+permissionID+"/reply",
 		map[string]any{"response": response})
 	if err != nil {
 		return err
@@ -188,6 +237,9 @@ func (c *Client) Events(ctx context.Context, sink func([]byte) error) error {
 		return err
 	}
 	req.Header.Set("Accept", "text/event-stream")
+	if c.Password != "" {
+		req.SetBasicAuth(c.Username, c.Password)
+	}
 	resp, err := c.http().Do(req)
 	if err != nil {
 		return err

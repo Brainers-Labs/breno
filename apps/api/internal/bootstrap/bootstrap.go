@@ -1429,8 +1429,16 @@ func Run() {
 	harnessSvc := harnessPkg.NewService(harnessStore, approvalSvc, harnessStore, log)
 	approvalSvc.Handle(approvalsPkg.SubjectHarnessSession, harnessSvc)
 	var harnessLauncher harnessPkg.Adapter
-	if opencodeURL := os.Getenv("OPENCODE_URL"); opencodeURL != "" {
-		harnessLauncher = harnessOpc.NewAdapter(harnessOpc.NewClient(opencodeURL), harnessStore, log)
+	if opencodeURL := strings.TrimRight(os.Getenv("OPENCODE_URL"), "/"); opencodeURL != "" {
+		if !strings.HasSuffix(opencodeURL, "/api") {
+			opencodeURL += "/api"
+		}
+		client := harnessOpc.NewClient(opencodeURL)
+		client.Password = os.Getenv("OPENCODE_PASSWORD")
+		if user := os.Getenv("OPENCODE_USERNAME"); user != "" {
+			client.Username = user
+		}
+		harnessLauncher = harnessOpc.NewAdapter(client, harnessStore, log)
 		log.Info("harness: OpenCode coding adapter configured", "url", opencodeURL)
 	} else {
 		log.Warn("OPENCODE_URL not set — the coding employee launch endpoint will return 503")

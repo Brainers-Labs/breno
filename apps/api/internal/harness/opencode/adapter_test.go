@@ -14,24 +14,29 @@ import (
 )
 
 func TestAdapterRunsPromptAndMapsParts(t *testing.T) {
-	var promptBody map[string]any
+	var createBody, promptBody map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/session":
-			_ = json.NewEncoder(w).Encode(map[string]any{"id": "oc-1"})
+			_ = json.NewDecoder(r.Body).Decode(&createBody)
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"id": "oc-1"}})
+		case "/session/oc-1/prompt":
+			_ = json.NewDecoder(r.Body).Decode(&promptBody)
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{}})
+		case "/experimental/session/oc-1/wait":
+			w.WriteHeader(http.StatusNoContent)
+		case "/session/oc-1":
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"id": "oc-1", "outcome": "completed"}})
 		case "/session/oc-1/message":
-			if err := json.NewDecoder(r.Body).Decode(&promptBody); err != nil {
-				t.Errorf("prompt body: %v", err)
-			}
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"parts": []map[string]any{
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": []map[string]any{
+				{"type": "assistant", "content": []map[string]any{
 					{"type": "text", "text": "opened the change"},
-					{"type": "tool", "tool": "bash", "state": map[string]any{
+					{"type": "tool", "name": "bash", "state": map[string]any{
 						"status": "completed", "output": "ok", "title": "go test ./...",
 					}},
-				},
-			})
-		case "/session/oc-1/abort":
+				}},
+			}})
+		case "/session/oc-1/interrupt":
 			w.WriteHeader(http.StatusNoContent)
 		default:
 			http.NotFound(w, r)
@@ -41,7 +46,6 @@ func TestAdapterRunsPromptAndMapsParts(t *testing.T) {
 
 	store := harness.NewMemoryStore()
 	adapter := NewAdapter(NewClient(srv.URL), store, nil)
-	adapter.Provider, adapter.Model = "google", "gemini-2.5-pro"
 	org, user := uuid.New(), uuid.New()
 	s, err := adapter.Start(context.Background(), harness.StartRequest{
 		OrgID: org, CreatedBy: &user, Harness: "opencode", Task: "Open a PR",
@@ -69,11 +73,14 @@ func TestAdapterRunsPromptAndMapsParts(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 
-	if promptBody["agent"] != "coding-employee" {
-		t.Fatalf("agent = %v", promptBody["agent"])
+	if createBody["agent"] != "coding-employee" {
+		t.Fatalf("agent = %v", createBody["agent"])
 	}
-	if model, ok := promptBody["model"].(map[string]any); !ok || model["providerID"] != "google" || model["modelID"] != "gemini-2.5-pro" {
-		t.Fatalf("model = %#v", promptBody["model"])
+	if model, ok := createBody["model"].(map[string]any); !ok || model["providerID"] != "google" || model["id"] != "gemini-2.5-pro" {
+		t.Fatalf("model = %#v", createBody["model"])
+	}
+	if promptBody["text"] != "Open a PR" {
+		t.Fatalf("prompt text = %v", promptBody["text"])
 	}
 
 	events, _ := store.Events(context.Background(), org, s.ID, 0)
@@ -98,12 +105,11 @@ func TestAdapterCancelAbortsRuntime(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/session":
-			_ = json.NewEncoder(w).Encode(map[string]any{"id": "oc-2"})
-		case "/session/oc-2/message":
-			// Block long enough for the test to cancel.
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"id": "oc-2"}})
+		case "/session/oc-2/prompt":
 			time.Sleep(2 * time.Second)
-			_ = json.NewEncoder(w).Encode(map[string]any{"parts": []any{}})
-		case "/session/oc-2/abort":
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{}})
+		case "/session/oc-2/interrupt":
 			aborted = true
 			w.WriteHeader(http.StatusNoContent)
 		default:
