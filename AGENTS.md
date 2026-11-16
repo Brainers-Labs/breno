@@ -99,10 +99,11 @@ asks.
 6. [`docs/product/DSH-RUNTIME-RISKS.md`](docs/product/DSH-RUNTIME-RISKS.md) — runtime risks and upgrade gate.
 7. [`docs/product/C0-IMPLEMENTATION-PLAN.md`](docs/product/C0-IMPLEMENTATION-PLAN.md) — what to build first.
 8. [`docs/product/SESSION-HANDOFF-2026-11-15.md`](docs/product/SESSION-HANDOFF-2026-11-15.md) — what was decided/verified on 2026-11-15.
-9. [`docs/ENGINEERING_PRINCIPLES.md`](docs/ENGINEERING_PRINCIPLES.md) — the rules.
-10. [`DESIGN.md`](DESIGN.md) and [`docs/cyndra-reference/README.md`](docs/cyndra-reference/README.md) — colour and layout.
-11. [`docs/api/README.md`](docs/api/README.md) — the public API.
-12. [`docs/mvp/feature-inventory-and-milestones.md`](docs/mvp/feature-inventory-and-milestones.md) — historical MVP audit, not current scope.
+9. [`docs/product/SESSION-HANDOFF-2026-11-16.md`](docs/product/SESSION-HANDOFF-2026-11-16.md) — C0 implementation state on 2026-11-16.
+10. [`docs/ENGINEERING_PRINCIPLES.md`](docs/ENGINEERING_PRINCIPLES.md) — the rules.
+11. [`DESIGN.md`](DESIGN.md) and [`docs/cyndra-reference/README.md`](docs/cyndra-reference/README.md) — colour and layout.
+12. [`docs/api/README.md`](docs/api/README.md) — the public API.
+13. [`docs/mvp/feature-inventory-and-milestones.md`](docs/mvp/feature-inventory-and-milestones.md) — historical MVP audit, not current scope.
 
 ## 7. Design system
 
