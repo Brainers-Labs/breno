@@ -57,9 +57,10 @@ Phase 0 is landed on `feat/company-os-c0`:
   `routes_workspace.go`, then to 1,958 by moving calendar, briefing, SCIM,
   `/me` profile/account-deletion and memory into `routes_profile.go`, then to
   1,918 by moving agent runtime/definitions, harness sessions, plugins,
-  governance policies and OpenAPI into `routes_agents.go`; the BFF and
-  public-API drift tests now scan every bootstrap route file. Full build and
-  suite pass.
+  governance policies and OpenAPI into `routes_agents.go`, then to 1,849 by
+  moving knowledge/business, graph, search, usage, trust and events into
+  `routes_business.go`; the BFF and public-API drift tests now scan every
+  bootstrap route file. Full build and suite pass.
 
 Still open: split the remaining god files (bootstrap 2,466, oauth_server 1,176),
 frontend ESLint for admin/landing, SAST/SBOM/dependency audit, Terraform plan on
