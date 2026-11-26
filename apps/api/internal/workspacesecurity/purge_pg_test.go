@@ -73,6 +73,11 @@ func TestEveryOrgTableCascades(t *testing.T) {
 			t.Fatal(err)
 		}
 		total++
+		if table == "demo_sandboxes" {
+			// Deliberate exception: the registry row outlives the workspace and
+			// is the evidence that the sandbox was wiped. It is not tenant data.
+			continue
+		}
 		if rule != "CASCADE" {
 			if rule == "" {
 				rule = "no foreign key"

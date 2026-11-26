@@ -13,6 +13,7 @@ import (
 
 	"company-brain/api/internal/application/platform"
 	"company-brain/api/internal/application/services"
+	"company-brain/api/internal/approvals"
 	"company-brain/api/internal/infrastructure/database/postgres"
 	"company-brain/api/internal/interfaces/mcp/mcptest"
 	"company-brain/api/internal/interfaces/mcp/registry"
@@ -34,6 +35,7 @@ type mcpEndpoint struct {
 	tokens *platform.MCPTokenService
 	reg    *registry.ToolRegistry
 	srv    *server.Server
+	apSvc  *approvals.Service
 }
 
 func newMCPEndpoint(t *testing.T) *mcpEndpoint {
@@ -50,9 +52,10 @@ func newMCPEndpoint(t *testing.T) *mcpEndpoint {
 	links := services.NewCaptureService(postgres.NewDocumentRepository(f.client), postgres.NewEvidenceRepository(f.client),
 		postgres.NewProcessingJobRepository(f.client), metering.NewService(nil), nil, log)
 	links.SetReadAccess(s.checker)
+	drafts, apSvc := newCaptureDraftService(t, f, ingest)
 	deps := mcpTools.KnowledgeDeps{Knowledge: s.knowledge, Answer: s.answer, Portability: s.port, Access: s.checker,
 		Audit: s.audit, Log: log, Capture: &mcpTools.Capture{Links: links, Role: mcpTools.MemberRoleFromDB(f.pool),
-			Drafts: newCaptureDraftService(t, f, ingest)}}
+			Drafts: drafts}}
 	reg := registry.NewToolRegistry()
 	mcpTools.RegisterKnowledgeTools(reg, deps)
 	srv := server.NewServer(reg, log)
@@ -62,7 +65,7 @@ func newMCPEndpoint(t *testing.T) *mcpEndpoint {
 		ResourceMetadataURL: "https://api.test/.well-known/oauth-protected-resource", Log: log})
 	ts := httptest.NewServer(h)
 	t.Cleanup(ts.Close)
-	return &mcpEndpoint{f: f, s: s, url: ts.URL, tokens: tokens, reg: reg, srv: srv}
+	return &mcpEndpoint{f: f, s: s, url: ts.URL, tokens: tokens, reg: reg, srv: srv, apSvc: apSvc}
 }
 
 func (e *mcpEndpoint) token(t *testing.T, user uuid.UUID, scopes ...string) string {
@@ -123,6 +126,11 @@ func TestMCPStreamable_ScopeMatrix(t *testing.T) {
 				t.Errorf("%s: tools/list = %v, want %v", name, names, want)
 			}
 			for _, tool := range tc.tools {
+				if tool == "capture_confirm" {
+					// Needs a live draft_id from capture_note; the two-phase
+					// path is covered by TestMCPCaptureDrafts_TwoPhases.
+					continue
+				}
 				res, err := c.CallTool(tool, args[tool])
 				if err != nil {
 					t.Fatalf("%s %s: %v", name, tool, err)
@@ -254,6 +262,17 @@ func TestMCPStreamable_CaptureOwnershipAndDuplicates(t *testing.T) {
 	if err != nil || res.IsError {
 		t.Fatalf("capture_note: %+v %v", res, err)
 	}
+	var proposed struct {
+		DraftID string `json:"draft_id"`
+	}
+	_ = json.Unmarshal([]byte(res.Text), &proposed)
+	if proposed.DraftID == "" {
+		t.Fatalf("capture_note did not return a draft: %s", res.Text)
+	}
+	res, err = c.CallTool("capture_confirm", map[string]interface{}{"draft_id": proposed.DraftID})
+	if err != nil || res.IsError {
+		t.Fatalf("capture_confirm: %+v %v", res, err)
+	}
 	var out struct {
 		ID         string `json:"id"`
 		Duplicate  bool   `json:"duplicate"`
@@ -261,7 +280,7 @@ func TestMCPStreamable_CaptureOwnershipAndDuplicates(t *testing.T) {
 	}
 	_ = json.Unmarshal([]byte(res.Text), &out)
 	if out.ID == "" || out.Duplicate || out.Visibility != "private" {
-		t.Fatalf("capture_note result: %s", res.Text)
+		t.Fatalf("capture_confirm result: %s", res.Text)
 	}
 	var owner, vis, srcType string
 	if err := f.pool.QueryRow(ctx, `SELECT COALESCE(created_by::text,''), visibility, COALESCE(source_type,'') FROM documents WHERE id = $1`, out.ID).
@@ -283,15 +302,23 @@ func TestMCPStreamable_CaptureOwnershipAndDuplicates(t *testing.T) {
 		t.Errorf("another member fetched a private capture: %s", r.Text)
 	}
 
-	// Same note again → duplicate of the same item.
+	// Same note again → a fresh draft, and confirming it dedupes to the first item.
 	res, _ = c.CallTool("capture_note", map[string]interface{}{"title": "Okapi plan", "content": body, "visibility": "private"})
+	var repeat struct {
+		DraftID string `json:"draft_id"`
+	}
+	_ = json.Unmarshal([]byte(res.Text), &repeat)
+	if repeat.DraftID == "" {
+		t.Fatalf("repeat capture_note did not return a draft: %s", res.Text)
+	}
+	res, _ = c.CallTool("capture_confirm", map[string]interface{}{"draft_id": repeat.DraftID})
 	var dup struct {
 		ID        string `json:"id"`
 		Duplicate bool   `json:"duplicate"`
 	}
 	_ = json.Unmarshal([]byte(res.Text), &dup)
 	if !dup.Duplicate || dup.ID != out.ID {
-		t.Errorf("repeat capture_note: %s (first %s)", res.Text, out.ID)
+		t.Errorf("repeat capture: %s (first %s)", res.Text, out.ID)
 	}
 
 	// A read-only token cannot capture.

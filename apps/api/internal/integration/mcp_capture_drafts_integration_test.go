@@ -19,7 +19,7 @@ import (
 
 // newCaptureDraftService wires the real two-phase gate (drafts + approvals
 // over the same pool, real ingestion) for the MCP endpoint fixture.
-func newCaptureDraftService(t *testing.T, f *readAccessFixture, ingest *services.DocumentIngestionService) *mcpcapture.Service {
+func newCaptureDraftService(t *testing.T, f *readAccessFixture, ingest *services.DocumentIngestionService) (*mcpcapture.Service, *approvals.Service) {
 	t.Helper()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	apSvc := approvals.NewService(approvals.NewPGRepository(f.pool), approvals.NewPGAudit(f.pool), log)
@@ -29,7 +29,7 @@ func newCaptureDraftService(t *testing.T, f *readAccessFixture, ingest *services
 		_, _ = f.pool.Exec(context.Background(), `DELETE FROM mcp_capture_drafts WHERE org_id = $1`, f.org)
 		_, _ = f.pool.Exec(context.Background(), `DELETE FROM approvals WHERE org_id = $1 AND subject_type = $2`, f.org, approvals.SubjectMcpCapture)
 	})
-	return svc
+	return svc, apSvc
 }
 
 // TestMCPCaptureDrafts_TwoPhases drives capture_note → capture_confirm end to
@@ -155,7 +155,7 @@ func TestMCPCaptureDrafts_TwoPhases(t *testing.T) {
 	}
 	// The admin decides on the web (the fixture's admin member); the tokens
 	// never see any of it.
-	fApSvc := approvals.NewService(approvals.NewPGRepository(f.pool), approvals.NewPGAudit(f.pool), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	fApSvc := e.apSvc
 	if _, err := fApSvc.Decide(ctx, f.org, *appr.ID, f.admin, "admin", false, "not for knowledge"); err != nil {
 		t.Fatalf("web rejection: %v", err)
 	}

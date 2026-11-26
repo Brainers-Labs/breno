@@ -48,7 +48,7 @@ acceptance criteria it stays behind the flag. They remain maintained, tested inf
 - **`docs/openapi.yaml` and `apps/api/internal/apidocs/openapi.yaml` must be byte-identical**
   — `TestEmbeddedSpecMatchesRepo` fails the build otherwise. Edit one, copy to the other.
 - **Migrations:** `migrations/postgres`, next free number is one past the highest file —
-  the tree is at **`110`** (next `111`); re-check right before creating one. They run at API
+  the tree is at **`114`** (next `115`); re-check right before creating one. They run at API
   startup, so they must be safe on existing data.
 - **Never read `.env` or `keys.md`.** Never commit secrets. Verify with gitleaks in CI. (2026-10-15: the owner allowed `keys.md` for live tests; use a value only through the environment and never print the file, it holds other secrets.)
 - **Every environment variable the code reads is listed** in `infra/deploy/.env.example` (production), `.env.example` (local) and, for the frontends, `apps/*/.env.example`. Add it in the same change.
