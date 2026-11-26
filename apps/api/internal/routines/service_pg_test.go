@@ -363,6 +363,7 @@ type wfState struct {
 
 type fakeWorkflows struct {
 	mu        sync.Mutex
+	pool      *pgxpool.Pool
 	templates map[uuid.UUID]string
 	states    map[uuid.UUID]wfState
 	submits   []submit
@@ -380,7 +381,7 @@ func (f *fakeWorkflows) TemplateInfo(_ context.Context, _, id uuid.UUID) (string
 	return name, nil
 }
 
-func (f *fakeWorkflows) SubmitTemplate(_ context.Context, org, templateID uuid.UUID, initialCtx map[string]interface{}, _ map[string]interface{}) (*agentdomain.WorkflowRun, error) {
+func (f *fakeWorkflows) SubmitTemplate(ctx context.Context, org, templateID uuid.UUID, initialCtx map[string]interface{}, _ map[string]interface{}) (*agentdomain.WorkflowRun, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.submitErr != nil {
@@ -397,7 +398,20 @@ func (f *fakeWorkflows) SubmitTemplate(_ context.Context, org, templateID uuid.U
 		}
 	}
 	f.submits = append(f.submits, submit{org, templateID, f.nextRun, instructions})
-	stored := &agentdomain.WorkflowRun{ID: f.nextRun, OrgID: org, WorkflowVersionID: uuid.New(), Status: agentdomain.RunRunning}
+	versionID := uuid.New()
+	if f.pool != nil {
+		if _, err := f.pool.Exec(ctx,
+			`INSERT INTO workflow_versions (id, workflow_template_id, version_number, definition, status)
+			 VALUES ($1, $2, $3, '{}', 'Active')`, versionID, templateID, len(f.submits)); err != nil {
+			return nil, err
+		}
+		if _, err := f.pool.Exec(ctx,
+			`INSERT INTO workflow_runs (id, org_id, workflow_version_id, status)
+			 VALUES ($1, $2, $3, 'Running')`, f.nextRun, org, versionID); err != nil {
+			return nil, err
+		}
+	}
+	stored := &agentdomain.WorkflowRun{ID: f.nextRun, OrgID: org, WorkflowVersionID: versionID, Status: agentdomain.RunRunning}
 	f.states[f.nextRun] = wfState{status: "Running", settled: false}
 	_ = stored
 	return stored, nil
@@ -420,9 +434,21 @@ func (f *fakeWorkflows) setSettled(id uuid.UUID, status string) {
 }
 
 func (e *env) withWorkflows() *fakeWorkflows {
-	w := &fakeWorkflows{templates: map[uuid.UUID]string{}, states: map[uuid.UUID]wfState{}}
+	w := &fakeWorkflows{pool: e.pool, templates: map[uuid.UUID]string{}, states: map[uuid.UUID]wfState{}}
 	e.svc.SetWorkflows(w)
 	return w
+}
+
+// createWorkflowTemplate inserts the row the routines.workflow_template_id
+// foreign key requires. The service's fake workflow engine only needs the
+// active-template lookup, but the database still enforces the reference.
+func (e *env) createWorkflowTemplate(t *testing.T, id uuid.UUID) {
+	t.Helper()
+	if _, err := e.pool.Exec(e.ctx(),
+		`INSERT INTO workflow_templates (id, org_id, name, trigger_event) VALUES ($1, $2, 'weekly-org-digest', 'manual')`,
+		id, e.org); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func (e *env) workflowInput(id uuid.UUID) Input {
@@ -436,6 +462,7 @@ func TestRoutineWorkflowTargetValidation(t *testing.T) {
 	w := e.withWorkflows()
 	ctx := e.ctx()
 	tpl := uuid.New()
+	e.createWorkflowTemplate(t, tpl)
 	w.templates[tpl] = "weekly-org-digest"
 
 	// Exactly one target.
@@ -476,6 +503,7 @@ func TestRoutineWorkflowFiresAndSettles(t *testing.T) {
 	w := e.withWorkflows()
 	ctx := e.ctx()
 	tpl := uuid.New()
+	e.createWorkflowTemplate(t, tpl)
 	w.templates[tpl] = "weekly-org-digest"
 	r, err := e.svc.Create(ctx, e.actor(e.owner), e.workflowInput(tpl))
 	if err != nil {
@@ -531,6 +559,7 @@ func TestRoutineWorkflowMissingTemplatePauses(t *testing.T) {
 	w := e.withWorkflows()
 	ctx := e.ctx()
 	tpl := uuid.New()
+	e.createWorkflowTemplate(t, tpl)
 	w.templates[tpl] = "weekly-org-digest"
 	r, err := e.svc.Create(ctx, e.actor(e.owner), e.workflowInput(tpl))
 	if err != nil {
