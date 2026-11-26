@@ -30,7 +30,10 @@ Phase 0 is landed on `feat/company-os-c0`:
   (shared pool, RLS test, migrator test);
 - CodeQL security-extended for Go and JavaScript/TypeScript;
 - an SPDX SBOM workflow on release;
-- `govulncheck` and `gosec` scans (non-blocking until the baseline is triaged);
+- `govulncheck` and `gosec` scans (govulncheck is blocking; gosec remains
+  non-blocking until its 202-finding baseline is triaged);
+- vulnerable Go dependencies upgraded and the toolchain moved to Go 1.26.11;
+  `govulncheck` now reports **0 reachable vulnerabilities** (from 39).
 - admin and landing CI jobs now typecheck and build both frontends;
 - an architecture index, a five-minute demo script and issue templates;
 - Vitest in `apps/web` with five tests for the shared utilities and a CI
