@@ -28,7 +28,9 @@ Phase 0 is landed on `feat/company-os-c0`:
 - `oauth_server.go` split from 1,176 to 989 lines (`oauth_helpers.go`);
 - CI integration tests now fail when `CI=true` and `TEST_PG_DSN` is missing
   (shared pool, RLS test, migrator test);
-- CodeQL security-extended for Go and JavaScript/TypeScript.
+- CodeQL security-extended for Go and JavaScript/TypeScript;
+- an SPDX SBOM workflow on release;
+- `govulncheck` and `gosec` scans (non-blocking until the baseline is triaged).
 
 Still open: split the remaining god files (bootstrap 2,466, oauth_server 1,176),
 frontend ESLint for admin/landing, SAST/SBOM/dependency audit, Terraform plan on
