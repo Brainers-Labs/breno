@@ -18,13 +18,11 @@ import (
 	agentHttp "company-brain/api/internal/agent/interfaces/http"
 	agentDefsPkg "company-brain/api/internal/agentdefs"
 	"company-brain/api/internal/ai/chunking"
-	"company-brain/api/internal/ai/llmrouter"
 	aiProviders "company-brain/api/internal/ai/providers"
 	"company-brain/api/internal/ai/providers/anthropic"
 	geminiProvider "company-brain/api/internal/ai/providers/gemini"
 	openaiProvider "company-brain/api/internal/ai/providers/openai"
 	"company-brain/api/internal/ai/providers/qwen"
-	aiaccountsPkg "company-brain/api/internal/aiaccounts"
 	assistantApp "company-brain/api/internal/application/assistant"
 	calendarApp "company-brain/api/internal/application/calendar"
 	appCollections "company-brain/api/internal/application/collections"
@@ -37,7 +35,6 @@ import (
 	zoomApp "company-brain/api/internal/application/meetings/zoom"
 	notificationsApp "company-brain/api/internal/application/notifications"
 	"company-brain/api/internal/application/platform"
-	"company-brain/api/internal/application/portability"
 	appProvenance "company-brain/api/internal/application/provenance"
 	quizApp "company-brain/api/internal/application/quiz"
 	"company-brain/api/internal/application/search"
@@ -70,7 +67,6 @@ import (
 	labelsPkg "company-brain/api/internal/governance/labels"
 	harnessPkg "company-brain/api/internal/harness"
 	harnessOpc "company-brain/api/internal/harness/opencode"
-	"company-brain/api/internal/infrastructure/email"
 	"company-brain/api/internal/infrastructure/extractor"
 	infraGraph "company-brain/api/internal/infrastructure/graph"
 	postgresSearch "company-brain/api/internal/infrastructure/search"
@@ -585,145 +581,34 @@ func Run() {
 	defer eventBus.Stop()
 	defer cancelOutbox()
 
-	// 12b. Initialize Platform Security & Admin Subsystems
-	jwtProvider, err := security.NewJWTProvider(os.Getenv("JWT_SECRET"))
-	if err != nil {
-		log.Error("Critical: JWT configuration invalid", slog.Any("error", err))
-		os.Exit(1)
-	}
-	hasher := security.NewPasswordHasher()
-
+	sec := initPlatformSecurity(container, cfg, log, frontendURL, modelProvider, ingestionSvc)
+	jwtProvider := sec.jwtProvider
+	authSvc := sec.authSvc
+	credCipher := sec.credCipher
+	auditSvc := sec.auditSvc
+	authMiddleware := sec.authMiddleware
+	rateLimiter := sec.rateLimiter
+	auditMw := sec.auditMw
+	idempotency := sec.idempotency
+	portabilitySvc := sec.portabilitySvc
+	portabilityHandler := sec.portabilityHandler
+	authHandler := sec.authHandler
+	demoAccessSvc := sec.demoAccessSvc
+	demoAccessHandler := sec.demoAccessHandler
+	invitationHandler := sec.invitationHandler
+	adminHandler := sec.adminHandler
+	scimHandler := sec.scimHandler
+	aiAccountsHandler := sec.aiAccountsHandler
+	agentModelResolver := sec.agentModelResolver
+	receiptMailer := sec.receiptMailer
 	uploadLimitsHandler.SetTokenIssuer(jwtProvider)
-	authSvc := platform.NewAuthService(container.PG, jwtProvider, hasher)
-	userSvc := platform.NewUserService(container.PG, hasher)
-	// Cipher for secrets at rest (provider API keys, connector credentials). Nil
-	// if no key configured — provider keys can't be stored, and connector
-	// credentials fall back to being stored unencrypted.
-	credCipher, cipherErr := security.NewCipherFromEnv()
-	if cipherErr != nil {
-		if config.IsProduction(cfg.App.Env) {
-			// LoadConfig already refuses this; never fall back to plaintext
-			// credentials in production even if that check is bypassed.
-			log.Error("Critical: CREDENTIAL_ENCRYPTION_KEY is required in production", slog.Any("error", cipherErr))
-			os.Exit(1)
-		}
-		credCipher = nil // already warned via cfg.SecurityWarnings
-	}
-	providerSvc := platform.NewProviderService(container.PG, credCipher)
-	settingsSvc := platform.NewSettingsService(container.PG)
-	auditSvc := platform.NewAuditService(container.PG)
-
-	// Optional SSO: enable OIDC login when an issuer + client are configured.
-	if issuer := os.Getenv("OIDC_ISSUER"); issuer != "" {
-		oidcAuth, oidcErr := platform.NewOIDCAuthenticator(context.Background(), issuer, os.Getenv("OIDC_CLIENT_ID"))
-		if oidcErr != nil {
-			log.Error("Critical: OIDC configuration invalid", slog.Any("error", oidcErr))
-			os.Exit(1)
-		}
-		authSvc.SetOIDCVerifier(oidcAuth)
-		authSvc.SetOIDCFrontChannel(oidcAuth.FrontChannel())
-		log.Info("SSO enabled via OIDC issuer", slog.String("issuer", issuer))
-	}
-
-	// Self-serve "Continue with Google" — independent of enterprise SSO
-	// above: hardcoded Google issuer, and (unlike LoginWithOIDC) auto-creates
-	// a personal account on a first-time identity.
-	if googleClientID := os.Getenv("GOOGLE_CLIENT_ID"); googleClientID != "" {
-		googleAuth, googleErr := platform.NewOIDCAuthenticator(context.Background(), "https://accounts.google.com", googleClientID)
-		if googleErr != nil {
-			log.Error("Google login configuration invalid — disabling", slog.Any("error", googleErr))
-		} else {
-			authSvc.SetGoogleAuth(googleAuth)
-			log.Info("Google login enabled")
-		}
-	}
-
-	// Self-serve "Continue with GitHub" — classic OAuth2 code exchange
-	// (GitHub has no OIDC/id_token flow), same auto-provisioning rule as Google.
-	if githubClientID := os.Getenv("GITHUB_CLIENT_ID"); githubClientID != "" {
-		githubAuth, githubErr := platform.NewGitHubAuthenticator(githubClientID, os.Getenv("GITHUB_CLIENT_SECRET"))
-		if githubErr != nil {
-			log.Error("GitHub login configuration invalid — disabling", slog.Any("error", githubErr))
-		} else {
-			authSvc.SetGitHubAuth(githubAuth)
-			log.Info("GitHub login enabled")
-		}
-	}
-
-	authMiddleware := middleware.NewAuthMiddleware(jwtProvider, container.PG, container.Redis)
-	rateLimiter := middleware.NewRateLimiter(container.Redis, log)
-	// Audit the state-changing PE surfaces (org, invitations, sharing, MCP tokens,
-	// meetings), which mutate tenant state but previously left no trail.
-	auditMw := middleware.NewAuditMiddleware(auditSvc)
-	idempotency := middleware.NewIdempotency(container.Redis)
-
-	invitationSvc := platform.NewInvitationService(container.PG)
-
-	// Transactional email (Resend): wires verification/welcome, and — as a
-	// byproduct — the password-reset and invitation senders, which have had
-	// unimplemented interfaces since before this ran (dev-only token logging).
-	// The deletion receipt rides on the same client: it is the last message an
-	// erased account or workspace receives, and without Resend it is logged.
-	var receiptMailer workspacesecurityPkg.ReceiptMailer
-	if resendKey := os.Getenv("RESEND_API_KEY"); resendKey != "" {
-		emailFrom := os.Getenv("EMAIL_FROM")
-		if emailFrom == "" {
-			emailFrom = "Breno <onboarding@resend.dev>"
-		}
-		emailClient := email.NewClient(resendKey, emailFrom, frontendURL)
-		authSvc.SetVerificationSender(emailClient)
-		authSvc.SetWelcomeSender(emailClient)
-		authSvc.SetPasswordResetSender(emailClient)
-		invitationSvc.SetSender(emailClient)
-		receiptMailer = emailClient
-		log.Info("Transactional email enabled via Resend")
-	} else {
-		log.Warn("RESEND_API_KEY not set — verification/welcome/reset/invitation emails will only be logged, not sent")
-	}
-	portabilitySvc := portability.NewService(
-		container.PG,
-		repos.DocRepo,
-		repos.EvRepo,
-		repos.AIEntityRepo,
-		repos.AIRelationRepo,
-		repos.AIAnalysisRepo,
-		services.NewConnectorContentSink(ingestionSvc),
-	)
-
-	authHandler := dochttp.NewAuthHandler(authSvc)
-	demoAccessSvc := platform.NewDemoAccessService(container.PG, authSvc)
-	demoAccessHandler := dochttp.NewDemoAccessHandler(demoAccessSvc)
-	invitationHandler := dochttp.NewInvitationHandler(invitationSvc)
-	portabilityHandler := dochttp.NewPortabilityHandler(portabilitySvc)
-	// Downloads are GETs, which the group's AuditMiddleware skips, so the
-	// handler writes those entries itself.
-	portabilityHandler.SetAudit(auditSvc)
-	// "Download my data" rides on the same compliance queries the admin DSR
-	// export uses, so the two answers to "what do you hold about me" agree.
 	portabilitySvc.SetAccountExporter(complianceSvc)
-	adminHandler := dochttp.NewAdminHandler(userSvc, providerSvc, settingsSvc, auditSvc)
-	// Runtime AI credential manager: lets the Settings AI panel apply a key to
-	// the live generation + embedding providers (no restart) and validate keys.
 	var glmEmbedder *postgresSearch.GLMEmbeddingProvider
 	if p, ok := embedder.(*postgresSearch.GLMEmbeddingProvider); ok {
 		glmEmbedder = p
 	}
-	// Per-agent LLM resolver: reads the org provider registry + agent bindings,
-	// falling back to the env-configured modelProvider. Agents resolve their
-	// provider through this (Phase 3+); the credential manager invalidates its
-	// cache on registry changes.
-	agentModelResolver := llmrouter.NewResolver(container.PG, credCipher, modelProvider)
-	// Your AI accounts (087): the workspace's own keys, tried in order before credits.
-	aiAccountsSvc := aiaccountsPkg.NewService(container.PG.Pool, credCipher)
-	agentModelResolver.SetAccounts(aiAccountsSvc)
-	aiAccountsHandler := aiaccountsPkg.NewHandler(aiAccountsSvc)
 	adminHandler.SetAIManager(&aiCredentialManager{gen: primaryLLM, emb: glmEmbedder, resolver: agentModelResolver})
-	// PE audit item 8 ("Model selection"): chat now respects an org's chosen
-	// default provider the same way Agent Runtime agents already do, reusing
-	// this same resolver rather than a second one.
 	answerSvc.SetResolver(agentModelResolver)
-	scimHandler := dochttp.NewSCIMHandler(userSvc)
-
 	// 12c. Initialize Connector Framework
 	connectorRepo := connInfra.NewPostgresConnectorRepository(container.PG.Pool)
 	if credCipher != nil {
