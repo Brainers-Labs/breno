@@ -14,8 +14,26 @@ jobs:
   govulncheck:
     name: Go Vulnerability Check
     runs-on: ubuntu-latest
-    # Non-blocking until the existing dependency baseline is triaged; findings
-    # are still uploaded to the job log on every PR.
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.11'
+
+      - name: Run govulncheck
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.1.4
+          cd apps/api
+          govulncheck ./...
+
+  gosec:
+    name: Go Security Scan
+    runs-on: ubuntu-latest
+    # Non-blocking until the 202-finding baseline is triaged (many are
+    # intentional exec/file paths and the vendored PDF parser).
     continue-on-error: true
     steps:
       - name: Checkout Code
@@ -24,23 +42,10 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.25'
-
-      - name: Run govulncheck
-        run: |
-          go install golang.org/x/vuln/cmd/govulncheck@latest
-          cd apps/api
-          govulncheck ./...
-
-  gosec:
-    name: Go Security Scan
-    runs-on: ubuntu-latest
-    continue-on-error: true
-    steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
+          go-version: '1.26.11'
 
       - name: Run gosec
-        uses: securego/gosec@master
-        with:
-          args: ./apps/api/...
+        run: |
+          go install github.com/securego/gosec/v2/cmd/gosec@v2.24.7
+          cd apps/api
+          gosec -fmt=json -out=gosec.json ./...

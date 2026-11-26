@@ -85,7 +85,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.25'
+          go-version: '1.26.11'
 
       - name: Format Check
         run: |
@@ -206,7 +206,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.25'
+          go-version: '1.26.11'
 
       - name: Build and test SDK
         run: cd packages/sdk-go && go build ./... && go test ./...
@@ -221,7 +221,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.25'
+          go-version: '1.26.11'
 
       - name: golangci-lint
         uses: golangci/golangci-lint-action@v8

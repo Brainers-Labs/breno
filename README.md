@@ -41,7 +41,7 @@ not the product definition.
 ```
 breno/
 ├── apps/
-│   ├── api/          # Go 1.25 modular monolith (chi)
+│   ├── api/          # Go 1.26 modular monolith (chi)
 │   ├── web/          # Next.js 15 App Router (BFF routes under app/api/**)
 │   ├── ios/          # SwiftUI (XcodeGen)
 │   ├── android/      # Kotlin / Compose
@@ -60,7 +60,7 @@ breno/
 
 ## 2. Quick start
 
-**Prerequisites:** Go 1.25+, Node.js 20+, pnpm 9+, Docker Desktop running.
+**Prerequisites:** Go 1.26+, Node.js 20+, pnpm 9+, Docker Desktop running.
 
 ```bash
 # 1. Install the workspace (the lockfile is committed)
@@ -124,7 +124,7 @@ rule are in [`docs/ENGINEERING_PRINCIPLES.md`](docs/ENGINEERING_PRINCIPLES.md) �
 ## 4. Technology
 
 - **Frontend:** Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS.
-- **Backend:** Go 1.25, chi router — a modular monolith, deliberately not microservices.
+- **Backend:** Go 1.26, chi router — a modular monolith, deliberately not microservices.
 - **Data:** PostgreSQL 17 with pgvector, Neo4j 5, Redis.
 - **AI:** model and embedding providers are configured through the environment
   (see `.env.example`).
