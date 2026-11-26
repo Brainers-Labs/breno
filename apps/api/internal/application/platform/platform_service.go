@@ -74,16 +74,16 @@ type Billing interface {
 }
 
 // starterCoins is every new workspace's free grant (product decision,
-// 2026-09-29) — enough for roughly 100 free answers, or a couple of small
+// 2026-09-29) â€” enough for roughly 100 free answers, or a couple of small
 // agent runs, to try Breno for real before paying anything.
 const starterCoins = 100
 
-// SetBilling enables starter-coin grants on workspace creation — safe to
+// SetBilling enables starter-coin grants on workspace creation â€” safe to
 // never call (no starter coins, same as every other optional integration).
 func (s *AuthService) SetBilling(b Billing) { s.billing = b }
 
 // grantStarterCoins is best-effort and never blocks account creation on a
-// billing hiccup — a missing welcome grant is a support ticket, not a
+// billing hiccup â€” a missing welcome grant is a support ticket, not a
 // reason to fail someone's signup. Idempotent by org ID, so it can never be
 // double-granted even if this were ever called twice for the same org.
 func (s *AuthService) grantStarterCoins(ctx context.Context, orgID, grantedBy uuid.UUID) {
@@ -201,8 +201,8 @@ func (s *AuthService) emailVerified(ctx context.Context, userID uuid.UUID) bool 
 	return verified
 }
 
-// orgPlan reads a workspace's plan on the solo → team → organization →
-// enterprise ladder. A read failure reports Solo — the least entitled plan.
+// orgPlan reads a workspace's plan on the solo â†’ team â†’ organization â†’
+// enterprise ladder. A read failure reports Solo â€” the least entitled plan.
 func (s *AuthService) orgPlan(ctx context.Context, orgID uuid.UUID) string {
 	var plan string
 	if err := s.pg.Pool.QueryRow(ctx,
@@ -213,7 +213,7 @@ func (s *AuthService) orgPlan(ctx context.Context, orgID uuid.UUID) string {
 }
 
 // LoginWithOIDC verifies an SSO ID token and issues a session for the
-// matching provisioned user. Users are NOT auto-created here — they must
+// matching provisioned user. Users are NOT auto-created here â€” they must
 // exist (via SCIM provisioning or invite), so SSO cannot mint accounts in
 // arbitrary orgs.
 func (s *AuthService) LoginWithOIDC(ctx context.Context, rawIDToken, device, browser, osName, ip, country string) (*LoginResult, error) {
@@ -253,7 +253,7 @@ func (s *AuthService) LoginWithOIDC(ctx context.Context, rawIDToken, device, bro
 // LoginOrRegisterWithGoogle verifies a Google ID token (the frontend runs the
 // exact same implicit id_token flow as enterprise SSO) and, unlike
 // LoginWithOIDC, auto-provisions a personal account on a first-time identity
-// rather than rejecting it — this is the self-serve "Continue with Google"
+// rather than rejecting it â€” this is the self-serve "Continue with Google"
 // entry point, deliberately independent of the admin-provisioned enterprise
 // SSO rule above.
 func (s *AuthService) LoginOrRegisterWithGoogle(ctx context.Context, rawIDToken, device, browser, osName, ip, country string) (*LoginResult, error) {
@@ -280,7 +280,7 @@ func (s *AuthService) LoginOrRegisterWithGoogle(ctx context.Context, rawIDToken,
 }
 
 // LoginOrRegisterWithGitHub exchanges a GitHub OAuth authorization code
-// (server-side — GitHub has no OIDC/id_token flow, only classic
+// (server-side â€” GitHub has no OIDC/id_token flow, only classic
 // code-for-token) and auto-provisions a personal account on a first-time
 // identity, same rule as Google.
 func (s *AuthService) LoginOrRegisterWithGitHub(ctx context.Context, code, device, browser, osName, ip, country string) (*LoginResult, error) {
@@ -366,12 +366,12 @@ type LoginResult struct {
 	Role string `json:"role"`
 	// Plan is the workspace's plan: solo|team|organization|enterprise.
 	Plan string `json:"plan"`
-	// OnboardingCompleted gates the post-registration feature tour — false
+	// OnboardingCompleted gates the post-registration feature tour â€” false
 	// (including for a brand-new registration, where the column is unset)
 	// means the frontend should show it.
 	OnboardingCompleted bool `json:"onboarding_completed"`
 	// CardTourCompleted gates the separate library-item (card detail page)
-	// tour — independent of OnboardingCompleted, so finishing one never
+	// tour â€” independent of OnboardingCompleted, so finishing one never
 	// skips the other.
 	CardTourCompleted bool `json:"card_tour_completed"`
 	// DemoSandbox is true for a session opened by a sandbox demo link: the
@@ -383,7 +383,7 @@ type LoginResult struct {
 	// verified the address).
 	EmailVerified bool `json:"email_verified"`
 	// MFARequired: the password was right but the account uses two-factor
-	// sign-in — no session yet; finish with VerifyMFA(MFAToken, code).
+	// sign-in â€” no session yet; finish with VerifyMFA(MFAToken, code).
 	MFARequired bool   `json:"mfa_required,omitempty"`
 	MFAToken    string `json:"mfa_token,omitempty"`
 }
@@ -392,7 +392,7 @@ type LoginResult struct {
 var ErrEmailTaken = errors.New("an account with this email already exists")
 
 // Register performs self-serve signup: it creates the user, their first
-// workspace (they are its owner) and issues a session — so the caller is
+// workspace (they are its owner) and issues a session â€” so the caller is
 // logged in immediately. Every workspace is the same product; it starts on
 // the Solo plan unless another plan on the ladder is requested. Email
 // uniqueness is enforced by the users table; a collision maps to ErrEmailTaken.
@@ -458,7 +458,7 @@ func (s *AuthService) Register(ctx context.Context, email, name, password, works
 	}
 	s.grantStarterCoins(ctx, orgID, userID)
 
-	// Best-effort: a delivery failure must never block registration itself —
+	// Best-effort: a delivery failure must never block registration itself â€”
 	// the user is already created and logged in either way (soft reminder
 	// banner covers the unverified state, not a hard gate).
 	if err := s.issueVerificationToken(ctx, userID, email, name); err != nil && s.log != nil {
@@ -478,7 +478,7 @@ func (s *AuthService) Login(ctx context.Context, email, password, device, browse
 	var passwordHash, status, role string
 
 	// A user can belong to many orgs. Resolve the session to their chosen active
-	// org, falling back to the most recently joined — never an arbitrary row.
+	// org, falling back to the most recently joined â€” never an arbitrary row.
 	err := s.pg.Pool.QueryRow(ctx, `
 		SELECT u.id, u.password_hash, u.status, om.org_id, om.role
 		FROM users u
@@ -514,7 +514,7 @@ func (s *AuthService) Login(ctx context.Context, email, password, device, browse
 	// Issued through the shared path rather than a second copy of it: the
 	// duplicate here silently omitted account_type and plan, so every password
 	// login returned an empty edition and the client's edition gate never
-	// engaged — while registration, which uses issueSession, worked.
+	// engaged â€” while registration, which uses issueSession, worked.
 	res, err := s.issueSession(ctx, userID, orgID, role, device, browser, os, ip, country)
 	if err != nil {
 		return nil, err
@@ -580,7 +580,7 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken, device, browser
 	s.logAuthEvent(ctx, userID, email, "Refresh Success", ip, device)
 
 	// Refresh rotates an existing session rather than issuing a new one, so it
-	// cannot reuse issueSession — but it must still return the plan.
+	// cannot reuse issueSession â€” but it must still return the plan.
 	plan := s.orgPlan(ctx, orgID)
 	onboardingCompleted, cardTourCompleted := s.tourFlags(ctx, userID)
 
@@ -618,7 +618,7 @@ func (s *AuthService) RequestPasswordReset(ctx context.Context, email, ip, devic
 	var userID uuid.UUID
 	err := s.pg.Pool.QueryRow(ctx, `SELECT id FROM users WHERE email = $1 AND deleted_at IS NULL AND status = 'active'`, email).Scan(&userID)
 	if err != nil {
-		// Unknown/inactive email — succeed silently (no enumeration).
+		// Unknown/inactive email â€” succeed silently (no enumeration).
 		return nil
 	}
 
@@ -797,7 +797,7 @@ func (s *AuthService) ResendVerification(ctx context.Context, userID uuid.UUID) 
 // workspace for a first-time Google/GitHub sign-in, mirroring Register's transaction
 // but with no password (OAuth-only login) and email_verified_at set
 // immediately, since the identity provider has already verified the
-// address — no verification email is sent for these accounts.
+// address â€” no verification email is sent for these accounts.
 func (s *AuthService) createOAuthAccount(ctx context.Context, email, name string) (userID, orgID uuid.UUID, err error) {
 	tx, err := s.pg.Pool.Begin(ctx)
 	if err != nil {
@@ -867,443 +867,6 @@ func (s *AuthService) logAuthEvent(ctx context.Context, userID uuid.UUID, email,
 		uid, email, eventType, ip, userAgent)
 }
 
-type UserService struct {
-	pg     *postgres.Client
-	hasher *security.PasswordHasher
-}
-
-func NewUserService(pg *postgres.Client, hasher *security.PasswordHasher) *UserService {
-	return &UserService{pg: pg, hasher: hasher}
-}
-
-type UserDTO struct {
-	ID                  uuid.UUID  `json:"id"`
-	Email               string     `json:"email"`
-	Name                string     `json:"name"`
-	Role                string     `json:"role"`
-	Status              string     `json:"status"`
-	LastLogin           *time.Time `json:"last_login,omitempty"`
-	LoginCount          int        `json:"login_count"`
-	Plan                string     `json:"plan"`
-	OnboardingCompleted bool       `json:"onboarding_completed"`
-	CardTourCompleted   bool       `json:"card_tour_completed"`
-	EmailVerified       bool       `json:"email_verified"`
-}
-
-func (s *UserService) InviteUser(ctx context.Context, email, name, role string, orgID uuid.UUID, actorID uuid.UUID) (*UserDTO, error) {
-	if role == "" {
-		role = RoleMember
-	}
-	if !InvitableRole(role) {
-		return nil, ErrInvalidRole
-	}
-	tx, err := s.pg.Pool.Begin(ctx)
-	if err != nil {
-		return nil, err
-	}
-	defer tx.Rollback(ctx)
-
-	var userID uuid.UUID
-	err = tx.QueryRow(ctx, `
-		INSERT INTO users (email, name, password_hash, status, created_by)
-		VALUES ($1, $2, $3, $4, $5)
-		RETURNING id`,
-		email, name, "", "active", actorID).Scan(&userID)
-	if err != nil {
-		return nil, err
-	}
-
-	_, err = tx.Exec(ctx, `
-		INSERT INTO organization_members (org_id, user_id, role)
-		VALUES ($1, $2, $3)`,
-		orgID, userID, role)
-	if err != nil {
-		return nil, err
-	}
-
-	err = tx.Commit(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	return &UserDTO{
-		ID:     userID,
-		Email:  email,
-		Name:   name,
-		Role:   role,
-		Status: "active",
-	}, nil
-}
-
-func (s *UserService) ListUsers(ctx context.Context, orgID uuid.UUID) ([]*UserDTO, error) {
-	rows, err := s.pg.Pool.Query(ctx, `
-		SELECT u.id, u.email, u.name, om.role, u.status, u.last_login, u.login_count
-		FROM users u
-		JOIN organization_members om ON om.user_id = u.id
-		WHERE om.org_id = $1 AND u.deleted_at IS NULL AND om.deleted_at IS NULL`, orgID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	users := []*UserDTO{}
-	for rows.Next() {
-		var u UserDTO
-		if err := rows.Scan(&u.ID, &u.Email, &u.Name, &u.Role, &u.Status, &u.LastLogin, &u.LoginCount); err == nil {
-			users = append(users, &u)
-		}
-	}
-	return users, nil
-}
-
-// UpdateRole changes a member's role in orgID. Ownership never changes here —
-// see TransferOwnership — so the owner's role can't be changed and no one can
-// be made owner.
-func (s *UserService) UpdateRole(ctx context.Context, userID, orgID uuid.UUID, role string) error {
-	if !AssignableRole(role) {
-		return ErrInvalidRole
-	}
-	current, err := s.memberRole(ctx, userID, orgID)
-	if err != nil {
-		return err
-	}
-	if current == RoleOwner {
-		return ErrOwnerImmutable
-	}
-	_, err = s.pg.Pool.Exec(ctx, `
-		UPDATE organization_members
-		SET role = $1, updated_at = NOW()
-		WHERE user_id = $2 AND org_id = $3 AND deleted_at IS NULL`, role, userID, orgID)
-	return err
-}
-
-// DeleteUser removes userID from orgID. It ends their membership only: their
-// account, and every other workspace they belong to, are untouched. The owner
-// can't be removed (transfer ownership first).
-func (s *UserService) DeleteUser(ctx context.Context, userID, orgID uuid.UUID, actorID uuid.UUID) error {
-	current, err := s.memberRole(ctx, userID, orgID)
-	if err != nil {
-		return err
-	}
-	if current == RoleOwner {
-		return ErrOwnerImmutable
-	}
-	tx, err := s.pg.Pool.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback(ctx)
-
-	if _, err := tx.Exec(ctx, `
-		UPDATE organization_members SET deleted_at = NOW(), deleted_by = $1, updated_at = NOW()
-		WHERE user_id = $2 AND org_id = $3 AND deleted_at IS NULL`, actorID, userID, orgID); err != nil {
-		return err
-	}
-	// Their next login lands in a workspace they still belong to.
-	if _, err := tx.Exec(ctx, `UPDATE users SET active_org_id = NULL WHERE id = $1 AND active_org_id = $2`, userID, orgID); err != nil {
-		return err
-	}
-	// External MCP tokens they minted for this workspace die with the membership.
-	if _, err := tx.Exec(ctx, RevokeMemberTokensSQL, orgID, userID); err != nil {
-		return err
-	}
-	return tx.Commit(ctx)
-}
-
-// TransferOwnership makes newOwnerID the owner of orgID; the current owner
-// (who must be actorID) becomes an admin.
-func (s *UserService) TransferOwnership(ctx context.Context, orgID, actorID, newOwnerID uuid.UUID) error {
-	actorRole, err := s.memberRole(ctx, actorID, orgID)
-	if err != nil {
-		return err
-	}
-	if actorRole != RoleOwner {
-		return ErrOwnerOnly
-	}
-	if actorID == newOwnerID {
-		return nil
-	}
-	if _, err := s.memberRole(ctx, newOwnerID, orgID); err != nil {
-		return err
-	}
-	tx, err := s.pg.Pool.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback(ctx)
-	// Demote first: at most one active owner per workspace (migration 075).
-	if _, err := tx.Exec(ctx, `UPDATE organization_members SET role = 'admin', updated_at = NOW()
-		WHERE org_id = $1 AND user_id = $2 AND deleted_at IS NULL`, orgID, actorID); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(ctx, `UPDATE organization_members SET role = 'owner', updated_at = NOW()
-		WHERE org_id = $1 AND user_id = $2 AND deleted_at IS NULL`, orgID, newOwnerID); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(ctx, `UPDATE organizations SET created_by = COALESCE(created_by, $2) WHERE id = $1`, orgID, actorID); err != nil {
-		return err
-	}
-	return tx.Commit(ctx)
-}
-
-func (s *UserService) memberRole(ctx context.Context, userID, orgID uuid.UUID) (string, error) {
-	var role string
-	err := s.pg.Pool.QueryRow(ctx, `
-		SELECT role FROM organization_members
-		WHERE user_id = $1 AND org_id = $2 AND deleted_at IS NULL`, userID, orgID).Scan(&role)
-	if err != nil {
-		return "", ErrNotAMember
-	}
-	return role, nil
-}
-
-// GetUser returns a single org-scoped user, or nil if not found.
-func (s *UserService) GetUser(ctx context.Context, userID, orgID uuid.UUID) (*UserDTO, error) {
-	var u UserDTO
-	err := s.pg.Pool.QueryRow(ctx, `
-		SELECT u.id, u.email, u.name, om.role, u.status, u.last_login, u.login_count, o.plan,
-		       u.onboarding_completed_at IS NOT NULL, u.card_tour_completed_at IS NOT NULL, u.email_verified_at IS NOT NULL
-		FROM users u
-		JOIN organization_members om ON om.user_id = u.id
-		JOIN organizations o ON o.id = om.org_id
-		WHERE u.id = $1 AND om.org_id = $2 AND u.deleted_at IS NULL AND om.deleted_at IS NULL`,
-		userID, orgID).Scan(&u.ID, &u.Email, &u.Name, &u.Role, &u.Status, &u.LastLogin, &u.LoginCount, &u.Plan, &u.OnboardingCompleted, &u.CardTourCompleted, &u.EmailVerified)
-	if err != nil {
-		return nil, err
-	}
-	return &u, nil
-}
-
-// CompleteOnboarding marks the post-registration feature tour as seen, so it
-// never shows again for this user (any device, any session) once dismissed
-// or finished.
-func (s *UserService) CompleteOnboarding(ctx context.Context, userID uuid.UUID) error {
-	_, err := s.pg.Pool.Exec(ctx,
-		`UPDATE users SET onboarding_completed_at = NOW() WHERE id = $1 AND onboarding_completed_at IS NULL`, userID)
-	return err
-}
-
-// CompleteCardTour marks the separate library-item (card detail page) tour
-// as seen — independent of CompleteOnboarding, so finishing one never marks
-// the other done.
-func (s *UserService) CompleteCardTour(ctx context.Context, userID uuid.UUID) error {
-	_, err := s.pg.Pool.Exec(ctx,
-		`UPDATE users SET card_tour_completed_at = NOW() WHERE id = $1 AND card_tour_completed_at IS NULL`, userID)
-	return err
-}
-
-// UpdateProfile lets a user edit their own display name. Scoped to (user, org)
-// so it can only touch the caller's own membership row.
-func (s *UserService) UpdateProfile(ctx context.Context, userID, orgID uuid.UUID, name string) (*UserDTO, error) {
-	_, err := s.pg.Pool.Exec(ctx, `
-		UPDATE users SET name = $1, updated_at = NOW()
-		WHERE id = $2 AND deleted_at IS NULL
-		  AND EXISTS (SELECT 1 FROM organization_members om WHERE om.user_id = $2 AND om.org_id = $3 AND om.deleted_at IS NULL)`,
-		name, userID, orgID)
-	if err != nil {
-		return nil, err
-	}
-	return s.GetUser(ctx, userID, orgID)
-}
-
-// GetUserByEmail resolves an org-scoped user by email (SCIM filter support).
-func (s *UserService) GetUserByEmail(ctx context.Context, email string, orgID uuid.UUID) (*UserDTO, error) {
-	var u UserDTO
-	err := s.pg.Pool.QueryRow(ctx, `
-		SELECT u.id, u.email, u.name, om.role, u.status, u.last_login, u.login_count
-		FROM users u
-		JOIN organization_members om ON om.user_id = u.id
-		WHERE lower(u.email) = lower($1) AND om.org_id = $2 AND u.deleted_at IS NULL AND om.deleted_at IS NULL`,
-		email, orgID).Scan(&u.ID, &u.Email, &u.Name, &u.Role, &u.Status, &u.LastLogin, &u.LoginCount)
-	if err != nil {
-		return nil, err
-	}
-	return &u, nil
-}
-
-// SetActive activates or deactivates a user (SCIM deprovisioning). Scoped to
-// the org so an admin cannot toggle users outside their tenant.
-func (s *UserService) SetActive(ctx context.Context, userID, orgID uuid.UUID, active bool) error {
-	status := "disabled"
-	if active {
-		status = "active"
-	}
-	tag, err := s.pg.Pool.Exec(ctx, `
-		UPDATE users SET status = $1, updated_at = NOW()
-		WHERE id = $2 AND deleted_at IS NULL
-		  AND EXISTS (SELECT 1 FROM organization_members om WHERE om.user_id = $2 AND om.org_id = $3 AND om.deleted_at IS NULL)`,
-		status, userID, orgID)
-	if err != nil {
-		return err
-	}
-	if tag.RowsAffected() == 0 {
-		return fmt.Errorf("user not found in organization")
-	}
-	return nil
-}
-
-type ProviderService struct {
-	pg     *postgres.Client
-	cipher *security.Cipher // encrypts provider API keys at rest; may be nil
-}
-
-func NewProviderService(pg *postgres.Client, cipher *security.Cipher) *ProviderService {
-	return &ProviderService{pg: pg, cipher: cipher}
-}
-
-type ProviderDTO struct {
-	ID                 uuid.UUID `json:"id"`
-	ProviderName       string    `json:"provider_name"`
-	Endpoint           string    `json:"endpoint"`
-	ModelName          string    `json:"model_name"`
-	EmbeddingModelName string    `json:"embedding_model_name"`
-	Temperature        float64   `json:"temperature"`
-	MaxTokens          int       `json:"max_tokens"`
-	Enabled            bool      `json:"enabled"`
-	Priority           int       `json:"priority"`
-	IsDefault          bool      `json:"is_default"`
-	APIKey             string    `json:"api_key,omitempty"` // write-only; blank on read
-	APIKeySet          bool      `json:"api_key_set"`       // read: whether a key is stored
-}
-
-// AgentBinding maps an agent role to a provider (and optional model override).
-type AgentBinding struct {
-	AgentName     string `json:"agent_name"`
-	ProviderName  string `json:"provider_name"`
-	ModelOverride string `json:"model_override"`
-}
-
-func (s *ProviderService) ListProviders(ctx context.Context, orgID uuid.UUID) ([]*ProviderDTO, error) {
-	rows, err := s.pg.Pool.Query(ctx, `
-		SELECT id, provider_name, COALESCE(endpoint,''), model_name, COALESCE(embedding_model_name,''),
-		       temperature, max_tokens, enabled, priority, is_default,
-		       (api_key_encrypted IS NOT NULL)
-		FROM provider_settings
-		WHERE org_id = $1 AND deleted_at IS NULL
-		ORDER BY priority ASC`, orgID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	providers := []*ProviderDTO{}
-	for rows.Next() {
-		var p ProviderDTO
-		if err := rows.Scan(&p.ID, &p.ProviderName, &p.Endpoint, &p.ModelName, &p.EmbeddingModelName,
-			&p.Temperature, &p.MaxTokens, &p.Enabled, &p.Priority, &p.IsDefault, &p.APIKeySet); err == nil {
-			p.APIKey = "" // never leak the key on read
-			providers = append(providers, &p)
-		}
-	}
-	return providers, nil
-}
-
-// UpsertProvider creates or updates a provider. A non-empty APIKey is encrypted
-// and stored; a blank APIKey preserves the existing key (so metadata edits don't
-// wipe the credential). Setting IsDefault demotes any other default first.
-func (s *ProviderService) UpsertProvider(ctx context.Context, orgID uuid.UUID, dto *ProviderDTO) error {
-	var encKey []byte
-	if dto.APIKey != "" && s.cipher != nil {
-		enc, err := s.cipher.EncryptString(dto.APIKey)
-		if err != nil {
-			return err
-		}
-		encKey = enc
-	}
-
-	if dto.IsDefault {
-		if _, err := s.pg.Pool.Exec(ctx,
-			`UPDATE provider_settings SET is_default = FALSE WHERE org_id=$1 AND provider_name <> $2`,
-			orgID, dto.ProviderName); err != nil {
-			return err
-		}
-	}
-
-	// COALESCE keeps the stored key when encKey is nil (blank input).
-	_, err := s.pg.Pool.Exec(ctx, `
-		INSERT INTO provider_settings (org_id, provider_name, endpoint, model_name, embedding_model_name, temperature, max_tokens, enabled, priority, is_default, api_key_encrypted)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-		ON CONFLICT (org_id, provider_name) DO UPDATE SET
-			endpoint = EXCLUDED.endpoint,
-			model_name = EXCLUDED.model_name,
-			embedding_model_name = EXCLUDED.embedding_model_name,
-			temperature = EXCLUDED.temperature,
-			max_tokens = EXCLUDED.max_tokens,
-			enabled = EXCLUDED.enabled,
-			priority = EXCLUDED.priority,
-			is_default = EXCLUDED.is_default,
-			api_key_encrypted = COALESCE(EXCLUDED.api_key_encrypted, provider_settings.api_key_encrypted),
-			deleted_at = NULL,
-			updated_at = NOW()`,
-		orgID, dto.ProviderName, dto.Endpoint, dto.ModelName, dto.EmbeddingModelName,
-		dto.Temperature, dto.MaxTokens, dto.Enabled, dto.Priority, dto.IsDefault, encKey)
-	return err
-}
-
-// UpdateProvider is retained for the legacy admin handler (no key handling).
-func (s *ProviderService) UpdateProvider(ctx context.Context, orgID uuid.UUID, dto *ProviderDTO) error {
-	return s.UpsertProvider(ctx, orgID, dto)
-}
-
-// DeleteProvider soft-deletes a provider.
-func (s *ProviderService) DeleteProvider(ctx context.Context, orgID uuid.UUID, name string) error {
-	_, err := s.pg.Pool.Exec(ctx,
-		`UPDATE provider_settings SET deleted_at = NOW(), is_default = FALSE WHERE org_id=$1 AND provider_name=$2`,
-		orgID, name)
-	return err
-}
-
-// ProviderKey returns the decrypted key for a provider (server-side only, e.g.
-// for a live connection test). Never expose the result over the API.
-func (s *ProviderService) ProviderKey(ctx context.Context, orgID uuid.UUID, name string) (endpoint, model, key string, err error) {
-	var enc []byte
-	err = s.pg.Pool.QueryRow(ctx,
-		`SELECT COALESCE(endpoint,''), model_name, api_key_encrypted FROM provider_settings
-		 WHERE org_id=$1 AND provider_name=$2 AND deleted_at IS NULL`, orgID, name).Scan(&endpoint, &model, &enc)
-	if err != nil {
-		return "", "", "", err
-	}
-	if len(enc) > 0 && s.cipher != nil {
-		key, _ = s.cipher.DecryptString(enc)
-	}
-	return endpoint, model, key, nil
-}
-
-// ListBindings returns the per-agent provider bindings for an org.
-func (s *ProviderService) ListBindings(ctx context.Context, orgID uuid.UUID) ([]*AgentBinding, error) {
-	rows, err := s.pg.Pool.Query(ctx,
-		`SELECT agent_name, provider_name, COALESCE(model_override,'') FROM agent_model_bindings WHERE org_id=$1 ORDER BY agent_name`, orgID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []*AgentBinding{}
-	for rows.Next() {
-		var b AgentBinding
-		if err := rows.Scan(&b.AgentName, &b.ProviderName, &b.ModelOverride); err == nil {
-			out = append(out, &b)
-		}
-	}
-	return out, nil
-}
-
-// SetBinding upserts (or clears, when ProviderName is blank) an agent binding.
-func (s *ProviderService) SetBinding(ctx context.Context, orgID uuid.UUID, b *AgentBinding) error {
-	if b.ProviderName == "" {
-		_, err := s.pg.Pool.Exec(ctx, `DELETE FROM agent_model_bindings WHERE org_id=$1 AND agent_name=$2`, orgID, b.AgentName)
-		return err
-	}
-	_, err := s.pg.Pool.Exec(ctx, `
-		INSERT INTO agent_model_bindings (org_id, agent_name, provider_name, model_override)
-		VALUES ($1, $2, $3, NULLIF($4,''))
-		ON CONFLICT (org_id, agent_name) DO UPDATE SET
-			provider_name = EXCLUDED.provider_name,
-			model_override = EXCLUDED.model_override,
-			updated_at = NOW()`,
-		orgID, b.AgentName, b.ProviderName, b.ModelOverride)
-	return err
-}
-
 type SettingsService struct {
 	pg *postgres.Client
 }
@@ -1350,7 +913,7 @@ func (s *SettingsService) GetMergedSettings(ctx context.Context, orgID, userID u
 }
 
 // GetOrgSettings returns the organization's own settings blob (not merged with
-// global/user layers) — the source of truth for editing a single section.
+// global/user layers) â€” the source of truth for editing a single section.
 func (s *SettingsService) GetOrgSettings(ctx context.Context, orgID uuid.UUID) (map[string]interface{}, error) {
 	out := make(map[string]interface{})
 	var raw string
