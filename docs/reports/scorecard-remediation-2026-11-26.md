@@ -20,11 +20,15 @@ Phase 0 is landed on `feat/company-os-c0`:
 - CI workspace-install, coverage (40% floor), Docker-build and admin-typecheck
   jobs;
 - Terraform `k8s-app` module + `infra-ci.yml` (fmt/init/validate/tfsec);
-- golangci-lint v2 config and CI job.
+- golangci-lint v2 config and CI job;
+- web ESLint (`eslint`/`eslint-config-next`) and a CI `npm run lint` step;
+- `platform_service.go` split from 1,393 to 956 lines (`user_service.go`,
+  `provider_service.go`), with the package tests and the full Linux build
+  passing.
 
-Still open: split the god files, frontend ESLint/Prettier enforcement, SAST/
-SBOM/dependency audit, Terraform plan on a real deployment, coverage at 70%,
-and the 90-day history/release work.
+Still open: split the remaining god files (bootstrap 2,466, oauth_server 1,176),
+frontend ESLint for admin/landing, SAST/SBOM/dependency audit, Terraform plan on
+a real deployment, coverage at 70%, and the 90-day history/release work.
 
 ---
 
