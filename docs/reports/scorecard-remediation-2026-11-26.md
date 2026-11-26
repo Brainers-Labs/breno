@@ -32,7 +32,10 @@ Phase 0 is landed on `feat/company-os-c0`:
 - an SPDX SBOM workflow on release;
 - `govulncheck` and `gosec` scans (non-blocking until the baseline is triaged);
 - admin and landing CI jobs now typecheck and build both frontends;
-- an architecture index, a five-minute demo script and issue templates.
+- an architecture index, a five-minute demo script and issue templates;
+- Vitest in `apps/web` with five tests for the shared utilities and a CI
+  unit-test step;
+- a rate limit on the employee session launch endpoint.
 
 Still open: split the remaining god files (bootstrap 2,466, oauth_server 1,176),
 frontend ESLint for admin/landing, SAST/SBOM/dependency audit, Terraform plan on
