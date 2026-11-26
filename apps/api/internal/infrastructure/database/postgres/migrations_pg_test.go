@@ -31,6 +31,9 @@ func freshDatabase(t *testing.T) *Client {
 
 	dsn := os.Getenv("TEST_PG_DSN")
 	if dsn == "" {
+		if os.Getenv("CI") == "true" {
+			t.Fatal("TEST_PG_DSN is required in CI; the migrator integration test must not skip silently")
+		}
 		t.Skip("TEST_PG_DSN not set; skipping migrator integration test")
 	}
 
