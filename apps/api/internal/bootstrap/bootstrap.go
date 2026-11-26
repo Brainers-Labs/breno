@@ -30,7 +30,6 @@ import (
 	openaiProvider "company-brain/api/internal/ai/providers/openai"
 	"company-brain/api/internal/ai/providers/qwen"
 	aiaccountsPkg "company-brain/api/internal/aiaccounts"
-	"company-brain/api/internal/apidocs"
 	assistantApp "company-brain/api/internal/application/assistant"
 	calendarApp "company-brain/api/internal/application/calendar"
 	appCollections "company-brain/api/internal/application/collections"
@@ -1676,47 +1675,7 @@ func Run() {
 			r.Post("/browsing/capture", browsingHandler.Capture)
 		})
 
-		// Agent Runtime
-		r.Group(func(r chi.Router) {
-			r.Use(authMiddleware.Authenticate)
-			// Governed agent definitions (ADR-013).
-			r.Route("/agents/definitions", func(r chi.Router) {
-				agentDefsHandler.RegisterRoutes(r)
-			})
-			r.Route("/agents", func(r chi.Router) {
-				agentHandler.RegisterRoutes(r)
-			})
-			// Employee sessions (C0): launch, inspect, stream, cancel.
-			r.Route("/harness/sessions", func(r chi.Router) {
-				r.Use(rateLimiter.Limit)
-				harnessHandler.RegisterRoutes(r)
-			})
-		})
-
-		// Plugins Subsystem — installing/enabling code is a privileged admin
-		// operation; require authentication and system:manage.
-		r.Group(func(r chi.Router) {
-			r.Use(authMiddleware.Authenticate)
-			r.Use(rateLimiter.Limit)
-			r.Use(authMiddleware.RequirePermission("system", "manage"))
-			r.Route("/plugins", func(r chi.Router) {
-				pluginHandler.RegisterRoutes(r)
-			})
-		})
-
-		// Governance Subsystem — the policy control plane must not be
-		// editable anonymously; require authentication and system:manage.
-		r.Group(func(r chi.Router) {
-			r.Use(authMiddleware.Authenticate)
-			r.Use(rateLimiter.Limit)
-			r.Use(authMiddleware.RequirePermission("governance", "manage"))
-			r.Route("/governance/policies", func(r chi.Router) {
-				policyHandler.RegisterRoutes(r)
-			})
-		})
-
-		r.Get("/openapi.json", apidocs.Handler())
-
+		registerAgentRuntimeRoutes(r, authMiddleware, rateLimiter, agentDefsHandler, agentHandler, harnessHandler, pluginHandler, policyHandler)
 		// Business routes — all tenant-scoped, all require authentication.
 		// Idempotency replays retried POSTs carrying an Idempotency-Key (H4.3).
 		r.Group(func(r chi.Router) {
