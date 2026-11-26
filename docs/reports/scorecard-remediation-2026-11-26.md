@@ -47,7 +47,9 @@ Phase 0 is landed on `feat/company-os-c0`:
 - the full API suite passes **twice on fresh databases** in the live backend
   container: 113 packages, 0 failures (OpenAPI harness routes, routine FK
   fixtures, demo sandbox registry semantics and the two-phase MCP capture tests
-  were fixed).
+  were fixed);
+- `bootstrap.go` reduced from 2,467 to 2,235 lines by moving adapters and
+  top-level helpers into `bootstrap_helpers.go`; full build and suite pass.
 
 Still open: split the remaining god files (bootstrap 2,466, oauth_server 1,176),
 frontend ESLint for admin/landing, SAST/SBOM/dependency audit, Terraform plan on
