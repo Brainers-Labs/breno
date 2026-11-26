@@ -174,3 +174,8 @@ infra/docker/nango/*.pem
 infra/deploy/.env
 infra/deploy/backups/
 .env*
+
+# Terraform
+infra/terraform/.terraform/
+infra/terraform/*.tfstate
+infra/terraform/*.tfstate.*
