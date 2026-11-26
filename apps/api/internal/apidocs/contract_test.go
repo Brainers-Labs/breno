@@ -36,24 +36,35 @@ func TestBFFRoutesHaveBackend(t *testing.T) {
 	}
 }
 
-// backendRoutes parses bootstrap.go into the set of fully-qualified method
-// routes (param-normalized) and the set of Route prefixes (covers handler
-// sub-registrations like RegisterRoutes).
+// backendRoutes parses the bootstrap package into the set of fully-qualified
+// method routes (param-normalized) and the set of Route prefixes (covers
+// handler sub-registrations like RegisterRoutes). All bootstrap files are
+// scanned, because the route table is split across routes_*.go.
 func backendRoutes(t *testing.T, root string) (map[string]bool, []string) {
 	t.Helper()
-	// bootstrap.go plus the route table it mounts whole (KnowledgeRoutes
-	// registers its own top-level /documents, /spaces, … prefixes).
 	var src []byte
-	for _, f := range [][]string{
-		{"apps", "api", "internal", "bootstrap", "bootstrap.go"},
-		{"apps", "api", "internal", "interfaces", "http", "knowledge_routes.go"},
-	} {
-		b, err := os.ReadFile(filepath.Join(append([]string{root}, f...)...))
+	bootstrapDir := filepath.Join(root, "apps", "api", "internal", "bootstrap")
+	entries, err := os.ReadDir(bootstrapDir)
+	if err != nil {
+		t.Fatalf("read bootstrap dir: %v", err)
+	}
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".go") || strings.HasSuffix(entry.Name(), "_test.go") {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(bootstrapDir, entry.Name()))
 		if err != nil {
-			t.Fatalf("read %s: %v", f[len(f)-1], err)
+			t.Fatalf("read %s: %v", entry.Name(), err)
 		}
 		src = append(append(src, b...), '\n')
 	}
+	// The route table KnowledgeRoutes mounts whole (top-level /documents,
+	// /spaces, … prefixes).
+	b, err := os.ReadFile(filepath.Join(root, "apps", "api", "internal", "interfaces", "http", "knowledge_routes.go"))
+	if err != nil {
+		t.Fatalf("read knowledge_routes.go: %v", err)
+	}
+	src = append(append(src, b...), '\n')
 
 	routeRe := regexp.MustCompile(`r\.Route\("([^"]+)"`)
 	// r.Get(…) and guarded r.With(mw).Get(…).
