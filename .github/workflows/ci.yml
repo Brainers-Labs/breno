@@ -307,6 +307,9 @@ jobs:
       - name: Type Check
         run: npx tsc --noEmit
 
+      - name: Build
+        run: npm run build
+
   landing:
     name: Landing Frontend CI
     runs-on: ubuntu-latest
