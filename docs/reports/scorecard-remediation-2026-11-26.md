@@ -63,8 +63,9 @@ Phase 0 is landed on `feat/company-os-c0`:
   `routes_admin.go` and connectors/webhooks into `routes_connectors.go`, then to
   1,680 by moving MCP, OAuth consent/grants and augmented browsing into
   `routes_mcp.go`, then to 1,648 by moving root OAuth metadata and the root
-  `/mcp` endpoint into `routes_root.go`; the BFF and public-API drift tests now
-  scan every bootstrap route file. Full build and suite pass.
+  `/mcp` endpoint into `routes_root.go`, then to 1,614 by moving listener,
+  signal and graceful-shutdown handling into `server.go`; the BFF and public-API
+  drift tests now scan every bootstrap route file. Full build and suite pass.
 
 Still open: split the remaining god files (bootstrap 2,466, oauth_server 1,176),
 frontend ESLint for admin/landing, SAST/SBOM/dependency audit, Terraform plan on
