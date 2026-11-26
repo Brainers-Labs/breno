@@ -1969,6 +1969,7 @@ func Run() {
 			})
 			// Employee sessions (C0): launch, inspect, stream, cancel.
 			r.Route("/harness/sessions", func(r chi.Router) {
+				r.Use(rateLimiter.Limit)
 				harnessHandler.RegisterRoutes(r)
 			})
 		})
