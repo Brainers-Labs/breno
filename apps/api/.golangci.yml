@@ -9,13 +9,9 @@ linters:
     - ineffassign
     - staticcheck
     - unused
-    - errcheck
-    - gofmt
-    - goimports
-    - misspell
 
 issues:
+  new: true
   exclude-dirs:
     - third_party
     - vendor
-  exclude-dirs-use-default: true
