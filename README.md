@@ -23,6 +23,9 @@ not the product definition.
 | **Agent briefing** | [`AGENTS.md`](AGENTS.md) |
 | **Design system** | [`DESIGN.md`](DESIGN.md) |
 | **Public API** | [`docs/api/README.md`](docs/api/README.md) |
+| **Environment** | [`docs/ENVIRONMENT.md`](docs/ENVIRONMENT.md) |
+| **Security** | [`SECURITY.md`](SECURITY.md) |
+| **Changelog** | [`CHANGELOG.md`](CHANGELOG.md) |
 | **Deferred work** | [`docs/backlog.md`](docs/backlog.md) |
 
 > This README previously described the project as "Company Brain" and an MVP; it was
@@ -58,18 +61,28 @@ breno/
 **Prerequisites:** Go 1.25+, Node.js 20+, pnpm 9+, Docker Desktop running.
 
 ```bash
-# 1. Boot Postgres, Neo4j and Redis
-make up                       # or: pnpm infra:up
+# 1. Install the workspace (the lockfile is committed)
+pnpm install --frozen-lockfile
 
-# 2. Configure environment
+# 2. Boot Postgres, Neo4j, Redis and MinIO
+make up
+
+# 3. Configure environment
 cp .env.example .env          # then fill in the values you need
 
-# 3. Start the API      → http://localhost:8080  (health at /health)
+# 4. Start the API      → http://localhost:8080
+#    health: http://localhost:8080/api/v1/health/ready
 pnpm dev:api
 
-# 4. Start the web app  → http://localhost:3000
-pnpm install
+# 5. Start the web app  → http://localhost:3000
 pnpm dev:web
+```
+
+Or build and run the API in one container:
+
+```bash
+docker build -t breno-api .
+docker run --env-file .env -p 8080:8080 breno-api
 ```
 
 Seeded development login: **`admin@company-brain.dev` / `password123`** (dev only).
@@ -83,8 +96,18 @@ Seeded development login: **`admin@company-brain.dev` / `password123`** (dev onl
 | Redis | 6379 |
 
 Full manual, including the throwaway-database test loop: [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
+Environment reference: [`docs/ENVIRONMENT.md`](docs/ENVIRONMENT.md).
 
-## 3. Testing
+## 3. Testing and linting
+
+```bash
+make test              # Go API + Go SDK unit tests
+make test-integration  # Go tests against the compose services (TEST_PG_DSN)
+make lint              # gofmt, go vet, web typecheck
+make build             # API + web production build
+```
+
+Direct commands:
 
 ```bash
 cd apps/api && CGO_ENABLED=0 go build ./... && CGO_ENABLED=0 go vet ./... && gofmt -l .
@@ -92,9 +115,9 @@ cd apps/web && npx tsc --noEmit && npm run build
 ```
 
 Integration tests **skip silently without `TEST_PG_DSN`** — a bare `go test ./...` can report
-"ok" over tests that never ran. The exact commands, expected package count and the
-mutation-check rule are in
-[`docs/ENGINEERING_PRINCIPLES.md`](docs/ENGINEERING_PRINCIPLES.md) §8.
+"ok" over tests that never ran. In CI, `TEST_PG_DSN` is set and the suite runs twice (normal
+and with RLS enforced). The exact commands, expected package count and the mutation-check
+rule are in [`docs/ENGINEERING_PRINCIPLES.md`](docs/ENGINEERING_PRINCIPLES.md) §8.
 
 ## 4. Technology
 

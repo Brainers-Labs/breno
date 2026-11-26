@@ -11,9 +11,11 @@
     "build:web": "pnpm --filter web build",
     "start:web": "pnpm --filter web start",
     "lint:web": "pnpm --filter web lint",
-    "dev:api": "cd apps/api && go run cmd/server/main.go",
-    "build:api": "cd apps/api && go build -o bin/api cmd/server/main.go",
+    "lint": "cd apps/api && go vet ./... && cd ../../apps/web && npx tsc --noEmit",
+    "typecheck": "pnpm --filter web exec tsc --noEmit",
+    "test": "cd apps/api && go test ./... && cd ../../packages/sdk-go && go test ./...",
     "test:api": "cd apps/api && go test ./...",
+    "build:api": "cd apps/api && go build -o bin/api cmd/server/main.go",
     "infra:up": "docker compose -f infra/docker/docker-compose.yml up -d",
     "infra:down": "docker compose -f infra/docker/docker-compose.yml down",
     "infra:logs": "docker compose -f infra/docker/docker-compose.yml logs -f"

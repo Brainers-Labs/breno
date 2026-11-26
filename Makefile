@@ -1,24 +1,24 @@
 # ==============================================================================
-# Company Brain — Monorepo CLI Shortcuts (Makefile)
+# Breno — monorepo shortcuts
 # ==============================================================================
 
-.PHONY: dev build test lint up down rebuild clean ps help
+.PHONY: dev build test test-integration lint up down rebuild clean ps logs help
 
-# Path to the docker command in standard systems or absolute Application paths
-DOCKER_BIN := docker
+DOCKER_BIN ?= docker
 
 help:
-	@echo "Company Brain Monorepo CLI Shortcuts:"
-	@echo "  make up          - Start local Docker Compose database container stack"
-	@echo "  make down        - Shut down local Docker database container stack"
-	@echo "  make rebuild     - Rebuild and start container stack"
-	@echo "  make ps          - View active Docker container statuses"
-	@echo "  make logs        - Follow logs of all active containers"
-	@echo "  make clean       - Stop containers, delete database volume storage, clear node caches"
-	@echo "  make dev         - Launch developer mode for web and api"
-	@echo "  make build       - Execute compilation builds"
-	@echo "  make test        - Execute test suites"
-	@echo "  make lint        - Run static code checks"
+	@echo "Breno:"
+	@echo "  make up               - start the local Docker stack"
+	@echo "  make down             - stop the local stack"
+	@echo "  make rebuild          - rebuild and start the stack"
+	@echo "  make ps               - container status"
+	@echo "  make logs             - follow container logs"
+	@echo "  make clean            - stop containers and remove volumes"
+	@echo "  make dev              - web + API dev servers"
+	@echo "  make build            - build the API and web app"
+	@echo "  make test             - Go + SDK unit tests"
+	@echo "  make test-integration - Go tests against the compose services"
+	@echo "  make lint             - gofmt, go vet and the web typecheck"
 
 up:
 	$(DOCKER_BIN) compose up -d
@@ -38,10 +38,8 @@ logs:
 clean:
 	$(DOCKER_BIN) compose down -v
 	rm -rf .next/ apps/web/.next/ apps/api/bin/
-	@echo "Clean complete."
 
 dev:
-	@echo "Running local dev servers..."
 	pnpm dev:web & cd apps/api && go run cmd/server/main.go
 
 build:
@@ -49,7 +47,16 @@ build:
 	pnpm --filter web build
 
 test:
-	cd apps/api && go test -v ./...
+	cd apps/api && go test ./...
+	cd packages/sdk-go && go test ./...
+
+test-integration:
+	$(DOCKER_BIN) compose up -d postgres neo4j redis minio
+	cd apps/api && TEST_PG_DSN="postgres://postgres:postgres@localhost:5432/company_brain_dev?sslmode=disable" \
+		TEST_REDIS_ADDR="localhost:6379" go test ./...
 
 lint:
-	@echo "TODO: Setup linter packages"
+	@UNFORMATTED=$$(cd apps/api && gofmt -l .); \
+	if [ -n "$$UNFORMATTED" ]; then echo "Unformatted Go files:"; echo "$$UNFORMATTED"; exit 1; fi
+	cd apps/api && go vet ./...
+	pnpm --filter web exec tsc --noEmit
