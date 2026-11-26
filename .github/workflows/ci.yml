@@ -310,6 +310,9 @@ jobs:
       - name: Install Dependencies
         run: npm ci
 
+      - name: Lint
+        run: npm run lint
+
       - name: Type Check
         run: npx tsc --noEmit
 
@@ -335,6 +338,9 @@ jobs:
 
       - name: Install Dependencies
         run: npm ci
+
+      - name: Lint
+        run: npm run lint
 
       - name: Type Check
         run: npx tsc --noEmit
