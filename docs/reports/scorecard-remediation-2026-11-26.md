@@ -71,7 +71,8 @@ Phase 0 is landed on `feat/company-os-c0`:
   `routes_public.go`, then to 1,541 by moving the ordered middleware stack into
   `middleware.go`, then to 1,529 by moving the event bus/outbox startup into
   `events.go`, then to 1,524 by moving the JSON 404 handler into
-  `notfound.go`; the BFF, public-API and OpenAPI drift tests now scan every
+  `notfound.go`, then to 1,408 by moving platform security initialization into
+  `security_init.go`; the BFF, public-API and OpenAPI drift tests now scan every
   bootstrap route file. Full build and suite pass.
 
 Still open: split the remaining god files (bootstrap 2,466, oauth_server 1,176),
