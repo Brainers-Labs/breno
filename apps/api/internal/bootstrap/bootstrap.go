@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"net/http"
 	"os"
 	"strconv"
 	"strings"
@@ -1514,12 +1513,7 @@ func Run() {
 		registerConnectorWebhookRoutes(r, authMiddleware, rateLimiter, connectorHandler, zoomWebhookHandler, whatsappWebhookHandler, nangoWebhook, billingHandler)
 	})
 
-	// Fallback 404 handler
-	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusNotFound)
-		_, _ = w.Write([]byte(`{"success":false,"error":{"code":"RESOURCE_NOT_FOUND","message":"Requested route is invalid"}}`))
-	})
+	installNotFound(r)
 
 	serve(r, ":"+cfg.App.Port, log, func() {
 		cancelWorker() // stop AI worker first
