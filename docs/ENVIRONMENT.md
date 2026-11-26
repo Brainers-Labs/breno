@@ -58,10 +58,10 @@ Production runs `cmd/migrate` as a pre-deploy step instead.
 | `OPENCODE_PASSWORD` | Basic-auth password; match `OPENCODE_SERVER_PASSWORD` |
 | `GOOGLE_GENERATIVE_AI_API_KEY` | Read by the OpenCode server, not the Go API |
 
-## Variables read by code but absent from `.env.example`
+## Test, evaluation and local-only variables
 
-These are mostly test-only or optional; set them only when the matching feature
-or test is in use.
+These are documented at the end of `.env.example`. They are optional for a
+running API; set them only when the matching test or feature is in use.
 
 | Variable | Used for |
 |---|---|
