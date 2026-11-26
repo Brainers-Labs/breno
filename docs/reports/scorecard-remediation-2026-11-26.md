@@ -47,7 +47,7 @@ Phase 0 is landed on `feat/company-os-c0`:
 - Go coverage measured at **37.8%** with the service-backed suite (32.5% on
   unit packages alone), with a 35% CI floor (raise it as coverage improves);
 - the full API suite passes **twice on fresh databases** in the live backend
-  container: 113 packages, 0 failures (OpenAPI harness routes, routine FK
+  container: 114 packages, 0 failures (OpenAPI harness routes, routine FK
   fixtures, demo sandbox registry semantics and the two-phase MCP capture tests
   were fixed);
 - `bootstrap.go` reduced from 2,467 to 2,235 lines by moving adapters and
