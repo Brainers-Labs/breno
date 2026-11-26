@@ -34,7 +34,8 @@ Phase 0 is landed on `feat/company-os-c0`:
   non-blocking until its 202-finding baseline is triaged);
 - vulnerable Go dependencies upgraded and the toolchain moved to Go 1.26.11;
   `govulncheck` now reports **0 reachable vulnerabilities** (from 39).
-- admin and landing CI jobs now typecheck and build both frontends;
+- admin and landing CI jobs now typecheck and build both frontends, and both
+  now run ESLint (app-local installs, no hoisting);
 - an architecture index, a five-minute demo script and issue templates;
 - Vitest in `apps/web` with five tests for the shared utilities and a CI
   unit-test step;
