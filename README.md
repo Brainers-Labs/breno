@@ -20,6 +20,8 @@ not the product definition.
 | **Decision record** | [`docs/product/DECISIONS-2026-11-15.md`](docs/product/DECISIONS-2026-11-15.md) |
 | **Historical MVP audit** | [`docs/mvp/feature-inventory-and-milestones.md`](docs/mvp/feature-inventory-and-milestones.md) |
 | **Engineering rules** | [`docs/ENGINEERING_PRINCIPLES.md`](docs/ENGINEERING_PRINCIPLES.md) |
+| **Architecture** | [`docs/architecture/README.md`](docs/architecture/README.md) |
+| **Demo** | [`docs/DEMO.md`](docs/DEMO.md) |
 | **Agent briefing** | [`AGENTS.md`](AGENTS.md) |
 | **Design system** | [`DESIGN.md`](DESIGN.md) |
 | **Public API** | [`docs/api/README.md`](docs/api/README.md) |
