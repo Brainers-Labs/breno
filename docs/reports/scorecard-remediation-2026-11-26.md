@@ -30,7 +30,8 @@ Phase 0 is landed on `feat/company-os-c0`:
   (shared pool, RLS test, migrator test);
 - CodeQL security-extended for Go and JavaScript/TypeScript;
 - an SPDX SBOM workflow on release;
-- `govulncheck` and `gosec` scans (non-blocking until the baseline is triaged).
+- `govulncheck` and `gosec` scans (non-blocking until the baseline is triaged);
+- admin and landing CI jobs now typecheck and build both frontends.
 
 Still open: split the remaining god files (bootstrap 2,466, oauth_server 1,176),
 frontend ESLint for admin/landing, SAST/SBOM/dependency audit, Terraform plan on
