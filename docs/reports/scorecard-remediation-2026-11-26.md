@@ -51,9 +51,11 @@ Phase 0 is landed on `feat/company-os-c0`:
 - `bootstrap.go` reduced from 2,467 to 2,235 lines by moving adapters and
   top-level helpers into `bootstrap_helpers.go`, then to 2,178 by moving the
   auth/organization/workspace route table into `routes_auth.go`, then to 2,115
-  by moving the autonomy/actions route table into `routes_autonomy.go`; the BFF
-  and public-API drift tests now scan every bootstrap route file. Full build and
-  suite pass.
+  by moving the autonomy/actions route table into `routes_autonomy.go`, then to
+  2,014 by moving workspace, billing, invitations, knowledge portability,
+  meetings, WhatsApp, notifications, voice and reminders into
+  `routes_workspace.go`; the BFF and public-API drift tests now scan every
+  bootstrap route file. Full build and suite pass.
 
 Still open: split the remaining god files (bootstrap 2,466, oauth_server 1,176),
 frontend ESLint for admin/landing, SAST/SBOM/dependency audit, Terraform plan on
