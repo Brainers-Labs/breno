@@ -22,6 +22,9 @@ not the product definition.
 | **Engineering rules** | [`docs/ENGINEERING_PRINCIPLES.md`](docs/ENGINEERING_PRINCIPLES.md) |
 | **Architecture** | [`docs/architecture/README.md`](docs/architecture/README.md) |
 | **Demo** | [`docs/DEMO.md`](docs/DEMO.md) |
+| **Roadmap** | [`docs/ROADMAP.md`](docs/ROADMAP.md) |
+| **Release process** | [`docs/RELEASE.md`](docs/RELEASE.md) |
+| **Buyer pack** | [`docs/BUYER_PACK.md`](docs/BUYER_PACK.md) |
 | **Agent briefing** | [`AGENTS.md`](AGENTS.md) |
 | **Design system** | [`DESIGN.md`](DESIGN.md) |
 | **Public API** | [`docs/api/README.md`](docs/api/README.md) |
