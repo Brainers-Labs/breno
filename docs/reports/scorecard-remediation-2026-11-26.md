@@ -7,6 +7,25 @@ scorer's History & Maintenance dimension rewards sustained, multi-author
 history, which is a lagging indicator. Code work can reach ~85 in 30 days; 90+
 needs 60-90 days of real releases and contributors.
 
+## Progress (2026-11-26)
+
+Phase 0 is landed on `feat/company-os-c0`:
+
+- root `pnpm-lock.yaml` (verified with `pnpm install --lockfile-only
+  --frozen-lockfile`);
+- root Dockerfile, devcontainer, `.dockerignore`;
+- SECURITY, CODEOWNERS, Dependabot, CHANGELOG;
+- `docs/ENVIRONMENT.md` and the test/eval-only env vars;
+- real `make test`, `make test-integration`, `make lint`;
+- CI workspace-install, coverage (40% floor), Docker-build and admin-typecheck
+  jobs;
+- Terraform `k8s-app` module + `infra-ci.yml` (fmt/init/validate/tfsec);
+- golangci-lint v2 config and CI job.
+
+Still open: split the god files, frontend ESLint/Prettier enforcement, SAST/
+SBOM/dependency audit, Terraform plan on a real deployment, coverage at 70%,
+and the 90-day history/release work.
+
 ---
 
 ## 1. What the scorer got wrong (verified)
