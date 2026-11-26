@@ -10,6 +10,7 @@ Start here, then follow the document for the area you are changing.
 | Tenant isolation and RLS | [`tenant-isolation.md`](tenant-isolation.md) |
 | Authentication and OAuth | [`auth-sequence.md`](auth-sequence.md) |
 | Security model | [`security-architecture.md`](security-architecture.md) |
+| Input validation | [`input-validation.md`](input-validation.md) |
 | Knowledge ingestion and state | [`document-state-machine.md`](document-state-machine.md) |
 | Knowledge graph flow | [`knowledge-graph-flow.md`](knowledge-graph-flow.md) |
 | RAG / answer path | [`rag-sequence.md`](rag-sequence.md) |
