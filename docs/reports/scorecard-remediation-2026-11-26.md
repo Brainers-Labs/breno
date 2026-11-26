@@ -54,8 +54,10 @@ Phase 0 is landed on `feat/company-os-c0`:
   by moving the autonomy/actions route table into `routes_autonomy.go`, then to
   2,014 by moving workspace, billing, invitations, knowledge portability,
   meetings, WhatsApp, notifications, voice and reminders into
-  `routes_workspace.go`; the BFF and public-API drift tests now scan every
-  bootstrap route file. Full build and suite pass.
+  `routes_workspace.go`, then to 1,958 by moving calendar, briefing, SCIM,
+  `/me` profile/account-deletion and memory into `routes_profile.go`; the BFF
+  and public-API drift tests now scan every bootstrap route file. Full build and
+  suite pass.
 
 Still open: split the remaining god files (bootstrap 2,466, oauth_server 1,176),
 frontend ESLint for admin/landing, SAST/SBOM/dependency audit, Terraform plan on
