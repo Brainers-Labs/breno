@@ -172,9 +172,10 @@ jobs:
           cd apps/api
           COVER=$(go tool cover -func=coverage.out | tail -1 | awk '{print $3}' | tr -d '%')
           echo "Total coverage: ${COVER}%"
-          # Measured at 32.5% on 2026-11-26 (unit packages, no service-backed
-          # integration tests). Raise this floor as coverage improves.
-          awk "BEGIN {exit !($COVER >= 30)}"
+          # Measured at 37.8% with the service-backed suite on 2026-11-26.
+          # 30% was the bare-container baseline; 35% leaves headroom while
+          # still catching a real regression.
+          awk "BEGIN {exit !($COVER >= 35)}"
 
       - name: Upload coverage
         uses: actions/upload-artifact@v4
