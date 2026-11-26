@@ -39,6 +39,7 @@ Phase 0 is landed on `feat/company-os-c0`:
 - admin and landing CI jobs now typecheck and build both frontends, and both
   now run ESLint (app-local installs, no hoisting);
 - an architecture index, a five-minute demo script and issue templates;
+- release process, public roadmap and buyer-pack documents;
 - Vitest in `apps/web` with five tests for the shared utilities and a CI
   unit-test step;
 - a rate limit on the employee session launch endpoint;
