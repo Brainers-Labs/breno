@@ -20,6 +20,8 @@ Phase 0 is landed on `feat/company-os-c0`:
 - CI workspace-install, coverage (40% floor), Docker-build and admin-typecheck
   jobs;
 - Terraform `k8s-app` module + `infra-ci.yml` (fmt/init/validate/tfsec);
+  `terraform fmt -check`, `init -backend=false` and `validate` pass locally with
+  Terraform 1.9.8 and the provider lock is committed;
 - golangci-lint v2 config and CI job;
 - web ESLint (`eslint`/`eslint-config-next`) and a CI `npm run lint` step;
 - `platform_service.go` split from 1,393 to 956 lines (`user_service.go`,
