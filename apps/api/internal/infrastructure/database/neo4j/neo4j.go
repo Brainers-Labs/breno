@@ -30,7 +30,7 @@ func NewClient(cfg *config.Config, log *slog.Logger) (*Client, error) {
 	// Verify connectivity by running a lightweight query verification
 	err = driver.VerifyConnectivity(ctx)
 	if err != nil {
-		driver.Close(ctx)
+		driver.Close(ctx) // #nosec G104 -- best-effort cleanup after the primary error
 		return nil, fmt.Errorf("failed to verify neo4j connectivity: %w", err)
 	}
 

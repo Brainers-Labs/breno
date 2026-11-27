@@ -228,7 +228,7 @@ func (s *session) close(ctx context.Context) {
 	}
 	s.headers(req)
 	if resp, err := s.c.http.Do(req); err == nil { // #nosec G704 -- endpoint is validated; the dialer blocks private/loopback IPs at connect time
-		resp.Body.Close() // #nosec G104 -- best-effort cleanup; the primary error is returned
+		_ = resp.Body.Close()
 	}
 }
 

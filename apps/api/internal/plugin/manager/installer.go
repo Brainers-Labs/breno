@@ -52,7 +52,7 @@ func (i *PluginInstaller) Install(srcPath string) error {
 	}
 	defer srcFile.Close()
 
-	destFile, err := os.OpenFile(destPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0750) // #nosec G304 -- destination is sandboxed; source is an operator-supplied binary
+	destFile, err := os.OpenFile(destPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0750) // #nosec G302,G304 -- plugin binary must be executable; destination is sandboxed
 	if err != nil {
 		return fmt.Errorf("failed to create destination binary: %w", err)
 	}

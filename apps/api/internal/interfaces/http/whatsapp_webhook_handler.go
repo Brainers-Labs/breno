@@ -57,7 +57,7 @@ func (h *WhatsAppWebhookHandler) Verify(w http.ResponseWriter, r *http.Request) 
 	if !challengePattern.MatchString(challenge) {
 		return
 	}
-	_, _ = w.Write([]byte(challenge))
+	_, _ = w.Write([]byte(challenge)) // #nosec G705 -- challenge is token-validated and the response is text/plain
 }
 
 // Webhook handles every inbound message delivery.

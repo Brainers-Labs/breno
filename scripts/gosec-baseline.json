@@ -38,40 +38,5 @@
     "rule_id": "G101",
     "file": "apps/api/internal/interfaces/http/mcp_discovery.go",
     "details": "Potential hardcoded credentials"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/ai/providers/gemini_media.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/infrastructure/database/neo4j/neo4j.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/mcpgateway/client.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G117",
-    "file": "apps/api/internal/connector/providers/salesforce.go",
-    "details": "Marshaled struct field \"RefreshToken\" (JSON key \"refresh_token\") matches secret pattern"
-  },
-  {
-    "rule_id": "G117",
-    "file": "apps/api/internal/websearch/tavily/tavily.go",
-    "details": "Marshaled struct field \"APIKey\" (JSON key \"api_key\") matches secret pattern"
-  },
-  {
-    "rule_id": "G302",
-    "file": "apps/api/internal/plugin/manager/installer.go",
-    "details": "Expect file permissions to be 0600 or less"
-  },
-  {
-    "rule_id": "G705",
-    "file": "apps/api/internal/interfaces/http/whatsapp_webhook_handler.go",
-    "details": "XSS via taint analysis"
   }
 ]

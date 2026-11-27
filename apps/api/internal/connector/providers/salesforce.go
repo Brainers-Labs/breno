@@ -173,7 +173,7 @@ func (p *SalesforceProvider) RefreshCredentials(ctx context.Context, cred *domai
 
 	newPayload, err := json.Marshal(salesforceCredentialPayload{
 		Token:        result.AccessToken,
-		RefreshToken: current.RefreshToken,
+		RefreshToken: current.RefreshToken, // #nosec G117 -- credential payload is encrypted before storage
 		InstanceURL:  instanceURL,
 	})
 	if err != nil {
