@@ -2,7 +2,7 @@ package search
 
 import (
 	"context"
-	"crypto/md5"
+	"crypto/sha256"
 	"math/rand"
 )
 
@@ -13,7 +13,7 @@ func NewMockEmbeddingProvider() *MockEmbeddingProvider {
 }
 
 func (m *MockEmbeddingProvider) GenerateEmbedding(ctx context.Context, text string) ([]float64, error) {
-	h := md5.Sum([]byte(text))
+	h := sha256.Sum256([]byte(text))
 	var seed int64
 	for i := 0; i < 8; i++ {
 		seed = (seed << 8) | int64(h[i])

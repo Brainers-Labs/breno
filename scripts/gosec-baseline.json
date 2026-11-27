@@ -90,11 +90,6 @@
     "details": "Errors unhandled"
   },
   {
-    "rule_id": "G110",
-    "file": "apps/api/internal/application/importer/zip.go",
-    "details": "Potential DoS vulnerability via decompression bomb"
-  },
-  {
     "rule_id": "G115",
     "file": "apps/api/internal/infrastructure/extractor/pdf_ocr.go",
     "details": "integer overflow conversion int -> byte"
@@ -160,89 +155,9 @@
     "details": "Marshaled struct field \"APIKey\" (JSON key \"api_key\") matches secret pattern"
   },
   {
-    "rule_id": "G301",
-    "file": "apps/api/internal/infrastructure/storage/local/local.go",
-    "details": "Expect directory permissions to be 0750 or less"
-  },
-  {
-    "rule_id": "G301",
-    "file": "apps/api/internal/infrastructure/storage/local/local.go",
-    "details": "Expect directory permissions to be 0750 or less"
-  },
-  {
-    "rule_id": "G301",
-    "file": "apps/api/internal/plugin/manager/installer.go",
-    "details": "Expect directory permissions to be 0750 or less"
-  },
-  {
-    "rule_id": "G301",
-    "file": "apps/api/internal/plugin/sandbox/watcher.go",
-    "details": "Expect directory permissions to be 0750 or less"
-  },
-  {
     "rule_id": "G302",
     "file": "apps/api/internal/plugin/manager/installer.go",
     "details": "Expect file permissions to be 0600 or less"
-  },
-  {
-    "rule_id": "G306",
-    "file": "apps/api/cmd/loadtest/main.go",
-    "details": "Expect WriteFile permissions to be 0600 or less"
-  },
-  {
-    "rule_id": "G401",
-    "file": "apps/api/internal/infrastructure/extractor/pdfparser/read.go",
-    "details": "Use of weak cryptographic primitive"
-  },
-  {
-    "rule_id": "G401",
-    "file": "apps/api/internal/infrastructure/extractor/pdfparser/read.go",
-    "details": "Use of weak cryptographic primitive"
-  },
-  {
-    "rule_id": "G401",
-    "file": "apps/api/internal/infrastructure/graph/neo4j_repository.go",
-    "details": "Use of weak cryptographic primitive"
-  },
-  {
-    "rule_id": "G401",
-    "file": "apps/api/internal/infrastructure/search/mock_embedding_provider.go",
-    "details": "Use of weak cryptographic primitive"
-  },
-  {
-    "rule_id": "G405",
-    "file": "apps/api/internal/infrastructure/extractor/pdfparser/read.go",
-    "details": "Use of weak cryptographic primitive"
-  },
-  {
-    "rule_id": "G405",
-    "file": "apps/api/internal/infrastructure/extractor/pdfparser/read.go",
-    "details": "Use of weak cryptographic primitive"
-  },
-  {
-    "rule_id": "G405",
-    "file": "apps/api/internal/infrastructure/extractor/pdfparser/read.go",
-    "details": "Use of weak cryptographic primitive"
-  },
-  {
-    "rule_id": "G405",
-    "file": "apps/api/internal/infrastructure/extractor/pdfparser/read.go",
-    "details": "Use of weak cryptographic primitive"
-  },
-  {
-    "rule_id": "G501",
-    "file": "apps/api/internal/infrastructure/extractor/pdfparser/read.go",
-    "details": "Blocklisted import crypto/md5: weak cryptographic primitive"
-  },
-  {
-    "rule_id": "G501",
-    "file": "apps/api/internal/infrastructure/graph/neo4j_repository.go",
-    "details": "Blocklisted import crypto/md5: weak cryptographic primitive"
-  },
-  {
-    "rule_id": "G501",
-    "file": "apps/api/internal/infrastructure/search/mock_embedding_provider.go",
-    "details": "Blocklisted import crypto/md5: weak cryptographic primitive"
   },
   {
     "rule_id": "G503",

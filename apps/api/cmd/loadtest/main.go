@@ -358,7 +358,7 @@ func run(c config) error {
 	b, _ := json.MarshalIndent(rep, "", "  ")
 	fmt.Println(string(b))
 	if c.jsonOut != "" {
-		_ = os.WriteFile(c.jsonOut, b, 0o644)
+		_ = os.WriteFile(c.jsonOut, b, 0o600)
 	}
 	if len(violations) > 0 {
 		return fmt.Errorf("gate failed: %s", strings.Join(violations, "; "))

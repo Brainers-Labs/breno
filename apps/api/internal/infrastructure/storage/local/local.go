@@ -17,7 +17,7 @@ type LocalStorage struct {
 
 func NewLocalStorage(basePath string) storage.Storage {
 	// Create directory if not exists
-	_ = os.MkdirAll(basePath, 0755)
+	_ = os.MkdirAll(basePath, 0750)
 	return &LocalStorage{basePath: basePath}
 }
 
@@ -38,7 +38,7 @@ func (s *LocalStorage) Save(ctx context.Context, relPath string, data io.Reader)
 		return 0, err
 	}
 	dir := filepath.Dir(fullPath)
-	if err := os.MkdirAll(dir, 0755); err != nil {
+	if err := os.MkdirAll(dir, 0750); err != nil {
 		return 0, fmt.Errorf("failed to create storage directories: %w", err)
 	}
 

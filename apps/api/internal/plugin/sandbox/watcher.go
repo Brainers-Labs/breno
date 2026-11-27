@@ -30,7 +30,7 @@ func (w *PluginWatcher) Start(ctx context.Context) {
 	w.log.Info("Starting plugin directory file watcher...", slog.String("directory", w.dir))
 
 	// Create directory if it doesn't exist
-	if err := os.MkdirAll(w.dir, 0755); err != nil {
+	if err := os.MkdirAll(w.dir, 0750); err != nil {
 		w.log.Error("Failed to create plugin directory", slog.String("error", err.Error()))
 		return
 	}

@@ -64,7 +64,7 @@ import (
 	"compress/zlib"
 	"crypto/aes"
 	"crypto/cipher"
-	"crypto/md5"
+	"crypto/md5" // #nosec G501 -- PDF legacy encryption requires MD5/RC4 per the format
 	"crypto/rc4"
 	"encoding/ascii85"
 	"encoding/hex"
@@ -1037,7 +1037,7 @@ func (r *Reader) initEncrypt(password string) error {
 
 	// TODO: Password should be converted to Latin-1.
 	pw := []byte(password)
-	h := md5.New()
+	h := md5.New() // #nosec G401 -- PDF legacy encryption requires MD5/RC4 per the format
 	if len(pw) >= 32 {
 		h.Write(pw[:32])
 	} else {
@@ -1060,7 +1060,7 @@ func (r *Reader) initEncrypt(password string) error {
 		key = key[:40/8]
 	}
 
-	c, err := rc4.NewCipher(key)
+	c, err := rc4.NewCipher(key) // #nosec G405 -- PDF legacy encryption requires MD5/RC4 per the format
 	if err != nil {
 		return fmt.Errorf("malformed PDF: invalid RC4 key: %v", err)
 	}
@@ -1083,7 +1083,7 @@ func (r *Reader) initEncrypt(password string) error {
 			for j := range key1 {
 				key1[j] ^= byte(i)
 			}
-			c, _ = rc4.NewCipher(key1)
+			c, _ = rc4.NewCipher(key1) // #nosec G405 -- PDF legacy encryption requires MD5/RC4 per the format
 			c.XORKeyStream(u, u)
 		}
 	}
@@ -1130,7 +1130,7 @@ func okayV4(encrypt dict) bool {
 }
 
 func cryptKey(key []byte, useAES bool, ptr objptr) []byte {
-	h := md5.New()
+	h := md5.New() // #nosec G401 -- PDF legacy encryption requires MD5/RC4 per the format
 	h.Write(key)
 	h.Write([]byte{byte(ptr.id), byte(ptr.id >> 8), byte(ptr.id >> 16), byte(ptr.gen), byte(ptr.gen >> 8)}) // #nosec G115 -- PDF object IDs are uint32; byte conversion encodes the on-disk little-endian value
 	if useAES {
@@ -1144,7 +1144,7 @@ func decryptString(key []byte, useAES bool, ptr objptr, x string) string {
 	if useAES {
 		panic("AES not implemented")
 	} else {
-		c, _ := rc4.NewCipher(key)
+		c, _ := rc4.NewCipher(key) // #nosec G405 -- PDF legacy encryption requires MD5/RC4 per the format
 		data := []byte(x)
 		c.XORKeyStream(data, data)
 		x = string(data)
@@ -1164,7 +1164,7 @@ func decryptStream(key []byte, useAES bool, ptr objptr, rd io.Reader) io.Reader 
 		cbc := cipher.NewCBCDecrypter(cb, iv)
 		rd = &cbcReader{cbc: cbc, rd: rd, buf: make([]byte, 16)}
 	} else {
-		c, _ := rc4.NewCipher(key)
+		c, _ := rc4.NewCipher(key) // #nosec G405 -- PDF legacy encryption requires MD5/RC4 per the format
 		rd = &cipher.StreamReader{S: c, R: rd}
 	}
 	return rd
