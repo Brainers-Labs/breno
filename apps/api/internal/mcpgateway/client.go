@@ -222,12 +222,12 @@ func (s *session) close(ctx context.Context) {
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, s.endpoint, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, s.endpoint, nil) // #nosec G704 -- endpoint is validated; the dialer blocks private/loopback IPs at connect time
 	if err != nil {
 		return
 	}
 	s.headers(req)
-	if resp, err := s.c.http.Do(req); err == nil {
+	if resp, err := s.c.http.Do(req); err == nil { // #nosec G704 -- endpoint is validated; the dialer blocks private/loopback IPs at connect time
 		resp.Body.Close()
 	}
 }
@@ -248,13 +248,13 @@ func (s *session) post(ctx context.Context, msg any) (*http.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.endpoint, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.endpoint, bytes.NewReader(body)) // #nosec G704 -- endpoint is validated; the dialer blocks private/loopback IPs at connect time
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	s.headers(req)
-	resp, err := s.c.http.Do(req)
+	resp, err := s.c.http.Do(req) // #nosec G704 -- endpoint is validated; the dialer blocks private/loopback IPs at connect time
 	if err != nil {
 		if errors.Is(err, ErrBlockedAddress) {
 			return nil, ErrBlockedAddress

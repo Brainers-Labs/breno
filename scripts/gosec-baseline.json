@@ -970,26 +970,6 @@
     "details": "SSRF via taint analysis"
   },
   {
-    "rule_id": "G704",
-    "file": "apps/api/internal/mcpgateway/client.go",
-    "details": "SSRF via taint analysis"
-  },
-  {
-    "rule_id": "G704",
-    "file": "apps/api/internal/mcpgateway/client.go",
-    "details": "SSRF via taint analysis"
-  },
-  {
-    "rule_id": "G704",
-    "file": "apps/api/internal/mcpgateway/client.go",
-    "details": "SSRF via taint analysis"
-  },
-  {
-    "rule_id": "G704",
-    "file": "apps/api/internal/mcpgateway/client.go",
-    "details": "SSRF via taint analysis"
-  },
-  {
     "rule_id": "G705",
     "file": "apps/api/internal/billing/account_handler.go",
     "details": "XSS via taint analysis"
