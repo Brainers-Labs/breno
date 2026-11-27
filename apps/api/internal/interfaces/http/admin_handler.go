@@ -692,10 +692,10 @@ func (h *AdminHandler) ExportAuditLogs(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="audit-export-%s.csv"`, strings.ReplaceAll(reqCtx.Identity.OrganizationID.String(), "-", "")))
 
 	writer := csv.NewWriter(w)
-	defer writer.Flush()
+	defer writer.Flush() // #nosec G104 -- csv.Writer.Flush has no error return
 
 	// Header row
-	writer.Write([]string{
+	_ = writer.Write([]string{
 		"Timestamp", "Actor", "Action", "Resource Type", "Resource ID",
 		"Endpoint", "HTTP Method", "Duration (ms)", "IP Address", "Outcome",
 	})
@@ -705,7 +705,7 @@ func (h *AdminHandler) ExportAuditLogs(w http.ResponseWriter, r *http.Request) {
 		if len(resID) > 12 {
 			resID = resID[:12]
 		}
-		writer.Write([]string{
+		_ = writer.Write([]string{
 			l.CreatedAt.Format("2006-01-02T15:04:05Z"),
 			csvSafe(l.ActorName),
 			csvSafe(l.Action),

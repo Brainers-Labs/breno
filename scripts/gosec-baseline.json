@@ -51,31 +51,6 @@
   },
   {
     "rule_id": "G104",
-    "file": "apps/api/internal/infrastructure/extractor/pdfparser/read.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/infrastructure/extractor/pdfparser/read.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/infrastructure/extractor/pdfparser/read.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/interfaces/http/admin_handler.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/interfaces/http/admin_handler.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
     "file": "apps/api/internal/mcpgateway/client.go",
     "details": "Errors unhandled"
   },

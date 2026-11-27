@@ -228,7 +228,10 @@ func (t *GeminiTranscriber) uploadFile(ctx context.Context, data []byte, mimeTyp
 		var st struct {
 			State string `json:"state"`
 		}
-		json.NewDecoder(r.Body).Decode(&st)
+		if err := json.NewDecoder(r.Body).Decode(&st); err != nil {
+			r.Body.Close()
+			return "", "", fmt.Errorf("gemini files: read processing state: %w", err)
+		}
 		r.Body.Close() // #nosec G104 -- best-effort cleanup; the primary error is returned
 		state = st.State
 	}

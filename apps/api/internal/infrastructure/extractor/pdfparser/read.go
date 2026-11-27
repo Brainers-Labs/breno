@@ -124,14 +124,18 @@ func NewReader(f io.ReaderAt, size int64) (*Reader, error) {
 // the file and returns an error.
 func NewReaderEncrypted(f io.ReaderAt, size int64, pw func() string) (*Reader, error) {
 	buf := make([]byte, 10)
-	f.ReadAt(buf, 0)
+	if _, err := f.ReadAt(buf, 0); err != nil {
+		return nil, fmt.Errorf("read PDF header: %w", err)
+	}
 	if !bytes.HasPrefix(buf, []byte("%PDF-1.")) || buf[7] < '0' || buf[7] > '7' || buf[8] != '\r' && buf[8] != '\n' {
 		return nil, fmt.Errorf("not a PDF file: invalid header")
 	}
 	end := size
 	const endChunk = 100
 	buf = make([]byte, endChunk)
-	f.ReadAt(buf, end-endChunk)
+	if _, err := f.ReadAt(buf, end-endChunk); err != nil {
+		return nil, fmt.Errorf("read PDF trailer: %w", err)
+	}
 	for len(buf) > 0 && buf[len(buf)-1] == '\n' || buf[len(buf)-1] == '\r' {
 		buf = buf[:len(buf)-1]
 	}
@@ -1160,7 +1164,7 @@ func decryptStream(key []byte, useAES bool, ptr objptr, rd io.Reader) io.Reader 
 			panic("AES: " + err.Error())
 		}
 		iv := make([]byte, 16)
-		io.ReadFull(rd, iv)
+		_, _ = io.ReadFull(rd, iv) // short IV surfaces as a read error on the cipher stream
 		cbc := cipher.NewCBCDecrypter(cb, iv)
 		rd = &cbcReader{cbc: cbc, rd: rd, buf: make([]byte, 16)}
 	} else {
