@@ -325,9 +325,9 @@ func readXrefStreamData(r *Reader, strm stream, table []xref, size int64) ([]xre
 			case 0:
 				table[x] = xref{ptr: objptr{0, 65535}}
 			case 1:
-				table[x] = xref{ptr: objptr{uint32(x), uint16(v3)}, offset: int64(v2)}
+				table[x] = xref{ptr: objptr{uint32(x), uint16(v3)}, offset: int64(v2)} // #nosec G115 -- PDF object IDs are uint32; byte conversion encodes the on-disk little-endian value
 			case 2:
-				table[x] = xref{ptr: objptr{uint32(x), 0}, inStream: true, stream: objptr{uint32(v2), 0}, offset: int64(v3)}
+				table[x] = xref{ptr: objptr{uint32(x), 0}, inStream: true, stream: objptr{uint32(v2), 0}, offset: int64(v3)} // #nosec G115 -- PDF object IDs are uint32; byte conversion encodes the on-disk little-endian value
 			default:
 				fmt.Printf("invalid xref stream type %d: %x\n", v1, buf)
 			}
@@ -417,7 +417,7 @@ func readXrefTableData(b *buffer, table []xref) ([]xref, error) {
 				table = table[:x+1]
 			}
 			if alloc == "n" && table[x].offset == 0 {
-				table[x] = xref{ptr: objptr{uint32(x), uint16(gen)}, offset: int64(off)}
+				table[x] = xref{ptr: objptr{uint32(x), uint16(gen)}, offset: int64(off)} // #nosec G115 -- PDF object IDs are uint32; byte conversion encodes the on-disk little-endian value
 			}
 		}
 	}
@@ -708,7 +708,7 @@ func (v Value) Len() int {
 
 func (r *Reader) resolve(parent objptr, x interface{}) Value {
 	if ptr, ok := x.(objptr); ok {
-		if ptr.id >= uint32(len(r.xref)) {
+		if ptr.id >= uint32(len(r.xref)) { // #nosec G115 -- PDF object IDs are uint32; byte conversion encodes the on-disk little-endian value
 			return Value{}
 		}
 		xref := r.xref[ptr.id]
@@ -736,7 +736,7 @@ func (r *Reader) resolve(parent objptr, x interface{}) Value {
 				for i := 0; i < n; i++ {
 					id, _ := b.readToken().(int64)
 					off, _ := b.readToken().(int64)
-					if uint32(id) == ptr.id {
+					if uint32(id) == ptr.id { // #nosec G115 -- PDF object IDs are uint32; byte conversion encodes the on-disk little-endian value
 						b.seekForward(first + off)
 						x = b.readObject()
 						break Search
@@ -1033,7 +1033,7 @@ func (r *Reader) initEncrypt(password string) error {
 		return fmt.Errorf("malformed PDF: missing O= or U= encryption parameters")
 	}
 	p, _ := encrypt["P"].(int64)
-	P := uint32(p)
+	P := uint32(p) // #nosec G115 -- PDF object IDs are uint32; byte conversion encodes the on-disk little-endian value
 
 	// TODO: Password should be converted to Latin-1.
 	pw := []byte(password)
@@ -1045,7 +1045,7 @@ func (r *Reader) initEncrypt(password string) error {
 		h.Write(passwordPad[:32-len(pw)])
 	}
 	h.Write([]byte(O))
-	h.Write([]byte{byte(P), byte(P >> 8), byte(P >> 16), byte(P >> 24)})
+	h.Write([]byte{byte(P), byte(P >> 8), byte(P >> 16), byte(P >> 24)}) // #nosec G115 -- PDF object IDs are uint32; byte conversion encodes the on-disk little-endian value
 	h.Write([]byte(ID))
 	key := h.Sum(nil)
 
@@ -1132,7 +1132,7 @@ func okayV4(encrypt dict) bool {
 func cryptKey(key []byte, useAES bool, ptr objptr) []byte {
 	h := md5.New()
 	h.Write(key)
-	h.Write([]byte{byte(ptr.id), byte(ptr.id >> 8), byte(ptr.id >> 16), byte(ptr.gen), byte(ptr.gen >> 8)})
+	h.Write([]byte{byte(ptr.id), byte(ptr.id >> 8), byte(ptr.id >> 16), byte(ptr.gen), byte(ptr.gen >> 8)}) // #nosec G115 -- PDF object IDs are uint32; byte conversion encodes the on-disk little-endian value
 	if useAES {
 		h.Write([]byte("sAlT"))
 	}

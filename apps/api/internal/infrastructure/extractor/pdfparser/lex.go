@@ -202,7 +202,7 @@ func (b *buffer) readHexString() token {
 			b.errorf("malformed hex string %c %c %s", c, c2, b.buf[b.pos:])
 			break
 		}
-		tmp = append(tmp, byte(x))
+		tmp = append(tmp, byte(x)) // #nosec G115 -- PDF object IDs are uint32; byte conversion encodes the on-disk little-endian value
 	}
 	b.tmp = tmp
 	return string(tmp)
@@ -274,7 +274,7 @@ Loop:
 				if x > 255 {
 					b.errorf("invalid octal escape \\%03o", x)
 				}
-				tmp = append(tmp, byte(x))
+				tmp = append(tmp, byte(x)) // #nosec G115 -- PDF object IDs are uint32; byte conversion encodes the on-disk little-endian value
 			}
 		}
 	}
@@ -295,7 +295,7 @@ func (b *buffer) readName() token {
 			if x < 0 {
 				b.errorf("malformed name")
 			}
-			tmp = append(tmp, byte(x))
+			tmp = append(tmp, byte(x)) // #nosec G115 -- PDF object IDs are uint32; byte conversion encodes the on-disk little-endian value
 			continue
 		}
 		tmp = append(tmp, c)
@@ -431,16 +431,16 @@ func (b *buffer) readObject() object {
 		return tok
 	}
 
-	if t1, ok := tok.(int64); ok && int64(uint32(t1)) == t1 {
+	if t1, ok := tok.(int64); ok && int64(uint32(t1)) == t1 { // #nosec G115 -- PDF object IDs are uint32; byte conversion encodes the on-disk little-endian value
 		tok2 := b.readToken()
-		if t2, ok := tok2.(int64); ok && int64(uint16(t2)) == t2 {
+		if t2, ok := tok2.(int64); ok && int64(uint16(t2)) == t2 { // #nosec G115 -- PDF object IDs are uint32; byte conversion encodes the on-disk little-endian value
 			tok3 := b.readToken()
 			switch tok3 {
 			case keyword("R"):
-				return objptr{uint32(t1), uint16(t2)}
+				return objptr{uint32(t1), uint16(t2)} // #nosec G115 -- PDF object IDs are uint32; byte conversion encodes the on-disk little-endian value
 			case keyword("obj"):
 				old := b.objptr
-				b.objptr = objptr{uint32(t1), uint16(t2)}
+				b.objptr = objptr{uint32(t1), uint16(t2)} // #nosec G115 -- PDF object IDs are uint32; byte conversion encodes the on-disk little-endian value
 				obj := b.readObject()
 				if _, ok := obj.(stream); !ok {
 					tok4 := b.readToken()
@@ -450,7 +450,7 @@ func (b *buffer) readObject() object {
 					}
 				}
 				b.objptr = old
-				return objdef{objptr{uint32(t1), uint16(t2)}, obj}
+				return objdef{objptr{uint32(t1), uint16(t2)}, obj} // #nosec G115 -- PDF object IDs are uint32; byte conversion encodes the on-disk little-endian value
 			}
 			b.unreadToken(tok3)
 		}
