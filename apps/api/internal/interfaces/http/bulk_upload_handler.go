@@ -43,6 +43,7 @@ type bulkUploadResult struct {
 // and never the batch.
 func (h *DocumentHandler) UploadBulk(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
+	r.Body = http.MaxBytesReader(w, r.Body, 2<<30) // hard cap: 2 GiB per bulk request
 
 	if err := r.ParseMultipartForm(maxUploadMemory); err != nil {
 		response.Error(w, http.StatusBadRequest, "INVALID_FORM", "invalid multipart form data", nil)

@@ -466,31 +466,6 @@
   },
   {
     "rule_id": "G120",
-    "file": "apps/api/internal/interfaces/http/bulk_upload_handler.go",
-    "details": "Parsing form data without limiting request body size can allow memory exhaustion (use http.MaxBytesReader)"
-  },
-  {
-    "rule_id": "G120",
-    "file": "apps/api/internal/interfaces/http/bulk_upload_handler.go",
-    "details": "Parsing form data without limiting request body size can allow memory exhaustion (use http.MaxBytesReader)"
-  },
-  {
-    "rule_id": "G120",
-    "file": "apps/api/internal/interfaces/http/document_handler.go",
-    "details": "Parsing form data without limiting request body size can allow memory exhaustion (use http.MaxBytesReader)"
-  },
-  {
-    "rule_id": "G120",
-    "file": "apps/api/internal/interfaces/http/document_handler.go",
-    "details": "Parsing form data without limiting request body size can allow memory exhaustion (use http.MaxBytesReader)"
-  },
-  {
-    "rule_id": "G120",
-    "file": "apps/api/internal/interfaces/http/document_handler.go",
-    "details": "Parsing form data without limiting request body size can allow memory exhaustion (use http.MaxBytesReader)"
-  },
-  {
-    "rule_id": "G120",
     "file": "apps/api/internal/interfaces/http/meeting_handler.go",
     "details": "Parsing form data without limiting request body size can allow memory exhaustion (use http.MaxBytesReader)"
   },

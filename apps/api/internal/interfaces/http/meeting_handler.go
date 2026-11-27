@@ -69,6 +69,7 @@ func (h *MeetingHandler) CreateMeeting(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "authenticated user required", nil)
 		return
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<30) // hard cap: 1 GiB per meeting upload
 
 	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
 		h.createFromAudio(w, r, id.OrganizationID, id.UserID)
