@@ -1,6 +1,7 @@
 package http
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -17,11 +18,24 @@ import (
 
 const maxMeetingAudioMemory = 32 << 20 // 32 MiB in memory before spilling to disk
 
-type MeetingHandler struct {
-	svc *meetings.Service
+// meetingService is the slice of meetings.Service the HTTP layer needs.
+type meetingService interface {
+	StartFromTranscript(ctx context.Context, orgID, userID uuid.UUID, title, transcript string) (*meetings.Meeting, error)
+	StartFromAudio(ctx context.Context, orgID, userID uuid.UUID, title, filePath string, done func()) (*meetings.Meeting, error)
+	SetHeldOn(ctx context.Context, orgID, meetingID uuid.UUID, day time.Time) error
+	ListMeetings(ctx context.Context, orgID uuid.UUID) ([]meetings.Meeting, error)
+	GetMeeting(ctx context.Context, orgID, id uuid.UUID) (*meetings.Meeting, error)
+	StartAnalysis(ctx context.Context, orgID, meetingID uuid.UUID) (*meetings.Analysis, error)
+	GetAnalysis(ctx context.Context, orgID, meetingID uuid.UUID) (*meetings.Analysis, error)
+	SetActionItemStatus(ctx context.Context, orgID, itemID uuid.UUID, status string) error
+	GeneratePreMeetingDossier(ctx context.Context, orgID uuid.UUID, title string, attendees []string, startTime *time.Time) (*meetings.PreMeetingDossier, error)
 }
 
-func NewMeetingHandler(svc *meetings.Service) *MeetingHandler {
+type MeetingHandler struct {
+	svc meetingService
+}
+
+func NewMeetingHandler(svc meetingService) *MeetingHandler {
 	return &MeetingHandler{svc: svc}
 }
 
