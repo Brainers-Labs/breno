@@ -13,7 +13,7 @@ cannot be manufactured in a single session.
 | Test coverage | 114 packages, 0 failures; 56.3% service-backed statement coverage; 55% CI floor; harness session HTTP contract covered |
 | Code cleanliness | Lint in web/admin/landing; `golangci-lint` v2; no file over 1,000 lines in the bootstrap path; route table split across 11 files |
 | Docs / onboarding | README fresh-clone path; architecture index; demo; environment reference; release/roadmap/buyer pack; input-validation and SLO specs |
-| Security hygiene | CodeQL; SBOM; gitleaks; `govulncheck` 0 reachable (from 39); RLS tests; security policy and CODEOWNERS |
+| Security hygiene | CodeQL; SBOM; gitleaks; OpenSSF Scorecard; `govulncheck` 0 reachable (from 39); RLS tests; security policy and CODEOWNERS |
 | Dependency health | Root pnpm lockfile; app lockfiles; Dependabot; Go 1.26.11; provider lockfile |
 | CI/CD maturity | Named lint/typecheck/test/coverage/docker/landing/admin/workspace jobs; Terraform fmt/init/validate; full suite runs twice on fresh DBs historically |
 | IaC quality | Terraform `k8s-app` module; fmt/validate/tfsec; provider lock committed |
