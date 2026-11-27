@@ -12,12 +12,29 @@ const tmp = mkdtempSync(join(tmpdir(), 'gosec-'));
 const report = join(tmp, 'current.json');
 
 try {
-  spawnSync('gosec', ['-fmt=json', '-out=' + report, './apps/api/...'], {
-    cwd: root,
-    stdio: 'inherit',
-  });
+  const provided = process.env.GOSEC_REPORT;
+  if (provided) {
+    writeFileSync(report, readFileSync(provided));
+  } else {
+    spawnSync('gosec', ['-fmt=json', '-out=' + report, './apps/api/...'], {
+      cwd: root,
+      stdio: 'inherit',
+    });
+  }
   if (!existsSync(report)) {
     console.error('gosec did not produce a report');
+    process.exit(1);
+  }
+
+  const reportJson = JSON.parse(readFileSync(report, 'utf8'));
+  const loadErrors = reportJson['Golang errors'] || {};
+  if (Object.keys(loadErrors).length > 0) {
+    console.error('gosec could not load the Go packages:');
+    console.error(JSON.stringify(loadErrors, null, 2));
+    process.exit(1);
+  }
+  if (!reportJson.Stats || !reportJson.Stats.files) {
+    console.error('gosec report has no scanned files; refusing to pass');
     process.exit(1);
   }
 
@@ -27,7 +44,7 @@ try {
     details: issue.details,
   });
   const sortKey = (row) => JSON.stringify(row);
-  const current = JSON.parse(readFileSync(report, 'utf8')).Issues.map(normalize)
+  const current = reportJson.Issues.map(normalize)
     .sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
 
   const baselinePath = join(root, 'scripts', 'gosec-baseline.json');
