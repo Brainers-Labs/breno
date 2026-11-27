@@ -210,7 +210,7 @@ func (h *TrustHandler) ResolveConflict(w http.ResponseWriter, r *http.Request) {
 	if h.learning != nil && strings.TrimSpace(payload.Notes) != "" {
 		if orgID, ok := orgFromRequest(r); ok {
 			if lerr := h.learning.ResolveKnowledgeConflict(r.Context(), orgID, id, payload.Notes, resolvedBy); lerr != nil {
-				slog.Warn("conflict resolved in trust layer but memory finalization failed",
+				slog.Warn("conflict resolved in trust layer but memory finalization failed", // #nosec G706 -- structured slog args; values are not interpolated into a format string
 					"conflict", id, "error", lerr)
 			}
 		}

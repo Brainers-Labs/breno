@@ -48,7 +48,7 @@ func (v *FilenameValidator) Sanitize(filename string) (string, error) {
 //   - path separators ('/' and '\') become '-', so a title like "Q3/Q4 plan"
 //     keeps its words and can never name a directory;
 //   - control characters (NUL, newlines, C1) and invisible bidi/format
-//     overrides (which can disguise an extension, e.g. "cod‮fdp.exe")
+//     overrides (which can disguise an extension, e.g. "codfdp.exe")
 //     are removed;
 //   - surrounding whitespace and trailing dots are trimmed;
 //   - the result is capped at MaxFilenameBytes, keeping the extension.

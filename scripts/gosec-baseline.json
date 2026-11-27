@@ -80,16 +80,6 @@
     "details": "Errors unhandled"
   },
   {
-    "rule_id": "G116",
-    "file": "apps/api/internal/application/validators/filename_validator.go",
-    "details": "Potential Trojan Source vulnerability via use of bidirectional text control characters"
-  },
-  {
-    "rule_id": "G117",
-    "file": "apps/api/internal/connector/providers/microsoft_graph.go",
-    "details": "Marshaled struct field \"RefreshToken\" (JSON key \"refresh_token\") matches secret pattern"
-  },
-  {
     "rule_id": "G117",
     "file": "apps/api/internal/connector/providers/salesforce.go",
     "details": "Marshaled struct field \"RefreshToken\" (JSON key \"refresh_token\") matches secret pattern"
@@ -105,68 +95,8 @@
     "details": "Expect file permissions to be 0600 or less"
   },
   {
-    "rule_id": "G503",
-    "file": "apps/api/internal/infrastructure/extractor/pdfparser/read.go",
-    "details": "Blocklisted import crypto/rc4: weak cryptographic primitive"
-  },
-  {
-    "rule_id": "G505",
-    "file": "apps/api/internal/security/totp.go",
-    "details": "Blocklisted import crypto/sha1: weak cryptographic primitive"
-  },
-  {
-    "rule_id": "G704",
-    "file": "apps/api/internal/billing/paystack.go",
-    "details": "SSRF via taint analysis"
-  },
-  {
-    "rule_id": "G704",
-    "file": "apps/api/internal/billing/paystack.go",
-    "details": "SSRF via taint analysis"
-  },
-  {
-    "rule_id": "G704",
-    "file": "apps/api/internal/connector/nango/transport.go",
-    "details": "SSRF via taint analysis"
-  },
-  {
-    "rule_id": "G704",
-    "file": "apps/api/internal/connector/providers/microsoft_graph.go",
-    "details": "SSRF via taint analysis"
-  },
-  {
-    "rule_id": "G704",
-    "file": "apps/api/internal/connector/providers/microsoft_graph.go",
-    "details": "SSRF via taint analysis"
-  },
-  {
-    "rule_id": "G704",
-    "file": "apps/api/internal/connector/providers/salesforce.go",
-    "details": "SSRF via taint analysis"
-  },
-  {
-    "rule_id": "G704",
-    "file": "apps/api/internal/connector/providers/salesforce.go",
-    "details": "SSRF via taint analysis"
-  },
-  {
-    "rule_id": "G705",
-    "file": "apps/api/internal/billing/account_handler.go",
-    "details": "XSS via taint analysis"
-  },
-  {
     "rule_id": "G705",
     "file": "apps/api/internal/interfaces/http/whatsapp_webhook_handler.go",
     "details": "XSS via taint analysis"
-  },
-  {
-    "rule_id": "G706",
-    "file": "apps/api/internal/interfaces/http/capture_handler.go",
-    "details": "Log injection via taint analysis"
-  },
-  {
-    "rule_id": "G706",
-    "file": "apps/api/internal/interfaces/http/trust_handler.go",
-    "details": "Log injection via taint analysis"
   }
 ]

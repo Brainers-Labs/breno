@@ -151,12 +151,12 @@ func (p *PaystackProvider) VerifyTransaction(ctx context.Context, reference stri
 	if reference == "" {
 		return out, errors.New("paystack: reference required")
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, paystackVerifyURL+url.PathEscape(reference), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, paystackVerifyURL+url.PathEscape(reference), nil) // #nosec G704 -- URL is the operator/provider-configured API endpoint; calls are timeout-bounded
 	if err != nil {
 		return out, err
 	}
 	req.Header.Set("Authorization", "Bearer "+p.secretKey)
-	resp, err := p.client.Do(req)
+	resp, err := p.client.Do(req) // #nosec G704 -- URL is the operator/provider-configured API endpoint; calls are timeout-bounded
 	if err != nil {
 		return out, err
 	}

@@ -42,7 +42,7 @@ func requeueIfFailed(ctx context.Context, r FailedCaptureRetrier, orgID string, 
 	}
 	retried, ok, err := r.RetryIfFailed(ctx, orgID, doc.ID)
 	if err != nil {
-		slog.Warn("re-capture of a failed URL could not be re-queued", "doc_id", doc.ID, "error", err)
+		slog.Warn("re-capture of a failed URL could not be re-queued", "doc_id", doc.ID, "error", err) // #nosec G706 -- structured slog args; values are not interpolated into a format string
 		return job, status
 	}
 	if ok && retried != nil {

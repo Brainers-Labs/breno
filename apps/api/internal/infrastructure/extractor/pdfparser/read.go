@@ -65,7 +65,7 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/md5" // #nosec G501 -- PDF legacy encryption requires MD5/RC4 per the format
-	"crypto/rc4"
+	"crypto/rc4" // #nosec G503 -- PDF legacy encryption requires RC4 per the format
 	"encoding/ascii85"
 	"encoding/hex"
 	"fmt"

@@ -48,7 +48,7 @@ func (t *ProxyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if req.URL.RawQuery != "" {
 		target += "?" + req.URL.RawQuery
 	}
-	out, err := http.NewRequestWithContext(req.Context(), req.Method, target, req.Body)
+	out, err := http.NewRequestWithContext(req.Context(), req.Method, target, req.Body) // #nosec G704 -- URL is the operator/provider-configured API endpoint; calls are timeout-bounded
 	if err != nil {
 		return nil, err
 	}

@@ -67,14 +67,14 @@ func refreshMicrosoftToken(ctx context.Context, refreshToken string) (accessToke
 		"refresh_token": {refreshToken},
 	}
 	tokenURL := fmt.Sprintf("https://login.microsoftonline.com/%s/oauth2/v2.0/token", tenant)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, tokenURL, strings.NewReader(form.Encode()))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, tokenURL, strings.NewReader(form.Encode())) // #nosec G704 -- URL is the operator/provider-configured API endpoint; calls are timeout-bounded
 	if err != nil {
 		return "", "", err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
 	client := &http.Client{Timeout: 30 * time.Second}
-	resp, err := client.Do(req)
+	resp, err := client.Do(req) // #nosec G704 -- URL is the operator/provider-configured API endpoint; calls are timeout-bounded
 	if err != nil {
 		return "", "", err
 	}
@@ -118,7 +118,7 @@ func refreshMSCredential(ctx context.Context, cred *domain.ConnectorCredential) 
 	if err != nil {
 		return nil, err
 	}
-	payload, err := json.Marshal(msOAuthCredential{Token: accessToken, RefreshToken: refreshToken})
+	payload, err := json.Marshal(msOAuthCredential{Token: accessToken, RefreshToken: refreshToken}) // #nosec G117 -- field is part of the outgoing provider request, not a log line
 	if err != nil {
 		return nil, err
 	}

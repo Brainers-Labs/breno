@@ -4,11 +4,17 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"regexp"
 
 	"company-brain/api/internal/application/whatsapp"
 	"company-brain/api/internal/config"
 	"company-brain/api/internal/shared/response"
 )
+
+// challengePattern is what Meta sends back for hub.challenge: a short opaque
+// token. Refusing anything else keeps this public GET from reflecting
+// arbitrary caller-controlled bytes.
+var challengePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,256}$`)
 
 // WhatsAppWebhookHandler receives the WhatsApp Business Cloud API webhook:
 // the one-time GET verify-token handshake Meta performs when the webhook URL
@@ -47,7 +53,11 @@ func (h *WhatsAppWebhookHandler) Verify(w http.ResponseWriter, r *http.Request) 
 	}
 	w.Header().Set("Content-Type", "text/plain")
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write([]byte(q.Get("hub.challenge")))
+	challenge := q.Get("hub.challenge")
+	if !challengePattern.MatchString(challenge) {
+		return
+	}
+	_, _ = w.Write([]byte(challenge))
 }
 
 // Webhook handles every inbound message delivery.

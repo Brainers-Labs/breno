@@ -3,7 +3,7 @@ package security
 import (
 	"crypto/hmac"
 	"crypto/rand"
-	"crypto/sha1"
+	"crypto/sha1" // #nosec G505 -- TOTP requires HMAC-SHA1 per RFC 6238
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base32"
