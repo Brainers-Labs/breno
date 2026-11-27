@@ -14,7 +14,7 @@ import (
 )
 
 // mcpTokenPrefix makes a leaked token recognizable in logs/secret scanners.
-const mcpTokenPrefix = "sirmx_mcp_"
+const mcpTokenPrefix = "sirmx_mcp_" // #nosec G101 -- token marker prefix, not a credential
 
 // ValidMCPScopes are the capabilities an external AI client can be granted.
 // read = search/fetch/list documents and sources, ask = grounded Q&A,

@@ -1,16 +1,6 @@
 [
   {
     "rule_id": "G101",
-    "file": "apps/api/internal/ai/providers/trace.go",
-    "details": "Potential hardcoded credentials"
-  },
-  {
-    "rule_id": "G101",
-    "file": "apps/api/internal/application/platform/mcp_tokens.go",
-    "details": "Potential hardcoded credentials"
-  },
-  {
-    "rule_id": "G101",
     "file": "apps/api/internal/application/platform/mcp_tokens.go",
     "details": "Potential hardcoded credentials"
   },
@@ -88,51 +78,6 @@
     "rule_id": "G104",
     "file": "apps/api/internal/mcpgateway/client.go",
     "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G115",
-    "file": "apps/api/internal/infrastructure/extractor/pdf_ocr.go",
-    "details": "integer overflow conversion int -> byte"
-  },
-  {
-    "rule_id": "G115",
-    "file": "apps/api/internal/infrastructure/extractor/pdf_ocr.go",
-    "details": "integer overflow conversion int -> byte"
-  },
-  {
-    "rule_id": "G115",
-    "file": "apps/api/internal/infrastructure/extractor/pdf_ocr.go",
-    "details": "integer overflow conversion int -> byte"
-  },
-  {
-    "rule_id": "G115",
-    "file": "apps/api/internal/infrastructure/extractor/pdf_ocr.go",
-    "details": "integer overflow conversion int -> byte"
-  },
-  {
-    "rule_id": "G115",
-    "file": "apps/api/internal/infrastructure/extractor/pdf_ocr.go",
-    "details": "integer overflow conversion int -> byte"
-  },
-  {
-    "rule_id": "G115",
-    "file": "apps/api/internal/infrastructure/extractor/pdf_ocr.go",
-    "details": "integer overflow conversion int -> byte"
-  },
-  {
-    "rule_id": "G115",
-    "file": "apps/api/internal/routines/repository.go",
-    "details": "integer overflow conversion int -> int16"
-  },
-  {
-    "rule_id": "G115",
-    "file": "apps/api/internal/security/totp.go",
-    "details": "integer overflow conversion int64 -> uint64"
-  },
-  {
-    "rule_id": "G115",
-    "file": "apps/api/internal/security/totp.go",
-    "details": "integer overflow conversion int64 -> uint64"
   },
   {
     "rule_id": "G116",

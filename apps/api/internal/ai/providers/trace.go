@@ -23,7 +23,7 @@ const (
 	attrGenAIResponseModel = "gen_ai.response.model"      // #nosec G101 -- OTel attribute name
 	attrGenAIInputTokens   = "gen_ai.usage.input_tokens"  // #nosec G101 -- OTel attribute name
 	attrGenAIOutputTokens  = "gen_ai.usage.output_tokens" // #nosec G101 -- OTel attribute name
-	attrGenAITotalTokens   = "gen_ai.usage.total_tokens"
+	attrGenAITotalTokens   = "gen_ai.usage.total_tokens" // #nosec G101 -- OTel attribute name
 	attrGenAIFinishReason  = "gen_ai.response.finish_reason"
 )
 

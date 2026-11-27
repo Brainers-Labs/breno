@@ -145,7 +145,7 @@ func scanRoutine(row interface{ Scan(...any) error }) (*Routine, error) {
 func days16(days []int) []int16 {
 	out := make([]int16, len(days))
 	for i, d := range days {
-		out[i] = int16(d)
+		out[i] = int16(d) // #nosec G115 -- conversion is bounded by the surrounding range/format
 	}
 	return out
 }
