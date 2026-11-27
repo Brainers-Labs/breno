@@ -10,7 +10,7 @@ cannot be manufactured in a single session.
 | Dimension | Evidence |
 |---|---|
 | Architecture / robustness | Modular monolith; `bootstrap.go` 985 lines (from 2,467); startup split into typed init modules; server lifecycle and middleware isolated |
-| Test coverage | 114 packages, 0 failures; 37.8% service-backed statement coverage; 35% CI floor |
+| Test coverage | 114 packages, 0 failures; 37.8% service-backed statement coverage; 35% CI floor; harness session HTTP contract covered |
 | Code cleanliness | Lint in web/admin/landing; `golangci-lint` v2; no file over 1,000 lines in the bootstrap path; route table split across 11 files |
 | Docs / onboarding | README fresh-clone path; architecture index; demo; environment reference; release/roadmap/buyer pack; input-validation and SLO specs |
 | Security hygiene | CodeQL; SBOM; gitleaks; `govulncheck` 0 reachable (from 39); RLS tests; security policy and CODEOWNERS |
