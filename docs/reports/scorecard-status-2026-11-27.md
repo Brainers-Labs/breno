@@ -35,7 +35,7 @@ cannot be manufactured in a single session.
 
 ## What is still open
 
-1. **gosec:** 34 findings are acknowledged in a committed normalized baseline;
+1. **gosec:** 20 findings are acknowledged in a committed normalized baseline;
    **new findings now block CI**. Reducing the baseline itself is a dedicated
    triage task, not a gate flip.
 2. **Coverage 70%:** requires new tests, mainly in `interfaces/http` and command
