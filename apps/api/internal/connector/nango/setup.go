@@ -63,6 +63,7 @@ type CoreIntegration struct {
 // Core is the catalog `nango-setup` registers. Google's apps share one OAuth
 // client with different scopes. Keys are what users see in URLs and what
 // actions resolve connections by (via the provider).
+// #nosec G101 -- environment variable names, not credentials
 var Core = []CoreIntegration{
 	{Key: "google-mail", Provider: "google-mail", DisplayName: "Gmail",
 		ClientIDEnv: "GOOGLE_CLIENT_ID", ClientSecretEnv: "GOOGLE_CLIENT_SECRET",
