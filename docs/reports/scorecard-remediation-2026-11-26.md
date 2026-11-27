@@ -44,8 +44,8 @@ Phase 0 is landed on `feat/company-os-c0`:
 - Vitest in `apps/web` with five tests for the shared utilities and a CI
   unit-test step;
 - a rate limit on the employee session launch endpoint;
-- Go coverage measured at **37.8%** with the service-backed suite (32.5% on
-  unit packages alone), with a 35% CI floor (raise it as coverage improves);
+- Go coverage measured at **55.1%** with the service-backed suite (32.5% on
+  unit packages alone), with a 50% CI floor (raise it as coverage improves);
 - the full API suite passes **twice on fresh databases** in the live backend
   container: 114 packages, 0 failures (OpenAPI harness routes, routine FK
   fixtures, demo sandbox registry semantics and the two-phase MCP capture tests

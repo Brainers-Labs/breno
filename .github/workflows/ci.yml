@@ -162,7 +162,7 @@ jobs:
         env:
           TEST_PG_DSN: postgres://postgres:postgres@localhost:5432/company_brain_test
           TEST_REDIS_ADDR: localhost:6379
-        run: cd apps/api && go test -race -coverprofile=coverage.out ./...
+        run: cd apps/api && go test -race -coverpkg=./... -coverprofile=coverage.out ./...
 
       - name: Coverage summary
         run: cd apps/api && go tool cover -func=coverage.out | tail -1
@@ -172,10 +172,9 @@ jobs:
           cd apps/api
           COVER=$(go tool cover -func=coverage.out | tail -1 | awk '{print $3}' | tr -d '%')
           echo "Total coverage: ${COVER}%"
-          # Measured at 37.8% with the service-backed suite on 2026-11-26.
-          # 30% was the bare-container baseline; 35% leaves headroom while
-          # still catching a real regression.
-          awk "BEGIN {exit !($COVER >= 35)}"
+          # Measured at 55.1% with -coverpkg=./... on 2026-11-27.
+          # 50% leaves headroom while still catching a real regression.
+          awk "BEGIN {exit !($COVER >= 50)}"
 
       - name: Upload coverage
         uses: actions/upload-artifact@v4
