@@ -1,0 +1,1012 @@
+[
+  {
+    "rule_id": "G101",
+    "file": "apps/api/internal/ai/providers/trace.go",
+    "details": "Potential hardcoded credentials"
+  },
+  {
+    "rule_id": "G101",
+    "file": "apps/api/internal/ai/providers/trace.go",
+    "details": "Potential hardcoded credentials"
+  },
+  {
+    "rule_id": "G101",
+    "file": "apps/api/internal/ai/providers/trace.go",
+    "details": "Potential hardcoded credentials"
+  },
+  {
+    "rule_id": "G101",
+    "file": "apps/api/internal/application/platform/mcp_tokens.go",
+    "details": "Potential hardcoded credentials"
+  },
+  {
+    "rule_id": "G101",
+    "file": "apps/api/internal/application/platform/mcp_tokens.go",
+    "details": "Potential hardcoded credentials"
+  },
+  {
+    "rule_id": "G101",
+    "file": "apps/api/internal/application/platform/mcp_tokens.go",
+    "details": "Potential hardcoded credentials"
+  },
+  {
+    "rule_id": "G101",
+    "file": "apps/api/internal/application/platform/mcp_tokens.go",
+    "details": "Potential hardcoded credentials"
+  },
+  {
+    "rule_id": "G101",
+    "file": "apps/api/internal/config/production_safety.go",
+    "details": "Potential hardcoded credentials"
+  },
+  {
+    "rule_id": "G101",
+    "file": "apps/api/internal/connector/application/event_bus.go",
+    "details": "Potential hardcoded credentials"
+  },
+  {
+    "rule_id": "G101",
+    "file": "apps/api/internal/connector/nango/setup.go",
+    "details": "Potential hardcoded credentials"
+  },
+  {
+    "rule_id": "G101",
+    "file": "apps/api/internal/connector/nango/setup.go",
+    "details": "Potential hardcoded credentials"
+  },
+  {
+    "rule_id": "G101",
+    "file": "apps/api/internal/connector/nango/setup.go",
+    "details": "Potential hardcoded credentials"
+  },
+  {
+    "rule_id": "G101",
+    "file": "apps/api/internal/infrastructure/database/postgres/sql/queries.go",
+    "details": "Potential hardcoded credentials"
+  },
+  {
+    "rule_id": "G101",
+    "file": "apps/api/internal/interfaces/http/mcp_discovery.go",
+    "details": "Potential hardcoded credentials"
+  },
+  {
+    "rule_id": "G101",
+    "file": "apps/api/internal/middleware/api_token.go",
+    "details": "Potential hardcoded credentials"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/ai/providers/anthropic/stream.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/ai/providers/gemini_media.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/ai/providers/gemini_media.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/ai/providers/gemini_media.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/ai/providers/gemini_media.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/ai/providers/gemini_media.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/ai/providers/gemini_media.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/ai/providers/gemini_media.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/ai/providers/gemini/gemini.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/ai/providers/qwen/qwen.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/ai/providers/transcribe.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/application/importer/spool.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/application/importer/spool.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/application/importer/spool.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/application/importer/spool.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/application/portability/inline.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/application/services/capture_links.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/application/services/capture_links.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/application/services/capture_service.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/application/whatsapp/service.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/application/whatsapp/service.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/demoseed/demoseed.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/infrastructure/database/neo4j/neo4j.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/infrastructure/database/redis/redis.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/infrastructure/extractor/audio.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/infrastructure/extractor/pdf_ocr.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/infrastructure/extractor/pdf_ocr.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/infrastructure/extractor/pdfparser/read.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/infrastructure/extractor/pdfparser/read.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/infrastructure/extractor/pdfparser/read.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/infrastructure/extractor/pdfparser/read.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/interfaces/http/admin_handler.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/interfaces/http/admin_handler.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/interfaces/http/bulk_upload_handler.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/interfaces/http/bulk_upload_handler.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/interfaces/http/meeting_handler.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/interfaces/http/meeting_handler.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/interfaces/http/meeting_handler.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/interfaces/http/meeting_handler.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/interfaces/http/meeting_handler.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/interfaces/http/voice_handler.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/interfaces/http/voice_handler.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/interfaces/http/zoom_webhook_handler.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/interfaces/http/zoom_webhook_handler.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/mcpgateway/client.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/skills/handler.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/skills/handler.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/skills/handler.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G104",
+    "file": "apps/api/internal/skills/handler.go",
+    "details": "Errors unhandled"
+  },
+  {
+    "rule_id": "G110",
+    "file": "apps/api/internal/application/importer/zip.go",
+    "details": "Potential DoS vulnerability via decompression bomb"
+  },
+  {
+    "rule_id": "G115",
+    "file": "apps/api/internal/infrastructure/extractor/pdf_ocr.go",
+    "details": "integer overflow conversion int -> byte"
+  },
+  {
+    "rule_id": "G115",
+    "file": "apps/api/internal/infrastructure/extractor/pdf_ocr.go",
+    "details": "integer overflow conversion int -> byte"
+  },
+  {
+    "rule_id": "G115",
+    "file": "apps/api/internal/infrastructure/extractor/pdf_ocr.go",
+    "details": "integer overflow conversion int -> byte"
+  },
+  {
+    "rule_id": "G115",
+    "file": "apps/api/internal/infrastructure/extractor/pdf_ocr.go",
+    "details": "integer overflow conversion int -> byte"
+  },
+  {
+    "rule_id": "G115",
+    "file": "apps/api/internal/infrastructure/extractor/pdf_ocr.go",
+    "details": "integer overflow conversion int -> byte"
+  },
+  {
+    "rule_id": "G115",
+    "file": "apps/api/internal/infrastructure/extractor/pdf_ocr.go",
+    "details": "integer overflow conversion int -> byte"
+  },
+  {
+    "rule_id": "G115",
+    "file": "apps/api/internal/infrastructure/extractor/pdfparser/lex.go",
+    "details": "integer overflow conversion int -> byte"
+  },
+  {
+    "rule_id": "G115",
+    "file": "apps/api/internal/infrastructure/extractor/pdfparser/lex.go",
+    "details": "integer overflow conversion int -> byte"
+  },
+  {
+    "rule_id": "G115",
+    "file": "apps/api/internal/infrastructure/extractor/pdfparser/lex.go",
+    "details": "integer overflow conversion int -> byte"
+  },
+  {
+    "rule_id": "G115",
+    "file": "apps/api/internal/infrastructure/extractor/pdfparser/lex.go",
+    "details": "integer overflow conversion int64 -> uint16"
+  },
+  {
+    "rule_id": "G115",
+    "file": "apps/api/internal/infrastructure/extractor/pdfparser/lex.go",
+    "details": "integer overflow conversion int64 -> uint16"
+  },
+  {
+    "rule_id": "G115",
+    "file": "apps/api/internal/infrastructure/extractor/pdfparser/lex.go",
+    "details": "integer overflow conversion int64 -> uint16"
+  },
+  {
+    "rule_id": "G115",
+    "file": "apps/api/internal/infrastructure/extractor/pdfparser/lex.go",
+    "details": "integer overflow conversion int64 -> uint16"
+  },
+  {
+    "rule_id": "G115",
+    "file": "apps/api/internal/infrastructure/extractor/pdfparser/lex.go",
+    "details": "integer overflow conversion int64 -> uint32"
+  },
+  {
+    "rule_id": "G115",
+    "file": "apps/api/internal/infrastructure/extractor/pdfparser/lex.go",
+    "details": "integer overflow conversion int64 -> uint32"
+  },
+  {
+    "rule_id": "G115",
+    "file": "apps/api/internal/infrastructure/extractor/pdfparser/lex.go",
+    "details": "integer overflow conversion int64 -> uint32"
+  },
+  {
+    "rule_id": "G115",
+    "file": "apps/api/internal/infrastructure/extractor/pdfparser/lex.go",
+    "details": "integer overflow conversion int64 -> uint32"
+  },
+  {
+    "rule_id": "G115",
+    "file": "apps/api/internal/infrastructure/extractor/pdfparser/read.go",
+    "details": "integer overflow conversion int -> uint16"
+  },
+  {
+    "rule_id": "G115",
+    "file": "apps/api/internal/infrastructure/extractor/pdfparser/read.go",
+    "details": "integer overflow conversion int -> uint32"
+  },
+  {
+    "rule_id": "G115",
+    "file": "apps/api/internal/infrastructure/extractor/pdfparser/read.go",
+    "details": "integer overflow conversion int -> uint32"
+  },
+  {
+    "rule_id": "G115",
+    "file": "apps/api/internal/infrastructure/extractor/pdfparser/read.go",
+    "details": "integer overflow conversion int -> uint32"
+  },
+  {
+    "rule_id": "G115",
+    "file": "apps/api/internal/infrastructure/extractor/pdfparser/read.go",
+    "details": "integer overflow conversion int -> uint32"
+  },
+  {
+    "rule_id": "G115",
+    "file": "apps/api/internal/infrastructure/extractor/pdfparser/read.go",
+    "details": "integer overflow conversion int -> uint32"
+  },
+  {
+    "rule_id": "G115",
+    "file": "apps/api/internal/infrastructure/extractor/pdfparser/read.go",
+    "details": "integer overflow conversion int64 -> uint16"
+  },
+  {
+    "rule_id": "G115",
+    "file": "apps/api/internal/infrastructure/extractor/pdfparser/read.go",
+    "details": "integer overflow conversion int64 -> uint32"
+  },
+  {
+    "rule_id": "G115",
+    "file": "apps/api/internal/infrastructure/extractor/pdfparser/read.go",
+    "details": "integer overflow conversion int64 -> uint32"
+  },
+  {
+    "rule_id": "G115",
+    "file": "apps/api/internal/infrastructure/extractor/pdfparser/read.go",
+    "details": "integer overflow conversion uint16 -> byte"
+  },
+  {
+    "rule_id": "G115",
+    "file": "apps/api/internal/infrastructure/extractor/pdfparser/read.go",
+    "details": "integer overflow conversion uint32 -> byte"
+  },
+  {
+    "rule_id": "G115",
+    "file": "apps/api/internal/infrastructure/extractor/pdfparser/read.go",
+    "details": "integer overflow conversion uint32 -> byte"
+  },
+  {
+    "rule_id": "G115",
+    "file": "apps/api/internal/infrastructure/extractor/pdfparser/read.go",
+    "details": "integer overflow conversion uint32 -> byte"
+  },
+  {
+    "rule_id": "G115",
+    "file": "apps/api/internal/infrastructure/extractor/pdfparser/read.go",
+    "details": "integer overflow conversion uint32 -> byte"
+  },
+  {
+    "rule_id": "G115",
+    "file": "apps/api/internal/infrastructure/extractor/pdfparser/read.go",
+    "details": "integer overflow conversion uint32 -> byte"
+  },
+  {
+    "rule_id": "G115",
+    "file": "apps/api/internal/infrastructure/extractor/pdfparser/read.go",
+    "details": "integer overflow conversion uint32 -> byte"
+  },
+  {
+    "rule_id": "G115",
+    "file": "apps/api/internal/routines/repository.go",
+    "details": "integer overflow conversion int -> int16"
+  },
+  {
+    "rule_id": "G115",
+    "file": "apps/api/internal/security/totp.go",
+    "details": "integer overflow conversion int64 -> uint64"
+  },
+  {
+    "rule_id": "G115",
+    "file": "apps/api/internal/security/totp.go",
+    "details": "integer overflow conversion int64 -> uint64"
+  },
+  {
+    "rule_id": "G116",
+    "file": "apps/api/internal/application/validators/filename_validator.go",
+    "details": "Potential Trojan Source vulnerability via use of bidirectional text control characters"
+  },
+  {
+    "rule_id": "G117",
+    "file": "apps/api/internal/connector/providers/microsoft_graph.go",
+    "details": "Marshaled struct field \"RefreshToken\" (JSON key \"refresh_token\") matches secret pattern"
+  },
+  {
+    "rule_id": "G117",
+    "file": "apps/api/internal/connector/providers/salesforce.go",
+    "details": "Marshaled struct field \"RefreshToken\" (JSON key \"refresh_token\") matches secret pattern"
+  },
+  {
+    "rule_id": "G117",
+    "file": "apps/api/internal/websearch/tavily/tavily.go",
+    "details": "Marshaled struct field \"APIKey\" (JSON key \"api_key\") matches secret pattern"
+  },
+  {
+    "rule_id": "G118",
+    "file": "apps/api/internal/agent/application/workflow_approvals.go",
+    "details": "Goroutine uses context.Background/TODO while request-scoped context is available"
+  },
+  {
+    "rule_id": "G118",
+    "file": "apps/api/internal/agent/application/workflow_approvals.go",
+    "details": "Goroutine uses context.Background/TODO while request-scoped context is available"
+  },
+  {
+    "rule_id": "G118",
+    "file": "apps/api/internal/agent/application/workflow_engine.go",
+    "details": "Goroutine uses context.Background/TODO while request-scoped context is available"
+  },
+  {
+    "rule_id": "G118",
+    "file": "apps/api/internal/agent/application/workflow_engine.go",
+    "details": "Goroutine uses context.Background/TODO while request-scoped context is available"
+  },
+  {
+    "rule_id": "G118",
+    "file": "apps/api/internal/agent/application/workflow_engine.go",
+    "details": "Goroutine uses context.Background/TODO while request-scoped context is available"
+  },
+  {
+    "rule_id": "G118",
+    "file": "apps/api/internal/application/meetings/analysis.go",
+    "details": "context cancellation function returned by WithCancel/WithTimeout/WithDeadline is not called"
+  },
+  {
+    "rule_id": "G118",
+    "file": "apps/api/internal/application/meetings/async.go",
+    "details": "context cancellation function returned by WithCancel/WithTimeout/WithDeadline is not called"
+  },
+  {
+    "rule_id": "G118",
+    "file": "apps/api/internal/application/platform/demo_sandbox.go",
+    "details": "Goroutine uses context.Background/TODO while request-scoped context is available"
+  },
+  {
+    "rule_id": "G118",
+    "file": "apps/api/internal/application/services/ai_worker_service.go",
+    "details": "context cancellation function returned by WithCancel/WithTimeout/WithDeadline is not called"
+  },
+  {
+    "rule_id": "G118",
+    "file": "apps/api/internal/approvals/service.go",
+    "details": "Goroutine uses context.Background/TODO while request-scoped context is available"
+  },
+  {
+    "rule_id": "G118",
+    "file": "apps/api/internal/connector/application/worker_pool.go",
+    "details": "context cancellation function returned by WithCancel/WithTimeout/WithDeadline is not called"
+  },
+  {
+    "rule_id": "G118",
+    "file": "apps/api/internal/harness/opencode/adapter.go",
+    "details": "Goroutine uses context.Background/TODO while request-scoped context is available"
+  },
+  {
+    "rule_id": "G118",
+    "file": "apps/api/internal/interfaces/http/document_handler.go",
+    "details": "Goroutine uses context.Background/TODO while request-scoped context is available"
+  },
+  {
+    "rule_id": "G118",
+    "file": "apps/api/internal/interfaces/http/zoom_webhook_handler.go",
+    "details": "Goroutine uses context.Background/TODO while request-scoped context is available"
+  },
+  {
+    "rule_id": "G118",
+    "file": "apps/api/internal/skills/teach.go",
+    "details": "Goroutine uses context.Background/TODO while request-scoped context is available"
+  },
+  {
+    "rule_id": "G120",
+    "file": "apps/api/internal/interfaces/http/bulk_upload_handler.go",
+    "details": "Parsing form data without limiting request body size can allow memory exhaustion (use http.MaxBytesReader)"
+  },
+  {
+    "rule_id": "G120",
+    "file": "apps/api/internal/interfaces/http/bulk_upload_handler.go",
+    "details": "Parsing form data without limiting request body size can allow memory exhaustion (use http.MaxBytesReader)"
+  },
+  {
+    "rule_id": "G120",
+    "file": "apps/api/internal/interfaces/http/document_handler.go",
+    "details": "Parsing form data without limiting request body size can allow memory exhaustion (use http.MaxBytesReader)"
+  },
+  {
+    "rule_id": "G120",
+    "file": "apps/api/internal/interfaces/http/document_handler.go",
+    "details": "Parsing form data without limiting request body size can allow memory exhaustion (use http.MaxBytesReader)"
+  },
+  {
+    "rule_id": "G120",
+    "file": "apps/api/internal/interfaces/http/document_handler.go",
+    "details": "Parsing form data without limiting request body size can allow memory exhaustion (use http.MaxBytesReader)"
+  },
+  {
+    "rule_id": "G120",
+    "file": "apps/api/internal/interfaces/http/meeting_handler.go",
+    "details": "Parsing form data without limiting request body size can allow memory exhaustion (use http.MaxBytesReader)"
+  },
+  {
+    "rule_id": "G120",
+    "file": "apps/api/internal/interfaces/http/meeting_handler.go",
+    "details": "Parsing form data without limiting request body size can allow memory exhaustion (use http.MaxBytesReader)"
+  },
+  {
+    "rule_id": "G120",
+    "file": "apps/api/internal/interfaces/http/meeting_handler.go",
+    "details": "Parsing form data without limiting request body size can allow memory exhaustion (use http.MaxBytesReader)"
+  },
+  {
+    "rule_id": "G120",
+    "file": "apps/api/internal/interfaces/http/oauth_handler.go",
+    "details": "Parsing form data without limiting request body size can allow memory exhaustion (use http.MaxBytesReader)"
+  },
+  {
+    "rule_id": "G120",
+    "file": "apps/api/internal/interfaces/http/oauth_handler.go",
+    "details": "Parsing form data without limiting request body size can allow memory exhaustion (use http.MaxBytesReader)"
+  },
+  {
+    "rule_id": "G120",
+    "file": "apps/api/internal/interfaces/http/oauth_handler.go",
+    "details": "Parsing form data without limiting request body size can allow memory exhaustion (use http.MaxBytesReader)"
+  },
+  {
+    "rule_id": "G120",
+    "file": "apps/api/internal/interfaces/http/oauth_handler.go",
+    "details": "Parsing form data without limiting request body size can allow memory exhaustion (use http.MaxBytesReader)"
+  },
+  {
+    "rule_id": "G120",
+    "file": "apps/api/internal/interfaces/http/oauth_handler.go",
+    "details": "Parsing form data without limiting request body size can allow memory exhaustion (use http.MaxBytesReader)"
+  },
+  {
+    "rule_id": "G120",
+    "file": "apps/api/internal/interfaces/http/oauth_handler.go",
+    "details": "Parsing form data without limiting request body size can allow memory exhaustion (use http.MaxBytesReader)"
+  },
+  {
+    "rule_id": "G120",
+    "file": "apps/api/internal/interfaces/http/oauth_handler.go",
+    "details": "Parsing form data without limiting request body size can allow memory exhaustion (use http.MaxBytesReader)"
+  },
+  {
+    "rule_id": "G120",
+    "file": "apps/api/internal/interfaces/http/oauth_handler.go",
+    "details": "Parsing form data without limiting request body size can allow memory exhaustion (use http.MaxBytesReader)"
+  },
+  {
+    "rule_id": "G204",
+    "file": "apps/api/internal/application/services/capture_service.go",
+    "details": "Subprocess launched with variable"
+  },
+  {
+    "rule_id": "G204",
+    "file": "apps/api/internal/application/services/capture_service.go",
+    "details": "Subprocess launched with variable"
+  },
+  {
+    "rule_id": "G204",
+    "file": "apps/api/internal/application/services/capture_service.go",
+    "details": "Subprocess launched with variable"
+  },
+  {
+    "rule_id": "G204",
+    "file": "apps/api/internal/plugin/sandbox/process.go",
+    "details": "Subprocess launched with a potential tainted input or cmd arguments"
+  },
+  {
+    "rule_id": "G204",
+    "file": "apps/api/internal/plugin/sandbox/process.go",
+    "details": "Subprocess launched with variable"
+  },
+  {
+    "rule_id": "G204",
+    "file": "apps/api/internal/skills/teach.go",
+    "details": "Subprocess launched with a potential tainted input or cmd arguments"
+  },
+  {
+    "rule_id": "G204",
+    "file": "apps/api/internal/skills/teach.go",
+    "details": "Subprocess launched with a potential tainted input or cmd arguments"
+  },
+  {
+    "rule_id": "G301",
+    "file": "apps/api/internal/infrastructure/storage/local/local.go",
+    "details": "Expect directory permissions to be 0750 or less"
+  },
+  {
+    "rule_id": "G301",
+    "file": "apps/api/internal/infrastructure/storage/local/local.go",
+    "details": "Expect directory permissions to be 0750 or less"
+  },
+  {
+    "rule_id": "G301",
+    "file": "apps/api/internal/plugin/manager/installer.go",
+    "details": "Expect directory permissions to be 0750 or less"
+  },
+  {
+    "rule_id": "G301",
+    "file": "apps/api/internal/plugin/sandbox/watcher.go",
+    "details": "Expect directory permissions to be 0750 or less"
+  },
+  {
+    "rule_id": "G302",
+    "file": "apps/api/internal/plugin/manager/installer.go",
+    "details": "Expect file permissions to be 0600 or less"
+  },
+  {
+    "rule_id": "G304",
+    "file": "apps/api/internal/application/services/capture_service.go",
+    "details": "Potential file inclusion via variable"
+  },
+  {
+    "rule_id": "G304",
+    "file": "apps/api/internal/bootstrap/push_billing_init.go",
+    "details": "Potential file inclusion via variable"
+  },
+  {
+    "rule_id": "G304",
+    "file": "apps/api/internal/bootstrap/push_billing_init.go",
+    "details": "Potential file inclusion via variable"
+  },
+  {
+    "rule_id": "G304",
+    "file": "apps/api/internal/infrastructure/database/postgres/migrations.go",
+    "details": "Potential file inclusion via variable"
+  },
+  {
+    "rule_id": "G304",
+    "file": "apps/api/internal/infrastructure/extractor/pdfparser/read.go",
+    "details": "Potential file inclusion via variable"
+  },
+  {
+    "rule_id": "G304",
+    "file": "apps/api/internal/infrastructure/storage/local/local.go",
+    "details": "Potential file inclusion via variable"
+  },
+  {
+    "rule_id": "G304",
+    "file": "apps/api/internal/infrastructure/storage/local/local.go",
+    "details": "Potential file inclusion via variable"
+  },
+  {
+    "rule_id": "G304",
+    "file": "apps/api/internal/plugin/manager/installer.go",
+    "details": "Potential file inclusion via variable"
+  },
+  {
+    "rule_id": "G304",
+    "file": "apps/api/internal/plugin/manager/installer.go",
+    "details": "Potential file inclusion via variable"
+  },
+  {
+    "rule_id": "G304",
+    "file": "apps/api/internal/plugin/manager/loader.go",
+    "details": "Potential file inclusion via variable"
+  },
+  {
+    "rule_id": "G304",
+    "file": "apps/api/internal/skills/teach.go",
+    "details": "Potential file inclusion via variable"
+  },
+  {
+    "rule_id": "G306",
+    "file": "apps/api/cmd/loadtest/main.go",
+    "details": "Expect WriteFile permissions to be 0600 or less"
+  },
+  {
+    "rule_id": "G401",
+    "file": "apps/api/internal/infrastructure/extractor/pdfparser/read.go",
+    "details": "Use of weak cryptographic primitive"
+  },
+  {
+    "rule_id": "G401",
+    "file": "apps/api/internal/infrastructure/extractor/pdfparser/read.go",
+    "details": "Use of weak cryptographic primitive"
+  },
+  {
+    "rule_id": "G401",
+    "file": "apps/api/internal/infrastructure/graph/neo4j_repository.go",
+    "details": "Use of weak cryptographic primitive"
+  },
+  {
+    "rule_id": "G401",
+    "file": "apps/api/internal/infrastructure/search/mock_embedding_provider.go",
+    "details": "Use of weak cryptographic primitive"
+  },
+  {
+    "rule_id": "G404",
+    "file": "apps/api/cmd/loadtest/main.go",
+    "details": "Use of weak random number generator (math/rand or math/rand/v2 instead of crypto/rand)"
+  },
+  {
+    "rule_id": "G404",
+    "file": "apps/api/cmd/loadtest/main.go",
+    "details": "Use of weak random number generator (math/rand or math/rand/v2 instead of crypto/rand)"
+  },
+  {
+    "rule_id": "G404",
+    "file": "apps/api/internal/ai/providers/gemini/gemini.go",
+    "details": "Use of weak random number generator (math/rand or math/rand/v2 instead of crypto/rand)"
+  },
+  {
+    "rule_id": "G404",
+    "file": "apps/api/internal/connector/application/engine.go",
+    "details": "Use of weak random number generator (math/rand or math/rand/v2 instead of crypto/rand)"
+  },
+  {
+    "rule_id": "G404",
+    "file": "apps/api/internal/connector/application/engine.go",
+    "details": "Use of weak random number generator (math/rand or math/rand/v2 instead of crypto/rand)"
+  },
+  {
+    "rule_id": "G404",
+    "file": "apps/api/internal/events/bus.go",
+    "details": "Use of weak random number generator (math/rand or math/rand/v2 instead of crypto/rand)"
+  },
+  {
+    "rule_id": "G404",
+    "file": "apps/api/internal/infrastructure/search/mock_embedding_provider.go",
+    "details": "Use of weak random number generator (math/rand or math/rand/v2 instead of crypto/rand)"
+  },
+  {
+    "rule_id": "G405",
+    "file": "apps/api/internal/infrastructure/extractor/pdfparser/read.go",
+    "details": "Use of weak cryptographic primitive"
+  },
+  {
+    "rule_id": "G405",
+    "file": "apps/api/internal/infrastructure/extractor/pdfparser/read.go",
+    "details": "Use of weak cryptographic primitive"
+  },
+  {
+    "rule_id": "G405",
+    "file": "apps/api/internal/infrastructure/extractor/pdfparser/read.go",
+    "details": "Use of weak cryptographic primitive"
+  },
+  {
+    "rule_id": "G405",
+    "file": "apps/api/internal/infrastructure/extractor/pdfparser/read.go",
+    "details": "Use of weak cryptographic primitive"
+  },
+  {
+    "rule_id": "G501",
+    "file": "apps/api/internal/infrastructure/extractor/pdfparser/read.go",
+    "details": "Blocklisted import crypto/md5: weak cryptographic primitive"
+  },
+  {
+    "rule_id": "G501",
+    "file": "apps/api/internal/infrastructure/graph/neo4j_repository.go",
+    "details": "Blocklisted import crypto/md5: weak cryptographic primitive"
+  },
+  {
+    "rule_id": "G501",
+    "file": "apps/api/internal/infrastructure/search/mock_embedding_provider.go",
+    "details": "Blocklisted import crypto/md5: weak cryptographic primitive"
+  },
+  {
+    "rule_id": "G503",
+    "file": "apps/api/internal/infrastructure/extractor/pdfparser/read.go",
+    "details": "Blocklisted import crypto/rc4: weak cryptographic primitive"
+  },
+  {
+    "rule_id": "G505",
+    "file": "apps/api/internal/security/totp.go",
+    "details": "Blocklisted import crypto/sha1: weak cryptographic primitive"
+  },
+  {
+    "rule_id": "G703",
+    "file": "apps/api/internal/bootstrap/push_billing_init.go",
+    "details": "Path traversal via taint analysis"
+  },
+  {
+    "rule_id": "G703",
+    "file": "apps/api/internal/bootstrap/push_billing_init.go",
+    "details": "Path traversal via taint analysis"
+  },
+  {
+    "rule_id": "G703",
+    "file": "apps/api/internal/interfaces/http/meeting_handler.go",
+    "details": "Path traversal via taint analysis"
+  },
+  {
+    "rule_id": "G703",
+    "file": "apps/api/internal/interfaces/http/meeting_handler.go",
+    "details": "Path traversal via taint analysis"
+  },
+  {
+    "rule_id": "G703",
+    "file": "apps/api/internal/interfaces/http/meeting_handler.go",
+    "details": "Path traversal via taint analysis"
+  },
+  {
+    "rule_id": "G703",
+    "file": "apps/api/internal/skills/handler.go",
+    "details": "Path traversal via taint analysis"
+  },
+  {
+    "rule_id": "G703",
+    "file": "apps/api/internal/skills/handler.go",
+    "details": "Path traversal via taint analysis"
+  },
+  {
+    "rule_id": "G704",
+    "file": "apps/api/internal/billing/paystack.go",
+    "details": "SSRF via taint analysis"
+  },
+  {
+    "rule_id": "G704",
+    "file": "apps/api/internal/billing/paystack.go",
+    "details": "SSRF via taint analysis"
+  },
+  {
+    "rule_id": "G704",
+    "file": "apps/api/internal/connector/nango/transport.go",
+    "details": "SSRF via taint analysis"
+  },
+  {
+    "rule_id": "G704",
+    "file": "apps/api/internal/connector/providers/microsoft_graph.go",
+    "details": "SSRF via taint analysis"
+  },
+  {
+    "rule_id": "G704",
+    "file": "apps/api/internal/connector/providers/microsoft_graph.go",
+    "details": "SSRF via taint analysis"
+  },
+  {
+    "rule_id": "G704",
+    "file": "apps/api/internal/connector/providers/salesforce.go",
+    "details": "SSRF via taint analysis"
+  },
+  {
+    "rule_id": "G704",
+    "file": "apps/api/internal/connector/providers/salesforce.go",
+    "details": "SSRF via taint analysis"
+  },
+  {
+    "rule_id": "G704",
+    "file": "apps/api/internal/mcpgateway/client.go",
+    "details": "SSRF via taint analysis"
+  },
+  {
+    "rule_id": "G704",
+    "file": "apps/api/internal/mcpgateway/client.go",
+    "details": "SSRF via taint analysis"
+  },
+  {
+    "rule_id": "G704",
+    "file": "apps/api/internal/mcpgateway/client.go",
+    "details": "SSRF via taint analysis"
+  },
+  {
+    "rule_id": "G704",
+    "file": "apps/api/internal/mcpgateway/client.go",
+    "details": "SSRF via taint analysis"
+  },
+  {
+    "rule_id": "G705",
+    "file": "apps/api/internal/billing/account_handler.go",
+    "details": "XSS via taint analysis"
+  },
+  {
+    "rule_id": "G705",
+    "file": "apps/api/internal/interfaces/http/whatsapp_webhook_handler.go",
+    "details": "XSS via taint analysis"
+  },
+  {
+    "rule_id": "G706",
+    "file": "apps/api/internal/interfaces/http/capture_handler.go",
+    "details": "Log injection via taint analysis"
+  },
+  {
+    "rule_id": "G706",
+    "file": "apps/api/internal/interfaces/http/trust_handler.go",
+    "details": "Log injection via taint analysis"
+  }
+]

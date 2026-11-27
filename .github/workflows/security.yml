@@ -1,4 +1,4 @@
-name: Security Scans
+﻿name: Security Scans
 
 on:
   pull_request:
@@ -32,9 +32,6 @@ jobs:
   gosec:
     name: Go Security Scan
     runs-on: ubuntu-latest
-    # Non-blocking until the 202-finding baseline is triaged (many are
-    # intentional exec/file paths and the vendored PDF parser).
-    continue-on-error: true
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -44,8 +41,8 @@ jobs:
         with:
           go-version: '1.26.11'
 
-      - name: Run gosec
-        run: |
-          go install github.com/securego/gosec/v2/cmd/gosec@v2.24.7
-          cd apps/api
-          gosec -fmt=json -out=gosec.json ./...
+      - name: Install gosec
+        run: go install github.com/securego/gosec/v2/cmd/gosec@v2.24.7
+
+      - name: Check for new findings
+        run: node scripts/gosec-check.mjs
