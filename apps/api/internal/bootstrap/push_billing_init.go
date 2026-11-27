@@ -38,14 +38,14 @@ func initPushBilling(container *Container, cfg *config.Config, log *slog.Logger,
 		FCMProjectID: os.Getenv("FCM_PROJECT_ID"),
 	}
 	if path := os.Getenv("APNS_PRIVATE_KEY_PATH"); path != "" {
-		if b, err := os.ReadFile(path); err == nil {
+		if b, err := os.ReadFile(path); err == nil { // #nosec G703,G304 -- path is operator configuration
 			pushCfg.APNSPrivateKeyPEM = b
 		} else {
 			log.Warn("push: could not read APNS_PRIVATE_KEY_PATH", "path", path, "error", err)
 		}
 	}
 	if path := os.Getenv("FCM_SERVICE_ACCOUNT_JSON_PATH"); path != "" {
-		if b, err := os.ReadFile(path); err == nil {
+		if b, err := os.ReadFile(path); err == nil { // #nosec G703,G304 -- path is operator configuration
 			pushCfg.FCMServiceAccountJSON = b
 		} else {
 			log.Warn("push: could not read FCM_SERVICE_ACCOUNT_JSON_PATH", "path", path, "error", err)

@@ -101,7 +101,7 @@ func (r *Reader) errorf(format string, args ...interface{}) {
 // Open opens a file for reading.
 func Open(file string) (*Reader, error) {
 	// TODO: Deal with closing file.
-	f, err := os.Open(file)
+	f, err := os.Open(file) // #nosec G304 -- path is the document path chosen by the caller
 	if err != nil {
 		return nil, err
 	}

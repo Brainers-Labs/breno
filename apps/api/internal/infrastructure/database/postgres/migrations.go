@@ -175,7 +175,7 @@ func applyPending(ctx context.Context, client *Client, log *slog.Logger) error {
 
 		log.Info("Applying PostgreSQL database migration", slog.String("file", filename))
 		filePath := filepath.Join(dirPath, filename)
-		content, err := os.ReadFile(filePath)
+		content, err := os.ReadFile(filePath) // #nosec G304 -- filename comes from the migration directory listing
 		if err != nil {
 			return fmt.Errorf("failed to read migration file %s: %w", filename, err)
 		}

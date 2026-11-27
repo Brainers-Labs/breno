@@ -480,61 +480,6 @@
     "details": "Expect file permissions to be 0600 or less"
   },
   {
-    "rule_id": "G304",
-    "file": "apps/api/internal/application/services/capture_service.go",
-    "details": "Potential file inclusion via variable"
-  },
-  {
-    "rule_id": "G304",
-    "file": "apps/api/internal/bootstrap/push_billing_init.go",
-    "details": "Potential file inclusion via variable"
-  },
-  {
-    "rule_id": "G304",
-    "file": "apps/api/internal/bootstrap/push_billing_init.go",
-    "details": "Potential file inclusion via variable"
-  },
-  {
-    "rule_id": "G304",
-    "file": "apps/api/internal/infrastructure/database/postgres/migrations.go",
-    "details": "Potential file inclusion via variable"
-  },
-  {
-    "rule_id": "G304",
-    "file": "apps/api/internal/infrastructure/extractor/pdfparser/read.go",
-    "details": "Potential file inclusion via variable"
-  },
-  {
-    "rule_id": "G304",
-    "file": "apps/api/internal/infrastructure/storage/local/local.go",
-    "details": "Potential file inclusion via variable"
-  },
-  {
-    "rule_id": "G304",
-    "file": "apps/api/internal/infrastructure/storage/local/local.go",
-    "details": "Potential file inclusion via variable"
-  },
-  {
-    "rule_id": "G304",
-    "file": "apps/api/internal/plugin/manager/installer.go",
-    "details": "Potential file inclusion via variable"
-  },
-  {
-    "rule_id": "G304",
-    "file": "apps/api/internal/plugin/manager/installer.go",
-    "details": "Potential file inclusion via variable"
-  },
-  {
-    "rule_id": "G304",
-    "file": "apps/api/internal/plugin/manager/loader.go",
-    "details": "Potential file inclusion via variable"
-  },
-  {
-    "rule_id": "G304",
-    "file": "apps/api/internal/skills/teach.go",
-    "details": "Potential file inclusion via variable"
-  },
-  {
     "rule_id": "G306",
     "file": "apps/api/cmd/loadtest/main.go",
     "details": "Expect WriteFile permissions to be 0600 or less"
@@ -638,41 +583,6 @@
     "rule_id": "G505",
     "file": "apps/api/internal/security/totp.go",
     "details": "Blocklisted import crypto/sha1: weak cryptographic primitive"
-  },
-  {
-    "rule_id": "G703",
-    "file": "apps/api/internal/bootstrap/push_billing_init.go",
-    "details": "Path traversal via taint analysis"
-  },
-  {
-    "rule_id": "G703",
-    "file": "apps/api/internal/bootstrap/push_billing_init.go",
-    "details": "Path traversal via taint analysis"
-  },
-  {
-    "rule_id": "G703",
-    "file": "apps/api/internal/interfaces/http/meeting_handler.go",
-    "details": "Path traversal via taint analysis"
-  },
-  {
-    "rule_id": "G703",
-    "file": "apps/api/internal/interfaces/http/meeting_handler.go",
-    "details": "Path traversal via taint analysis"
-  },
-  {
-    "rule_id": "G703",
-    "file": "apps/api/internal/interfaces/http/meeting_handler.go",
-    "details": "Path traversal via taint analysis"
-  },
-  {
-    "rule_id": "G703",
-    "file": "apps/api/internal/skills/handler.go",
-    "details": "Path traversal via taint analysis"
-  },
-  {
-    "rule_id": "G703",
-    "file": "apps/api/internal/skills/handler.go",
-    "details": "Path traversal via taint analysis"
   },
   {
     "rule_id": "G704",

@@ -811,7 +811,7 @@ func (s *CaptureService) transcribeAudioLink(ctx context.Context, audioURL strin
 		return "", fmt.Errorf("podcast audio returned HTTP %d", resp.StatusCode)
 	}
 
-	out, err := os.Create(tmpFile)
+	out, err := os.Create(tmpFile) // #nosec G304 -- path is validated or server-generated
 	if err != nil {
 		return "", err
 	}
