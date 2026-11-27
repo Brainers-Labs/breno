@@ -12,12 +12,18 @@ import (
 	"company-brain/api/internal/shared/response"
 )
 
+// captureService is the slice of services.CaptureService the HTTP layer needs.
+type captureService interface {
+	QueueCaptureReportingDuplicate(ctx context.Context, orgID, targetURL, depth string, tags []string) (*entities.Document, *entities.ProcessingJob, bool, error)
+	QueueCaptureBulk(ctx context.Context, orgID string, urls []string, depth string) ([]services.BulkCaptureResult, error)
+}
+
 type CaptureHandler struct {
-	captureSvc *services.CaptureService
+	captureSvc captureService
 	retrier    FailedCaptureRetrier
 }
 
-func NewCaptureHandler(captureSvc *services.CaptureService) *CaptureHandler {
+func NewCaptureHandler(captureSvc captureService) *CaptureHandler {
 	return &CaptureHandler{captureSvc: captureSvc}
 }
 
