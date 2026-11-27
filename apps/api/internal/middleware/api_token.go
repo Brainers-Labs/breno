@@ -18,7 +18,7 @@ import (
 
 // APITokenPrefix marks a personal access token (the same tokens the external
 // MCP endpoint accepts, minted from Settings → Connect AI).
-const APITokenPrefix = "sirmx_mcp_"
+const APITokenPrefix = "sirmx_mcp_" // #nosec G101 -- token marker prefix, not a credential
 
 // Token scopes. A token carries one or more; each public route needs one.
 const (

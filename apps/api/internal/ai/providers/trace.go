@@ -18,11 +18,11 @@ const llmTracerName = "brainers/llm"
 // conventions. Deliberately absent: prompt, completion or any message content
 // — a span must never carry what the model was asked, or what it answered.
 const (
-	attrGenAISystem        = "gen_ai.system"
+	attrGenAISystem        = "gen_ai.system" // #nosec G101 -- OTel attribute name
 	attrGenAIRequestModel  = "gen_ai.request.model"
-	attrGenAIResponseModel = "gen_ai.response.model"
-	attrGenAIInputTokens   = "gen_ai.usage.input_tokens"
-	attrGenAIOutputTokens  = "gen_ai.usage.output_tokens"
+	attrGenAIResponseModel = "gen_ai.response.model"      // #nosec G101 -- OTel attribute name
+	attrGenAIInputTokens   = "gen_ai.usage.input_tokens"  // #nosec G101 -- OTel attribute name
+	attrGenAIOutputTokens  = "gen_ai.usage.output_tokens" // #nosec G101 -- OTel attribute name
 	attrGenAITotalTokens   = "gen_ai.usage.total_tokens"
 	attrGenAIFinishReason  = "gen_ai.response.finish_reason"
 )

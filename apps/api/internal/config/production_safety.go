@@ -13,7 +13,7 @@ import (
 // DevAppRolePassword is the dev-only password migration 023 gave the
 // brainers_app role. Migration 088 clears it on databases still using it; a
 // production config that still carries it is refused.
-const DevAppRolePassword = "brainers_app_dev"
+const DevAppRolePassword = "brainers_app_dev" // #nosec G101 -- documented dev-only password; production config refuses it
 
 // DevNeo4jPassword is the password docker-compose.yml and config.go fall back
 // to when NEO4J_PASSWORD is unset. It is in the repository, so a production

@@ -6,16 +6,6 @@
   },
   {
     "rule_id": "G101",
-    "file": "apps/api/internal/ai/providers/trace.go",
-    "details": "Potential hardcoded credentials"
-  },
-  {
-    "rule_id": "G101",
-    "file": "apps/api/internal/ai/providers/trace.go",
-    "details": "Potential hardcoded credentials"
-  },
-  {
-    "rule_id": "G101",
     "file": "apps/api/internal/application/platform/mcp_tokens.go",
     "details": "Potential hardcoded credentials"
   },
@@ -32,16 +22,6 @@
   {
     "rule_id": "G101",
     "file": "apps/api/internal/application/platform/mcp_tokens.go",
-    "details": "Potential hardcoded credentials"
-  },
-  {
-    "rule_id": "G101",
-    "file": "apps/api/internal/config/production_safety.go",
-    "details": "Potential hardcoded credentials"
-  },
-  {
-    "rule_id": "G101",
-    "file": "apps/api/internal/connector/application/event_bus.go",
     "details": "Potential hardcoded credentials"
   },
   {
@@ -67,11 +47,6 @@
   {
     "rule_id": "G101",
     "file": "apps/api/internal/interfaces/http/mcp_discovery.go",
-    "details": "Potential hardcoded credentials"
-  },
-  {
-    "rule_id": "G101",
-    "file": "apps/api/internal/middleware/api_token.go",
     "details": "Potential hardcoded credentials"
   },
   {
