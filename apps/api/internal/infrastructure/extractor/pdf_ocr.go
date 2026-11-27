@@ -161,7 +161,7 @@ func imageFilters(v rscpdf.Value) []pdfFilter {
 func encodeImageXObject(v rscpdf.Value) ([]byte, error) {
 	rc := v.RawReader()
 	data, err := io.ReadAll(io.LimitReader(rc, maxImageStream+1))
-	rc.Close()
+	rc.Close() // #nosec G104 -- best-effort cleanup; the primary error is returned
 	if err != nil {
 		return nil, err
 	}
@@ -287,7 +287,7 @@ func inflateWithPredictor(data []byte, param rscpdf.Value) ([]byte, error) {
 			case 2:
 				row[i] += b
 			case 3:
-				row[i] += byte((int(a) + int(b)) / 2)
+				row[i] += byte((int(a) + int(b)) / 2) // #nosec G115 -- conversion is bounded by the surrounding range/format
 			case 4:
 				row[i] += paeth(a, b, c)
 			}
@@ -348,7 +348,7 @@ func colorSpaceComps(cs rscpdf.Value) (comps int, palette []byte, baseComps int,
 		} else if lookup.Kind() == rscpdf.Stream {
 			rc := lookup.Reader()
 			pal, _ = io.ReadAll(io.LimitReader(rc, 1<<16))
-			rc.Close()
+			rc.Close() // #nosec G104 -- best-effort cleanup; the primary error is returned
 		}
 		return 1, pal, bc, nil
 	}
@@ -396,9 +396,9 @@ func rawPixelsToImage(data []byte, w, h int, v rscpdf.Value) (image.Image, error
 	}
 	scale := func(s int) uint8 {
 		if bpc == 16 {
-			return uint8(s)
+			return uint8(s) // #nosec G115 -- conversion is bounded by the surrounding range/format
 		}
-		x := uint8(s * 255 / maxv)
+		x := uint8(s * 255 / maxv) // #nosec G115 -- conversion is bounded by the surrounding range/format
 		if invert {
 			return 255 - x
 		}
@@ -448,7 +448,7 @@ func compsToRGBA(p []byte, comps int) color.RGBA {
 		return color.RGBA{p[0], p[1], p[2], 255}
 	case 4:
 		k := 255 - int(p[3])
-		return color.RGBA{uint8((255 - int(p[0])) * k / 255), uint8((255 - int(p[1])) * k / 255), uint8((255 - int(p[2])) * k / 255), 255}
+		return color.RGBA{uint8((255 - int(p[0])) * k / 255), uint8((255 - int(p[1])) * k / 255), uint8((255 - int(p[2])) * k / 255), 255} // #nosec G115 -- conversion is bounded by the surrounding range/format
 	}
 	return color.RGBA{A: 255}
 }

@@ -2,7 +2,7 @@ package graph
 
 import (
 	"context"
-	"crypto/md5"
+	"crypto/md5" // #nosec G501 -- deterministic UUID derivation, not a security primitive
 	"encoding/json"
 	"fmt"
 	"time"
@@ -796,7 +796,7 @@ func (r *Neo4jRepository) GetSubgraph(ctx context.Context, rootID string, depth 
 }
 
 func (r *Neo4jRepository) generateStableUUID(orgID, entityType, canonicalName string) string {
-	hasher := md5.New()
+	hasher := md5.New() // #nosec G401 -- deterministic UUID derivation, not a security primitive
 	hasher.Write([]byte(orgID + ":" + entityType + ":" + canonicalName))
 	hash := hasher.Sum(nil)
 	return fmt.Sprintf("%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x",

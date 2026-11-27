@@ -108,9 +108,9 @@ type fakeAPI struct {
 func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.calls.Add(1)
 	time.Sleep(f.latency)
-	if rand.Float64() < f.errorRate {
+	if rand.Float64() < f.errorRate { // #nosec G404 -- non-cryptographic jitter/mock randomness; not a security decision
 		f.errors.Add(1)
-		if rand.Intn(2) == 0 {
+		if rand.Intn(2) == 0 { // #nosec G404 -- non-cryptographic jitter/mock randomness; not a security decision
 			w.Header().Set("Retry-After", "2")
 			w.WriteHeader(http.StatusTooManyRequests)
 		} else {
@@ -358,7 +358,7 @@ func run(c config) error {
 	b, _ := json.MarshalIndent(rep, "", "  ")
 	fmt.Println(string(b))
 	if c.jsonOut != "" {
-		_ = os.WriteFile(c.jsonOut, b, 0o644)
+		_ = os.WriteFile(c.jsonOut, b, 0o600)
 	}
 	if len(violations) > 0 {
 		return fmt.Errorf("gate failed: %s", strings.Join(violations, "; "))

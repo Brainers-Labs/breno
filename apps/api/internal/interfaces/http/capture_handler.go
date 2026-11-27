@@ -12,12 +12,18 @@ import (
 	"company-brain/api/internal/shared/response"
 )
 
+// captureService is the slice of services.CaptureService the HTTP layer needs.
+type captureService interface {
+	QueueCaptureReportingDuplicate(ctx context.Context, orgID, targetURL, depth string, tags []string) (*entities.Document, *entities.ProcessingJob, bool, error)
+	QueueCaptureBulk(ctx context.Context, orgID string, urls []string, depth string) ([]services.BulkCaptureResult, error)
+}
+
 type CaptureHandler struct {
-	captureSvc *services.CaptureService
+	captureSvc captureService
 	retrier    FailedCaptureRetrier
 }
 
-func NewCaptureHandler(captureSvc *services.CaptureService) *CaptureHandler {
+func NewCaptureHandler(captureSvc captureService) *CaptureHandler {
 	return &CaptureHandler{captureSvc: captureSvc}
 }
 
@@ -42,7 +48,7 @@ func requeueIfFailed(ctx context.Context, r FailedCaptureRetrier, orgID string, 
 	}
 	retried, ok, err := r.RetryIfFailed(ctx, orgID, doc.ID)
 	if err != nil {
-		slog.Warn("re-capture of a failed URL could not be re-queued", "doc_id", doc.ID, "error", err)
+		slog.Warn("re-capture of a failed URL could not be re-queued", "doc_id", doc.ID, "error", err) // #nosec G706 -- structured slog args; values are not interpolated into a format string
 		return job, status
 	}
 	if ok && retried != nil {

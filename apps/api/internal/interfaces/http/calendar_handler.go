@@ -1,6 +1,7 @@
 package http
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"time"
@@ -11,11 +12,20 @@ import (
 	"github.com/google/uuid"
 )
 
-type CalendarHandler struct {
-	svc *calendar.Service
+// calendarService is the slice of calendar.Service the HTTP layer needs.
+type calendarService interface {
+	ListEventsForDay(ctx context.Context, orgID, userID uuid.UUID, date time.Time) ([]calendar.CalendarEvent, error)
+	ListEventsRange(ctx context.Context, orgID, userID uuid.UUID, start, end time.Time) ([]calendar.CalendarEvent, error)
+	CreateEvent(ctx context.Context, orgID, userID uuid.UUID, req calendar.CreateEventRequest) (*calendar.CalendarEvent, error)
+	GetEvent(ctx context.Context, orgID, userID, eventID uuid.UUID) (*calendar.CalendarEvent, error)
+	DeleteEvent(ctx context.Context, orgID, userID, eventID uuid.UUID) error
 }
 
-func NewCalendarHandler(svc *calendar.Service) *CalendarHandler {
+type CalendarHandler struct {
+	svc calendarService
+}
+
+func NewCalendarHandler(svc calendarService) *CalendarHandler {
 	return &CalendarHandler{svc: svc}
 }
 

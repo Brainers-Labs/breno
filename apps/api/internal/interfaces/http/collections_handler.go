@@ -1,6 +1,7 @@
 package http
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -15,15 +16,27 @@ import (
 
 // CollectionsHandler exposes user-curated groups of library items (PE audit
 // item 1b) — distinct from ADR-010 spaces, which are org-admin-gated.
+// collectionsService is the slice of collections.Service the HTTP layer needs.
+// Keeping it narrow lets the handler be tested without a database.
+type collectionsService interface {
+	Create(ctx context.Context, orgID, userID, name string) (*collections.Collection, error)
+	List(ctx context.Context, orgID, userID string) ([]*collections.Collection, error)
+	Rename(ctx context.Context, orgID, userID, collectionID, name string) error
+	Delete(ctx context.Context, orgID, userID, collectionID string) error
+	AddDocument(ctx context.Context, orgID, userID, collectionID, docID string) error
+	RemoveDocument(ctx context.Context, orgID, userID, collectionID, docID string) error
+	ListDocumentIDs(ctx context.Context, orgID, userID, collectionID string) ([]string, error)
+}
+
 type CollectionsHandler struct {
-	svc    *collections.Service
+	svc    collectionsService
 	spaces *spaces.Service // optional — only readable items may be filed
 }
 
 // SetSpaces makes AddDocument refuse items the caller can't read (ADR-010).
 func (h *CollectionsHandler) SetSpaces(s *spaces.Service) { h.spaces = s }
 
-func NewCollectionsHandler(svc *collections.Service) *CollectionsHandler {
+func NewCollectionsHandler(svc collectionsService) *CollectionsHandler {
 	return &CollectionsHandler{svc: svc}
 }
 

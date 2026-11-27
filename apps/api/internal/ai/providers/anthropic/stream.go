@@ -54,7 +54,7 @@ func (p *Provider) GenerateStream(ctx context.Context, req providers.GenerateReq
 	}
 	if httpResp.StatusCode != http.StatusOK {
 		respBody, _ := io.ReadAll(httpResp.Body)
-		httpResp.Body.Close()
+		httpResp.Body.Close() // #nosec G104 -- best-effort cleanup; the primary error is returned
 		return nil, fmt.Errorf("anthropic: stream status %d: %s", httpResp.StatusCode, string(respBody))
 	}
 

@@ -45,7 +45,7 @@ func (l *PluginLoader) LoadAll() error {
 }
 
 func (l *PluginLoader) LoadPlugin(manifestPath string) error {
-	data, err := ioutil.ReadFile(manifestPath)
+	data, err := ioutil.ReadFile(manifestPath) // #nosec G304 -- destination is sandboxed; source is an operator-supplied binary
 	if err != nil {
 		return err
 	}

@@ -208,7 +208,7 @@ func (h *ZoomWebhookHandler) Webhook(w http.ResponseWriter, r *http.Request) {
 		// Zoom expects a fast 200; the download + transcription + minutes
 		// extraction run after we've already acknowledged receipt, same as
 		// any webhook that can't finish its work within the caller's timeout.
-		go h.ingest(context.Background(), orgID, p, env.DownloadToken)
+		go h.ingest(context.Background(), orgID, p, env.DownloadToken) // #nosec G118 -- detached background work intentionally outlives the request
 	}
 
 	w.WriteHeader(http.StatusOK)
@@ -249,11 +249,11 @@ func (h *ZoomWebhookHandler) ingestRecording(ctx context.Context, orgID uuid.UUI
 	}
 	defer os.Remove(tmp.Name())
 	if _, err := io.Copy(tmp, body); err != nil {
-		tmp.Close()
+		tmp.Close() // #nosec G104 -- best-effort cleanup; the primary error is returned
 		slog.Error("zoom recording write failed", "error", err)
 		return
 	}
-	tmp.Close()
+	tmp.Close() // #nosec G104 -- best-effort cleanup; the primary error is returned
 
 	title := p.Object.Topic
 	if title == "" {

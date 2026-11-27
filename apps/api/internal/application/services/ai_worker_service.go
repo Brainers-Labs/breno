@@ -89,7 +89,7 @@ func (w *AIWorkerService) Wake() {
 // returned cancel stops claiming new work; in-flight jobs see their context
 // cancelled and are re-queued for an immediate retry.
 func (w *AIWorkerService) Start(ctx context.Context) context.CancelFunc {
-	workerCtx, cancel := context.WithCancel(ctx)
+	workerCtx, cancel := context.WithCancel(ctx) // #nosec G118 -- cancel is stored and called by Stop
 	if w.pipeline == nil || w.pipeline.queue == nil {
 		w.log.Error("ai worker not started: processing queue unavailable")
 		return cancel

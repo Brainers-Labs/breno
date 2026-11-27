@@ -83,7 +83,7 @@ func retryDelay(n int, retryAfter string) time.Duration {
 	if d > maxBackoff {
 		d = maxBackoff
 	}
-	return d + time.Duration(rand.Int63n(int64(d)/4+1))
+	return d + time.Duration(rand.Int63n(int64(d)/4+1)) // #nosec G404 -- non-cryptographic jitter/mock randomness; not a security decision
 }
 
 func New(cfg Config) *Provider {
@@ -175,7 +175,7 @@ func (p *Provider) generate(ctx context.Context, req providers.GenerateRequest) 
 			failure = fmt.Errorf("gemini: request failed: %w", err)
 		default:
 			body, _ := io.ReadAll(httpResp.Body)
-			httpResp.Body.Close()
+			httpResp.Body.Close() // #nosec G104 -- best-effort cleanup; the primary error is returned
 			if httpResp.StatusCode == http.StatusOK {
 				respBody = body
 			} else {

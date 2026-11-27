@@ -13,7 +13,7 @@ the rules; this document is about getting the thing running and knowing where th
 
 | Tool | Version |
 |---|---|
-| Go | **1.25+** (`apps/api/go.mod`) |
+| Go | **1.26+** (`apps/api/go.mod`) |
 | Node.js | **20+** |
 | pnpm | **9+** (`packageManager: pnpm@9.4.0`) |
 | Docker Desktop | running, for the local service stack |

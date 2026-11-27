@@ -14,7 +14,7 @@ import (
 )
 
 // mcpTokenPrefix makes a leaked token recognizable in logs/secret scanners.
-const mcpTokenPrefix = "sirmx_mcp_"
+const mcpTokenPrefix = "sirmx_mcp_" // #nosec G101 -- token marker prefix, not a credential
 
 // ValidMCPScopes are the capabilities an external AI client can be granted.
 // read = search/fetch/list documents and sources, ask = grounded Q&A,
@@ -264,6 +264,7 @@ func (s *MCPTokenService) VerifyToken(ctx context.Context, raw string) (*MCPToke
 // Each also revokes the matching OAuth grants (oauth_server.go), so a
 // connected app's refresh token dies with the access it was minted under.
 // The grant update runs as a data-modifying CTE: one statement, same args.
+// #nosec G101 -- SQL statements, not credentials
 const (
 	RevokeMemberTokensSQL = `WITH g AS (UPDATE oauth_grants SET revoked_at = NOW(), revoke_reason = 'membership ended' WHERE org_id = $1 AND user_id = $2 AND revoked_at IS NULL)
 		UPDATE mcp_access_tokens SET revoked_at = NOW() WHERE org_id = $1 AND user_id = $2 AND revoked_at IS NULL`

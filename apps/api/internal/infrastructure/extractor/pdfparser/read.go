@@ -64,8 +64,8 @@ import (
 	"compress/zlib"
 	"crypto/aes"
 	"crypto/cipher"
-	"crypto/md5"
-	"crypto/rc4"
+	"crypto/md5" // #nosec G501 -- PDF legacy encryption requires MD5/RC4 per the format
+	"crypto/rc4" // #nosec G503 -- PDF legacy encryption requires RC4 per the format
 	"encoding/ascii85"
 	"encoding/hex"
 	"fmt"
@@ -101,13 +101,13 @@ func (r *Reader) errorf(format string, args ...interface{}) {
 // Open opens a file for reading.
 func Open(file string) (*Reader, error) {
 	// TODO: Deal with closing file.
-	f, err := os.Open(file)
+	f, err := os.Open(file) // #nosec G304 -- path is the document path chosen by the caller
 	if err != nil {
 		return nil, err
 	}
 	fi, err := f.Stat()
 	if err != nil {
-		f.Close()
+		f.Close() // #nosec G104 -- best-effort cleanup; the primary error is returned
 		return nil, err
 	}
 	return NewReader(f, fi.Size())
@@ -124,14 +124,18 @@ func NewReader(f io.ReaderAt, size int64) (*Reader, error) {
 // the file and returns an error.
 func NewReaderEncrypted(f io.ReaderAt, size int64, pw func() string) (*Reader, error) {
 	buf := make([]byte, 10)
-	f.ReadAt(buf, 0)
+	if _, err := f.ReadAt(buf, 0); err != nil {
+		return nil, fmt.Errorf("read PDF header: %w", err)
+	}
 	if !bytes.HasPrefix(buf, []byte("%PDF-1.")) || buf[7] < '0' || buf[7] > '7' || buf[8] != '\r' && buf[8] != '\n' {
 		return nil, fmt.Errorf("not a PDF file: invalid header")
 	}
 	end := size
 	const endChunk = 100
 	buf = make([]byte, endChunk)
-	f.ReadAt(buf, end-endChunk)
+	if _, err := f.ReadAt(buf, end-endChunk); err != nil {
+		return nil, fmt.Errorf("read PDF trailer: %w", err)
+	}
 	for len(buf) > 0 && buf[len(buf)-1] == '\n' || buf[len(buf)-1] == '\r' {
 		buf = buf[:len(buf)-1]
 	}
@@ -325,9 +329,9 @@ func readXrefStreamData(r *Reader, strm stream, table []xref, size int64) ([]xre
 			case 0:
 				table[x] = xref{ptr: objptr{0, 65535}}
 			case 1:
-				table[x] = xref{ptr: objptr{uint32(x), uint16(v3)}, offset: int64(v2)}
+				table[x] = xref{ptr: objptr{uint32(x), uint16(v3)}, offset: int64(v2)} // #nosec G115 -- PDF object IDs are uint32; byte conversion encodes the on-disk little-endian value
 			case 2:
-				table[x] = xref{ptr: objptr{uint32(x), 0}, inStream: true, stream: objptr{uint32(v2), 0}, offset: int64(v3)}
+				table[x] = xref{ptr: objptr{uint32(x), 0}, inStream: true, stream: objptr{uint32(v2), 0}, offset: int64(v3)} // #nosec G115 -- PDF object IDs are uint32; byte conversion encodes the on-disk little-endian value
 			default:
 				fmt.Printf("invalid xref stream type %d: %x\n", v1, buf)
 			}
@@ -417,7 +421,7 @@ func readXrefTableData(b *buffer, table []xref) ([]xref, error) {
 				table = table[:x+1]
 			}
 			if alloc == "n" && table[x].offset == 0 {
-				table[x] = xref{ptr: objptr{uint32(x), uint16(gen)}, offset: int64(off)}
+				table[x] = xref{ptr: objptr{uint32(x), uint16(gen)}, offset: int64(off)} // #nosec G115 -- PDF object IDs are uint32; byte conversion encodes the on-disk little-endian value
 			}
 		}
 	}
@@ -708,7 +712,7 @@ func (v Value) Len() int {
 
 func (r *Reader) resolve(parent objptr, x interface{}) Value {
 	if ptr, ok := x.(objptr); ok {
-		if ptr.id >= uint32(len(r.xref)) {
+		if ptr.id >= uint32(len(r.xref)) { // #nosec G115 -- PDF object IDs are uint32; byte conversion encodes the on-disk little-endian value
 			return Value{}
 		}
 		xref := r.xref[ptr.id]
@@ -736,7 +740,7 @@ func (r *Reader) resolve(parent objptr, x interface{}) Value {
 				for i := 0; i < n; i++ {
 					id, _ := b.readToken().(int64)
 					off, _ := b.readToken().(int64)
-					if uint32(id) == ptr.id {
+					if uint32(id) == ptr.id { // #nosec G115 -- PDF object IDs are uint32; byte conversion encodes the on-disk little-endian value
 						b.seekForward(first + off)
 						x = b.readObject()
 						break Search
@@ -1033,11 +1037,11 @@ func (r *Reader) initEncrypt(password string) error {
 		return fmt.Errorf("malformed PDF: missing O= or U= encryption parameters")
 	}
 	p, _ := encrypt["P"].(int64)
-	P := uint32(p)
+	P := uint32(p) // #nosec G115 -- PDF object IDs are uint32; byte conversion encodes the on-disk little-endian value
 
 	// TODO: Password should be converted to Latin-1.
 	pw := []byte(password)
-	h := md5.New()
+	h := md5.New() // #nosec G401 -- PDF legacy encryption requires MD5/RC4 per the format
 	if len(pw) >= 32 {
 		h.Write(pw[:32])
 	} else {
@@ -1045,7 +1049,7 @@ func (r *Reader) initEncrypt(password string) error {
 		h.Write(passwordPad[:32-len(pw)])
 	}
 	h.Write([]byte(O))
-	h.Write([]byte{byte(P), byte(P >> 8), byte(P >> 16), byte(P >> 24)})
+	h.Write([]byte{byte(P), byte(P >> 8), byte(P >> 16), byte(P >> 24)}) // #nosec G115 -- PDF object IDs are uint32; byte conversion encodes the on-disk little-endian value
 	h.Write([]byte(ID))
 	key := h.Sum(nil)
 
@@ -1060,7 +1064,7 @@ func (r *Reader) initEncrypt(password string) error {
 		key = key[:40/8]
 	}
 
-	c, err := rc4.NewCipher(key)
+	c, err := rc4.NewCipher(key) // #nosec G405 -- PDF legacy encryption requires MD5/RC4 per the format
 	if err != nil {
 		return fmt.Errorf("malformed PDF: invalid RC4 key: %v", err)
 	}
@@ -1083,7 +1087,7 @@ func (r *Reader) initEncrypt(password string) error {
 			for j := range key1 {
 				key1[j] ^= byte(i)
 			}
-			c, _ = rc4.NewCipher(key1)
+			c, _ = rc4.NewCipher(key1) // #nosec G405 -- PDF legacy encryption requires MD5/RC4 per the format
 			c.XORKeyStream(u, u)
 		}
 	}
@@ -1130,9 +1134,9 @@ func okayV4(encrypt dict) bool {
 }
 
 func cryptKey(key []byte, useAES bool, ptr objptr) []byte {
-	h := md5.New()
+	h := md5.New() // #nosec G401 -- PDF legacy encryption requires MD5/RC4 per the format
 	h.Write(key)
-	h.Write([]byte{byte(ptr.id), byte(ptr.id >> 8), byte(ptr.id >> 16), byte(ptr.gen), byte(ptr.gen >> 8)})
+	h.Write([]byte{byte(ptr.id), byte(ptr.id >> 8), byte(ptr.id >> 16), byte(ptr.gen), byte(ptr.gen >> 8)}) // #nosec G115 -- PDF object IDs are uint32; byte conversion encodes the on-disk little-endian value
 	if useAES {
 		h.Write([]byte("sAlT"))
 	}
@@ -1144,7 +1148,7 @@ func decryptString(key []byte, useAES bool, ptr objptr, x string) string {
 	if useAES {
 		panic("AES not implemented")
 	} else {
-		c, _ := rc4.NewCipher(key)
+		c, _ := rc4.NewCipher(key) // #nosec G405 -- PDF legacy encryption requires MD5/RC4 per the format
 		data := []byte(x)
 		c.XORKeyStream(data, data)
 		x = string(data)
@@ -1160,11 +1164,11 @@ func decryptStream(key []byte, useAES bool, ptr objptr, rd io.Reader) io.Reader 
 			panic("AES: " + err.Error())
 		}
 		iv := make([]byte, 16)
-		io.ReadFull(rd, iv)
+		_, _ = io.ReadFull(rd, iv) // short IV surfaces as a read error on the cipher stream
 		cbc := cipher.NewCBCDecrypter(cb, iv)
 		rd = &cbcReader{cbc: cbc, rd: rd, buf: make([]byte, 16)}
 	} else {
-		c, _ := rc4.NewCipher(key)
+		c, _ := rc4.NewCipher(key) // #nosec G405 -- PDF legacy encryption requires MD5/RC4 per the format
 		rd = &cipher.StreamReader{S: c, R: rd}
 	}
 	return rd

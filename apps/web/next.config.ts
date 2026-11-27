@@ -31,12 +31,12 @@ const MOVED: { source: string; destination: string }[] = [
 
 // The MVP is knowledge preservation and portability. These surfaces stay in
 // the codebase (and their APIs keep working) but are hidden from the product.
+// /approvals is surfaced as the Inbox for the Company OS C0 slice.
 const HIDDEN = [
   "/agents",
   "/routines",
   "/scheduled-tasks",
   "/workflows",
-  "/approvals",
   "/actions",
   "/skills",
   "/teach",

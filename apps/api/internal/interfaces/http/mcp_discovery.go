@@ -43,6 +43,7 @@ func (h *MCPDiscoveryHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 			ProtectedResource:   h.resource,
 			OAuthRegistration:   h.issuer + "/oauth/register",
 		},
+		// #nosec G101 -- auth metadata, not credentials
 		Auth: []mcpAuthMethod{
 			{
 				Type:        "oauth2",

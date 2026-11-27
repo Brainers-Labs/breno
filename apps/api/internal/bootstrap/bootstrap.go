@@ -1,37 +1,25 @@
 package bootstrap
 
 import (
-	"bytes"
-	"company-brain/api/internal/askbreno"
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
-	"net/http"
 	"os"
-	"os/signal"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	actionsPkg "company-brain/api/internal/actions"
 
 	agentApp "company-brain/api/internal/agent/application"
-	agentAgents "company-brain/api/internal/agent/application/agents"
-	agentTools "company-brain/api/internal/agent/application/tools"
-	agentInfra "company-brain/api/internal/agent/infrastructure"
 	agentHttp "company-brain/api/internal/agent/interfaces/http"
 	agentDefsPkg "company-brain/api/internal/agentdefs"
 	"company-brain/api/internal/ai/chunking"
-	"company-brain/api/internal/ai/llmrouter"
 	aiProviders "company-brain/api/internal/ai/providers"
 	"company-brain/api/internal/ai/providers/anthropic"
 	geminiProvider "company-brain/api/internal/ai/providers/gemini"
 	openaiProvider "company-brain/api/internal/ai/providers/openai"
 	"company-brain/api/internal/ai/providers/qwen"
-	aiaccountsPkg "company-brain/api/internal/aiaccounts"
-	"company-brain/api/internal/apidocs"
 	assistantApp "company-brain/api/internal/application/assistant"
 	calendarApp "company-brain/api/internal/application/calendar"
 	appCollections "company-brain/api/internal/application/collections"
@@ -43,8 +31,6 @@ import (
 	meetingsApp "company-brain/api/internal/application/meetings"
 	zoomApp "company-brain/api/internal/application/meetings/zoom"
 	notificationsApp "company-brain/api/internal/application/notifications"
-	"company-brain/api/internal/application/platform"
-	"company-brain/api/internal/application/portability"
 	appProvenance "company-brain/api/internal/application/provenance"
 	quizApp "company-brain/api/internal/application/quiz"
 	"company-brain/api/internal/application/search"
@@ -54,30 +40,19 @@ import (
 	approvalsPkg "company-brain/api/internal/approvals"
 	artifactsPkg "company-brain/api/internal/artifacts"
 	attentionPkg "company-brain/api/internal/attention"
-	billingPkg "company-brain/api/internal/billing"
 	brandsPkg "company-brain/api/internal/brands"
 	businessbrainPkg "company-brain/api/internal/businessbrain"
 	"company-brain/api/internal/cluster"
 	"company-brain/api/internal/compliance"
 	"company-brain/api/internal/config"
-	connApp "company-brain/api/internal/connector/application"
 	connInfra "company-brain/api/internal/connector/infrastructure"
-	connIface "company-brain/api/internal/connector/interfaces"
-	nangoPkg "company-brain/api/internal/connector/nango"
-	connOAuth "company-brain/api/internal/connector/oauth"
-	"company-brain/api/internal/connector/providers"
-	connSched "company-brain/api/internal/connector/scheduler"
-	connWebhooks "company-brain/api/internal/connector/webhooks"
-	bridgePkg "company-brain/api/internal/contextbridge"
 	"company-brain/api/internal/demoseed"
-	"company-brain/api/internal/domain/repositories"
 	domainSearch "company-brain/api/internal/domain/search"
 	"company-brain/api/internal/events"
 	"company-brain/api/internal/featureflags"
 	"company-brain/api/internal/governance/access"
-	labelsPkg "company-brain/api/internal/governance/labels"
-	"company-brain/api/internal/health"
-	"company-brain/api/internal/infrastructure/email"
+	harnessPkg "company-brain/api/internal/harness"
+	harnessOpc "company-brain/api/internal/harness/opencode"
 	"company-brain/api/internal/infrastructure/extractor"
 	infraGraph "company-brain/api/internal/infrastructure/graph"
 	postgresSearch "company-brain/api/internal/infrastructure/search"
@@ -85,46 +60,28 @@ import (
 	"company-brain/api/internal/infrastructure/storage/local"
 	"company-brain/api/internal/infrastructure/storage/s3"
 	integrationsPkg "company-brain/api/internal/integrations"
-	decisionApp "company-brain/api/internal/intelligence/decision"
 	memoryApp "company-brain/api/internal/intelligence/memory/application"
 	commitmentPkg "company-brain/api/internal/intelligence/memory/commitment"
 	memoryInfra "company-brain/api/internal/intelligence/memory/infrastructure"
 	memoryHttp "company-brain/api/internal/intelligence/memory/interfaces/http"
-	planningApp "company-brain/api/internal/intelligence/planning"
-	policyAdmin "company-brain/api/internal/intelligence/policy/administration"
-	policyDecision "company-brain/api/internal/intelligence/policy/decision"
-	policyEnforcement "company-brain/api/internal/intelligence/policy/enforcement"
-	policyHttp "company-brain/api/internal/intelligence/policy/interfaces/http"
-	reasoningApp "company-brain/api/internal/intelligence/reasoning"
-	reflectionApp "company-brain/api/internal/intelligence/reflection"
 	dochttp "company-brain/api/internal/interfaces/http"
-	mcpRegistry "company-brain/api/internal/interfaces/mcp/registry"
-	mcpServer "company-brain/api/internal/interfaces/mcp/server"
 	mcpTools "company-brain/api/internal/interfaces/mcp/tools"
-	mcpTransport "company-brain/api/internal/interfaces/mcp/transport"
 	"company-brain/api/internal/logger"
-	mcpcapturePkg "company-brain/api/internal/mcpcapture"
-	mcpgatewayPkg "company-brain/api/internal/mcpgateway"
 	"company-brain/api/internal/metering"
 	"company-brain/api/internal/middleware"
-	"company-brain/api/internal/observability/metrics"
 	"company-brain/api/internal/observability/sentryhook"
 	"company-brain/api/internal/observability/tracing"
-	platformadminPkg "company-brain/api/internal/platformadmin"
-	"company-brain/api/internal/plugin/manager"
 	pushPkg "company-brain/api/internal/push"
 	requestsPkg "company-brain/api/internal/requests"
 	routinesPkg "company-brain/api/internal/routines"
 	"company-brain/api/internal/security"
-	skillsPkg "company-brain/api/internal/skills"
 	teamPkg "company-brain/api/internal/team"
 	"company-brain/api/internal/trust"
 	"company-brain/api/internal/websearch/tavily"
-	workspacePkg "company-brain/api/internal/workspace"
 	workspacesecurityPkg "company-brain/api/internal/workspacesecurity"
+
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Run boots up the API gateway server
@@ -590,251 +547,49 @@ func Run() {
 	trustHandler := dochttp.NewTrustHandler(trustEngine)
 	decisionsHandler := dochttp.NewDecisionsHandler(container.PG)
 
-	// G8 Initialize Event-Driven Enterprise Nervous System
-	eventBus := events.NewAsynchronousEventBus(container.PG.Pool, log)
-	eventStore := events.NewEventSourcedStore(container.PG.Pool)
-	eventHandler := dochttp.NewEventHandler(eventBus, eventStore, container.PG.Pool)
-	eventBus.Start()
+	eventBus, eventHandler, cancelOutbox := startEventSystem(container, log)
 	defer eventBus.Stop()
-
-	// Transactional outbox dispatcher (H2.1): drains durably-committed events
-	// to the bus. Leader-elected via advisory lock, so it is safe to run on
-	// every replica — only one dispatches at a time.
-	outboxDispatcher := events.NewOutboxDispatcher(container.PG.Pool, eventBus, log)
-	outboxCtx, cancelOutbox := context.WithCancel(context.Background())
-	go outboxDispatcher.Run(outboxCtx)
 	defer cancelOutbox()
 
-	// 12b. Initialize Platform Security & Admin Subsystems
-	jwtProvider, err := security.NewJWTProvider(os.Getenv("JWT_SECRET"))
-	if err != nil {
-		log.Error("Critical: JWT configuration invalid", slog.Any("error", err))
-		os.Exit(1)
-	}
-	hasher := security.NewPasswordHasher()
-
+	sec := initPlatformSecurity(container, cfg, log, frontendURL, modelProvider, ingestionSvc)
+	jwtProvider := sec.jwtProvider
+	authSvc := sec.authSvc
+	credCipher := sec.credCipher
+	auditSvc := sec.auditSvc
+	authMiddleware := sec.authMiddleware
+	rateLimiter := sec.rateLimiter
+	auditMw := sec.auditMw
+	idempotency := sec.idempotency
+	portabilitySvc := sec.portabilitySvc
+	portabilityHandler := sec.portabilityHandler
+	authHandler := sec.authHandler
+	demoAccessSvc := sec.demoAccessSvc
+	demoAccessHandler := sec.demoAccessHandler
+	invitationHandler := sec.invitationHandler
+	adminHandler := sec.adminHandler
+	scimHandler := sec.scimHandler
+	aiAccountsHandler := sec.aiAccountsHandler
+	agentModelResolver := sec.agentModelResolver
+	receiptMailer := sec.receiptMailer
 	uploadLimitsHandler.SetTokenIssuer(jwtProvider)
-	authSvc := platform.NewAuthService(container.PG, jwtProvider, hasher)
-	userSvc := platform.NewUserService(container.PG, hasher)
-	// Cipher for secrets at rest (provider API keys, connector credentials). Nil
-	// if no key configured — provider keys can't be stored, and connector
-	// credentials fall back to being stored unencrypted.
-	credCipher, cipherErr := security.NewCipherFromEnv()
-	if cipherErr != nil {
-		if config.IsProduction(cfg.App.Env) {
-			// LoadConfig already refuses this; never fall back to plaintext
-			// credentials in production even if that check is bypassed.
-			log.Error("Critical: CREDENTIAL_ENCRYPTION_KEY is required in production", slog.Any("error", cipherErr))
-			os.Exit(1)
-		}
-		credCipher = nil // already warned via cfg.SecurityWarnings
-	}
-	providerSvc := platform.NewProviderService(container.PG, credCipher)
-	settingsSvc := platform.NewSettingsService(container.PG)
-	auditSvc := platform.NewAuditService(container.PG)
-
-	// Optional SSO: enable OIDC login when an issuer + client are configured.
-	if issuer := os.Getenv("OIDC_ISSUER"); issuer != "" {
-		oidcAuth, oidcErr := platform.NewOIDCAuthenticator(context.Background(), issuer, os.Getenv("OIDC_CLIENT_ID"))
-		if oidcErr != nil {
-			log.Error("Critical: OIDC configuration invalid", slog.Any("error", oidcErr))
-			os.Exit(1)
-		}
-		authSvc.SetOIDCVerifier(oidcAuth)
-		authSvc.SetOIDCFrontChannel(oidcAuth.FrontChannel())
-		log.Info("SSO enabled via OIDC issuer", slog.String("issuer", issuer))
-	}
-
-	// Self-serve "Continue with Google" — independent of enterprise SSO
-	// above: hardcoded Google issuer, and (unlike LoginWithOIDC) auto-creates
-	// a personal account on a first-time identity.
-	if googleClientID := os.Getenv("GOOGLE_CLIENT_ID"); googleClientID != "" {
-		googleAuth, googleErr := platform.NewOIDCAuthenticator(context.Background(), "https://accounts.google.com", googleClientID)
-		if googleErr != nil {
-			log.Error("Google login configuration invalid — disabling", slog.Any("error", googleErr))
-		} else {
-			authSvc.SetGoogleAuth(googleAuth)
-			log.Info("Google login enabled")
-		}
-	}
-
-	// Self-serve "Continue with GitHub" — classic OAuth2 code exchange
-	// (GitHub has no OIDC/id_token flow), same auto-provisioning rule as Google.
-	if githubClientID := os.Getenv("GITHUB_CLIENT_ID"); githubClientID != "" {
-		githubAuth, githubErr := platform.NewGitHubAuthenticator(githubClientID, os.Getenv("GITHUB_CLIENT_SECRET"))
-		if githubErr != nil {
-			log.Error("GitHub login configuration invalid — disabling", slog.Any("error", githubErr))
-		} else {
-			authSvc.SetGitHubAuth(githubAuth)
-			log.Info("GitHub login enabled")
-		}
-	}
-
-	authMiddleware := middleware.NewAuthMiddleware(jwtProvider, container.PG, container.Redis)
-	rateLimiter := middleware.NewRateLimiter(container.Redis, log)
-	// Audit the state-changing PE surfaces (org, invitations, sharing, MCP tokens,
-	// meetings), which mutate tenant state but previously left no trail.
-	auditMw := middleware.NewAuditMiddleware(auditSvc)
-	idempotency := middleware.NewIdempotency(container.Redis)
-
-	invitationSvc := platform.NewInvitationService(container.PG)
-
-	// Transactional email (Resend): wires verification/welcome, and — as a
-	// byproduct — the password-reset and invitation senders, which have had
-	// unimplemented interfaces since before this ran (dev-only token logging).
-	// The deletion receipt rides on the same client: it is the last message an
-	// erased account or workspace receives, and without Resend it is logged.
-	var receiptMailer workspacesecurityPkg.ReceiptMailer
-	if resendKey := os.Getenv("RESEND_API_KEY"); resendKey != "" {
-		emailFrom := os.Getenv("EMAIL_FROM")
-		if emailFrom == "" {
-			emailFrom = "Breno <onboarding@resend.dev>"
-		}
-		emailClient := email.NewClient(resendKey, emailFrom, frontendURL)
-		authSvc.SetVerificationSender(emailClient)
-		authSvc.SetWelcomeSender(emailClient)
-		authSvc.SetPasswordResetSender(emailClient)
-		invitationSvc.SetSender(emailClient)
-		receiptMailer = emailClient
-		log.Info("Transactional email enabled via Resend")
-	} else {
-		log.Warn("RESEND_API_KEY not set — verification/welcome/reset/invitation emails will only be logged, not sent")
-	}
-	portabilitySvc := portability.NewService(
-		container.PG,
-		repos.DocRepo,
-		repos.EvRepo,
-		repos.AIEntityRepo,
-		repos.AIRelationRepo,
-		repos.AIAnalysisRepo,
-		services.NewConnectorContentSink(ingestionSvc),
-	)
-
-	authHandler := dochttp.NewAuthHandler(authSvc)
-	demoAccessSvc := platform.NewDemoAccessService(container.PG, authSvc)
-	demoAccessHandler := dochttp.NewDemoAccessHandler(demoAccessSvc)
-	invitationHandler := dochttp.NewInvitationHandler(invitationSvc)
-	portabilityHandler := dochttp.NewPortabilityHandler(portabilitySvc)
-	// Downloads are GETs, which the group's AuditMiddleware skips, so the
-	// handler writes those entries itself.
-	portabilityHandler.SetAudit(auditSvc)
-	// "Download my data" rides on the same compliance queries the admin DSR
-	// export uses, so the two answers to "what do you hold about me" agree.
 	portabilitySvc.SetAccountExporter(complianceSvc)
-	adminHandler := dochttp.NewAdminHandler(userSvc, providerSvc, settingsSvc, auditSvc)
-	// Runtime AI credential manager: lets the Settings AI panel apply a key to
-	// the live generation + embedding providers (no restart) and validate keys.
 	var glmEmbedder *postgresSearch.GLMEmbeddingProvider
 	if p, ok := embedder.(*postgresSearch.GLMEmbeddingProvider); ok {
 		glmEmbedder = p
 	}
-	// Per-agent LLM resolver: reads the org provider registry + agent bindings,
-	// falling back to the env-configured modelProvider. Agents resolve their
-	// provider through this (Phase 3+); the credential manager invalidates its
-	// cache on registry changes.
-	agentModelResolver := llmrouter.NewResolver(container.PG, credCipher, modelProvider)
-	// Your AI accounts (087): the workspace's own keys, tried in order before credits.
-	aiAccountsSvc := aiaccountsPkg.NewService(container.PG.Pool, credCipher)
-	agentModelResolver.SetAccounts(aiAccountsSvc)
-	aiAccountsHandler := aiaccountsPkg.NewHandler(aiAccountsSvc)
 	adminHandler.SetAIManager(&aiCredentialManager{gen: primaryLLM, emb: glmEmbedder, resolver: agentModelResolver})
-	// PE audit item 8 ("Model selection"): chat now respects an org's chosen
-	// default provider the same way Agent Runtime agents already do, reusing
-	// this same resolver rather than a second one.
 	answerSvc.SetResolver(agentModelResolver)
-	scimHandler := dochttp.NewSCIMHandler(userSvc)
-
-	// 12c. Initialize Connector Framework
-	connectorRepo := connInfra.NewPostgresConnectorRepository(container.PG.Pool)
-	if credCipher != nil {
-		connectorRepo.SetCredentialCipher(credCipher)
-	}
-	connectorRegistry := connApp.NewConnectorRegistry()
-	connectorBus := connApp.NewEventBus()
-
-	// Register all provider adapters (providers.All is the one list the
-	// catalog-honesty tests also walk).
-	for _, newProvider := range providers.All() {
-		connectorRegistry.RegisterFactory(newProvider)
-	}
-
-	connectorEngine := connApp.NewSyncEngine(connectorRegistry, connectorRepo, connectorBus, log)
-	connectorEngine.SetMeter(meterSvc)
-	// Feed synced connector content into the ingestion pipeline — this is the
-	// Provider → Normalization → AcquisitionRequest → pipeline path; without
-	// it, synced items are counted and dropped.
-	connectorSink := services.NewConnectorContentSink(ingestionSvc)
-	connectorSink.SetProvenanceStore(provenanceStore)
-	connectorEngine.SetContentSink(connectorSink)
-
-	// Canonical entity resolution (035): stage 12 maps mentions onto canonical
-	// identities (exact → alias → trigram; ambiguous pairs go to the human
-	// merge queue) so the graph stops fragmenting into surface forms.
-	entityResolver := appGraph.NewEntityResolver(container.PG, log)
-	aiPipeline.SetEntityResolver(entityResolver)
-
-	// 11'. Start the AI worker pool now that the pipeline is fully wired.
-	cancelWorker = aiWorker.Start(workerCtx)
-
-	// Temporal point-in-time queries (036) read the Postgres edge store.
-	graphHandler.SetRelationshipRepo(repos.AIRelationRepo)
-	graphHandler.SetMergeService(appGraph.NewMergeService(container.PG, log))
-	// P4.5: co-occurrence relationship proposals + embedding merge candidates.
-	graphHandler.SetDiscoveryService(appGraph.NewDiscoveryService(container.PG, embedder, log))
-	// Durable sync queue (092): every replica runs the scheduler (enqueue is
-	// idempotent and serialized in the database, so no leader is needed) and
-	// a bounded worker pool that claims jobs under a lease.
-	syncCfg := loadSyncSettings(log)
-	syncQueue := connInfra.NewPGQueue(container.PG.Pool, syncCfg.queue)
-	connectorEngine.SetQueue(syncQueue)
-	connectorEngine.SetRouteRecorder(syncQueue)
-	connectorEngine.SetMaxBatches(syncCfg.maxBatches)
-
-	// Per-provider request budgets (9A): keep the sync path inside each
-	// provider's published API limit rather than learning about it from a 429.
-	// Redis is required — a per-process bucket would hand every replica its own
-	// full budget, which is the limit this exists to enforce — so without one
-	// the engine syncs unbudgeted and says so once.
-	if syncCfg.budgetEnabled {
-		if container.Redis == nil || container.Redis.Client == nil {
-			log.Warn("SYNC_REQUEST_BUDGET is on but there is no Redis; provider request budgets are disabled")
-		} else if budget, err := connectorBudget(connectorRegistry, container.Redis.Client, syncCfg, log); err != nil {
-			// Not fatal: an unbudgeted sync path still works, it just finds out
-			// about a provider's limit the way it used to. Refusing to boot
-			// over it would turn a wiring problem into an outage.
-			log.Error("could not wire the connector request budget; provider request rates are unbounded",
-				slog.Any("error", err))
-		} else {
-			connectorEngine.SetRequestBudget(budget)
-		}
-	}
-	syncWorkers := connApp.NewWorkerPool(connectorEngine, syncQueue, syncCfg.pool, log)
-	connectorScheduler := connSched.NewScheduler(syncQueue, syncCfg.sched, log)
-	connectorScheduler.OnEnqueued(syncWorkers.Wake)
-	connectorEngine.SetOnEnqueue(syncWorkers.Wake)
-	webhookCtl := connWebhooks.NewWebhookController(connectorRegistry, connectorRepo, connectorBus, log)
-	webhookCtl.SetSyncRouting(syncQueue, connectorEngine, syncCfg.debounce, syncWorkers.Wake)
-	// Slack's message_deleted / message_changed events name one message each;
-	// they are applied to that item directly rather than queued as a sync.
-	webhookCtl.SetItemApplier(connectorEngine)
-	connectorHandler := connIface.NewConnectorHandler(connectorRepo, connectorEngine, connectorRegistry, webhookCtl, log)
-	connectorHandler.SetConnectionItems(provenanceStore)
-
-	// "Login with X" OAuth for connectors that support it (GitHub, Slack,
-	// the Microsoft family, Salesforce). apiBaseURL must match this
-	// deployment's public origin — it's baked into every provider's
-	// callback URL and must exactly match what's registered in that
-	// provider's own OAuth app settings.
-	apiBaseURL := os.Getenv("API_BASE_URL")
-	if apiBaseURL == "" {
-		apiBaseURL = "http://localhost:8080"
-	}
-	if oauthStateSigner, err := connOAuth.NewStateSigner(os.Getenv("JWT_SECRET")); err != nil {
-		log.Warn("connector OAuth disabled: could not create state signer", "error", err)
-	} else {
-		connectorHandler.SetOAuth(connOAuth.NewRegistry(apiBaseURL), oauthStateSigner, frontendURL)
-	}
-
+	cf := initConnectorFramework(container, log, meterSvc, ingestionSvc, provenanceStore, credCipher, aiPipeline, aiWorker, workerCtx, graphHandler, repos, embedder, frontendURL)
+	connectorRepo := cf.connectorRepo
+	connectorRegistry := cf.connectorRegistry
+	connectorEngine := cf.connectorEngine
+	syncWorkers := cf.syncWorkers
+	connectorScheduler := cf.connectorScheduler
+	connectorHandler := cf.connectorHandler
+	syncQueue := cf.syncQueue
+	apiBaseURL := cf.apiBaseURL
+	cancelWorker = cf.cancelWorker
+	entityResolver := cf.entityResolver
 	// Initialize Intelligence Memory Subsystem
 	memoryRepo := memoryInfra.NewPostgresMemoryRepository(container.PG.Pool)
 
@@ -888,150 +643,32 @@ func Run() {
 	contextOrchestrator.SetAccessFilter(readAccess)
 	answerSvc.SetContextOrchestrator(contextOrchestrator)
 
-	// Initialize MCP Subsystem
-	mcpReg := mcpRegistry.NewToolRegistry()
-	// Only real, workspace-scoped tools are registered (RegisterKnowledgeTools,
-	// below, once their services exist); nothing simulated is reachable from
-	// any MCP transport.
-
-	mcpSrv := mcpServer.NewServer(mcpReg, log)
-	mcpSSETransport := mcpTransport.NewSSETransport(mcpSrv)
-	// External AI access (PE Phase D): long-lived scoped tokens + a stateless
-	// HTTP JSON-RPC endpoint outside the session-JWT middleware.
-	mcpTokenSvc := platform.NewMCPTokenService(container.PG)
-	// Public REST API: the same personal access tokens work on the routes in
-	// middleware.PublicAPIRoutes (scope-checked, rate-limited per token and
-	// per IP, write/export calls audit-logged); every other route refuses them.
-	authMiddleware.SetAPITokens(middleware.APITokenConfig{
-		Verify: func(ctx context.Context, raw string) (uuid.UUID, uuid.UUID, []string, error) {
-			id, err := mcpTokenSvc.VerifyToken(ctx, raw)
-			if err != nil {
-				return uuid.Nil, uuid.Nil, nil, err
-			}
-			return id.OrgID, id.UserID, id.Scopes, nil
-		},
-		Limiter: rateLimiter,
-		Audit:   auditSvc,
-	})
-	mcpTokenHandler := dochttp.NewMCPTokenHandler(mcpTokenSvc)
-	// Streamable HTTP MCP endpoint (mounted at /mcp and /api/v1/mcp/external).
-	// Session ids are HMAC-signed and self-validating, and ended sessions are
-	// shared through Redis, so any replica serves any request (no sticky
-	// sessions). The signing secret is MCP_SESSION_SECRET, else derived from
-	// JWT_SECRET, both shared by every replica.
-	mcpSessionSecret := os.Getenv("MCP_SESSION_SECRET")
-	if mcpSessionSecret == "" {
-		mcpSessionSecret = os.Getenv("JWT_SECRET")
-	}
-	if mcpSessionSecret == "" {
-		log.Warn("MCP sessions signed with a per-process key: set MCP_SESSION_SECRET (or JWT_SECRET) when running more than one replica")
-	}
-	mcpOrigins := []string{frontendURL, apiBaseURL}
-	for _, o := range strings.Split(os.Getenv("MCP_ALLOWED_ORIGINS"), ",") {
-		if o = strings.TrimSpace(o); o != "" {
-			mcpOrigins = append(mcpOrigins, o)
-		}
-	}
-	mcpHTTP := mcpTransport.NewStreamableHTTP(mcpSrv, mcpTokenSvc, mcpTransport.StreamableOptions{
-		Codec:               mcpTransport.NewSessionCodec([]byte(mcpSessionSecret), 24*time.Hour),
-		Ender:               mcpTransport.NewRedisSessionEnder(container.Redis.Client),
-		AllowedOrigins:      mcpOrigins,
-		ResourceMetadataURL: strings.TrimRight(apiBaseURL, "/") + "/.well-known/oauth-protected-resource",
-		Log:                 log,
-	})
-
-	// Initialize Plugin and Extension Subsystem
-	pluginMgr := manager.NewPluginManager(log)
-	if err := pluginMgr.Start(context.Background()); err != nil {
-		log.Error("Failed to start plugin manager", slog.String("error", err.Error()))
-	}
-	pluginHandler := dochttp.NewPluginHandler(pluginMgr)
-
-	// Initialize Enterprise Governance & Policy Engine Subsystem
-	policyPAP := policyAdmin.NewPAP(container.PG.Pool)
-	policyPDP := policyDecision.NewPDP()
-	policyPEP := policyEnforcement.NewPEP(policyPAP, policyPDP, container.PG.Pool)
-	policyHandler := policyHttp.NewPolicyHandler(policyPAP)
-
-	// Feed the graph health score's decision_confidence and compliance_rate
-	// sub-metrics from their real sources (trust engine + governance) now that
-	// both exist. twinSvc is a pointer already held by the graph handler, so
+	mcp := initMCPSubsystem(container, log, authMiddleware, rateLimiter, auditSvc, frontendURL, apiBaseURL)
+	mcpReg := mcp.reg
+	mcpSrv := mcp.srv
+	mcpSSETransport := mcp.sse
+	mcpTokenSvc := mcp.tokenSvc
+	mcpTokenHandler := mcp.tokenHandler
+	mcpHTTP := mcp.streamable
+	ops := initOpsSubsystem(container, log)
+	pluginHandler := ops.pluginHandler
+	policyPEP := ops.policyPEP
+	policyHandler := ops.policyHandler
 	// these setters take effect there too.
 	twinSvc.SetDecisionConfidenceSource(trustEngine)
 	twinSvc.SetComplianceSource(policyPEP)
 
 	// Initialize Agent Runtime Subsystem
-	agentRepo := agentInfra.NewPostgresAgentRepository(container.PG.Pool)
-	agentRegistry := agentApp.NewAgentRegistry()
-	// Real, LLM-backed core agents — each resolves its provider per-org via the
-	// registry/bindings (agentModelResolver), so an org's custom LLM routing
-	// applies to agent runs and workflow steps. Search/Document ground their
-	// answers in real org data via the tool retrievers.
-	knowledgeTool := agentTools.NewKnowledgeSearch(container.PG)
-	graphTool := agentTools.NewGraphSearch(container.PG)
-	docsTool := agentTools.NewListDocuments(container.PG)
-	// connectorStatusTool grounds ConnectorAgent in the real connector
-	// catalog (connectorRegistry) and this org's actual connection state
-	// (connectorRepo) — both already wired above for the real Connectors
-	// page — instead of letting it invent advice for something that was
-	// never a real, connectable integration (e.g. "connect WhatsApp").
-	connectorStatusTool := agentTools.NewConnectorStatus(connectorRepo, connectorRegistry)
-	agentRegistry.Register(agentAgents.NewExecutiveAgent(agentModelResolver))
-	agentRegistry.Register(agentAgents.NewDocumentAgent(agentModelResolver, docsTool))
-	agentRegistry.Register(agentAgents.NewSearchAgent(agentModelResolver, knowledgeTool, graphTool))
-	agentRegistry.Register(agentAgents.NewComplianceAgent(agentModelResolver))
-	agentRegistry.Register(agentAgents.NewConnectorAgent(agentModelResolver, connectorStatusTool))
-	// ReportAgent is the first agent that produces a real file rather than
-	// just text: same grounding retrievers as SearchAgent, but the drafted,
-	// evidence-gated report is rendered as a downloadable .docx (docgen) and
-	// persisted through the same Storage driver (local/S3) as everything else.
-	agentRegistry.Register(agentAgents.NewReportAgent(agentModelResolver, storageSvc, knowledgeTool, graphTool))
-	// QuizAgent is the Agent Runtime counterpart to the Review/spaced-
-	// repetition feature — same evidence-gated retrieve-then-generate shape
-	// as SearchAgent, for "quiz me on X right now" rather than the scheduled
-	// review queue. One of the four agents personal accounts see.
-	agentRegistry.Register(agentAgents.NewQuizAgent(agentModelResolver, knowledgeTool, graphTool))
-	// NotificationAgent: "remind me about X on <date/time>" — schedules a
-	// row notificationsScheduler fires later; available to both account
-	// types (see agent_handler.go's personalAgentNames).
-	agentRegistry.Register(agentAgents.NewNotificationAgent(agentModelResolver, notificationsSvc))
-	// Governed agents (ADR-013): versioned definitions over these runtimes.
-	// "Custom" follows a definition's instructions and may propose actions,
-	// which actionpolicy then decides one by one.
-	agentDefsSvc := agentDefsPkg.NewService(agentDefsPkg.NewPGRepository(container.PG.Pool), agentDefsPkg.NewPGAudit(container.PG.Pool), log)
-	customAgent := agentAgents.NewCustomAgent(agentModelResolver, agentDefsSvc, agentTools.NewMemoryRecall(contextOrchestrator), knowledgeTool, graphTool)
-	agentRegistry.Register(customAgent)
-	// P5.1: the flagship digest workflow's named roles — real agents, real
-	// data (Researcher reads the live knowledge base; Writer/Critic use the
-	// LLM; Publisher feeds the digest back into the ingestion pipeline;
-	// Memory records the execution into the procedural tier).
-	agentRegistry.Register(agentAgents.NewDigestResearcherAgent(container.PG))
-	agentRegistry.Register(agentAgents.NewDigestWriterAgent(modelProvider))
-	agentRegistry.Register(agentAgents.NewDigestCriticAgent(modelProvider))
-	agentRegistry.Register(agentAgents.NewDigestPublisherAgent(services.NewConnectorContentSink(ingestionSvc)))
-	agentRegistry.Register(agentAgents.NewDigestMemoryAgent(memoryEngine))
-	workflowEngine := agentApp.NewWorkflowEngine(agentRepo, agentRegistry, memoryEngine)
-	workflowEngine.SetMeter(meterSvc)
-	// Governance is mandatory: every workflow step clears the PEP before its
-	// agent runs (H1.6).
-	workflowEngine.SetPolicyEnforcer(policyPEP)
-	// Close the learning loop (H3.1): workflow outcomes publish events the
-	// MemoryEventSubscriber turns into execution memories + pattern discovery.
-	workflowEngine.SetOutcomePublisher(events.NewBusOutcomePublisher(eventBus))
-	// Recover workflow runs left mid-flight by a previous crash (H2.3).
-	if recovered, recErr := workflowEngine.RecoverInFlightRuns(context.Background()); recErr != nil {
-		log.Warn("workflow crash recovery failed", slog.Any("error", recErr))
-	} else if recovered > 0 {
-		log.Info("recovered in-flight workflow runs after restart", slog.Int("count", recovered))
-	}
-	// Real LLM strategy evaluator with the heuristic as fallback (H3.5,
-	// resolving the nil evaluator the audit flagged as DEBT-6).
-	reasoningEngine := reasoningApp.NewReasoningEngine(agentRepo, reasoningApp.NewLLMStrategyEvaluator(modelProvider))
-	planningEngine := planningApp.NewPlanningEngine(agentRepo)
-	decisionEngine := decisionApp.NewDecisionEngine(agentRepo)
-	reflectionEngine := reflectionApp.NewReflectionEngine(agentRepo, memoryEngine)
-	workflowEngine.SetReflectionEngine(reflectionEngine)
-	// Wire projections and trigger router (ENS subscribers) after memoryEngine exists
+	ar := initAgentRuntime(container, log, agentModelResolver, storageSvc, connectorRepo, connectorRegistry, notificationsSvc, contextOrchestrator, memoryEngine, policyPEP, eventBus, meterSvc, modelProvider, ingestionSvc)
+	agentRepo := ar.agentRepo
+	agentRegistry := ar.agentRegistry
+	agentDefsSvc := ar.agentDefsSvc
+	workflowEngine := ar.workflowEngine
+	reasoningEngine := ar.reasoningEngine
+	planningEngine := ar.planningEngine
+	decisionEngine := ar.decisionEngine
+	reflectionEngine := ar.reflectionEngine
+	customAgent := ar.customAgent
 	projections := events.NewGraphAndMemoryProjections(graphRepo, memoryEngine)
 	router := events.NewTriggerRouter(container.PG.Pool, log)
 
@@ -1053,226 +690,31 @@ func Run() {
 	defer agentOrch.Stop() // drain the bounded worker pool on shutdown
 	agentHandler := agentHttp.NewAgentHandler(agentOrch, workflowEngine, reasoningEngine, planningEngine, decisionEngine, reflectionEngine, storageSvc)
 
-	workspaceSvc := workspacePkg.NewService(container.PG)
-	workspaceHandler := workspacePkg.NewHandler(workspaceSvc)
-
-	// Phase 3: Sensitivity-label governance — thin wiring via labels/wire.go
-	labelSvc, labelEnforcer := labelsPkg.Wire(container.PG, log)
-	labelsHandler := labelsPkg.NewHandler(labelSvc)
-	documentHandler.SetLabelEnforcer(labelEnforcer)
-
-	// Phase 4: Context Bridge — deliberate consented per-request cross-workspace (arch §5)
-	_, bridgeHandler := bridgePkg.Wire(container.PG, workspaceSvc, labelEnforcer, memoryEngine, log)
-
-	// Governed agents & one approval system (ADR-013): actionpolicy decides,
-	// approvals gate, actions execute. Actions and workflow approval steps
-	// both register as approval subjects.
-	approvalSvc := approvalsPkg.NewService(approvalsPkg.NewPGRepository(container.PG.Pool), approvalsPkg.NewPGAudit(container.PG.Pool), log)
-	approvalsHandler := approvalsPkg.NewHandler(approvalSvc)
-	workflowEngine.SetApprovals(approvalSvc)
-	approvalSvc.Handle(approvalsPkg.SubjectWorkflowStep, workflowEngine)
-
-	// Mobile push notifications (Phase 5 remainder): optional, like every
-	// other integration in this file — no Apple/Firebase credentials means
-	// push stays off, not a startup failure. Reads a .p8 key file and a
-	// Firebase service-account JSON file from disk rather than inlining PEM
-	// or JSON content in .env (both are multi-line and awkward there).
-	pushCfg := pushPkg.Config{
-		APNSKeyID:    os.Getenv("APNS_KEY_ID"),
-		APNSTeamID:   os.Getenv("APNS_TEAM_ID"),
-		APNSBundleID: os.Getenv("APNS_BUNDLE_ID"),
-		APNSSandbox:  os.Getenv("APNS_ENVIRONMENT") != "production",
-		FCMProjectID: os.Getenv("FCM_PROJECT_ID"),
-	}
-	if path := os.Getenv("APNS_PRIVATE_KEY_PATH"); path != "" {
-		if b, err := os.ReadFile(path); err == nil {
-			pushCfg.APNSPrivateKeyPEM = b
-		} else {
-			log.Warn("push: could not read APNS_PRIVATE_KEY_PATH", "path", path, "error", err)
-		}
-	}
-	if path := os.Getenv("FCM_SERVICE_ACCOUNT_JSON_PATH"); path != "" {
-		if b, err := os.ReadFile(path); err == nil {
-			pushCfg.FCMServiceAccountJSON = b
-		} else {
-			log.Warn("push: could not read FCM_SERVICE_ACCOUNT_JSON_PATH", "path", path, "error", err)
-		}
-	}
-	pushSvc := pushPkg.NewService(container.PG.Pool, pushCfg, log)
-	pushHandler := pushPkg.NewHandler(pushSvc)
-	approvalSvc.SetNotifier(pushSvc)
-
-	// Coin wallet (ADR-014, Phase 7 billing): Stripe for USD/global, Paystack
-	// for NGN/Nigeria — Stripe doesn't reliably process Nigerian cards, which
-	// is the whole reason a second rail exists (ADR-014's Nigeria addendum).
-	// Both are optional: no keys means that currency's checkout is
-	// unavailable, not a startup failure.
-	billingSvc := billingPkg.NewService(container.PG.Pool)
-	stripeProvider := billingPkg.NewStripeProvider(
-		os.Getenv("STRIPE_SECRET_KEY"), os.Getenv("STRIPE_WEBHOOK_SECRET"),
-		envOr("BILLING_SUCCESS_URL", "http://localhost:3000/billing?checkout=success"),
-		envOr("BILLING_CANCEL_URL", "http://localhost:3000/billing?checkout=cancelled"),
-	)
-	paystackProvider := billingPkg.NewPaystackProvider(
-		os.Getenv("PAYSTACK_SECRET_KEY"),
-		envOr("PAYSTACK_CALLBACK_URL", "http://localhost:3000/billing?checkout=paystack"),
-	)
-	billingHandler := billingPkg.NewHandler(billingSvc, workspaceSvc, stripeProvider, paystackProvider, log)
-	go billingSvc.RunAutoTopUp(workerCtx, stripeProvider, leaderElector, cluster.KeyAutoTopUp, 5*time.Minute, log)
-
-	// Internal admin and monitoring portal (ADR-020). Its reads go through a
-	// read-only database role that sees metadata and aggregates only; without
-	// that role's password, production leaves the portal off rather than
-	// letting it read as the API's own role.
-	platformSvc := newPlatformAdmin(cfg, container.PG.Pool, credCipher, billingSvc, log)
-	if platformSvc != nil {
-		go platformSvc.Run(workerCtx)
-	}
-
-	// listWorkspaces feeds the per-workspace background loops (approval
-	// sweeper, routines, integration maintenance).
-	listWorkspaces := func(ctx context.Context) ([]uuid.UUID, error) {
-		rows, err := container.PG.Pool.Query(ctx, `SELECT id FROM organizations WHERE deleted_at IS NULL`)
-		if err != nil {
-			return nil, err
-		}
-		defer rows.Close()
-		var ids []uuid.UUID
-		for rows.Next() {
-			var id uuid.UUID
-			if err := rows.Scan(&id); err != nil {
-				return nil, err
-			}
-			ids = append(ids, id)
-		}
-		return ids, rows.Err()
-	}
-	go approvalSvc.RunSweeper(workerCtx, listWorkspaces, time.Minute)
-
-	// Actions capability layer — gated write-back (vision §6.5, arch §6)
-	actionsSvc, actionsHandler := actionsPkg.Wire(container.PG, workspaceSvc, labelEnforcer, approvalSvc, connectorRepo, notificationsSvc, log)
+	wa := initWorkspaceApprovals(container, log, workerCtx, documentHandler, workflowEngine, memoryEngine, connectorRepo, notificationsSvc, ingestionSvc)
+	workspaceSvc := wa.workspaceSvc
+	workspaceHandler := wa.workspaceHandler
+	labelsHandler := wa.labelsHandler
+	bridgeHandler := wa.bridgeHandler
+	approvalSvc := wa.approvalSvc
+	approvalsHandler := wa.approvalsHandler
+	actionsSvc := wa.actionsSvc
+	actionsHandler := wa.actionsHandler
+	mcpCaptureSvc := wa.mcpCaptureSvc
+	listWorkspaces := wa.listWorkspaces
 	agentDefsSvc.SetProposer(actionsSvc)
 
-	// MCP capture drafts — the two-phase gate for knowledge a connected model
-	// proposes over MCP: capture_note files a draft + an approval
-	// (subject mcp_capture), and knowledge is created only by
-	// capture_confirm from the same session or a member deciding the
-	// approval on the web. Registered as an approval subject, so the web
-	// inbox mirrors the in-chat gate (proposals/connect-ai-integration-closure.md).
-	mcpCaptureSvc := mcpcapturePkg.NewService(mcpcapturePkg.NewPGRepository(container.PG.Pool),
-		ingestionSvc, mcpTools.MemberRoleFromDB(container.PG.Pool), approvalSvc, log)
-	approvalSvc.Handle(approvalsPkg.SubjectMcpCapture, mcpCaptureSvc)
+	pb := initPushBilling(container, cfg, log, workerCtx, leaderElector, credCipher, workspaceSvc, approvalSvc)
+	pushSvc := pb.pushSvc
+	pushHandler := pb.pushHandler
+	billingSvc := pb.billingSvc
+	billingHandler := pb.billingHandler
+	platformSvc := pb.platformSvc
 
-	// Coin charging (ADR-014): every metered operation debits the wallet
-	// billingSvc already backs. Each SetBilling is optional and additive —
-	// nothing here changes behavior until billingSvc itself has real
-	// Stripe/Paystack keys to actually sell coins with.
-	answerSvc.SetBilling(billingSvc)
-	searchHandler.SetBilling(billingSvc)
-	voiceHandler.SetBilling(billingSvc)
-	ingestionSvc.SetBilling(billingSvc)
-	agentOrch.SetBilling(billingSvc)
-	actionsSvc.SetBilling(billingSvc)
-	authSvc.SetBilling(billingSvc) // starter coins on workspace creation (ADR-014)
-
-	// Skills (ADR-019): versioned organizational procedures. Agents follow
-	// only approved versions.
-	skillsSvc := skillsPkg.NewService(skillsPkg.NewRepository(container.PG.Pool), skillsPkg.NewPGAudit(container.PG.Pool))
-	// Teach Breno: demonstrations → candidate skill versions (reviewed like
-	// any other draft). Video needs ffmpeg on PATH.
-	var teachModel skillsPkg.Model
-	if modelProvider != nil {
-		teachModel = &skillsModelAdapter{provider: modelProvider}
-	}
-	var teachTranscriber skillsPkg.Transcriber
-	if transcriber != nil && transcriber.SupportsLocalFile() {
-		teachTranscriber = &skillsTranscriberAdapter{t: transcriber}
-	}
-	teacher := skillsPkg.NewTeacher(skillsSvc, teachModel, teachTranscriber,
-		&skillsFrameAdapter{vision: extractor.NewImageVisionExtractor()}, log)
-	skillsHandler := skillsPkg.NewHandler(skillsSvc, teacher)
-	agentDefsSvc.SetSkills(skillsSvc)
-	// Connections through self-hosted Nango (ADR-015): auth for 1,000+ APIs,
-	// token refresh and the proxy. Actions prefer a workspace's Nango
-	// connection over native credentials.
-	var integrationsHandler *integrationsPkg.Handler
-	var nangoWebhook *integrationsPkg.NangoWebhookHandler
-	var mcpHandler *mcpgatewayPkg.Handler
-	{
-		nangoClient := nangoPkg.New(os.Getenv("NANGO_SERVER_URL"), os.Getenv("NANGO_SECRET_KEY")).WithPublicURL(os.Getenv("NANGO_PUBLIC_SERVER_URL"))
-		integrationRepo := integrationsPkg.NewRepository(container.PG.Pool)
-		var nangoAPI integrationsPkg.Nango
-		if nangoClient != nil {
-			nangoAPI = nangoClient
-			actionsSvc.SetNango(integrationRepo, nangoClient)
-		} else {
-			log.Warn("NANGO_SERVER_URL/NANGO_SECRET_KEY unset — third-party connections through Nango are disabled")
-		}
-		integrationsSvc := integrationsPkg.NewService(nangoAPI, integrationRepo, integrationsPkg.NewPGAudit(container.PG.Pool))
-		// Nango connections sync into knowledge through the native provider
-		// that knows the API, via Nango's proxy (ADR-015 §3).
-		integrationsSvc.SetSyncTrigger(connectorEngine)
-		integrationsSvc.SetConnectionItems(provenanceStore)
-		if nangoClient != nil {
-			connectorEngine.SetProxyBinder(integrationsPkg.NewSyncBinder(integrationRepo, nangoClient))
-		}
-		integrationsHandler = integrationsPkg.NewHandler(integrationsSvc, func(ctx context.Context, userID, orgID uuid.UUID) (string, string, string) {
-			var email, name, orgName string
-			_ = container.PG.Pool.QueryRow(ctx, `SELECT COALESCE(u.email, ''), COALESCE(u.name, ''), COALESCE(o.name, '')
-				FROM users u, organizations o WHERE u.id = $1 AND o.id = $2`, userID, orgID).Scan(&email, &name, &orgName)
-			return email, name, orgName
-		})
-		// Nango tells us the moment an authorization finishes or a token
-		// refresh fails, so a new connection's first sync starts immediately
-		// and a broken one is marked Expired without waiting for the hourly
-		// reconcile (9B).
-		nangoWebhook = integrationsPkg.NewNangoWebhookHandler(log)
-		nangoWebhook.SetRouting(syncQueue, connectorRepo, connectorEngine)
-
-		// Governed MCP gateway (ADR-017): remote MCP servers for the long
-		// tail of tools. Tools run only once reviewed and enabled, through
-		// the same policy → approvals → audit path as every action. Private
-		// and local addresses are refused unless explicitly allowed for
-		// development (never in production).
-		allowPrivate := os.Getenv("MCP_ALLOW_PRIVATE_NETWORKS") == "true" && cfg.App.Env != "production"
-		var mcpTokens mcpgatewayPkg.Tokens
-		if nangoClient != nil {
-			mcpTokens = integrationsPkg.NewTokenSource(integrationRepo, nangoClient)
-		}
-		mcpSvc := mcpgatewayPkg.NewService(mcpgatewayPkg.NewRepository(container.PG.Pool),
-			mcpgatewayPkg.NewClient(mcpgatewayPkg.Options{AllowPrivate: allowPrivate}), mcpTokens, mcpgatewayPkg.NewPGAudit(container.PG.Pool))
-		actionsSvc.SetMCP(mcpSvc)
-		agentDefsSvc.SetMCP(mcpSvc)
-		mcpHandler = mcpgatewayPkg.NewHandler(mcpSvc)
-
-		// Integration maintenance on the leader: reflect connections removed or
-		// broken in Nango, and re-check MCP servers so a tool changed since
-		// review is switched off without anyone asking. Reduced in 9B to a slow
-		// safety net — the intended fast path is a Nango auth webhook — so it
-		// runs hourly by default, tunable with INTEGRATIONS_RECONCILE_INTERVAL.
-		go func() {
-			t := time.NewTicker(envDuration("INTEGRATIONS_RECONCILE_INTERVAL", time.Hour))
-			defer t.Stop()
-			for {
-				select {
-				case <-workerCtx.Done():
-					return
-				case <-t.C:
-				}
-				leaderElector.DoIfLeader(workerCtx, cluster.KeyIntegrations, func() {
-					orgs, err := listWorkspaces(workerCtx)
-					if err != nil {
-						log.Warn("integration maintenance: list workspaces", "error", err)
-						return
-					}
-					integrationsSvc.ReconcileAll(workerCtx, orgs)
-					for _, org := range orgs {
-						mcpSvc.RefreshAll(workerCtx, org)
-					}
-				})
-			}
-		}()
-	}
+	skillsHandler := initSkillsBilling(container, log, modelProvider, transcriber, billingSvc, answerSvc, searchHandler, voiceHandler, ingestionSvc, agentOrch, actionsSvc, authSvc, agentDefsSvc)
+	is := initIntegrationsSubsystem(container, cfg, log, workerCtx, leaderElector, listWorkspaces, actionsSvc, agentDefsSvc, connectorEngine, provenanceStore, syncQueue, connectorRepo)
+	integrationsHandler := is.integrationsHandler
+	nangoWebhook := is.nangoWebhook
+	mcpHandler := is.mcpHandler
 	// Routines (ADR-018): governed agents on a schedule. Each slot is claimed
 	// once in the database; the scheduler ticks on the leader replica.
 	routinesSvc := routinesPkg.NewService(routinesPkg.NewRepository(container.PG.Pool), agentDefsSvc, agentOrch, workspaceSvc,
@@ -1419,6 +861,30 @@ func Run() {
 		Log: log,
 	}
 	mcpTools.RegisterKnowledgeTools(mcpReg, mcpDeps)
+	mcpTools.RegisterCompanyTools(mcpReg, mcpTools.CompanyDeps{
+		Reader: mcpTools.NewPGCompanyReader(container.PG.Pool),
+		Log:    log,
+	})
+	harnessStore := harnessPkg.NewPGStore(container.PG.Pool)
+	harnessSvc := harnessPkg.NewService(harnessStore, approvalSvc, harnessStore, log)
+	approvalSvc.Handle(approvalsPkg.SubjectHarnessSession, harnessSvc)
+	var harnessLauncher harnessPkg.Adapter
+	if opencodeURL := strings.TrimRight(os.Getenv("OPENCODE_URL"), "/"); opencodeURL != "" {
+		if !strings.HasSuffix(opencodeURL, "/api") {
+			opencodeURL += "/api"
+		}
+		client := harnessOpc.NewClient(opencodeURL)
+		client.Password = os.Getenv("OPENCODE_PASSWORD")
+		if user := os.Getenv("OPENCODE_USERNAME"); user != "" {
+			client.Username = user
+		}
+		harnessLauncher = harnessOpc.NewAdapter(client, harnessStore, log)
+		log.Info("harness: OpenCode coding adapter configured", "url", opencodeURL)
+	} else {
+		log.Warn("OPENCODE_URL not set — the coding employee launch endpoint will return 503")
+	}
+	harnessHandler := dochttp.NewHarnessHandler(harnessStore, harnessLauncher, log)
+	mcpTools.RegisterHarnessTools(mcpReg, mcpTools.HarnessDeps{Service: harnessSvc, Log: log})
 	mcpTools.RegisterPrompts(mcpReg)
 	mcpSrv.SetResources(mcpTools.DocumentResources{Deps: mcpDeps})
 
@@ -1475,962 +941,45 @@ func Run() {
 	// 13. Setup Routing Pipeline
 	r := chi.NewRouter()
 
-	// 14. Register Middleware in Explicit Order
-	r.Use(middleware.RequestID)
-	// Server span for every inbound request (10E) — outermost so the whole
-	// request, including the metrics/logging wrappers below, joins one trace.
-	r.Use(middleware.Tracing)
-	r.Use(metrics.HTTPMiddleware)
-	r.Use(middleware.CORS)
-	r.Use(middleware.SecurityHeaders)
-	r.Use(middleware.RequestLogger)
-	r.Use(middleware.Recovery)
-	// Answers make several model calls (generate, critic, grounding audit),
-	// which routinely approach 30s; they get a longer budget than CRUD.
-	r.Use(middleware.TimeoutByPath(30*time.Second, 90*time.Second, "/api/v1/search/ask", "/api/v1/skills/teach",
-		// MCP tools/call may run a full answer (ask_knowledge).
-		"/api/v1/mcp/external", "/mcp",
-		// Uploads may transcribe audio or OCR a scanned PDF synchronously.
-		"/api/v1/documents/upload", "/api/v1/browsing/capture"))
-	r.Use(middleware.ContentJSON)
+	installMiddleware(r)
 
-	// OAuth 2.1 authorization server for remote MCP clients (Claude.ai /
-	// Claude Desktop custom connectors, ChatGPT connectors) — MCP authorization
-	// spec 2025-06-18. Served at the API root, not under /api/v1: the issuer is
-	// API_BASE_URL and the protected resource is API_BASE_URL/mcp. The
-	// metadata is public; register/authorize/token/revoke are pre-auth
-	// surfaces, so each is IP-limited like login (registration hardest).
-	// Access tokens are ordinary sirmx_mcp_* rows, so the MCP transport's
-	// token verification applies unchanged.
-	oauthSvc := platform.NewOAuthService(container.PG, platform.NewOAuthConfig(apiBaseURL, frontendURL))
-	oauthHandler := dochttp.NewOAuthHandler(oauthSvc)
-	r.Get("/.well-known/oauth-protected-resource", oauthHandler.ProtectedResourceMetadata)
-	r.Get("/.well-known/oauth-protected-resource"+oauthSvc.Config().ResourcePath(), oauthHandler.ProtectedResourceMetadata)
-	r.Get("/.well-known/oauth-authorization-server", oauthHandler.AuthorizationServerMetadata)
-	// Unauthenticated MCP discovery for external registries: the live
-	// protocol versions, both MCP endpoints, the auth methods and the
-	// registered tool/prompt/resource names.
-	r.Get("/.well-known/mcp", dochttp.NewMCPDiscoveryHandler(apiBaseURL, oauthSvc.Config().Resource, mcpReg, mcpTools.ResourceTemplates).ServeHTTP)
-	r.Route("/oauth", func(r chi.Router) {
-		r.With(rateLimiter.LimitAuth(20, time.Hour)).Post("/register", oauthHandler.Register)
-		r.With(rateLimiter.LimitAuth(60, time.Minute)).Get("/authorize", oauthHandler.Authorize)
-		r.With(rateLimiter.LimitAuth(60, time.Minute)).Post("/token", oauthHandler.Token)
-		r.With(rateLimiter.LimitAuth(60, time.Minute)).Post("/revoke", oauthHandler.Revoke)
-	})
-
-	// MCP endpoint at the API root — the protected resource the OAuth
-	// metadata advertises (<API_BASE_URL>/mcp). Same handler as
-	// /api/v1/mcp/external; token-authenticated, so outside the session
-	// middleware and IP-limited like the other pre-auth surfaces.
-	r.Group(func(r chi.Router) {
-		r.Use(rateLimiter.LimitAuth(120, time.Minute))
-		r.Handle("/mcp", mcpHTTP)
-	})
-
+	_, oauthHandler := mountRootRoutes(r, rateLimiter, container.PG, apiBaseURL, frontendURL, mcpHTTP, mcpReg)
 	// 15. Register Router Modules (grouped under /api/v1)
 	r.Route("/api/v1", func(r chi.Router) {
-		// Health
-		healthHandler := health.NewHealthHandler(
-			cfg.Build.Version, cfg.Build.GitCommit,
-			cfg.Build.BuildTime, cfg.App.Env,
-			cfg.Build.Service,
-			container.PG, container.Neo4j, container.Redis,
-		)
-		r.Method("GET", "/health/live", healthHandler)
-		r.Method("GET", "/health/ready", healthHandler)
+		registerPublicRoutes(r, authMiddleware, rateLimiter, cfg, container, log, modelProvider, platformSvc, quizHandler, documentHandler, artifactsHandler)
+		registerAuthOrgRoutes(r, rateLimiter, authHandler, demoAccessHandler, authMiddleware, auditMw, invitationHandler, workspaceHandler)
+		registerAutonomyRoutes(r, authMiddleware, auditMw, func(r chi.Router) {
+			labelsHandler.RegisterRoutes(r, authMiddleware.RequirePermission("governance", "manage"))
+		}, attentionHandler, bridgeHandler, skillsHandler, routinesHandler, approvalsHandler, integrationsHandler, mcpHandler, actionsHandler, commitmentHandler, pushHandler)
+		registerWorkspaceRoutes(r, authMiddleware, auditMw, rateLimiter,
+			securityHandler, artifactsHandler, brandsHandler, brainsHandler, aiAccountsHandler, billingHandler,
+			requestsPkg.NewHandler(requestsPkg.NewService(container.PG.Pool)).RegisterRoutes,
+			teamPkg.NewHandler().RegisterRoutes,
+			invitationHandler, dochttp.NewOverviewHandler(knowledgeReader, readAccess).Get,
+			portabilityHandler, meetingHandler, zoomWebhookHandler, whatsappLinkHandler,
+			notificationHandler, voiceHandler, photoHandler, reminderHandler)
+		registerProfileAndCalendarRoutes(r, authMiddleware, rateLimiter, auditMw,
+			calendarHandler, briefingHandler, scimHandler, adminHandler, portabilityHandler,
+			securityHandler, memoryHandler)
+		registerMCPOAuthRoutes(r, authMiddleware, rateLimiter, auditMw, mcpSSETransport, mcpHTTP, mcpTokenSvc, mcpTokenHandler, oauthHandler, browsingHandler)
 
-		// Prometheus scrape endpoint — private-network only, keep off ingress
-		r.Method("GET", "/metrics", metrics.Handler())
-
-		// The portal and the website's contact form. Both are outside the tenant
-		// session middleware: administrators have their own sessions (platformadmin),
-		// and the contact form is public and rate-limited.
-		// "Ask Breno": answers questions about the product from its own documentation.
-		// Public and rate-limited per address, with a daily budget so it cannot run up
-		// the model bill; it sees no workspace data. The administrator copy (the same
-		// service, plus the portal's own guide) sits behind the portal's session.
-		var askSvc *askbreno.Service
-		if svc, err := askbreno.New(askModel(modelProvider), askDailyCap()); err != nil {
-			log.Error("Ask Breno knowledge failed to load", slog.Any("error", err))
-		} else {
-			askSvc = svc
-			r.With(rateLimiter.LimitAuth(30, time.Hour)).Method("POST", "/public/ask-breno", askSvc.Handler(askbreno.Public))
-		}
-		if platformSvc != nil {
-			platformSvc.Health = healthHandler
-			pah := platformadminPkg.NewHandler(platformSvc, rateLimiter.LimitAuth(20, 10*time.Minute))
-			if askSvc != nil {
-				pah.SetAsker(askSvc.Handler(askbreno.Admin))
-			}
-			r.Route("/platform-admin", pah.Routes)
-			r.With(rateLimiter.LimitAuth(5, time.Hour)).Post("/contact", pah.PublicContact)
-		}
-		r.Group(func(r chi.Router) {
-			r.Use(authMiddleware.Authenticate)
-			r.Use(authMiddleware.RequirePermission("system", "manage"))
-			r.Method("GET", "/health/deep", healthHandler)
-		})
-
-		// Public quiz-taking ("Share Challenge") — no auth: the unguessable share
-		// token in migration 055 is the entire access control. Rate-limited like
-		// the pre-auth routes so a token can't be brute-forced or scraped.
-		r.Group(func(r chi.Router) {
-			r.Use(rateLimiter.LimitAuth(30, time.Minute))
-			r.Get("/quiz/shared/{token}", quizHandler.GetSharedQuiz)
-			r.Get("/documents/shared/{token}", documentHandler.GetSharedDocument)
-			r.Get("/artifacts/shared/{token}", artifactsHandler.Shared)
-		})
-
-		// Auth endpoints — IP-limited pre-auth to block credential brute force
-		r.Route("/auth", func(r chi.Router) {
-			r.Group(func(r chi.Router) {
-				r.Use(rateLimiter.LimitAuth(10, time.Minute))
-				r.Post("/login", authHandler.Login)
-				r.Post("/mfa/verify", authHandler.VerifyMFA)
-				r.Post("/demo-access", demoAccessHandler.Redeem)
-				r.Post("/register", authHandler.Register)
-				r.Post("/forgot-password", authHandler.ForgotPassword)
-				r.Post("/reset-password", authHandler.ResetPassword)
-				r.Post("/refresh", authHandler.Refresh)
-				r.Post("/oidc/login", authHandler.LoginOIDC)
-				r.Get("/oidc/config", authHandler.OIDCConfig)
-				r.Post("/verify-email", authHandler.VerifyEmail)
-				r.Post("/google/login", authHandler.GoogleLogin)
-				r.Get("/google/config", authHandler.GoogleConfig)
-				r.Post("/github/login", authHandler.GitHubLogin)
-				r.Get("/github/config", authHandler.GitHubConfig)
-			})
-			r.Group(func(r chi.Router) {
-				r.Use(authMiddleware.Authenticate)
-				r.Post("/logout", authHandler.Logout)
-				r.Post("/resend-verification", authHandler.ResendVerification)
-				// Switching orgs re-mints the session; any authenticated member may.
-				r.With(auditMw.For("session")).Post("/switch-org", authHandler.SwitchOrganization)
-			})
-		})
-
-		// Organizations the caller belongs to: list + create-and-switch-into.
-		// Any authenticated user (personal included — this is their upgrade path).
-		r.Group(func(r chi.Router) {
-			r.Use(authMiddleware.Authenticate)
-			r.Use(auditMw.For("organization"))
-			r.Route("/organizations", func(r chi.Router) {
-				r.Get("/", authHandler.ListOrganizations)
-				r.Post("/", authHandler.CreateOrganization)
-				// Invitation management is org-admin only (users RBAC). List is
-				// read; create/approve/revoke are writes.
-				r.With(authMiddleware.RequirePermission("users", "read")).
-					Get("/invitations", invitationHandler.ListInvitations)
-				r.Group(func(r chi.Router) {
-					r.Use(authMiddleware.RequirePermission("users", "write"))
-					r.Post("/invitations", invitationHandler.CreateInvitation)
-					r.Post("/invitations/{id}/approve", invitationHandler.ApproveRequest)
-					r.Delete("/invitations/{id}", invitationHandler.RevokeInvitation)
-				})
-			})
-		})
-
-		// Workspaces — vocabulary alias over organizations (arch §7.3).
-		// Frontend uses /workspaces going forward; /organizations remains compat.
-		r.Group(func(r chi.Router) {
-			r.Use(authMiddleware.Authenticate)
-			r.Use(auditMw.For("organization"))
-			r.Route("/workspaces", func(r chi.Router) {
-				r.Get("/", workspaceHandler.ListWorkspaces)
-				r.Get("/{id}", workspaceHandler.GetWorkspace)
-			})
-		})
-
-		// Attention & Autonomy Engine (Phase 2) — reuse capture flow, not new product surface.
-		r.Group(func(r chi.Router) {
-			r.Use(authMiddleware.Authenticate)
-			r.Route("/attention", func(r chi.Router) {
-				attentionHandler.RegisterRoutes(r)
-			})
-		})
-
-		// Sensitivity labels (Phase 3) — extends RBAC, does not replace it (arch §9).
-		r.Group(func(r chi.Router) {
-			r.Use(authMiddleware.Authenticate)
-			r.Route("/labels", func(r chi.Router) {
-				labelsHandler.RegisterRoutes(r, authMiddleware.RequirePermission("governance", "manage"))
-			})
-		})
-
-		// Context Bridge (Phase 4) — deliberate consented per-request (arch §5, §9)
-		r.Group(func(r chi.Router) {
-			r.Use(authMiddleware.Authenticate)
-			r.Use(auditMw.For("context_bridge"))
-			r.Route("/context-bridge", func(r chi.Router) {
-				bridgeHandler.RegisterRoutes(r)
-			})
-		})
-
-		// Actions capability layer (Phase 6) — gated write-back (vision §6.5, arch §6, ladder 0-3)
-		r.Group(func(r chi.Router) {
-			r.Use(authMiddleware.Authenticate)
-			r.Use(auditMw.For("action"))
-			r.Route("/skills", func(r chi.Router) {
-				skillsHandler.RegisterRoutes(r)
-			})
-			r.Route("/routines", func(r chi.Router) {
-				routinesHandler.RegisterRoutes(r)
-			})
-			r.Route("/approvals", func(r chi.Router) {
-				approvalsHandler.RegisterRoutes(r)
-			})
-			r.Route("/integrations", func(r chi.Router) {
-				integrationsHandler.RegisterRoutes(r)
-				r.Route("/mcp", func(r chi.Router) {
-					mcpHandler.RegisterRoutes(r)
-				})
-			})
-			r.Route("/actions", func(r chi.Router) {
-				actionsHandler.RegisterRoutes(r)
-			})
-		})
-
-		// Commitment Memory (Phase 5) — stored inside memory_records (vision §6.4)
-		r.Group(func(r chi.Router) {
-			r.Use(authMiddleware.Authenticate)
-			r.Route("/commitments", func(r chi.Router) {
-				commitmentHandler.RegisterRoutes(r)
-			})
-		})
-
-		// Device registry for mobile push (Phase 5 remainder) — the token
-		// belongs to whoever is signed in, not a workspace.
-		r.Group(func(r chi.Router) {
-			r.Use(authMiddleware.Authenticate)
-			r.Route("/devices", func(r chi.Router) {
-				pushHandler.RegisterRoutes(r)
-			})
-		})
-
-		// Workspace surfaces (087): security settings, …
-		r.Group(func(r chi.Router) {
-			r.Use(authMiddleware.Authenticate)
-			r.Use(auditMw.For("security"))
-			r.Route("/security", securityHandler.RegisterRoutes)
-			r.Route("/artifacts", artifactsHandler.RegisterRoutes)
-			r.Route("/brands", brandsHandler.RegisterRoutes)
-			r.Route("/business-brains", brainsHandler.RegisterRoutes)
-			r.Route("/ai-accounts", aiAccountsHandler.RegisterRoutes)
-			r.Route("/requests", requestsPkg.NewHandler(requestsPkg.NewService(container.PG.Pool)).RegisterRoutes)
-			r.Route("/team", teamPkg.NewHandler().RegisterRoutes)
-		})
-
-		// Coin wallet (ADR-014, Phase 7 billing).
-		r.Group(func(r chi.Router) {
-			r.Use(authMiddleware.Authenticate)
-			r.Route("/billing", func(r chi.Router) {
-				billingHandler.RegisterRoutes(r)
-			})
-		})
-
-		// Invitation acceptance by token — any authenticated user. The token, not
-		// the session's org, identifies the target org (accepting/joining is
-		// inherently cross-org), so these are not org-scoped by the session.
-		r.Group(func(r chi.Router) {
-			r.Use(authMiddleware.Authenticate)
-			r.Use(auditMw.For("invitation"))
-			r.Route("/invitations", func(r chi.Router) {
-				r.Get("/{token}", invitationHandler.PreviewInvitation)
-				r.Post("/{token}/accept", invitationHandler.AcceptInvitation)
-				r.Post("/{token}/request", invitationHandler.RequestToJoin)
-			})
-		})
-
-		// Knowledge portability — export the org's knowledge to a bundle, import a
-		// bundle back, or share documents into another org the caller belongs to.
-		r.Group(func(r chi.Router) {
-			r.Use(authMiddleware.Authenticate)
-			r.Use(auditMw.For("knowledge"))
-			r.Route("/knowledge", func(r chi.Router) {
-				r.Get("/overview", dochttp.NewOverviewHandler(knowledgeReader, readAccess).Get)
-				portabilityHandler.RegisterRoutes(r)
-			})
-		})
-
-		// Meeting minutes — create from a transcript or an audio upload, list,
-		// read, and tick off action items.
-		r.Group(func(r chi.Router) {
-			r.Use(authMiddleware.Authenticate)
-			r.Use(auditMw.For("meeting"))
-			r.Route("/meetings", func(r chi.Router) {
-				r.Get("/", meetingHandler.ListMeetings)
-				r.Post("/", meetingHandler.CreateMeeting)
-				r.Get("/zoom-status", zoomWebhookHandler.Status)
-				r.Get("/prep", meetingHandler.GetMeetingPrep)
-				r.Get("/{id}", meetingHandler.GetMeeting)
-				r.Post("/{id}/analysis", meetingHandler.StartAnalysis)
-				r.Get("/{id}/analysis", meetingHandler.GetAnalysis)
-				r.Get("/{id}/analysis/export.csv", meetingHandler.ExportAnalysisCSV)
-				r.Patch("/{id}/action-items/{itemID}", meetingHandler.UpdateActionItem)
-			})
-		})
-
-		// WhatsApp account linking (PE Phase G) — authenticated: request a
-		// code, check whether the org's number is verified yet.
-		r.Group(func(r chi.Router) {
-			r.Use(authMiddleware.Authenticate)
-			r.Route("/whatsapp", func(r chi.Router) {
-				r.Post("/link", whatsappLinkHandler.RequestLink)
-				r.Get("/link", whatsappLinkHandler.Status)
-			})
-		})
-
-		// In-app notifications inbox — available to every account type, org
-		// and personal alike (scoped to the requesting user, not anything
-		// organization-specific).
-		r.Group(func(r chi.Router) {
-			r.Use(authMiddleware.Authenticate)
-			r.Route("/notifications", func(r chi.Router) {
-				r.Get("/", notificationHandler.List)
-				r.Post("/{id}/read", notificationHandler.MarkRead)
-				r.Post("/read-all", notificationHandler.MarkAllRead)
-			})
-		})
-
-		// Push-to-talk voice notes for the mobile apps: audio in, text out.
-		r.Group(func(r chi.Router) {
-			r.Use(authMiddleware.Authenticate)
-			r.Use(rateLimiter.Limit)
-			r.Route("/voice", func(r chi.Router) {
-				r.Post("/transcribe", voiceHandler.Transcribe)
-			})
-			r.Route("/photo", func(r chi.Router) {
-				r.Post("/describe", photoHandler.Describe)
-			})
-		})
-
-		// Reminders direct CRUD
-		r.Group(func(r chi.Router) {
-			r.Use(authMiddleware.Authenticate)
-			r.Route("/reminders", func(r chi.Router) {
-				r.Post("/", reminderHandler.Create)
-				r.Get("/pending", reminderHandler.ListPending)
-				r.Delete("/{id}", reminderHandler.Cancel)
-				r.Patch("/{id}", reminderHandler.Reschedule)
-			})
-		})
-
-		// P2 Calendar & Events API
-		r.Group(func(r chi.Router) {
-			r.Use(authMiddleware.Authenticate)
-			r.Route("/calendar", func(r chi.Router) {
-				r.Get("/events/today", calendarHandler.ListToday)
-				r.Get("/events", calendarHandler.ListRange)
-				r.Post("/events", calendarHandler.Create)
-				r.Get("/events/{id}", calendarHandler.Get)
-				r.Delete("/events/{id}", calendarHandler.Delete)
-			})
-		})
-
-		// P2 Assistant Daily Briefing
-		r.Group(func(r chi.Router) {
-			r.Use(authMiddleware.Authenticate)
-			r.Route("/assistant/briefing", func(r chi.Router) {
-				r.Get("/today", briefingHandler.GetToday)
-				r.Post("/refresh", briefingHandler.Refresh)
-			})
-		})
-
-		// SCIM 2.0 provisioning — authenticated, admin-only, org-scoped.
-		r.Group(func(r chi.Router) {
-			r.Use(authMiddleware.Authenticate)
-			r.Use(rateLimiter.Limit)
-			r.Use(authMiddleware.RequirePermission("users", "write"))
-			r.Route("/scim/v2", func(r chi.Router) {
-				scimHandler.RegisterRoutes(r)
-			})
-		})
-
-		// Current-user profile — any authenticated user, no admin permission.
-		r.Group(func(r chi.Router) {
-			r.Use(authMiddleware.Authenticate)
-			r.Get("/me", adminHandler.GetMe)
-			r.Put("/me", adminHandler.UpdateMe)
-			r.Post("/me/onboarding-complete", adminHandler.CompleteOnboarding)
-			r.Post("/me/card-tour-complete", adminHandler.CompleteCardTour)
-			// "Download my data": the caller's own knowledge plus their account
-			// data, as an async job they poll and download from /knowledge/exports
-			// like any other. Only the creation is a /me route — reading the job
-			// back is the same endpoint the export list already is.
-			r.With(auditMw.For("knowledge")).Post("/me/data-export", portabilityHandler.DataExport)
-			// Deleting the account is self-service and terminal: it takes a
-			// typed email (and a second factor, when one is set) and erases
-			// everything that is the person's, leaving the workspaces they
-			// were in with their knowledge intact and unattributed.
-			r.Get("/me/deletion", securityHandler.AccountDeletionPreview)
-			r.With(auditMw.For("account")).Delete("/me", securityHandler.DeleteAccount)
-		})
-
-		// Memory Engine
-		r.Group(func(r chi.Router) {
-			r.Use(authMiddleware.Authenticate)
-			r.Route("/intelligence/memory", func(r chi.Router) {
-				memoryHandler.RegisterRoutes(r)
-			})
-		})
-
-		// MCP server — authenticated so tool execution runs as the caller's
-		// real tenant/user (the transport reads identity from the request
-		// context), never an anonymous hardcoded org.
-		r.Group(func(r chi.Router) {
-			r.Use(authMiddleware.Authenticate)
-			r.Route("/mcp", func(r chi.Router) {
-				mcpSSETransport.RegisterRoutes(r)
-				// External-access token management (session-authenticated: the
-				// owner mints/revokes tokens from the app, not with a token).
-				// Audited: minting/revoking external credentials is sensitive.
-				r.Get("/tokens", mcpTokenHandler.ListTokens)
-				r.With(auditMw.For("mcp_token")).Post("/tokens", mcpTokenHandler.CreateToken)
-				r.With(auditMw.For("mcp_token")).Delete("/tokens/{id}", mcpTokenHandler.RevokeToken)
-			})
-		})
-
-		// The external MCP endpoint authenticates with its own bearer tokens
-		// (sirmx_mcp_*), so it deliberately sits OUTSIDE the session middleware.
-		// It gets the IP-based limiter (the same one guarding login), NOT the
-		// identity-based Limit — there is no session identity here, so Limit would
-		// no-op. This is the unauthenticated-until-verified surface, so it must be
-		// throttled to deny a free channel for token guessing or abuse.
-		r.Group(func(r chi.Router) {
-			r.Use(rateLimiter.LimitAuth(120, time.Minute))
-			r.Post("/mcp/external", mcpHTTP.HandlePost)
-			r.Get("/mcp/external", mcpHTTP.HandleGet)
-			r.Delete("/mcp/external", mcpHTTP.HandleDelete)
-		})
-
-		// OAuth consent + authorized-apps management (session-authenticated;
-		// the web BFF calls these with the user's session). Approving issues a
-		// one-time code; both decisions and grant revocations are audited by
-		// the OAuth service itself.
-		r.Group(func(r chi.Router) {
-			r.Use(authMiddleware.Authenticate)
-			r.Route("/oauth", func(r chi.Router) {
-				r.Get("/consent", oauthHandler.GetConsent)
-				r.Post("/consent", oauthHandler.DecideConsent)
-				r.Get("/grants", oauthHandler.ListGrants)
-				r.Delete("/grants/{id}", oauthHandler.RevokeGrant)
-			})
-		})
-
-		// Augmented Browsing (PE audit items 5-6): the browser extension
-		// authenticates with the same sirmx_mcp_* token model as the MCP
-		// endpoint above (not the session JWT — a browser extension is a
-		// separate, less-trusted client), so it sits outside the session
-		// middleware the same way. Gated off per-org by the
-		// augmented_browsing feature flag until a privacy policy is
-		// published (BrowsingHandler.Match).
-		r.Group(func(r chi.Router) {
-			r.Use(rateLimiter.LimitAuth(120, time.Minute))
-			r.Use(dochttp.RequireExtensionToken(dochttp.NewMCPBrowsingVerifier(mcpTokenSvc)))
-			r.Post("/browsing/match", browsingHandler.Match)
-			r.Post("/browsing/capture", browsingHandler.Capture)
-		})
-
-		// Agent Runtime
-		r.Group(func(r chi.Router) {
-			r.Use(authMiddleware.Authenticate)
-			// Governed agent definitions (ADR-013).
-			r.Route("/agents/definitions", func(r chi.Router) {
-				agentDefsHandler.RegisterRoutes(r)
-			})
-			r.Route("/agents", func(r chi.Router) {
-				agentHandler.RegisterRoutes(r)
-			})
-		})
-
-		// Plugins Subsystem — installing/enabling code is a privileged admin
-		// operation; require authentication and system:manage.
-		r.Group(func(r chi.Router) {
-			r.Use(authMiddleware.Authenticate)
-			r.Use(rateLimiter.Limit)
-			r.Use(authMiddleware.RequirePermission("system", "manage"))
-			r.Route("/plugins", func(r chi.Router) {
-				pluginHandler.RegisterRoutes(r)
-			})
-		})
-
-		// Governance Subsystem — the policy control plane must not be
-		// editable anonymously; require authentication and system:manage.
-		r.Group(func(r chi.Router) {
-			r.Use(authMiddleware.Authenticate)
-			r.Use(rateLimiter.Limit)
-			r.Use(authMiddleware.RequirePermission("governance", "manage"))
-			r.Route("/governance/policies", func(r chi.Router) {
-				policyHandler.RegisterRoutes(r)
-			})
-		})
-
-		r.Get("/openapi.json", apidocs.Handler())
-
-		// Business routes — all tenant-scoped, all require authentication.
-		// Idempotency replays retried POSTs carrying an Idempotency-Key (H4.3).
-		r.Group(func(r chi.Router) {
-			r.Use(authMiddleware.Authenticate)
-			r.Use(rateLimiter.Limit)
-			r.Use(idempotency.Middleware)
-
-			// Documents, quiz, hygiene, spaces, collections, processing —
-			// with their permission guards (see dochttp.KnowledgeRoutes).
+		registerAgentRuntimeRoutes(r, authMiddleware, rateLimiter, agentDefsHandler, agentHandler, harnessHandler, pluginHandler, policyHandler)
+		registerBusinessRoutes(r, authMiddleware, rateLimiter, idempotency,
 			dochttp.KnowledgeRoutes{
-				Documents:    documentHandler,
-				Capture:      captureHandler,
-				Processing:   processingHandler,
-				Quiz:         quizHandler,
-				Spaces:       spacesHandler,
-				Collections:  collectionsHandler,
-				Hygiene:      hygieneHandler,
-				UploadLimits: uploadLimitsHandler,
-				Manage:       middleware.RequireManager,
-			}.Mount(r)
-		})
-
-		// Graph, Search, Events — authenticated, rate-limited
-		r.Group(func(r chi.Router) {
-			r.Use(authMiddleware.Authenticate)
-			r.Use(rateLimiter.Limit)
-
-			// Graph — Knowledge Graph Exploration APIs
-			r.Route("/graph", func(r chi.Router) {
-				graphHandler.RegisterRoutes(r, middleware.RequireManager)
-				r.Get("/decisions/summary", decisionsHandler.Summary)
-			})
-
-			// Search — Semantic Search & RAG Retrieval
-			r.Route("/search", func(r chi.Router) {
-				searchHandler.RegisterRoutes(r)
-			})
-
-			// Usage metering export (H5.4)
-			r.Get("/usage", usageHandler.GetUsage)
-			// Per-member breakdown names individual teammates' usage, unlike
-			// the org-aggregate endpoint above — restrict it the same way
-			// the other new admin-only surfaces in this batch are (settings
-			// read), rather than leaving it open to any authenticated member.
-			r.Group(func(r chi.Router) {
-				r.Use(authMiddleware.RequirePermission("settings", "read"))
-				r.Get("/usage/users", usageHandler.GetUsageByUser)
-			})
-
-			// Trust Layer & AI Observability
-			r.Route("/trust", func(r chi.Router) {
-				r.Get("/entity/{id}", trustHandler.GetEntityScore)
-				r.Get("/conflicts", trustHandler.GetConflicts)
-				r.Get("/provenance/{id}", trustHandler.GetProvenance)
-				r.Get("/reasoning/{id}", trustHandler.GetReasoning)
-				r.Get("/explain/{id}", trustHandler.GetExplain)
-				r.Get("/alerts", trustHandler.GetAlerts)
-				r.Post("/conflicts/{id}/resolve", trustHandler.ResolveConflict)
-				r.Post("/comments", trustHandler.AddComment)
-				r.Get("/comments", trustHandler.ListComments)
-				r.Get("/metrics", trustHandler.GetMetrics)
-			})
-
-			// Events — Event-Driven Enterprise Nervous System (ENS)
-			r.Route("/events", func(r chi.Router) {
-				r.Get("/stream", eventHandler.ServeHTTPStream)
-				r.Get("/replay", eventHandler.GetReplay)
-				r.Post("/publish", eventHandler.PostPublish)
-				r.Get("/trace/{correlation_id}", eventHandler.GetTrace)
-				r.Get("/dlq", eventHandler.GetDLQ)
-				r.Get("/triggers", eventHandler.GetTriggers)
-				r.Post("/triggers", eventHandler.PostTrigger)
-			})
-		})
-
-		// Protected administration endpoints
-		r.Group(func(r chi.Router) {
-			r.Use(authMiddleware.Authenticate)
-			r.Use(rateLimiter.Limit)
-
-			r.Route("/users", func(r chi.Router) {
-				r.Use(authMiddleware.RequirePermission("users", "read"))
-				r.Get("/", adminHandler.ListUsers)
-				r.Group(func(r chi.Router) {
-					r.Use(authMiddleware.RequirePermission("users", "write"))
-					r.Post("/", adminHandler.InviteUser)
-					r.Patch("/{id}", adminHandler.UpdateUserRole)
-					r.Delete("/{id}", adminHandler.DeleteUser)
-					r.Post("/{id}/transfer-ownership", adminHandler.TransferOwnership)
-				})
-			})
-
-			r.Route("/providers", func(r chi.Router) {
-				r.Use(authMiddleware.RequirePermission("providers", "read"))
-				r.Get("/", adminHandler.ListProviders)
-				r.Get("/bindings", adminHandler.ListBindings)
-				r.Group(func(r chi.Router) {
-					r.Use(authMiddleware.RequirePermission("providers", "write"))
-					r.Patch("/", adminHandler.UpdateProvider)
-					r.Post("/", adminHandler.UpdateProvider)
-					r.Delete("/{name}", adminHandler.DeleteProvider)
-					r.Post("/{name}/test", adminHandler.TestProvider)
-					r.Post("/test", adminHandler.TestProvider)
-					r.Put("/bindings", adminHandler.SetBinding)
-				})
-			})
-
-			r.Route("/settings", func(r chi.Router) {
-				r.Use(authMiddleware.RequirePermission("settings", "read"))
-				r.Get("/", adminHandler.GetSettings)
-				r.Get("/ai", adminHandler.GetAIConfig)
-				r.Get("/zoom", zoomWebhookHandler.GetAccount)
-				r.Group(func(r chi.Router) {
-					r.Use(authMiddleware.RequirePermission("settings", "write"))
-					r.Patch("/", adminHandler.UpdateSettings)
-					r.Put("/zoom", zoomWebhookHandler.SetAccount)
-					r.Put("/ai", adminHandler.UpdateAIConfig)
-					r.Post("/ai/test", adminHandler.TestAIConnection)
-				})
-			})
-
-			r.Route("/audit", func(r chi.Router) {
-				r.Use(authMiddleware.RequirePermission("audit", "read"))
-				r.Get("/", adminHandler.ListAuditLogs)
-				r.Get("/export", adminHandler.ExportAuditLogs)
-			})
-
-			// Compliance — GDPR DSR + audit export (H5.5), admin-gated.
-			r.Route("/compliance", func(r chi.Router) {
-				r.Use(authMiddleware.RequirePermission("users", "write"))
-				r.Get("/users/{id}/export", complianceHandler.ExportUser)
-				r.Delete("/users/{id}", complianceHandler.EraseUser)
-				r.Get("/audit-export", complianceHandler.ExportAuditLogs)
-			})
-
-			// API Keys — admin-level visibility over all org tokens.
-			r.Route("/api-keys", func(r chi.Router) {
-				r.Use(authMiddleware.RequirePermission("settings", "read"))
-				r.Get("/", mcpTokenHandler.AdminListTokens)
-				r.Group(func(r chi.Router) {
-					r.Use(authMiddleware.RequirePermission("settings", "write"))
-					r.Post("/", mcpTokenHandler.CreateToken)
-					r.Delete("/{id}", mcpTokenHandler.AdminRevokeToken)
-				})
-			})
-		})
-
-		// Connectors — catalog, CRUD, sync, health, logs, metrics
-		r.Group(func(r chi.Router) {
-			r.Use(authMiddleware.Authenticate)
-			r.Use(rateLimiter.Limit)
-			r.Route("/connectors", func(r chi.Router) {
-				connectorHandler.RegisterRoutes(r, middleware.RequireManager)
-			})
-		})
-
-		// OAuth callback — the provider redirects the browser here after
-		// consent, carrying no session of ours, only the signed state token
-		// minted by Authorize above; identity is recovered from that state,
-		// not from auth middleware.
-		r.Group(func(r chi.Router) {
-			r.Use(rateLimiter.LimitAuth(120, time.Minute))
-			r.Get("/connectors/oauth/{provider}/callback", connectorHandler.Callback)
-		})
-
-		// Webhooks — unauthenticated but signature-verified and IP-limited
-		r.Group(func(r chi.Router) {
-			r.Use(rateLimiter.LimitAuth(120, time.Minute))
-			r.Post("/webhooks/{provider}", connectorHandler.HandleWebhook)
-			// Zoom Cloud Recording (PE Phase F): registered unconditionally so
-			// the URL is stable once the founder configures it in the Zoom
-			// Marketplace app; inert (503) until ZOOM_* env vars are set.
-			r.Post("/integrations/zoom/webhook", zoomWebhookHandler.Webhook)
-			// WhatsApp Cloud API (PE Phase G): GET is Meta's one-time verify
-			// handshake, POST is every inbound message after. Same
-			// registered-but-inert contract as Zoom above.
-			r.Get("/integrations/whatsapp/webhook", whatsappWebhookHandler.Verify)
-			r.Post("/integrations/whatsapp/webhook", whatsappWebhookHandler.Webhook)
-			// Nango auth webhooks (9B): Nango signs every delivery with the
-			// environment secret key, so the endpoint is inert until the
-			// signature verifies — and inert in the other sense too, if no
-			// Nango connection has ever been recorded.
-			r.Post("/integrations/nango/webhook", nangoWebhook.Webhook)
-			// Stripe/Paystack (ADR-014): registered unconditionally, same
-			// registered-but-inert contract as Zoom/WhatsApp above — inert
-			// until STRIPE_*/PAYSTACK_* env vars are set, and each verifies
-			// its own request signature rather than trusting the caller.
-			r.Route("/billing/webhooks", func(r chi.Router) {
-				billingHandler.RegisterWebhookRoutes(r)
-			})
-		})
+				Documents: documentHandler, Capture: captureHandler, Processing: processingHandler,
+				Quiz: quizHandler, Spaces: spacesHandler, Collections: collectionsHandler,
+				Hygiene: hygieneHandler, UploadLimits: uploadLimitsHandler, Manage: middleware.RequireManager,
+			},
+			graphHandler, decisionsHandler, searchHandler, usageHandler, trustHandler, eventHandler)
+		registerAdminRoutes(r, authMiddleware, rateLimiter, adminHandler, zoomWebhookHandler, complianceHandler, mcpTokenHandler)
+		registerConnectorWebhookRoutes(r, authMiddleware, rateLimiter, connectorHandler, zoomWebhookHandler, whatsappWebhookHandler, nangoWebhook, billingHandler)
 	})
 
-	// Fallback 404 handler
-	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusNotFound)
-		_, _ = w.Write([]byte(`{"success":false,"error":{"code":"RESOURCE_NOT_FOUND","message":"Requested route is invalid"}}`))
+	installNotFound(r)
+
+	serve(r, ":"+cfg.App.Port, log, func() {
+		cancelWorker() // stop AI worker first
+		connectorScheduler.Stop()
+		syncWorkers.Stop() // hand running sync jobs back to the queue
 	})
-
-	// 16. Bind Server Listener
-	srvAddr := fmt.Sprintf(":%s", cfg.App.Port)
-	server := &http.Server{
-		Addr:        srvAddr,
-		Handler:     r,
-		ReadTimeout: 15 * time.Second,
-		// Must exceed the longest handler budget (answers: 90s).
-		WriteTimeout: 100 * time.Second,
-		IdleTimeout:  60 * time.Second,
-	}
-
-	shutdownChan := make(chan os.Signal, 1)
-	signal.Notify(shutdownChan, os.Interrupt, syscall.SIGINT, syscall.SIGTERM)
-
-	go func() {
-		log.Info("HTTP Gateway listening for requests", slog.String("addr", srvAddr))
-		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Error("HTTP Server runtime crash", slog.Any("error", err))
-			os.Exit(1)
-		}
-	}()
-
-	// 17. Graceful Shutdown Block
-	sig := <-shutdownChan
-	log.Info("Shutdown signal intercepted", slog.String("signal", sig.String()))
-
-	cancelWorker() // stop AI worker first
-	connectorScheduler.Stop()
-	syncWorkers.Stop() // hand running sync jobs back to the queue
-
-	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer shutdownCancel()
-
-	if err := server.Shutdown(shutdownCtx); err != nil {
-		log.Error("Server shutdown error", slog.Any("error", err))
-	} else {
-		log.Info("All active connections complete. Server stopped cleanly.")
-	}
-}
-
-// cacheGDSForAllOrgs runs the nightly graph-algorithms cache warm for every
-// organization, not just one hardcoded ID — the previous version only ever
-// warmed org 00000000-0000-0000-0000-000000000001, leaving every other org's
-// /graph/gds/metrics permanently cold. Sequential and low-frequency (daily),
-// so no concurrency limiting is needed even as the org count grows.
-func cacheGDSForAllOrgs(ctx context.Context, pool *pgxpool.Pool, twinSvc *appGraph.TwinService, log *slog.Logger) {
-	rows, err := pool.Query(ctx, `SELECT id FROM organizations`)
-	if err != nil {
-		log.Error("GDS cache: failed to list organizations", slog.Any("error", err))
-		return
-	}
-	defer rows.Close()
-
-	var orgIDs []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			log.Error("GDS cache: failed to scan organization id", slog.Any("error", err))
-			continue
-		}
-		orgIDs = append(orgIDs, id)
-	}
-
-	for _, id := range orgIDs {
-		orgUUID, err := uuid.Parse(id)
-		if err != nil {
-			log.Error("GDS cache: invalid organization id", slog.String("org_id", id), slog.Any("error", err))
-			continue
-		}
-		if err := twinSvc.CacheGDSRun(ctx, orgUUID); err != nil {
-			log.Warn("GDS cache: run failed for organization", slog.String("org_id", id), slog.Any("error", err))
-		}
-	}
-}
-
-// sampleIngestionBacklog refreshes the ingestion backlog gauge from the
-// processing_jobs queue. Only the two pending states matter for the SLO
-// (queued = waiting to be claimed, processing = claimed and running); the
-// terminal states are reported too, when present, so a dashboard can show the
-// whole queue at a glance. Bounded label set — the states are a fixed enum
-// (chk_processing_jobs_status), never free text.
-func sampleIngestionBacklog(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger) {
-	rows, err := pool.Query(ctx, `SELECT status, count(*) FROM processing_jobs GROUP BY status`)
-	if err != nil {
-		log.Warn("ingestion backlog sample failed", slog.Any("error", err))
-		return
-	}
-	defer rows.Close()
-
-	seen := map[string]struct{}{}
-	for rows.Next() {
-		var status string
-		var n int64
-		if err := rows.Scan(&status, &n); err != nil {
-			log.Warn("ingestion backlog scan failed", slog.Any("error", err))
-			return
-		}
-		metrics.SetIngestionBacklog(status, int(n))
-		seen[status] = struct{}{}
-	}
-	if err := rows.Err(); err != nil {
-		log.Warn("ingestion backlog sample failed", slog.Any("error", err))
-		return
-	}
-	// A state with no rows must read as zero, not as a stale value from before
-	// the queue drained.
-	for _, status := range []string{"queued", "processing", "completed", "failed", "cancelled"} {
-		if _, ok := seen[status]; !ok {
-			metrics.SetIngestionBacklog(status, 0)
-		}
-	}
-}
-
-// aiCredentialManager applies AI credentials saved in Settings to the live
-// generation (qwen) and embedding (GLM) providers, and validates a candidate
-// key with a real embedding call. emb is nil when the app booted with mock
-// embeddings; Apply then updates only generation and a restart is needed to
-// switch embeddings from mock to a real provider.
-type aiCredentialManager struct {
-	gen      *qwen.Provider
-	emb      *postgresSearch.GLMEmbeddingProvider
-	resolver *llmrouter.Resolver
-}
-
-func (m *aiCredentialManager) Apply(apiKey, baseURL, model string) {
-	if m.gen != nil {
-		m.gen.SetCredentials(apiKey, baseURL, model)
-	}
-	if m.emb != nil {
-		m.emb.SetCredentials(apiKey, baseURL)
-	}
-	if m.resolver != nil {
-		m.resolver.Invalidate()
-	}
-}
-
-func (m *aiCredentialManager) InvalidateResolver() {
-	if m.resolver != nil {
-		m.resolver.Invalidate()
-	}
-}
-
-func (m *aiCredentialManager) Test(ctx context.Context, apiKey, baseURL string) error {
-	probe := postgresSearch.NewGLMEmbeddingProvider(apiKey, baseURL)
-	_, err := probe.GenerateEmbedding(ctx, "connection test")
-	return err
-}
-
-type docRepoSummaryAdapter struct {
-	repo repositories.DocumentRepository
-}
-
-func (a *docRepoSummaryAdapter) ListDocumentSummaries(ctx context.Context, workspaceID uuid.UUID) ([]commitmentPkg.DocSummary, error) {
-	if a.repo == nil {
-		return nil, nil
-	}
-	docs, err := a.repo.ListByOrgPage(ctx, workspaceID.String(), 50, 0)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]commitmentPkg.DocSummary, len(docs))
-	for i, d := range docs {
-		out[i] = commitmentPkg.DocSummary{ID: d.ID, Title: d.Title}
-	}
-	return out, nil
-}
-
-// skillsModelAdapter drafts skills with the workspace model (longer output
-// than action drafts, low temperature: a procedure, not prose).
-type skillsModelAdapter struct{ provider aiProviders.ModelProvider }
-
-func (a *skillsModelAdapter) GenerateText(ctx context.Context, systemPrompt, userPrompt string) (string, error) {
-	resp, err := a.provider.Generate(ctx, aiProviders.GenerateRequest{
-		SystemPrompt: systemPrompt, UserPrompt: userPrompt, MaxTokens: 2500, Temperature: 0.2,
-	})
-	if err != nil {
-		return "", err
-	}
-	return resp.Content, nil
-}
-
-// audioTranscriberAdapter lets the extractor package transcribe uploaded
-// audio files with the configured provider.
-type audioTranscriberAdapter struct{ t aiProviders.Transcriber }
-
-func (a audioTranscriberAdapter) TranscribeFile(ctx context.Context, path string) (string, int, error) {
-	out, err := a.t.Transcribe(ctx, aiProviders.TranscribeRequest{FilePath: path})
-	if err != nil {
-		return "", 0, err
-	}
-	return out.Text, out.DurationSeconds, nil
-}
-
-// skillsTranscriberAdapter transcribes Teach Breno narration.
-type skillsTranscriberAdapter struct{ t aiProviders.Transcriber }
-
-func (a *skillsTranscriberAdapter) TranscribeFile(ctx context.Context, path string) (string, error) {
-	out, err := a.t.Transcribe(ctx, aiProviders.TranscribeRequest{FilePath: path})
-	if err != nil {
-		return "", err
-	}
-	return out.Text, nil
-}
-
-// skillsFrameAdapter describes screen-recording frames with the vision
-// extractor.
-type skillsFrameAdapter struct {
-	vision *extractor.ImageVisionExtractor
-}
-
-func (a *skillsFrameAdapter) DescribeFrame(ctx context.Context, jpeg []byte) (string, error) {
-	doc, err := a.vision.Extract(ctx, bytes.NewReader(jpeg))
-	if err != nil {
-		return "", err
-	}
-	return doc.RawText, nil
-}
-
-type actionsModelProviderAdapter struct {
-	provider aiProviders.ModelProvider
-}
-
-func (a *actionsModelProviderAdapter) GenerateText(ctx context.Context, systemPrompt, userPrompt string) (string, error) {
-	if a.provider == nil {
-		return "", fmt.Errorf("no model provider")
-	}
-	resp, err := a.provider.Generate(ctx, aiProviders.GenerateRequest{
-		SystemPrompt: systemPrompt,
-		UserPrompt:   userPrompt,
-		MaxTokens:    800,
-		Temperature:  0.3,
-	})
-	if err != nil {
-		return "", err
-	}
-	return resp.Content, nil
-}
-
-// envOr reads an optional environment variable, falling back to a default
-// rather than leaving a caller to repeat the same "" check everywhere.
-func envOr(key, fallback string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
-	}
-	return fallback
-}
-
-// askDailyCap is how many answers the public "Ask Breno" endpoint may give per UTC day
-// (ASK_BRENO_DAILY_CAP; 2000 when unset).
-func askDailyCap() int {
-	if n, err := strconv.Atoi(os.Getenv("ASK_BRENO_DAILY_CAP")); err == nil && n > 0 {
-		return n
-	}
-	return 2000
-}
-
-// askModel is the model Ask Breno answers with. A chat wants a fast one, and the
-// platform's general model (GEMINI_MODEL, or whatever routes first) is chosen for
-// other work, so ASK_BRENO_MODEL names a Gemini model just for it, used with
-// GEMINI_API_KEY. Unset, or without a key, it uses the platform model like everything else.
-func askModel(platform aiProviders.ModelProvider) aiProviders.ModelProvider {
-	model, key := os.Getenv("ASK_BRENO_MODEL"), os.Getenv("GEMINI_API_KEY")
-	if model == "" || key == "" {
-		return platform
-	}
-	return geminiProvider.New(geminiProvider.Config{APIKey: key, Model: model})
 }

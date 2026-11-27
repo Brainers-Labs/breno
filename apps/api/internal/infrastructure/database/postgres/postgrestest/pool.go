@@ -30,6 +30,9 @@ func Pool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	dsn := os.Getenv("TEST_PG_DSN")
 	if dsn == "" {
+		if os.Getenv("CI") == "true" {
+			t.Fatal("TEST_PG_DSN is required in CI; the integration tests must not skip silently")
+		}
 		t.Skip("TEST_PG_DSN not set; skipping integration test")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

@@ -122,7 +122,7 @@ func (s *DemoAccessService) redeemSandbox(ctx context.Context, hash, ip, userAge
 
 	// Seed in the background: the visitor lands on a dashboard that fills in as
 	// the notes are ingested.
-	go func(token string) {
+	go func(token string) { // #nosec G118 -- detached background work intentionally outlives the request
 		sctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 		defer cancel()
 		_ = s.SeedSandbox(sctx, orgID, token)

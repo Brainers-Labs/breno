@@ -1,0 +1,7 @@
+node_modules/
+profiles/*/node_modules/
+.dsh/
+*.log
+.env
+.env.*
+!.env.example

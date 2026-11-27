@@ -136,13 +136,13 @@ func (p *SalesforceProvider) RefreshCredentials(ctx context.Context, cred *domai
 		"client_secret": {clientSecret},
 		"refresh_token": {current.RefreshToken},
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, loginURL+"/services/oauth2/token", strings.NewReader(form.Encode()))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, loginURL+"/services/oauth2/token", strings.NewReader(form.Encode())) // #nosec G704 -- URL is the operator/provider-configured API endpoint; calls are timeout-bounded
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
-	resp, err := p.client.Do(req)
+	resp, err := p.client.Do(req) // #nosec G704 -- URL is the operator/provider-configured API endpoint; calls are timeout-bounded
 	if err != nil {
 		return nil, err
 	}
@@ -173,7 +173,7 @@ func (p *SalesforceProvider) RefreshCredentials(ctx context.Context, cred *domai
 
 	newPayload, err := json.Marshal(salesforceCredentialPayload{
 		Token:        result.AccessToken,
-		RefreshToken: current.RefreshToken,
+		RefreshToken: current.RefreshToken, // #nosec G117 -- credential payload is encrypted before storage
 		InstanceURL:  instanceURL,
 	})
 	if err != nil {

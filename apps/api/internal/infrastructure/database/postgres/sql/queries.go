@@ -1,5 +1,6 @@
 package sql
 
+// #nosec G101 -- SQL statements, not credentials
 const (
 	// Organizations queries
 	OrgInsert = `

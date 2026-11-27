@@ -29,8 +29,23 @@ type AICredentialManager interface {
 	InvalidateResolver()
 }
 
+// adminUserService is the slice of platform.UserService the admin HTTP layer
+// needs. Narrowing it keeps the handler testable without a user database.
+type adminUserService interface {
+	GetUser(ctx context.Context, userID, orgID uuid.UUID) (*platform.UserDTO, error)
+	UpdateProfile(ctx context.Context, userID, orgID uuid.UUID, name string) (*platform.UserDTO, error)
+	CompleteOnboarding(ctx context.Context, userID uuid.UUID) error
+	CompleteCardTour(ctx context.Context, userID uuid.UUID) error
+	ListUsers(ctx context.Context, orgID uuid.UUID) ([]*platform.UserDTO, error)
+	InviteUser(ctx context.Context, email, name, role string, orgID, actorID uuid.UUID) (*platform.UserDTO, error)
+	UpdateRole(ctx context.Context, userID, orgID uuid.UUID, role string) error
+	DeleteUser(ctx context.Context, userID, orgID, actorID uuid.UUID) error
+	CheckRoleChange(ctx context.Context, orgID, actorID, targetID uuid.UUID, newRole string) error
+	TransferOwnership(ctx context.Context, orgID, actorID, newOwnerID uuid.UUID) error
+}
+
 type AdminHandler struct {
-	userSvc     *platform.UserService
+	userSvc     adminUserService
 	providerSvc *platform.ProviderService
 	settingsSvc *platform.SettingsService
 	auditSvc    *platform.AuditService
@@ -42,7 +57,7 @@ type AdminHandler struct {
 func (h *AdminHandler) SetAIManager(m AICredentialManager) { h.aiManager = m }
 
 func NewAdminHandler(
-	userSvc *platform.UserService,
+	userSvc adminUserService,
 	providerSvc *platform.ProviderService,
 	settingsSvc *platform.SettingsService,
 	auditSvc *platform.AuditService,
@@ -677,10 +692,10 @@ func (h *AdminHandler) ExportAuditLogs(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="audit-export-%s.csv"`, strings.ReplaceAll(reqCtx.Identity.OrganizationID.String(), "-", "")))
 
 	writer := csv.NewWriter(w)
-	defer writer.Flush()
+	defer writer.Flush() // #nosec G104 -- csv.Writer.Flush has no error return
 
 	// Header row
-	writer.Write([]string{
+	_ = writer.Write([]string{
 		"Timestamp", "Actor", "Action", "Resource Type", "Resource ID",
 		"Endpoint", "HTTP Method", "Duration (ms)", "IP Address", "Outcome",
 	})
@@ -690,7 +705,7 @@ func (h *AdminHandler) ExportAuditLogs(w http.ResponseWriter, r *http.Request) {
 		if len(resID) > 12 {
 			resID = resID[:12]
 		}
-		writer.Write([]string{
+		_ = writer.Write([]string{
 			l.CreatedAt.Format("2006-01-02T15:04:05Z"),
 			csvSafe(l.ActorName),
 			csvSafe(l.Action),

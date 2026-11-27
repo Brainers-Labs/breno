@@ -196,7 +196,7 @@ func (h *Handler) ExportInvoices(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="breno-invoices-%s-to-%s.zip"`, from.Format("2006-01-02"), to.AddDate(0, 0, -1).Format("2006-01-02")))
-	_, _ = w.Write(data)
+	_, _ = w.Write(data) // #nosec G705 -- response is application/zip or text/plain, not HTML
 }
 
 // UsageHandler is the analytics view (?from&to, default 30 days).

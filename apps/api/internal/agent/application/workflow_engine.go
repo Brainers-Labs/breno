@@ -103,7 +103,7 @@ func (e *WorkflowEngine) RecoverInFlightRuns(ctx context.Context) (int, error) {
 				_ = e.repo.SaveStep(ctx, s)
 			}
 		}
-		go e.executeRun(run.ID)
+		go e.executeRun(run.ID) // #nosec G118 -- detached background work intentionally outlives the request
 	}
 	return len(runs), nil
 }
@@ -183,7 +183,7 @@ func (e *WorkflowEngine) SubmitRun(ctx context.Context, orgID uuid.UUID, version
 	}
 
 	// Async execute
-	go e.executeRun(run.ID)
+	go e.executeRun(run.ID) // #nosec G118 -- detached background work intentionally outlives the request
 
 	return run, nil
 }
@@ -570,7 +570,7 @@ func (e *WorkflowEngine) ResumeRun(ctx context.Context, orgID uuid.UUID, runID u
 		return errSave
 	}
 
-	go e.executeRun(runID)
+	go e.executeRun(runID) // #nosec G118 -- detached background work intentionally outlives the request
 	return nil
 }
 

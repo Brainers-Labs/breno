@@ -1,0 +1,13 @@
+# Copy to backend.tf and fill in for a real environment. Never commit state.
+#
+# terraform {
+#   backend "s3" {
+#     bucket         = "breno-terraform-state"
+#     key            = "k8s/terraform.tfstate"
+#     region         = "auto"
+#     endpoints      = { s3 = "https://<account>.r2.cloudflarestorage.com" }
+#     skip_credentials_validation = true
+#     skip_region_validation      = true
+#     skip_requesting_account_id  = true
+#   }
+# }

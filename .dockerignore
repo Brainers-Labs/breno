@@ -16,3 +16,15 @@ tests
 *.jpeg
 *.png
 *.webm
+
+# Build-context exclusions added with the root Dockerfile
+.tools
+**/node_modules
+**/.next
+.next-e2e
+bin
+**/bin
+*.log
+.env
+.env.*
+!.env.example

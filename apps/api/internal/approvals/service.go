@@ -65,7 +65,8 @@ func (s *Service) Request(ctx context.Context, req Request) (*Approval, error) {
 	if req.OrgID == uuid.Nil || req.SubjectID == uuid.Nil || req.Title == "" {
 		return nil, ErrInvalidInput
 	}
-	if req.SubjectType != SubjectAction && req.SubjectType != SubjectWorkflowStep && req.SubjectType != SubjectMcpCapture {
+	if req.SubjectType != SubjectAction && req.SubjectType != SubjectWorkflowStep &&
+		req.SubjectType != SubjectMcpCapture && req.SubjectType != SubjectHarnessSession {
 		return nil, ErrInvalidInput
 	}
 	d := req.Decision
@@ -106,7 +107,7 @@ func (s *Service) Request(ctx context.Context, req Request) (*Approval, error) {
 		// latency that has no place on the path that opens an approval — a
 		// detached context so it isn't cut short the instant this request's
 		// response is written.
-		go func() {
+		go func() { // #nosec G118 -- detached background work intentionally outlives the request
 			if err := s.notify.NotifyRequested(context.Background(), a.OrgID, a.ApproverRoles, a.RequestedBy, a.RequesterMayApprove, "Needs your approval: "+a.Title); err != nil {
 				s.log.Warn("approvals: notify failed", "approval_id", a.ID, "error", err)
 			}

@@ -7,31 +7,38 @@ short version, and it is deliberately not a summary of everything.
 
 ## 1. What this is
 
-**Breno — an Intelligence Layer / Organizational Memory Layer.**
+**Breno is a Company Operating System — an Intelligence Layer / Organizational Memory
+Layer.** It connects to the company's tools, understands its people, knowledge, customers
+and decisions, and runs a governed AI workforce ("employees") that acts with permission.
 
 Never call it a "second brain", an "AI assistant" or a "chatbot", in any artifact.
 
-The MVP promise, set by the owner on 2026-10-06: **Knowledge Preservation & Portability —
-"Your knowledge stays with you."** Capture, preserve, organize, retrieve, understand,
-export and carry knowledge across tools, targeting **1,000 connected sources**.
+**2026-11-15 — the MVP scope was superseded.** The owner moved Breno from Knowledge
+Preservation & Portability to the Company OS. The new plan of record is
+[`docs/product/COMPANY_OS_SCOPE.md`](docs/product/COMPANY_OS_SCOPE.md); the decision
+record is [`docs/product/DECISIONS-2026-11-15.md`](docs/product/DECISIONS-2026-11-15.md).
+The old [`docs/mvp/feature-inventory-and-milestones.md`](docs/mvp/feature-inventory-and-milestones.md)
+is historical: keep it for the audit trail, do not use it to decide scope.
 
-**The plan of record is [`docs/mvp/feature-inventory-and-milestones.md`](docs/mvp/feature-inventory-and-milestones.md).**
-Read it before doing phase work. Never mark a milestone done unless its acceptance criteria
-actually pass.
+## 2. Scope: surfaced in stages
 
-## 2. Scope: hidden, not deleted
+The 2026-11-15 decision ends the "hidden" policy. Agents (employees), routines, workflows,
+approvals, skills, Teach Breno, artifacts, brands, business brains, commitments, actions,
+plugins and event triggers are **part of the product**. They ship behind the `company_os`
+feature flag and are surfaced one surface at a time; until a surface passes its C-phase
+acceptance criteria it stays behind the flag. They remain maintained, tested infrastructure.
 
-Agents, routines, workflows, skills, Teach Breno, artifacts, brands, business brains,
-commitments, action drafting, plugins and event triggers are **built, tested and hidden**.
-Their routes redirect to `/knowledge` via the `HIDDEN` list in `apps/web/next.config.ts`.
-
-**Do not delete that infrastructure. Do not surface it.**
+**Do not delete that infrastructure. Do not surface a surface before its phase gate.**
 
 ## 3. Non-negotiables
 
 - **No fake functionality.** Every control works end to end or does not exist. No simulated
   data, no stubbed services presented as real. A missing credential means an honest no-op
   or refusal, never a plausible fake success.
+- **Critical actions always require human approval.** Money, HR records, contracts and
+  production changes need two people; code changes need a pull request and human review.
+  A coding employee never merges, deploys or holds production secrets. See
+  [`docs/product/DECISIONS-2026-11-15.md`](docs/product/DECISIONS-2026-11-15.md) D2 and D12.
 - **Every read path uses the shared read rule** (`apps/api/internal/governance/access`).
   Every mutation uses the write rule (`internal/application/spaces/access.go` +
   `internal/interfaces/http/document_access.go`). Authorization never depends on an LLM.
@@ -40,10 +47,9 @@ Their routes redirect to `/knowledge` via the `HIDDEN` list in `apps/web/next.co
   palettes and real third-party brand marks).
 - **`docs/openapi.yaml` and `apps/api/internal/apidocs/openapi.yaml` must be byte-identical**
   — `TestEmbeddedSpecMatchesRepo` fails the build otherwise. Edit one, copy to the other.
-- **Migrations:** `migrations/postgres`, next free number **`103`** — re-check the highest
-  number right before creating one (this line said `095` while the directory was already at
-  `100`, so treat it as a hint, not a fact). They run at API startup, so they must be safe
-  on existing data.
+- **Migrations:** `migrations/postgres`, next free number is one past the highest file —
+  the tree is at **`114`** (next `115`); re-check right before creating one. They run at API
+  startup, so they must be safe on existing data.
 - **Never read `.env` or `keys.md`.** Never commit secrets. Verify with gitleaks in CI. (2026-10-15: the owner allowed `keys.md` for live tests; use a value only through the environment and never print the file, it holds other secrets.)
 - **Every environment variable the code reads is listed** in `infra/deploy/.env.example` (production), `.env.example` (local) and, for the frontends, `apps/*/.env.example`. Add it in the same change.
 - **`apps/mobile`** (Expo) is the owner's superseded WIP — never edit or delete it without
@@ -64,7 +70,7 @@ cd apps/web && npx tsc --noEmit && npm run build
   `cmd > /tmp/x.log 2>&1; echo EXIT=$?`.
 - Integration tests need a **throwaway Postgres on `localhost:5433`** and **skip silently
   without `TEST_PG_DSN`**. Run the full suite **twice on fresh databases** before trusting
-  green. Expect **107 packages ok** (this line said `105`; re-count rather than trust it).
+  green. Expect **114 packages ok** (re-count rather than trust the number).
 - **`-race` does not run unless you ask for it.** `go.sh` defaults `CGO_ENABLED=0` and the
   race detector needs cgo, so `go.sh test ./...` passes while `ci.yml`'s `go test -race
   ./...` fails — which is how a data race in a test double reached `main`. Export
@@ -86,10 +92,18 @@ asks.
 ## 6. Reading order for a new session
 
 1. This file.
-2. [`docs/mvp/feature-inventory-and-milestones.md`](docs/mvp/feature-inventory-and-milestones.md) — the plan of record.
-3. [`docs/ENGINEERING_PRINCIPLES.md`](docs/ENGINEERING_PRINCIPLES.md) — the rules.
-4. [`DESIGN.md`](DESIGN.md) and [`docs/cyndra-reference/README.md`](docs/cyndra-reference/README.md) — colour and layout.
-5. [`docs/api/README.md`](docs/api/README.md) — the public API.
+2. [`docs/product/COMPANY_OS_SCOPE.md`](docs/product/COMPANY_OS_SCOPE.md) — the plan of record.
+3. [`docs/product/DECISIONS-2026-11-15.md`](docs/product/DECISIONS-2026-11-15.md) — scope, approvals, pricing, licensing, harness gate.
+4. [`docs/product/HARNESS-DSH-EVALUATION-2026-11-15.md`](docs/product/HARNESS-DSH-EVALUATION-2026-11-15.md) — why DSH is the kernel and where its limits are.
+5. [`docs/product/HARNESS-BOILERPLATE-OPTIONS.md`](docs/product/HARNESS-BOILERPLATE-OPTIONS.md) — OpenCode/OpenHands/Goose and the fork decision.
+6. [`docs/product/DSH-RUNTIME-RISKS.md`](docs/product/DSH-RUNTIME-RISKS.md) — runtime risks and upgrade gate.
+7. [`docs/product/C0-IMPLEMENTATION-PLAN.md`](docs/product/C0-IMPLEMENTATION-PLAN.md) — what to build first.
+8. [`docs/product/SESSION-HANDOFF-2026-11-15.md`](docs/product/SESSION-HANDOFF-2026-11-15.md) — what was decided/verified on 2026-11-15.
+9. [`docs/product/SESSION-HANDOFF-2026-11-16.md`](docs/product/SESSION-HANDOFF-2026-11-16.md) — C0 implementation state on 2026-11-16.
+10. [`docs/ENGINEERING_PRINCIPLES.md`](docs/ENGINEERING_PRINCIPLES.md) — the rules.
+11. [`DESIGN.md`](DESIGN.md) and [`docs/cyndra-reference/README.md`](docs/cyndra-reference/README.md) — colour and layout.
+12. [`docs/api/README.md`](docs/api/README.md) — the public API.
+13. [`docs/mvp/feature-inventory-and-milestones.md`](docs/mvp/feature-inventory-and-milestones.md) — historical MVP audit, not current scope.
 
 ## 7. Design system
 

@@ -152,6 +152,7 @@ func NewDocumentHandler(
 func (h *DocumentHandler) Upload(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	extendUploadReadDeadline(w)
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<30) // hard cap: 1 GiB per upload request
 
 	if err := r.ParseMultipartForm(maxUploadMemory); err != nil {
 		response.Error(w, http.StatusBadRequest, "INVALID_FORM", "invalid multipart form data", nil)
@@ -200,7 +201,7 @@ func (h *DocumentHandler) Upload(w http.ResponseWriter, r *http.Request) {
 
 	// Personal Memory Auto-Ingestion & Commitment Detection (P1 MVP)
 	if h.memEngine != nil && h.evidenceRepo != nil {
-		go func(docID, filename, mimeType string, reqCtx *types.RequestContext) {
+		go func(docID, filename, mimeType string, reqCtx *types.RequestContext) { // #nosec G118 -- detached background work intentionally outlives the request
 			bgCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
 

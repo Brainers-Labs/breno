@@ -32,6 +32,9 @@ const (
 	// SubjectMcpCapture is a draft of knowledge proposed by a connected
 	// model over MCP (internal/mcpcapture). The subject id is the draft id.
 	SubjectMcpCapture = "mcp_capture"
+	// SubjectHarnessSession is a governed employee session asking to take a
+	// consequential step. The subject id is agent_sessions.id.
+	SubjectHarnessSession = "harness_session"
 )
 
 // Approval is one request for a human decision.

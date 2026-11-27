@@ -94,7 +94,7 @@ func (t *GeminiTranscriber) generate(ctx context.Context, parts []map[string]int
 		resp, err := (&http.Client{Timeout: 10 * time.Minute}).Do(req)
 		if err == nil {
 			respBody, _ = io.ReadAll(resp.Body)
-			resp.Body.Close()
+			resp.Body.Close() // #nosec G104 -- best-effort cleanup; the primary error is returned
 			if resp.StatusCode == http.StatusOK {
 				break
 			}
@@ -176,8 +176,8 @@ func (t *GeminiTranscriber) uploadFile(ctx context.Context, data []byte, mimeTyp
 	if err != nil {
 		return "", "", fmt.Errorf("gemini files: start upload: %w", err)
 	}
-	io.Copy(io.Discard, resp.Body)
-	resp.Body.Close()
+	io.Copy(io.Discard, resp.Body) // #nosec G104 -- best-effort cleanup; the primary error is returned
+	resp.Body.Close() // #nosec G104 -- best-effort cleanup; the primary error is returned
 	uploadURL := resp.Header.Get("X-Goog-Upload-URL")
 	if resp.StatusCode != http.StatusOK || uploadURL == "" {
 		return "", "", fmt.Errorf("gemini files: start upload: status %d", resp.StatusCode)
@@ -194,7 +194,7 @@ func (t *GeminiTranscriber) uploadFile(ctx context.Context, data []byte, mimeTyp
 		return "", "", fmt.Errorf("gemini files: upload: %w", err)
 	}
 	body, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
+	resp.Body.Close() // #nosec G104 -- best-effort cleanup; the primary error is returned
 	if resp.StatusCode != http.StatusOK {
 		return "", "", fmt.Errorf("gemini files: upload: status %d: %s", resp.StatusCode, truncateForError(body))
 	}
@@ -228,8 +228,11 @@ func (t *GeminiTranscriber) uploadFile(ctx context.Context, data []byte, mimeTyp
 		var st struct {
 			State string `json:"state"`
 		}
-		json.NewDecoder(r.Body).Decode(&st)
-		r.Body.Close()
+		if err := json.NewDecoder(r.Body).Decode(&st); err != nil {
+			_ = r.Body.Close()
+			return "", "", fmt.Errorf("gemini files: read processing state: %w", err)
+		}
+		r.Body.Close() // #nosec G104 -- best-effort cleanup; the primary error is returned
 		state = st.State
 	}
 	if state != "ACTIVE" {
@@ -247,7 +250,7 @@ func (t *GeminiTranscriber) deleteFile(name string) {
 		return
 	}
 	if r, err := http.DefaultClient.Do(req); err == nil {
-		r.Body.Close()
+		r.Body.Close() // #nosec G104 -- best-effort cleanup; the primary error is returned
 	}
 }
 

@@ -236,14 +236,21 @@ func parseChecksums(f *zip.File) ([]checksumEntry, error) {
 
 // hashMember streams one member through sha256.
 func hashMember(f *zip.File) (string, error) {
+	if f.UncompressedSize64 > MaxMemberBytes {
+		return "", fmt.Errorf("member %q is %d bytes; the limit is %d", f.Name, f.UncompressedSize64, MaxMemberBytes)
+	}
 	rc, err := f.Open()
 	if err != nil {
 		return "", fmt.Errorf("open %s: %w", f.Name, err)
 	}
 	defer rc.Close()
 	h := sha256.New()
-	if _, err := io.Copy(h, rc); err != nil {
+	n, err := io.Copy(h, io.LimitReader(rc, MaxMemberBytes+1))
+	if err != nil {
 		return "", fmt.Errorf("hash %s: %w", f.Name, err)
+	}
+	if n > MaxMemberBytes {
+		return "", fmt.Errorf("member %q exceeds %d bytes", f.Name, MaxMemberBytes)
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
 }

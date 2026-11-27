@@ -16,6 +16,7 @@ import {
   Grip,
   Hash,
   House,
+  Inbox,
   Library,
   Loader2,
   LogOut,
@@ -52,12 +53,12 @@ interface Org {
   is_active: boolean;
 }
 
-// MVP navigation (knowledge preservation & portability). Agents, routines,
-// workflows, skills, Teach, artifacts and brands still exist in code but are
-// hidden: next.config.ts redirects their routes to /knowledge.
+// Company OS navigation. Knowledge is still the substrate; Inbox is the first
+// surfaced agency surface (approvals that resume an employee run).
 export const NAV = [
   { label: 'Home', href: '/home', icon: House },
   { label: 'Knowledge', href: '/knowledge', icon: Library },
+  { label: 'Inbox', href: '/approvals', icon: Inbox },
   { label: 'Sources', href: '/integrations', icon: Hash },
   { label: 'Memory', href: '/memory', icon: Brain },
   { label: 'Connect AI', href: '/connect-ai', icon: Cable, badge: true },

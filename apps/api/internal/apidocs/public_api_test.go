@@ -56,10 +56,23 @@ func publicRouter(t *testing.T) map[string]bool {
 		t.Fatal(err)
 	}
 
-	// The same tables must be what bootstrap.go mounts at these prefixes.
-	src, err := os.ReadFile(filepath.Join(repoRoot(t), "apps", "api", "internal", "bootstrap", "bootstrap.go"))
+	// The same tables must be what the bootstrap package mounts at these
+	// prefixes. The route table is split across bootstrap/*.go.
+	bootstrapDir := filepath.Join(repoRoot(t), "apps", "api", "internal", "bootstrap")
+	entries, err := os.ReadDir(bootstrapDir)
 	if err != nil {
 		t.Fatal(err)
+	}
+	var src []byte
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".go") || strings.HasSuffix(entry.Name(), "_test.go") {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(bootstrapDir, entry.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		src = append(append(src, b...), '\n')
 	}
 	for _, want := range []string{
 		"dochttp.KnowledgeRoutes{",

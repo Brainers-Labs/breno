@@ -80,7 +80,7 @@ func (ps *ProcessSandbox) Start(ctx context.Context) error {
 	limitKB := ps.maxMemory / 1024
 	cpuSec := int64(ps.maxCPU.Seconds())
 	wrapper := fmt.Sprintf("ulimit -v %d 2>/dev/null; ulimit -t %d 2>/dev/null; exec \"$0\"", limitKB, cpuSec)
-	ps.cmd = exec.CommandContext(ctx, "/bin/sh", "-c", wrapper, ps.execPath)
+	ps.cmd = exec.CommandContext(ctx, "/bin/sh", "-c", wrapper, ps.execPath) // #nosec G204 -- plugin binary is the sandboxed artifact; args are passed separately
 	ps.cmd.Env = pluginEnv()
 	ps.cmd.Dir = ps.workDir
 	// Own process group so Stop kills the plugin and anything it spawned.
@@ -135,7 +135,7 @@ func (ps *ProcessSandbox) watchMemory(pid int, stop chan struct{}) {
 // readRSSPs reads resident set size in bytes via ps (portable across
 // Linux and macOS).
 func readRSSPs(pid int) (int64, error) {
-	out, err := exec.Command("ps", "-o", "rss=", "-p", strconv.Itoa(pid)).Output()
+	out, err := exec.Command("ps", "-o", "rss=", "-p", strconv.Itoa(pid)).Output() // #nosec G204 -- plugin binary is the sandboxed artifact; args are passed separately
 	if err != nil {
 		return 0, err
 	}

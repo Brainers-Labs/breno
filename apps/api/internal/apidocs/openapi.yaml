@@ -1593,6 +1593,60 @@ paths:
         "409": { description: Already decided }
         "410": { description: Expired }
 
+  /harness/sessions:
+    get:
+      tags: [employees]
+      summary: List the caller's coding-employee sessions in the active workspace, newest first
+      parameters:
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        "200": { description: Sessions }
+    post:
+      tags: [employees]
+      summary: "Launch a coding-employee session. Returns 503 when the runtime is not configured; critical steps pause for approval."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [task]
+              properties:
+                task: { type: string, description: What the employee should do }
+                runtime: { type: string, description: Optional runtime override }
+      responses:
+        "201": { description: Session created }
+        "400": { description: Invalid request }
+        "403": { description: Not allowed to launch employees }
+        "503": { description: Runtime not configured }
+  /harness/sessions/{id}:
+    get:
+      tags: [employees]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Get one employee session
+      responses:
+        "200": { description: Session }
+        "404": { description: Not found }
+  /harness/sessions/{id}/events:
+    get:
+      tags: [employees]
+      parameters:
+        - { $ref: "#/components/parameters/PathId" }
+        - { name: after_seq, in: query, required: false, schema: { type: integer, minimum: 0 } }
+      summary: Stream or page the session event trace
+      responses:
+        "200": { description: Events }
+        "404": { description: Not found }
+  /harness/sessions/{id}/cancel:
+    post:
+      tags: [employees]
+      parameters: [{ $ref: "#/components/parameters/PathId" }]
+      summary: Cancel a running employee session
+      responses:
+        "200": { description: Cancel requested }
+        "400": { description: Session cannot be cancelled }
+        "404": { description: Not found }
+
   /commitments:
     get:
       tags: [commitments]

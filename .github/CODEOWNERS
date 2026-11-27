@@ -1,0 +1,10 @@
+# Default owner for everything in the repository.
+* @im-aderm
+
+# Security-sensitive areas.
+/apps/api/internal/governance/ @im-aderm
+/apps/api/internal/security/ @im-aderm
+/apps/api/internal/workspacesecurity/ @im-aderm
+/migrations/postgres/ @im-aderm
+/infra/ @im-aderm
+/.github/ @im-aderm

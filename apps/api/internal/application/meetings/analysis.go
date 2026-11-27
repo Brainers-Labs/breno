@@ -112,7 +112,7 @@ func (s *Service) StartAnalysis(ctx context.Context, orgID, meetingID uuid.UUID)
 	if heldOn != nil {
 		date = *heldOn
 	}
-	bg, cancel := context.WithTimeout(postgres.WithOrgID(context.WithoutCancel(ctx), orgID), analysisTimeout)
+	bg, cancel := context.WithTimeout(postgres.WithOrgID(context.WithoutCancel(ctx), orgID), analysisTimeout) // #nosec G118 -- detached background work intentionally outlives the request
 	go func() {
 		defer cancel()
 		defer runningAnalyses.Delete(meetingID)

@@ -1,31 +1,29 @@
 ---
 name: Bug report
-about: Create a report to help us improve the Company Brain MVP
-title: '[BUG] '
+about: Something is broken or behaves differently from the documentation
+title: ''
 labels: bug
 assignees: ''
 ---
 
-**Describe the bug**
-A clear and concise description of what the bug is.
+## What happened
 
-**To Reproduce**
-Steps to reproduce the behavior:
-1. Go to '...'
-2. Click on '....'
-3. Scroll down to '....'
-4. See error
+## What you expected
 
-**Expected behavior**
-A clear and concise description of what you expected to happen.
+## Reproduction
 
-**Screenshots/Logs**
-If applicable, add screenshots or console output/logs to help explain your problem.
+1.
+2.
+3.
 
-**Desktop/Environment Context:**
-- OS: (e.g. macOS)
-- Node/Go Version:
-- Browser (if UI bug):
+## Environment
 
-**Additional Context**
-Add any other context about the problem here (e.g. details from PostgreSQL or Neo4j status).
+- Commit / version:
+- Deployment: local Docker / self-host / cloud
+- Browser or client:
+- Model provider (if relevant):
+
+## Evidence
+
+Logs, screenshots, request ids. **Do not include secrets, tokens or customer
+data.**

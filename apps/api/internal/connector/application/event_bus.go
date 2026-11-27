@@ -14,7 +14,7 @@ const (
 	EventWebhookReceived    EventType = "WebhookReceived"
 	EventSyncCompleted      EventType = "SyncCompleted"
 	EventCheckpointUpdated  EventType = "CheckpointUpdated"
-	EventCredentialExpired  EventType = "CredentialExpired"
+	EventCredentialExpired  EventType = "CredentialExpired" // #nosec G101 -- event name, not a credential
 	EventRateLimitHit       EventType = "RateLimitHit"
 )
 

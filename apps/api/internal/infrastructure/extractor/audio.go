@@ -90,7 +90,7 @@ func (e *AudioExtractor) Extract(ctx context.Context, file io.Reader) (Extracted
 	}
 	defer os.Remove(tmp.Name())
 	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
+		tmp.Close() // #nosec G104 -- best-effort cleanup; the primary error is returned
 		return ExtractedDocument{}, fmt.Errorf("buffer audio: %w", err)
 	}
 	if err := tmp.Close(); err != nil {

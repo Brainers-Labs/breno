@@ -27,7 +27,7 @@ func NewClient(cfg *config.Config, log *slog.Logger) (*Client, error) {
 
 	// Verify connectivity
 	if err := rdb.Ping(ctx).Err(); err != nil {
-		rdb.Close()
+		rdb.Close() // #nosec G104 -- best-effort cleanup; the primary error is returned
 		return nil, fmt.Errorf("failed to ping redis server: %w", err)
 	}
 

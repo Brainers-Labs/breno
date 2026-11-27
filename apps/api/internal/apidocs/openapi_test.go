@@ -49,9 +49,21 @@ var routeGroupRe = regexp.MustCompile(`r\.Route\("(/[a-z0-9/_-]+)"`)
 // Adding a new feature area without documenting it fails CI.
 func TestOpenAPI_NoUndocumentedRouteGroups(t *testing.T) {
 	root := repoRoot(t)
-	src, err := os.ReadFile(filepath.Join(root, "apps", "api", "internal", "bootstrap", "bootstrap.go"))
+	bootstrapDir := filepath.Join(root, "apps", "api", "internal", "bootstrap")
+	entries, err := os.ReadDir(bootstrapDir)
 	if err != nil {
-		t.Fatalf("read bootstrap.go: %v", err)
+		t.Fatalf("read bootstrap dir: %v", err)
+	}
+	var src []byte
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".go") || strings.HasSuffix(entry.Name(), "_test.go") {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(bootstrapDir, entry.Name()))
+		if err != nil {
+			t.Fatalf("read %s: %v", entry.Name(), err)
+		}
+		src = append(append(src, b...), '\n')
 	}
 
 	groups := map[string]bool{}

@@ -43,6 +43,7 @@ type bulkUploadResult struct {
 // and never the batch.
 func (h *DocumentHandler) UploadBulk(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
+	r.Body = http.MaxBytesReader(w, r.Body, 2<<30) // hard cap: 2 GiB per bulk request
 
 	if err := r.ParseMultipartForm(maxUploadMemory); err != nil {
 		response.Error(w, http.StatusBadRequest, "INVALID_FORM", "invalid multipart form data", nil)
@@ -101,7 +102,7 @@ func (h *DocumentHandler) UploadBulk(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		data, err := io.ReadAll(io.LimitReader(f, maxBulkEntrySize+1))
-		f.Close()
+		f.Close() // #nosec G104 -- best-effort cleanup; the primary error is returned
 		if err != nil || len(data) > maxBulkEntrySize {
 			results = append(results, bulkUploadResult{Filename: fh.Filename, Status: "rejected", Error: "file exceeds the 10 MB per-file limit", Code: "TOO_LARGE"})
 			continue
@@ -192,7 +193,7 @@ func expandMarkdownZip(fh *multipart.FileHeader) (map[string][]byte, error) {
 		// LimitReader guards against a lying zip header (decompression bomb):
 		// the declared size is attacker-controlled, the read cap is not.
 		data, err := io.ReadAll(io.LimitReader(rc, maxBulkEntrySize+1))
-		rc.Close()
+		rc.Close() // #nosec G104 -- best-effort cleanup; the primary error is returned
 		if err != nil || len(data) > maxBulkEntrySize {
 			continue
 		}

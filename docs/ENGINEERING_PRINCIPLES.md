@@ -7,6 +7,12 @@ earlier "Company Brain" era and are kept only for history. Where any other docum
 disagrees with this one, this one wins — except for `DESIGN.md` on colour, and the
 product owner on product scope.
 
+> **Scope update, 2026-11-15.** The owner moved Breno from the Knowledge Preservation MVP
+> to the **Company OS**. The engineering rules in this document still apply. The current
+> product scope is [`product/COMPANY_OS_SCOPE.md`](product/COMPANY_OS_SCOPE.md); the
+> decisions are in [`product/DECISIONS-2026-11-15.md`](product/DECISIONS-2026-11-15.md).
+> The MVP is now the memory substrate, not the product definition.
+
 It is written for both human contributors and AI agents. If you are an agent starting a
 session, read `AGENTS.md` first; it is the short operational briefing that points here.
 
@@ -23,36 +29,33 @@ product's positioning depends on the distinction.
 The long-term vision is a persistent intelligence layer that preserves what matters,
 understands context over time and turns it into action.
 
-### The MVP promise
+### The MVP (now the memory substrate)
 
 On **2026-10-06 the product owner narrowed the MVP to one promise:**
 
 > **Knowledge Preservation & Portability — "Your knowledge stays with you."**
 
 Users capture, preserve, organize, retrieve, understand, export and carry their knowledge
-across tools — including the MCP layer, APIs, source connections, ingestion, sync,
-provenance, permissions and portability — with a target of **1,000 connected sources**.
-
-The plan of record is `docs/mvp/feature-inventory-and-milestones.md`. It carries an honest
-status per feature, acceptance criteria for milestones M1–M10, and a progress log. **Read it
-before starting any phase work**, and never mark a milestone done unless its acceptance
-criteria actually pass.
+across tools. That capability is now the memory substrate of the **Company OS**, which is
+the current product: a governed AI workforce that understands the company and acts with
+permission. The plan of record is
+[`product/COMPANY_OS_SCOPE.md`](product/COMPANY_OS_SCOPE.md). Read it before starting
+product work, and never mark a milestone done unless its acceptance criteria actually pass.
 
 ---
 
-## 2. Scope: hidden, not deleted
+## 2. Scope: surfaced in stages
 
-Everything built for the wider vision — agents, routines, workflows and approvals, skills
-and Teach Breno, artifacts, brand profiles, business brains, commitments and proactive
-briefings, action drafting, plugins, event triggers — **stays in the code, intact and
-tested, but hidden from the product.**
+The 2026-11-15 decision ends the "hidden" policy. Agents (employees), routines, workflows
+and approvals, skills and Teach Breno, artifacts, brand profiles, business brains,
+commitments and proactive briefings, action drafting, plugins and event triggers are **part
+of the product.** They ship behind the `company_os` feature flag and are surfaced one
+surface at a time as their phase acceptance criteria pass.
 
-Their web routes redirect to `/knowledge` through the `HIDDEN` list in
-`apps/web/next.config.ts`. The mobile apps hide Approvals and commitments.
-
-**Do not delete that infrastructure. Do not surface it.** Hiding is a product decision,
-not a statement that the code is dead — it is maintained, and reverting it is a config
-change, not a rebuild.
+Until a surface passes its gate, the old redirects in `apps/web/next.config.ts` keep it out
+of the default navigation. **Do not delete that infrastructure. Do not surface a surface
+before its gate.** The code is maintained and tested, not dead; exposing a stage is a
+product decision with acceptance criteria, not a config flip.
 
 ---
 
@@ -300,7 +303,7 @@ EOF
 
 - Conventional commits: `feat(scope): …`, `fix(scope): …`, `chore(scope): …`,
   `docs(scope): …`. No generic messages.
-- **One commit per verified phase**, pushed to `cyndra-replica`, with a body listing what
+- **One commit per verified phase**, pushed to `main`, with a body listing what
   changed.
 - Commit only when the owner asks.
 - End commit messages with the attribution trailer the environment specifies.
@@ -311,8 +314,8 @@ EOF
 
 | Question | Document |
 |---|---|
-| What are we building, and how far along? | `docs/mvp/feature-inventory-and-milestones.md` |
-| How do I build the remaining phases? | `docs/mvp/IMPLEMENTATION_GUIDE.md` |
+| What are we building, and how far along? | `docs/product/COMPANY_OS_SCOPE.md` |
+| What did we decide, and why? | `docs/product/DECISIONS-2026-11-15.md` |
 | What are the engineering rules? | **this document** |
 | What colour may I use? | `DESIGN.md` |
 | How is the UI structured? | `docs/cyndra-reference/README.md` |
@@ -320,3 +323,4 @@ EOF
 | Which capabilities are test-backed? | `docs/CAPABILITIES.md` |
 | Deferred work and why | `docs/backlog.md` |
 | Why was it built this way? | `docs/adr/*` |
+| Historical MVP audit and implementation guide | `docs/mvp/*` (not current scope) |

@@ -3,7 +3,7 @@ package security
 import (
 	"crypto/hmac"
 	"crypto/rand"
-	"crypto/sha1"
+	"crypto/sha1" // #nosec G505 -- TOTP requires HMAC-SHA1 per RFC 6238
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base32"
@@ -64,7 +64,7 @@ func totpAt(secret string, counter uint64) (string, error) {
 
 // TOTPCode returns the code for secret at t.
 func TOTPCode(secret string, t time.Time) (string, error) {
-	return totpAt(secret, uint64(t.Unix()/totpStep))
+	return totpAt(secret, uint64(t.Unix()/totpStep)) // #nosec G115 -- conversion is bounded by the surrounding range/format
 }
 
 // VerifyTOTP checks code against secret at now, allowing one step of clock
@@ -76,7 +76,7 @@ func VerifyTOTP(secret, code string, now time.Time) bool {
 	}
 	c := now.Unix() / totpStep
 	for _, d := range []int64{0, -1, 1} {
-		want, err := totpAt(secret, uint64(c+d))
+		want, err := totpAt(secret, uint64(c+d)) // #nosec G115 -- conversion is bounded by the surrounding range/format
 		if err != nil {
 			return false
 		}

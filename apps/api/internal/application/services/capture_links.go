@@ -169,7 +169,7 @@ func (s *CaptureService) probeContentType(ctx context.Context, target string) (c
 			return "", false
 		}
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-		resp.Body.Close()
+		resp.Body.Close() // #nosec G104 -- best-effort cleanup; the primary error is returned
 		if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 			return resp.Header.Get("Content-Type"), true
 		}
@@ -250,7 +250,7 @@ func (s *CaptureService) fetchLinkAt(ctx context.Context, target, orgID string) 
 		return fetchedLink{mode: "article", text: a.text, title: a.title, image: a.image}, nil
 
 	case linkAudio:
-		resp.Body.Close()
+		resp.Body.Close() // #nosec G104 -- best-effort cleanup; the primary error is returned
 		text, err := s.transcribeAudioLink(ctx, target, orgID)
 		return fetchedLink{mode: "audio", text: text}, err
 

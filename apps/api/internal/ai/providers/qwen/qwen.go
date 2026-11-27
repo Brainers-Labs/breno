@@ -240,7 +240,7 @@ func (p *Provider) GenerateStream(ctx context.Context, req providers.GenerateReq
 	}
 	if httpResp.StatusCode != http.StatusOK {
 		b, _ := io.ReadAll(httpResp.Body)
-		httpResp.Body.Close()
+		httpResp.Body.Close() // #nosec G104 -- best-effort cleanup; the primary error is returned
 		return nil, fmt.Errorf("qwen: stream status %d: %s", httpResp.StatusCode, string(b))
 	}
 

@@ -63,7 +63,7 @@ type searchResponse struct {
 
 func (c *Client) Search(ctx context.Context, query string) ([]websearch.Result, error) {
 	body, err := json.Marshal(searchRequest{
-		APIKey:      c.apiKey,
+		APIKey:      c.apiKey, // #nosec G117 -- outgoing provider request field, not a log
 		Query:       query,
 		MaxResults:  defaultMaxResults,
 		SearchDepth: "basic",

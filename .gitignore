@@ -117,7 +117,6 @@ Thumbs.db
 # pnpm store and node modules
 node_modules/
 .pnpm-store/
-pnpm-lock.yaml
 graphify/
 
 # Playwright
@@ -175,3 +174,8 @@ infra/docker/nango/*.pem
 infra/deploy/.env
 infra/deploy/backups/
 .env*
+
+# Terraform
+infra/terraform/.terraform/
+infra/terraform/*.tfstate
+infra/terraform/*.tfstate.*
