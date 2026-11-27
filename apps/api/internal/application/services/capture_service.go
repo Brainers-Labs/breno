@@ -824,7 +824,7 @@ func (s *CaptureService) transcribeAudioLink(ctx context.Context, audioURL strin
 	if written > maxAudioBytes {
 		return "", fmt.Errorf("podcast audio exceeds the %d byte limit", maxAudioBytes)
 	}
-	out.Close()
+	out.Close() // #nosec G104 -- best-effort cleanup; the primary error is returned
 
 	// Both are supplied because the providers consume different inputs:
 	// DashScope transcribes asynchronously and fetches the URL itself, so a

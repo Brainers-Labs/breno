@@ -47,7 +47,7 @@ func MarshalInline(ctx context.Context, snap *Snapshot) (*InlineResult, error) {
 			return nil, err
 		}
 		data, err := io.ReadAll(rc)
-		rc.Close()
+		rc.Close() // #nosec G104 -- best-effort cleanup; the primary error is returned
 		if err != nil {
 			return nil, err
 		}

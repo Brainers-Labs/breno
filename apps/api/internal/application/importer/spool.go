@@ -27,13 +27,13 @@ func spoolToTemp(r io.Reader) (*Spool, error) {
 	}
 	n, err := io.Copy(f, io.LimitReader(r, MaxArchiveBytes+1))
 	if err != nil {
-		f.Close()
-		os.Remove(f.Name())
+		f.Close() // #nosec G104 -- best-effort cleanup; the primary error is returned
+		os.Remove(f.Name()) // #nosec G104 -- best-effort cleanup; the primary error is returned
 		return nil, fmt.Errorf("spool upload: %w", err)
 	}
 	if n > MaxArchiveBytes {
-		f.Close()
-		os.Remove(f.Name())
+		f.Close() // #nosec G104 -- best-effort cleanup; the primary error is returned
+		os.Remove(f.Name()) // #nosec G104 -- best-effort cleanup; the primary error is returned
 		return nil, fmt.Errorf("archive is larger than %d bytes", MaxArchiveBytes)
 	}
 	return &Spool{f: f, size: n}, nil

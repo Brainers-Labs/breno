@@ -116,7 +116,7 @@ func upload(ctx context.Context, client *http.Client, apiBase, token string, n N
 			continue
 		}
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		resp.Body.Close()
+		resp.Body.Close() // #nosec G104 -- best-effort cleanup; the primary error is returned
 		if resp.StatusCode/100 == 2 {
 			return nil
 		}

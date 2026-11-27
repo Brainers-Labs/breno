@@ -175,7 +175,7 @@ func (p *Provider) generate(ctx context.Context, req providers.GenerateRequest) 
 			failure = fmt.Errorf("gemini: request failed: %w", err)
 		default:
 			body, _ := io.ReadAll(httpResp.Body)
-			httpResp.Body.Close()
+			httpResp.Body.Close() // #nosec G104 -- best-effort cleanup; the primary error is returned
 			if httpResp.StatusCode == http.StatusOK {
 				respBody = body
 			} else {

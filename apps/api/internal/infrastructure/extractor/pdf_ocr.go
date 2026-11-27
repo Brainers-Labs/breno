@@ -161,7 +161,7 @@ func imageFilters(v rscpdf.Value) []pdfFilter {
 func encodeImageXObject(v rscpdf.Value) ([]byte, error) {
 	rc := v.RawReader()
 	data, err := io.ReadAll(io.LimitReader(rc, maxImageStream+1))
-	rc.Close()
+	rc.Close() // #nosec G104 -- best-effort cleanup; the primary error is returned
 	if err != nil {
 		return nil, err
 	}
@@ -348,7 +348,7 @@ func colorSpaceComps(cs rscpdf.Value) (comps int, palette []byte, baseComps int,
 		} else if lookup.Kind() == rscpdf.Stream {
 			rc := lookup.Reader()
 			pal, _ = io.ReadAll(io.LimitReader(rc, 1<<16))
-			rc.Close()
+			rc.Close() // #nosec G104 -- best-effort cleanup; the primary error is returned
 		}
 		return 1, pal, bc, nil
 	}

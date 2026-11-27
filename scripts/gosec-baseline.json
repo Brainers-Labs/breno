@@ -51,112 +51,7 @@
   },
   {
     "rule_id": "G104",
-    "file": "apps/api/internal/ai/providers/anthropic/stream.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
     "file": "apps/api/internal/ai/providers/gemini_media.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/ai/providers/gemini_media.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/ai/providers/gemini_media.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/ai/providers/gemini_media.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/ai/providers/gemini_media.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/ai/providers/gemini_media.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/ai/providers/gemini_media.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/ai/providers/gemini/gemini.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/ai/providers/qwen/qwen.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/ai/providers/transcribe.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/application/importer/spool.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/application/importer/spool.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/application/importer/spool.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/application/importer/spool.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/application/portability/inline.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/application/services/capture_links.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/application/services/capture_links.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/application/services/capture_service.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/application/whatsapp/service.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/application/whatsapp/service.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/demoseed/demoseed.go",
     "details": "Errors unhandled"
   },
   {
@@ -166,31 +61,6 @@
   },
   {
     "rule_id": "G104",
-    "file": "apps/api/internal/infrastructure/database/redis/redis.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/infrastructure/extractor/audio.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/infrastructure/extractor/pdf_ocr.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/infrastructure/extractor/pdf_ocr.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/infrastructure/extractor/pdfparser/read.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
     "file": "apps/api/internal/infrastructure/extractor/pdfparser/read.go",
     "details": "Errors unhandled"
   },
@@ -212,86 +82,11 @@
   {
     "rule_id": "G104",
     "file": "apps/api/internal/interfaces/http/admin_handler.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/interfaces/http/bulk_upload_handler.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/interfaces/http/bulk_upload_handler.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/interfaces/http/meeting_handler.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/interfaces/http/meeting_handler.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/interfaces/http/meeting_handler.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/interfaces/http/meeting_handler.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/interfaces/http/meeting_handler.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/interfaces/http/voice_handler.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/interfaces/http/voice_handler.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/interfaces/http/zoom_webhook_handler.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/interfaces/http/zoom_webhook_handler.go",
     "details": "Errors unhandled"
   },
   {
     "rule_id": "G104",
     "file": "apps/api/internal/mcpgateway/client.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/skills/handler.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/skills/handler.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/skills/handler.go",
-    "details": "Errors unhandled"
-  },
-  {
-    "rule_id": "G104",
-    "file": "apps/api/internal/skills/handler.go",
     "details": "Errors unhandled"
   },
   {

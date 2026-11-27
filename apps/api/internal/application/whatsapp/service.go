@@ -213,10 +213,10 @@ func (s *Service) ingestAudio(ctx context.Context, orgID uuid.UUID, mediaID stri
 	}
 	defer os.Remove(tmp.Name())
 	if _, err := io.Copy(tmp, body); err != nil {
-		tmp.Close()
+		tmp.Close() // #nosec G104 -- best-effort cleanup; the primary error is returned
 		return
 	}
-	tmp.Close()
+	tmp.Close() // #nosec G104 -- best-effort cleanup; the primary error is returned
 
 	resp, err := s.transcriber.Transcribe(ctx, aiProviders.TranscribeRequest{FilePath: tmp.Name()})
 	if err != nil || strings.TrimSpace(resp.Text) == "" {

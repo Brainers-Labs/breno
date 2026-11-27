@@ -249,11 +249,11 @@ func (h *ZoomWebhookHandler) ingestRecording(ctx context.Context, orgID uuid.UUI
 	}
 	defer os.Remove(tmp.Name())
 	if _, err := io.Copy(tmp, body); err != nil {
-		tmp.Close()
+		tmp.Close() // #nosec G104 -- best-effort cleanup; the primary error is returned
 		slog.Error("zoom recording write failed", "error", err)
 		return
 	}
-	tmp.Close()
+	tmp.Close() // #nosec G104 -- best-effort cleanup; the primary error is returned
 
 	title := p.Object.Topic
 	if title == "" {

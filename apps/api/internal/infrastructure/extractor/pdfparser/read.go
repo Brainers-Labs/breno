@@ -107,7 +107,7 @@ func Open(file string) (*Reader, error) {
 	}
 	fi, err := f.Stat()
 	if err != nil {
-		f.Close()
+		f.Close() // #nosec G104 -- best-effort cleanup; the primary error is returned
 		return nil, err
 	}
 	return NewReader(f, fi.Size())

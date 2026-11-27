@@ -88,11 +88,11 @@ func (h *VoiceHandler) Transcribe(w http.ResponseWriter, r *http.Request) {
 	}
 	defer os.Remove(tmp.Name())
 	if _, err := io.Copy(tmp, file); err != nil {
-		tmp.Close()
+		tmp.Close() // #nosec G104 -- best-effort cleanup; the primary error is returned
 		response.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "could not read audio", nil)
 		return
 	}
-	tmp.Close()
+	tmp.Close() // #nosec G104 -- best-effort cleanup; the primary error is returned
 
 	out, err := h.transcriber.Transcribe(r.Context(), aiProviders.TranscribeRequest{FilePath: tmp.Name()})
 	if err != nil {

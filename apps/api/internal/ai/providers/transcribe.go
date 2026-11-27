@@ -164,7 +164,7 @@ func (t *DashScopeTranscriber) Transcribe(ctx context.Context, req TranscribeReq
 				} `json:"output"`
 			}
 			err = json.NewDecoder(pollResp.Body).Decode(&statusResp)
-			pollResp.Body.Close()
+			pollResp.Body.Close() // #nosec G104 -- best-effort cleanup; the primary error is returned
 			if err != nil {
 				continue
 			}
