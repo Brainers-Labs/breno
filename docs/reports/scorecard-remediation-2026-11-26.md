@@ -74,9 +74,10 @@ Phase 0 is landed on `feat/company-os-c0`:
   `notfound.go`, then to 1,408 by moving platform security initialization into
   `security_init.go`, then to 1,322 by moving connector framework initialization
   into `connectors_init.go`, then to 1,273 by moving the MCP subsystem into
-  `mcp_init.go`, then to 1,256 by moving plugins/governance into `ops_init.go`;
-  the BFF, public-API and OpenAPI drift tests now scan every bootstrap route
-  file. Full build and suite pass.
+  `mcp_init.go`, then to 1,256 by moving plugins/governance into `ops_init.go`,
+  then to 1,204 by moving push/billing/platform-admin into
+  `push_billing_init.go`; the BFF, public-API and OpenAPI drift tests now scan
+  every bootstrap route file. Full build and suite pass.
 
 Still open: split the remaining god files (bootstrap 2,466, oauth_server 1,176),
 frontend ESLint for admin/landing, SAST/SBOM/dependency audit, Terraform plan on
