@@ -77,8 +77,9 @@ Phase 0 is landed on `feat/company-os-c0`:
   `mcp_init.go`, then to 1,256 by moving plugins/governance into `ops_init.go`,
   then to 1,204 by moving push/billing/platform-admin into
   `push_billing_init.go`, then to 1,136 by moving agent-runtime initialization
-  into `agent_runtime.go`; the BFF, public-API and OpenAPI drift tests now scan
-  every bootstrap route file. Full build and suite pass.
+  into `agent_runtime.go`, then to 1,093 by moving workspace/approvals/actions
+  into `workspace_approvals.go`; the BFF, public-API and OpenAPI drift tests now
+  scan every bootstrap route file. Full build and suite pass.
 
 Still open: split the remaining god files (bootstrap 2,466, oauth_server 1,176),
 frontend ESLint for admin/landing, SAST/SBOM/dependency audit, Terraform plan on
