@@ -102,3 +102,76 @@ func TestHarnessHandler_ListGetEventsAndErrors(t *testing.T) {
 		t.Fatalf("unauthenticated status = %d", rec.Code)
 	}
 }
+
+type fakeHarnessAdapter struct {
+	started harness.StartRequest
+}
+
+func (f *fakeHarnessAdapter) Start(_ context.Context, req harness.StartRequest) (*harness.Session, error) {
+	f.started = req
+	return &harness.Session{ID: uuid.New(), OrgID: req.OrgID, Harness: req.Harness, Task: req.Task, Status: harness.StatusQueued}, nil
+}
+
+func (f *fakeHarnessAdapter) Stream(context.Context, uuid.UUID, uuid.UUID, harness.Sink) error {
+	return nil
+}
+
+func (f *fakeHarnessAdapter) Decide(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, bool, string) error {
+	return nil
+}
+
+func (f *fakeHarnessAdapter) Cancel(context.Context, uuid.UUID, uuid.UUID) error { return nil }
+
+func TestHarnessHandler_Start(t *testing.T) {
+	fake := &fakeHarnessAdapter{}
+	h := NewHarnessHandler(nil, fake, slog.Default())
+	orgID, userID := uuid.New(), uuid.New()
+
+	r := chi.NewRouter()
+	r.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			next.ServeHTTP(w, r.WithContext(types.ToContext(r.Context(), &types.RequestContext{
+				Identity: &types.Identity{UserID: userID, OrganizationID: orgID, Roles: []types.Role{{Name: "member"}}},
+			})))
+		})
+	})
+	r.Route("/harness", h.RegisterRoutes)
+
+	post := func(body string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/harness/", strings.NewReader(body)))
+		return rec
+	}
+
+	if rec := post(`{"task":"fix the bug"}`); rec.Code != http.StatusCreated {
+		t.Fatalf("valid start status = %d: %s", rec.Code, rec.Body)
+	}
+	if fake.started.Task != "fix the bug" || fake.started.OrgID != orgID {
+		t.Fatalf("adapter received %+v", fake.started)
+	}
+	if rec := post(`{"task":"  "}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("blank task status = %d", rec.Code)
+	}
+	if rec := post(`{"task":"x","harness":"other"}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("unknown harness status = %d", rec.Code)
+	}
+	if rec := post(`{"task":"x","budget_coins":-1}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("negative budget status = %d", rec.Code)
+	}
+
+	// Viewer is forbidden before any payload validation.
+	viewer := chi.NewRouter()
+	viewer.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			next.ServeHTTP(w, r.WithContext(types.ToContext(r.Context(), &types.RequestContext{
+				Identity: &types.Identity{UserID: userID, OrganizationID: orgID, Roles: []types.Role{{Name: "viewer"}}},
+			})))
+		})
+	})
+	viewer.Route("/harness", h.RegisterRoutes)
+	rec := httptest.NewRecorder()
+	viewer.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/harness/", strings.NewReader(`{"task":"x"}`)))
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("viewer start status = %d", rec.Code)
+	}
+}
