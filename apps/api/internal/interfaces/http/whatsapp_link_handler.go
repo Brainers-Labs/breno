@@ -1,24 +1,32 @@
 package http
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
+	"time"
 
-	"company-brain/api/internal/application/whatsapp"
 	"company-brain/api/internal/config"
 	"company-brain/api/internal/shared/response"
+	"github.com/google/uuid"
 )
 
 // WhatsAppLinkHandler is the authenticated side of account-linking (G2): a
 // logged-in user requests a code here, then proves ownership of the number
 // by texting it to the bot from that phone — the webhook side
 // (WhatsAppWebhookHandler) is what actually marks it verified.
-type WhatsAppLinkHandler struct {
-	cfg config.WhatsAppConfig
-	svc *whatsapp.Service
+// whatsAppLinkService is the slice of whatsapp.Service the HTTP layer needs.
+type whatsAppLinkService interface {
+	RequestLink(ctx context.Context, orgID, userID uuid.UUID, phoneNumber string) (string, time.Time, error)
+	LinkStatus(ctx context.Context, orgID uuid.UUID) (string, bool, error)
 }
 
-func NewWhatsAppLinkHandler(cfg config.WhatsAppConfig, svc *whatsapp.Service) *WhatsAppLinkHandler {
+type WhatsAppLinkHandler struct {
+	cfg config.WhatsAppConfig
+	svc whatsAppLinkService
+}
+
+func NewWhatsAppLinkHandler(cfg config.WhatsAppConfig, svc whatsAppLinkService) *WhatsAppLinkHandler {
 	return &WhatsAppLinkHandler{cfg: cfg, svc: svc}
 }
 
