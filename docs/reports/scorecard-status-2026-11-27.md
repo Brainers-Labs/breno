@@ -10,7 +10,7 @@ cannot be manufactured in a single session.
 | Dimension | Evidence |
 |---|---|
 | Architecture / robustness | Modular monolith; `bootstrap.go` 985 lines (from 2,467); startup split into typed init modules; server lifecycle and middleware isolated |
-| Test coverage | 114 packages, 0 failures; 55.1% service-backed statement coverage; 50% CI floor; harness session HTTP contract covered |
+| Test coverage | 114 packages, 0 failures; 56.1% service-backed statement coverage; 50% CI floor; harness session HTTP contract covered |
 | Code cleanliness | Lint in web/admin/landing; `golangci-lint` v2; no file over 1,000 lines in the bootstrap path; route table split across 11 files |
 | Docs / onboarding | README fresh-clone path; architecture index; demo; environment reference; release/roadmap/buyer pack; input-validation and SLO specs |
 | Security hygiene | CodeQL; SBOM; gitleaks; `govulncheck` 0 reachable (from 39); RLS tests; security policy and CODEOWNERS |
@@ -27,7 +27,7 @@ cannot be manufactured in a single session.
 - **Phase 1:** frontend lint/test/build; platform/OAuth service splits; Go lint;
   CI integration skip guard; architecture/demo docs.
 - **Phase 2:** CodeQL, SBOM, govulncheck/gosec, dependency upgrades, Go 1.26.11,
-  coverage floor measured at 50% (55.1% actual), Terraform validation.
+  coverage floor measured at 50% (56.1% actual), Terraform validation.
 - **Phase 3 artifacts:** release process, roadmap, buyer pack, SLO and
   input-validation specs, full API suite green on fresh databases.
 - **Bootstrap split:** `bootstrap.go` 2,467 → **985** lines via typed
@@ -39,7 +39,7 @@ cannot be manufactured in a single session.
    **new findings now block CI**. Reducing the baseline itself is a dedicated
    triage task, not a gate flip.
 2. **Coverage 70%:** requires new tests, mainly in `interfaces/http` and command
-   packages; current 55.1% is measured and gated at 50%.
+   packages; current 56.1% is measured and gated at 50%.
 3. **History:** sustained multi-author commits and semver releases over ~90
    days. This is the only dimension code cannot close immediately.
 
