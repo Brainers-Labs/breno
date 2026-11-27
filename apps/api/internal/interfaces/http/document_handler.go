@@ -201,7 +201,7 @@ func (h *DocumentHandler) Upload(w http.ResponseWriter, r *http.Request) {
 
 	// Personal Memory Auto-Ingestion & Commitment Detection (P1 MVP)
 	if h.memEngine != nil && h.evidenceRepo != nil {
-		go func(docID, filename, mimeType string, reqCtx *types.RequestContext) {
+		go func(docID, filename, mimeType string, reqCtx *types.RequestContext) { // #nosec G118 -- detached background work intentionally outlives the request
 			bgCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
 

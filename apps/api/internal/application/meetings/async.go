@@ -95,7 +95,7 @@ func (s *Service) insertPlaceholder(ctx context.Context, orgID, userID uuid.UUID
 // written on the meeting (status "failed" with the reason) so the page can show
 // it; nothing is left "processing" forever.
 func (s *Service) background(ctx context.Context, orgID, meetingID uuid.UUID, work func(context.Context) error, done func()) {
-	bg, cancel := context.WithTimeout(postgres.WithOrgID(context.WithoutCancel(ctx), orgID), backgroundTimeout)
+	bg, cancel := context.WithTimeout(postgres.WithOrgID(context.WithoutCancel(ctx), orgID), backgroundTimeout) // #nosec G118 -- detached background work intentionally outlives the request
 	go func() {
 		defer cancel()
 		if done != nil {

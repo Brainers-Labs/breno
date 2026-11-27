@@ -103,7 +103,7 @@ func (p *WorkerPool) Start(ctx context.Context) {
 	if p.cancel != nil {
 		return
 	}
-	p.runCtx, p.cancel = context.WithCancel(ctx)
+	p.runCtx, p.cancel = context.WithCancel(ctx) // #nosec G118 -- cancel is stored and called by Stop
 	for i := 0; i < p.cfg.Workers; i++ {
 		p.wg.Add(1)
 		go p.loop(fmt.Sprintf("%s-w%d", p.id, i))

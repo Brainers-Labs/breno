@@ -173,7 +173,7 @@ func (t *Teacher) Start(ctx context.Context, a Actor, in TeachInput) (*TeachSess
 		return nil, err
 	}
 	t.svc.write(ctx, a, "skill.teach_started", sess.ID, input)
-	go t.run(a, sess.ID, name, in, kind)
+	go t.run(a, sess.ID, name, in, kind) // #nosec G118 -- detached background work intentionally outlives the request
 	return sess, nil
 }
 

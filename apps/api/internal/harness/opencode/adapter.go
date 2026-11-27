@@ -86,7 +86,7 @@ func (a *Adapter) Start(ctx context.Context, req harness.StartRequest) (*harness
 	})); err != nil {
 		return nil, err
 	}
-	go a.runPrompt(s)
+	go a.runPrompt(s) // #nosec G118 -- detached background work intentionally outlives the request
 	return s, nil
 }
 

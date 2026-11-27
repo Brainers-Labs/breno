@@ -174,7 +174,7 @@ func (e *WorkflowEngine) failGate(ctx context.Context, ap *approvals.Approval, m
 		run.Status = domain.RunRunning
 		_ = e.repo.SaveRun(ctx, run)
 	}
-	go e.executeRun(s.RunID)
+	go e.executeRun(s.RunID) // #nosec G118 -- detached background work intentionally outlives the request
 	return nil
 }
 
@@ -193,6 +193,6 @@ func (e *WorkflowEngine) resumeStep(ctx context.Context, orgID uuid.UUID, s *dom
 		run.Status = domain.RunRunning
 		_ = e.repo.SaveRun(ctx, run)
 	}
-	go e.executeRun(s.RunID)
+	go e.executeRun(s.RunID) // #nosec G118 -- detached background work intentionally outlives the request
 	return nil
 }
