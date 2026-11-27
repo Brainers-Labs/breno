@@ -172,9 +172,9 @@ jobs:
           cd apps/api
           COVER=$(go tool cover -func=coverage.out | tail -1 | awk '{print $3}' | tr -d '%')
           echo "Total coverage: ${COVER}%"
-          # Measured at 55.1% with -coverpkg=./... on 2026-11-27.
-          # 50% leaves headroom while still catching a real regression.
-          awk "BEGIN {exit !($COVER >= 50)}"
+          # Measured at 56.3% with -coverpkg=./... on 2026-11-27.
+          # 55% leaves a small margin while preventing regression.
+          awk "BEGIN {exit !($COVER >= 55)}"
 
       - name: Upload coverage
         uses: actions/upload-artifact@v4
