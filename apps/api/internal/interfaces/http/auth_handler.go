@@ -1,6 +1,7 @@
 package http
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -12,11 +13,33 @@ import (
 	"github.com/google/uuid"
 )
 
-type AuthHandler struct {
-	authSvc *platform.AuthService
+// authService is the slice of platform.AuthService the HTTP layer needs.
+type authService interface {
+	Login(ctx context.Context, email, password, device, browser, os, ip, country string) (*platform.LoginResult, error)
+	Register(ctx context.Context, email, name, password, workspaceName, plan, device, browser, os, ip, country string) (*platform.LoginResult, error)
+	LoginWithOIDC(ctx context.Context, rawIDToken, device, browser, osName, ip, country string) (*platform.LoginResult, error)
+	LoginOrRegisterWithGoogle(ctx context.Context, rawIDToken, device, browser, osName, ip, country string) (*platform.LoginResult, error)
+	LoginOrRegisterWithGitHub(ctx context.Context, code, device, browser, osName, ip, country string) (*platform.LoginResult, error)
+	Refresh(ctx context.Context, refreshToken, device, browser, os, ip, country string) (*platform.LoginResult, error)
+	VerifyMFA(ctx context.Context, token, code string) (*platform.LoginResult, error)
+	RequestPasswordReset(ctx context.Context, email, ip, device string) error
+	ResetPassword(ctx context.Context, rawToken, newPassword string) error
+	VerifyEmail(ctx context.Context, rawToken string) error
+	ResendVerification(ctx context.Context, userID uuid.UUID) error
+	ListMyOrganizations(ctx context.Context, userID uuid.UUID) ([]platform.OrgSummary, error)
+	CreateOrganizationForUser(ctx context.Context, userID uuid.UUID, name, plan, device, browser, os, ip, country string) (*platform.LoginResult, error)
+	SwitchOrganization(ctx context.Context, userID, targetOrgID uuid.UUID, device, browser, os, ip, country string) (*platform.LoginResult, error)
+	Logout(ctx context.Context, sessionID uuid.UUID) error
+	OIDCFrontChannelConfig() *platform.OIDCFrontChannel
+	GoogleFrontChannelConfig() *platform.OIDCFrontChannel
+	GitHubClientID() string
 }
 
-func NewAuthHandler(authSvc *platform.AuthService) *AuthHandler {
+type AuthHandler struct {
+	authSvc authService
+}
+
+func NewAuthHandler(authSvc authService) *AuthHandler {
 	return &AuthHandler{authSvc: authSvc}
 }
 
