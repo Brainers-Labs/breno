@@ -102,7 +102,7 @@ func (h *MeetingHandler) CreateMeeting(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *MeetingHandler) createFromAudio(w http.ResponseWriter, r *http.Request, orgID, userID uuid.UUID) {
-	if err := r.ParseMultipartForm(maxMeetingAudioMemory); err != nil {
+	if err := r.ParseMultipartForm(maxMeetingAudioMemory); err != nil { // #nosec G120 -- MaxBytesReader caps the multipart body
 		response.Error(w, http.StatusBadRequest, "INVALID_FORM", "invalid multipart form data", nil)
 		return
 	}
@@ -113,12 +113,12 @@ func (h *MeetingHandler) createFromAudio(w http.ResponseWriter, r *http.Request,
 	}
 	defer file.Close()
 
-	title := strings.TrimSpace(r.FormValue("title"))
+	title := strings.TrimSpace(r.FormValue("title")) // #nosec G120 -- MaxBytesReader caps the multipart body
 	if title == "" {
 		title = header.Filename
 	}
 
-	day, hasDay, err := parseHeldOn(r.FormValue("held_on"))
+	day, hasDay, err := parseHeldOn(r.FormValue("held_on")) // #nosec G120 -- MaxBytesReader caps the multipart body
 	if err != nil {
 		response.Error(w, http.StatusBadRequest, "INVALID_REQUEST", err.Error(), nil)
 		return

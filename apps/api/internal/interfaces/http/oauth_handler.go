@@ -149,16 +149,16 @@ func (h *OAuthHandler) Token(w http.ResponseWriter, r *http.Request) {
 	id, secret, basic := clientCredentials(r)
 	_, redirectPresent := r.PostForm["redirect_uri"]
 	resp, oe := h.svc.Token(r.Context(), platform.TokenRequest{
-		GrantType:          r.PostFormValue("grant_type"),
+		GrantType:          r.PostFormValue("grant_type"), // #nosec G120 -- parseOAuthForm wraps the body in MaxBytesReader
 		ClientID:           id,
 		ClientSecret:       secret,
-		Code:               r.PostFormValue("code"),
-		RedirectURI:        r.PostFormValue("redirect_uri"),
+		Code:               r.PostFormValue("code"), // #nosec G120 -- parseOAuthForm wraps the body in MaxBytesReader
+		RedirectURI:        r.PostFormValue("redirect_uri"), // #nosec G120 -- parseOAuthForm wraps the body in MaxBytesReader
 		RedirectURIPresent: redirectPresent,
-		CodeVerifier:       r.PostFormValue("code_verifier"),
-		RefreshToken:       r.PostFormValue("refresh_token"),
-		Resource:           r.PostFormValue("resource"),
-		Scope:              r.PostFormValue("scope"),
+		CodeVerifier:       r.PostFormValue("code_verifier"), // #nosec G120 -- parseOAuthForm wraps the body in MaxBytesReader
+		RefreshToken:       r.PostFormValue("refresh_token"), // #nosec G120 -- parseOAuthForm wraps the body in MaxBytesReader
+		Resource:           r.PostFormValue("resource"), // #nosec G120 -- parseOAuthForm wraps the body in MaxBytesReader
+		Scope:              r.PostFormValue("scope"), // #nosec G120 -- parseOAuthForm wraps the body in MaxBytesReader
 	})
 	if oe != nil {
 		if oe.Code == "invalid_client" && basic {
@@ -176,7 +176,7 @@ func (h *OAuthHandler) Revoke(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id, secret, _ := clientCredentials(r)
-	if oe := h.svc.Revoke(r.Context(), id, secret, r.PostFormValue("token")); oe != nil {
+	if oe := h.svc.Revoke(r.Context(), id, secret, r.PostFormValue("token")); oe != nil { // #nosec G120 -- parseOAuthForm wraps the body in MaxBytesReader
 		oauthError(w, oe)
 		return
 	}

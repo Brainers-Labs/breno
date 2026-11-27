@@ -160,61 +160,6 @@
     "details": "Marshaled struct field \"APIKey\" (JSON key \"api_key\") matches secret pattern"
   },
   {
-    "rule_id": "G120",
-    "file": "apps/api/internal/interfaces/http/meeting_handler.go",
-    "details": "Parsing form data without limiting request body size can allow memory exhaustion (use http.MaxBytesReader)"
-  },
-  {
-    "rule_id": "G120",
-    "file": "apps/api/internal/interfaces/http/meeting_handler.go",
-    "details": "Parsing form data without limiting request body size can allow memory exhaustion (use http.MaxBytesReader)"
-  },
-  {
-    "rule_id": "G120",
-    "file": "apps/api/internal/interfaces/http/meeting_handler.go",
-    "details": "Parsing form data without limiting request body size can allow memory exhaustion (use http.MaxBytesReader)"
-  },
-  {
-    "rule_id": "G120",
-    "file": "apps/api/internal/interfaces/http/oauth_handler.go",
-    "details": "Parsing form data without limiting request body size can allow memory exhaustion (use http.MaxBytesReader)"
-  },
-  {
-    "rule_id": "G120",
-    "file": "apps/api/internal/interfaces/http/oauth_handler.go",
-    "details": "Parsing form data without limiting request body size can allow memory exhaustion (use http.MaxBytesReader)"
-  },
-  {
-    "rule_id": "G120",
-    "file": "apps/api/internal/interfaces/http/oauth_handler.go",
-    "details": "Parsing form data without limiting request body size can allow memory exhaustion (use http.MaxBytesReader)"
-  },
-  {
-    "rule_id": "G120",
-    "file": "apps/api/internal/interfaces/http/oauth_handler.go",
-    "details": "Parsing form data without limiting request body size can allow memory exhaustion (use http.MaxBytesReader)"
-  },
-  {
-    "rule_id": "G120",
-    "file": "apps/api/internal/interfaces/http/oauth_handler.go",
-    "details": "Parsing form data without limiting request body size can allow memory exhaustion (use http.MaxBytesReader)"
-  },
-  {
-    "rule_id": "G120",
-    "file": "apps/api/internal/interfaces/http/oauth_handler.go",
-    "details": "Parsing form data without limiting request body size can allow memory exhaustion (use http.MaxBytesReader)"
-  },
-  {
-    "rule_id": "G120",
-    "file": "apps/api/internal/interfaces/http/oauth_handler.go",
-    "details": "Parsing form data without limiting request body size can allow memory exhaustion (use http.MaxBytesReader)"
-  },
-  {
-    "rule_id": "G120",
-    "file": "apps/api/internal/interfaces/http/oauth_handler.go",
-    "details": "Parsing form data without limiting request body size can allow memory exhaustion (use http.MaxBytesReader)"
-  },
-  {
     "rule_id": "G301",
     "file": "apps/api/internal/infrastructure/storage/local/local.go",
     "details": "Expect directory permissions to be 0750 or less"
