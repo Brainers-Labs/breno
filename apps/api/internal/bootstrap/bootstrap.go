@@ -47,13 +47,11 @@ import (
 	"company-brain/api/internal/config"
 	connInfra "company-brain/api/internal/connector/infrastructure"
 	nangoPkg "company-brain/api/internal/connector/nango"
-	bridgePkg "company-brain/api/internal/contextbridge"
 	"company-brain/api/internal/demoseed"
 	domainSearch "company-brain/api/internal/domain/search"
 	"company-brain/api/internal/events"
 	"company-brain/api/internal/featureflags"
 	"company-brain/api/internal/governance/access"
-	labelsPkg "company-brain/api/internal/governance/labels"
 	harnessPkg "company-brain/api/internal/harness"
 	harnessOpc "company-brain/api/internal/harness/opencode"
 	"company-brain/api/internal/infrastructure/extractor"
@@ -70,7 +68,6 @@ import (
 	dochttp "company-brain/api/internal/interfaces/http"
 	mcpTools "company-brain/api/internal/interfaces/mcp/tools"
 	"company-brain/api/internal/logger"
-	mcpcapturePkg "company-brain/api/internal/mcpcapture"
 	mcpgatewayPkg "company-brain/api/internal/mcpgateway"
 	"company-brain/api/internal/metering"
 	"company-brain/api/internal/middleware"
@@ -84,7 +81,6 @@ import (
 	teamPkg "company-brain/api/internal/team"
 	"company-brain/api/internal/trust"
 	"company-brain/api/internal/websearch/tavily"
-	workspacePkg "company-brain/api/internal/workspace"
 	workspacesecurityPkg "company-brain/api/internal/workspacesecurity"
 
 	"github.com/go-chi/chi/v5"
@@ -697,24 +693,18 @@ func Run() {
 	defer agentOrch.Stop() // drain the bounded worker pool on shutdown
 	agentHandler := agentHttp.NewAgentHandler(agentOrch, workflowEngine, reasoningEngine, planningEngine, decisionEngine, reflectionEngine, storageSvc)
 
-	workspaceSvc := workspacePkg.NewService(container.PG)
-	workspaceHandler := workspacePkg.NewHandler(workspaceSvc)
-
-	// Phase 3: Sensitivity-label governance — thin wiring via labels/wire.go
-	labelSvc, labelEnforcer := labelsPkg.Wire(container.PG, log)
-	labelsHandler := labelsPkg.NewHandler(labelSvc)
-	documentHandler.SetLabelEnforcer(labelEnforcer)
-
-	// Phase 4: Context Bridge — deliberate consented per-request cross-workspace (arch §5)
-	_, bridgeHandler := bridgePkg.Wire(container.PG, workspaceSvc, labelEnforcer, memoryEngine, log)
-
-	// Governed agents & one approval system (ADR-013): actionpolicy decides,
-	// approvals gate, actions execute. Actions and workflow approval steps
-	// both register as approval subjects.
-	approvalSvc := approvalsPkg.NewService(approvalsPkg.NewPGRepository(container.PG.Pool), approvalsPkg.NewPGAudit(container.PG.Pool), log)
-	approvalsHandler := approvalsPkg.NewHandler(approvalSvc)
-	workflowEngine.SetApprovals(approvalSvc)
-	approvalSvc.Handle(approvalsPkg.SubjectWorkflowStep, workflowEngine)
+	wa := initWorkspaceApprovals(container, log, workerCtx, documentHandler, workflowEngine, memoryEngine, connectorRepo, notificationsSvc, ingestionSvc)
+	workspaceSvc := wa.workspaceSvc
+	workspaceHandler := wa.workspaceHandler
+	labelsHandler := wa.labelsHandler
+	bridgeHandler := wa.bridgeHandler
+	approvalSvc := wa.approvalSvc
+	approvalsHandler := wa.approvalsHandler
+	actionsSvc := wa.actionsSvc
+	actionsHandler := wa.actionsHandler
+	mcpCaptureSvc := wa.mcpCaptureSvc
+	listWorkspaces := wa.listWorkspaces
+	agentDefsSvc.SetProposer(actionsSvc)
 
 	pb := initPushBilling(container, cfg, log, workerCtx, leaderElector, credCipher, workspaceSvc, approvalSvc)
 	pushSvc := pb.pushSvc
@@ -722,39 +712,6 @@ func Run() {
 	billingSvc := pb.billingSvc
 	billingHandler := pb.billingHandler
 	platformSvc := pb.platformSvc
-	// listWorkspaces feeds the per-workspace background loops (approval
-	// sweeper, routines, integration maintenance).
-	listWorkspaces := func(ctx context.Context) ([]uuid.UUID, error) {
-		rows, err := container.PG.Pool.Query(ctx, `SELECT id FROM organizations WHERE deleted_at IS NULL`)
-		if err != nil {
-			return nil, err
-		}
-		defer rows.Close()
-		var ids []uuid.UUID
-		for rows.Next() {
-			var id uuid.UUID
-			if err := rows.Scan(&id); err != nil {
-				return nil, err
-			}
-			ids = append(ids, id)
-		}
-		return ids, rows.Err()
-	}
-	go approvalSvc.RunSweeper(workerCtx, listWorkspaces, time.Minute)
-
-	// Actions capability layer — gated write-back (vision §6.5, arch §6)
-	actionsSvc, actionsHandler := actionsPkg.Wire(container.PG, workspaceSvc, labelEnforcer, approvalSvc, connectorRepo, notificationsSvc, log)
-	agentDefsSvc.SetProposer(actionsSvc)
-
-	// MCP capture drafts — the two-phase gate for knowledge a connected model
-	// proposes over MCP: capture_note files a draft + an approval
-	// (subject mcp_capture), and knowledge is created only by
-	// capture_confirm from the same session or a member deciding the
-	// approval on the web. Registered as an approval subject, so the web
-	// inbox mirrors the in-chat gate (proposals/connect-ai-integration-closure.md).
-	mcpCaptureSvc := mcpcapturePkg.NewService(mcpcapturePkg.NewPGRepository(container.PG.Pool),
-		ingestionSvc, mcpTools.MemberRoleFromDB(container.PG.Pool), approvalSvc, log)
-	approvalSvc.Handle(approvalsPkg.SubjectMcpCapture, mcpCaptureSvc)
 
 	// Coin charging (ADR-014): every metered operation debits the wallet
 	// billingSvc already backs. Each SetBilling is optional and additive —
