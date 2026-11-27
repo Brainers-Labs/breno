@@ -35,9 +35,9 @@ cannot be manufactured in a single session.
 
 ## What is still open
 
-1. **gosec:** 202 findings, non-blocking. Most are intentional exec/file paths,
-   test credentials, and the vendored PDF parser. Triage is a dedicated task,
-   not a gate flip.
+1. **gosec:** 202 findings are acknowledged in a committed normalized baseline;
+   **new findings now block CI**. Reducing the baseline itself is a dedicated
+   triage task, not a gate flip.
 2. **Coverage 70%:** requires new tests, mainly in `interfaces/http` and command
    packages; current 37.8% is measured and gated at 35%.
 3. **History:** sustained multi-author commits and semver releases over ~90
