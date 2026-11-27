@@ -420,41 +420,6 @@
     "details": "Parsing form data without limiting request body size can allow memory exhaustion (use http.MaxBytesReader)"
   },
   {
-    "rule_id": "G204",
-    "file": "apps/api/internal/application/services/capture_service.go",
-    "details": "Subprocess launched with variable"
-  },
-  {
-    "rule_id": "G204",
-    "file": "apps/api/internal/application/services/capture_service.go",
-    "details": "Subprocess launched with variable"
-  },
-  {
-    "rule_id": "G204",
-    "file": "apps/api/internal/application/services/capture_service.go",
-    "details": "Subprocess launched with variable"
-  },
-  {
-    "rule_id": "G204",
-    "file": "apps/api/internal/plugin/sandbox/process.go",
-    "details": "Subprocess launched with a potential tainted input or cmd arguments"
-  },
-  {
-    "rule_id": "G204",
-    "file": "apps/api/internal/plugin/sandbox/process.go",
-    "details": "Subprocess launched with variable"
-  },
-  {
-    "rule_id": "G204",
-    "file": "apps/api/internal/skills/teach.go",
-    "details": "Subprocess launched with a potential tainted input or cmd arguments"
-  },
-  {
-    "rule_id": "G204",
-    "file": "apps/api/internal/skills/teach.go",
-    "details": "Subprocess launched with a potential tainted input or cmd arguments"
-  },
-  {
     "rule_id": "G301",
     "file": "apps/api/internal/infrastructure/storage/local/local.go",
     "details": "Expect directory permissions to be 0750 or less"
@@ -503,41 +468,6 @@
     "rule_id": "G401",
     "file": "apps/api/internal/infrastructure/search/mock_embedding_provider.go",
     "details": "Use of weak cryptographic primitive"
-  },
-  {
-    "rule_id": "G404",
-    "file": "apps/api/cmd/loadtest/main.go",
-    "details": "Use of weak random number generator (math/rand or math/rand/v2 instead of crypto/rand)"
-  },
-  {
-    "rule_id": "G404",
-    "file": "apps/api/cmd/loadtest/main.go",
-    "details": "Use of weak random number generator (math/rand or math/rand/v2 instead of crypto/rand)"
-  },
-  {
-    "rule_id": "G404",
-    "file": "apps/api/internal/ai/providers/gemini/gemini.go",
-    "details": "Use of weak random number generator (math/rand or math/rand/v2 instead of crypto/rand)"
-  },
-  {
-    "rule_id": "G404",
-    "file": "apps/api/internal/connector/application/engine.go",
-    "details": "Use of weak random number generator (math/rand or math/rand/v2 instead of crypto/rand)"
-  },
-  {
-    "rule_id": "G404",
-    "file": "apps/api/internal/connector/application/engine.go",
-    "details": "Use of weak random number generator (math/rand or math/rand/v2 instead of crypto/rand)"
-  },
-  {
-    "rule_id": "G404",
-    "file": "apps/api/internal/events/bus.go",
-    "details": "Use of weak random number generator (math/rand or math/rand/v2 instead of crypto/rand)"
-  },
-  {
-    "rule_id": "G404",
-    "file": "apps/api/internal/infrastructure/search/mock_embedding_provider.go",
-    "details": "Use of weak random number generator (math/rand or math/rand/v2 instead of crypto/rand)"
   },
   {
     "rule_id": "G405",

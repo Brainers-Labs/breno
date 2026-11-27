@@ -108,9 +108,9 @@ type fakeAPI struct {
 func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.calls.Add(1)
 	time.Sleep(f.latency)
-	if rand.Float64() < f.errorRate {
+	if rand.Float64() < f.errorRate { // #nosec G404 -- non-cryptographic jitter/mock randomness; not a security decision
 		f.errors.Add(1)
-		if rand.Intn(2) == 0 {
+		if rand.Intn(2) == 0 { // #nosec G404 -- non-cryptographic jitter/mock randomness; not a security decision
 			w.Header().Set("Retry-After", "2")
 			w.WriteHeader(http.StatusTooManyRequests)
 		} else {

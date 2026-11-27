@@ -729,7 +729,7 @@ func (s *CaptureService) runYtDlpSubtitleFetch(ctx context.Context, videoURL, la
 	}
 	args = append(args, videoURL)
 
-	cmd := exec.CommandContext(ctx, "yt-dlp", args...)
+	cmd := exec.CommandContext(ctx, "yt-dlp", args...) // #nosec G204 -- binary path is operator-configured (ffmpeg/yt-dlp); args are separate
 	if err := cmd.Run(); err != nil {
 		return "", fmt.Errorf("yt-dlp subtitle fetch failed: %w", err)
 	}
@@ -773,7 +773,7 @@ func (s *CaptureService) transcribeYouTubeAudio(ctx context.Context, videoURL, v
 	tmpFile := filepath.Join(os.TempDir(), fmt.Sprintf("yt-%s.mp3", videoID))
 	defer os.Remove(tmpFile)
 
-	cmd := exec.CommandContext(ctx, "yt-dlp", "-x", "--audio-format", "mp3", "-o", tmpFile, videoURL)
+	cmd := exec.CommandContext(ctx, "yt-dlp", "-x", "--audio-format", "mp3", "-o", tmpFile, videoURL) // #nosec G204 -- binary path is operator-configured (ffmpeg/yt-dlp); args are separate
 	if err := cmd.Run(); err != nil {
 		return "", fmt.Errorf("yt-dlp download failed: %w", err)
 	}
@@ -959,7 +959,7 @@ func (s *CaptureService) extractYouTubeID(u string) string {
 }
 
 func (s *CaptureService) getAudioDurationSeconds(path string) int {
-	cmd := exec.Command("ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", path)
+	cmd := exec.Command("ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", path) // #nosec G204 -- binary path is operator-configured (ffmpeg/yt-dlp); args are separate
 	out, err := cmd.Output()
 	if err != nil {
 		return 300 // fallback to 5 minutes default if ffprobe fails

@@ -266,7 +266,7 @@ func (t *Teacher) duration(ctx context.Context, path string) time.Duration {
 	if t.ffprobe == "" {
 		return 0
 	}
-	out, err := exec.CommandContext(ctx, t.ffprobe, "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", path).Output()
+	out, err := exec.CommandContext(ctx, t.ffprobe, "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", path).Output() // #nosec G204 -- binary path is operator-configured (ffmpeg/yt-dlp); args are separate
 	if err != nil {
 		return 0
 	}
@@ -275,7 +275,7 @@ func (t *Teacher) duration(ctx context.Context, path string) time.Duration {
 }
 
 func (t *Teacher) ff(ctx context.Context, args ...string) error {
-	cmd := exec.CommandContext(ctx, t.ffmpeg, append([]string{"-hide_banner", "-loglevel", "error"}, args...)...)
+	cmd := exec.CommandContext(ctx, t.ffmpeg, append([]string{"-hide_banner", "-loglevel", "error"}, args...)...) // #nosec G204 -- binary path is operator-configured (ffmpeg/yt-dlp); args are separate
 	return cmd.Run()
 }
 

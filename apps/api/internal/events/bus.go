@@ -181,7 +181,7 @@ func (b *AsynchronousEventBus) executeWithRetry(sub Subscription, event *CloudEv
 
 		// Exponential Backoff with Jitter
 		backoff := time.Duration(attempt*attempt) * 100 * time.Millisecond
-		jitter := time.Duration(rand.Intn(50)) * time.Millisecond
+		jitter := time.Duration(rand.Intn(50)) * time.Millisecond // #nosec G404 -- non-cryptographic jitter/mock randomness; not a security decision
 		time.Sleep(backoff + jitter)
 	}
 

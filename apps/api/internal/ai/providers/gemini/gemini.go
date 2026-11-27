@@ -83,7 +83,7 @@ func retryDelay(n int, retryAfter string) time.Duration {
 	if d > maxBackoff {
 		d = maxBackoff
 	}
-	return d + time.Duration(rand.Int63n(int64(d)/4+1))
+	return d + time.Duration(rand.Int63n(int64(d)/4+1)) // #nosec G404 -- non-cryptographic jitter/mock randomness; not a security decision
 }
 
 func New(cfg Config) *Provider {

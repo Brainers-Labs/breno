@@ -918,7 +918,7 @@ func backoffWithJitter(attempt int) time.Duration {
 	if d > maxInlineBackoff {
 		d = maxInlineBackoff
 	}
-	return d + time.Duration(rand.Float64()*float64(d)*0.2)
+	return d + time.Duration(rand.Float64()*float64(d)*0.2) // #nosec G404 -- non-cryptographic jitter/mock randomness; not a security decision
 }
 
 // retryDelay is the durable backoff before re-running a job after its
@@ -931,7 +931,7 @@ func retryDelay(attempt int) time.Duration {
 	if d <= 0 || d > maxRetryDelay {
 		d = maxRetryDelay
 	}
-	return d + time.Duration(rand.Float64()*float64(d)*0.2)
+	return d + time.Duration(rand.Float64()*float64(d)*0.2) // #nosec G404 -- non-cryptographic jitter/mock randomness; not a security decision
 }
 
 // RetryDelay exposes the durable backoff (worker pool, tests).

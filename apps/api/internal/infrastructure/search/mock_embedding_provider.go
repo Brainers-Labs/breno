@@ -18,7 +18,7 @@ func (m *MockEmbeddingProvider) GenerateEmbedding(ctx context.Context, text stri
 	for i := 0; i < 8; i++ {
 		seed = (seed << 8) | int64(h[i])
 	}
-	r := rand.New(rand.NewSource(seed))
+	r := rand.New(rand.NewSource(seed)) // #nosec G404 -- non-cryptographic jitter/mock randomness; not a security decision
 
 	vec := make([]float64, embeddingDimensions)
 	for i := 0; i < embeddingDimensions; i++ {
