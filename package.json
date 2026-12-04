@@ -35,6 +35,6 @@
     }
   },
   "dependencies": {
-    "react-native-css-interop": "0.2.6"
+    "react-native-css-interop": "0.2.7"
   }
 }
